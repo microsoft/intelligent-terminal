@@ -17,8 +17,8 @@ cargo build --target x86_64-pc-windows-msvc --manifest-path tools/wta/Cargo.toml
 
 The binary is output to
 `tools/wta/target/x86_64-pc-windows-msvc/debug/wta.exe`. Always use the explicit
-target in this repo: the package project prefers that output over the host-target
-fallback.
+target for the package architecture and add `--release` for Release packages.
+The package project does not accept host-target or cross-profile outputs.
 
 ### Performance analysis
 

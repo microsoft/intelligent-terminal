@@ -112,7 +112,10 @@ function Invoke-RustBuild {
         [string]$RustTarget,
 
         [Parameter(Mandatory = $true)]
-        [string]$RepoRoot
+        [string]$RepoRoot,
+
+        [ValidateSet('Debug', 'Release')]
+        [string]$ConfigurationName = 'Release'
     )
 
     # Cargo's config discovery walks up from the current working directory,
@@ -126,7 +129,8 @@ function Invoke-RustBuild {
     # this script relies on for local builds.
     Push-Location $RepoRoot
     try {
-        & $CargoPath build --manifest-path $ManifestPath --release --target $RustTarget
+        $profileName = if ($ConfigurationName -eq 'Debug') { 'dev' } else { 'release' }
+        & $CargoPath build --manifest-path $ManifestPath --profile $profileName --target $RustTarget
         if ($LASTEXITCODE -ne 0) {
             throw "cargo build failed for $ManifestPath."
         }
@@ -420,6 +424,35 @@ $expectedManifestIdentity = Get-AppxManifestIdentity -ManifestPath $devManifestP
 
 Ensure-Directory -Path $destinationRoot
 
+$cargoPath = Find-CargoPath
+$rustTarget = Get-RustTarget -PlatformName $Platform
+$installedTargets = Get-InstalledRustTargets
+
+if ($installedTargets.Count -gt 0 -and $installedTargets -notcontains $rustTarget) {
+    throw "Rust target $rustTarget is not installed. Install it with rustup target add $rustTarget."
+}
+
+# Build before MSBuild so both the MSIX and portable layout use the same WTA.
+$resolvedWtaExePath = Join-Path $repoRoot ("tools\wta\target\{0}\{1}\wta.exe" -f $rustTarget, $Configuration.ToLowerInvariant())
+if ($SkipWtaBuild) {
+    if (-not $WtaExePath) {
+        throw 'Use -WtaExePath when -SkipWtaBuild is set.'
+    }
+    $prebuiltPath = Resolve-AbsolutePath -Path $WtaExePath
+    if ($BuildTerminal -and $prebuiltPath -ne $resolvedWtaExePath) {
+        throw "Building Terminal requires -WtaExePath '$resolvedWtaExePath'."
+    }
+    $resolvedWtaExePath = $prebuiltPath
+} else {
+    Write-Status "Building $Configuration wta.exe for $rustTarget with a static CRT ..."
+    $manifestPath = Join-Path $repoRoot 'tools\wta\Cargo.toml'
+    Invoke-RustBuild -CargoPath $cargoPath -ManifestPath $manifestPath -RustTarget $rustTarget -RepoRoot $repoRoot -ConfigurationName $Configuration
+}
+
+if (-not (Test-Path $resolvedWtaExePath -PathType Leaf)) {
+    throw "wta.exe not found: $resolvedWtaExePath"
+}
+
 if ($BuildTerminal) {
     Build-TerminalPackage -RepoRoot $repoRoot -PlatformName $Platform -ConfigurationName $Configuration
 }
@@ -448,14 +481,6 @@ $installerVersion = $packageIdentity.Version
 
 if ($BuildTerminal -and $installerVersion -ne $expectedManifestIdentity.Version) {
     throw "Built package version $installerVersion does not match source manifest version $($expectedManifestIdentity.Version). Refusing to package a stale MSIX."
-}
-
-$cargoPath = Find-CargoPath
-$rustTarget = Get-RustTarget -PlatformName $Platform
-$installedTargets = Get-InstalledRustTargets
-
-if ($installedTargets.Count -gt 0 -and $installedTargets -notcontains $rustTarget) {
-    throw "Rust target $rustTarget is not installed. Install it with rustup target add $rustTarget."
 }
 
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -490,22 +515,6 @@ if (-not (Test-Path $unpackagedZipPath -PathType Leaf)) {
 Write-Status "Expanding unpackaged Terminal layout ..."
 Expand-Archive -Path $unpackagedZipPath -DestinationPath $payloadExtractRoot -Force
 $payloadRoot = Get-SingleChildDirectoryOrSelf -RootPath $payloadExtractRoot
-
-if ($SkipWtaBuild) {
-    if (-not $WtaExePath) {
-        throw 'Use -WtaExePath when -SkipWtaBuild is set.'
-    }
-    $resolvedWtaExePath = Resolve-AbsolutePath -Path $WtaExePath
-} else {
-    Write-Status "Building wta.exe for $rustTarget with a static CRT ..."
-    $manifestPath = Join-Path $repoRoot 'tools\wta\Cargo.toml'
-    Invoke-RustBuild -CargoPath $cargoPath -ManifestPath $manifestPath -RustTarget $rustTarget -RepoRoot $repoRoot
-    $resolvedWtaExePath = Join-Path $repoRoot ("tools\wta\target\{0}\release\wta.exe" -f $rustTarget)
-}
-
-if (-not (Test-Path $resolvedWtaExePath -PathType Leaf)) {
-    throw "wta.exe not found: $resolvedWtaExePath"
-}
 
 Write-Status "Injecting wta.exe into the unpackaged payload ..."
 Copy-Item -Path $resolvedWtaExePath -Destination (Join-Path $payloadRoot 'wta.exe') -Force
