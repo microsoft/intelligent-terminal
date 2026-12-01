@@ -31710,6 +31710,7 @@ namespace TerminalAppLocalTests
                 const auto agent = std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>());
                 agent->IsAgentPane(true);
                 const auto visible = tab->SplitPaneAtRoot(SplitDirection::Down, agent, 0.5f, false).first;
+                VERIFY_IS_TRUE(tab->FocusPane(agent->Id().value()));
                 tab->Focus(focused ? FocusState::Programmatic : FocusState::Unfocused);
 
                 unsigned int focusEvents = 0;
@@ -31719,8 +31720,12 @@ namespace TerminalAppLocalTests
 
                 VERIFY_IS_TRUE(tab->HasStashedAgentPane());
                 VERIFY_IS_TRUE(tab->GetActivePane() == visible);
+                VERIFY_IS_TRUE(tab->GetRootPane()->GetActivePane() == visible);
                 VERIFY_ARE_EQUAL(focused, tab->IsFocused());
                 VERIFY_ARE_EQUAL(focused ? 1u : 0u, focusEvents);
+                tab->Focus(FocusState::Programmatic);
+                VERIFY_IS_TRUE(tab->GetActivePane() == visible);
+                VERIFY_IS_TRUE(tab->GetRootPane()->GetActivePane() == visible);
             }
         });
     }

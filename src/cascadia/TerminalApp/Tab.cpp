@@ -3191,33 +3191,36 @@ namespace winrt::TerminalApp::implementation
         }
         if (focusTarget)
         {
-            // Only restore input focus for the tab that owned it before hiding.
             if (wasFocused)
             {
                 _rootPane->FocusPane(focusTarget);
             }
+            // Preserve pane selection without synthesizing input focus in a background tab.
             _UpdateActivePane(focusTarget);
             // Defer the actual XAML Focus to a low-priority dispatcher tick
             // (see RestoreStashedAgentPane for the explanation — synchronous
             // Programmatic focus drops silently on a just-re-parented
             // element; deferring lets XAML's layout pass complete first).
-            if (const auto termPane = focusTarget->GetContent().try_as<winrt::TerminalApp::TerminalPaneContent>(); wasFocused && termPane)
+            if (wasFocused)
             {
-                if (const auto termControl = termPane.GetTermControl())
+                if (const auto termPane = focusTarget->GetContent().try_as<winrt::TerminalApp::TerminalPaneContent>())
                 {
-                    auto dispatcher = DispatcherQueue::GetForCurrentThread();
-                    if (dispatcher)
+                    if (const auto termControl = termPane.GetTermControl())
                     {
-                        auto weakControl = winrt::make_weak(termControl);
-                        dispatcher.TryEnqueue(DispatcherQueuePriority::Low, [weakControl, weakThis = get_weak()]() {
-                            const auto tab = weakThis.get();
-                            const auto ctrl = weakControl.get();
-                            // A transferred layout may restore a different final focus.
-                            if (tab && ctrl && tab->GetActiveTerminalControl() == ctrl)
-                            {
-                                ctrl.Focus(winrt::Windows::UI::Xaml::FocusState::Programmatic);
-                            }
-                        });
+                        auto dispatcher = DispatcherQueue::GetForCurrentThread();
+                        if (dispatcher)
+                        {
+                            auto weakControl = winrt::make_weak(termControl);
+                            dispatcher.TryEnqueue(DispatcherQueuePriority::Low, [weakControl, weakThis = get_weak()]() {
+                                const auto tab = weakThis.get();
+                                const auto ctrl = weakControl.get();
+                                // A transferred layout may restore a different final focus.
+                                if (tab && ctrl && tab->GetActiveTerminalControl() == ctrl)
+                                {
+                                    ctrl.Focus(winrt::Windows::UI::Xaml::FocusState::Programmatic);
+                                }
+                            });
+                        }
                     }
                 }
             }
