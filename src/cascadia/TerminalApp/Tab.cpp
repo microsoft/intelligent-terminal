@@ -3168,6 +3168,7 @@ namespace winrt::TerminalApp::implementation
             // the stash; the toggle just no-ops here.
             return;
         }
+        // Hiding the focused element can clear the tab's focus state.
         const auto wasFocused = IsFocused();
         parent->HidePane(agentPane);
         _UpdateConnectionClosedState();
@@ -3196,15 +3197,11 @@ namespace winrt::TerminalApp::implementation
                 _rootPane->FocusPane(focusTarget);
             }
             _UpdateActivePane(focusTarget);
-            if (!wasFocused)
-            {
-                return;
-            }
             // Defer the actual XAML Focus to a low-priority dispatcher tick
             // (see RestoreStashedAgentPane for the explanation — synchronous
             // Programmatic focus drops silently on a just-re-parented
             // element; deferring lets XAML's layout pass complete first).
-            if (const auto termPane = focusTarget->GetContent().try_as<winrt::TerminalApp::TerminalPaneContent>())
+            if (const auto termPane = focusTarget->GetContent().try_as<winrt::TerminalApp::TerminalPaneContent>(); wasFocused && termPane)
             {
                 if (const auto termControl = termPane.GetTermControl())
                 {
