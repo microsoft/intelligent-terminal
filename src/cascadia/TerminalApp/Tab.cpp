@@ -3216,7 +3216,7 @@ namespace winrt::TerminalApp::implementation
                             const auto tab = weakThis.get();
                             const auto ctrl = weakControl.get();
                             // A transferred layout may restore a different final focus.
-                            if (tab && ctrl && tab->IsFocused() && tab->GetActiveTerminalControl() == ctrl)
+                            if (tab && ctrl && tab->GetActiveTerminalControl() == ctrl)
                             {
                                 ctrl.Focus(winrt::Windows::UI::Xaml::FocusState::Programmatic);
                             }
