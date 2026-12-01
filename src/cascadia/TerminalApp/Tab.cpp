@@ -3195,7 +3195,7 @@ namespace winrt::TerminalApp::implementation
             {
                 _rootPane->FocusPane(focusTarget);
             }
-            // Preserve pane selection without synthesizing input focus in a background tab.
+            // This clears/sets _lastActive and updates MRU without synthesizing input focus.
             _UpdateActivePane(focusTarget);
             // Defer the actual XAML Focus to a low-priority dispatcher tick
             // (see RestoreStashedAgentPane for the explanation — synchronous
