@@ -3168,6 +3168,7 @@ namespace winrt::TerminalApp::implementation
             // the stash; the toggle just no-ops here.
             return;
         }
+        const auto wasFocused = IsFocused();
         parent->HidePane(agentPane);
         _UpdateConnectionClosedState();
         PaneProjectionChanged.raise();
@@ -3189,11 +3190,16 @@ namespace winrt::TerminalApp::implementation
         }
         if (focusTarget)
         {
-            // FocusPane first (focusTarget's `_lastActive` is still false
-            // since agent pane was the active one). Then _UpdateActivePane
-            // for the bookkeeping.
-            _rootPane->FocusPane(focusTarget);
+            // Only restore input focus for the tab that owned it before hiding.
+            if (wasFocused)
+            {
+                _rootPane->FocusPane(focusTarget);
+            }
             _UpdateActivePane(focusTarget);
+            if (!wasFocused)
+            {
+                return;
+            }
             // Defer the actual XAML Focus to a low-priority dispatcher tick
             // (see RestoreStashedAgentPane for the explanation — synchronous
             // Programmatic focus drops silently on a just-re-parented
@@ -3210,7 +3216,7 @@ namespace winrt::TerminalApp::implementation
                             const auto tab = weakThis.get();
                             const auto ctrl = weakControl.get();
                             // A transferred layout may restore a different final focus.
-                            if (tab && ctrl && tab->GetActiveTerminalControl() == ctrl)
+                            if (tab && ctrl && tab->IsFocused() && tab->GetActiveTerminalControl() == ctrl)
                             {
                                 ctrl.Focus(winrt::Windows::UI::Xaml::FocusState::Programmatic);
                             }
