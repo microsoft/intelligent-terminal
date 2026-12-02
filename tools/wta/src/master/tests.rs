@@ -15525,9 +15525,7 @@ async fn sidebar_activation_survives_disconnect_and_deduplicates_pending_retries
 
 #[tokio::test(flavor = "current_thread")]
 async fn sidebar_activation_reservation_deduplicates_distinct_activation_ids() {
-    use crate::agent_sessions::{
-        AgentStatus, CliSource, SessionEvent, SessionLocation, SessionOrigin,
-    };
+    use crate::agent_sessions::{AgentStatus, CliSource, SessionLocation, SessionOrigin};
     use crate::session_registry::{
         parse_session_activate_response, SessionActivateParams, SessionIdentity, SessionInfo,
     };
@@ -15578,7 +15576,7 @@ async fn sidebar_activation_reservation_deduplicates_distinct_activation_ids() {
     row.cli_source = Some(CliSource::Copilot);
     row.location = SessionLocation::Host;
     row.origin = Some(SessionOrigin::Unknown);
-    row.status = Some(AgentStatus::Historical);
+    row.status = Some(AgentStatus::InUse);
     let identity = SessionIdentity::from_info(&row);
     state.registry.upsert(row).await;
 
@@ -15613,38 +15611,19 @@ async fn sidebar_activation_reservation_deduplicates_distinct_activation_ids() {
                 .is_some_and(|detail| detail.contains("already being resumed")));
             assert_eq!(*wt.calls.lock().unwrap(), vec!["create_tab".to_string()]);
 
-            handle_session_hook(
-                &state,
-                SessionEvent::SessionStarted {
-                    key: sid.to_string(),
-                    cli_source: CliSource::Copilot,
-                    pane_session_id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee".into(),
-                    cwd: "C:\\repo".into(),
-                    title: "Resumed session".into(),
-                },
-                false,
-            )
-            .await
-            .unwrap();
-
-            let after_hook = SessionActivateParams {
-                identity: identity.clone(),
-                window_id: 44,
-                activation_id: "focus-bound-pane".into(),
-            };
-            let focus_response = handle_session_activate(&state, &after_hook).await.unwrap();
-            let focus_receipt = parse_session_activate_response(&focus_response.0).unwrap();
-            assert!(focus_receipt.accepted);
-            assert_eq!(focus_receipt.action, "focus");
-            assert_eq!(
-                *wt.calls.lock().unwrap(),
-                vec!["create_tab".to_string(), "focus_pane".to_string()]
-            );
-
             wt.release.notify_one();
             let first_response = caller.await.unwrap().unwrap();
             let first_receipt = parse_session_activate_response(&first_response.0).unwrap();
             assert!(first_receipt.accepted);
+            let after_binding = SessionActivateParams {
+                identity: identity.clone(),
+                window_id: 44,
+                activation_id: "focus-bound-pane".into(),
+            };
+            let focus_response = handle_session_activate(&state, &after_binding).await.unwrap();
+            let focus_receipt = parse_session_activate_response(&focus_response.0).unwrap();
+            assert!(focus_receipt.accepted);
+            assert_eq!(focus_receipt.action, "focus");
             assert_eq!(
                 *wt.calls.lock().unwrap(),
                 vec![
@@ -15655,6 +15634,102 @@ async fn sidebar_activation_reservation_deduplicates_distinct_activation_ids() {
             );
         })
         .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn sidebar_resume_com_start_releases_ambiguous_reservation_for_retry() {
+    use crate::agent_sessions::{AgentStatus, CliSource, SessionEvent, SessionLocation, SessionOrigin};
+    use crate::session_registry::{
+        parse_session_activate_response, SessionActivateParams, SessionIdentity, SessionInfo,
+    };
+    use std::sync::Mutex as StdMutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    let _resolver = mock_native_delegate_executables();
+    struct AmbiguousCreate {
+        calls: StdMutex<Vec<String>>,
+        create_calls: AtomicUsize,
+    }
+    #[async_trait::async_trait]
+    impl crate::shell::wt_channel::WtChannel for AmbiguousCreate {
+        async fn request(
+            &self,
+            method: &str,
+            _params: serde_json::Value,
+        ) -> anyhow::Result<serde_json::Value> {
+            self.calls.lock().unwrap().push(method.to_string());
+            if method == "create_tab" {
+                if self.create_calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                    return Err(crate::shell::wt_channel::WtcliOneShotError::TimedOut {
+                        timeout: Duration::from_millis(1),
+                        kill_error: None,
+                        reap_error: None,
+                        reap_timeout: None,
+                    }
+                    .into());
+                }
+                return Ok(serde_json::json!({ "session_id": "retry-pane" }));
+            }
+            assert_eq!(method, "focus_pane");
+            Ok(serde_json::json!({}))
+        }
+        fn is_available(&self) -> bool {
+            true
+        }
+    }
+
+    let wt = Arc::new(AmbiguousCreate {
+        calls: StdMutex::new(Vec::new()),
+        create_calls: AtomicUsize::new(0),
+    });
+    let state = make_state_with_wt(wt.clone());
+    let sid = SessionId::new("ambiguous-com-resume");
+    let mut row = SessionInfo::new(sid.clone(), "C:\\repo".into());
+    row.provider_id = Some("copilot".into());
+    row.cli_source = Some(CliSource::Copilot);
+    row.location = SessionLocation::Host;
+    row.origin = Some(SessionOrigin::Unknown);
+    row.status = Some(AgentStatus::Historical);
+    let identity = SessionIdentity::from_info(&row);
+    state.registry.upsert(row).await;
+    let first = SessionActivateParams {
+        identity: identity.clone(),
+        window_id: 42,
+        activation_id: "ambiguous-first".into(),
+    };
+    let first_response = handle_session_activate(&state, &first).await.unwrap();
+    assert!(!parse_session_activate_response(&first_response.0).unwrap().accepted);
+
+    handle_master_agent_event(&state, &serde_json::json!({
+        "event": "agent.session.start", "cli_source": "copilot", "agent_session_id": sid.to_string(),
+        "pane_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "payload": {"cwd":"C:\\repo", "title":"Resumed"}
+    })).await;
+    handle_session_hook(
+        &state,
+        SessionEvent::PaneClosed {
+            pane_session_id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee".into(),
+        },
+        false,
+    )
+    .await
+    .unwrap();
+
+    let retry = SessionActivateParams {
+        identity,
+        window_id: 43,
+        activation_id: "retry-after-com-close".into(),
+    };
+    let retry_response = handle_session_activate(&state, &retry).await.unwrap();
+    let receipt = parse_session_activate_response(&retry_response.0).unwrap();
+    assert!(
+        receipt.accepted,
+        "reservation should be cleared after COM binding and pane close: {receipt:?}"
+    );
+    assert_eq!(
+        *wt.calls.lock().unwrap(),
+        vec!["create_tab", "create_tab", "focus_pane"]
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]

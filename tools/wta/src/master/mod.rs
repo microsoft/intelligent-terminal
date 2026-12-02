@@ -9991,24 +9991,9 @@ async fn handle_session_event(
     }
 
     let activity_only = session_event_is_activity_only(&event);
-    let resume_binding = match &event {
-        crate::agent_sessions::SessionEvent::SessionStarted {
-            key,
-            pane_session_id,
-            ..
-        }
-        | crate::agent_sessions::SessionEvent::ResumePaneAssigned {
-            key,
-            pane_session_id,
-        } => Some((key.clone(), pane_session_id.clone())),
-        _ => None,
-    };
     let status_key = session_event_status_key(state, &event).await;
     let (applied, refresh_key) =
         apply_master_session_event(state, event, is_born_bound, birth_location).await;
-    if let Some((session_id, pane_session_id)) = resume_binding {
-        release_pending_sidebar_resume_for_binding(state, &session_id, &pane_session_id).await;
-    }
     if applied {
         broadcast_session_status_change(
             state,
@@ -10033,6 +10018,26 @@ async fn handle_session_event(
 /// refresh. The caller chooses whether to await that refresh (helper request
 /// path) or schedule it after returning to the COM event loop.
 async fn apply_master_session_event(
+    state: &MasterStateInner,
+    mut event: crate::agent_sessions::SessionEvent,
+    is_born_bound: bool,
+    birth_location: crate::agent_sessions::SessionLocation,
+) -> (bool, Option<String>) {
+    let resume_binding = match &event {
+        crate::agent_sessions::SessionEvent::SessionStarted { key, pane_session_id, .. }
+        | crate::agent_sessions::SessionEvent::ResumePaneAssigned { key, pane_session_id } => {
+            Some((key.clone(), pane_session_id.clone()))
+        }
+        _ => None,
+    };
+    let result = apply_master_session_event_inner(state, event, is_born_bound, birth_location).await;
+    if let Some((session_id, pane_session_id)) = resume_binding {
+        release_pending_sidebar_resume_for_binding(state, &session_id, &pane_session_id).await;
+    }
+    result
+}
+
+async fn apply_master_session_event_inner(
     state: &MasterStateInner,
     mut event: crate::agent_sessions::SessionEvent,
     is_born_bound: bool,
