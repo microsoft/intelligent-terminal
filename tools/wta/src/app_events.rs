@@ -606,7 +606,14 @@ impl App {
         };
         if invalidates_action_hits {
             self.recommendation_action_hits.clear();
-            self.pressed_recommendation_action = None;
+            // These updates can leave the same action painted. Revalidate its
+            // region and identity on release instead of discarding the press.
+            if !matches!(
+                &event,
+                AppEvent::TimingMetric { .. } | AppEvent::AgentMessageEnd { .. }
+            ) {
+                self.pressed_recommendation_action = None;
+            }
         }
         if self.context_menu_input_invalidates(&event) {
             self.invalidate_context_menu();

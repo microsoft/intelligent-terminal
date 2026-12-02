@@ -29588,6 +29588,124 @@ mod action_prerequisite_adjacent_proof {
     }
 
     #[test]
+    fn timing_metric_repaint_preserves_an_unchanged_button_gesture() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for insert in [false, true] {
+            let mut app = ready(vec![send_choice("pane-9", "echo harmless")]);
+            let point = button(&mut app, insert);
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), point);
+            app.handle_event(AppEvent::TimingMetric {
+                session_id: DEFAULT_TAB_ID.into(),
+                note: "completed".into(),
+            });
+            assert_eq!(button(&mut app, insert), point);
+            mouse(&mut app, MouseEventKind::Up(MouseButton::Left), point);
+            let execution = app
+                .test_recommendation_rx
+                .as_mut()
+                .unwrap()
+                .try_recv()
+                .expect("a timing update must not discard an unchanged painted action");
+            assert_eq!(execution.insert_only, insert);
+            assert_eq!(
+                execution.choice.actions,
+                send_choice("pane-9", "echo harmless").actions
+            );
+            assert_eq!(execution.context.target_pane_id(), Some("pane-9"));
+            no_dispatch(&mut app);
+        }
+    }
+
+    #[test]
+    fn agent_message_end_repaint_preserves_an_unchanged_button_gesture() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for insert in [false, true] {
+            let mut app = ready(vec![send_choice("pane-9", "echo harmless")]);
+            let point = button(&mut app, insert);
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), point);
+            app.handle_event(AppEvent::AgentMessageEnd {
+                session_id: DEFAULT_TAB_ID.into(),
+            });
+            assert!(!app.current_tab().turn.is_in_flight());
+            assert_eq!(button(&mut app, insert), point);
+            mouse(&mut app, MouseEventKind::Up(MouseButton::Left), point);
+            let execution = app
+                .test_recommendation_rx
+                .as_mut()
+                .unwrap()
+                .try_recv()
+                .expect("agent completion must not discard an unchanged painted action");
+            assert_eq!(execution.insert_only, insert);
+            assert_eq!(
+                execution.choice.actions,
+                send_choice("pane-9", "echo harmless").actions
+            );
+            assert_eq!(execution.context.target_pane_id(), Some("pane-9"));
+            no_dispatch(&mut app);
+        }
+    }
+
+    #[test]
+    fn asynchronous_repaint_still_rejects_changed_action_context() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for insert in [false, true] {
+            for change in ["tab", "session", "prompt", "choice", "index", "region"] {
+                let mut app = ready(vec![send_choice("pane-9", "echo harmless")]);
+                let point = button(&mut app, insert);
+                mouse(&mut app, MouseEventKind::Down(MouseButton::Left), point);
+                if change == "region" {
+                    if let TurnState::Surfaced { end_pending, .. } = &mut app.current_tab_mut().turn
+                    {
+                        *end_pending = true;
+                    }
+                }
+                app.handle_event(AppEvent::AgentMessageEnd {
+                    session_id: DEFAULT_TAB_ID.into(),
+                });
+                match change {
+                    "tab" => {
+                        let tab = app.tab_sessions.remove(DEFAULT_TAB_ID).unwrap();
+                        app.tab_sessions.insert("replacement-tab".into(), tab);
+                        app.tab_id = Some("replacement-tab".into());
+                    }
+                    "session" => {
+                        app.current_tab_mut().session_id = Some("replacement-session".into());
+                    }
+                    "prompt" => {
+                        if let TurnState::Surfaced { prompt, .. } = &mut app.current_tab_mut().turn
+                        {
+                            prompt.id += 1;
+                        }
+                    }
+                    "choice" => stage_surfaced_recommendation(
+                        &mut app,
+                        vec![send_choice("pane-9", "echo replacement")],
+                        0,
+                        Some("pane-9"),
+                    ),
+                    "index" => {
+                        if let TurnState::Surfaced {
+                            outcome: TurnOutcome::Recommendation(set),
+                            ..
+                        } = &mut app.current_tab_mut().turn
+                        {
+                            set.choices.clear();
+                        }
+                    }
+                    "region" => {}
+                    _ => unreachable!(),
+                }
+                render_to_text(&mut app, 100, 40);
+                mouse(&mut app, MouseEventKind::Up(MouseButton::Left), point);
+                no_dispatch(&mut app);
+            }
+        }
+    }
+
+    #[test]
     fn incomplete_outside_and_dragged_button_gestures_never_dispatch() {
         let _locale = crate::test_support::lock_locale();
         rust_i18n::set_locale("en-US");
