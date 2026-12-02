@@ -423,6 +423,9 @@ async fn execute_choice(
     event_tx: &mpsc::UnboundedSender<AppEvent>,
 ) -> Result<()> {
     for action in &choice.actions {
+        validate_action(action)?;
+    }
+    for action in &choice.actions {
         match action {
             RecommendedAction::Send { parent, input } => {
                 ensure_non_empty("parent", parent)?;
@@ -770,7 +773,7 @@ fn validate_action(action: &RecommendedAction) -> Result<()> {
     match action {
         RecommendedAction::Send { parent: _, input } => {
             // parent may be empty for auto-fix actions (filled in at execution time)
-            ensure_non_empty("input", input)?;
+            validate_shell_command_input(input)?;
         }
         RecommendedAction::OpenAndSend {
             parent,
@@ -780,6 +783,9 @@ fn validate_action(action: &RecommendedAction) -> Result<()> {
             ..
         } => {
             ensure_non_empty("input", input)?;
+            if agent.is_none() {
+                validate_shell_command_input(input)?;
+            }
             if let Some(parent) = parent.as_deref() {
                 ensure_non_empty("parent", parent)?;
             }
@@ -798,6 +804,18 @@ fn validate_action(action: &RecommendedAction) -> Result<()> {
         }
     }
 
+    Ok(())
+}
+
+/// Shell commands are literal single-line text; delegated tasks are separate.
+pub(crate) fn validate_shell_command_input(input: &str) -> Result<()> {
+    ensure_non_empty("input", input)?;
+    if input.contains(['\r', '\n']) {
+        bail!("This command contains a line break. Provide a single-line command, or, if the task needs multiple steps and the tool is available, propose delegating it with `delegate_task_in_new_workspace`.");
+    }
+    if input.chars().any(|ch| ch.is_ascii_control()) {
+        bail!("shell commands must not contain ASCII control characters (U+0000–U+001F or U+007F)");
+    }
     Ok(())
 }
 
@@ -2430,7 +2448,7 @@ mod tests {
             rationale: String::new(),
             actions: vec![RecommendedAction::Send {
                 parent: "target-pane".to_string(),
-                input: "git status\r\n".to_string(),
+                input: "git status".to_string(),
             }],
         };
 

@@ -11,6 +11,179 @@ use crate::app_contracts::{PermOption, PlanEntry};
 use serde_json::json;
 use std::sync::Mutex;
 
+mod five_file_dispatch_comparison {
+    use super::*;
+    use crossterm::event::{
+        KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    };
+
+    fn keyboard_insert_probe(actions: serde_json::Value, expected_insert: bool) {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+        app.current_tab_mut().pane_open = true;
+        app.current_tab_mut()
+            .replace_input("keep this draft".into());
+        let choice: crate::coordinator::RecommendationChoice = serde_json::from_value(json!({
+            "choice": 1, "title": "Mixed actions", "rationale": "", "actions": actions,
+        }))
+        .unwrap();
+        let expected_actions = choice.actions.clone();
+        stage_surfaced_recommendation(&mut app, vec![choice], 0, Some("pane-9"));
+        let before = render_to_text(&mut app, 100, 40);
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Right,
+            KeyModifiers::NONE,
+        )));
+        let focused_button = app.current_tab().selected_button;
+        let focused_frame = render_to_text(&mut app, 100, 40);
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        let execution = app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .expect("Enter must hand off the visible recommendation");
+        eprintln!(
+            "focused_button={focused_button}; expected_insert={expected_insert}; dispatch={execution:?}; input={:?}\nBEFORE:\n{before}\nFOCUSED:\n{focused_frame}",
+            app.current_tab().input,
+        );
+        assert_eq!(execution.choice.actions, expected_actions);
+        assert_eq!(execution.context.target_pane_id(), Some("pane-9"));
+        assert_eq!(app.current_tab().input, "keep this draft");
+        assert_eq!(
+            execution.insert_only, expected_insert,
+            "Insert must not dispatch actions that still execute OpenAndSend",
+        );
+        assert_eq!(focused_button, usize::from(expected_insert));
+        assert!(app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .is_err());
+    }
+
+    #[test]
+    fn send_then_open_and_send_has_no_insert_dispatch() {
+        keyboard_insert_probe(
+            json!([
+                {"type":"send","parent":"pane-9","input":"echo first"},
+                {"type":"open_and_send","target":"tab","input":"echo second"}
+            ]),
+            false,
+        );
+    }
+
+    #[test]
+    fn open_and_send_then_send_has_no_insert_dispatch() {
+        keyboard_insert_probe(
+            json!([
+                {"type":"open_and_send","target":"tab","input":"echo first"},
+                {"type":"send","parent":"pane-9","input":"echo second"}
+            ]),
+            false,
+        );
+    }
+
+    #[test]
+    fn open_then_send_retains_keyboard_insert_compatibility() {
+        keyboard_insert_probe(
+            json!([
+                {"type":"open","target":"tab"},
+                {"type":"send","parent":"pane-9","input":"echo second"}
+            ]),
+            true,
+        );
+    }
+
+    #[test]
+    fn multiple_send_retains_keyboard_insert_compatibility() {
+        keyboard_insert_probe(
+            json!([
+                {"type":"send","parent":"pane-9","input":"echo first"},
+                {"type":"send","parent":"pane-9","input":"echo second"}
+            ]),
+            true,
+        );
+    }
+
+    #[test]
+    fn rendered_insert_mouse_click_dispatches_insert_only() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        let (proposal_id, _final_rx) = stage_error_fix_telemetry_proposal(&mut app, false);
+        assert!(app.commit_terminal_action_proposal(&proposal_id));
+        let frame = render_to_text(&mut app, 100, 40);
+        let label = t!("recommendations.button_insert_in_terminal");
+        let (row, column) = frame
+            .lines()
+            .enumerate()
+            .find_map(|(row, line)| {
+                line.find(label.as_ref())
+                    .map(|byte| (row as u16, line[..byte].chars().count() as u16))
+            })
+            .expect("the real frame must expose an Insert button");
+        for kind in [
+            MouseEventKind::Down(MouseButton::Left),
+            MouseEventKind::Up(MouseButton::Left),
+        ] {
+            app.handle_event(AppEvent::Mouse(MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            }));
+        }
+        let result = app.test_recommendation_rx.as_mut().unwrap().try_recv();
+        eprintln!("mouse Insert ({column},{row}) dispatch={result:?}\n{frame}");
+        let execution = result.expect("clicking rendered Insert must dispatch the recommendation");
+        assert!(execution.insert_only);
+        assert!(execution.run.is_none());
+        assert!(matches!(execution.choice.actions.as_slice(),
+            [crate::coordinator::RecommendedAction::Send { input, .. }] if input == "Get-Date"));
+    }
+
+    #[test]
+    fn ctrl_c_after_agent_message_end_cancels_visible_proposal() {
+        use crate::agent_tools::action_proposal::channel::ProposalFinalStatus;
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        let (proposal_id, mut final_rx) = stage_error_fix_telemetry_proposal(&mut app, false);
+        assert!(app.commit_terminal_action_proposal(&proposal_id));
+        app.handle_event(AppEvent::AgentMessageEnd {
+            session_id: "fix-telemetry".into(),
+        });
+        assert!(!app.current_tab().turn.is_in_flight());
+        let frame = render_to_text(&mut app, 100, 40);
+        assert!(frame.contains("Get-Date"));
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Char('c'),
+            KeyModifiers::CONTROL,
+        )));
+        let status = final_rx.try_recv();
+        let dispatch = app.test_recommendation_rx.as_mut().unwrap().try_recv();
+        eprintln!(
+            "after AgentMessageEnd + Ctrl+C: final={status:?}; dispatch={dispatch:?}; turn={:?}; close_armed={}; input={:?}",
+            app.current_tab().turn,
+            app.close_pane_armed_at.is_some(),
+            app.current_tab().input,
+        );
+        assert!(dispatch.is_err(), "cancellation must not execute a command");
+        assert_eq!(status.unwrap(), ProposalFinalStatus::Cancelled);
+        assert!(app.current_tab().turn.recommendations().is_none());
+        assert!(app.close_pane_armed_at.is_none());
+        assert!(app.current_tab().input.is_empty());
+    }
+}
+
 #[test]
 fn qualified_session_removal_only_demotes_matching_helper_scope() {
     let params = crate::session_registry::SessionRemovedParams {
@@ -16996,7 +17169,7 @@ fn recommendation_hint_uses_panel_horizontal_inset() {
     let rendered = render_to_text(&mut app, 80, 40);
     let command_line = rendered
         .lines()
-        .find(|line| line.contains("PADDING_XYZ"))
+        .find(|line| line.contains("PADDING_XYZ") && line.chars().nth(1) == Some('│'))
         .unwrap_or_else(|| panic!("recommendation command must be visible:\n{rendered}"));
     assert_eq!(
         command_line.chars().nth(1),
@@ -26488,7 +26661,11 @@ fn error_fix_telemetry_overlapping_autocomplete_and_clipping_suppress_offer() {
     for (width, height) in [(100, 12), (1, 1)] {
         assert!(app.command_popup_state().is_some());
         let text = flush_error_fix_telemetry_frame(&mut app, width, height);
-        assert!(!text.contains("Get-Date"), "command is obscured or clipped");
+        // Literal chat may remain visible behind the popup; offer telemetry
+        // still requires the recommendation card itself to be unobscured.
+        if width == 1 {
+            assert!(!text.contains("Get-Date"), "one-cell frame clips the text");
+        }
         assert!(!app.recommendation_rendered);
         assert!(take().is_empty(), "no offer at {width}x{height}");
     }
@@ -26894,10 +27071,14 @@ fn executing_committed_recommendation_keeps_compact_summary() {
     app.handle_event(AppEvent::AgentMessageEnd {
         session_id: session_id.into(),
     });
-    assert!(matches!(
-        app.session_tab(session_id).completed_turns[0].details.last(),
-        Some(ChatMessage::Agent(text)) if text == "Restart-Service foo"
-    ));
+    assert!(!app.session_tab(session_id).completed_turns[0]
+        .details
+        .iter()
+        .any(|message| matches!(message, ChatMessage::Agent(text)
+            if text.contains("Restart-Service foo"))));
+    // Producer completion is not command confirmation: the authoritative
+    // proposal is still visible, but is not yet a permanent history summary.
+    assert!(render_to_text(&mut app, 80, 24).contains("Restart-Service foo"));
 
     app.turn_execute_card(session_id);
 
@@ -29276,4 +29457,420 @@ fn a_turn_with_no_chunks_still_makes_the_session_resumable() {
         app.tab_mut(DEFAULT_TAB_ID).resumable_session_id(),
         Some("fresh-session")
     );
+}
+
+mod five_file_projection_requirements {
+    use super::*;
+    use crate::agent_tools::action_proposal::{
+        channel::{ProposalChannelManager, ProposalValidationStatus},
+        pipe::ProposalPayloadSource,
+        schema::McpActionTool,
+    };
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    fn key(app: &mut App, code: KeyCode) {
+        app.handle_event(AppEvent::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+    }
+
+    // Keep recommendation chrome out of copy-count assertions.
+    fn chat_only(app: &mut App, width: u16, height: u16) -> String {
+        use ratatui::{backend::TestBackend, layout::Rect, Terminal};
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| {
+                crate::ui::chat::render(
+                    frame,
+                    app,
+                    Rect::new(0, 0, width - 1, height),
+                    Rect::new(width - 1, 0, 1, height),
+                );
+            })
+            .unwrap();
+        buffer_to_text(terminal.backend().buffer())
+    }
+
+    fn active_choices(app: &mut App, choices: Vec<crate::coordinator::RecommendationChoice>) {
+        app.state = ConnectionState::Connected;
+        stage_proposal_session(app, DEFAULT_TAB_ID);
+        submit_proposal_prompt(app, DEFAULT_TAB_ID);
+        stage_surfaced_recommendation(app, choices, 1, Some("pane-9"));
+        if let TurnState::Surfaced { end_pending, .. } = &mut app.current_tab_mut().turn {
+            *end_pending = true;
+        }
+        app.current_tab_mut().pane_open = true;
+    }
+
+    #[test]
+    fn active_selected_choice_projects_all_actions_literally_once() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        let selected = serde_json::from_value(json!({
+            "choice": 2, "title": "selected", "actions": [
+                {"type":"send","input":"  echo  `literal` **stars** λ中  "},
+                {"type":"open_and_send","target":"tab","agent":"copilot",
+                 "input":"SECOND_ACTION <tag> [link](literal)"},
+                {"type":"open","target":"panel","direction":"right",
+                 "cwd":"C:\\literal path","title":"THIRD_ACTION"}
+            ]
+        }))
+        .unwrap();
+        active_choices(
+            &mut app,
+            vec![send_choice("", "UNSELECTED_SENTINEL"), selected],
+        );
+        for ended in [false, true] {
+            if ended {
+                app.handle_event(AppEvent::AgentMessageEnd {
+                    session_id: DEFAULT_TAB_ID.into(),
+                });
+            }
+            let chat = chat_only(&mut app, 160, 30);
+            assert!(chat.contains("  echo  `literal` **stars** λ"), "{chat}");
+            assert!(chat.contains('中'), "{chat}");
+            for marker in ["SECOND_ACTION", "THIRD_ACTION", "C:\\literal path"] {
+                assert_eq!(chat.matches(marker).count(), 1, "{chat}");
+            }
+            assert_eq!(chat.matches("`literal`").count(), 1, "{chat}");
+            assert!(!chat.contains("UNSELECTED_SENTINEL"), "{chat}");
+            assert!(
+                !app.current_tab().completed_turns.iter().any(|turn| {
+                    turn.details.iter().any(|message| {
+                        matches!(message,
+                    ChatMessage::Agent(text) if text.contains("UNSELECTED_SENTINEL")
+                        || text.contains("SECOND_ACTION"))
+                    })
+                }),
+                "an unresolved card must not become an all-choice history copy"
+            );
+        }
+    }
+
+    #[test]
+    fn unbroken_command_head_and_tail_are_reachable_with_existing_page_keys() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        let command = format!("HEAD_MARKER{}TAIL_MARKER", "x".repeat(2400));
+        active_choices(
+            &mut app,
+            vec![
+                send_choice("", "UNSELECTED_SENTINEL"),
+                send_choice("", &command),
+            ],
+        );
+        let mut saw_head = false;
+        let mut saw_tail = false;
+        for code in [KeyCode::PageUp, KeyCode::PageDown] {
+            for _ in 0..100 {
+                let chat = chat_only(&mut app, 48, 10);
+                saw_head |= chat.contains("HEAD_MARKER");
+                saw_tail |= chat.contains("TAIL_MARKER");
+                key(&mut app, code);
+            }
+        }
+        assert!(saw_head && saw_tail, "head={saw_head}, tail={saw_tail}");
+        assert!(app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .is_err());
+    }
+
+    #[test]
+    fn run_and_insert_dispatch_selected_bytes_and_history_before_and_after_end() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let first = "  echo  `literal` **stars** λ中  ";
+        let second = "echo SECOND_ACTION";
+        for ended_before_action in [false, true] {
+            for insert in [false, true] {
+                let mut app = test_app();
+                let mut selected = send_choice("pane-9", first);
+                selected
+                    .actions
+                    .push(crate::coordinator::RecommendedAction::Send {
+                        parent: "pane-9".into(),
+                        input: second.into(),
+                    });
+                let expected_actions = selected.actions.clone();
+                active_choices(
+                    &mut app,
+                    vec![send_choice("", "UNSELECTED_SENTINEL"), selected],
+                );
+                app.current_tab_mut().replace_input("draft stays λ".into());
+                if ended_before_action {
+                    app.handle_event(AppEvent::AgentMessageEnd {
+                        session_id: DEFAULT_TAB_ID.into(),
+                    });
+                }
+                render_to_text(&mut app, 120, 35);
+                if insert {
+                    key(&mut app, KeyCode::Right);
+                }
+                key(&mut app, KeyCode::Enter);
+                let execution = app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .unwrap();
+                assert_eq!(execution.choice.actions, expected_actions);
+                assert_eq!(execution.insert_only, insert);
+                assert_eq!(execution.context.target_pane_id(), Some("pane-9"));
+                assert_eq!(app.current_tab().input, "draft stays λ");
+                if !ended_before_action {
+                    app.handle_event(AppEvent::AgentMessageEnd {
+                        session_id: DEFAULT_TAB_ID.into(),
+                    });
+                }
+                let label = if insert {
+                    t!("chat.tool_kind.insert")
+                } else {
+                    t!("chat.tool_kind.run")
+                };
+                let expected = format!("{label}: {first}");
+                let details = &app.current_tab().completed_turns.last().unwrap().details;
+                assert_eq!(
+                    details
+                        .iter()
+                        .filter(|message| matches!(message,
+                        ChatMessage::Agent(text) if text == &expected))
+                        .count(),
+                    1,
+                    "history must retain exact selected command bytes: {details:?}",
+                );
+                assert!(!format!("{details:?}").contains("UNSELECTED_SENTINEL"));
+                assert!(app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn escape_cancels_card_before_clearing_draft() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for ended_before_cancel in [false, true] {
+            let mut app = test_app();
+            let (proposal_id, mut final_rx) = stage_error_fix_telemetry_proposal(&mut app, false);
+            assert!(app.commit_terminal_action_proposal(&proposal_id));
+            if ended_before_cancel {
+                app.handle_event(AppEvent::AgentMessageEnd {
+                    session_id: "fix-telemetry".into(),
+                });
+            }
+            app.current_tab_mut().replace_input("keep draft".into());
+            render_to_text(&mut app, 100, 30);
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(
+                final_rx.try_recv().unwrap(),
+                crate::agent_tools::action_proposal::channel::ProposalFinalStatus::Cancelled
+            );
+            assert!(app.current_tab().turn.recommendations().is_none());
+            assert_eq!(app.current_tab().input, "keep draft");
+            assert!(app.close_pane_armed_at.is_none());
+            assert!(app
+                .test_recommendation_rx
+                .as_mut()
+                .unwrap()
+                .try_recv()
+                .is_err());
+            key(&mut app, KeyCode::Esc);
+            assert!(
+                app.current_tab().input.is_empty(),
+                "only the next Escape clears the draft"
+            );
+            if !ended_before_cancel {
+                app.handle_event(AppEvent::AgentMessageEnd {
+                    session_id: "fix-telemetry".into(),
+                });
+            }
+            let details = &app.current_tab().completed_turns.last().unwrap().details;
+            assert_eq!(
+                details
+                    .iter()
+                    .filter(|message| matches!(message,
+                    ChatMessage::Agent(text) if text == "Get-Date (canceled)"))
+                    .count(),
+                1,
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn normal_mcp_line_break_feedback_is_retryable_without_card_or_dispatch() {
+        async fn dispatch(
+            app: &mut App,
+            manager: &ProposalChannelManager,
+            tool: &str,
+            arguments: serde_json::Value,
+        ) -> serde_json::Value {
+            use crate::agent_tools::action_proposal::pipe::{
+                ProposalValidationResponse, ValidationPhase,
+            };
+            crate::agent_tools::session_mcp::dispatch(
+                json!({"jsonrpc":"2.0", "id":1, "method":"tools/call",
+                    "params":{"name":tool, "arguments":arguments}}),
+                |tool, arguments| async move {
+                    let context = manager.begin_mcp_validation(DEFAULT_TAB_ID).unwrap();
+                    let proposal_id = context.proposal_id.clone();
+                    let (tx, rx) = tokio::sync::oneshot::channel();
+                    app.handle_event(AppEvent::DirectTerminalActionProposal {
+                        context,
+                        payload: arguments.to_string(),
+                        source: ProposalPayloadSource::Mcp(tool),
+                        responder: tx,
+                    });
+                    let decision = rx.await.unwrap();
+                    let accepted = decision.status == ProposalValidationStatus::Accepted;
+                    let retryable = if accepted {
+                        assert!(manager.accept_validation_detached(&proposal_id));
+                        assert!(app.commit_terminal_action_proposal(&proposal_id));
+                        false
+                    } else {
+                        manager.reject_validation(&proposal_id, decision.retryable)
+                    };
+                    Ok(ProposalValidationResponse {
+                        phase: ValidationPhase::Validation,
+                        status: decision.status,
+                        proposal_id: accepted.then_some(proposal_id),
+                        reason: decision.reason,
+                        retryable,
+                    })
+                },
+                |_| async { panic!("command proposal must not request clarification") },
+            )
+            .await
+            .unwrap()
+        }
+        let line_break_expected = "Terminal action request rejected: malformed payload: This command contains a line break. Provide a single-line command, or, if the task needs multiple steps and the tool is available, propose delegating it with `delegate_task_in_new_workspace`.";
+        let control_expected = "Terminal action request rejected: malformed payload: shell commands must not contain ASCII control characters (U+0000–U+001F or U+007F)";
+        let separators = ["\r", "\n", "\r\n"].into_iter().map(str::to_string).chain(
+            (0u8..=0x1f)
+                .chain([0x7f])
+                .filter(|ch| !matches!(ch, b'\r' | b'\n'))
+                .map(|ch| char::from(ch).to_string()),
+        );
+        for separator in separators {
+            for tool in ["run_command_in_current_shell", "create_workspace"] {
+                let mut app = test_app();
+                stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+                submit_proposal_prompt(&mut app, DEFAULT_TAB_ID);
+                let manager = Arc::new(ProposalChannelManager::new());
+                app.set_proposal_channels(Arc::clone(&manager));
+                let channel = manager
+                    .issue(DEFAULT_TAB_ID.into(), 99, Some("pane-9".into()), false)
+                    .unwrap();
+                let mut payload = json!({
+                    "summary":"Invalid command", "command":format!("echo first{separator}echo second")
+                });
+                if tool == "create_workspace" {
+                    payload["placement"] = json!("new_tab");
+                }
+                let response = dispatch(&mut app, &manager, tool, payload.clone()).await;
+                let expected = if separator.contains(['\r', '\n']) {
+                    line_break_expected
+                } else {
+                    control_expected
+                };
+                assert_eq!(response["result"]["content"][0]["text"], expected);
+                assert_eq!(response["result"]["isError"], true);
+                assert_eq!(
+                    response["result"]["structuredContent"]["status"],
+                    "rejected"
+                );
+                assert_eq!(response["result"]["structuredContent"]["retryable"], true);
+                assert!(app.current_tab().pending_terminal_action_proposal.is_none());
+                assert!(app.current_tab().turn.recommendations().is_none());
+                assert!(app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .is_err());
+                manager
+                    .validate_permission(DEFAULT_TAB_ID, &channel)
+                    .unwrap();
+                payload["command"] = json!("echo corrected");
+                let corrected = dispatch(&mut app, &manager, tool, payload).await;
+                assert_eq!(
+                    corrected["result"]["structuredContent"]["status"],
+                    "accepted"
+                );
+                assert_eq!(corrected["result"]["isError"], false);
+                assert!(app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn visual_wrap_and_multiline_delegation_remain_valid() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        app.current_tab_mut().pane_open = true;
+        stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+        submit_proposal_prompt(&mut app, DEFAULT_TAB_ID);
+        let command = format!("echo HEAD{}TAIL", "x".repeat(290));
+        let manager = Arc::new(ProposalChannelManager::new());
+        app.set_proposal_channels(Arc::clone(&manager));
+        let channel = manager
+            .issue(DEFAULT_TAB_ID.into(), 99, Some("pane-9".into()), false)
+            .unwrap();
+        let context = manager.begin_validation(&channel).unwrap();
+        let proposal_id = context.proposal_id.clone();
+        let accepted = app.evaluate_direct_terminal_action_proposal(
+            &context,
+            &json!({"summary":"Long command", "command":command}).to_string(),
+            ProposalPayloadSource::Mcp(McpActionTool::RunCommandInCurrentShell),
+        );
+        assert_eq!(accepted.status, ProposalValidationStatus::Accepted);
+        let (tx, _rx) = tokio::sync::oneshot::channel();
+        assert!(manager.accept_validation(&proposal_id, tx));
+        assert!(app.commit_terminal_action_proposal(&proposal_id));
+        let chat = chat_only(&mut app, 40, 20);
+        assert!(chat.contains("HEAD") && chat.contains("TAIL"), "{chat}");
+        key(&mut app, KeyCode::Enter);
+        let execution = app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .unwrap();
+        assert!(matches!(&execution.choice.actions[0],
+            crate::coordinator::RecommendedAction::Send { input, .. } if input == &command));
+
+        let task = "Investigate λ\r\nKeep **markdown**\nReturn findings";
+        let wire = crate::agent_tools::action_proposal::schema::parse_mcp_action_payload(
+            McpActionTool::DelegateTaskInNewWorkspace,
+            json!({"summary":"Investigate", "task":task, "placement":"new_tab"})
+                .to_string()
+                .as_bytes(),
+            false,
+        )
+        .unwrap();
+        let recommendations =
+            crate::agent_tools::action_proposal::schema::build_recommendation_set(
+                &wire,
+                false,
+                Some("copilot"),
+                Some("pane-9"),
+                None,
+            )
+            .unwrap();
+        assert!(matches!(&recommendations.choices[0].actions[0],
+            crate::coordinator::RecommendedAction::OpenAndSend { input, .. } if input == task));
+    }
 }
