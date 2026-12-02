@@ -27444,12 +27444,42 @@ namespace TerminalAppLocalTests
         TestOnUIThread([&]() {
             const auto tab = page->_GetFocusedTabImpl();
             VERIFY_IS_NOT_NULL(tab);
+            const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
+            page->_tabStrip.SelectedItem(tab->TabViewItem());
+            uint32_t selectionChanges = 0;
+            const auto selectionToken = page->_tabStrip.SelectionChanged([&](auto&&, auto&&) {
+                ++selectionChanges;
+            });
+            const auto revokeSelection = wil::scope_exit([&]() {
+                page->_tabStrip.SelectionChanged(selectionToken);
+            });
             for (uint32_t i = 0; i < 128; ++i)
             {
                 VERIFY_IS_TRUE(page->_MoveTab(tab, MoveTabArgs{ L"", MoveTabDirection::Backward }));
+                const auto nativeSelection = strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>();
+                VERIFY_IS_TRUE(nativeSelection.Tab() == tab->TabViewItem());
+                VERIFY_ARE_EQUAL(0u, selectionChanges);
             }
             page->UpdateLayout();
             VERIFY_ARE_EQUAL(0u, page->_GetFocusedTabIndex().value());
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == tab->TabViewItem());
+
+            const auto unselectedTab = page->_tabs.GetAt(2);
+            VERIFY_IS_TRUE(page->_MoveTab(unselectedTab, MoveTabArgs{ L"", MoveTabDirection::Backward }));
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == tab->TabViewItem());
+            VERIFY_ARE_EQUAL(0u, selectionChanges);
+
+            VERIFY_IS_TRUE(page->_SelectTab(1));
+            VERIFY_ARE_EQUAL(1u, selectionChanges);
+            auto selected = page->_tabs.GetAt(1);
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == selected->TabViewItem());
+
+            NewTerminalArgs args;
+            VERIFY_SUCCEEDED(page->_OpenNewTab(args));
+            const auto newTab = page->_GetFocusedTabImpl();
+            VERIFY_IS_NOT_NULL(newTab);
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == newTab->TabViewItem());
+            VERIFY_ARE_EQUAL(2u, selectionChanges);
         });
 
         for (uint32_t i = 1; i < 32; ++i)

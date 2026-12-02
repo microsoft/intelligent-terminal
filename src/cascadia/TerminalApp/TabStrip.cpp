@@ -2929,7 +2929,7 @@ namespace winrt::TerminalApp::implementation
         // that node while WinUI's selected-node vector still references it.
         // Clear native selection first; _syncViewportItems restores the tab
         // after the root items have reached their new order.
-        if (SelectedItem() == item)
+        if (SelectedItem())
         {
             const auto previousSync = std::exchange(_syncingViewportSelection, true);
             const auto endSync = wil::scope_exit([&]() noexcept { _syncingViewportSelection = previousSync; });
