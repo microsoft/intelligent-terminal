@@ -2,7 +2,7 @@ use ratatui::prelude::*;
 use ratatui::widgets::{Paragraph, Wrap};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use crate::app::App;
+use crate::app::{App, RecommendationActionHit};
 use crate::coordinator::{OpenTarget, RecommendationChoice, RecommendedAction};
 use crate::theme;
 use crate::ui::action_panel::{recommendation_card_height, PanelMode};
@@ -21,16 +21,23 @@ use crate::ui::card::{self, CARD_MIN_SIZE};
 /// height that fits — `render_card` lets cassowary squash the inner content
 /// area, so the user keeps the border, button, and as many content rows as
 /// fit. This avoids the previous "tall card in squashed pane → nothing
-/// renders" failure mode. Returns the bounds of cards with painted content.
-pub fn render(frame: &mut Frame, app: &App, area: Rect, mode: PanelMode) -> Option<Rect> {
+/// renders" failure mode. Returns painted-card bounds and complete action hits.
+pub fn render(
+    frame: &mut Frame,
+    app: &App,
+    area: Rect,
+    mode: PanelMode,
+) -> (Option<Rect>, Vec<RecommendationActionHit>) {
+    let mut hits = Vec::new();
     let Some(recs) = app.current_tab().turn.recommendations() else {
-        return None;
+        return (None, hits);
     };
     if mode == PanelMode::Hidden || area.width == 0 || area.height == 0 {
-        return None;
+        return (None, hits);
     }
     if mode == PanelMode::Compact {
-        return render_compact(frame, app, area).then_some(area);
+        let visible = render_compact(frame, app, area, &mut hits);
+        return (visible.then_some(area), hits);
     }
 
     let mut rendered: Option<Rect> = None;
@@ -64,16 +71,21 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect, mode: PanelMode) -> Opti
                 width: area.width,
                 height: render_h,
             };
-            if render_card(frame, app, card_area, choice, idx) {
+            if render_card(frame, app, card_area, choice, idx, &mut hits) {
                 rendered = Some(rendered.map_or(card_area, |bounds| bounds.union(card_area)));
             }
         }
         canvas_top += h;
     }
-    rendered
+    (rendered, hits)
 }
 
-fn render_compact(frame: &mut Frame, app: &App, area: Rect) -> bool {
+fn render_compact(
+    frame: &mut Frame,
+    app: &App,
+    area: Rect,
+    hits: &mut Vec<RecommendationActionHit>,
+) -> bool {
     let Some(recommendations) = app.current_tab().turn.recommendations() else {
         return false;
     };
@@ -119,7 +131,15 @@ fn render_compact(frame: &mut Frame, app: &App, area: Rect) -> bool {
         let focused = (app.current_tab().recommendation_focus
             == crate::app::RecommendationFocus::Button)
             .then_some(app.current_tab().selected_button);
-        card::render_buttons(frame, button_area, &buttons, focused);
+        hits.extend(
+            card::render_buttons_with_hit_regions(frame, button_area, &buttons, focused)
+                .into_iter()
+                .map(|(button_index, area)| RecommendationActionHit {
+                    area,
+                    choice_index: selected,
+                    button_index,
+                }),
+        );
     }
     summary_width > 1
 }
@@ -171,6 +191,7 @@ fn render_card(
     area: Rect,
     choice: &RecommendationChoice,
     idx: usize,
+    hits: &mut Vec<RecommendationActionHit>,
 ) -> bool {
     if area.width < CARD_MIN_SIZE || area.height < CARD_MIN_SIZE {
         return false;
@@ -213,7 +234,15 @@ fn render_card(
         } else {
             None
         };
-        card::render_buttons(frame, button_inner, &buttons, focused);
+        hits.extend(
+            card::render_buttons_with_hit_regions(frame, button_inner, &buttons, focused)
+                .into_iter()
+                .map(|(button_index, area)| RecommendationActionHit {
+                    area,
+                    choice_index: idx,
+                    button_index,
+                }),
+        );
     }
     content_inner.width > 0 && content_inner.height > 0
 }
@@ -225,12 +254,9 @@ enum CardBodyKind {
 
 fn extract_card_content(choice: &RecommendationChoice) -> (String, Vec<String>, CardBodyKind) {
     let display = recommendation_display_text(choice);
-    let (buttons, body_kind) = match choice.actions.first() {
+    let (mut buttons, body_kind) = match choice.actions.first() {
         Some(RecommendedAction::Send { .. }) => (
-            vec![
-                t!("recommendations.button_run_command").into_owned(),
-                t!("recommendations.button_insert_in_terminal").into_owned(),
-            ],
+            vec![t!("recommendations.button_run_command").into_owned()],
             CardBodyKind::Code,
         ),
         Some(RecommendedAction::OpenAndSend { target, .. }) => {
@@ -252,6 +278,9 @@ fn extract_card_content(choice: &RecommendationChoice) -> (String, Vec<String>, 
             CardBodyKind::Description,
         ),
     };
+    if choice.allows_insert() {
+        buttons.push(t!("recommendations.button_insert_in_terminal").into_owned());
+    }
     (display, buttons, body_kind)
 }
 
@@ -316,6 +345,30 @@ pub(super) fn recommendation_display_text(choice: &RecommendationChoice) -> Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_then_send_preserves_primary_presentation_with_insert() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let choice: RecommendationChoice = serde_json::from_value(serde_json::json!({
+            "choice": 1, "title": "Open and send", "rationale": "",
+            "actions": [
+                {"type": "open", "target": "tab"},
+                {"type": "send", "parent": "pane", "input": "echo harmless"}
+            ]
+        }))
+        .unwrap();
+        let (display, buttons, body_kind) = extract_card_content(&choice);
+        assert_eq!(display, recommendation_display_text(&choice));
+        assert!(matches!(body_kind, CardBodyKind::Description));
+        assert_eq!(
+            buttons,
+            vec![
+                t!("recommendations.button_open_tab").into_owned(),
+                t!("recommendations.button_insert_in_terminal").into_owned(),
+            ]
+        );
+    }
 
     #[test]
     fn compact_summary_paragraph_right_aligns_for_rtl() {

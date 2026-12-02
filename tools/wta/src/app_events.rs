@@ -495,6 +495,102 @@ impl App {
         }
     }
 
+    fn recommendation_action_at(&self, column: u16, row: u16) -> Option<RecommendationActionHit> {
+        let tab = self.current_tab();
+        if self.mode != AppMode::Chat
+            || tab.current_view != View::Chat
+            || !self.pane_focused
+            || !tab.pane_open
+            || !self.recommendation_rendered
+            || self.state != ConnectionState::Connected
+            || self.help_overlay_visible
+            || self.command_popup_visible()
+            || self.model_popup_state().is_some()
+            || self.config_popup_state().is_some()
+            || self.agent_popup_state().is_some()
+            || !tab.user_input.is_empty()
+            || !tab.permission.is_empty()
+        {
+            return None;
+        }
+        self.recommendation_action_hits
+            .iter()
+            .copied()
+            .find(|hit| hit.area.contains((column, row).into()))
+    }
+
+    fn handle_recommendation_mouse(&mut self, mouse: crossterm::event::MouseEvent) -> bool {
+        use crossterm::event::{MouseButton, MouseEventKind};
+        match mouse.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                self.pressed_recommendation_action = None;
+                let Some(hit) = self
+                    .recommendation_action_at(mouse.column, mouse.row)
+                    .filter(|_| mouse.modifiers.is_empty())
+                else {
+                    return false;
+                };
+                let tab = self.current_tab();
+                let Some(prompt_id) = tab.turn.prompt_id() else {
+                    return false;
+                };
+                let Some(choice) = tab
+                    .turn
+                    .recommendations()
+                    .and_then(|set| set.choices.get(hit.choice_index))
+                    .cloned()
+                else {
+                    return false;
+                };
+                self.pressed_recommendation_action = Some(PressedRecommendationAction {
+                    hit,
+                    tab_id: self.active_mouse_tab_id(),
+                    session_id: tab.session_id.clone(),
+                    prompt_id,
+                    choice,
+                });
+                self.text_selection.clear();
+                self.cancel_completed_turn_click();
+                self.pressed_input_dialog = None;
+                let tab = self.current_tab_mut();
+                tab.input_all_selected = false;
+                tab.input_vertical_goal = None;
+                true
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                let Some(pressed) = self.pressed_recommendation_action.take() else {
+                    return false;
+                };
+                self.text_selection.clear();
+                let hit = self.recommendation_action_at(mouse.column, mouse.row);
+                let tab = self.current_tab();
+                let unchanged = pressed.tab_id == self.active_mouse_tab_id()
+                    && pressed.session_id == tab.session_id
+                    && Some(pressed.prompt_id) == tab.turn.prompt_id()
+                    && tab
+                        .turn
+                        .recommendations()
+                        .and_then(|set| set.choices.get(pressed.hit.choice_index))
+                        == Some(&pressed.choice);
+                if mouse.modifiers.is_empty() && hit == Some(pressed.hit) && unchanged {
+                    let tab = self.current_tab_mut();
+                    tab.selected_recommendation = pressed.hit.choice_index;
+                    tab.selected_button = pressed.hit.button_index;
+                    tab.recommendation_focus = RecommendationFocus::Button;
+                    tab.clear_completed_turn_selection();
+                    self.close_pane_armed_at = None;
+                    self.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+                }
+                true
+            }
+            MouseEventKind::Moved => false,
+            _ => {
+                self.pressed_recommendation_action = None;
+                false
+            }
+        }
+    }
+
     pub(super) async fn handle_event_and_capture(&mut self, event: AppEvent) {
         self.handle_event(event);
         // Freeze Autofix evidence before queue admission in this event,
@@ -503,6 +599,15 @@ impl App {
     }
 
     pub(super) fn handle_event(&mut self, event: AppEvent) {
+        let invalidates_action_hits = match &event {
+            AppEvent::Mouse(_) | AppEvent::Tick | AppEvent::RevealTick => false,
+            AppEvent::FocusChanged(focused) => *focused != self.pane_focused,
+            _ => self.event_requires_redraw(&event),
+        };
+        if invalidates_action_hits {
+            self.recommendation_action_hits.clear();
+            self.pressed_recommendation_action = None;
+        }
         if self.context_menu_input_invalidates(&event) {
             self.invalidate_context_menu();
         }
@@ -543,6 +648,11 @@ impl App {
         };
         if breaks_typing {
             self.current_tab_mut().break_input_undo_group();
+        }
+        if let AppEvent::Mouse(mouse) = &event {
+            if self.handle_recommendation_mouse(*mouse) {
+                return;
+            }
         }
         match event {
             AppEvent::AutofixSnapshotReady { request_id, result } => {
@@ -4036,11 +4146,13 @@ impl App {
                         == Some(crate::agent_sessions::SessionOrigin::Unknown)
                 {
                     if let Some(key) = self.agent_sessions.key_for_pane(&pane_id) {
-                        self.publish_session_hook(crate::agent_sessions::SessionEvent::ShellPrompt {
-                            pane_session_id: pane_id.clone(),
-                            key,
-                            context: params.get("foreground_retirement").cloned(),
-                        });
+                        self.publish_session_hook(
+                            crate::agent_sessions::SessionEvent::ShellPrompt {
+                                pane_session_id: pane_id.clone(),
+                                key,
+                                context: params.get("foreground_retirement").cloned(),
+                            },
+                        );
                     }
                 }
 

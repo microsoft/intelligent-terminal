@@ -11,6 +11,179 @@ use crate::app_contracts::{PermOption, PlanEntry};
 use serde_json::json;
 use std::sync::Mutex;
 
+mod five_file_dispatch_comparison {
+    use super::*;
+    use crossterm::event::{
+        KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    };
+
+    fn keyboard_insert_probe(actions: serde_json::Value, expected_insert: bool) {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+        app.current_tab_mut().pane_open = true;
+        app.current_tab_mut()
+            .replace_input("keep this draft".into());
+        let choice: crate::coordinator::RecommendationChoice = serde_json::from_value(json!({
+            "choice": 1, "title": "Mixed actions", "rationale": "", "actions": actions,
+        }))
+        .unwrap();
+        let expected_actions = choice.actions.clone();
+        stage_surfaced_recommendation(&mut app, vec![choice], 0, Some("pane-9"));
+        let before = render_to_text(&mut app, 100, 40);
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Right,
+            KeyModifiers::NONE,
+        )));
+        let focused_button = app.current_tab().selected_button;
+        let focused_frame = render_to_text(&mut app, 100, 40);
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        let execution = app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .expect("Enter must hand off the visible recommendation");
+        eprintln!(
+            "focused_button={focused_button}; expected_insert={expected_insert}; dispatch={execution:?}; input={:?}\nBEFORE:\n{before}\nFOCUSED:\n{focused_frame}",
+            app.current_tab().input,
+        );
+        assert_eq!(execution.choice.actions, expected_actions);
+        assert_eq!(execution.context.target_pane_id(), Some("pane-9"));
+        assert_eq!(app.current_tab().input, "keep this draft");
+        assert_eq!(
+            execution.insert_only, expected_insert,
+            "Insert must not dispatch actions that still execute OpenAndSend",
+        );
+        assert_eq!(focused_button, usize::from(expected_insert));
+        assert!(app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .is_err());
+    }
+
+    #[test]
+    fn send_then_open_and_send_has_no_insert_dispatch() {
+        keyboard_insert_probe(
+            json!([
+                {"type":"send","parent":"pane-9","input":"echo first"},
+                {"type":"open_and_send","target":"tab","input":"echo second"}
+            ]),
+            false,
+        );
+    }
+
+    #[test]
+    fn open_and_send_then_send_has_no_insert_dispatch() {
+        keyboard_insert_probe(
+            json!([
+                {"type":"open_and_send","target":"tab","input":"echo first"},
+                {"type":"send","parent":"pane-9","input":"echo second"}
+            ]),
+            false,
+        );
+    }
+
+    #[test]
+    fn open_then_send_retains_keyboard_insert_compatibility() {
+        keyboard_insert_probe(
+            json!([
+                {"type":"open","target":"tab"},
+                {"type":"send","parent":"pane-9","input":"echo second"}
+            ]),
+            true,
+        );
+    }
+
+    #[test]
+    fn multiple_send_retains_keyboard_insert_compatibility() {
+        keyboard_insert_probe(
+            json!([
+                {"type":"send","parent":"pane-9","input":"echo first"},
+                {"type":"send","parent":"pane-9","input":"echo second"}
+            ]),
+            true,
+        );
+    }
+
+    #[test]
+    fn rendered_insert_mouse_click_dispatches_insert_only() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        let (proposal_id, _final_rx) = stage_error_fix_telemetry_proposal(&mut app, false);
+        assert!(app.commit_terminal_action_proposal(&proposal_id));
+        let frame = render_to_text(&mut app, 100, 40);
+        let label = t!("recommendations.button_insert_in_terminal");
+        let (row, column) = frame
+            .lines()
+            .enumerate()
+            .find_map(|(row, line)| {
+                line.find(label.as_ref())
+                    .map(|byte| (row as u16, line[..byte].chars().count() as u16))
+            })
+            .expect("the real frame must expose an Insert button");
+        for kind in [
+            MouseEventKind::Down(MouseButton::Left),
+            MouseEventKind::Up(MouseButton::Left),
+        ] {
+            app.handle_event(AppEvent::Mouse(MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            }));
+        }
+        let result = app.test_recommendation_rx.as_mut().unwrap().try_recv();
+        eprintln!("mouse Insert ({column},{row}) dispatch={result:?}\n{frame}");
+        let execution = result.expect("clicking rendered Insert must dispatch the recommendation");
+        assert!(execution.insert_only);
+        assert!(execution.run.is_none());
+        assert!(matches!(execution.choice.actions.as_slice(),
+            [crate::coordinator::RecommendedAction::Send { input, .. }] if input == "Get-Date"));
+    }
+
+    #[test]
+    fn ctrl_c_after_agent_message_end_cancels_visible_proposal() {
+        use crate::agent_tools::action_proposal::channel::ProposalFinalStatus;
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        let (proposal_id, mut final_rx) = stage_error_fix_telemetry_proposal(&mut app, false);
+        assert!(app.commit_terminal_action_proposal(&proposal_id));
+        app.handle_event(AppEvent::AgentMessageEnd {
+            session_id: "fix-telemetry".into(),
+        });
+        assert!(!app.current_tab().turn.is_in_flight());
+        let frame = render_to_text(&mut app, 100, 40);
+        assert!(frame.contains("Get-Date"));
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Char('c'),
+            KeyModifiers::CONTROL,
+        )));
+        let status = final_rx.try_recv();
+        let dispatch = app.test_recommendation_rx.as_mut().unwrap().try_recv();
+        eprintln!(
+            "after AgentMessageEnd + Ctrl+C: final={status:?}; dispatch={dispatch:?}; turn={:?}; close_armed={}; input={:?}",
+            app.current_tab().turn,
+            app.close_pane_armed_at.is_some(),
+            app.current_tab().input,
+        );
+        assert!(dispatch.is_err(), "cancellation must not execute a command");
+        assert_eq!(status.unwrap(), ProposalFinalStatus::Cancelled);
+        assert!(app.current_tab().turn.recommendations().is_none());
+        assert!(app.close_pane_armed_at.is_none());
+        assert!(app.current_tab().input.is_empty());
+    }
+}
+
 #[test]
 fn qualified_session_removal_only_demotes_matching_helper_scope() {
     let params = crate::session_registry::SessionRemovedParams {
@@ -29276,4 +29449,352 @@ fn a_turn_with_no_chunks_still_makes_the_session_resumable() {
         app.tab_mut(DEFAULT_TAB_ID).resumable_session_id(),
         Some("fresh-session")
     );
+}
+
+mod action_prerequisite_adjacent_proof {
+    use super::*;
+    use crossterm::event::{
+        KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    };
+
+    fn ready(choices: Vec<RecommendationChoice>) -> App {
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+        app.current_tab_mut().pane_open = true;
+        stage_surfaced_recommendation(&mut app, choices, 0, Some("pane-9"));
+        app.current_tab_mut()
+            .replace_input("keep this draft".into());
+        app
+    }
+
+    fn button(app: &mut App, insert: bool) -> (u16, u16) {
+        let frame = render_to_text(app, 100, 40);
+        let label = if insert {
+            t!("recommendations.button_insert_in_terminal")
+        } else {
+            t!("recommendations.button_run_command")
+        };
+        frame
+            .lines()
+            .enumerate()
+            .filter_map(|(row, line)| {
+                line.find(label.as_ref())
+                    .map(|byte| (line[..byte].chars().count() as u16, row as u16))
+            })
+            .nth(app.current_tab().selected_recommendation)
+            .unwrap_or_else(|| panic!("missing visible button {label}:\n{frame}"))
+    }
+
+    fn mouse(app: &mut App, kind: MouseEventKind, (column, row): (u16, u16)) {
+        app.handle_event(AppEvent::Mouse(MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+
+    fn key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) {
+        app.handle_event(AppEvent::Key(KeyEvent::new(code, modifiers)));
+    }
+
+    fn no_dispatch(app: &mut App) {
+        assert!(app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .is_err());
+        assert_eq!(app.current_tab().input, "keep this draft");
+        assert!(app.close_pane_armed_at.is_none());
+    }
+
+    #[test]
+    fn painted_run_and_insert_dispatch_selected_choice_once_preserving_draft_and_target() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for alternate in [false, true] {
+            for insert in [false, true] {
+                let mut expected = send_choice("pane-9", "echo primary");
+                let mut choices = vec![expected.clone()];
+                if alternate {
+                    expected = send_choice("pane-9", "echo alternate");
+                    expected.choice = 2;
+                    expected.title = "Alternate command".into();
+                    choices.push(expected.clone());
+                }
+                let mut app = ready(choices);
+                if alternate {
+                    key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+                    assert_eq!(app.current_tab().selected_recommendation, 1);
+                }
+                let point = button(&mut app, insert);
+                mouse(&mut app, MouseEventKind::Down(MouseButton::Left), point);
+                no_dispatch(&mut app);
+                mouse(&mut app, MouseEventKind::Up(MouseButton::Left), point);
+                let execution = app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .expect("a completed click must dispatch the painted action");
+                assert_eq!(execution.choice.actions, expected.actions);
+                assert_eq!(execution.choice.choice, expected.choice);
+                assert_eq!(execution.context.target_pane_id(), Some("pane-9"));
+                assert_eq!(execution.insert_only, insert);
+                if insert {
+                    assert!(execution.run.is_none());
+                }
+                mouse(&mut app, MouseEventKind::Up(MouseButton::Left), point);
+                no_dispatch(&mut app);
+            }
+        }
+    }
+
+    #[test]
+    fn repaint_and_timer_events_preserve_an_unchanged_button_gesture() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for insert in [false, true] {
+            for event in [
+                None,
+                Some(AppEvent::Tick),
+                Some(AppEvent::RevealTick),
+                Some(AppEvent::FocusChanged(true)),
+            ] {
+                let mut app = ready(vec![send_choice("pane-9", "echo harmless")]);
+                let point = button(&mut app, insert);
+                mouse(&mut app, MouseEventKind::Down(MouseButton::Left), point);
+                if let Some(event) = event {
+                    app.handle_event(event);
+                }
+                assert_eq!(button(&mut app, insert), point);
+                mouse(&mut app, MouseEventKind::Up(MouseButton::Left), point);
+                let execution = app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .unwrap();
+                assert_eq!(execution.insert_only, insert);
+                assert_eq!(
+                    execution.choice.actions,
+                    send_choice("pane-9", "echo harmless").actions
+                );
+                no_dispatch(&mut app);
+            }
+        }
+    }
+
+    #[test]
+    fn incomplete_outside_and_dragged_button_gestures_never_dispatch() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for insert in [false, true] {
+            for gesture in ["up-only", "down-only", "release-outside", "drag-back"] {
+                let mut app = ready(vec![send_choice("pane-9", "echo harmless")]);
+                let point = button(&mut app, insert);
+                if gesture != "up-only" {
+                    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), point);
+                }
+                if gesture == "drag-back" {
+                    mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (0, 0));
+                }
+                if gesture != "down-only" {
+                    mouse(
+                        &mut app,
+                        MouseEventKind::Up(MouseButton::Left),
+                        if gesture == "release-outside" {
+                            (0, 0)
+                        } else {
+                            point
+                        },
+                    );
+                }
+                no_dispatch(&mut app);
+                assert!(
+                    app.current_tab().turn.recommendations().is_some(),
+                    "{gesture}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn resize_hide_focus_loss_and_help_invalidate_a_pressed_action() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for change in ["resize", "hidden", "focus", "help"] {
+            let mut app = ready(vec![send_choice("pane-9", "echo harmless")]);
+            let point = button(&mut app, false);
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), point);
+            match change {
+                "resize" => app.handle_event(AppEvent::Resize(90, 35)),
+                "hidden" => app.handle_event(AppEvent::WtEvent {
+                    method: "set_agent_state".into(),
+                    pane_id: String::new(),
+                    tab_id: Some(DEFAULT_TAB_ID.into()),
+                    params: json!({"tab_id": DEFAULT_TAB_ID, "pane_open": false}),
+                }),
+                "focus" => app.handle_event(AppEvent::FocusChanged(false)),
+                "help" => app.cmd_help(),
+                _ => unreachable!(),
+            }
+            mouse(&mut app, MouseEventKind::Up(MouseButton::Left), point);
+            no_dispatch(&mut app);
+            assert!(
+                app.current_tab().turn.recommendations().is_some(),
+                "{change}"
+            );
+        }
+    }
+
+    #[test]
+    fn overlay_paint_removes_underlying_action_hit_regions() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = ready(vec![send_choice("pane-9", "echo harmless")]);
+        let point = button(&mut app, false);
+        assert!(!app.recommendation_action_hits.is_empty());
+        app.cmd_help();
+        render_to_text(&mut app, 100, 40);
+        assert!(!app.recommendation_rendered);
+        assert!(app.recommendation_action_hits.is_empty());
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), point);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), point);
+        no_dispatch(&mut app);
+    }
+
+    #[test]
+    fn same_prompt_replacement_between_press_and_release_is_not_the_pressed_action() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for insert in [false, true] {
+            let mut app = ready(vec![send_choice("pane-9", "echo original")]);
+            let point = button(&mut app, insert);
+            let prompt_id = app.current_tab().turn.prompt_id();
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), point);
+            // Same prompt and choice index, but a different executable payload.
+            stage_surfaced_recommendation(
+                &mut app,
+                vec![send_choice("pane-9", "echo replacement")],
+                0,
+                Some("pane-9"),
+            );
+            assert_eq!(app.current_tab().turn.prompt_id(), prompt_id);
+            mouse(&mut app, MouseEventKind::Up(MouseButton::Left), point);
+            no_dispatch(&mut app);
+        }
+    }
+
+    #[test]
+    fn escape_and_ctrl_c_cancel_cards_before_drafts_on_both_agent_end_timings() {
+        use crate::agent_tools::action_proposal::channel::ProposalFinalStatus;
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for ended in [false, true] {
+            for escape in [false, true] {
+                let mut app = test_app();
+                let (proposal_id, mut final_rx) =
+                    stage_error_fix_telemetry_proposal(&mut app, false);
+                assert!(app.commit_terminal_action_proposal(&proposal_id));
+                app.current_tab_mut()
+                    .replace_input("keep this draft".into());
+                if ended {
+                    app.handle_event(AppEvent::AgentMessageEnd {
+                        session_id: "fix-telemetry".into(),
+                    });
+                }
+                assert!(render_to_text(&mut app, 100, 40).contains("Get-Date"));
+                key(
+                    &mut app,
+                    if escape {
+                        KeyCode::Esc
+                    } else {
+                        KeyCode::Char('c')
+                    },
+                    if escape {
+                        KeyModifiers::NONE
+                    } else {
+                        KeyModifiers::CONTROL
+                    },
+                );
+                assert_eq!(final_rx.try_recv().unwrap(), ProposalFinalStatus::Cancelled);
+                assert!(app.current_tab().turn.recommendations().is_none());
+                no_dispatch(&mut app);
+                app.handle_event(AppEvent::PromptCancellationSettled {
+                    prompt_id: 99,
+                    started: true,
+                });
+                key(&mut app, KeyCode::Char('c'), KeyModifiers::CONTROL);
+                assert!(app.current_tab().input.is_empty());
+                assert!(app.close_pane_armed_at.is_none());
+                assert!(app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn mixed_open_and_send_has_no_painted_insert_in_either_action_order() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for reverse in [false, true] {
+            let mut actions = vec![
+                json!({"type": "send", "parent": "pane-9", "input": "echo first"}),
+                json!({"type": "open_and_send", "target": "tab", "input": "echo second"}),
+            ];
+            if reverse {
+                actions.reverse();
+            }
+            let choice = serde_json::from_value(json!({
+                "choice": 1, "title": "Mixed actions", "rationale": "", "actions": actions,
+            }))
+            .unwrap();
+            let mut app = ready(vec![choice]);
+            let frame = render_to_text(&mut app, 100, 40);
+            assert!(
+                !frame.contains(t!("recommendations.button_insert_in_terminal").as_ref()),
+                "{frame}"
+            );
+            let expected = if reverse {
+                t!("recommendations.button_open_in_new_tab")
+            } else {
+                t!("recommendations.button_run_command")
+            };
+            assert!(frame.contains(expected.as_ref()), "{frame}");
+            no_dispatch(&mut app);
+        }
+    }
+
+    #[test]
+    fn invalid_button_selection_cannot_fall_back_to_running_a_card() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let run_only: RecommendationChoice = serde_json::from_value(json!({
+            "choice": 1, "title": "Open command", "rationale": "",
+            "actions": [
+                {"type": "send", "parent": "pane-9", "input": "echo harmless"},
+                {"type": "open_and_send", "target": "tab", "input": "echo harmless"}
+            ],
+        }))
+        .unwrap();
+        for (choice, invalid) in [
+            (send_choice("pane-9", "echo harmless"), 2),
+            (send_choice("pane-9", "echo harmless"), usize::MAX),
+            (run_only, 1),
+        ] {
+            let mut app = ready(vec![choice]);
+            render_to_text(&mut app, 100, 40);
+            app.current_tab_mut().selected_button = invalid;
+            key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+            no_dispatch(&mut app);
+            assert!(app.current_tab().turn.recommendations().is_some());
+        }
+    }
 }

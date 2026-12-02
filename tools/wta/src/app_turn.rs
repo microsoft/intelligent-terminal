@@ -779,8 +779,19 @@ impl App {
             .session_tab(session_id)
             .active_direct_proposal_id
             .clone();
-        let insert_only =
-            self.session_tab(session_id).selected_button == 1 && self.is_send_choice(&choice);
+        let insert_only = match self.session_tab(session_id).selected_button {
+            0 => false,
+            1 if choice.allows_insert() => true,
+            button => {
+                tracing::debug!(
+                    target: "coordinator",
+                    choice = choice.choice,
+                    button,
+                    "Ignoring unavailable recommendation action"
+                );
+                return;
+            }
+        };
         let command_label = if insert_only {
             t!("chat.tool_kind.insert")
         } else {

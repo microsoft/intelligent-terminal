@@ -1557,6 +1557,8 @@ pub struct App {
     pub(crate) queue_control_hits: Vec<QueueControlHit>,
     pub(crate) pressed_queue_control: Option<(QueueControlHit, bool)>,
     pub(crate) pressed_input_dialog: Option<PressedInputDialog>,
+    pub(crate) recommendation_action_hits: Vec<RecommendationActionHit>,
+    pub(crate) pressed_recommendation_action: Option<PressedRecommendationAction>,
     pub(crate) completed_turn_action_links: Vec<crate::action_links::CompletedTurnActionLink>,
     pub(crate) painted_completed_turn_action_links:
         Vec<crate::action_links::CompletedTurnActionLink>,
@@ -1915,6 +1917,8 @@ impl App {
             queue_control_hits: Vec::new(),
             pressed_queue_control: None,
             pressed_input_dialog: None,
+            recommendation_action_hits: Vec::new(),
+            pressed_recommendation_action: None,
             completed_turn_action_links: Vec::new(),
             painted_completed_turn_action_links: Vec::new(),
             pane_id: None,
@@ -6232,6 +6236,22 @@ pub(crate) struct PressedInputDialog {
     pub(crate) modifiers: KeyModifiers,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RecommendationActionHit {
+    pub(crate) area: Rect,
+    pub(crate) choice_index: usize,
+    pub(crate) button_index: usize,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct PressedRecommendationAction {
+    pub(crate) hit: RecommendationActionHit,
+    pub(crate) tab_id: String,
+    pub(crate) session_id: Option<String>,
+    pub(crate) prompt_id: u64,
+    pub(crate) choice: RecommendationChoice,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PressedCompletedTurn {
     pub(crate) tab_id: String,
@@ -7925,10 +7945,10 @@ impl App {
     }
 
     /// Returns the number of buttons for the currently selected choice card.
-    /// Send actions have 2 buttons (Run, Insert); OpenAndSend has 1 button.
+    /// Insert-capable choices have two buttons; other choices have one.
     fn button_count_for_selected(&self) -> usize {
         self.selected_recommendation_choice()
-            .map(|c| if self.is_send_choice(c) { 2 } else { 1 })
+            .map(|c| if c.allows_insert() { 2 } else { 1 })
             .unwrap_or(1)
     }
 
@@ -7948,14 +7968,6 @@ impl App {
         let button_count = self.button_count_for_selected();
         let tab = self.current_tab_mut();
         tab.selected_button = (tab.selected_button + button_count - 1) % button_count;
-    }
-
-    /// Returns true if the choice's primary action is Send (shell command).
-    fn is_send_choice(&self, choice: &RecommendationChoice) -> bool {
-        choice
-            .actions
-            .iter()
-            .any(|a| matches!(a, crate::coordinator::RecommendedAction::Send { .. }))
     }
 
     fn log_selection_phase_for(&self, session_id: &str, phase: &str, details: &str) {

@@ -19,6 +19,7 @@ fn render_content(frame: &mut Frame, app: &mut App) {
     app.completed_turn_action_links.clear();
     app.input_dialog_area = None;
     app.queue_control_hits.clear();
+    app.recommendation_action_hits.clear();
     app.recommendation_rendered = false;
 
     // Auth mode: show auth screen above the input box
@@ -235,8 +236,9 @@ fn render_content(frame: &mut Frame, app: &mut App) {
 
     chat::render(frame, app, h_chat[1], h_chat[2]);
     app.sync_rec_scroll_max(main_area.width, panel_layout.recommendation_height);
-    let recommendation_area =
+    let (recommendation_area, action_hits) =
         recommendations::render(frame, app, h_rec[1], panel_layout.recommendation_mode);
+    app.recommendation_action_hits = action_hits;
     app.recommendation_rendered = recommendation_area.is_some();
     if !app.current_tab().permission.is_empty() {
         permission::render(frame, app, h_perm[1]);
@@ -333,6 +335,9 @@ fn render_content(frame: &mut Frame, app: &mut App) {
         || !app.current_tab().user_input.is_empty()
     {
         app.recommendation_rendered = false;
+    }
+    if !app.recommendation_rendered {
+        app.recommendation_action_hits.clear();
     }
 }
 

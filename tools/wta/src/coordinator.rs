@@ -51,6 +51,18 @@ pub struct RecommendationChoice {
     pub actions: Vec<RecommendedAction>,
 }
 
+impl RecommendationChoice {
+    pub fn allows_insert(&self) -> bool {
+        self.actions
+            .iter()
+            .any(|action| matches!(action, RecommendedAction::Send { .. }))
+            && !self
+                .actions
+                .iter()
+                .any(|action| matches!(action, RecommendedAction::OpenAndSend { .. }))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OpenTarget {
@@ -422,6 +434,12 @@ async fn execute_choice(
     delegate_agents: &[DelegateAgentRuntime],
     event_tx: &mpsc::UnboundedSender<AppEvent>,
 ) -> Result<()> {
+    if insert_only && !choice.allows_insert() {
+        bail!(
+            "choice {} does not support Insert: requires a Send action and no OpenAndSend actions",
+            choice.choice
+        );
+    }
     for action in &choice.actions {
         match action {
             RecommendedAction::Send { parent, input } => {
@@ -2056,6 +2074,31 @@ mod tests {
 
         fn is_available(&self) -> bool {
             true
+        }
+    }
+
+    #[tokio::test]
+    async fn mixed_workspace_insert_is_rejected_before_terminal_effects() {
+        for reverse in [false, true] {
+            let mut choice: RecommendationChoice = serde_json::from_value(json!({
+                "choice": 1, "title": "Mixed actions", "rationale": "",
+                "actions": [
+                    {"type": "send", "parent": "pane", "input": "echo first"},
+                    {"type": "open_and_send", "target": "tab", "input": "echo second"}
+                ]
+            }))
+            .unwrap();
+            if reverse {
+                choice.actions.reverse();
+            }
+            let channel = Arc::new(RecordingWtChannel::default());
+            let shell = ShellManager::new().with_wt_channel(channel.clone() as Arc<dyn WtChannel>);
+            let (events, _rx) = mpsc::unbounded_channel();
+            let error = execute_choice(&choice, true, &shell, &[], &events)
+                .await
+                .unwrap_err();
+            assert_eq!(error.to_string(), "choice 1 does not support Insert: requires a Send action and no OpenAndSend actions");
+            assert!(channel.requests.lock().unwrap().is_empty());
         }
     }
 
