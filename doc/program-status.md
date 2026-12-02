@@ -10,7 +10,7 @@ terminal connection, not a title, executable name or inferred conversation.
 
 The wire field for explanatory text is `msg` (base64 UTF-8), not `message`.
 It is exposed as `message` in internal snapshots and events. The status line
-appends the current task's message when present, otherwise its title; tooltips
+appends the current task's message when present; otherwise, it uses the title. Tooltips
 retain both.
 
 ## Display and attention
@@ -40,6 +40,12 @@ cannot be answered by a program reporting Working, Done or Clear. Unseen errors
 and completions remain observable even when a subsequent report immediately
 returns to Idle. Focusing a pane does not acknowledge a result; deliberate input
 does. Acknowledging a result never clears a blocked task.
+A current Error record also remains Error after its unread result is
+acknowledged. Replacing that record with Idle or clearing it ends the current
+error; a retained unread error can still require attention independently.
+Blocked or Error without progress keeps the tab or pane identity icon instead
+of replacing it with an empty zero-percent ring. Reported nonzero progress and
+the indeterminate Working spinner still replace the icon.
 
 Tab and pane tooltips show bounded, plain-text task details, including task IDs,
 application labels, titles, blocking reasons and messages. Program text is
@@ -71,10 +77,11 @@ Ordinary CLIs could previously have no Agent status field at all.
 | Canonical input request, `input_message=Approve command?` | `Attention` | `Waiting for input` | `Waiting for input · Approve command?` |
 | `done`, `msg=Tests passed`, unread | `Idle` | `Idle` | `Completed · Tests passed` |
 | Done replaced by Idle, completion unread, no current message | `Idle` | `Idle` | `Completed` |
-| Done acknowledged, otherwise inactive | `Idle` | `Idle` | `Idle` |
+| Done acknowledged; otherwise inactive | `Idle` | `Idle` | `Idle` |
 | `error`, `msg=Build failed`, unread | `Error` | `Error` | `Error · Build failed` |
+| The same Error record after acknowledgement | `Error` | `Error` | `Error · Build failed` |
 | The same Error report, plus another unread Done | `Error` | `Error` | `Error · Build failed` |
-| Clear removes all records/results, otherwise inactive | `Idle` | `Idle` | `Idle` |
+| Clear removes all records/results; otherwise inactive | `Idle` | `Idle` | `Idle` |
 | Live session in another window, Done unread, `msg=Tests passed` | `Idle` | `Idle · In another window` | `Completed · Tests passed · In another window` |
 
 The composition is `status + optional progress + optional description`, without
@@ -111,6 +118,32 @@ The compatible `pane_statuses` response adds optional `program_status` metadata
 and explicit `input_required`/`canonical_error`/`canonical_working` flags. These
 flags retain real request/error/activity precedence rather than guessing it
 from a program-reported state.
+For a qualified foreground lifetime promoted by WTA, `osc_authority` carries
+the admission epoch and the promotion revision in the existing pane snapshot.
+Receivers that advertise `program_badge_dispositions` in `sessions/list`
+resolve exact managed, active-lease publications through that same snapshot
+channel. Terminal defers only the legacy badge while the disposition is
+pending; rejection releases it, and approval keeps it suppressed even after
+Root Clear. Older receivers use the existing lease and snapshot behavior.
+Current decisions are retained per pane rather than evicted by other panes.
+Terminal retries only after any in-flight read finishes. A content-free
+recovery probe lets WTA resolve a missing publication without replaying Program
+Status or acquiring authority. If the matching Reset was also lost, WTA returns
+a separate inactive rejection for that exact admission and revision; a later
+matching Reset does not make the rejected revision promotable. Omission from a
+snapshot does not mean rejection.
+A matching shell prompt retires ownership without removing the resumable
+binding and fences older authority reports and legacy progress receipts.
+A Program Status redraw is not a new legacy progress receipt, and an update
+that preserves the Core percentage cannot restore a retired badge percentage.
+Managed owner or admission replacement also fences the previous receipt and
+percentage until fresh progress supplies them.
+A newer inactive Done/Error result or Root Clear for that exact retired lifetime can update
+presentation, but not session activity.
+Accepted hook Working or Attention can start another foreground without
+replacing the binding. The typed prompt and its compatibility `vt_sequence`
+share a prompt ID scoped to their admission, so a delayed raw twin cannot end
+that new turn.
 The optional `input_message` carries a real request's description. Program
 snapshots carry the representative `task_id` and `title` alongside `message`,
 allowing local and recent-session rows to produce the same single-line summary
