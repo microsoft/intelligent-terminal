@@ -213,14 +213,24 @@ class ProgramStatusModelTests
         apply(store, L"state=clear");
         apply(store, L"state=working:id=old");
         apply(store, L"state=working:id=old/child");
+        const auto childRevision = store.GetSnapshot().records[1].revision;
         for (size_t i = 0; i < 254; ++i)
         {
             apply(store, L"state=idle:id=n" + std::to_wstring(i));
         }
         const auto revision = store.GetSnapshot().revision;
         VERIFY_IS_FALSE(PS::Parse(L"state=working:id=old:title=AA==").has_value());
-        apply(store, L"state=working:id=old/child");
         VERIFY_ARE_EQUAL(revision, store.GetSnapshot().revision);
+        const auto repeated = PS::Parse(L"state=working:id=old/child");
+        VERIFY_IS_TRUE(repeated.has_value());
+        VERIFY_IS_TRUE(store.Apply(*repeated));
+        snapshot = store.GetSnapshot();
+        // An identical report refreshes activity and eviction recency, not record content.
+        VERIFY_ARE_EQUAL(revision + 1, snapshot.revision);
+        VERIFY_ARE_EQUAL(snapshot.revision, snapshot.reportRevision);
+        const auto child = std::find_if(snapshot.records.begin(), snapshot.records.end(), [](const auto& r) { return r.id == "old/child"; });
+        VERIFY_IS_TRUE(child != snapshot.records.end());
+        VERIFY_ARE_EQUAL(childRevision, child->revision);
         apply(store, L"state=working:id=new");
         snapshot = store.GetSnapshot();
         VERIFY_ARE_EQUAL(size_t{ 256 }, snapshot.records.size());
@@ -243,8 +253,13 @@ class ProgramStatusModelTests
         VERIFY_IS_TRUE(store.GetSnapshot().results[0].unread);
         VERIFY_IS_TRUE(store.Acknowledge(nextResult));
         const auto acknowledged = store.GetSnapshot().revision;
+        VERIFY_ARE_EQUAL(nextResult, store.GetSnapshot().reportRevision);
         apply(store, L"state=done:id=a:msg=b2s=");
-        VERIFY_ARE_EQUAL(acknowledged, store.GetSnapshot().revision);
+        // Fresh activity must not turn an acknowledged, identical result unread again.
+        VERIFY_ARE_EQUAL(acknowledged + 1, store.GetSnapshot().revision);
+        VERIFY_ARE_EQUAL(acknowledged + 1, store.GetSnapshot().reportRevision);
+        VERIFY_ARE_EQUAL(nextResult, store.GetSnapshot().records[0].revision);
+        VERIFY_ARE_EQUAL(nextResult, store.GetSnapshot().results[0].revision);
         VERIFY_IS_FALSE(store.GetSnapshot().results[0].unread);
         apply(store, L"state=done:id=a:msg=b2s=:app=renamed");
         VERIFY_IS_FALSE(store.GetSnapshot().results[0].unread);
