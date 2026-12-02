@@ -779,7 +779,7 @@ if it were canonical for the whole group.
 - **rustls** v0.23.46 -- [https://github.com/rustls/rustls](https://github.com/rustls/rustls) -- `Apache-2.0 OR ISC OR MIT`
 - **rustls-native-certs** v0.8.5 -- [https://github.com/rustls/rustls-native-certs](https://github.com/rustls/rustls-native-certs) -- `Apache-2.0 OR ISC OR MIT`
 - **rustls-pki-types** v1.15.1 -- [https://github.com/rustls/pki-types](https://github.com/rustls/pki-types) -- `Apache-2.0 OR MIT`
-- **rustls-webpki** v0.103.15 -- [https://github.com/rustls/webpki](https://github.com/rustls/webpki) -- `ISC`
+- **rustls-webpki** v0.103.16 -- [https://github.com/rustls/webpki](https://github.com/rustls/webpki) -- `ISC`
 - **rustversion** v1.0.22 -- [https://github.com/dtolnay/rustversion](https://github.com/dtolnay/rustversion) -- `Apache-2.0 OR MIT`
 - **ryu** v1.0.23 -- [https://github.com/dtolnay/ryu](https://github.com/dtolnay/ryu) -- `Apache-2.0 OR BSL-1.0`
 - **same-file** v1.0.6 -- [https://github.com/BurntSushi/same-file](https://github.com/BurntSushi/same-file) -- `MIT OR Unlicense`
@@ -1296,7 +1296,7 @@ express Statement of Purpose.
 
 ### `ISC`
 
-Applies to 6 crate(s) (directly or via composite identifiers): hyper-rustls v0.27.10, ring v0.17.14, rustls v0.23.46, rustls-native-certs v0.8.5, rustls-webpki v0.103.15, untrusted v0.9.0
+Applies to 6 crate(s) (directly or via composite identifiers): hyper-rustls v0.27.10, ring v0.17.14, rustls v0.23.46, rustls-native-certs v0.8.5, rustls-webpki v0.103.16, untrusted v0.9.0
 
 _Canonical text reproduced from upstream `SPDX:ISC`:_
 
