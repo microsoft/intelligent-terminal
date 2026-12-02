@@ -600,20 +600,18 @@ impl App {
 
     pub(super) fn handle_event(&mut self, event: AppEvent) {
         let invalidates_action_hits = match &event {
-            AppEvent::Mouse(_) | AppEvent::Tick | AppEvent::RevealTick => false,
+            // A queued redraw does not erase the actual painted targets.
+            AppEvent::Mouse(_)
+            | AppEvent::Tick
+            | AppEvent::RevealTick
+            | AppEvent::TimingMetric { .. }
+            | AppEvent::AgentMessageEnd { .. } => false,
             AppEvent::FocusChanged(focused) => *focused != self.pane_focused,
             _ => self.event_requires_redraw(&event),
         };
         if invalidates_action_hits {
             self.recommendation_action_hits.clear();
-            // These updates can leave the same action painted. Revalidate its
-            // region and identity on release instead of discarding the press.
-            if !matches!(
-                &event,
-                AppEvent::TimingMetric { .. } | AppEvent::AgentMessageEnd { .. }
-            ) {
-                self.pressed_recommendation_action = None;
-            }
+            self.pressed_recommendation_action = None;
         }
         if self.context_menu_input_invalidates(&event) {
             self.invalidate_context_menu();
