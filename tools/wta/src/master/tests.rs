@@ -15693,43 +15693,49 @@ async fn sidebar_resume_com_start_releases_ambiguous_reservation_for_retry() {
     row.status = Some(AgentStatus::Historical);
     let identity = SessionIdentity::from_info(&row);
     state.registry.upsert(row).await;
-    let first = SessionActivateParams {
-        identity: identity.clone(),
-        window_id: 42,
-        activation_id: "ambiguous-first".into(),
-    };
-    let first_response = handle_session_activate(&state, &first).await.unwrap();
-    assert!(!parse_session_activate_response(&first_response.0).unwrap().accepted);
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let first = SessionActivateParams {
+                identity: identity.clone(),
+                window_id: 42,
+                activation_id: "ambiguous-first".into(),
+            };
+            let first_response = handle_session_activate(&state, &first).await.unwrap();
+            assert!(!parse_session_activate_response(&first_response.0)
+                .unwrap()
+                .accepted);
 
-    handle_master_agent_event(&state, &serde_json::json!({
-        "event": "agent.session.start", "cli_source": "copilot", "agent_session_id": sid.to_string(),
-        "pane_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "payload": {"cwd":"C:\\repo", "title":"Resumed"}
-    })).await;
-    handle_session_hook(
-        &state,
-        SessionEvent::PaneClosed {
-            pane_session_id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee".into(),
-        },
-        false,
-    )
-    .await
-    .unwrap();
+            handle_master_agent_event(&state, &serde_json::json!({
+                "event": "agent.session.start", "cli_source": "copilot", "agent_session_id": sid.to_string(),
+                "pane_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "payload": {"cwd":"C:\\repo", "title":"Resumed"}
+            })).await;
+            handle_session_hook(
+                &state,
+                SessionEvent::PaneClosed {
+                    pane_session_id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee".into(),
+                },
+                false,
+            )
+            .await
+            .unwrap();
 
-    let retry = SessionActivateParams {
-        identity,
-        window_id: 43,
-        activation_id: "retry-after-com-close".into(),
-    };
-    let retry_response = handle_session_activate(&state, &retry).await.unwrap();
-    let receipt = parse_session_activate_response(&retry_response.0).unwrap();
-    assert!(
-        receipt.accepted,
-        "reservation should be cleared after COM binding and pane close: {receipt:?}"
-    );
-    assert_eq!(
-        *wt.calls.lock().unwrap(),
-        vec!["create_tab", "create_tab", "focus_pane"]
-    );
+            let retry = SessionActivateParams {
+                identity,
+                window_id: 43,
+                activation_id: "retry-after-com-close".into(),
+            };
+            let retry_response = handle_session_activate(&state, &retry).await.unwrap();
+            let receipt = parse_session_activate_response(&retry_response.0).unwrap();
+            assert!(
+                receipt.accepted,
+                "reservation should be cleared after COM binding and pane close: {receipt:?}"
+            );
+            assert_eq!(
+                *wt.calls.lock().unwrap(),
+                vec!["create_tab", "create_tab", "focus_pane"]
+            );
+        })
+        .await;
 }
 
 #[tokio::test(flavor = "current_thread")]
