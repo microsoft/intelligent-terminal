@@ -27292,6 +27292,37 @@ fn direct_proposal_cancel_history_marks_action_not_title() {
 }
 
 #[test]
+fn replayed_legacy_shell_text_keeps_plain_summary_without_live_validation() {
+    let _locale = crate::test_support::lock_locale();
+    rust_i18n::set_locale("en-US");
+    for input in ["echo first\necho second", "echo\tvalue", "git status\r\n"] {
+        let mut tab = TabSession::default();
+        tab.messages = vec![
+            ChatMessage::User("saved request".into()),
+            ChatMessage::Agent(
+                json!({
+                    "choices": [{
+                        "choice": 1, "title": "Saved command", "rationale": "",
+                        "actions": [{"type": "send", "parent": "", "input": input}]
+                    }]
+                })
+                .to_string(),
+            ),
+        ];
+        tab.pack_replayed_messages_into_turns();
+        assert_eq!(
+            tab.completed_turns[0].details,
+            vec![ChatMessage::Agent(input.into())],
+            "history must decode old shell text rather than expose its JSON"
+        );
+        assert!(
+            tab.turn.recommendations().is_none(),
+            "replay is not a live proposal"
+        );
+    }
+}
+
+#[test]
 fn replayed_recommendations_do_not_assume_run_or_insert() {
     let _locale = crate::test_support::lock_locale();
     for locale in ["en-US", "zh-CN"] {

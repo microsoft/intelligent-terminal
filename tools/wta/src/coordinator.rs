@@ -424,6 +424,15 @@ async fn execute_choice(
 ) -> Result<()> {
     for action in &choice.actions {
         validate_action(action)?;
+        match action {
+            RecommendedAction::Send { input, .. }
+            | RecommendedAction::OpenAndSend {
+                input, agent: None, ..
+            } => {
+                validate_shell_command_input(input)?;
+            }
+            _ => {}
+        }
     }
     for action in &choice.actions {
         match action {
@@ -773,7 +782,8 @@ fn validate_action(action: &RecommendedAction) -> Result<()> {
     match action {
         RecommendedAction::Send { parent: _, input } => {
             // parent may be empty for auto-fix actions (filled in at execution time)
-            validate_shell_command_input(input)?;
+            // Replay shares structural validation; execution checks shell text.
+            ensure_non_empty("input", input)?;
         }
         RecommendedAction::OpenAndSend {
             parent,
@@ -783,9 +793,6 @@ fn validate_action(action: &RecommendedAction) -> Result<()> {
             ..
         } => {
             ensure_non_empty("input", input)?;
-            if agent.is_none() {
-                validate_shell_command_input(input)?;
-            }
             if let Some(parent) = parent.as_deref() {
                 ensure_non_empty("parent", parent)?;
             }
@@ -2074,6 +2081,37 @@ mod tests {
 
         fn is_available(&self) -> bool {
             true
+        }
+    }
+
+    #[tokio::test]
+    async fn live_shell_validation_rejects_later_action_before_any_dispatch() {
+        for input in ["echo first\necho second", "echo\tvalue", "git status\r\n"] {
+            for insert_only in [false, true] {
+                let channel = Arc::new(RecordingWtChannel::default());
+                let shell =
+                    ShellManager::new().with_wt_channel(channel.clone() as Arc<dyn WtChannel>);
+                let (event_tx, _event_rx) = mpsc::unbounded_channel();
+                let choice = RecommendationChoice {
+                    choice: 1,
+                    title: "Command".into(),
+                    rationale: String::new(),
+                    actions: vec![
+                        RecommendedAction::Send {
+                            parent: "pane".into(),
+                            input: "echo valid".into(),
+                        },
+                        RecommendedAction::Send {
+                            parent: "pane".into(),
+                            input: input.into(),
+                        },
+                    ],
+                };
+                assert!(execute_choice(&choice, insert_only, &shell, &[], &event_tx)
+                    .await
+                    .is_err());
+                assert!(channel.requests.lock().unwrap().is_empty());
+            }
         }
     }
 
