@@ -20,47 +20,50 @@ requires reading it for PR work, not unrelated code changes.
   revising the body. Preserve its headings and checklist items; explain
   inapplicable items without claiming they passed.
 - Put the change explanation under the template's detailed-description heading.
-  Include a compact table with one row per changed file, changed-line links,
-  what changed, and why that file's change is necessary. Group generated-only
-  files when they share a rationale.
-- Pin source links to full commit SHAs in `microsoft/intelligent-terminal`.
-  Link additions and modifications to changed lines at the PR head, and deletions
-  to lines at the base. Refresh affected links after pushing revisions.
+  Include a compact table with one row per changed file, relevant line ranges
+  or links to the PR diff, what changed, and why that change is necessary.
+  Group generated-only files when they share a rationale. Do not require commit
+  hashes or revision-history bookkeeping in the description.
 - Keep comments focused on the finding, decision, or new evidence. When updating
   a PR, reconcile stale claims and preserve meaningful public behavioral facts.
 
-Example table shape (replace the placeholders with real pinned line links):
+Example table shape (replace the placeholders with the actual change):
 
 | File / changed lines | Change | Why necessary |
 | --- | --- | --- |
-| `src/cascadia/TerminalApp/Tab.cpp` — head lines | Preserve the stashed agent pane on restore. | Keep chat history when toggling the assistant. |
+| `src/cascadia/TerminalApp/Tab.cpp` — relevant lines or PR diff link | Preserve the stashed agent pane on restore. | Keep chat history when toggling the assistant. |
 
 ## Choose evidence for the change
 
 - For visible UI appearance or interaction changes, include genuine annotated
-  before/after screenshots. Label the relevant area and identify the compared
-  revisions and scenario; keep conditions comparable. Do not fabricate captures
+  before/after screenshots. Label Before and After, mark the relevant area, and
+  describe the scenario; keep conditions comparable. Do not fabricate captures
   or edit product pixels to simulate the result.
 - Add a short video alongside the screenshots when interaction, timing, or motion
   is needed to understand the change. Show the relevant action and result.
-- Add source-backed architecture evidence only when it clarifies affected
-  boundaries, ownership, or interactions. Do not manufacture a structural change.
+- For architecture changes, include before/after architecture diagrams showing
+  the affected components, boundaries, and interactions. Explain what changes
+  and why; match both diagrams to the actual design.
+- For changes that do not alter architecture, add a diagram only when it helps
+  explain the change. Do not manufacture a structural change.
 - Do not require screenshots, video, architecture diagrams, or application builds
   for documentation-only changes that do not need them. If applicable evidence
   cannot be captured, disclose the gap rather than presenting it as verified.
 
-## Summarize verification honestly
+## Include only change-specific validation information
 
-- Under the template's validation heading, state the scenarios checked, observed
-  outcomes, and relevant limitations for the current candidate. Distinguish
-  passed, failed, and not-run checks; do not hide material failures in details.
-- Follow existing repository validation requirements for the changed area. Keep
-  required commands and their results reproducible in collapsed `<details>` or
-  linked CI evidence, not as the main story. Include environment details only
-  when they affect interpretation or reproduction; omit local disk bookkeeping.
-- For documentation-only PRs, use relevant Markdown, frontmatter, link, and
-  example checks. State when instruction behavior was not exercised in a client.
+- Run the repository's normal checks for the changed area. Do not fill the PR
+  with routine build, test, lint, CI, or review-status reports, success counts,
+  toolchain inventories, or command transcripts, even in collapsed details.
+- Under the template's validation heading, describe only additional setup or
+  validation steps this PR requires beyond the normal workflow, and any
+  change-specific behavioral evidence that helps assess the result. Include
+  commands only when needed for those additional steps.
+- If no additional steps are needed, say so briefly. Do not invent extra work
+  or require application builds and client exercises for instruction-only edits.
+- Disclose material failures, missing required evidence, and compatibility
+  limitations that affect the review decision. Do not hide them as routine
+  output or claim unobserved behavior.
 
-Prefer “Toggling the assistant preserves the conversation; closing and reopening
-the tab starts a new session” over “Ran build and test commands.” Report those
-outcomes only when actually observed.
+Prefer “Toggling the assistant preserves the conversation” over “All build and
+test commands passed,” and report the behavior only when actually observed.
