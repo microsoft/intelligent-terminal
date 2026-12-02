@@ -285,9 +285,29 @@ fn extract_card_content(choice: &RecommendationChoice) -> (String, Vec<String>, 
 }
 
 pub(super) fn recommendation_display_text(choice: &RecommendationChoice) -> String {
-    match choice.actions.first() {
-        Some(RecommendedAction::Send { input, .. }) => input.clone(),
-        Some(RecommendedAction::OpenAndSend { input, agent, .. }) => {
+    choice
+        .actions
+        .first()
+        .map(recommendation_action_display_text)
+        .unwrap_or_else(|| choice.title.clone())
+}
+
+pub(super) fn recommendation_full_display_text(choice: &RecommendationChoice) -> String {
+    if choice.actions.is_empty() {
+        return choice.title.clone();
+    }
+    choice
+        .actions
+        .iter()
+        .map(recommendation_action_display_text)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn recommendation_action_display_text(action: &RecommendedAction) -> String {
+    match action {
+        RecommendedAction::Send { input, .. } => input.clone(),
+        RecommendedAction::OpenAndSend { input, agent, .. } => {
             let fallback = t!("recommendations.agent_fallback").into_owned();
             let agent_label = agent.as_deref().unwrap_or(&fallback);
             t!(
@@ -297,13 +317,13 @@ pub(super) fn recommendation_display_text(choice: &RecommendationChoice) -> Stri
             )
             .into_owned()
         }
-        Some(RecommendedAction::Open {
+        RecommendedAction::Open {
             target,
             cwd,
             title,
             direction,
             ..
-        }) => {
+        } => {
             let kind = match target {
                 OpenTarget::Tab => t!("recommendations.open_kind_tab").into_owned(),
                 OpenTarget::Panel => match direction.as_deref() {
@@ -338,7 +358,6 @@ pub(super) fn recommendation_display_text(choice: &RecommendationChoice) -> Stri
                 _ => t!("recommendations.open_new_empty", kind = kind.as_str()).into_owned(),
             }
         }
-        None => choice.title.clone(),
     }
 }
 

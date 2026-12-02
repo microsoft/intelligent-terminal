@@ -441,6 +441,18 @@ async fn execute_choice(
         );
     }
     for action in &choice.actions {
+        validate_action(action)?;
+        match action {
+            RecommendedAction::Send { input, .. }
+            | RecommendedAction::OpenAndSend {
+                input, agent: None, ..
+            } => {
+                validate_shell_command_input(input)?;
+            }
+            _ => {}
+        }
+    }
+    for action in &choice.actions {
         match action {
             RecommendedAction::Send { parent, input } => {
                 ensure_non_empty("parent", parent)?;
@@ -788,6 +800,7 @@ fn validate_action(action: &RecommendedAction) -> Result<()> {
     match action {
         RecommendedAction::Send { parent: _, input } => {
             // parent may be empty for auto-fix actions (filled in at execution time)
+            // Replay shares structural validation; execution checks shell text.
             ensure_non_empty("input", input)?;
         }
         RecommendedAction::OpenAndSend {
@@ -816,6 +829,45 @@ fn validate_action(action: &RecommendedAction) -> Result<()> {
         }
     }
 
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShellCommandInputError {
+    Empty,
+    /// Keep the empty-input diagnostic and the existing line-break classification.
+    EmptyWithLineBreak,
+    LineBreak,
+    AsciiControl,
+}
+
+impl std::fmt::Display for ShellCommandInputError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Empty | Self::EmptyWithLineBreak => "field 'input' must not be empty",
+            Self::LineBreak => "This command contains a line break. Provide a single-line command, or, if the task needs multiple steps and the tool is available, propose delegating it with `delegate_task_in_new_workspace`.",
+            Self::AsciiControl => "shell commands must not contain ASCII control characters (U+0000–U+001F or U+007F)",
+        })
+    }
+}
+
+impl std::error::Error for ShellCommandInputError {}
+
+/// Shell commands are literal single-line text; delegated tasks are separate.
+pub(crate) fn validate_shell_command_input(input: &str) -> Result<(), ShellCommandInputError> {
+    if input.trim().is_empty() {
+        return Err(if input.contains(['\r', '\n']) {
+            ShellCommandInputError::EmptyWithLineBreak
+        } else {
+            ShellCommandInputError::Empty
+        });
+    }
+    if input.contains(['\r', '\n']) {
+        return Err(ShellCommandInputError::LineBreak);
+    }
+    if input.chars().any(|ch| ch.is_ascii_control()) {
+        return Err(ShellCommandInputError::AsciiControl);
+    }
     Ok(())
 }
 
@@ -2046,6 +2098,46 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use tokio::sync::mpsc;
 
+    #[test]
+    fn shell_command_input_has_stable_typed_reasons_and_precedence() {
+        use super::{validate_shell_command_input, ShellCommandInputError};
+        for input in ["", " ", "\t", "\u{b}", "\u{c}", " \t\u{b}\u{c} "] {
+            assert_eq!(
+                validate_shell_command_input(input),
+                Err(ShellCommandInputError::Empty)
+            );
+        }
+        for input in ["\r", "\n", "\r\n", " \r\n\t"] {
+            let error = validate_shell_command_input(input).unwrap_err();
+            assert_eq!(error, ShellCommandInputError::EmptyWithLineBreak);
+            assert_eq!(error.to_string(), "field 'input' must not be empty");
+        }
+        for code in (0u8..=0x1f).chain([0x7f]) {
+            let input = format!("first{}second", char::from(code));
+            let expected = if matches!(code, b'\r' | b'\n') {
+                ShellCommandInputError::LineBreak
+            } else {
+                ShellCommandInputError::AsciiControl
+            };
+            assert_eq!(
+                validate_shell_command_input(&input),
+                Err(expected),
+                "{code}"
+            );
+        }
+        assert_eq!(
+            validate_shell_command_input(concat!("first", "\t", "\r\n", "second")),
+            Err(ShellCommandInputError::LineBreak),
+        );
+        for input in [
+            "  echo '你好 λ 👩‍💻 e\u{301}'  ",
+            "echo a\u{85}b\u{2028}c\u{2029}d",
+            r"echo \r literal",
+        ] {
+            assert_eq!(validate_shell_command_input(input), Ok(()));
+        }
+    }
+
     #[derive(Default)]
     struct RecordingWtChannel {
         requests: Mutex<Vec<(String, serde_json::Value)>>,
@@ -2099,6 +2191,41 @@ mod tests {
                 .unwrap_err();
             assert_eq!(error.to_string(), "choice 1 does not support Insert: requires a Send action and no OpenAndSend actions");
             assert!(channel.requests.lock().unwrap().is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn live_shell_validation_rejects_later_action_before_any_dispatch() {
+        for input in [
+            concat!("echo first", "\n", "echo second"),
+            concat!("echo", "\t", "value"),
+            "git status\r\n",
+        ] {
+            for insert_only in [false, true] {
+                let channel = Arc::new(RecordingWtChannel::default());
+                let shell =
+                    ShellManager::new().with_wt_channel(channel.clone() as Arc<dyn WtChannel>);
+                let (event_tx, _event_rx) = mpsc::unbounded_channel();
+                let choice = RecommendationChoice {
+                    choice: 1,
+                    title: "Command".into(),
+                    rationale: String::new(),
+                    actions: vec![
+                        RecommendedAction::Send {
+                            parent: "pane".into(),
+                            input: "echo valid".into(),
+                        },
+                        RecommendedAction::Send {
+                            parent: "pane".into(),
+                            input: input.into(),
+                        },
+                    ],
+                };
+                assert!(execute_choice(&choice, insert_only, &shell, &[], &event_tx)
+                    .await
+                    .is_err());
+                assert!(channel.requests.lock().unwrap().is_empty());
+            }
         }
     }
 
@@ -2473,7 +2600,7 @@ mod tests {
             rationale: String::new(),
             actions: vec![RecommendedAction::Send {
                 parent: "target-pane".to_string(),
-                input: "git status\r\n".to_string(),
+                input: "git status".to_string(),
             }],
         };
 
