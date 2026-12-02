@@ -29788,7 +29788,35 @@ mod five_file_projection_requirements {
                 .filter(|ch| !matches!(ch, b'\r' | b'\n'))
                 .map(|ch| char::from(ch).to_string()),
         );
-        for separator in separators {
+        let mut invalid_commands: Vec<(String, String)> = separators
+            .map(|separator| {
+                let expected = if separator.contains(['\r', '\n']) {
+                    line_break_expected
+                } else {
+                    control_expected
+                };
+                (
+                    format!("echo first{separator}echo second"),
+                    expected.to_string(),
+                )
+            })
+            .collect();
+        let empty_expected = "Terminal action request rejected: malformed payload: field `command` must not be empty or whitespace-only";
+        for input in [
+            "", " ", "\t", "\u{b}", "\u{c}", "\r", "\n", "\r\n", " \r\n\t",
+        ] {
+            invalid_commands.push((input.to_string(), empty_expected.to_string()));
+        }
+        let max = crate::agent_tools::action_proposal::schema::MAX_INPUT_CHARS;
+        let length_expected = format!(
+            "Terminal action request rejected: malformed payload: field `command` exceeds {max} characters"
+        );
+        for input in ["x".repeat(max + 1), format!("{}\n", "x".repeat(max))] {
+            invalid_commands.push((input, length_expected.clone()));
+        }
+        invalid_commands.push((" ".repeat(max + 1), empty_expected.to_string()));
+        assert_eq!(invalid_commands.len(), 46);
+        for (command, expected) in invalid_commands {
             for tool in ["run_command_in_current_shell", "create_workspace"] {
                 let mut app = test_app();
                 stage_proposal_session(&mut app, DEFAULT_TAB_ID);
@@ -29799,18 +29827,13 @@ mod five_file_projection_requirements {
                     .issue(DEFAULT_TAB_ID.into(), 99, Some("pane-9".into()), false)
                     .unwrap();
                 let mut payload = json!({
-                    "summary":"Invalid command", "command":format!("echo first{separator}echo second")
+                    "summary":"Invalid command", "command": &command
                 });
                 if tool == "create_workspace" {
                     payload["placement"] = json!("new_tab");
                 }
                 let response = dispatch(&mut app, &manager, tool, payload.clone()).await;
-                let expected = if separator.contains(['\r', '\n']) {
-                    line_break_expected
-                } else {
-                    control_expected
-                };
-                assert_eq!(response["result"]["content"][0]["text"], expected);
+                assert_eq!(response["result"]["content"][0]["text"], expected.as_str());
                 assert_eq!(response["result"]["isError"], true);
                 assert_eq!(
                     response["result"]["structuredContent"]["status"],

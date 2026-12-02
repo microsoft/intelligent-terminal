@@ -814,14 +814,41 @@ fn validate_action(action: &RecommendedAction) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShellCommandInputError {
+    Empty,
+    /// Keep the empty-input diagnostic and the existing line-break classification.
+    EmptyWithLineBreak,
+    LineBreak,
+    AsciiControl,
+}
+
+impl std::fmt::Display for ShellCommandInputError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Empty | Self::EmptyWithLineBreak => "field 'input' must not be empty",
+            Self::LineBreak => "This command contains a line break. Provide a single-line command, or, if the task needs multiple steps and the tool is available, propose delegating it with `delegate_task_in_new_workspace`.",
+            Self::AsciiControl => "shell commands must not contain ASCII control characters (U+0000–U+001F or U+007F)",
+        })
+    }
+}
+
+impl std::error::Error for ShellCommandInputError {}
+
 /// Shell commands are literal single-line text; delegated tasks are separate.
-pub(crate) fn validate_shell_command_input(input: &str) -> Result<()> {
-    ensure_non_empty("input", input)?;
+pub(crate) fn validate_shell_command_input(input: &str) -> Result<(), ShellCommandInputError> {
+    if input.trim().is_empty() {
+        return Err(if input.contains(['\r', '\n']) {
+            ShellCommandInputError::EmptyWithLineBreak
+        } else {
+            ShellCommandInputError::Empty
+        });
+    }
     if input.contains(['\r', '\n']) {
-        bail!("This command contains a line break. Provide a single-line command, or, if the task needs multiple steps and the tool is available, propose delegating it with `delegate_task_in_new_workspace`.");
+        return Err(ShellCommandInputError::LineBreak);
     }
     if input.chars().any(|ch| ch.is_ascii_control()) {
-        bail!("shell commands must not contain ASCII control characters (U+0000–U+001F or U+007F)");
+        return Err(ShellCommandInputError::AsciiControl);
     }
     Ok(())
 }
@@ -2052,6 +2079,46 @@ mod tests {
     use std::os::windows::process::CommandExt;
     use std::sync::{Arc, Mutex};
     use tokio::sync::mpsc;
+
+    #[test]
+    fn shell_command_input_has_stable_typed_reasons_and_precedence() {
+        use super::{validate_shell_command_input, ShellCommandInputError};
+        for input in ["", " ", "\t", "\u{b}", "\u{c}", " \t\u{b}\u{c} "] {
+            assert_eq!(
+                validate_shell_command_input(input),
+                Err(ShellCommandInputError::Empty)
+            );
+        }
+        for input in ["\r", "\n", "\r\n", " \r\n\t"] {
+            let error = validate_shell_command_input(input).unwrap_err();
+            assert_eq!(error, ShellCommandInputError::EmptyWithLineBreak);
+            assert_eq!(error.to_string(), "field 'input' must not be empty");
+        }
+        for code in (0u8..=0x1f).chain([0x7f]) {
+            let input = format!("first{}second", char::from(code));
+            let expected = if matches!(code, b'\r' | b'\n') {
+                ShellCommandInputError::LineBreak
+            } else {
+                ShellCommandInputError::AsciiControl
+            };
+            assert_eq!(
+                validate_shell_command_input(&input),
+                Err(expected),
+                "{code}"
+            );
+        }
+        assert_eq!(
+            validate_shell_command_input(concat!("first", "\t", "\r\n", "second")),
+            Err(ShellCommandInputError::LineBreak),
+        );
+        for input in [
+            "  echo '你好 λ 👩‍💻 e\u{301}'  ",
+            "echo a\u{85}b\u{2028}c\u{2029}d",
+            r"echo \r literal",
+        ] {
+            assert_eq!(validate_shell_command_input(input), Ok(()));
+        }
+    }
 
     #[derive(Default)]
     struct RecordingWtChannel {

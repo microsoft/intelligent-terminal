@@ -24,7 +24,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::coordinator::{
     validate_recommendation_set, validate_shell_command_input, OpenTarget, RecommendationChoice,
-    RecommendationSet, RecommendedAction,
+    RecommendationSet, RecommendedAction, ShellCommandInputError,
 };
 
 /// The only wire schema version this build understands. Bumped only on a
@@ -858,14 +858,11 @@ fn convert_terminal_agent_action(
 }
 
 fn validate_proposal_shell_command(input: &str) -> Result<(), ProposalError> {
-    validate_shell_command_input(input).map_err(|error| {
-        if input.contains(['\r', '\n'])
-            || (!input.trim().is_empty() && input.chars().any(|ch| ch.is_ascii_control()))
-        {
-            ProposalError::Malformed(error.to_string())
-        } else {
-            ProposalError::PolicyViolation(error.to_string())
-        }
+    validate_shell_command_input(input).map_err(|error| match error {
+        ShellCommandInputError::Empty => ProposalError::PolicyViolation(error.to_string()),
+        ShellCommandInputError::EmptyWithLineBreak
+        | ShellCommandInputError::LineBreak
+        | ShellCommandInputError::AsciiControl => ProposalError::Malformed(error.to_string()),
     })
 }
 
@@ -1906,6 +1903,77 @@ mod tests {
         }
         let err = build_recommendation_set(&wire, false, None, Some("pane-123"), None).unwrap_err();
         assert!(matches!(err, ProposalError::PolicyViolation(_)));
+    }
+
+    #[test]
+    fn shell_error_mapping_preserves_empty_and_control_diagnostics() {
+        let empty = "field 'input' must not be empty";
+        let line_break = "This command contains a line break. Provide a single-line command, or, if the task needs multiple steps and the tool is available, propose delegating it with `delegate_task_in_new_workspace`.";
+        let control =
+            "shell commands must not contain ASCII control characters (U+0000–U+001F or U+007F)";
+        for (input, malformed, expected) in [
+            ("", false, empty),
+            (" \t\u{b}\u{c} ", false, empty),
+            ("\r", true, empty),
+            ("\n", true, empty),
+            (" \r\n\t", true, empty),
+            (concat!("first", "\r\n", "second"), true, line_break),
+            (concat!("first", "\t", "second"), true, control),
+        ] {
+            let error = validate_proposal_shell_command(input).unwrap_err();
+            match error {
+                ProposalError::Malformed(message) => {
+                    assert!(malformed, "{input:?}");
+                    assert_eq!(message, expected);
+                }
+                ProposalError::PolicyViolation(message) => {
+                    assert!(!malformed, "{input:?}");
+                    assert_eq!(message, expected);
+                }
+                other => panic!("unexpected error for {input:?}: {other:?}"),
+            }
+        }
+        for input in ["  echo '你好 λ 👩‍💻 e\u{301}'  ", "echo a\u{2028}b\u{2029}c"] {
+            assert!(validate_proposal_shell_command(input).is_ok());
+        }
+    }
+
+    #[test]
+    fn shell_error_mapping_preserves_entry_length_and_empty_ordering() {
+        let too_long = "x".repeat(MAX_INPUT_CHARS + 1);
+        let too_long_with_line_break = format!("{}\n", "x".repeat(MAX_INPUT_CHARS));
+        let empty_too_long = " ".repeat(MAX_INPUT_CHARS + 1);
+        for input in [&too_long, &too_long_with_line_break, &empty_too_long] {
+            for mut wire in [terminal_agent_wire(), autofix_wire()] {
+                let is_autofix = wire.origin == ProposalOrigin::Autofix;
+                wire.choices[0].actions[0] = ProposalActionWire::Send {
+                    input: input.clone(),
+                };
+                assert!(matches!(
+                    build_recommendation_set(&wire, is_autofix, None, Some("pane"), None),
+                    Err(ProposalError::PolicyViolation(message))
+                        if message == format!("input exceeds {MAX_INPUT_CHARS} characters")
+                ));
+            }
+            for tool in [
+                McpActionTool::RunCommandInCurrentShell,
+                McpActionTool::CreateWorkspace,
+            ] {
+                let mut payload = json!({"summary":"Command", "command":input});
+                if tool == McpActionTool::CreateWorkspace {
+                    payload["placement"] = json!("new_tab");
+                }
+                let expected = if input.trim().is_empty() {
+                    "field `command` must not be empty or whitespace-only".to_string()
+                } else {
+                    format!("field `command` exceeds {MAX_INPUT_CHARS} characters")
+                };
+                assert!(matches!(
+                    parse_mcp_action_payload(tool, &serde_json::to_vec(&payload).unwrap(), false),
+                    Err(ProposalError::Malformed(message)) if message == expected
+                ));
+            }
+        }
     }
 
     #[test]
