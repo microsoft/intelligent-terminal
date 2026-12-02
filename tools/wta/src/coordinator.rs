@@ -2086,7 +2086,11 @@ mod tests {
 
     #[tokio::test]
     async fn live_shell_validation_rejects_later_action_before_any_dispatch() {
-        for input in ["echo first\necho second", "echo\tvalue", "git status\r\n"] {
+        for input in [
+            concat!("echo first", "\n", "echo second"),
+            concat!("echo", "\t", "value"),
+            "git status\r\n",
+        ] {
             for insert_only in [false, true] {
                 let channel = Arc::new(RecordingWtChannel::default());
                 let shell =
