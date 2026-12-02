@@ -2,6 +2,11 @@
 
 This is the source repository for **Windows Terminal**, **Windows Console Host** (`conhost.exe`), and shared components between them. It is a large C++ codebase built with MSBuild/Visual Studio targeting Windows.
 
+## Creating or updating pull requests
+
+Before creating or updating a PR title, body, comment, or supporting evidence,
+read and follow [the PR authoring instructions](instructions/pull-requests.instructions.md).
+
 ## Build
 
 Requires Visual Studio (preferably Visual Studio 2026) with "Desktop Development with C++" and "Universal Windows Platform Development" workloads, plus the Windows 11 SDK (10.0.22621.0). The solution uses the `.slnx` format (`OpenConsole.slnx`), which requires MSBuild 17.10 or later. If you get `"Invalid input 'OpenConsole.slnx'. The file type was not recognized."`, update Visual Studio.
