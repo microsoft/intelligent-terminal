@@ -778,6 +778,8 @@ pub fn plan_agent_event(
                 .or_else(|| payload.get("notificationType").and_then(|v| v.as_str()))
                 .unwrap_or("");
             if notification_type == "idle_prompt"
+                || (matches!(cli_source, crate::agent_sessions::CliSource::Claude)
+                    && notification_type == "plugin_notification")
                 || (matches!(cli_source, crate::agent_sessions::CliSource::Copilot)
                     && matches!(
                         notification_type,

@@ -2237,6 +2237,136 @@ fn claude_idle_prompt_notification_leaves_turn_end_idle_intact() {
     );
 }
 
+const PLUGIN_NOTIFICATION_PANE: &str = "ee1b7549-2c86-47a1-9337-38753ddc03fc";
+
+fn route_plugin_notification_test_event(
+    registry: &mut crate::agent_sessions::AgentSessionRegistry,
+    provider: &str,
+    event: &str,
+    payload: serde_json::Value,
+) -> Vec<crate::agent_sessions::SessionEvent> {
+    let mut events = Vec::new();
+    route_agent_event_to_registry_with_hook_sink(
+        registry,
+        PLUGIN_NOTIFICATION_PANE,
+        &json!({
+            "event": event,
+            "cli_source": provider,
+            "agent_session_id": "notification-session",
+            "payload": payload
+        }),
+        |event| events.push(event),
+    );
+    events
+}
+
+#[test]
+fn claude_plugin_notification_does_not_create_session() {
+    let mut registry = crate::agent_sessions::AgentSessionRegistry::new();
+    let events = route_plugin_notification_test_event(
+        &mut registry,
+        "claude",
+        "agent.notification",
+        json!({"notification_type": "plugin_notification", "message": "Plugin toast"}),
+    );
+    assert!(registry.get(&"notification-session".into()).is_none());
+    assert!(registry.key_for_pane(PLUGIN_NOTIFICATION_PANE).is_none());
+    assert!(events.is_empty());
+}
+
+#[test]
+fn claude_plugin_notification_preserves_idle() {
+    use crate::agent_sessions::{AgentSessionRegistry, AgentStatus};
+    for primary in [json!(""), json!(42)] {
+        let mut registry = AgentSessionRegistry::new();
+        for event in ["agent.session.start", "agent.prompt.submit", "agent.stop"] {
+            route_plugin_notification_test_event(&mut registry, "claude", event, json!({}));
+        }
+        let key = "notification-session".into();
+        assert_eq!(registry.get(&key).unwrap().status, AgentStatus::Idle);
+        let events = route_plugin_notification_test_event(
+            &mut registry,
+            "claude",
+            "agent.notification",
+            json!({
+                "notification_type": primary,
+                "notificationType": "plugin_notification",
+                "message": "Plugin toast"
+            }),
+        );
+        let row = registry.get(&key).unwrap();
+        assert_eq!(row.status, AgentStatus::Idle);
+        assert!(row.attention_reason.is_none());
+        assert!(events.is_empty());
+    }
+}
+
+#[test]
+fn claude_plugin_notification_preserves_pending_permission() {
+    use crate::agent_sessions::{AgentSessionRegistry, AgentStatus};
+    let mut registry = AgentSessionRegistry::new();
+    route_plugin_notification_test_event(&mut registry, "claude", "agent.session.start", json!({}));
+    route_plugin_notification_test_event(
+        &mut registry,
+        "claude",
+        "agent.notification",
+        json!({
+            "notification_type": "permission_prompt",
+            "notificationType": "plugin_notification",
+            "message": "Approve shell command"
+        }),
+    );
+    let key = "notification-session".into();
+    let row = registry.get(&key).unwrap();
+    assert_eq!(row.status, AgentStatus::Attention);
+    assert_eq!(
+        row.attention_reason.as_deref(),
+        Some("Approve shell command")
+    );
+
+    let events = route_plugin_notification_test_event(
+        &mut registry,
+        "claude",
+        "agent.notification",
+        json!({"notification_type": "plugin_notification", "message": "Plugin toast"}),
+    );
+    let row = registry.get(&key).unwrap();
+    assert_eq!(row.status, AgentStatus::Attention);
+    assert_eq!(
+        row.attention_reason.as_deref(),
+        Some("Approve shell command")
+    );
+    assert!(events.is_empty());
+}
+
+#[test]
+fn plugin_notification_filter_preserves_other_notification_types() {
+    use crate::agent_sessions::{AgentSessionRegistry, AgentStatus};
+    for (provider, kind) in [
+        ("claude", "elicitation_dialog"),
+        ("claude", "quota_auto_resume_stale"),
+        ("copilot", "plugin_notification"),
+    ] {
+        let mut registry = AgentSessionRegistry::new();
+        route_plugin_notification_test_event(
+            &mut registry,
+            provider,
+            "agent.session.start",
+            json!({}),
+        );
+        let events = route_plugin_notification_test_event(
+            &mut registry,
+            provider,
+            "agent.notification",
+            json!({"notification_type": kind, "message": "Notification"}),
+        );
+        let row = registry.get(&"notification-session".into()).unwrap();
+        assert_eq!(row.status, AgentStatus::Attention, "{provider}: {kind}");
+        assert_eq!(row.attention_reason.as_deref(), Some("Notification"));
+        assert!(!events.is_empty());
+    }
+}
+
 /// The other half of the same discriminator: a permission request is the case
 /// Attention exists for, and it must survive the `idle_prompt` filter.
 #[test]
