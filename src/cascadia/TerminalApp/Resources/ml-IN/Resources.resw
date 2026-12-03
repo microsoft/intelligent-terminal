@@ -149,6 +149,21 @@
     <value>അടുത്തത്</value>
   </data>
   <!-- ═══ FRE Settings Page ═══ -->
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>AI അസിസ്റ്റന്റ് ലഭ്യമല്ല</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>AI ഏജന്റുകളൊന്നും കണ്ടെത്താനായില്ല. ഒരു ഏജന്റ് (ഉദാ. copilot, gemini) ഇൻസ്റ്റാൾചെയ്ത് അത് നിങ്ങളുടെ PATH-ൽ ഉണ്ടെന്ന് ഉറപ്പാക്കുക, അല്ലെങ്കിൽ ക്രമീകരണങ്ങൾ &gt; AI ഏജന്റുകൾ എന്നതിൽ ഒന്ന് സജ്ജമാക്കുക.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>AI ഏജന്റുകൾക്ക് നിയന്ത്രണമുണ്ട്</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>നിങ്ങളുടെ സ്ഥാപനത്തിന്റെ നയം ഒരു AI ഏജന്റിനെയും അനുവദിക്കുന്നില്ല. സഹായത്തിനായി നിങ്ങളുടെ IT അഡ്മിനിസ്ട്രേറ്ററെ ബന്ധപ്പെടുക.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>ഈ ക്രമീകരണം നിങ്ങളുടെ സ്ഥാപനമാണ് നിയന്ത്രിക്കുന്നത്.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -427,6 +442,30 @@
     <value>ഇത് സ്വമേധയാ എങ്ങനെ പരിഹരിക്കാമെന്ന് അറിയുക</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>അസാധുവായ റെഗുലർ എക്സ്പ്രഷൻ കണ്ടെത്തി.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>ഷെൽ സംയോജനം ആരംഭിച്ചു</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>ഷെൽ സംയോജനം സജ്ജമാക്കി. പുതിയ ഷെൽ സെഷനുകളിൽ (PowerShell, bash, അല്ലെങ്കിൽ WSL bash) മാത്രമേ ഇത് പ്രാബല്യത്തിൽ വരൂ.</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>ഷെൽ സംയോജനം ഇതിനകം സജ്ജമാക്കിയിട്ടുണ്ട്</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>നിങ്ങളുടെ സിസ്റ്റത്തിൽ കണ്ടെത്തിയ ഷെല്ലുകൾക്കായി (PowerShell, bash, അല്ലെങ്കിൽ WSL bash) ഷെൽ സംയോജനം ഇതിനകം സജ്ജമാക്കിയിട്ടുണ്ട്.</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>ഷെൽ സംയോജന പിശക്</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>ഷെൽ സംയോജനം ആരംഭിക്കാനായില്ല. താഴെയുള്ള വിശദാംശങ്ങൾ അവലോകനംചെയ്ത് വീണ്ടും ശ്രമിക്കുക.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell എക്സിക്യൂഷൻ പോളിസി സ്ക്രിപ്റ്റുകളെ തടയുന്നു.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -442,6 +481,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>ഉപയോഗം</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>ടോക്കണുകൾ</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>സന്ദർഭ വിൻഡോ</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>ശ്രദ്ധിക്കുക: തിരിച്ചറിയാത്ത ആർഗ്യുമെന്റുകൾ 'new-tab' ഉപകമാൻഡിലേക്ക് സ്വയമേവ കൈമാറും.
+ഉദാഹരണത്തിന്, 'wt -p "Ubuntu" -d C:\' എന്നത് 'wt new-tab -p "Ubuntu" -d C:\'-ന് തുല്യമാണ്.
+ലഭ്യമായ എല്ലാ ഓപ്ഷനുകൾക്കുമായി 'wt new-tab --help' പ്രവർത്തിപ്പിക്കുക.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI അസിസ്റ്റന്റ്</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -624,8 +669,652 @@
     <value>എല്ലാ Terminal വിൻഡോകളിലും സൈഡ്ബാർ ഉപയോഗിക്കുക</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>ടാബ് വിന്യാസം മാറ്റാൻ പുനരാരംഭിക്കണം</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>പുതിയ ടാബ് വിന്യാസം പ്രയോഗിക്കാൻ Windows Terminal പുനരാരംഭിക്കുക.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>ടാബ് നിര</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>അവസാനിപ്പിക്കുമ്പോഴുള്ള സ്വഭാവം വിപുലമായ പ്രൊഫൈൽ ക്രമീകരണങ്ങളിൽ സജ്ജമാക്കാം.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>വീണ്ടും കാണിക്കരുത്</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ഈ ടെർമിനൽ വിൻഡോ അഡ്മിനിസ്ട്രേറ്ററായി പ്രവർത്തിക്കുന്നു</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>വർക്ക്‌സ്‌പേസുകൾ</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>കണ്ടെത്തിയ നിർദ്ദേശങ്ങൾ: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>അപ്‌ഡേറ്റുകൾക്കായി പരിശോധിക്കുന്നു...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>ഒരു അപ്‌ഡേറ്റ് ലഭ്യമാണ്.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>ഇപ്പോൾ ഇൻസ്റ്റാൾ ചെയ്യുക</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>"newTabMenu" ഫീൽഡിൽ "remainingProfiles" തരത്തിലുള്ള ഒന്നിലധികം എൻട്രികളുണ്ട്. ആദ്യത്തേത് മാത്രമേ പരിഗണിക്കൂ.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>"__content" പ്രോപ്പർട്ടി ആന്തരിക ഉപയോഗത്തിനായി മാറ്റിവച്ചതാണ്</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>ഉൽപ്പന്ന വിവരങ്ങളടങ്ങിയ ഡയലോഗ് തുറക്കുക</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>ഈ ടാബിന്റെ നിറം തിരഞ്ഞെടുക്കാൻ വർണ്ണസെലക്ടർ തുറക്കുക</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>കമാൻഡ് പാലറ്റ് തുറക്കുക</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>നിലവിലെ ഡയറക്ടറിയിൽ സജീവ പ്രൊഫൈൽ ഉപയോഗിച്ച് പുതിയ ടാബ് തുറക്കുക</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>ടെക്സ്റ്റ് ബഫറിലെ ഉള്ളടക്കം ഒരു ടെക്സ്റ്റ് ഫയലിലേക്ക് കയറ്റുമതിചെയ്യുക</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>തിരയൽ ഡയലോഗ് തുറക്കുക</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>ഈ ടാബിന്റെ പേര് മാറ്റുക</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>ക്രമീകരണ പേജ് തുറക്കുക</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>നിലവിലെ ഡയറക്ടറിയിൽ സജീവ പ്രൊഫൈൽ ഉപയോഗിച്ച് പുതിയ പെയ്ൻ തുറക്കുക</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>ഈ ടാബിനു വലതുവശത്തുള്ള എല്ലാ ടാബുകളും അടയ്ക്കുക</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>ഈ ടാബിന് താഴെയുള്ള എല്ലാ ടാബുകളും അടയ്ക്കുക</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>നിങ്ങളുടെ ക്രമീകരണങ്ങളിൽ നൽകിയ ഒന്നോ അതിലധികമോ റിസോഴ്‌സുകൾ (icon അല്ലെങ്കിൽ backgroundImage പോലുള്ളവ) കണ്ടെത്താനായില്ല.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>നിങ്ങളുടെ കീ ബന്ധനങ്ങൾ വിശകലനം ചെയ്യുമ്പോൾ മുന്നറിയിപ്പുകൾ കണ്ടെത്തി:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• "keys" അറേയിൽ വളരെയധികം സ്ട്രിങ്ങുകളുള്ള കീ ബന്ധനം കണ്ടെത്തി. "keys" അറേയിൽ ഒരു സ്ട്രിങ് മൂല്യം മാത്രമേ പാടുള്ളൂ.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• നെസ്റ്റുചെയ്ത കമാൻഡിന്റെ എല്ലാ ഉപകമാൻഡുകളും വിശകലനം ചെയ്യാനായില്ല.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• ആവശ്യമായ പരാമീറ്റർ മൂല്യമില്ലാത്ത കീ ബന്ധനം കണ്ടെത്തി. ഈ കീ ബന്ധനം അവഗണിക്കും.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• തീമുകളുടെ പട്ടികയിൽ നൽകിയ "theme" കണ്ടെത്തിയില്ല. താൽക്കാലികമായി സ്ഥിരസ്ഥിതി മൂല്യം ഉപയോഗിക്കുന്നു.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>"iterateOn" സജ്ജമാക്കിയ കമാൻഡ് വികസിപ്പിക്കാനായില്ല. ഈ കമാൻഡ് അവഗണിക്കും.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>അസാധുവായ "colorScheme" ഉള്ള കമാൻഡ് കണ്ടെത്തി. ഈ കമാൻഡ് അവഗണിക്കും. "colorScheme" സജ്ജമാക്കുമ്പോൾ അതിന്റെ മൂല്യം "schemes" പട്ടികയിലെ ഒരു വർണ്ണപദ്ധതിയുടെ "name"-യുമായി പൊരുത്തപ്പെടുന്നുവെന്ന് ഉറപ്പാക്കുക.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>അസാധുവായ "size" ഉള്ള "splitPane" കമാൻഡ് കണ്ടെത്തി. ഈ കമാൻഡ് അവഗണിക്കും. വലുപ്പം 0-നും 1-നും ഇടയിലായിരിക്കണം; അവ രണ്ടും ഉൾപ്പെടരുത്.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>"startupActions" വിശകലനം ചെയ്യാനായില്ല.</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>ചെറിയ/വലിയ അക്ഷരങ്ങളിൽ മാത്രം വ്യത്യാസമുള്ള ഒരേ പേരിലെ ഒന്നിലധികം എൻവയോൺമെന്റ് വേരിയബിളുകൾ കണ്ടെത്തി — ഒരു മൂല്യം മാത്രമേ ഉപയോഗിക്കൂ.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>പുതിയ ടാബിലോ പെയ്നിലോ ആരംഭിക്കാനുള്ള, ആർഗ്യുമെന്റുകളോടുകൂടിയ ഐച്ഛിക കമാൻഡ്</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>കമാൻഡ് ലൈൻ ഇൻപുട്ട് പ്രവർത്തനമായി സംരക്ഷിക്കുക</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>ഐച്ഛിക ആർഗ്യുമെന്റ്</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>ഐച്ഛിക ആർഗ്യുമെന്റ്</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>മറ്റൊരു ടാബിലേക്ക് ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>അടുത്ത ടാബിലേക്ക് ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>"focus-tab" ഉപകമാൻഡിന്റെ അപരനാമം.</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>മുമ്പത്തെ ടാബിലേക്ക് ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>നൽകിയ സൂചികയിലെ ടാബിലേക്ക് ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>ഫോക്കസുള്ള പെയ്ൻ നൽകിയ സൂചികയിലെ ടാബിലേക്ക് നീക്കുക</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>ഫോക്കസുള്ള പെയ്ൻ മറ്റൊരു ടാബിലേക്ക് നീക്കുക</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>"move-pane" ഉപകമാൻഡിന്റെ അപരനാമം.</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>മാതൃപെയ്നിന്റെ ശതമാനമായി വലുപ്പം നൽകുക. സാധുവായ മൂല്യങ്ങൾ (0,1)-ന് ഇടയിലാണ്; അതിരുകൾ ഉൾപ്പെടരുത്.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>പുതിയ ടാബ് സൃഷ്ടിക്കുക</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>"new-tab" ഉപകമാൻഡിന്റെ അപരനാമം.</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>മറ്റൊരു പെയ്നിലേക്ക് ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>"focus-pane" ഉപകമാൻഡിന്റെ അപരനാമം.</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>നൽകിയ സൂചികയിലെ പെയ്നിൽ ഫോക്കസ് ചെയ്യുക</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>നൽകിയ പ്രൊഫൈൽ ഉപയോഗിച്ച് തുറക്കുക. പ്രൊഫൈലിന്റെ പേരോ GUID-യോ സ്വീകരിക്കും</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>WT_SESSION വേരിയബിൾ സജ്ജമാക്കുന്നു; ഒരു GUID ആയിരിക്കണം</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>പുതിയ വിഭജിത പെയ്ൻ സൃഷ്ടിക്കുക</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>"split-pane" ഉപകമാൻഡിന്റെ അപരനാമം.</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>പുതിയ പെയ്ൻ തിരശ്ചീന വിഭജനമായി സൃഷ്ടിക്കുക ([-] പോലെ)</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>പുതിയ പെയ്ൻ ലംബ വിഭജനമായി സൃഷ്ടിക്കുക ([|] പോലെ)</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>ഫോക്കസുള്ള പെയ്നിന്റെ പ്രൊഫൈലിന്റെ തനിപ്പകർപ്പുപയോഗിച്ച് പുതിയ പെയ്ൻ സൃഷ്ടിക്കുക</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>പ്രൊഫൈലിൽ സജ്ജമാക്കിയ "startingDirectory"-ക്കു പകരം നൽകിയ ഡയറക്ടറിയിൽ തുറക്കുക</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>പ്രൊഫൈലിൽ സജ്ജമാക്കിയ "title"-നു പകരം നൽകിയ ശീർഷകത്തോടെ ടെർമിനൽ തുറക്കുക</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>#rrggbb രൂപത്തിൽ നൽകിയ നിറത്തോടെ ടാബ് തുറക്കുക</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>സ്ഥിരസ്ഥിതി ശീർഷകത്തിനു പകരം tabTitle ഉപയോഗിച്ചും ആപ്ലിക്കേഷനിൽ നിന്നുള്ള ശീർഷകമാറ്റ സന്ദേശങ്ങൾ തടഞ്ഞും ടാബ് തുറക്കുക</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>പുതിയ ടാബോ പെയ്നോ സൃഷ്ടിക്കുമ്പോൾ പുതിയ എൻവയോൺമെന്റ് ബ്ലോക്ക് സൃഷ്ടിക്കുന്നതിനു പകരം ടെർമിനലിന്റെ സ്വന്തം എൻവയോൺമെന്റ് വേരിയബിളുകൾ സ്വീകരിക്കുക. "command" നൽകുമ്പോൾ ഇത് സ്ഥിരസ്ഥിതിയായി സജ്ജമാകും. </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>പ്രൊഫൈലിൽ സജ്ജമാക്കിയ "colorScheme"-നു പകരം നൽകിയ വർണ്ണപദ്ധതിയോടെ ടാബ് തുറക്കുക</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>ആപ്ലിക്കേഷൻ പതിപ്പ് കാണിക്കുക</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>വിൻഡോ പരമാവധി വലുപ്പത്തിൽ തുറക്കുക</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>വിൻഡോ പൂർണ്ണസ്ക്രീൻ മോഡിൽ തുറക്കുക</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>നൽകിയ ദിശയിലെ അടുത്ത പെയ്നിലേക്ക് ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>"move-focus" ഉപകമാൻഡിന്റെ അപരനാമം.</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>ഫോക്കസ് നീക്കേണ്ട ദിശ</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>ഫോക്കസുള്ള പെയ്ൻ നൽകിയ ദിശയിലെ അടുത്ത പെയ്നുമായി പരസ്പരം മാറ്റുക</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>ഫോക്കസുള്ള പെയ്ൻ നീക്കേണ്ട ദിശ</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>വിൻഡോ ഫോക്കസ് മോഡിൽ തുറക്കുക</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>ഈ പരാമീറ്റർ ആന്തരിക നിർവഹണത്തിന്റെ ഭാഗമാണ്; ഉപയോഗിക്കരുത്.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>നൽകിയ കമാൻഡ് ലൈൻ പ്രവർത്തിപ്പിക്കാനുള്ള ടെർമിനൽ വിൻഡോ വ്യക്തമാക്കുക. "0" എപ്പോഴും നിലവിലെ വിൻഡോയെ സൂചിപ്പിക്കുന്നു. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>"x,y" രൂപത്തിൽ ടെർമിനലിന്റെ സ്ഥാനം നൽകുക.</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>"c,r" രൂപത്തിൽ ടെർമിനലിന്റെ നിരകളുടെയും വരികളുടെയും എണ്ണം നൽകുക.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>നിങ്ങളുടെ സ്ഥിരസ്ഥിതി പ്രൊഫൈലിൽ പുതിയ ടെർമിനൽ ടാബ് തുറക്കാൻ ബട്ടൺ അമർത്തുക. ഏത് പ്രൊഫൈൽ തുറക്കണമെന്ന് തിരഞ്ഞെടുക്കാൻ ഫ്ലൈഔട്ട് തുറക്കുക.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>പുതിയ ടാബ്</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>പുതിയ ടാബ് തുറക്കുക</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>നിലവിലെ വിൻഡോ വിഭജിക്കാൻ Alt+Click</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>പുതിയ വിൻഡോ തുറക്കാൻ Shift+Click</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>അഡ്മിനിസ്ട്രേറ്ററായി തുറക്കാൻ Ctrl+Click</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>അടയ്ക്കുക</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>അടയ്ക്കുക</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ചെറുതാക്കുക</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>ചെറുതാക്കുക</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>വിവരങ്ങൾ</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>അഭിപ്രായം അയയ്ക്കുക</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>ശരി</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>പതിപ്പ്:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>സോഴ്‌സ് കോഡ്</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>പ്രമാണങ്ങൾ</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>പതിപ്പിന്റെ കുറിപ്പുകൾ</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>സ്വകാര്യതാ നയം</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>മൂന്നാം കക്ഷി അറിയിപ്പുകൾ</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>റദ്ദാക്കുക</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>എല്ലാ വിൻഡോകളും അടയ്ക്കണോ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>എല്ലാം അടയ്ക്കുക</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>എല്ലാ ടാബുകളും അടയ്ക്കണോ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>എല്ലാം അടയ്ക്കുക</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>ഈ ടാബ് അടയ്ക്കണോ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>ടാബ് അടയ്ക്കുക</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>ഈ പെയ്ൻ അടയ്ക്കണോ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>പെയ്ൻ അടയ്ക്കുക</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>ഈ ടാബുകൾ അടയ്ക്കണോ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>ടാബുകൾ അടയ്ക്കുക</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>ഈ പെയ്നുകൾ അടയ്ക്കണോ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>പെയ്നുകൾ അടയ്ക്കുക</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>വീണ്ടും ചോദിക്കരുത്</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>റദ്ദാക്കുക</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>എന്തായാലും അടയ്ക്കുക</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>മുന്നറിയിപ്പ്</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>നിങ്ങൾ വായിക്കാൻ മാത്രമുള്ള ടെർമിനൽ അടയ്ക്കാൻ പോകുകയാണ്. തുടരണോ?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>റദ്ദാക്കുക</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>നിങ്ങൾ 5 KiB-യിലും നീളമുള്ള ടെക്സ്റ്റ് ഒട്ടിക്കാൻ പോകുകയാണ്. തുടരണോ?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>എന്തായാലും ഒട്ടിക്കുക</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>മുന്നറിയിപ്പ്</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>റദ്ദാക്കുക</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>നിങ്ങൾ ഒന്നിലധികം വരികളുള്ള ടെക്സ്റ്റ് ഒട്ടിക്കാൻ പോകുകയാണ്. ഈ ടെക്സ്റ്റ് ഷെല്ലിൽ ഒട്ടിക്കുന്നത് കമാൻഡുകൾ അപ്രതീക്ഷിതമായി പ്രവർത്തിക്കാൻ ഇടയാക്കിയേക്കാം. തുടരണോ?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>എന്തായാലും ഒട്ടിക്കുക</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>മുന്നറിയിപ്പ്</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>കമാൻഡിന്റെ പേര് ടൈപ്പുചെയ്യുക...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>പൊരുത്തപ്പെടുന്ന കമാൻഡുകളില്ല</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>പ്രവർത്തനം തിരയുന്ന മോഡ്</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>ടാബ് ശീർഷക മോഡ്</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>കമാൻഡ് ലൈൻ മോഡ്</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>ഏജന്റ് പ്രോംപ്റ്റ് മോഡ്</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>ഏജന്റ് പശ്ചാത്തല ടാസ്ക് മോഡ്</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>ഏജന്റിനോട് ചോദിക്കുക...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>ഏജന്റ് ടാസ്ക് പശ്ചാത്തലത്തിൽ പ്രവർത്തിപ്പിക്കുക...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}"-നുള്ള കൂടുതൽ ഓപ്ഷനുകൾ</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>കമാൻഡ് ലൈൻ പ്രവർത്തിപ്പിക്കുന്നത് ഇനിപ്പറയുന്ന കമാൻഡുകൾ വിളിക്കും:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>കമാൻഡ് ലൈൻ വിശകലനം ചെയ്യാനായില്ല:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>കമാൻഡ് പാലറ്റ്</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>ടാബ് മാറ്റാനുള്ള നിയന്ത്രണം</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>ടാബിന്റെ പേര് ടൈപ്പുചെയ്യുക...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>പൊരുത്തപ്പെടുന്ന ടാബ് പേരില്ല</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>പ്രവർത്തിപ്പിക്കാൻ wt കമാൻഡ് ലൈൻ നൽകുക</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}"-നുള്ള കൂടുതൽ ഓപ്ഷനുകൾ</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>കമാൻഡിന്റെ പേര് ടൈപ്പുചെയ്യുക...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>പൊരുത്തപ്പെടുന്ന കമാൻഡുകളില്ല</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>നിർദ്ദേശങ്ങളുടെ മെനു</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>കൂടുതൽ ഓപ്ഷനുകൾ</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>കണ്ടെത്തിയ നിർദ്ദേശങ്ങൾ: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>കടുംചുവപ്പ്</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ഉരുക്കുനീല</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ഇടത്തരം കടൽപ്പച്ച</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>കടും ഓറഞ്ച്</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ഇടത്തരം വയലറ്റ് ചുവപ്പ്</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>തിളങ്ങുന്ന നീല</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>നാരങ്ങപ്പച്ച</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>മഞ്ഞ</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>നീല കലർന്ന വയലറ്റ്</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>സ്ലേറ്റ് നീല</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>തിളങ്ങുന്ന നാരങ്ങപ്പച്ച</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ഇളം തവിട്ട്</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>മജന്ത</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>സയൻ</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ആകാശനീല</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>കടും ചാരനിറം</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>ഈ ലിങ്ക് അസാധുവാണ്:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>ഈ ലിങ്ക് തരം നിലവിൽ പിന്തുണയ്ക്കുന്നില്ല:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>റദ്ദാക്കുക</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>ഈ ലിങ്ക് സുരക്ഷിതമല്ലാത്ത സ്ഥാനത്തേക്ക് നയിച്ചേക്കാം. ഹൈപ്പർലിങ്കുകൾ നിങ്ങളുടെ കമ്പ്യൂട്ടറിനും ഡാറ്റയ്ക്കും ദോഷകരമായേക്കാം. കമ്പ്യൂട്ടറിന്റെ സംരക്ഷണത്തിനായി വിശ്വസനീയമായ ഉറവിടങ്ങളിൽ നിന്നുള്ള ലിങ്കുകളിൽ മാത്രം ക്ലിക്കുചെയ്യുക.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>എന്തായാലും തുറക്കുക</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>ക്രമീകരണങ്ങൾ</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>നിങ്ങളുടെ ക്രമീകരണ ഫയലിൽ എഴുതാനായില്ല. വായിക്കാൻ മാത്രം എന്ന ഫ്ലാഗ് സജ്ജമാക്കിയിട്ടില്ലെന്നും എഴുതാനുള്ള അനുമതിയുണ്ടെന്നും ഉറപ്പാക്കാൻ ഫയലിന്റെ അനുമതികൾ പരിശോധിക്കുക.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>തിരികെ</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>തിരികെ</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>ശരി</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>ഡീബഗ്</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>പിശക്</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>വിവരങ്ങൾ</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>മുന്നറിയിപ്പ്</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>ക്ലിപ്ബോർഡിലെ ഉള്ളടക്കം (പ്രിവ്യൂ):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>കൂടുതൽ ഓപ്ഷനുകൾ</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>വിൻഡോ</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>പേരില്ലാത്ത വിൻഡോ</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>ഈ വിൻഡോയ്ക്ക് പേരിടുക...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>ഈ വിൻഡോയുടെ പേര് മാറ്റുക...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (പേരില്ലാത്തത്)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>വർക്ക്‌സ്‌പേസ് ഇല്ലാതാക്കണോ?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>വർക്ക്‌സ്‌പേസ് തുറക്കുക</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>"{0}" ഇല്ലാതാക്കണോ?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>"{0}" ഇല്ലാതാക്കണമെന്ന് ഉറപ്പാണോ? ഈ വർക്ക്‌സ്‌പേസുമായി ബന്ധപ്പെട്ട സെഷനുകളും ഇല്ലാതാക്കും.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>ഇല്ലാതാക്കുക</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>റദ്ദാക്കുക</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>പുതിയ പേര് നൽകുക:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>ശരി</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>റദ്ദാക്കുക</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>പരമാവധി വലുതാക്കുക</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>മുമ്പത്തെ വലുപ്പത്തിലാക്കുക</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>കമാൻഡ് പാലറ്റ്</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>ടെർമിനലിൽ ഫോക്കസ് ചെയ്യുക</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>പുനഃസ്ഥാപിക്കുക</value>
@@ -769,24 +1458,242 @@
     <value>{0} · മറ്റൊരു വിൻഡോയിൽ</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>പെയ്ൻ വിഭജിക്കുക</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>വിഭജനദിശകൾക്കായി വലത്-ക്ലിക്കുചെയ്യുക — വലത്തോട്ട്/താഴോട്ട്/മുകളിലേക്ക്/ഇടത്തോട്ട്</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>പെയ്ൻ താഴോട്ട് വിഭജിക്കുക</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>പെയ്ൻ വലത്തോട്ട് വിഭജിക്കുക</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>പെയ്ൻ മുകളിലേക്ക് വിഭജിക്കുക</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>പെയ്ൻ ഇടത്തോട്ട് വിഭജിക്കുക</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>തനിപ്പകർപ്പുണ്ടാക്കുക</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>പെയ്ൻ പരസ്പരം മാറ്റുക</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>താഴെയുള്ള പെയ്നുമായി മാറ്റുക</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>വലതുള്ള പെയ്നുമായി മാറ്റുക</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>മുകളിലുള്ള പെയ്നുമായി മാറ്റുക</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>ഇടതുള്ള പെയ്നുമായി മാറ്റുക</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>പെയ്ൻ സൂം മാറ്റുക</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>മറ്റു പെയ്നുകൾ അടയ്ക്കുക</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>വെബിൽ തിരയുക</value>
+  </data>
   <data name="TabColorChoose"><value>ടാബിന്റെ നിറം മാറ്റുക</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>ഇഷ്ടാനുസൃതം</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>പുനഃസജ്ജമാക്കുക</value>
+  </data>
   <data name="RenameTabText"><value>ടാബിന്റെ പേര് മാറ്റുക</value></data>
   <data name="DuplicateTabText"><value>ടാബിന്റെ പകർപ്പ് ഉണ്ടാക്കുക</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>പെയ്ൻ അടയ്ക്കുക</value>
+  </data>
   <data name="SplitTabText"><value>ടാബ് വിഭജിക്കുക</value></data>
   <data name="TabMoveSubMenu"><value>ടാബ് നീക്കുക</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>വിൻഡോകൾ</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>"{0}" ടാബിൽ പ്രവർത്തനം</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>"{0}" ടാബിൽ പ്രവർത്തനം (വിൻഡോ "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>നൽകിയ ആരംഭ ഡയറക്ടറിയിൽ പുതിയ ടാബ് തുറക്കുക</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>നൽകിയ ആരംഭ ഡയറക്ടറിയിൽ പുതിയ വിൻഡോ തുറക്കുക</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>വിൻഡോ വിഭജിച്ച് നൽകിയ ഡയറക്ടറിയിൽ ആരംഭിക്കുക</value>
+  </data>
   <data name="ExportTabText"><value>ടെക്സ്റ്റ് കയറ്റുമതി ചെയ്യുക</value></data>
   <data name="FindText"><value>തിരയുക</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>ടാബ് പുതിയ വിൻഡോയിലേക്ക് നീക്കുന്നു </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>അഡ്മിനിസ്ട്രേറ്ററായി പ്രവർത്തിപ്പിക്കുക</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>സജീവ പെയ്ൻ "{0}" ടാബിലേക്ക് നീക്കി</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>"{0}" ടാബ് "{1}" വിൻഡോയിലേക്ക് നീക്കി</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>"{0}" ടാബ് പുതിയ വിൻഡോയിലേക്ക് നീക്കി</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>"{0}" ടാബ് "{1}" സ്ഥാനത്തേക്ക് നീക്കി</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>സജീവ പെയ്ൻ "{0}" വിൻഡോയിലേക്ക് നീക്കി</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>സജീവ പെയ്ൻ പുതിയ വിൻഡോയിലേക്ക് നീക്കി</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>സജീവ പെയ്ൻ പുതിയ ടാബിലേക്ക് നീക്കി</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>സജ്ജമാക്കിയാൽ, പ്രൊഫൈലിന്റെ സ്ഥിരസ്ഥിതി കമാൻഡിനു പകരമാക്കാതെ അതിന്റെ അവസാനം കമാൻഡ് ചേർക്കും.</value>
+  </data>
   <data name="RestartConnectionText"><value>സെഷൻ പുനരാരംഭിക്കുക</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>ഫയലിൽ നിന്ന് ക്രമീകരണങ്ങൾ ലോഡ് ചെയ്യാനായില്ല. അവസാനത്തെ അനാവശ്യ കോമകൾ ഉൾപ്പെടെയുള്ള വാക്യഘടനാ പിശകുകൾ പരിശോധിക്കുക.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>നിങ്ങളുടെ പ്രൊഫൈൽ പട്ടികയിൽ സ്ഥിരസ്ഥിതി പ്രൊഫൈൽ കണ്ടെത്താനായില്ല — ആദ്യ പ്രൊഫൈൽ ഉപയോഗിക്കുന്നു. "defaultProfile" നിങ്ങളുടെ ഏതെങ്കിലും പ്രൊഫൈലിന്റെ GUID-യുമായി പൊരുത്തപ്പെടുന്നുവെന്ന് ഉറപ്പാക്കുക.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>ക്രമീകരണ ഫയലിൽ ഒരേ GUID ഉള്ള ഒന്നിലധികം പ്രൊഫൈലുകൾ കണ്ടെത്തി — ആവർത്തനങ്ങൾ അവഗണിക്കുന്നു. ഓരോ പ്രൊഫൈലിന്റെയും GUID വ്യത്യസ്തമാണെന്ന് ഉറപ്പാക്കുക.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>അസാധുവായ "colorScheme" ഉള്ള പ്രൊഫൈൽ കണ്ടെത്തി. ആ പ്രൊഫൈലിന് സ്ഥിരസ്ഥിതി നിറങ്ങൾ ഉപയോഗിക്കുന്നു. "colorScheme" സജ്ജമാക്കുമ്പോൾ അതിന്റെ മൂല്യം "schemes" പട്ടികയിലെ ഒരു വർണ്ണപദ്ധതിയുടെ "name"-യുമായി പൊരുത്തപ്പെടുന്നുവെന്ന് ഉറപ്പാക്കുക.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>നിങ്ങളുടെ ക്രമീകരണങ്ങളിൽ പ്രൊഫൈലുകളൊന്നും കണ്ടെത്തിയില്ല.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>നിങ്ങളുടെ ക്രമീകരണങ്ങളിൽ എല്ലാ പ്രൊഫൈലുകളും മറച്ചിരിക്കുന്നു. മറയ്ക്കാത്ത ഒരു പ്രൊഫൈലെങ്കിലും ഉണ്ടായിരിക്കണം.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>ഫയലിൽ നിന്ന് ക്രമീകരണങ്ങൾ വീണ്ടും ലോഡ് ചെയ്യാനായില്ല. അവസാനത്തെ അനാവശ്യ കോമകൾ ഉൾപ്പെടെയുള്ള വാക്യഘടനാ പിശകുകൾ പരിശോധിക്കുക.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>താൽക്കാലികമായി Windows Terminal-ന്റെ സ്ഥിരസ്ഥിതി ക്രമീകരണങ്ങൾ ഉപയോഗിക്കുന്നു.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>ക്രമീകരണങ്ങൾ ലോഡ് ചെയ്യാനായില്ല</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>ഉപയോക്തൃ ക്രമീകരണങ്ങൾ ലോഡ് ചെയ്യുമ്പോൾ പിശകുകൾ സംഭവിച്ചു</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>നിങ്ങളുടെ കമ്പ്യൂട്ടറിൽ "{0}" പ്രവർത്തിക്കുന്നില്ല. ടെർമിനലിന് കീബോർഡ് ഇൻപുട്ട് ലഭിക്കുന്നത് ഇത് തടഞ്ഞേക്കാം.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>ശരി</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>ക്രമീകരണങ്ങൾ വീണ്ടും ലോഡ് ചെയ്യാനായില്ല</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>വിവരങ്ങൾ</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>ക്രമീകരണങ്ങൾ</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>ഒന്നിലധികം പെയ്നുകൾ</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} പെയിനുകൾ</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>അടയ്ക്കുക</value></data>
   <data name="TabClose"><value>ടാബ് അടയ്ക്കുക</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>ഒന്നിലധികം പെയ്നുകളുണ്ടെങ്കിൽ സജീവ പെയ്ൻ അടയ്ക്കുക</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>ടാബ് നിറം പുനഃസജ്ജമാക്കുക</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>ടാബ് പുതിയ വിൻഡോയിലേക്ക് നീക്കുക</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>സജീവ പെയ്നിലെ സെഷൻ പുനരാരംഭിക്കുക</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>സ്നിപ്പറ്റുകൾ</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>സ്നിപ്പറ്റുകൾ ഫിൽട്ടർ ചെയ്യുക...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ഈ കമാൻഡ് നൽകുക</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ഈ കമാൻഡ് നൽകുക</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>നിങ്ങളുടെ ക്രമീകരണങ്ങളിൽ സ്നിപ്പറ്റുകളൊന്നും കണ്ടെത്തിയില്ല.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>ഇവിടെ കാണിക്കാൻ ക്രമീകരണങ്ങളിൽ ചില "ഇൻപുട്ട് അയയ്ക്കുക" പ്രവർത്തനങ്ങൾ ചേർക്കുക.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>പ്രവർത്തനം സംരക്ഷിച്ചു</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>പ്രവർത്തനം സംരക്ഷിക്കാനായില്ല</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>പെയ്ൻ അടയ്ക്കുക</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>പെയ്ൻ അടയ്ക്കുക</value>
+  </data>
   <data name="TabMoveLeft"><value>ഇടത്തേക്ക് നീക്കുക</value></data>
   <data name="TabMoveRight"><value>വലത്തേക്ക് നീക്കുക</value></data>
   <data name="TabMoveUp"><value>മുകളിലേക്ക് നീക്കുക</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>താഴേക്ക് നീക്കുക</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>വലതുവശത്തുള്ള ടാബുകൾ അടയ്ക്കുക</value></data>
   <data name="TabCloseOther"><value>മറ്റ് ടാബുകൾ അടയ്ക്കുക</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>ഈ ടാബൊഴികെ മറ്റെല്ലാ ടാബുകളും അടയ്ക്കുക</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>ഈ ടാബ് അടയ്ക്കുക</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>ശൂന്യം</value>
+  </data>
   <data name="ClosePaneText"><value>പേന്‍ അടയ്ക്കുക</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>ഏജന്റുകളിലേക്ക് മാറുക</value>

@@ -1001,6 +1001,15 @@
     <value>Die Seitenleiste in allen Terminal-Fenstern verwenden</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Eine Änderung des Tab-Layouts erfordert einen Neustart</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Starten Sie Windows Terminal neu, um das neue Tab-Layout anzuwenden.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>Tableiste</value>
+  </data>
   <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
     <value>Das Beendigungsverhalten kann in den erweiterten Profileinstellungen konfiguriert werden.</value>
   </data>

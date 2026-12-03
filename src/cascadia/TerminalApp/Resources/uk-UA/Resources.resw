@@ -716,6 +716,9 @@
   <data name="CloseAllDialog.Title" xml:space="preserve">
     <value>Закрити всі вкладки?</value>
   </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Більше не запитувати</value>
+  </data>
   <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
     <value>Скасувати</value>
   </data>
@@ -874,6 +877,15 @@
   <data name="CouldNotOpenUriDialog.PrimaryButtonText" xml:space="preserve">
     <value>Скасувати</value>
   </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Скасувати</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Це посилання може вести до небезпечного розташування. Гіперпосилання можуть зашкодити вашому комп’ютеру та даним. Щоб захистити комп’ютер, переходьте лише за посиланнями з надійних джерел.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Усе одно відкрити</value>
+  </data>
   <data name="SettingsTab" xml:space="preserve">
     <value>Налаштування</value>
   </data>
@@ -914,6 +926,42 @@
   <data name="UnnamedWindowName" xml:space="preserve">
     <value>вікно без назви</value>
     <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Назвати це вікно...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Перейменувати це вікно...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (без назви)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Видалити робочу область?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Відкрити робочу область</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Видалити «{0}»?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Справді видалити «{0}»? Сеанси, пов’язані з цією робочою областю, також буде видалено.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Видалити</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Скасувати</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
   </data>
   <data name="WindowRenamer.Subtitle" xml:space="preserve">
     <value>Введіть нову назву:</value>
@@ -979,6 +1027,15 @@
   <data name="PlainText" xml:space="preserve">
     <value>Звичайний текст</value>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Для зміни розташування вкладок потрібен перезапуск</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Перезапустіть Windows Terminal, щоб застосувати нове розташування вкладок.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>панель вкладок</value>
+  </data>
   <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
     <value>Поведінку припинення можна налаштувати в розширених налаштуваннях профілю.</value>
   </data>
@@ -987,6 +1044,9 @@
   </data>
   <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Це вікно терміналу запущено від імені Адміністратора</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Робочі області</value>
   </data>
   <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
     <value>Знайдено пропозицій: {0}</value>
@@ -1503,6 +1563,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Використання</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>токени</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Контекстне вікно</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Примітка. Нерозпізнані аргументи автоматично передаються підкоманді 'new-tab'.
+Наприклад, 'wt -p "Ubuntu" -d C:\' еквівалентно 'wt new-tab -p "Ubuntu" -d C:\'.
+Щоб переглянути всі доступні параметри, виконайте 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>ШІ-помічник</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

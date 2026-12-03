@@ -35,6 +35,21 @@
   <data name="FreOverlay_NextButton.Content" xml:space="preserve">
     <value>Հաջորդ</value>
   </data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>ԱԲ օգնականը հասանելի չէ</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>ԱԲ գործակալ չգտնվեց։ Տեղադրեք գործակալ (օրինակ՝ copilot, gemini) և համոզվեք, որ այն ձեր PATH-ում է, կամ կարգավորեք այն Կարգավորումներ &gt; ԱԲ գործակալներ բաժնում։</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>ԱԲ գործակալները սահմանափակված են</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Ձեր կազմակերպության քաղաքականությունը չի թույլատրում որևէ ԱԲ գործակալ։ Օգնության համար դիմեք ձեր ՏՏ ադմինիստրատորին։</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>Այս կարգավորումը կառավարվում է ձեր կազմակերպության կողմից։</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -307,6 +322,30 @@
     <value>Իմացեք, թե ինչպես սա շտկել ձեռքով</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Գտնվել է անվավեր կանոնավոր արտահայտություն։</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Հրամանային միջավայրի ինտեգրումը սկզբնավորվեց</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Հրամանային միջավայրի ինտեգրումը կարգավորվել է։ Այն կգործի միայն նոր նիստերում (PowerShell, bash կամ WSL bash)։</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Հրամանային միջավայրի ինտեգրումն արդեն կարգավորված է</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Ինտեգրումն արդեն կարգավորված է ձեր համակարգում հայտնաբերված հրամանային միջավայրերի համար (PowerShell, bash կամ WSL bash)։</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Հրամանային միջավայրի ինտեգրման սխալ</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Չհաջողվեց սկզբնավորել հրամանային միջավայրի ինտեգրումը։ Վերանայեք ստորև ներկայացված մանրամասները և կրկին փորձեք։</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell-ի կատարման քաղաքականությունն արգելափակում է սկրիպտները։</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -326,6 +365,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Օգտագործում</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>թոքեններ</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Համատեքստային պատուհան</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Նշում․ չճանաչված արգումենտներն ինքնաշխատ փոխանցվում են 'new-tab' ենթահրամանին։
+Օրինակ՝ 'wt -p "Ubuntu" -d C:\'-ը համարժեք է 'wt new-tab -p "Ubuntu" -d C:\'-ին։
+Բոլոր հասանելի ընտրանքները տեսնելու համար գործարկեք 'wt new-tab --help'։</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI օգնական</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -508,8 +553,652 @@
     <value>Օգտագործել կողային վահանակը Terminal-ի բոլոր պատուհաններում</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Ներդիրների դասավորության փոփոխությունը պահանջում է վերագործարկում</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Վերագործարկեք Windows Terminal-ը՝ ներդիրների նոր դասավորությունը կիրառելու համար։</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>ներդիրների շերտ</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Ավարտման վարքագիծը կարելի է փոխել պրոֆիլի ընդլայնված կարգավորումներում։</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Այլևս չցուցադրել</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Տերմինալի այս պատուհանն աշխատում է որպես ադմինիստրատոր</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Աշխատանքային տարածքներ</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Գտնված առաջարկներ՝ {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Թարմացումների ստուգում...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Թարմացում կա։</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Տեղադրել հիմա</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>"newTabMenu" դաշտը պարունակում է "remainingProfiles" տեսակի մեկից ավելի տարր։ Հաշվի է առնվելու միայն առաջինը։</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>"__content" հատկությունը վերապահված է ներքին օգտագործման համար</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Բացել արտադրանքի մասին տեղեկություններով երկխոսությունը</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Բացել գույնի ընտրիչը՝ այս ներդիրի գույնն ընտրելու համար</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Բացել հրամանների ներկապնակը</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Բացել նոր ներդիր ընթացիկ գրացուցակում՝ ակտիվ պրոֆիլով</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Արտահանել տեքստային բուֆերի պարունակությունը տեքստային ֆայլում</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Բացել որոնման երկխոսությունը</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Վերանվանել այս ներդիրը</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Բացել կարգավորումների էջը</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Բացել նոր վահանակ ընթացիկ գրացուցակում՝ ակտիվ պրոֆիլով</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Փակել այս ներդիրից աջ գտնվող բոլոր ներդիրները</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Փակել այս ներդիրից ներքև գտնվող բոլոր ներդիրները</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Ձեր կարգավորումներում նշված մեկ կամ մի քանի ռեսուրսներ (օրինակ՝ icon կամ backgroundImage) չեն գտնվել։</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Ստեղնային կապակցումները վերլուծելիս հայտնաբերվել են զգուշացումներ՝</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• Գտնվել է ստեղնային կապակցում, որի "keys" զանգվածում չափազանց շատ տողեր կան։ "keys" զանգվածում պետք է լինի միայն մեկ տողային արժեք։</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Չհաջողվեց վերլուծել ներդրված հրամանի բոլոր ենթահրամանները։</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Գտնվել է ստեղնային կապակցում, որում բացակայում է պարտադիր պարամետրի արժեքը։ Այս կապակցումն անտեսվելու է։</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Նշված "theme"-ը չի գտնվել թեմաների ցանկում։ Ժամանակավորապես օգտագործվում է լռելյայն արժեքը։</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Չհաջողվեց ընդարձակել սահմանված "iterateOn"-ով հրամանը։ Այս հրամանն անտեսվելու է։</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Գտնվել է անվավեր "colorScheme"-ով հրաման։ Այս հրամանն անտեսվելու է։ Համոզվեք, որ "colorScheme"-ի արժեքը համապատասխանում է "schemes" ցանկի որևէ գունային սխեմայի "name"-ին։</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Գտնվել է անվավեր "size"-ով "splitPane" հրաման։ Այս հրամանն անտեսվելու է։ Համոզվեք, որ չափը 0-ի և 1-ի միջև է՝ չներառելով սահմանները։</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Չհաջողվեց վերլուծել "startupActions"-ը։</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Գտնվել են նույն անվան՝ տարբեր մեծատառերով ու փոքրատառերով միջավայրի մի քանի փոփոխականներ․ օգտագործվելու է միայն մեկ արժեք։</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Ընտրովի հրաման՝ արգումենտներով, որը գործարկվելու է նոր ներդիրում կամ վահանակում</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Պահպանել հրամանի տողը որպես մուտքագրման գործողություն</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Ընտրովի արգումենտ</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Ընտրովի արգումենտ</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Կիզակետը տեղափոխել այլ ներդիր</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Կիզակետը տեղափոխել հաջորդ ներդիր</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>"focus-tab" ենթահրամանի այլանունը։</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Կիզակետը տեղափոխել նախորդ ներդիր</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Կիզակետը տեղափոխել նշված ցուցիչով ներդիր</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Կիզակետված վահանակը տեղափոխել նշված ցուցիչով ներդիր</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Կիզակետված վահանակը տեղափոխել այլ ներդիր</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>"move-pane" ենթահրամանի այլանունը։</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Նշեք չափը որպես մայր վահանակի տոկոս։ Վավեր արժեքները (0,1) միջակայքում են՝ չներառելով սահմանները։</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Ստեղծել նոր ներդիր</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>"new-tab" ենթահրամանի այլանունը։</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Կիզակետը տեղափոխել այլ վահանակ</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>"focus-pane" ենթահրամանի այլանունը։</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Կիզակետել նշված ցուցիչով վահանակը</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Բացել նշված պրոֆիլով։ Ընդունում է պրոֆիլի անունը կամ GUID-ը</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Սահմանում է WT_SESSION փոփոխականը․ պետք է լինի GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Ստեղծել նոր բաժանված վահանակ</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>"split-pane" ենթահրամանի այլանունը։</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Ստեղծել նոր վահանակը հորիզոնական բաժանմամբ (օրինակ՝ [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Ստեղծել նոր վահանակը ուղղահայաց բաժանմամբ (օրինակ՝ [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Ստեղծել նոր վահանակը՝ կրկնօրինակելով կիզակետված վահանակի պրոֆիլը</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Բացել նշված գրացուցակում՝ պրոֆիլի "startingDirectory"-ի փոխարեն</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Բացել տերմինալը տրամադրված վերնագրով՝ պրոֆիլի "title"-ի փոխարեն</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Բացել ներդիրը նշված գույնով՝ #rrggbb ձևաչափով</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Բացել ներդիրը՝ tabTitle-ով փոխարինելով լռելյայն վերնագիրը և արգելելով ծրագրից վերնագրի փոփոխման հաղորդագրությունները</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Նոր ներդիրը կամ վահանակը ստեղծելիս ժառանգել տերմինալի սեփական միջավայրի փոփոխականները՝ նոր միջավայրի բլոկ ստեղծելու փոխարեն։ Լռելյայն միացված է, երբ փոխանցվում է "command"։ </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Բացել ներդիրը նշված գունային սխեմայով՝ պրոֆիլի "colorScheme"-ի փոխարեն</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Ցուցադրել ծրագրի տարբերակը</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Գործարկել առավելագույնի հասցված պատուհանով</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Գործարկել լիաէկրան ռեժիմով</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Կիզակետը տեղափոխել նշված ուղղության հարևան վահանակ</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>"move-focus" ենթահրամանի այլանունը։</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Կիզակետի տեղափոխման ուղղությունը</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Կիզակետված վահանակը փոխանակել նշված ուղղության հարևան վահանակի հետ</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Կիզակետված վահանակի տեղափոխման ուղղությունը</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Գործարկել պատուհանը կիզակետման ռեժիմով</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Այս պարամետրը ներքին իրականացման մանրամասն է և չպետք է օգտագործվի։</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Նշեք տերմինալի պատուհանը, որում կատարվելու է տրված հրամանի տողը։ "0"-ն միշտ նշանակում է ընթացիկ պատուհանը։ </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Նշեք տերմինալի դիրքը՝ "x,y" ձևաչափով։</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Նշեք տերմինալի սյունակների և տողերի քանակը՝ "c,r" ձևաչափով։</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Սեղմեք կոճակը՝ ձեր լռելյայն պրոֆիլով նոր տերմինալի ներդիր բացելու համար։ Բացեք բացվող ընտրացանկը՝ բացվող պրոֆիլն ընտրելու համար։</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Նոր ներդիր</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Բացել նոր ներդիր</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+սեղմում՝ ընթացիկ պատուհանը բաժանելու համար</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+սեղմում՝ նոր պատուհան բացելու համար</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+սեղմում՝ որպես ադմինիստրատոր բացելու համար</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Փակել</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Փակել</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Նվազեցնել</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Նվազեցնել</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Ծրագրի մասին</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Ուղարկել կարծիք</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>Լավ</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Տարբերակ՝</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Սկզբնային կոդ</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Փաստաթղթեր</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Թողարկման նշումներ</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Գաղտնիության քաղաքականություն</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Երրորդ կողմերի ծանուցումներ</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Չեղարկել</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Ցանկանո՞ւմ եք փակել բոլոր պատուհանները։</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Փակել բոլորը</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Ցանկանո՞ւմ եք փակել բոլոր ներդիրները։</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Փակել բոլորը</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Ցանկանո՞ւմ եք փակել այս ներդիրը։</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Փակել ներդիրը</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Ցանկանո՞ւմ եք փակել այս վահանակը։</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Փակել վահանակը</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Ցանկանո՞ւմ եք փակել այս ներդիրները։</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Փակել ներդիրները</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Ցանկանո՞ւմ եք փակել այս վահանակները։</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Փակել վահանակները</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Այլևս չհարցնել</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Չեղարկել</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Միևնույն է փակել</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Զգուշացում</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Դուք պատրաստվում եք փակել միայն ընթերցման տերմինալը։ Ցանկանո՞ւմ եք շարունակել։</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Չեղարկել</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Դուք պատրաստվում եք տեղադրել 5 KiB-ից ավելի երկար տեքստ։ Ցանկանո՞ւմ եք շարունակել։</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Միևնույն է տեղադրել</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Զգուշացում</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Չեղարկել</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Դուք պատրաստվում եք տեղադրել մի քանի տող պարունակող տեքստ։ Եթե այն տեղադրեք ձեր հրամանային միջավայրում, կարող են անսպասելիորեն կատարվել հրամաններ։ Ցանկանո՞ւմ եք շարունակել։</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Միևնույն է տեղադրել</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Զգուշացում</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Մուտքագրեք հրամանի անունը...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Համապատասխան հրամաններ չկան</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Գործողության որոնման ռեժիմ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Ներդիրի վերնագրի ռեժիմ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Հրամանի տողի ռեժիմ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Գործակալին հարցման ռեժիմ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Գործակալի ֆոնային առաջադրանքի ռեժիմ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Հարցրեք գործակալին...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Գործարկել գործակալի առաջադրանքը ֆոնում...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Լրացուցիչ ընտրանքներ «{}»-ի համար</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Հրամանի տողի կատարումը կկանչի հետևյալ հրամանները՝</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Չհաջողվեց վերլուծել հրամանի տողը՝</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Հրամանների ներկապնակ</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Ներդիրների փոխարկիչ</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Մուտքագրեք ներդիրի անունը...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Համապատասխան ներդիրի անուն չկա</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Մուտքագրեք կատարվելիք wt հրամանի տողը</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Լրացուցիչ ընտրանքներ «{}»-ի համար</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Մուտքագրեք հրամանի անունը...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Համապատասխան հրամաններ չկան</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Առաջարկների ընտրացանկ</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Լրացուցիչ ընտրանքներ</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Գտնված առաջարկներ՝ {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Մուգ կարմիր</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Պողպատագույն կապույտ</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Միջին ծովականաչ</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Մուգ նարնջագույն</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Միջին մանուշակակարմիր</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Վառ երկնագույն</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Լայմի կանաչ</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Դեղին</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Կապտամանուշակագույն</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Թերթաքարագույն կապույտ</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Լայմի գույն</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Դեղնաշագանակագույն</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Մորեգույն</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Փիրուզագույն</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Երկնագույն</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Մուգ մոխրագույն</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Այս հղումն անվավեր է՝</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Այս տեսակի հղումները ներկայումս չեն աջակցվում՝</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Չեղարկել</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Այս հղումը կարող է տանել անապահով տեղադրություն։ Գերհղումները կարող են վնասել ձեր համակարգիչն ու տվյալները։ Համակարգիչը պաշտպանելու համար բացեք միայն վստահելի աղբյուրների հղումները։</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Միևնույն է բացել</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Կարգավորումներ</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Չհաջողվեց գրել ձեր կարգավորումների ֆայլում։ Ստուգեք ֆայլի թույլտվությունները․ համոզվեք, որ միայն ընթերցման դրոշակը սահմանված չէ, իսկ գրելու հասանելիությունը տրամադրված է։</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Հետ</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Հետ</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Լավ</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Վրիպազերծում</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Սխալ</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Տեղեկություն</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Զգուշացում</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Սեղմատախտակի պարունակությունը (նախադիտում)՝</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Լրացուցիչ ընտրանքներ</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Պատուհան</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>անանուն պատուհան</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Անվանել այս պատուհանը...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Վերանվանել այս պատուհանը...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (անանուն)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Ջնջե՞լ աշխատանքային տարածքը։</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Բացել աշխատանքային տարածքը</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Ջնջե՞լ «{0}»-ը։</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Իսկապե՞ս ցանկանում եք ջնջել «{0}»-ը։ Այս աշխատանքային տարածքի հետ կապված նիստերը նույնպես կջնջվեն։</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Ջնջել</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Չեղարկել</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Մուտքագրեք նոր անունը՝</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>Լավ</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Չեղարկել</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Առավելագույնի հասցնել</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Վերականգնել նախորդ չափը</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Հրամանների ներկապնակ</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Կիզակետել տերմինալը</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Վերականգնել</value>
@@ -653,24 +1342,242 @@
     <value>{0} · Այլ պատուհանում</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Բաժանել վահանակը</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Աջ սեղմումով ընտրեք բաժանման ուղղությունը՝ աջ, ներքև, վերև կամ ձախ</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Բաժանել վահանակը դեպի ներքև</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Բաժանել վահանակը դեպի աջ</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Բաժանել վահանակը դեպի վերև</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Բաժանել վահանակը դեպի ձախ</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Կրկնօրինակել</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Փոխանակել վահանակը</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Փոխանակել ներքևի վահանակի հետ</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Փոխանակել աջ վահանակի հետ</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Փոխանակել վերևի վահանակի հետ</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Փոխանակել ձախ վահանակի հետ</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Փոխարկել վահանակի խոշորացումը</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Փակել մյուս վահանակները</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Որոնել համացանցում</value>
+  </data>
   <data name="TabColorChoose"><value>Փոխել ներդիրի գույնը</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Հարմարեցված</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Վերակայել</value>
+  </data>
   <data name="RenameTabText"><value>Վերանվանել ներդիրը</value></data>
   <data name="DuplicateTabText"><value>Կրկնօրինակել ներդիրը</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Փակել վահանակը</value>
+  </data>
   <data name="SplitTabText"><value>Բաժանել ներդիրը</value></data>
   <data name="TabMoveSubMenu"><value>Տեղափոխել ներդիրը</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Պատուհաններ</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Ակտիվություն «{0}» ներդիրում</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Ակտիվություն «{0}» ներդիրում («{1}» պատուհան)</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Բացել նոր ներդիր նշված սկզբնական գրացուցակում</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Բացել նոր պատուհան նշված սկզբնական գրացուցակով</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Բաժանել պատուհանը և սկսել նշված գրացուցակում</value>
+  </data>
   <data name="ExportTabText"><value>Արտահանել տեքստը</value></data>
   <data name="FindText"><value>Որոնել</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Տեղափոխում է ներդիրը նոր պատուհան </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Գործարկել որպես ադմինիստրատոր</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Ակտիվ վահանակը տեղափոխվեց «{0}» ներդիր</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>«{0}» ներդիրը տեղափոխվեց «{1}» պատուհան</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>«{0}» ներդիրը տեղափոխվեց նոր պատուհան</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>«{0}» ներդիրը տեղափոխվեց «{1}» դիրք</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Ակտիվ վահանակը տեղափոխվեց «{0}» պատուհան</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Ակտիվ վահանակը տեղափոխվեց նոր պատուհան</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Ակտիվ վահանակը տեղափոխվեց նոր ներդիր</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Եթե սահմանված է, հրամանը կավելացվի պրոֆիլի լռելյայն հրամանի վերջում՝ այն փոխարինելու փոխարեն։</value>
+  </data>
   <data name="RestartConnectionText"><value>Վերագործարկել աշխատաշրջանը</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Չհաջողվեց բեռնել կարգավորումները ֆայլից։ Ստուգեք շարահյուսական սխալները, ներառյալ՝ վերջում ավելորդ ստորակետերը։</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Ձեր պրոֆիլների ցանկում չգտնվեց լռելյայն պրոֆիլը․ օգտագործվում է առաջին պրոֆիլը։ Համոզվեք, որ "defaultProfile"-ը համապատասխանում է ձեր պրոֆիլներից մեկի GUID-ին։</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Կարգավորումների ֆայլում գտնվել են նույն GUID-ով մի քանի պրոֆիլներ․ կրկնօրինակներն անտեսվում են։ Համոզվեք, որ յուրաքանչյուր պրոֆիլի GUID-ը եզակի է։</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>Գտնվել է անվավեր "colorScheme"-ով պրոֆիլ։ Այդ պրոֆիլի համար օգտագործվում են լռելյայն գույները։ Համոզվեք, որ "colorScheme"-ի արժեքը համապատասխանում է "schemes" ցանկի որևէ գունային սխեմայի "name"-ին։</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Ձեր կարգավորումներում պրոֆիլներ չգտնվեցին։</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Ձեր կարգավորումներում բոլոր պրոֆիլները թաքցված են։ Պետք է ունենաք առնվազն մեկ չթաքցված պրոֆիլ։</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Չհաջողվեց վերաբեռնել կարգավորումները ֆայլից։ Ստուգեք շարահյուսական սխալները, ներառյալ՝ վերջում ավելորդ ստորակետերը։</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Ժամանակավորապես օգտագործվում են Windows Terminal-ի լռելյայն կարգավորումները։</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Չհաջողվեց բեռնել կարգավորումները</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Օգտվողի կարգավորումները բեռնելիս սխալներ են առաջացել</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>«{0}»-ը չի աշխատում ձեր համակարգչում։ Դա կարող է խանգարել տերմինալի՝ ստեղնաշարից մուտք ստանալուն։</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>Լավ</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Չհաջողվեց վերաբեռնել կարգավորումները</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Ծրագրի մասին</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Կարգավորումներ</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Մի քանի վահանակ</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} վահանակ</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Փակել</value></data>
   <data name="TabClose"><value>Փակել ներդիրը</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Փակել ակտիվ վահանակը, եթե առկա են մի քանի վահանակներ</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Վերակայել ներդիրի գույնը</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Տեղափոխել ներդիրը նոր պատուհան</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Վերագործարկել ակտիվ վահանակի նիստը</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Հատվածներ</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Զտել հատվածները...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Մուտքագրել այս հրամանը</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Մուտքագրել այս հրամանը</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Ձեր կարգավորումներում հատվածներ չգտնվեցին։</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Կարգավորումներում ավելացրեք «Ուղարկել մուտքագրում» գործողություններ, որպեսզի դրանք ցուցադրվեն այստեղ։</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Գործողությունը պահպանվեց</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Չհաջողվեց պահպանել գործողությունը</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Փակել վահանակը</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Փակել վահանակը</value>
+  </data>
   <data name="TabMoveLeft"><value>Տեղափոխել ձախ</value></data>
   <data name="TabMoveRight"><value>Տեղափոխել աջ</value></data>
   <data name="TabMoveUp"><value>Տեղափոխել վերև</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Տեղափոխել ներքև</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Փակել աջ կողմի ներդիրները</value></data>
   <data name="TabCloseOther"><value>Փակել մյուս ներդիրները</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Փակել բոլոր ներդիրները՝ բացի այս մեկից</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Փակել այս ներդիրը</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Դատարկ</value>
+  </data>
   <data name="ClosePaneText"><value>Փակել վահանակը</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Անցնել Ագենտներ տեսքին</value>

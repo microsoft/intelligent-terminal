@@ -35,6 +35,21 @@
   <data name="FreOverlay_NextButton.Content" xml:space="preserve">
     <value>បន្ត</value>
   </data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>អ្នកជំនួយការ AI មិនអាចប្រើបាន</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>រកមិនឃើញភ្នាក់ងារ AI ទេ។ ដំឡើងភ្នាក់ងារ (ឧ. copilot, gemini) ហើយប្រាកដថាវានៅក្នុង PATH របស់អ្នក ឬកំណត់ភ្នាក់ងារក្នុង ការកំណត់ &gt; ភ្នាក់ងារ AI។</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>ភ្នាក់ងារ AI ត្រូវបានដាក់កម្រិត</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>គោលការណ៍អង្គការរបស់អ្នកមិនអនុញ្ញាតភ្នាក់ងារ AI ណាមួយទេ។ សូមទាក់ទងអ្នកគ្រប់គ្រងព័ត៌មានវិទ្យារបស់អ្នកដើម្បីទទួលជំនួយ។</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>ការកំណត់នេះត្រូវបានគ្រប់គ្រងដោយអង្គការរបស់អ្នក។</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -235,6 +250,30 @@
     <value>ស្វែងយល់ពីរបៀបជួសជុលវាដោយដៃ</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>រកឃើញកន្សោមធម្មតាមិនត្រឹមត្រូវ។</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>បានចាប់ផ្ដើមការរួមបញ្ចូល shell</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>បានកំណត់ការរួមបញ្ចូល shell។ វានឹងមានប្រសិទ្ធភាពតែក្នុងវគ្គ shell ថ្មី (PowerShell, bash ឬ WSL bash)។</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>បានកំណត់ការរួមបញ្ចូល shell រួចហើយ</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>បានកំណត់ការរួមបញ្ចូល shell រួចហើយសម្រាប់ shell ដែលរកឃើញលើប្រព័ន្ធរបស់អ្នក (PowerShell, bash ឬ WSL bash)។</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>កំហុសការរួមបញ្ចូល shell</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>មិនអាចចាប់ផ្ដើមការរួមបញ្ចូល shell បានទេ។ សូមពិនិត្យព័ត៌មានខាងក្រោម រួចព្យាយាមម្ដងទៀត។</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>គោលនយោបាយប្រតិបត្តិរបស់ PowerShell កំពុងទប់ស្កាត់ស្គ្រីប។</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -242,6 +281,10 @@
   <data name="FreOverlay_InstallErrorShellIntegrationExecutionPolicy" xml:space="preserve">
     <value>គោលនយោបាយប្រតិបត្តិរបស់ PowerShell កំពុងទប់ស្កាត់ស្គ្រីប។ ការរកឃើញកំហុសត្រូវបានបិទ។</value>
     <comment>{Locked="PowerShell"} FRE setup error shown when PowerShell execution policy prevents shell-integration scripts from running. Error detection is turned off so setup can continue.</comment>
+  </data>
+  <data name="AgentPane_SwitchAgentAutomationName" xml:space="preserve">
+    <value>ប្ដូរភ្នាក់ងារ</value>
+    <comment>Accessibility (screen reader) name for the agent-bar button that opens a menu to pick which AI agent runs in this tab. In this context, agent refers to an AI agent, not a human representative.</comment>
   </data>
   <data name="ShellPaneFocusStopName" xml:space="preserve">
     <value>ផ្ទាំង shell</value>
@@ -254,6 +297,16 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>ការប្រើប្រាស់</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>ថូខឹន</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>បង្អួចបរិបទ</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="TerminalProtocolTeachingTipTitle" xml:space="preserve">
+    <value>Terminal Protocol</value>
+    <comment>Title for the teaching tip that displays Terminal Protocol connection information. {Locked="Terminal Protocol"}</comment>
+  </data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>ចំណាំ៖ អាគុយម៉ង់ដែលមិនស្គាល់នឹងត្រូវបានបញ្ជូនដោយស្វ័យប្រវត្តិទៅពាក្យបញ្ជារង 'new-tab'។
+ឧទាហរណ៍ 'wt -p "Ubuntu" -d C:\' ស្មើនឹង 'wt new-tab -p "Ubuntu" -d C:\'។
+សម្រាប់ជម្រើសទាំងអស់ សូមដំណើរការ 'wt new-tab --help'។</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>ជំនួយការ AI</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -261,6 +314,66 @@
   <data name="AgentPane_ConnectingTitle" xml:space="preserve">
     <value>ភ្នាក់ងារ · កំពុងតភ្ជាប់</value>
     <comment>Status shown in the agent pane title bar while the AI agent is connecting. Preserve the centered dot separator. Here "agent" means an AI intelligent agent, not a proxy or human agent.</comment>
+  </data>
+  <data name="Diagnostics_AnalyzingTooltip" xml:space="preserve">
+    <value>កំពុងវិភាគកំហុស…</value>
+    <comment>Tooltip for the diagnostics button while an automatic error analysis is in progress.</comment>
+  </data>
+  <data name="Diagnostics_ErrorPendingLabel" xml:space="preserve">
+    <value>រកឃើញកំហុស៖ កំពុងវិភាគ…</value>
+    <comment>Short status label shown next to the diagnostics button while an automatic error analysis is in progress.</comment>
+  </data>
+  <data name="Diagnostics_ErrorArmedLabelFormat" xml:space="preserve">
+    <value>រកឃើញកំហុស៖ {0} ដើម្បីជួសជុល</value>
+    <comment>Short status label shown next to the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ErrorDetectedLabelFormat" xml:space="preserve">
+    <value>ចុចកណ្ដុរ ឬចុច {0} ដើម្បីស្នើភ្នាក់ងារឱ្យណែនាំវិធីជួសជុល</value>
+    <comment>Short status label shown next to the diagnostics button when an error is detected and the user can ask the agent for a fix. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ReviewLabelFormat" xml:space="preserve">
+    <value>វិធីជួសជុលរួចរាល់។ ចុច {0} ដើម្បីពិនិត្យ</value>
+    <comment>Short status label shown next to the diagnostics button when an analysis result is ready and the agent pane is closed; pressing the shortcut opens the pane to review. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ReviewTooltip" xml:space="preserve">
+    <value>បើកផ្ទាំងរងភ្នាក់ងារដើម្បីពិនិត្យវិធីជួសជុលដែលបានណែនាំ</value>
+    <comment>Tooltip on the diagnostics button when an analysis result is ready to review in the agent pane.</comment>
+  </data>
+  <data name="Diagnostics_ErrorDetectedTooltipFormat" xml:space="preserve">
+    <value>រកឃើញកំហុស។ ចុចកណ្ដុរ ឬចុច {0} ដើម្បីស្នើភ្នាក់ងារ AI ឱ្យវិនិច្ឆ័យ និងណែនាំវិធីជួសជុល។</value>
+    <comment>Tooltip for the diagnostics button when an error is detected and a fix can be requested. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_FixReadyTooltipFormat" xml:space="preserve">
+    <value>វិធីជួសជុលរួចរាល់ — {0} ដើម្បីអនុវត្ត</value>
+    <comment>Tooltip for the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_FixReadyTooltipWithPreviewFormat" xml:space="preserve">
+    <value>វិធីជួសជុលរួចរាល់ — {0} ដើម្បីអនុវត្ត៖ {1}</value>
+    <comment>Tooltip for the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut; {1} is a preview of the suggested command or fix.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionReadyLabel" xml:space="preserve">
+    <value>សំណើរួចរាល់ — បើកផ្ទាំងរងភ្នាក់ងារ</value>
+    <comment>Short status label shown next to the diagnostics button when a suggestion is available in the agent pane.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionTooltipIntro" xml:space="preserve">
+    <value>ការជួសជុលស្វ័យប្រវត្តិបានបដិសេធការជួសជុលនេះដោយផ្ទាល់។ </value>
+    <comment>First sentence of the diagnostics tooltip when automatic fix generation declines to apply a fix directly. Preserve the trailing space; additional guidance follows in the same tooltip.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionTooltipInstruction" xml:space="preserve">
+    <value>ចុចទីនេះ ឬចុច Ctrl+Shift+. ដើម្បីបើកផ្ទាំងរងភ្នាក់ងារ និងអានសំណើពេញលេញ។</value>
+    <comment>Second sentence of the diagnostics tooltip when a suggestion is available. {Locked="Ctrl+Shift+."}</comment>
+  </data>
+  <data name="Diagnostics_Tooltip" xml:space="preserve">
+    <value>ការវិនិច្ឆ័យ</value>
+    <comment>Tooltip for the diagnostics button when there is no active diagnostic.</comment>
+  </data>
+  <data name="AgentPane_SessionsTitle" xml:space="preserve">
+    <value>វគ្គភ្នាក់ងារ</value>
+    <comment>Title shown in the agent pane title bar when the session-management view is active. In this context, agent refers to an AI agent, not a human representative.</comment>
+  </data>
+  <data name="AgentPane_SessionsTitleFormat" xml:space="preserve">
+    <value>វគ្គភ្នាក់ងារ៖ {0}</value>
+    <comment>Title shown in the agent pane title bar when the session-management view is active. {0} is replaced with the AI agent display name and the environment it runs in, for example "Copilot · Debian".</comment>
   </data>
   <data name="AgentPane_SessionsDisabledHint.Text" xml:space="preserve">
     <value>ដើម្បីទទួលបានបទពិសោធន៍គ្រប់គ្រងវគ្គល្អបំផុត សូមបើក Sessions នៅក្នុង Settings &gt; Agents។</value>
@@ -440,8 +553,652 @@
     <value>ប្រើរបារចំហៀងនៅក្នុងបង្អួច Terminal ទាំងអស់</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>ត្រូវចាប់ផ្ដើមឡើងវិញដើម្បីផ្លាស់ប្ដូរប្លង់ផ្ទាំង</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>ចាប់ផ្ដើម Windows Terminal ឡើងវិញដើម្បីអនុវត្តប្លង់ផ្ទាំងថ្មី។</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>របារផ្ទាំង</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>អាចកំណត់ឥរិយាបថពេលបញ្ចប់ក្នុងការកំណត់កម្រិតខ្ពស់របស់ទម្រង់។</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>កុំបង្ហាញម្ដងទៀត</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>បង្អួចតេរ្មីណលនេះកំពុងដំណើរការជាអ្នកគ្រប់គ្រង</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>កន្លែងធ្វើការ</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>រកឃើញសំណើ៖ {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>កំពុងពិនិត្យរកបច្ចុប្បន្នភាព...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>មានបច្ចុប្បន្នភាព។</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>ដំឡើងឥឡូវនេះ</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>វាល "newTabMenu" មានធាតុប្រភេទ "remainingProfiles" ច្រើនជាងមួយ។ នឹងគិតតែធាតុដំបូងប៉ុណ្ណោះ។</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>លក្ខណៈសម្បត្តិ "__content" ត្រូវបានបម្រុងទុកសម្រាប់ប្រើខាងក្នុង</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>បើកប្រអប់ដែលមានព័ត៌មានផលិតផល</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>បើកឧបករណ៍ជ្រើសពណ៌ដើម្បីជ្រើសពណ៌ផ្ទាំងនេះ</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>បើកក្ដារពាក្យបញ្ជា</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>បើកផ្ទាំងថ្មីដោយប្រើទម្រង់សកម្មក្នុងថតបច្ចុប្បន្ន</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>នាំចេញមាតិកាអង្គចងចាំបណ្ដោះអាសន្នអត្ថបទទៅឯកសារអត្ថបទ</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>បើកប្រអប់ស្វែងរក</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>ប្ដូរឈ្មោះផ្ទាំងនេះ</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>បើកទំព័រការកំណត់</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>បើកផ្ទាំងរងថ្មីដោយប្រើទម្រង់សកម្មក្នុងថតបច្ចុប្បន្ន</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>បិទផ្ទាំងទាំងអស់នៅខាងស្ដាំផ្ទាំងនេះ</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>បិទផ្ទាំងទាំងអស់នៅខាងក្រោមផ្ទាំងនេះ</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>រកមិនឃើញធនធានមួយ ឬច្រើន (ដូចជា icon ឬ backgroundImage) ដែលបញ្ជាក់ក្នុងការកំណត់របស់អ្នកទេ។</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>រកឃើញការព្រមានពេលញែកការចងគ្រាប់ចុចរបស់អ្នក៖</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• រកឃើញការចងគ្រាប់ចុចដែលមានខ្សែអក្សរច្រើនពេកក្នុងអារេ "keys"។ អារេ "keys" គួរមានតម្លៃខ្សែអក្សរតែមួយប៉ុណ្ណោះ។</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• មិនអាចញែកពាក្យបញ្ជារងទាំងអស់នៃពាក្យបញ្ជាដែលដាក់បង្កប់បានទេ។</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• រកឃើញការចងគ្រាប់ចុចដែលខ្វះតម្លៃប៉ារ៉ាម៉ែត្រចាំបាច់។ ការចងគ្រាប់ចុចនេះនឹងត្រូវបានមិនអើពើ។</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• រកមិនឃើញ "theme" ដែលបានបញ្ជាក់ក្នុងបញ្ជីរូបរាងទេ។ នឹងប្រើតម្លៃលំនាំដើមជាបណ្ដោះអាសន្ន។</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>មិនអាចពង្រីកពាក្យបញ្ជាដែលកំណត់ "iterateOn" បានទេ។ ពាក្យបញ្ជានេះនឹងត្រូវបានមិនអើពើ។</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>រកឃើញពាក្យបញ្ជាដែលមាន "colorScheme" មិនត្រឹមត្រូវ។ ពាក្យបញ្ជានេះនឹងត្រូវបានមិនអើពើ។ ពេលកំណត់ "colorScheme" សូមប្រាកដថាតម្លៃត្រូវនឹង "name" នៃបន្សំពណ៌ក្នុងបញ្ជី "schemes"។</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>រកឃើញពាក្យបញ្ជា "splitPane" ដែលមាន "size" មិនត្រឹមត្រូវ។ ពាក្យបញ្ជានេះនឹងត្រូវបានមិនអើពើ។ សូមប្រាកដថាទំហំធំជាង 0 និងតូចជាង 1។</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>មិនអាចញែក "startupActions" បានទេ។</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>រកឃើញអថេរបរិស្ថានច្រើនដែលមានឈ្មោះដូចគ្នា ប៉ុន្តែខុសត្រង់អក្សរតូច/ធំ។ នឹងប្រើតែតម្លៃមួយប៉ុណ្ណោះ។</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>ពាក្យបញ្ជាជាជម្រើស រួមនឹងអាគុយម៉ង់ ដែលត្រូវបើកដំណើរការក្នុងផ្ទាំង ឬផ្ទាំងរងថ្មី</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>រក្សាទុកបន្ទាត់ពាក្យបញ្ជាជាសកម្មភាពបញ្ចូល</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>អាគុយម៉ង់ជាជម្រើស</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>អាគុយម៉ង់ជាជម្រើស</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>ផ្លាស់ទីការផ្ដោតទៅផ្ទាំងផ្សេង</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>ផ្លាស់ទីការផ្ដោតទៅផ្ទាំងបន្ទាប់</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>ឈ្មោះហៅក្រៅសម្រាប់ពាក្យបញ្ជារង "focus-tab"។</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>ផ្លាស់ទីការផ្ដោតទៅផ្ទាំងមុន</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>ផ្លាស់ទីការផ្ដោតទៅផ្ទាំងនៅសន្ទស្សន៍ដែលបានផ្ដល់</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>ផ្លាស់ទីផ្ទាំងរងដែលបានផ្ដោតទៅផ្ទាំងនៅសន្ទស្សន៍ដែលបានផ្ដល់</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>ផ្លាស់ទីផ្ទាំងរងដែលបានផ្ដោតទៅផ្ទាំងផ្សេង</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>ឈ្មោះហៅក្រៅសម្រាប់ពាក្យបញ្ជារង "move-pane"។</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>បញ្ជាក់ទំហំជាភាគរយនៃផ្ទាំងរងមេ។ តម្លៃត្រឹមត្រូវគឺនៅចន្លោះ (0,1) ដោយមិនរាប់បញ្ចូលចុងទាំងពីរ។</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>បង្កើតផ្ទាំងថ្មី</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>ឈ្មោះហៅក្រៅសម្រាប់ពាក្យបញ្ជារង "new-tab"។</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>ផ្លាស់ទីការផ្ដោតទៅផ្ទាំងរងផ្សេង</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>ឈ្មោះហៅក្រៅសម្រាប់ពាក្យបញ្ជារង "focus-pane"។</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>ផ្ដោតលើផ្ទាំងរងនៅសន្ទស្សន៍ដែលបានផ្ដល់</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>បើកដោយប្រើទម្រង់ដែលបានផ្ដល់។ ទទួលយកឈ្មោះ ឬ GUID នៃទម្រង់</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>កំណត់អថេរ WT_SESSION ដែលត្រូវតែជា GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>បង្កើតផ្ទាំងរងពុះថ្មី</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>ឈ្មោះហៅក្រៅសម្រាប់ពាក្យបញ្ជារង "split-pane"។</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>បង្កើតផ្ទាំងរងថ្មីដោយពុះតាមផ្ដេក (ដូចជា [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>បង្កើតផ្ទាំងរងថ្មីដោយពុះតាមបញ្ឈរ (ដូចជា [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>បង្កើតផ្ទាំងរងថ្មីដោយស្ទួនទម្រង់របស់ផ្ទាំងរងដែលបានផ្ដោត</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>បើកក្នុងថតដែលបានផ្ដល់ ជំនួសឱ្យ "startingDirectory" ដែលកំណត់ក្នុងទម្រង់</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>បើកតេរ្មីណលដោយប្រើចំណងជើងដែលបានផ្ដល់ ជំនួសឱ្យ "title" ដែលកំណត់ក្នុងទម្រង់</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>បើកផ្ទាំងដោយប្រើពណ៌ដែលបញ្ជាក់ជាទម្រង់ #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>បើកផ្ទាំងដោយឱ្យ tabTitle ជំនួសចំណងជើងលំនាំដើម និងទប់ស្កាត់សារផ្លាស់ប្ដូរចំណងជើងពីកម្មវិធី</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>ទទួលមរតកអថេរបរិស្ថានរបស់តេរ្មីណលពេលបង្កើតផ្ទាំង ឬផ្ទាំងរងថ្មី ជំនួសឱ្យការបង្កើតប្លុកបរិស្ថានថ្មី។ ជម្រើសនេះបើកតាមលំនាំដើមពេលផ្ដល់ "command"។ </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>បើកផ្ទាំងដោយប្រើបន្សំពណ៌ដែលបានបញ្ជាក់ ជំនួសឱ្យ "colorScheme" ដែលកំណត់ក្នុងទម្រង់</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>បង្ហាញកំណែកម្មវិធី</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>បើកបង្អួចដែលពង្រីកអតិបរមា</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>បើកបង្អួចក្នុងរបៀបពេញអេក្រង់</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>ផ្លាស់ទីការផ្ដោតទៅផ្ទាំងរងជាប់គ្នាតាមទិសដែលបានបញ្ជាក់</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>ឈ្មោះហៅក្រៅសម្រាប់ពាក្យបញ្ជារង "move-focus"។</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>ទិសដែលត្រូវផ្លាស់ទីការផ្ដោត</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>ប្ដូរទីតាំងផ្ទាំងរងដែលបានផ្ដោតជាមួយផ្ទាំងរងជាប់គ្នាតាមទិសដែលបានបញ្ជាក់</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>ទិសដែលត្រូវផ្លាស់ទីផ្ទាំងរងដែលបានផ្ដោត</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>បើកបង្អួចក្នុងរបៀបផ្ដោត</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>ប៉ារ៉ាម៉ែត្រនេះជាព័ត៌មានអំពីការអនុវត្តខាងក្នុង ហើយមិនគួរប្រើទេ។</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>បញ្ជាក់បង្អួចតេរ្មីណលសម្រាប់ដំណើរការបន្ទាត់ពាក្យបញ្ជាដែលបានផ្ដល់។ "0" សំដៅលើបង្អួចបច្ចុប្បន្នជានិច្ច។ </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>បញ្ជាក់ទីតាំងតេរ្មីណលជាទម្រង់ "x,y"។</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>បញ្ជាក់ចំនួនជួរឈរ និងជួរដេករបស់តេរ្មីណលជាទម្រង់ "c,r"។</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>ចុចប៊ូតុងដើម្បីបើកផ្ទាំងតេរ្មីណលថ្មីជាមួយទម្រង់លំនាំដើមរបស់អ្នក។ បើកម៉ឺនុយលេចឡើងដើម្បីជ្រើសទម្រង់ដែលអ្នកចង់បើក។</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ផ្ទាំងថ្មី</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>បើកផ្ទាំងថ្មី</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+ចុច ដើម្បីពុះបង្អួចបច្ចុប្បន្ន</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+ចុច ដើម្បីបើកបង្អួចថ្មី</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+ចុច ដើម្បីបើកជាអ្នកគ្រប់គ្រង</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>បិទ</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>បិទ</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>បង្រួមអប្បបរមា</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>បង្រួមអប្បបរមា</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>អំពី</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>ផ្ញើមតិយោបល់</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>យល់ព្រម</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>កំណែ៖</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>កូដប្រភព</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>ឯកសារណែនាំ</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>កំណត់ចំណាំការចេញផ្សាយ</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>គោលការណ៍ឯកជនភាព</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>សេចក្ដីជូនដំណឹងភាគីទីបី</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>បោះបង់</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>តើអ្នកចង់បិទបង្អួចទាំងអស់ឬ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>បិទទាំងអស់</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>តើអ្នកចង់បិទផ្ទាំងទាំងអស់ឬ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>បិទទាំងអស់</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>តើអ្នកចង់បិទផ្ទាំងនេះឬ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>បិទផ្ទាំង</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>តើអ្នកចង់បិទផ្ទាំងរងនេះឬ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>បិទផ្ទាំងរង</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>តើអ្នកចង់បិទផ្ទាំងទាំងនេះឬ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>បិទផ្ទាំង</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>តើអ្នកចង់បិទផ្ទាំងរងទាំងនេះឬ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>បិទផ្ទាំងរង</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>កុំសួរខ្ញុំម្ដងទៀត</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>បោះបង់</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>បិទយ៉ាងណាក៏ដោយ</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>ការព្រមាន</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>អ្នកហៀបនឹងបិទតេរ្មីណលបានតែអាន។ តើអ្នកចង់បន្តឬ?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>បោះបង់</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>អ្នកហៀបនឹងបិទភ្ជាប់អត្ថបទដែលវែងជាង 5 KiB។ តើអ្នកចង់បន្តឬ?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>បិទភ្ជាប់យ៉ាងណាក៏ដោយ</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>ការព្រមាន</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>បោះបង់</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>អ្នកហៀបនឹងបិទភ្ជាប់អត្ថបទដែលមានច្រើនបន្ទាត់។ ប្រសិនបើអ្នកបិទភ្ជាប់អត្ថបទនេះក្នុង shell វាអាចនាំឱ្យដំណើរការពាក្យបញ្ជាដោយមិនរំពឹងទុក។ តើអ្នកចង់បន្តឬ?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>បិទភ្ជាប់យ៉ាងណាក៏ដោយ</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>ការព្រមាន</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>វាយឈ្មោះពាក្យបញ្ជា...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>គ្មានពាក្យបញ្ជាដែលត្រូវគ្នា</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>របៀបស្វែងរកសកម្មភាព</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>របៀបចំណងជើងផ្ទាំង</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>របៀបបន្ទាត់ពាក្យបញ្ជា</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>របៀបសំណើទៅភ្នាក់ងារ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>របៀបកិច្ចការភ្នាក់ងារក្នុងផ្ទៃខាងក្រោយ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>សួរភ្នាក់ងារ...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>ដំណើរការកិច្ចការភ្នាក់ងារក្នុងផ្ទៃខាងក្រោយ...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>ជម្រើសបន្ថែមសម្រាប់ "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>ការដំណើរការបន្ទាត់ពាក្យបញ្ជានឹងហៅពាក្យបញ្ជាខាងក្រោម៖</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>មិនអាចញែកបន្ទាត់ពាក្យបញ្ជាបានទេ៖</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>ក្ដារពាក្យបញ្ជា</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>កម្មវិធីប្ដូរផ្ទាំង</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>វាយឈ្មោះផ្ទាំង...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>គ្មានឈ្មោះផ្ទាំងដែលត្រូវគ្នា</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>បញ្ចូលបន្ទាត់ពាក្យបញ្ជា wt ដើម្បីដំណើរការ</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>ជម្រើសបន្ថែមសម្រាប់ "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>វាយឈ្មោះពាក្យបញ្ជា...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>គ្មានពាក្យបញ្ជាដែលត្រូវគ្នា</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>ម៉ឺនុយសំណើ</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>ជម្រើសបន្ថែម</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>រកឃើញសំណើ៖ {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ក្រហមជាំ</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ខៀវដែក</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>បៃតងសមុទ្រមធ្យម</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ទឹកក្រូចចាស់</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ក្រហមស្វាយមធ្យម</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ខៀវភ្លឺ</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>បៃតងក្រូចឆ្មារ</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>លឿង</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ស្វាយខៀវ</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ខៀវថ្ម</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ក្រូចឆ្មារ</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ត្នោតស្រាល</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ស្វាយក្រហម</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ខៀវបៃតង</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ខៀវផ្ទៃមេឃ</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ប្រផេះចាស់</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>តំណនេះមិនត្រឹមត្រូវ៖</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>ប្រភេទតំណនេះមិនទាន់ត្រូវបានគាំទ្រទេ៖</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>បោះបង់</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>តំណនេះអាចនាំទៅទីតាំងមិនមានសុវត្ថិភាព។ តំណភ្ជាប់អាចបង្កគ្រោះថ្នាក់ដល់កុំព្យូទ័រ និងទិន្នន័យរបស់អ្នក។ ដើម្បីការពារកុំព្យូទ័រ សូមចុចតែតំណពីប្រភពដែលទុកចិត្តបាន។</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>បើកយ៉ាងណាក៏ដោយ</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>ការកំណត់</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>យើងមិនអាចសរសេរទៅឯកសារការកំណត់របស់អ្នកបានទេ។ សូមពិនិត្យសិទ្ធិឯកសារនោះ ដើម្បីប្រាកដថាវាមិនត្រូវបានកំណត់ជាបានតែអាន ហើយមានសិទ្ធិសរសេរ។</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ត្រឡប់ក្រោយ</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ត្រឡប់ក្រោយ</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>យល់ព្រម</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>បំបាត់កំហុស</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>កំហុស</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>ព័ត៌មាន</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>ការព្រមាន</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>មាតិកាក្ដារតម្បៀតខ្ទាស់ (មើលជាមុន)៖</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>ជម្រើសបន្ថែម</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>បង្អួច</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>បង្អួចគ្មានឈ្មោះ</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>ដាក់ឈ្មោះបង្អួចនេះ...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>ប្ដូរឈ្មោះបង្អួចនេះ...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (គ្មានឈ្មោះ)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>លុបកន្លែងធ្វើការឬ?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>បើកកន្លែងធ្វើការ</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>លុប "{0}" ឬ?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>តើអ្នកប្រាកដថាចង់លុប "{0}" ឬ? វគ្គដែលភ្ជាប់នឹងកន្លែងធ្វើការនេះក៏នឹងត្រូវបានលុបដែរ។</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>លុប</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>បោះបង់</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>បញ្ចូលឈ្មោះថ្មី៖</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>យល់ព្រម</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>បោះបង់</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>ពង្រីកអតិបរមា</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>ស្ដារទំហំដើម</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>ក្ដារពាក្យបញ្ជា</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>ផ្ដោតលើតេរ្មីណល</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>ស្ដារ</value>
@@ -585,24 +1342,242 @@
     <value>{0} · ក្នុងបង្អួចផ្សេងទៀត</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>ពុះផ្ទាំងរង</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>ចុចកណ្ដុរស្ដាំដើម្បីជ្រើសទិសពុះ៖ ស្ដាំ/ក្រោម/លើ/ឆ្វេង</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>ពុះផ្ទាំងរងចុះក្រោម</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>ពុះផ្ទាំងរងទៅស្ដាំ</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>ពុះផ្ទាំងរងឡើងលើ</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>ពុះផ្ទាំងរងទៅឆ្វេង</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>ស្ទួន</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>ប្ដូរទីតាំងផ្ទាំងរង</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>ប្ដូរទីតាំងផ្ទាំងរងចុះក្រោម</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>ប្ដូរទីតាំងផ្ទាំងរងទៅស្ដាំ</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>ប្ដូរទីតាំងផ្ទាំងរងឡើងលើ</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>ប្ដូរទីតាំងផ្ទាំងរងទៅឆ្វេង</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>បិទ/បើកការពង្រីកផ្ទាំងរង</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>បិទផ្ទាំងរងផ្សេងទៀត</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>ស្វែងរកលើបណ្ដាញ</value>
+  </data>
   <data name="TabColorChoose"><value>ប្ដូរពណ៌ផ្ទាំង</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>ផ្ទាល់ខ្លួន</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>កំណត់ឡើងវិញ</value>
+  </data>
   <data name="RenameTabText"><value>ប្ដូរឈ្មោះផ្ទាំង</value></data>
   <data name="DuplicateTabText"><value>ចម្លងផ្ទាំង</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>បិទផ្ទាំងរង</value>
+  </data>
   <data name="SplitTabText"><value>បំបែកផ្ទាំង</value></data>
   <data name="TabMoveSubMenu"><value>ផ្លាស់ទីផ្ទាំង</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>បង្អួច</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>សកម្មភាពក្នុងផ្ទាំង "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>សកម្មភាពក្នុងផ្ទាំង "{0}" (បង្អួច "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>បើកផ្ទាំងថ្មីក្នុងថតចាប់ផ្ដើមដែលបានផ្ដល់</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>បើកបង្អួចថ្មីជាមួយថតចាប់ផ្ដើមដែលបានផ្ដល់</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>ពុះបង្អួច និងចាប់ផ្ដើមក្នុងថតដែលបានផ្ដល់</value>
+  </data>
   <data name="ExportTabText"><value>នាំចេញអត្ថបទ</value></data>
   <data name="FindText"><value>ស្វែងរក</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>ផ្លាស់ទីផ្ទាំងទៅបង្អួចថ្មី </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>ដំណើរការជាអ្នកគ្រប់គ្រង</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>បានផ្លាស់ទីផ្ទាំងរងសកម្មទៅផ្ទាំង "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>បានផ្លាស់ទីផ្ទាំង "{0}" ទៅបង្អួច "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>បានផ្លាស់ទីផ្ទាំង "{0}" ទៅបង្អួចថ្មី</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>បានផ្លាស់ទីផ្ទាំង "{0}" ទៅទីតាំង "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>បានផ្លាស់ទីផ្ទាំងរងសកម្មទៅបង្អួច "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>បានផ្លាស់ទីផ្ទាំងរងសកម្មទៅបង្អួចថ្មី</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>បានផ្លាស់ទីផ្ទាំងរងសកម្មទៅផ្ទាំងថ្មី</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>ប្រសិនបើកំណត់ ពាក្យបញ្ជានឹងត្រូវបានបន្ថែមនៅខាងចុងពាក្យបញ្ជាលំនាំដើមរបស់ទម្រង់ ជំនួសឱ្យការជំនួសវា។</value>
+  </data>
   <data name="RestartConnectionText"><value>ចាប់ផ្ដើមវគ្គឡើងវិញ</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>មិនអាចផ្ទុកការកំណត់ពីឯកសារបានទេ។ សូមពិនិត្យកំហុសវាក្យសម្ពន្ធ រួមទាំងសញ្ញាក្បៀសនៅខាងចុង។</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>រកមិនឃើញទម្រង់លំនាំដើមក្នុងបញ្ជីទម្រង់របស់អ្នកទេ ដូច្នេះនឹងប្រើទម្រង់ដំបូង។ សូមពិនិត្យថា "defaultProfile" ត្រូវនឹង GUID នៃទម្រង់ណាមួយរបស់អ្នក។</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>រកឃើញទម្រង់ច្រើនដែលមាន GUID ដូចគ្នាក្នុងឯកសារការកំណត់ ដូច្នេះនឹងមិនអើពើទម្រង់ស្ទួន។ សូមប្រាកដថា GUID នៃទម្រង់នីមួយៗមិនស្ទួនគ្នា។</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>រកឃើញទម្រង់ដែលមាន "colorScheme" មិនត្រឹមត្រូវ។ ទម្រង់នោះនឹងប្រើពណ៌លំនាំដើម។ ពេលកំណត់ "colorScheme" សូមប្រាកដថាតម្លៃត្រូវនឹង "name" នៃបន្សំពណ៌ក្នុងបញ្ជី "schemes"។</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>រកមិនឃើញទម្រង់ណាមួយក្នុងការកំណត់របស់អ្នកទេ។</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>ទម្រង់ទាំងអស់ត្រូវបានលាក់ក្នុងការកំណត់របស់អ្នក។ អ្នកត្រូវមានទម្រង់យ៉ាងហោចណាស់មួយដែលមិនលាក់។</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>មិនអាចផ្ទុកការកំណត់ពីឯកសារឡើងវិញបានទេ។ សូមពិនិត្យកំហុសវាក្យសម្ពន្ធ រួមទាំងសញ្ញាក្បៀសនៅខាងចុង។</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>កំពុងប្រើការកំណត់លំនាំដើមរបស់ Windows Terminal ជាបណ្ដោះអាសន្ន។</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>មិនអាចផ្ទុកការកំណត់បានទេ</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>មានកំហុសពេលផ្ទុកការកំណត់អ្នកប្រើ</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>"{0}" មិនដំណើរការលើម៉ាស៊ីនរបស់អ្នកទេ។ នេះអាចរារាំងតេរ្មីណលមិនឱ្យទទួលការបញ្ចូលពីក្ដារចុច។</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>យល់ព្រម</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>មិនអាចផ្ទុកការកំណត់ឡើងវិញបានទេ</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>អំពី</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>ការកំណត់</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>ផ្ទាំងរងច្រើន</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} ផ្ទាំងរង</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>បិទ</value></data>
   <data name="TabClose"><value>បិទផ្ទាំង</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>បិទផ្ទាំងរងសកម្ម ប្រសិនបើមានផ្ទាំងរងច្រើន</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>កំណត់ពណ៌ផ្ទាំងឡើងវិញ</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>ផ្លាស់ទីផ្ទាំងទៅបង្អួចថ្មី</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>ចាប់ផ្ដើមវគ្គក្នុងផ្ទាំងរងសកម្មឡើងវិញ</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>បំណែកអត្ថបទ</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>ត្រងបំណែកអត្ថបទ...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>បញ្ចូលពាក្យបញ្ជានេះ</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>បញ្ចូលពាក្យបញ្ជានេះ</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>រកមិនឃើញបំណែកអត្ថបទក្នុងការកំណត់របស់អ្នកទេ។</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>បន្ថែមសកម្មភាព "ផ្ញើការបញ្ចូល" ក្នុងការកំណត់ ដើម្បីឱ្យវាបង្ហាញនៅទីនេះ។</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>បានរក្សាទុកសកម្មភាព</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>មិនអាចរក្សាទុកសកម្មភាពបានទេ</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>បិទផ្ទាំងរង</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>បិទផ្ទាំងរង</value>
+  </data>
   <data name="TabMoveLeft"><value>ផ្លាស់ទីទៅឆ្វេង</value></data>
   <data name="TabMoveRight"><value>ផ្លាស់ទីទៅស្ដាំ</value></data>
   <data name="TabMoveUp"><value>ផ្លាស់ទីឡើងលើ</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>ផ្លាស់ទីចុះក្រោម</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>បិទផ្ទាំងនៅខាងស្ដាំ</value></data>
   <data name="TabCloseOther"><value>បិទផ្ទាំងផ្សេងទៀត</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>បិទផ្ទាំងទាំងអស់លើកលែងផ្ទាំងនេះ</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>បិទផ្ទាំងនេះ</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>ទទេ</value>
+  </data>
   <data name="ClosePaneText"><value>បិទផ្ទាំងរង</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>ប្ដូរទៅភ្នាក់ងារ</value>

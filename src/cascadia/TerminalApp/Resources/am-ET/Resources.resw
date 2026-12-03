@@ -4,6 +4,21 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>የAI ረዳት አይገኝም</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>ምንም የAI ኤጅንት ሊገኝ አልቻለም። ኤጅንት (ለምሳሌ copilot፣ gemini) ይጫኑና በPATH ውስጥ መኖሩን ያረጋግጡ፣ ወይም በቅንብሮች &gt; የAI ኤጅንቶች ውስጥ አንድ ያዋቅሩ።</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>የAI ኤጅንቶች ተገድበዋል</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>የድርጅትዎ መመሪያ ማንኛውንም የAI ኤጅንት አይፈቅድም። ለእርዳታ የIT አስተዳዳሪዎን ያነጋግሩ።</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>ይህ ቅንብር በድርጅትዎ የሚተዳደር ነው።</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -306,6 +321,30 @@
     <value>የራስ-ሰር ማስተካከያ አማራጩ በድርጅትዎ የሚተዳደር ነው።</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>ልክ ያልሆነ መደበኛ አገላለጽ ተገኝቷል።</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>የሼል ውህደት ተጀምሯል</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>የሼል ውህደት ተዋቅሯል። በአዲስ የሼል ክፍለ ጊዜዎች (PowerShell፣ bash ወይም WSL bash) ብቻ ተግባራዊ ይሆናል።</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>የሼል ውህደት አስቀድሞ ተዋቅሯል</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>በስርዓትዎ ላይ ለተገኙት ሼሎች (PowerShell፣ bash ወይም WSL bash) የሼል ውህደት አስቀድሞ ተዋቅሯል።</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>የሼል ውህደት ስህተት</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>የሼል ውህደትን ማስጀመር አልተሳካም። ከታች ያሉትን ዝርዝሮች ይመልከቱና እንደገና ይሞክሩ።</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>የPowerShell ማስፈጸሚያ ፖሊሲ ስክሪፕቶችን እያገደ ነው።</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -325,6 +364,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>አጠቃቀም</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>ቶክኖች</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>የአውድ መስኮት</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>ማስታወሻ፦ ያልታወቁ ነጋሪ እሴቶች በራስ-ሰር ወደ 'new-tab' ንዑስ ትዕዛዝ ይተላለፋሉ።
+ለምሳሌ፣ 'wt -p "Ubuntu" -d C:\' ከ'wt new-tab -p "Ubuntu" -d C:\' ጋር እኩል ነው።
+ያሉትን አማራጮች በሙሉ ለማየት 'wt new-tab --help' ያስኪዱ።</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI ረዳት</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -507,8 +552,652 @@
     <value>በሁሉም የTerminal መስኮቶች ውስጥ የጎን አሞሌውን ተጠቀም</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>የትር አቀማመጥ ለውጥ ዳግም ማስጀመር ይፈልጋል</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>አዲሱን የትር አቀማመጥ ለመተግበር Windows Terminalን እንደገና ያስጀምሩ።</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>የትር አሞሌ</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>የመቋረጥ ባህሪን በላቁ የመገለጫ ቅንብሮች ውስጥ ማዋቀር ይቻላል።</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>ዳግም አታሳይ</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ይህ የተርሚናል መስኮት እንደ አስተዳዳሪ እየሰራ ነው</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>የስራ ቦታዎች</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>የተገኙ አስተያየቶች፦ {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>ዝማኔዎችን በመፈተሽ ላይ...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>ዝማኔ አለ።</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>አሁን ጫን</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>የ"newTabMenu" መስክ ከአንድ በላይ የ"remainingProfiles" ዓይነት ግቤት ይዟል። የመጀመሪያው ብቻ ይታሰባል።</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>የ"__content" ባህሪ ለውስጣዊ አጠቃቀም የተያዘ ነው</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>የምርት መረጃ የያዘ የንግግር ሳጥን ክፈት</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>የዚህን ትር ቀለም ለመምረጥ የቀለም መምረጫውን ክፈት</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>የትዕዛዝ ሰሌዳውን ክፈት</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>በአሁኑ ማውጫ ውስጥ ገባሪውን መገለጫ በመጠቀም አዲስ ትር ክፈት</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>የጽሑፍ ቋቱን ይዘት ወደ ጽሑፍ ፋይል ላክ</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>የፍለጋ ሳጥኑን ክፈት</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>ይህን ትር እንደገና ሰይም</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>የቅንብሮች ገጹን ክፈት</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>በአሁኑ ማውጫ ውስጥ ገባሪውን መገለጫ በመጠቀም አዲስ ክፍለ መስኮት ክፈት</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>ከዚህ ትር በቀኝ ያሉትን ሁሉንም ትሮች ዝጋ</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>ከዚህ ትር በታች ያሉትን ሁሉንም ትሮች ዝጋ</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>በቅንብሮችዎ የተገለጹ አንድ ወይም ከዚያ በላይ ግብዓቶች (እንደ icon ወይም backgroundImage) ሊገኙ አልቻሉም።</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>የቁልፍ ማስተሳሰሪያዎችዎ ሲተነተኑ ማስጠንቀቂያዎች ተገኝተዋል፦</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• ለ"keys" ድርድር ከልክ በላይ ሕብረቁምፊዎች ያሉት የቁልፍ ማስተሳሰሪያ ተገኝቷል። በ"keys" ድርድር ውስጥ አንድ የሕብረቁምፊ እሴት ብቻ መኖር አለበት።</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• የተደራራቢ ትዕዛዝ ንዑስ ትዕዛዞችን በሙሉ መተንተን አልተሳካም።</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• አስፈላጊ የመለኪያ እሴት የጎደለው የቁልፍ ማስተሳሰሪያ ተገኝቷል። ይህ ማስተሳሰሪያ ችላ ይባላል።</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• የተገለጸው "theme" በገጽታዎች ዝርዝር ውስጥ አልተገኘም። ለጊዜው ነባሪው እሴት ይጠቀማል።</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>"iterateOn" የተዘጋጀለትን ትዕዛዝ ማስፋፋት አልተሳካም። ይህ ትዕዛዝ ችላ ይባላል።</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>ልክ ያልሆነ "colorScheme" ያለው ትዕዛዝ ተገኝቷል። ይህ ትዕዛዝ ችላ ይባላል። "colorScheme" ሲያዘጋጁ እሴቱ በ"schemes" ዝርዝር ውስጥ ካለው የቀለም ጥምረት "name" ጋር መዛመዱን ያረጋግጡ።</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>ልክ ያልሆነ "size" ያለው "splitPane" ትዕዛዝ ተገኝቷል። ይህ ትዕዛዝ ችላ ይባላል። መጠኑ 0 እና 1ን ሳያካትት በመካከላቸው መሆኑን ያረጋግጡ።</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>"startupActions" መተንተን አልተሳካም።</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>በትንንሽና በትልልቅ ፊደላት ብቻ የሚለያዩ ተመሳሳይ ስም ያላቸው ብዙ የአካባቢ ተለዋዋጮች ተገኝተዋል፤ አንድ እሴት ብቻ ይጠቀማል።</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>በአዲሱ ትር ወይም ክፍለ መስኮት ውስጥ የሚጀመር አማራጭ ትዕዛዝ ከነነጋሪ እሴቶቹ</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>የትዕዛዝ መስመሩን እንደ ግቤት እርምጃ አስቀምጥ</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>አማራጭ ነጋሪ እሴት</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>አማራጭ ነጋሪ እሴት</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>ትኩረትን ወደ ሌላ ትር አንቀሳቅስ</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>ትኩረትን ወደ ቀጣዩ ትር አንቀሳቅስ</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>የ"focus-tab" ንዑስ ትዕዛዝ ተለዋጭ ስም።</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>ትኩረትን ወደ ቀዳሚው ትር አንቀሳቅስ</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>በተሰጠው መረጃ ጠቋሚ ወዳለው ትር ትኩረትን አንቀሳቅስ</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>ትኩረት ያለውን ክፍለ መስኮት በተሰጠው መረጃ ጠቋሚ ወዳለው ትር አንቀሳቅስ</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>ትኩረት ያለውን ክፍለ መስኮት ወደ ሌላ ትር አንቀሳቅስ</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>የ"move-pane" ንዑስ ትዕዛዝ ተለዋጭ ስም።</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>መጠኑን ከወላጅ ክፍለ መስኮቱ መቶኛ አንጻር ይግለጹ። ልክ የሆኑ እሴቶች 0 እና 1ን ሳያካትቱ በ(0,1) መካከል ናቸው።</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>አዲስ ትር ፍጠር</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>የ"new-tab" ንዑስ ትዕዛዝ ተለዋጭ ስም።</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>ትኩረትን ወደ ሌላ ክፍለ መስኮት አንቀሳቅስ</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>የ"focus-pane" ንዑስ ትዕዛዝ ተለዋጭ ስም።</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>በተሰጠው መረጃ ጠቋሚ ባለው ክፍለ መስኮት ላይ አተኩር</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>በተሰጠው መገለጫ ክፈት። የመገለጫ ስም ወይም GUID ይቀበላል</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>የWT_SESSION ተለዋዋጭን ያዘጋጃል፤ GUID መሆን አለበት</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>አዲስ የተከፈለ ክፍለ መስኮት ፍጠር</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>የ"split-pane" ንዑስ ትዕዛዝ ተለዋጭ ስም።</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>አዲሱን ክፍለ መስኮት በአግድም ክፍፍል ፍጠር ([-] ብለው ያስቡ)</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>አዲሱን ክፍለ መስኮት በአቀባዊ ክፍፍል ፍጠር ([|] ብለው ያስቡ)</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>ትኩረት ያለውን ክፍለ መስኮት መገለጫ በማባዛት አዲሱን ክፍለ መስኮት ፍጠር</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>የመገለጫውን "startingDirectory" ከመጠቀም ይልቅ በተሰጠው ማውጫ ክፈት</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>የመገለጫውን "title" ከመጠቀም ይልቅ በተሰጠው ርዕስ ተርሚናሉን ክፈት</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>በ#rrggbb ቅርጸት በተገለጸው ቀለም ትሩን ክፈት</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>tabTitle ነባሪውን ርዕስ እንዲተካና ከመተግበሪያው የሚመጡ የርዕስ ለውጥ መልዕክቶችን እንዲያግድ በማድረግ ትሩን ክፈት</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>አዲስ ትር ወይም ክፍለ መስኮት ሲፈጥሩ አዲስ የአካባቢ ስብስብ ከመፍጠር ይልቅ የተርሚናሉን የራሱን የአካባቢ ተለዋዋጮች ውረስ። "command" ሲተላለፍ ይህ በነባሪነት ይነቃል። </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>የመገለጫውን "colorScheme" ከመጠቀም ይልቅ በተገለጸው የቀለም ጥምረት ትሩን ክፈት</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>የመተግበሪያውን ስሪት አሳይ</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>መስኮቱን አስፍተህ አስነሳ</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>መስኮቱን በሙሉ ማያ ገጽ ሁነታ አስነሳ</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>በተገለጸው አቅጣጫ ወዳለው አጎራባች ክፍለ መስኮት ትኩረትን አንቀሳቅስ</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>የ"move-focus" ንዑስ ትዕዛዝ ተለዋጭ ስም።</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>ትኩረት የሚንቀሳቀስበት አቅጣጫ</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>ትኩረት ያለውን ክፍለ መስኮት በተገለጸው አቅጣጫ ካለው አጎራባች ክፍለ መስኮት ጋር አቀያይር</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>ትኩረት ያለው ክፍለ መስኮት የሚንቀሳቀስበት አቅጣጫ</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>መስኮቱን በትኩረት ሁነታ አስነሳ</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>ይህ መለኪያ ውስጣዊ የአተገባበር ዝርዝር ስለሆነ ጥቅም ላይ መዋል የለበትም።</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>የተሰጠውን የትዕዛዝ መስመር የሚያስኬድ የተርሚናል መስኮት ይግለጹ። "0" ሁልጊዜ የአሁኑን መስኮት ያመለክታል። </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>የተርሚናሉን ቦታ በ"x,y" ቅርጸት ይግለጹ።</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>የተርሚናሉን አምዶችና ረድፎች ብዛት በ"c,r" ቅርጸት ይግለጹ።</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>በነባሪ መገለጫዎ አዲስ የተርሚናል ትር ለመክፈት አዝራሩን ይጫኑ። የሚከፍቱትን መገለጫ ለመምረጥ ብቅ ባዩን ይክፈቱ።</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>አዲስ ትር</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>አዲስ ትር ክፈት</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>የአሁኑን መስኮት ለመክፈል Alt+Click</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>አዲስ መስኮት ለመክፈት Shift+Click</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>እንደ አስተዳዳሪ ለመክፈት Ctrl+Click</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ዝጋ</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>ዝጋ</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>አሳንስ</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>አሳንስ</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>ስለ</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>ግብረመልስ ላክ</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>እሺ</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>ስሪት፦</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>የምንጭ ኮድ</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>ሰነዶች</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>የልቀት ማስታወሻዎች</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>የግላዊነት መመሪያ</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>የሶስተኛ ወገን ማሳሰቢያዎች</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>ሰርዝ</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>ሁሉንም መስኮቶች መዝጋት ይፈልጋሉ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>ሁሉንም ዝጋ</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>ሁሉንም ትሮች መዝጋት ይፈልጋሉ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>ሁሉንም ዝጋ</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>ይህን ትር መዝጋት ይፈልጋሉ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>ትር ዝጋ</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>ይህን ክፍለ መስኮት መዝጋት ይፈልጋሉ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>ክፍለ መስኮት ዝጋ</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>እነዚህን ትሮች መዝጋት ይፈልጋሉ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>ትሮችን ዝጋ</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>እነዚህን ክፍለ መስኮቶች መዝጋት ይፈልጋሉ?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>ክፍለ መስኮቶችን ዝጋ</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>ዳግም አትጠይቀኝ</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>ሰርዝ</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>ያም ሆኖ ዝጋ</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>ማስጠንቀቂያ</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>ለንባብ ብቻ የሆነ ተርሚናል ሊዘጉ ነው። መቀጠል ይፈልጋሉ?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>ሰርዝ</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>ከ5 KiB በላይ የሆነ ጽሑፍ ሊለጥፉ ነው። መቀጠል ይፈልጋሉ?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>ያም ሆኖ ለጥፍ</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>ማስጠንቀቂያ</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>ሰርዝ</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>ብዙ መስመሮች ያሉት ጽሑፍ ሊለጥፉ ነው። ይህን ጽሑፍ በሼልዎ ውስጥ ከለጠፉት ያልተጠበቁ ትዕዛዞች ሊፈጸሙ ይችላሉ። መቀጠል ይፈልጋሉ?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>ያም ሆኖ ለጥፍ</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>ማስጠንቀቂያ</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>የትዕዛዝ ስም ይተይቡ...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>የሚዛመዱ ትዕዛዞች የሉም</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>የእርምጃ ፍለጋ ሁነታ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>የትር ርዕስ ሁነታ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>የትዕዛዝ መስመር ሁነታ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>የኤጅንት ጥያቄ ሁነታ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>የኤጅንት የበስተጀርባ ተግባር ሁነታ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>ኤጅንቱን ይጠይቁ...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>የኤጅንት ተግባር በስተጀርባ ያስኪዱ...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>ለ"{}" ተጨማሪ አማራጮች</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>የትዕዛዝ መስመሩን ማስኬድ የሚከተሉትን ትዕዛዞች ይጠራል፦</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>የትዕዛዝ መስመር ትንተና አልተሳካም፦</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>የትዕዛዝ ሰሌዳ</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>የትር መቀየሪያ</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>የትር ስም ይተይቡ...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>የሚዛመድ የትር ስም የለም</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>ለማስኬድ የwt ትዕዛዝ መስመር ያስገቡ</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>ለ"{}" ተጨማሪ አማራጮች</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>የትዕዛዝ ስም ይተይቡ...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>የሚዛመዱ ትዕዛዞች የሉም</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>የአስተያየት ምናሌ</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>ተጨማሪ አማራጮች</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>የተገኙ አስተያየቶች፦ {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ጥቁር ቀይ</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ብረታማ ሰማያዊ</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>መካከለኛ የባሕር አረንጓዴ</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ጥቁር ብርቱካናማ</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>መካከለኛ ሐምራዊ ቀይ</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ደማቅ ሰማያዊ</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>የሎሚ አረንጓዴ</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ቢጫ</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ሰማያዊ ሐምራዊ</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ግራጫማ ሰማያዊ</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>የሎሚ ቀለም</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ፈዛዛ ቡናማ</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ደማቅ ሐምራዊ</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>አረንጓዴ ሰማያዊ</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>የሰማይ ሰማያዊ</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ጥቁር ግራጫ</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>ይህ አገናኝ ልክ አይደለም፦</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>ይህ የአገናኝ ዓይነት በአሁኑ ጊዜ አይደገፍም፦</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>ሰርዝ</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>ይህ አገናኝ ደህንነቱ ወዳልተጠበቀ ቦታ ሊወስድ ይችላል። አገናኞች ኮምፒውተርዎንና ውሂብዎን ሊጎዱ ይችላሉ። ኮምፒውተርዎን ለመጠበቅ ከታመኑ ምንጮች የመጡ አገናኞችን ብቻ ጠቅ ያድርጉ።</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>ያም ሆኖ ክፈት</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>ቅንብሮች</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>ወደ ቅንብር ፋይልዎ መጻፍ አልቻልንም። ፋይሉ ለንባብ ብቻ እንዳልተዘጋጀና የመጻፍ ፍቃድ እንዳለ ለማረጋገጥ የፋይሉን ፍቃዶች ይመልከቱ።</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ተመለስ</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ተመለስ</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>እሺ</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>ማረም</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>ስህተት</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>መረጃ</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>ማስጠንቀቂያ</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>የቅንጥብ ሰሌዳ ይዘት (ቅድመ እይታ)፦</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>ተጨማሪ አማራጮች</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>መስኮት</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>ያልተሰየመ መስኮት</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>ይህን መስኮት ሰይም...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>ይህን መስኮት እንደገና ሰይም...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (ያልተሰየመ)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>የስራ ቦታው ይሰረዝ?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>የስራ ቦታ ክፈት</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>"{0}" ይሰረዝ?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>"{0}"ን ለመሰረዝ እርግጠኛ ነዎት? ከዚህ የስራ ቦታ ጋር የተያያዙ ክፍለ ጊዜዎችም ይሰረዛሉ።</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>ሰርዝ</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>ተወው</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>አዲስ ስም ያስገቡ፦</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>እሺ</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>ሰርዝ</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>አስፋ</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>ወደ ቀድሞው መጠን መልስ</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>የትዕዛዝ ሰሌዳ</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>በተርሚናል ላይ አተኩር</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>ወደነበረበት መልስ</value>
@@ -652,24 +1341,242 @@
     <value>{0} · በሌላ መስኮት</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>ክፍለ መስኮት ክፈል</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>የመክፈያ አቅጣጫዎችን ለማየት በቀኝ ጠቅ ያድርጉ - ቀኝ/ታች/ላይ/ግራ</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>ክፍለ መስኮት ወደ ታች ክፈል</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>ክፍለ መስኮት ወደ ቀኝ ክፈል</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>ክፍለ መስኮት ወደ ላይ ክፈል</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>ክፍለ መስኮት ወደ ግራ ክፈል</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>አባዛ</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>ክፍለ መስኮት አቀያይር</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>ክፍለ መስኮት ወደ ታች አቀያይር</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>ክፍለ መስኮት ወደ ቀኝ አቀያይር</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>ክፍለ መስኮት ወደ ላይ አቀያይር</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>ክፍለ መስኮት ወደ ግራ አቀያይር</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>የክፍለ መስኮት ማጉላትን ቀያይር</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>ሌሎች ክፍለ መስኮቶችን ዝጋ</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>የድር ፍለጋ</value>
+  </data>
   <data name="TabColorChoose"><value>የትር ቀለም ቀይር</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>ብጁ</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>ወደ ነባሪ መልስ</value>
+  </data>
   <data name="RenameTabText"><value>የትር ስም ቀይር</value></data>
   <data name="DuplicateTabText"><value>ትር ቅዳ</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>ክፍለ መስኮት ዝጋ</value>
+  </data>
   <data name="SplitTabText"><value>ትር ክፈል</value></data>
   <data name="TabMoveSubMenu"><value>ትር አንቀሳቅስ</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>መስኮቶች</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>በ"{0}" ትር ውስጥ እንቅስቃሴ</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>በ"{0}" ትር ውስጥ እንቅስቃሴ (መስኮት "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>በተሰጠው መነሻ ማውጫ አዲስ ትር ክፈት</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>በተሰጠው መነሻ ማውጫ አዲስ መስኮት ክፈት</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>መስኮቱን ክፈልና በተሰጠው ማውጫ ጀምር</value>
+  </data>
   <data name="ExportTabText"><value>ጽሑፍ ወደ ውጭ ላክ</value></data>
   <data name="FindText"><value>ፈልግ</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>ትሩን ወደ አዲስ መስኮት ያንቀሳቅሳል </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>እንደ አስተዳዳሪ አስኪድ</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>ገባሪው ክፍለ መስኮት ወደ "{0}" ትር ተንቀሳቅሷል</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>"{0}" ትር ወደ "{1}" መስኮት ተንቀሳቅሷል</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>"{0}" ትር ወደ አዲስ መስኮት ተንቀሳቅሷል</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>"{0}" ትር ወደ "{1}" ቦታ ተንቀሳቅሷል</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>ገባሪው ክፍለ መስኮት ወደ "{0}" መስኮት ተንቀሳቅሷል</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>ገባሪው ክፍለ መስኮት ወደ አዲስ መስኮት ተንቀሳቅሷል</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>ገባሪው ክፍለ መስኮት ወደ አዲስ ትር ተንቀሳቅሷል</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>ከነቃ ትዕዛዙ የመገለጫውን ነባሪ ትዕዛዝ ከመተካት ይልቅ በመጨረሻው ይጨመራል።</value>
+  </data>
   <data name="RestartConnectionText"><value>ክፍለ ጊዜውን እንደገና ጀምር</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>ቅንብሮችን ከፋይሉ መጫን አልተቻለም። የመጨረሻ ኮማዎችን ጨምሮ የአገባብ ስህተቶችን ያረጋግጡ።</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>ነባሪ መገለጫዎ በመገለጫዎች ዝርዝር ውስጥ አልተገኘም፤ የመጀመሪያውን መገለጫ በመጠቀም ላይ ነው። "defaultProfile" ከአንዱ መገለጫዎ GUID ጋር መዛመዱን ያረጋግጡ።</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>በቅንብር ፋይልዎ ውስጥ ተመሳሳይ GUID ያላቸው ብዙ መገለጫዎች ተገኝተዋል፤ ተደጋጋሚዎቹ ችላ ይባላሉ። የእያንዳንዱ መገለጫ GUID ልዩ መሆኑን ያረጋግጡ።</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>ልክ ያልሆነ "colorScheme" ያለው መገለጫ ተገኝቷል። ለዚያ መገለጫ ነባሪ ቀለሞች ይጠቀማሉ። "colorScheme" ሲያዘጋጁ እሴቱ በ"schemes" ዝርዝር ውስጥ ካለው የቀለም ጥምረት "name" ጋር መዛመዱን ያረጋግጡ።</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>በቅንብሮችዎ ውስጥ ምንም መገለጫ አልተገኘም።</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>በቅንብሮችዎ ውስጥ ሁሉም መገለጫዎች ተደብቀዋል። ቢያንስ አንድ ያልተደበቀ መገለጫ ሊኖር ይገባል።</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>ቅንብሮችን ከፋይሉ እንደገና መጫን አልተቻለም። የመጨረሻ ኮማዎችን ጨምሮ የአገባብ ስህተቶችን ያረጋግጡ።</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>የWindows Terminal ነባሪ ቅንብሮችን ለጊዜው በመጠቀም ላይ ነው።</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>ቅንብሮችን መጫን አልተሳካም</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>የተጠቃሚ ቅንብሮች ሲጫኑ ስህተቶች ተከስተዋል</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>"{0}" በማሽንዎ ላይ እየሰራ አይደለም። ይህ ተርሚናሉ ከቁልፍ ሰሌዳ ግቤት እንዳይቀበል ሊያደርግ ይችላል።</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>እሺ</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>ቅንብሮችን እንደገና መጫን አልተሳካም</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>ስለ</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>ቅንብሮች</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>ብዙ ክፍለ መስኮቶች</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} ፓነሎች</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>ዝጋ</value></data>
   <data name="TabClose"><value>ትር ዝጋ</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>ብዙ ክፍለ መስኮቶች ካሉ ገባሪውን ክፍለ መስኮት ዝጋ</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>የትር ቀለምን ወደ ነባሪ መልስ</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>ትር ወደ አዲስ መስኮት አንቀሳቅስ</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>በገባሪው ክፍለ መስኮት ውስጥ ያለውን ክፍለ ጊዜ እንደገና አስጀምር</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>ቅንጥቦች</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>ቅንጥቦችን አጣራ...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ይህን ትዕዛዝ አስገባ</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ይህን ትዕዛዝ አስገባ</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>በቅንብሮችዎ ውስጥ ምንም ቅንጥቦች አልተገኙም።</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>እዚህ እንዲታዩ በቅንብሮችዎ ውስጥ አንዳንድ "ግቤት ላክ" እርምጃዎችን ያክሉ።</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>እርምጃ ተቀምጧል</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>እርምጃን ማስቀመጥ አልተሳካም</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ክፍለ መስኮት ዝጋ</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ክፍለ መስኮት ዝጋ</value>
+  </data>
   <data name="TabMoveLeft"><value>ወደ ግራ አንቀሳቅስ</value></data>
   <data name="TabMoveRight"><value>ወደ ቀኝ አንቀሳቅስ</value></data>
   <data name="TabMoveUp"><value>ወደ ላይ አንቀሳቅስ</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>ወደ ታች አንቀሳቅስ</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>በቀኝ ያሉትን ትሮች ዝጋ</value></data>
   <data name="TabCloseOther"><value>ሌሎች ትሮችን ዝጋ</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>ከዚህ ትር በስተቀር ሁሉንም ትሮች ዝጋ</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>ይህን ትር ዝጋ</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>ባዶ</value>
+  </data>
   <data name="ClosePaneText"><value>ፓነሉን ዝጋ</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>ወደ ኤጅንቶች ቀይር</value>

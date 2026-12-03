@@ -149,6 +149,21 @@
     <value>Toliau</value>
   </data>
   <!-- ═══ FRE Settings Page ═══ -->
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>AI pagelbiklis nepasiekiamas</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Nepavyko rasti jokio AI agento. Įdiekite agentą (pvz., copilot, gemini) ir įsitikinkite, kad jis yra jūsų PATH, arba sukonfigūruokite jį dalyje Parametrai &gt; AI agentai.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>AI agentai apriboti</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Jūsų organizacijos strategija neleidžia naudoti jokių AI agentų. Pagalbos kreipkitės į IT administratorių.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>Šį parametrą valdo jūsų organizacija.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -421,6 +436,30 @@
     <value>Sužinokite, kaip tai išspręsti rankiniu būdu</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Rastas netinkamas reguliarusis reiškinys.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Apvalkalo integracija inicijuota</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Apvalkalo integracija sukonfigūruota. Ji įsigalios tik naujuose apvalkalo seansuose (PowerShell, bash arba WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Apvalkalo integracija jau sukonfigūruota</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Apvalkalo integracija jau sukonfigūruota jūsų sistemoje aptiktiems apvalkalams (PowerShell, bash arba WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Apvalkalo integracijos klaida</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Nepavyko inicijuoti apvalkalo integracijos. Peržiūrėkite toliau pateiktą informaciją ir bandykite dar kartą.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>„PowerShell“ vykdymo strategija blokuoja scenarijus.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -440,6 +479,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Naudojimas</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>tokenai</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Konteksto langas</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Pastaba: neatpažinti argumentai automatiškai perduodami antrinei komandai 'new-tab'.
+Pavyzdžiui, 'wt -p "Ubuntu" -d C:\' atitinka 'wt new-tab -p "Ubuntu" -d C:\'.
+Norėdami peržiūrėti visas galimas parinktis, vykdykite 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>DI pagelbiklis</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -622,8 +667,652 @@
     <value>Naudoti šoninę juostą visuose Terminal languose</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Pakeitus skirtukų išdėstymą reikia paleisti iš naujo</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Paleiskite „Windows Terminal“ iš naujo, kad būtų pritaikytas naujas skirtukų išdėstymas.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>skirtukų juosta</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Veikimą pasibaigus procesui galima konfigūruoti išplėstiniuose profilio parametruose.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Daugiau nerodyti</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Šis terminalo langas veikia administratoriaus teisėmis</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Darbo sritys</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Rasta pasiūlymų: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Tikrinama, ar yra naujinimų...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Yra naujinimas.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Diegti dabar</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>Lauke "newTabMenu" yra daugiau nei vienas "remainingProfiles" tipo įrašas. Bus atsižvelgta tik į pirmąjį.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>Ypatybė "__content" skirta tik vidiniam naudojimui</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Atidaryti dialogo langą su produkto informacija</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Atidaryti spalvų parinkiklį šio skirtuko spalvai pasirinkti</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Atidaryti komandų paletę</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Atidaryti naują skirtuką dabartiniame kataloge naudojant aktyvų profilį</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Eksportuoti teksto buferio turinį į tekstinį failą</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Atidaryti paieškos dialogo langą</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Pervardyti šį skirtuką</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Atidaryti parametrų puslapį</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Atidaryti naują skydelį dabartiniame kataloge naudojant aktyvų profilį</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Uždaryti visus skirtukus į dešinę nuo šio skirtuko</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Uždaryti visus skirtukus po šiuo skirtuku</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Nepavyko rasti vieno ar kelių jūsų parametruose nurodytų išteklių (pvz., icon arba backgroundImage).</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Analizuojant sparčiuosius klavišus rasta įspėjimų:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• Rastas spartusis klavišas, kurio masyve "keys" yra per daug eilučių. Masyve "keys" turi būti tik viena eilutės reikšmė.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Nepavyko išanalizuoti visų įdėtosios komandos antrinių komandų.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Rastas spartusis klavišas be būtinos parametro reikšmės. Šis spartusis klavišas bus ignoruojamas.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Nurodytos "theme" nerasta temų sąraše. Laikinai naudojama numatytoji reikšmė.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Nepavyko išplėsti komandos su nustatyta "iterateOn" reikšme. Ši komanda bus ignoruojama.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Rasta komanda su netinkama "colorScheme" reikšme. Ši komanda bus ignoruojama. Įsitikinkite, kad nustatant "colorScheme" reikšmė sutampa su spalvų schemos "name" reikšme sąraše "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Rasta "splitPane" komanda su netinkama "size" reikšme. Ši komanda bus ignoruojama. Įsitikinkite, kad dydis yra didesnis už 0 ir mažesnis už 1.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Nepavyko išanalizuoti "startupActions".</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Rasti keli aplinkos kintamieji tuo pačiu pavadinimu, besiskiriantys raidžių dydžiu – bus naudojama tik viena reikšmė.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Pasirinktinė komanda su argumentais, paleidžiama naujame skirtuke arba skydelyje</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Įrašyti komandų eilutę kaip įvesties veiksmą</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Pasirinktinis argumentas</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Pasirinktinis argumentas</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Perkelti įvesties vietą į kitą skirtuką</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Perkelti įvesties vietą į kitą skirtuką</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>Antrinės komandos "focus-tab" pseudonimas.</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Perkelti įvesties vietą į ankstesnį skirtuką</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Perkelti įvesties vietą į skirtuką su nurodytu indeksu</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Perkelti aktyvų skydelį į skirtuką su nurodytu indeksu</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Perkelti aktyvų skydelį į kitą skirtuką</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>Antrinės komandos "move-pane" pseudonimas.</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Nurodykite dydį kaip pirminio skydelio dalį. Leistinos reikšmės yra didesnės už 0 ir mažesnės už 1.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Sukurti naują skirtuką</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>Antrinės komandos "new-tab" pseudonimas.</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Perkelti įvesties vietą į kitą skydelį</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>Antrinės komandos "focus-pane" pseudonimas.</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Suaktyvinti skydelį su nurodytu indeksu</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Atidaryti naudojant nurodytą profilį. Galima nurodyti profilio pavadinimą arba GUID</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Nustato kintamąjį WT_SESSION; turi būti GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Sukurti naują padalytą skydelį</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>Antrinės komandos "split-pane" pseudonimas.</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Sukurti naują skydelį skaidant horizontaliai (kaip [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Sukurti naują skydelį skaidant vertikaliai (kaip [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Sukurti naują skydelį dubliuojant aktyvaus skydelio profilį</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Atidaryti nurodytame kataloge vietoj profilio "startingDirectory"</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Atidaryti terminalą su nurodytu pavadinimu vietoj profilio "title"</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Atidaryti skirtuką su nurodyta spalva #rrggbb formatu</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Atidaryti skirtuką, naudojant tabTitle vietoj numatytojo pavadinimo ir nerodant programos pavadinimo keitimo pranešimų</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Kuriant naują skirtuką ar skydelį paveldėti paties terminalo aplinkos kintamuosius, o ne kurti naują aplinkos bloką. Tai įjungiama pagal numatytuosius parametrus, kai perduodama "command". </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Atidaryti skirtuką su nurodyta spalvų schema vietoj profilio "colorScheme"</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Rodyti programos versiją</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Paleisti išdidintą langą</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Paleisti langą viso ekrano režimu</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Perkelti įvesties vietą į gretimą skydelį nurodyta kryptimi</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>Antrinės komandos "move-focus" pseudonimas.</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Kryptis, kuria perkelti įvesties vietą</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Sukeisti aktyvų skydelį su gretimu skydeliu nurodyta kryptimi</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Kryptis, kuria perkelti aktyvų skydelį</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Paleisti langą susitelkimo režimu</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Šis parametras skirtas vidiniam įgyvendinimui ir neturėtų būti naudojamas.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Nurodykite terminalo langą, kuriame vykdyti pateiktą komandų eilutę. "0" visada reiškia dabartinį langą. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Nurodykite terminalo padėtį "x,y" formatu.</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Nurodykite terminalo stulpelių ir eilučių skaičių "c,r" formatu.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Paspauskite mygtuką, kad atidarytumėte naują terminalo skirtuką su numatytuoju profiliu. Atidarykite išskleidžiamąjį meniu, kad pasirinktumėte norimą profilį.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Naujas skirtukas</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Atidaryti naują skirtuką</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+spustelėjimas – skaidyti dabartinį langą</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+spustelėjimas – atidaryti naują langą</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+spustelėjimas – atidaryti administratoriaus teisėmis</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Uždaryti</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Uždaryti</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Minimizuoti</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Minimizuoti</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Apie</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Siųsti atsiliepimą</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>Gerai</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Versija:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Pirminis kodas</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Dokumentacija</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Laidos pastabos</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Privatumo politika</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Trečiųjų šalių pranešimai</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Atšaukti</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Ar norite uždaryti visus langus?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Uždaryti visus</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Ar norite uždaryti visus skirtukus?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Uždaryti visus</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Ar norite uždaryti šį skirtuką?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Uždaryti skirtuką</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Ar norite uždaryti šį skydelį?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Uždaryti skydelį</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Ar norite uždaryti šiuos skirtukus?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Uždaryti skirtukus</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Ar norite uždaryti šiuos skydelius?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Uždaryti skydelius</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Daugiau neklausti</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Atšaukti</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Vis tiek uždaryti</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Įspėjimas</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Ketinate uždaryti tik skaitomą terminalą. Ar norite tęsti?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Atšaukti</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Ketinate įklijuoti tekstą, didesnį nei 5 KiB. Ar norite tęsti?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Vis tiek įklijuoti</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Įspėjimas</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Atšaukti</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Ketinate įklijuoti kelių eilučių tekstą. Įklijavus šį tekstą į apvalkalą, gali būti netikėtai įvykdytos komandos. Ar norite tęsti?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Vis tiek įklijuoti</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Įspėjimas</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Įveskite komandos pavadinimą...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Atitinkančių komandų nėra</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Veiksmų paieškos režimas</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Skirtukų pavadinimų režimas</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Komandų eilutės režimas</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Agento užklausos režimas</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Agento foninės užduoties režimas</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Klauskite agento...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Vykdyti agento užduotį fone...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Daugiau „{}“ parinkčių</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Vykdant komandų eilutę bus iškviestos šios komandos:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Nepavyko išanalizuoti komandų eilutės:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Komandų paletė</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Skirtukų perjungiklis</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Įveskite skirtuko pavadinimą...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Atitinkančio skirtuko pavadinimo nėra</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Įveskite vykdytiną wt komandų eilutę</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Daugiau „{}“ parinkčių</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Įveskite komandos pavadinimą...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Atitinkančių komandų nėra</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Pasiūlymų meniu</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Daugiau parinkčių</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Rasta pasiūlymų: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tamsiai raudona</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Plieno mėlyna</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Vidutinė jūros žalia</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tamsiai oranžinė</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Vidutinė violetiškai raudona</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ryškiai mėlyna</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Gelsvai žalia</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Geltona</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Melsvai violetinė</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Skalūno mėlyna</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Skaisčiai žalia</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Gelsvai ruda</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Purpurinė</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Žydra</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Dangaus mėlyna</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tamsiai pilka</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Ši nuoroda netinkama:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Šis nuorodos tipas šiuo metu nepalaikomas:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Atšaukti</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Ši nuoroda gali vesti į nesaugią vietą. Hipersaitai gali pakenkti jūsų kompiuteriui ir duomenims. Kad apsaugotumėte kompiuterį, spustelėkite tik nuorodas iš patikimų šaltinių.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Vis tiek atidaryti</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Parametrai</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Nepavyko įrašyti į jūsų parametrų failą. Patikrinkite failo teises: įsitikinkite, kad nenustatytas tik skaitymo atributas ir suteikta rašymo teisė.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Atgal</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Atgal</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Gerai</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Derinimas</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Klaida</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Informacija</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Įspėjimas</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Iškarpinės turinys (peržiūra):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Daugiau parinkčių</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Langas</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>nepavadintas langas</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Pavadinti šį langą...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Pervardyti šį langą...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (nepavadintas)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Naikinti darbo sritį?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Atidaryti darbo sritį</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Naikinti „{0}“?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Ar tikrai norite naikinti „{0}“? Su šia darbo sritimi susiję seansai taip pat bus panaikinti.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Naikinti</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Atšaukti</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Įveskite naują pavadinimą:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>Gerai</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Atšaukti</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Išdidinti</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Atkurti ankstesnį dydį</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Komandų paletė</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Suaktyvinti terminalą</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Atkurti</value>
@@ -767,24 +1456,242 @@
     <value>{0} · Kitame lange</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Skaidyti skydelį</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Spustelėkite dešiniuoju pelės mygtuku, kad pasirinktumėte skaidymo kryptį: dešinėn, žemyn, aukštyn arba kairėn</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Skaidyti skydelį žemyn</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Skaidyti skydelį dešinėn</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Skaidyti skydelį aukštyn</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Skaidyti skydelį kairėn</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Dubliuoti</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Sukeisti skydelius</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Sukeisti su apatiniu skydeliu</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Sukeisti su dešiniuoju skydeliu</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Sukeisti su viršutiniu skydeliu</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Sukeisti su kairiuoju skydeliu</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Perjungti skydelio išdidinimą</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Uždaryti kitus skydelius</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Ieškoti žiniatinklyje</value>
+  </data>
   <data name="TabColorChoose"><value>Keisti skirtuko spalvą</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Pasirinktinė</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Nustatyti iš naujo</value>
+  </data>
   <data name="RenameTabText"><value>Pervardyti skirtuką</value></data>
   <data name="DuplicateTabText"><value>Dubliuoti skirtuką</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Uždaryti skydelį</value>
+  </data>
   <data name="SplitTabText"><value>Padalyti skirtuką</value></data>
   <data name="TabMoveSubMenu"><value>Perkelti skirtuką</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Langai</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Veikla skirtuke „{0}“</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Veikla skirtuke „{0}“ (langas „{1}“)</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Atidaryti naują skirtuką nurodytame pradiniame kataloge</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Atidaryti naują langą su nurodytu pradiniu katalogu</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Skaidyti langą ir pradėti nurodytame kataloge</value>
+  </data>
   <data name="ExportTabText"><value>Eksportuoti tekstą</value></data>
   <data name="FindText"><value>Rasti</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Perkelia skirtuką į naują langą </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Vykdyti administratoriaus teisėmis</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Aktyvus skydelis perkeltas į skirtuką „{0}“</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>Skirtukas „{0}“ perkeltas į langą „{1}“</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Skirtukas „{0}“ perkeltas į naują langą</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>Skirtukas „{0}“ perkeltas į poziciją „{1}“</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Aktyvus skydelis perkeltas į langą „{0}“</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Aktyvus skydelis perkeltas į naują langą</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Aktyvus skydelis perkeltas į naują skirtuką</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Jei nustatyta, komanda bus pridėta prie numatytosios profilio komandos, o ne ją pakeis.</value>
+  </data>
   <data name="RestartConnectionText"><value>Paleisti seansą iš naujo</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Nepavyko įkelti parametrų iš failo. Patikrinkite, ar nėra sintaksės klaidų, įskaitant kablelius sąrašų pabaigoje.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Profilių sąraše nepavyko rasti numatytojo profilio – naudojamas pirmasis profilis. Patikrinkite, ar "defaultProfile" sutampa su vieno iš jūsų profilių GUID.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Parametrų faile rasti keli profiliai su tuo pačiu GUID – pasikartojantys profiliai ignoruojami. Įsitikinkite, kad kiekvieno profilio GUID yra unikalus.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>Rastas profilis su netinkama "colorScheme" reikšme. Šiam profiliui taikomos numatytosios spalvos. Įsitikinkite, kad nustatant "colorScheme" reikšmė sutampa su spalvų schemos "name" reikšme sąraše "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Jūsų parametruose nerasta profilių.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Jūsų parametruose visi profiliai paslėpti. Turi būti bent vienas nepaslėptas profilis.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Nepavyko iš naujo įkelti parametrų iš failo. Patikrinkite, ar nėra sintaksės klaidų, įskaitant kablelius sąrašų pabaigoje.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Laikinai naudojami numatytieji „Windows Terminal“ parametrai.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Nepavyko įkelti parametrų</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Įkeliant vartotojo parametrus aptikta klaidų</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>Jūsų kompiuteryje neveikia „{0}“. Dėl to terminalas gali negauti klaviatūros įvesties.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>Gerai</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Nepavyko iš naujo įkelti parametrų</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Apie</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Parametrai</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Keli skydeliai</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} sritys</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Uždaryti</value></data>
   <data name="TabClose"><value>Uždaryti skirtuką</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Uždaryti aktyvų skydelį, jei yra keli skydeliai</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Iš naujo nustatyti skirtuko spalvą</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Perkelti skirtuką į naują langą</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Paleisti seansą aktyviame skydelyje iš naujo</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Fragmentai</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Filtruoti fragmentus...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Įvesti šią komandą</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Įvesti šią komandą</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Jūsų parametruose nerasta fragmentų.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Įtraukite į parametrus veiksmų „Siųsti įvestį“, kad jie būtų rodomi čia.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Veiksmas įrašytas</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Nepavyko įrašyti veiksmo</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Uždaryti skydelį</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Uždaryti skydelį</value>
+  </data>
   <data name="TabMoveLeft"><value>Perkelti kairėn</value></data>
   <data name="TabMoveRight"><value>Perkelti dešinėn</value></data>
   <data name="TabMoveUp"><value>Perkelti aukštyn</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Perkelti žemyn</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Uždaryti dešinėje esančius skirtukus</value></data>
   <data name="TabCloseOther"><value>Uždaryti kitus skirtukus</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Uždaryti visus skirtukus, išskyrus šį</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Uždaryti šį skirtuką</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Tuščia</value>
+  </data>
   <data name="ClosePaneText"><value>Uždaryti sritį</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Perjungti į Agentus</value>

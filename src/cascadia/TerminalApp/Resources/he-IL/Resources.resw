@@ -149,6 +149,21 @@
   <data name="FreOverlay_NextButton.Content" xml:space="preserve">
     <value>הבא</value>
   </data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>עוזר הבינה המלאכותית אינו זמין</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>לא נמצא סוכן בינה מלאכותית. התקן סוכן (למשל copilot או gemini) וודא שהוא נמצא ב-PATH, או הגדר סוכן בהגדרות &gt; סוכנים.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>השימוש בסוכני בינה מלאכותית מוגבל</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>מדיניות הארגון שלך אינה מאפשרת שימוש בסוכני בינה מלאכותית כלשהם. פנה למנהל ה-IT לקבלת סיוע.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>הגדרה זו מנוהלת על-ידי הארגון שלך.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -421,6 +436,30 @@
     <value>למד כיצד לתקן זאת באופן ידני</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>נמצא ביטוי רגולרי לא חוקי.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>שילוב המעטפת אותחל</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>שילוב המעטפת הוגדר. הוא ייכנס לתוקף רק בהפעלות מעטפת חדשות (PowerShell, bash או WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>שילוב המעטפת כבר מוגדר</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>שילוב המעטפת כבר מוגדר עבור המעטפות שזוהו במערכת שלך (PowerShell, bash או WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>שגיאה בשילוב המעטפת</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>אתחול שילוב המעטפת נכשל. עיין בפרטים שלהלן ונסה שוב.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>מדיניות הביצוע של PowerShell חוסמת סקריפטים.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -440,6 +479,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>שימוש</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>אסימונים</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>חלון הקשר</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>הערה: ארגומנטים שאינם מזוהים מועברים אוטומטית לפקודת המשנה 'new-tab'.
+לדוגמה, 'wt -p "Ubuntu" -d C:\' שקול ל-'wt new-tab -p "Ubuntu" -d C:\'.
+לצפייה בכל האפשרויות הזמינות, הפעל 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>עוזר בינה מלאכותית</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -622,8 +667,652 @@
     <value>השתמש בסרגל הצדי בכל חלונות Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>שינוי פריסת הכרטיסיות דורש הפעלה מחדש</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>הפעל מחדש את Windows Terminal כדי להחיל את פריסת הכרטיסיות החדשה.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>רצועת כרטיסיות</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>ניתן להגדיר את אופן הסיום בהגדרות הפרופיל המתקדמות.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>אל תציג שוב</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>חלון מסוף זה פועל כמנהל מערכת</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>סביבות עבודה</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>נמצאו הצעות: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>בודק אם קיימים עדכונים...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>קיים עדכון זמין.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>התקן כעת</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>השדה "newTabMenu" מכיל יותר מרשומה אחת מסוג "remainingProfiles". רק הרשומה הראשונה תובא בחשבון.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>המאפיין "__content" שמור לשימוש פנימי</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>פתיחת תיבת דו-שיח המכילה מידע על המוצר</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>פתיחת בורר הצבעים לבחירת הצבע של כרטיסייה זו</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>פתיחת לוח הפקודות</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>פתיחת כרטיסייה חדשה באמצעות הפרופיל הפעיל בספרייה הנוכחית</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>ייצוא תוכן מאגר הטקסט לקובץ טקסט</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>פתיחת תיבת הדו-שיח לחיפוש</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>שינוי שם כרטיסייה זו</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>פתיחת דף ההגדרות</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>פתיחת חלונית חדשה באמצעות הפרופיל הפעיל בספרייה הנוכחית</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>סגירת כל הכרטיסיות שמימין לכרטיסייה זו</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>סגור את כל הכרטיסיות שמתחת לכרטיסייה זו</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>לא ניתן למצוא משאב אחד או יותר (כגון icon או backgroundImage) שצוינו בהגדרות שלך.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>נמצאו אזהרות בעת ניתוח קיצורי המקשים שלך:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• נמצא קיצור מקשים עם מחרוזות רבות מדי במערך "keys". במערך "keys" צריך להיות ערך מחרוזת אחד בלבד.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• ניתוח כל פקודות המשנה של פקודה מקוננת נכשל.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• נמצא קיצור מקשים שחסר בו ערך של פרמטר נדרש. המערכת תתעלם מקיצור מקשים זה.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• הערך "theme" שצוין לא נמצא ברשימת ערכות הנושא. ייעשה שימוש זמני בערך ברירת המחדל.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>הרחבת פקודה שהוגדר בה "iterateOn" נכשלה. המערכת תתעלם מפקודה זו.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>נמצאה פקודה עם ערך "colorScheme" לא חוקי. המערכת תתעלם מפקודה זו. בעת הגדרת "colorScheme", ודא שהערך תואם ל-"name" של ערכת צבעים ברשימה "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>נמצאה פקודת "splitPane" עם ערך "size" לא חוקי. המערכת תתעלם מפקודה זו. ודא שהגודל גדול מ-0 וקטן מ-1.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>ניתוח "startupActions" נכשל.</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>נמצאו כמה משתני סביבה בעלי אותו שם שנבדלים ברישיות האותיות (קטנות/גדולות). ייעשה שימוש בערך אחד בלבד.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>פקודה אופציונלית, עם ארגומנטים, להפעלה בכרטיסייה או בחלונית החדשה</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>שמירת שורת הפקודה כפעולת קלט</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>ארגומנט אופציונלי</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>ארגומנט אופציונלי</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>העברת המיקוד לכרטיסייה אחרת</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>העברת המיקוד לכרטיסייה הבאה</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>כינוי לפקודת המשנה "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>העברת המיקוד לכרטיסייה הקודמת</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>העברת המיקוד לכרטיסייה באינדקס שצוין</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>העברת החלונית שבמוקד לכרטיסייה באינדקס שצוין</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>העברת החלונית שבמוקד לכרטיסייה אחרת</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>כינוי לפקודת המשנה "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>ציון הגודל כחלק יחסי מגודל חלונית האב. הערכים החוקיים גדולים מ-0 וקטנים מ-1.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>יצירת כרטיסייה חדשה</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>כינוי לפקודת המשנה "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>העברת המיקוד לחלונית אחרת</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>כינוי לפקודת המשנה "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>העברת המיקוד לחלונית באינדקס שצוין</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>פתיחה עם הפרופיל שצוין. ניתן לציין שם פרופיל או GUID שלו</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>הגדרת המשתנה WT_SESSION; הערך חייב להיות GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>יצירת חלונית מפוצלת חדשה</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>כינוי לפקודת המשנה "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>יצירת החלונית החדשה כפיצול אופקי (כמו [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>יצירת החלונית החדשה כפיצול אנכי (כמו [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>יצירת החלונית החדשה באמצעות שכפול הפרופיל של החלונית שבמוקד</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>פתיחה בספרייה שצוינה במקום הערך "startingDirectory" שהוגדר בפרופיל</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>פתיחת המסוף עם הכותרת שצוינה במקום הערך "title" שהוגדר בפרופיל</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>פתיחת הכרטיסייה בצבע שצוין בתבנית #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>פתיחת הכרטיסייה כך ש-tabTitle יחליף את כותרת ברירת המחדל והודעות שינוי כותרת מהיישום ייחסמו</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>ירושת משתני הסביבה של המסוף עצמו בעת יצירת כרטיסייה או חלונית חדשה, במקום יצירת בלוק סביבה חדש. אפשרות זו מופעלת כברירת מחדל כאשר מועבר "command". </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>פתיחת הכרטיסייה עם ערכת הצבעים שצוינה במקום הערך "colorScheme" שהוגדר בפרופיל</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>הצגת גרסת היישום</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>הפעלת החלון במצב מוגדל</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>הפעלת החלון במצב מסך מלא</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>העברת המיקוד לחלונית הסמוכה בכיוון שצוין</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>כינוי לפקודת המשנה "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>הכיוון להעברת המיקוד</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>החלפת מיקום החלונית שבמוקד עם החלונית הסמוכה בכיוון שצוין</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>הכיוון להעברת החלונית שבמוקד</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>הפעלת החלון במצב מיקוד</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>פרמטר זה הוא פרט מימוש פנימי ואין להשתמש בו.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>ציון חלון מסוף שבו תופעל שורת הפקודה שסופקה. הערך "0" מתייחס תמיד לחלון הנוכחי. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>ציון מיקום המסוף בתבנית "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>ציון מספר העמודות והשורות של המסוף בתבנית "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>לחץ על הלחצן כדי לפתוח כרטיסיית מסוף חדשה עם פרופיל ברירת המחדל. פתח את התפריט הנשלף כדי לבחור איזה פרופיל לפתוח.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>כרטיסייה חדשה</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>פתיחת כרטיסייה חדשה</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+לחיצה לפיצול החלון הנוכחי</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+לחיצה לפתיחת חלון חדש</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+לחיצה לפתיחה כמנהל מערכת</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>סגירה</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>סגירה</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>מזעור</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>מזעור</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>אודות</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>שליחת משוב</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>אישור</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>גרסה:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>קוד מקור</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>תיעוד</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>הערות מוצר</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>מדיניות פרטיות</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>הודעות של צד שלישי</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>ביטול</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>האם לסגור את כל החלונות?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>סגירת הכול</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>האם לסגור את כל הכרטיסיות?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>סגירת הכול</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>האם לסגור כרטיסייה זו?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>סגירת כרטיסייה</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>האם לסגור חלונית זו?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>סגירת חלונית</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>האם לסגור כרטיסיות אלה?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>סגירת כרטיסיות</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>האם לסגור חלוניות אלה?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>סגירת חלוניות</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>אל תשאל אותי שוב</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>ביטול</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>סגירה בכל זאת</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>אזהרה</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>אתה עומד לסגור מסוף לקריאה בלבד. האם להמשיך?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>ביטול</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>אתה עומד להדביק טקסט שגודלו עולה על 5 KiB. האם להמשיך?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>הדבקה בכל זאת</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>אזהרה</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>ביטול</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>אתה עומד להדביק טקסט שמכיל כמה שורות. הדבקת טקסט זה במעטפת עלולה לגרום להפעלה בלתי צפויה של פקודות. האם להמשיך?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>הדבקה בכל זאת</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>אזהרה</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>הקלד שם פקודה...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>אין פקודות תואמות</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>מצב חיפוש פעולות</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>מצב כותרת כרטיסייה</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>מצב שורת פקודה</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>מצב הנחיה לסוכן</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>מצב משימת סוכן ברקע</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>שאל את הסוכן...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>הפעל משימת סוכן ברקע...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>אפשרויות נוספות עבור "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>הפעלת שורת הפקודה תפעיל את הפקודות הבאות:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>ניתוח שורת הפקודה נכשל:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>לוח הפקודות</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>מחליף הכרטיסיות</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>הקלד שם כרטיסייה...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>אין שם כרטיסייה תואם</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>הזן שורת פקודה של wt להפעלה</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>אפשרויות נוספות עבור "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>הקלד שם פקודה...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>אין פקודות תואמות</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>תפריט הצעות</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>אפשרויות נוספות</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>נמצאו הצעות: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ארגמן</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>כחול פלדה</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ירוק ים בינוני</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>כתום כהה</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>אדום סגלגל בינוני</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>כחול עז</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ירוק ליים</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>צהוב</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>סגול כחלחל</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>כחול צפחה</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ליים</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>חום בהיר</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>מג'נטה</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ציאן</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>כחול שמיים</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>אפור כהה</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>קישור זה אינו חוקי:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>סוג קישור זה אינו נתמך כעת:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>ביטול</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>קישור זה עלול להוביל למיקום שאינו בטוח. היפר-קישורים עלולים להזיק למחשב ולנתונים שלך. כדי להגן על המחשב, לחץ רק על קישורים ממקורות מהימנים.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>פתיחה בכל זאת</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>הגדרות</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>לא ניתן לכתוב לקובץ ההגדרות שלך. בדוק את הרשאות הקובץ כדי לוודא שאינו מסומן לקריאה בלבד ושניתנה גישת כתיבה.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>חזרה</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>חזרה</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>אישור</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>איתור באגים</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>שגיאה</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>מידע</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>אזהרה</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>תוכן הלוח (תצוגה מקדימה):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>אפשרויות נוספות</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>חלון</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>חלון ללא שם</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>מתן שם לחלון זה...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>שינוי שם חלון זה...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (ללא שם)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>למחוק את סביבת העבודה?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>פתיחת סביבת עבודה</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>למחוק את "{0}"?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>האם אתה בטוח שברצונך למחוק את "{0}"? גם הפעלות המשויכות לסביבת עבודה זו יימחקו.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>מחיקה</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>ביטול</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>הזן שם חדש:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>אישור</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>ביטול</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>הגדלה</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>שחזור לגודל הקודם</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>לוח הפקודות</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>העברת המיקוד למסוף</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>שחזר</value>
@@ -767,24 +1456,242 @@
     <value>{0} · בחלון אחר</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>פיצול חלונית</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>לחץ באמצעות לחצן העכבר הימני לבחירת כיוון הפיצול: ימינה, למטה, למעלה או שמאלה</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>פיצול חלונית כלפי מטה</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>פיצול חלונית ימינה</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>פיצול חלונית כלפי מעלה</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>פיצול חלונית שמאלה</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>שכפול</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>החלפת מיקום חלונית</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>החלפת מיקום עם החלונית שלמטה</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>החלפת מיקום עם החלונית שמימין</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>החלפת מיקום עם החלונית שלמעלה</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>החלפת מיקום עם החלונית שמשמאל</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>הפעלה או ביטול של הגדלת חלונית</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>סגירת החלוניות האחרות</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>חיפוש באינטרנט</value>
+  </data>
   <data name="TabColorChoose"><value>שינוי צבע הכרטיסייה</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>מותאם אישית</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>איפוס</value>
+  </data>
   <data name="RenameTabText"><value>שינוי שם הכרטיסייה</value></data>
   <data name="DuplicateTabText"><value>שכפול כרטיסייה</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>סגירת חלונית</value>
+  </data>
   <data name="SplitTabText"><value>פיצול כרטיסייה</value></data>
   <data name="TabMoveSubMenu"><value>העברת כרטיסייה</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>חלונות</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>פעילות בכרטיסייה "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>פעילות בכרטיסייה "{0}" (חלון "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>פתיחת כרטיסייה חדשה בספריית ההתחלה שצוינה</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>פתיחת חלון חדש עם ספריית ההתחלה שצוינה</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>פיצול החלון והתחלה בספרייה שצוינה</value>
+  </data>
   <data name="ExportTabText"><value>ייצוא טקסט</value></data>
   <data name="FindText"><value>חיפוש</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>העברת הכרטיסייה לחלון חדש </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>הפעל כמנהל מערכת</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>החלונית הפעילה הועברה לכרטיסייה "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>הכרטיסייה "{0}" הועברה לחלון "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>הכרטיסייה "{0}" הועברה לחלון חדש</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>הכרטיסייה "{0}" הועברה למיקום "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>החלונית הפעילה הועברה לחלון "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>החלונית הפעילה הועברה לחלון חדש</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>החלונית הפעילה הועברה לכרטיסייה חדשה</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>אם אפשרות זו מוגדרת, הפקודה תתווסף לפקודת ברירת המחדל של הפרופיל במקום להחליף אותה.</value>
+  </data>
   <data name="RestartConnectionText"><value>הפעלה מחדש של ההפעלה</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>לא ניתן לטעון את ההגדרות מהקובץ. בדוק אם יש שגיאות תחביר, כולל פסיקים מיותרים בסוף.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>פרופיל ברירת המחדל לא נמצא ברשימת הפרופילים שלך. ייעשה שימוש בפרופיל הראשון. ודא שהערך "defaultProfile" תואם ל-GUID של אחד הפרופילים שלך.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>נמצאו בקובץ ההגדרות כמה פרופילים עם אותו GUID. המערכת תתעלם מהכפילויות. ודא שלכל פרופיל יש GUID ייחודי.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>נמצא פרופיל עם ערך "colorScheme" לא חוקי. בפרופיל זה ייעשה שימוש בצבעי ברירת המחדל. בעת הגדרת "colorScheme", ודא שהערך תואם ל-"name" של ערכת צבעים ברשימה "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>לא נמצאו פרופילים בהגדרות שלך.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>כל הפרופילים הוסתרו בהגדרות שלך. נדרש לפחות פרופיל אחד שאינו מוסתר.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>לא ניתן לטעון מחדש את ההגדרות מהקובץ. בדוק אם יש שגיאות תחביר, כולל פסיקים מיותרים בסוף.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>נעשה שימוש זמני בהגדרות ברירת המחדל של Windows Terminal.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>טעינת ההגדרות נכשלה</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>אירעו שגיאות בעת טעינת הגדרות המשתמש</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>השירות "{0}" אינו פועל במחשב שלך. הדבר עלול למנוע מהמסוף לקבל קלט מהמקלדת.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>אישור</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>הטעינה מחדש של ההגדרות נכשלה</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>אודות</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>הגדרות</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>חלוניות מרובות</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} חלוניות</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>סגירה</value></data>
   <data name="TabClose"><value>סגירת כרטיסייה</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>סגירת החלונית הפעילה אם קיימות כמה חלוניות</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>איפוס צבע הכרטיסייה</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>העברת כרטיסייה לחלון חדש</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>הפעלה מחדש של ההפעלה בחלונית הפעילה</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>קטעי פקודות</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>סינון קטעי פקודות...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>הזנת פקודה זו</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>הזנת פקודה זו</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>לא נמצאו קטעי פקודות בהגדרות שלך.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>הוסף פעולות מסוג "שלח קלט" בהגדרות כדי שיופיעו כאן.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>הפעולה נשמרה</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>שמירת הפעולה נכשלה</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>סגירת חלונית</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>סגירת חלונית</value>
+  </data>
   <data name="TabMoveLeft"><value>הזזה שמאלה</value></data>
   <data name="TabMoveRight"><value>הזזה ימינה</value></data>
   <data name="TabMoveUp"><value>הזזה למעלה</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>הזזה למטה</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>סגירת הכרטיסיות מימין</value></data>
   <data name="TabCloseOther"><value>סגירת הכרטיסיות האחרות</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>סגירת כל הכרטיסיות מלבד כרטיסייה זו</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>סגירת כרטיסייה זו</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>ריק</value>
+  </data>
   <data name="ClosePaneText"><value>סגירת חלונית</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>מעבר לסוכנים</value>

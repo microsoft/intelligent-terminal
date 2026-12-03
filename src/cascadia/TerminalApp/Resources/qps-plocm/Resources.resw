@@ -998,6 +998,15 @@
     <value>Ūѕé ťħé ѕĭđéвªя ĭñ ªĺĺ Ťéямĭñªĺ ŵĭñđőŵѕ !!! !!! !!! !!!</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>[!! ‮Tab layout change requires restart !!!!!!!!!!!!!!‬ !!]</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>[!! ‮Restart Windows Terminal to apply the new tab layout. !!!!!!!!!!!!!!!!!!!!!‬ !!]</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>[!! ‮tab strip !!!!‬ !!]</value>
+  </data>
   <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
     <value>Ťéямїлâŧîόň ь℮ћäνįőř čªή вĕ ċοñƒĩġџřèδ įŋ ăδνåл¢êð ряòƒιļє şėŧтіиĝś. !!! !!! !!! !!! !!! !!! !!</value>
   </data>

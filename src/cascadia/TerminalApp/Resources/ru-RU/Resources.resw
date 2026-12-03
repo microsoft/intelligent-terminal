@@ -998,6 +998,15 @@
     <value>Использовать боковую панель во всех окнах терминала</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Изменение расположения вкладок требует перезапуска</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Перезапустите Windows Terminal, чтобы применить новое расположение вкладок.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>панель вкладок</value>
+  </data>
   <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
     <value>Поведение завершения можно настроить в дополнительных параметрах профиля.</value>
   </data>
