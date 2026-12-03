@@ -998,6 +998,15 @@
     <value>Usar a barra lateral em todas as janelas do Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Alterar o layout das guias requer reinicialização</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Reinicie o Windows Terminal para aplicar o novo layout das guias.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>faixa de guias</value>
+  </data>
   <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
     <value>O comportamento de término pode ser configurado nas configurações avançadas do perfil.</value>
   </data>

@@ -35,6 +35,21 @@
   <data name="FreOverlay_NextButton.Content" xml:space="preserve">
     <value>Ar aghaidh</value>
   </data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>Níl an cúntóir AI ar fáil</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Níorbh fhéidir aon ghníomhaire AI a aimsiú. Suiteáil gníomhaire (m.sh. copilot, gemini) agus cinntigh go bhfuil sé ar do PATH, nó cumraigh ceann i Socruithe &gt; Gníomhairí AI.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>Tá srian ar ghníomhairí AI</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Ní cheadaíonn polasaí d'eagraíochta aon ghníomhaire AI. Déan teagmháil le do riarthóir TF chun cabhair a fháil.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>Is í d'eagraíocht a bhainistíonn an socrú seo.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -307,6 +322,30 @@
     <value>Foghlaim conas é seo a shocrú de láimh</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Aimsíodh slonn rialta neamhbhailí.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Tosaíodh comhtháthú na blaoisce</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Cumraíodh comhtháthú na blaoisce. Ní thiocfaidh sé i bhfeidhm ach i seisiúin nua blaoisce (PowerShell, bash, nó WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Tá comhtháthú na blaoisce cumraithe cheana</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Tá comhtháthú na blaoisce cumraithe cheana do gach blaosc a braitheadh ar do chóras (PowerShell, bash, nó WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Earráid le comhtháthú na blaoisce</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Theip ar thúsú chomhtháthú na blaoisce. Athbhreithnigh na sonraí thíos agus bain triail eile as.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>Tá beartas feidhmithe PowerShell ag cosc scripteanna.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -326,6 +365,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Úsáid</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>comharthaí</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Fuinneog chomhthéacs</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Nóta: Cuirtear argóintí nach n-aithnítear ar aghaidh go huathoibríoch chuig an bhfo-ordú 'new-tab'.
+Mar shampla, is ionann 'wt -p "Ubuntu" -d C:\' agus 'wt new-tab -p "Ubuntu" -d C:\'.
+Chun gach rogha atá ar fáil a fheiceáil, rith 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Cúntóir AI</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -508,8 +553,652 @@
     <value>Úsáid an barra taoibh i ngach fuinneog Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Teastaíonn atosú chun leagan amach na gcluaisíní a athrú</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Atosaigh Windows Terminal chun leagan amach nua na gcluaisíní a chur i bhfeidhm.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>stiall cluaisíní</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Is féidir iompar foirceanta a chumrú in ardsocruithe na próifíle.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Ná taispeáin arís</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tá an fhuinneog Teirminéil seo ag rith mar riarthóir</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Spásanna oibre</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Moltaí aimsithe: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Nuashonruithe á seiceáil...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Tá nuashonrú ar fáil.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Suiteáil anois</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>Tá níos mó ná iontráil amháin den chineál "remainingProfiles" sa réimse "newTabMenu". Ní chuirfear san áireamh ach an chéad cheann.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>Tá an t-airí "__content" curtha in áirithe d'úsáid inmheánach</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Oscail dialóg ina bhfuil eolas faoin táirge</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Oscail an roghnóir dathanna chun dath an chluaisín seo a roghnú</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Oscail an pailéad orduithe</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Oscail cluaisín nua san eolaire reatha leis an bpróifíl ghníomhach</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Easpórtáil inneachar an mhaoláin téacs go comhad téacs</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Oscail an dialóg chuardaigh</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Athainmnigh an cluaisín seo</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Oscail leathanach na socruithe</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Oscail pána nua san eolaire reatha leis an bpróifíl ghníomhach</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Dún gach cluaisín ar dheis ón gcluaisín seo</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Dún gach cluaisín faoin gcluaisín seo</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Níorbh fhéidir acmhainn amháin nó níos mó (amhail icon nó backgroundImage) a sonraíodh i do shocruithe a aimsiú.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Aimsíodh rabhaidh agus do cheangail eochracha á bparsáil:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• Aimsíodh ceangal eochracha ina bhfuil an iomarca teaghrán san eagar "keys". Níor cheart ach luach teaghráin amháin a bheith san eagar "keys".</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Theip ar pharsáil fho-orduithe uile ordaithe neadaithe.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Aimsíodh ceangal eochracha a raibh luach paraiméadair riachtanaigh ar iarraidh uaidh. Déanfar neamhaird den cheangal seo.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Níor aimsíodh an "theme" sonraithe sa liosta téamaí. Úsáidfear an luach réamhshocraithe go sealadach.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Theip ar leathnú ordaithe a bhfuil "iterateOn" socraithe aige. Déanfar neamhaird den ordú seo.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Aimsíodh ordú le "colorScheme" neamhbhailí. Déanfar neamhaird den ordú seo. Agus "colorScheme" á shocrú, cinntigh go meaitseálann an luach "name" scéime dathanna sa liosta "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Aimsíodh ordú "splitPane" le "size" neamhbhailí. Déanfar neamhaird den ordú seo. Cinntigh go bhfuil an méid idir 0 agus 1, gan na foircinn san áireamh.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Theip ar pharsáil "startupActions".</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Aimsíodh roinnt athróg timpeallachta leis an ainm céanna i gcásanna éagsúla (cás íochtair/uachtair) — ní úsáidfear ach luach amháin.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Ordú roghnach, le hargóintí, le tosú sa chluaisín nó sa phána nua</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Sábháil an líne ordaithe mar ghníomh ionchuir</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Argóint roghnach</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Argóint roghnach</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Bog an fócas go cluaisín eile</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Bog an fócas go dtí an chéad chluaisín eile</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>Ailias don fho-ordú "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Bog an fócas go dtí an cluaisín roimhe</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Bog an fócas go dtí an cluaisín ag an innéacs tugtha</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Bog an pána fócasaithe go dtí an cluaisín ag an innéacs tugtha</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Bog an pána fócasaithe go cluaisín eile</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>Ailias don fho-ordú "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Sonraigh an méid mar chéatadán den mháthairphána. Tá luachanna bailí idir (0,1), gan na foircinn san áireamh.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Cruthaigh cluaisín nua</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>Ailias don fho-ordú "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Bog an fócas go pána eile</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>Ailias don fho-ordú "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Fócasaigh an pána ag an innéacs tugtha</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Oscail leis an bpróifíl tugtha. Glacann sé le hainm nó GUID próifíle</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Socraíonn sé an athróg WT_SESSION; ní mór gur GUID é</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Cruthaigh pána scoilte nua</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>Ailias don fho-ordú "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Cruthaigh an pána nua mar scoilt chothrománach (amhail [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Cruthaigh an pána nua mar scoilt ingearach (amhail [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Cruthaigh an pána nua trí phróifíl an phána fhócasaithe a dhúbailt</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Oscail san eolaire tugtha seachas i "startingDirectory" socraithe na próifíle</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Oscail an teirminéal leis an teideal tugtha seachas "title" socraithe na próifíle</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Oscail an cluaisín leis an dath sonraithe, san fhormáid #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Oscail an cluaisín agus tabTitle ag sárú an teidil réamhshocraithe agus ag cur teachtaireachtaí athraithe teidil ón bhfeidhmchlár faoi chois</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Faigh athróga timpeallachta an teirminéil féin le hoidhreacht agus an cluaisín nó an pána nua á chruthú, seachas bloc timpeallachta úr a chruthú. Socraítear é seo de réir réamhshocraithe nuair a thugtar "command". </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Oscail an cluaisín leis an scéim dathanna shonraithe, seachas "colorScheme" socraithe na próifíle</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Taispeáin leagan an fheidhmchláir</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Tosaigh an fhuinneog uasmhéadaithe</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Tosaigh an fhuinneog i mód lánscáileáin</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Bog an fócas go dtí an pána cóngarach sa treo sonraithe</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>Ailias don fho-ordú "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>An treo inar cheart an fócas a bhogadh</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Malartaigh an pána fócasaithe leis an bpána cóngarach sa treo sonraithe</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>An treo inar cheart an pána fócasaithe a bhogadh</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Tosaigh an fhuinneog i mód fócais</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Is mionsonra cur chun feidhme inmheánach é an paraiméadar seo agus níor cheart é a úsáid.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Sonraigh fuinneog teirminéil chun an líne ordaithe tugtha a rith inti. Tagraíonn "0" don fhuinneog reatha i gcónaí. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Sonraigh suíomh an teirminéil san fhormáid "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Sonraigh líon colún agus rónna an teirminéil san fhormáid "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Brúigh an cnaipe chun cluaisín teirminéil nua a oscailt le do phróifíl réamhshocraithe. Oscail an roghchlár eitilte chun an phróifíl atá uait a roghnú.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Cluaisín nua</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Oscail cluaisín nua</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+Cliceáil chun an fhuinneog reatha a scoilteadh</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+Cliceáil chun fuinneog nua a oscailt</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+Cliceáil chun oscailt mar riarthóir</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Dún</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Dún</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Íoslaghdaigh</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Íoslaghdaigh</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Maidir leis</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Seol aiseolas</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>Ceart go leor</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Leagan:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Cód foinseach</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Doiciméadacht</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Nótaí eisiúna</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Polasaí príobháideachais</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Fógraí tríú páirtí</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Cealaigh</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>An bhfuil tú ag iarraidh gach fuinneog a dhúnadh?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Dún iad uile</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>An bhfuil tú ag iarraidh gach cluaisín a dhúnadh?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Dún iad uile</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>An bhfuil tú ag iarraidh an cluaisín seo a dhúnadh?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Dún an cluaisín</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>An bhfuil tú ag iarraidh an pána seo a dhúnadh?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Dún an pána</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>An bhfuil tú ag iarraidh na cluaisíní seo a dhúnadh?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Dún na cluaisíní</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>An bhfuil tú ag iarraidh na pánaí seo a dhúnadh?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Dún na pánaí</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Ná fiafraigh díom arís</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Cealaigh</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Dún mar sin féin</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Rabhadh</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Tá tú ar tí teirminéal inléite amháin a dhúnadh. An mian leat leanúint ar aghaidh?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Cealaigh</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Tá tú ar tí téacs atá níos faide ná 5 KiB a ghreamú. An mian leat leanúint ar aghaidh?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Greamaigh mar sin féin</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Rabhadh</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Cealaigh</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Tá tú ar tí téacs ina bhfuil línte iolracha a ghreamú. Má ghreamaíonn tú an téacs seo i do bhlaosc, d'fhéadfadh orduithe rith gan choinne. An mian leat leanúint ar aghaidh?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Greamaigh mar sin féin</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Rabhadh</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Clóscríobh ainm ordaithe...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Níl aon ordú comhoiriúnach ann</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Mód cuardaigh gníomhartha</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Mód teideal cluaisíní</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Mód líne ordaithe</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Mód leide gníomhaire</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Mód tascanna cúlra gníomhaire</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Fiafraigh den ghníomhaire...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Rith tasc gníomhaire sa chúlra...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Tuilleadh roghanna le haghaidh "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Gairfear na horduithe seo a leanas má ritear an líne ordaithe:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Theip ar pharsáil na líne ordaithe:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Pailéad orduithe</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Malartóir cluaisíní</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Clóscríobh ainm cluaisín...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Níl aon ainm cluaisín comhoiriúnach ann</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Iontráil líne ordaithe wt le rith</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Tuilleadh roghanna le haghaidh "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Clóscríobh ainm ordaithe...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Níl aon ordú comhoiriúnach ann</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Roghchlár moltaí</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Tuilleadh roghanna</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Moltaí aimsithe: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Craorag</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Gorm cruach</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Glas mara meánach</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Oráiste dorcha</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Dearg corcairghorm meánach</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Gorm geal</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Glas líoma</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Buí</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Corcairghorm</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Gorm sclátaí</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Líoma</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Crón</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mageanta</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Cian</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Spéirghorm</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Liath dorcha</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Tá an nasc seo neamhbhailí:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Ní thacaítear leis an gcineál naisc seo faoi láthair:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Cealaigh</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Seans go dtiocfaidh tú chuig suíomh neamhshábháilte tríd an nasc seo. Is féidir le hipearnaisc dochar a dhéanamh do do ríomhaire agus do do shonraí. Chun do ríomhaire a chosaint, ná cliceáil ach ar naisc ó fhoinsí iontaofa.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Oscail mar sin féin</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Socruithe</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Níorbh fhéidir linn scríobh chuig do chomhad socruithe. Seiceáil ceadanna an chomhaid chun a chinntiú nach bhfuil an bhratach inléite amháin socraithe agus go bhfuil cead scríofa agat.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Siar</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Siar</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Ceart go leor</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Dífhabhtú</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Earráid</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Eolas</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Rabhadh</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Inneachar na gearrthaisce (réamhamharc):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Tuilleadh roghanna</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Fuinneog</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>fuinneog gan ainm</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Ainmnigh an fhuinneog seo...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Athainmnigh an fhuinneog seo...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (gan ainm)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Scrios an spás oibre?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Oscail an spás oibre</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Scrios "{0}"?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>An bhfuil tú cinnte gur mian leat "{0}" a scriosadh? Scriosfar na seisiúin a bhaineann leis an spás oibre seo freisin.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Scrios</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Cealaigh</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Iontráil ainm nua:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>Ceart go leor</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Cealaigh</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Uasmhéadaigh</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Athchóirigh anuas</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Pailéad orduithe</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Fócasaigh an Teirminéal</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Athchóirigh</value>
@@ -653,24 +1342,242 @@
     <value>{0} · I bhfuinneog eile</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Scoilt an pána</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Deaschliceáil le haghaidh treoracha scoilte — deas/síos/suas/clé</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Scoilt an pána síos</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Scoilt an pána ar dheis</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Scoilt an pána suas</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Scoilt an pána ar chlé</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Dúbail</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Malartaigh an pána</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Malartaigh an pána síos</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Malartaigh an pána ar dheis</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Malartaigh an pána suas</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Malartaigh an pána ar chlé</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Scoránaigh súmáil an phána</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Dún na pánaí eile</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Cuardach gréasáin</value>
+  </data>
   <data name="TabColorChoose"><value>Athraigh dath an chluaisín</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Saincheaptha</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Athshocraigh</value>
+  </data>
   <data name="RenameTabText"><value>Athainmnigh an cluaisín</value></data>
   <data name="DuplicateTabText"><value>Dúblaigh an cluaisín</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Dún an pána</value>
+  </data>
   <data name="SplitTabText"><value>Scoil an cluaisín</value></data>
   <data name="TabMoveSubMenu"><value>Bog an cluaisín</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Fuinneoga</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Gníomhaíocht sa chluaisín "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Gníomhaíocht sa chluaisín "{0}" (fuinneog "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Oscail cluaisín nua san eolaire tosaigh tugtha</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Oscail fuinneog nua leis an eolaire tosaigh tugtha</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Scoilt an fhuinneog agus tosaigh san eolaire tugtha</value>
+  </data>
   <data name="ExportTabText"><value>Easpórtáil téacs</value></data>
   <data name="FindText"><value>Aimsigh</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Bogann sé an cluaisín go fuinneog nua</value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Rith mar riarthóir</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Bogadh an pána gníomhach go cluaisín "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>Bogadh cluaisín "{0}" go fuinneog "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Bogadh cluaisín "{0}" go fuinneog nua</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>Bogadh cluaisín "{0}" go suíomh "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Bogadh an pána gníomhach go fuinneog "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Bogadh an pána gníomhach go fuinneog nua</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Bogadh an pána gníomhach go cluaisín nua</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Má shocraítear é, cuirfear an t-ordú le hordú réamhshocraithe na próifíle seachas ina ionad.</value>
+  </data>
   <data name="RestartConnectionText"><value>Atosaigh an seisiún</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Níorbh fhéidir na socruithe a lódáil ón gcomhad. Seiceáil le haghaidh earráidí comhréire, camóga ag an deireadh san áireamh.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Níor aimsíodh do phróifíl réamhshocraithe sa liosta próifílí — úsáidfear an chéad phróifíl. Cinntigh go meaitseálann "defaultProfile" GUID ceann de do phróifílí.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Aimsíodh roinnt próifílí leis an GUID céanna i do chomhad socruithe — déanfar neamhaird de na dúblaigh. Cinntigh go bhfuil GUID uathúil ag gach próifíl.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>Aimsíodh próifíl le "colorScheme" neamhbhailí. Úsáidfear na dathanna réamhshocraithe don phróifíl sin. Agus "colorScheme" á shocrú, cinntigh go meaitseálann an luach "name" scéime dathanna sa liosta "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Níor aimsíodh aon phróifíl i do shocruithe.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Tá gach próifíl folaithe i do shocruithe. Ní mór próifíl amháin ar a laghad a bheith neamhfholaithe.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Níorbh fhéidir na socruithe a athlódáil ón gcomhad. Seiceáil le haghaidh earráidí comhréire, camóga ag an deireadh san áireamh.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Tá socruithe réamhshocraithe Windows Terminal á n-úsáid go sealadach.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Theip ar lódáil na socruithe</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Tharla earráidí agus socruithe an úsáideora á lódáil</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>Níl "{0}" ag rith ar do ríomhaire. D'fhéadfadh sé seo cosc a chur ar an Teirminéal ionchur méarchláir a fháil.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>Ceart go leor</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Theip ar athlódáil na socruithe</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Maidir leis</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Socruithe</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Pánaí iolracha</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} phána</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Dún</value></data>
   <data name="TabClose"><value>Dún an cluaisín</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Dún an pána gníomhach má tá pánaí iolracha ann</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Athshocraigh dath an chluaisín</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Bog an cluaisín go fuinneog nua</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Atosaigh an seisiún sa phána gníomhach</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Blúirí</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Scag blúirí...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ionchuir an t-ordú seo</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ionchuir an t-ordú seo</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Níor aimsíodh aon bhlúire i do shocruithe.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Cuir gníomhartha "Seol ionchur" le do shocruithe chun iad a thaispeáint anseo.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Sábháladh an gníomh</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Theip ar shábháil an ghnímh</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Dún an pána</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Dún an pána</value>
+  </data>
   <data name="TabMoveLeft"><value>Bog ar chlé</value></data>
   <data name="TabMoveRight"><value>Bog ar dheis</value></data>
   <data name="TabMoveUp"><value>Bog suas</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Bog síos</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Dún na cluaisíní ar dheis</value></data>
   <data name="TabCloseOther"><value>Dún na cluaisíní eile</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Dún gach cluaisín seachas an cluaisín seo</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Dún an cluaisín seo</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Folamh</value>
+  </data>
   <data name="ClosePaneText"><value>Dún an phána</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Athraigh go Gníomhairí</value>

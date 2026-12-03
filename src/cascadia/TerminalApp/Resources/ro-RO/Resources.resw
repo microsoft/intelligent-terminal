@@ -189,6 +189,21 @@
   <data name="FreOverlay_ErrorDetectionAutoFixOption.Content" xml:space="preserve"><value>Detectează și remediază erorile</value><comment>Dropdown option that detects shell errors and automatically sends failed commands to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
   <data name="FreOverlay_ErrorDetectionOffOption.Content" xml:space="preserve"><value>Dezactivat</value><comment>Dropdown option that disables automatic shell error detection.</comment></data>
   <data name="FreOverlay_ErrorDetectionAutoFixPolicyLocked" xml:space="preserve"><value>Opțiunea de remediere automată este gestionată de organizația dvs.</value><comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment></data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>Asistentul AI nu este disponibil</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Nu a fost găsit niciun agent AI. Instalați un agent (de exemplu, copilot, gemini) și asigurați-vă că se află în PATH sau configurați unul în Setări &gt; Agenți AI.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>Agenții AI sunt restricționați</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Politica organizației dvs. nu permite niciun agent AI. Contactați administratorul IT pentru asistență.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve"><value>Această setare este gestionată de organizația dvs.</value><comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Sesiuni</value>
@@ -399,6 +414,30 @@
     <value>Aflați cum să remediați manual</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>A fost găsită o expresie regulată nevalidă.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Integrarea cu shellul a fost inițializată</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Integrarea cu shellul a fost configurată. Va avea efect numai în sesiunile shell noi (PowerShell, bash sau WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Integrarea cu shellul este deja configurată</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Integrarea cu shellul este deja configurată pentru shellurile detectate în sistem (PowerShell, bash sau WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Eroare de integrare cu shellul</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Inițializarea integrării cu shellul a eșuat. Examinați detaliile de mai jos și încercați din nou.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>Politica de execuție PowerShell blochează scripturile.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -418,6 +457,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Utilizare</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>tokenuri</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Fereastră de context</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Notă: Argumentele nerecunoscute sunt transmise automat subcomenzii 'new-tab'.
+De exemplu, 'wt -p "Ubuntu" -d C:\' este echivalent cu 'wt new-tab -p "Ubuntu" -d C:\'.
+Pentru toate opțiunile disponibile, rulați 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Asistent AI</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -600,8 +645,652 @@
     <value>Utilizați bara laterală în toate ferestrele Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Schimbarea aranjării filelor necesită repornire</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Reporniți Windows Terminal pentru a aplica noua aranjare a filelor.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>bară de file</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Comportamentul la terminare poate fi configurat în setările avansate ale profilului.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Nu mai afișați</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Această fereastră de terminal rulează ca administrator</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Spații de lucru</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Sugestii găsite: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Se caută actualizări...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Este disponibilă o actualizare.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Instalați acum</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>Câmpul „newTabMenu” conține mai multe intrări de tip „remainingProfiles”. Va fi luată în considerare numai prima.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>Proprietatea „__content” este rezervată utilizării interne</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Deschideți o casetă de dialog cu informații despre produs</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Deschideți selectorul de culori pentru a alege culoarea acestei file</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Deschideți paleta de comenzi</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Deschideți o filă nouă folosind profilul activ în directorul curent</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Exportați conținutul bufferului de text într-un fișier text</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Deschideți caseta de dialog pentru căutare</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Redenumiți această filă</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Deschideți pagina de setări</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Deschideți un panou nou folosind profilul activ în directorul curent</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Închideți toate filele din dreapta acestei file</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Închideți toate filele de sub această filă</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Una sau mai multe resurse specificate în setări (precum icon sau backgroundImage) nu au putut fi găsite.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Au fost găsite avertismente la analizarea asocierilor de taste:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• A fost găsită o asociere de taste cu prea multe șiruri în matricea "keys". Matricea "keys" trebuie să conțină o singură valoare de tip șir.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Nu au putut fi analizate toate subcomenzile comenzii imbricate.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• A fost găsită o asociere de taste fără valoarea unui parametru obligatoriu. Această asociere va fi ignorată.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Valoarea „theme” specificată nu a fost găsită în lista de teme. Se revine temporar la valoarea implicită.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Nu s-a putut extinde o comandă cu "iterateOn" setat. Această comandă va fi ignorată.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>A fost găsită o comandă cu o valoare "colorScheme" nevalidă. Această comandă va fi ignorată. Asigurați-vă că valoarea "colorScheme" corespunde valorii "name" a unei scheme de culori din lista "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>A fost găsită o comandă "splitPane" cu o valoare "size" nevalidă. Această comandă va fi ignorată. Asigurați-vă că dimensiunea este strict între 0 și 1.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Nu s-a putut analiza "startupActions".</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Au fost găsite mai multe variabile de mediu cu același nume, dar cu majuscule/minuscule diferite; se va utiliza o singură valoare.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>O comandă opțională, cu argumente, care va fi pornită în noua filă sau în noul panou</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Salvați linia de comandă ca acțiune de introducere</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Un argument opțional</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Un argument opțional</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Mutați focalizarea pe altă filă</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Mutați focalizarea pe fila următoare</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>Un alias pentru subcomanda "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Mutați focalizarea pe fila precedentă</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Mutați focalizarea pe fila de la indexul dat</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Mutați panoul focalizat în fila de la indexul dat</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Mutați panoul focalizat în altă filă</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>Un alias pentru subcomanda "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Specificați dimensiunea ca proporție din panoul părinte. Valorile valide sunt strict între (0,1).</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Creați o filă nouă</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>Un alias pentru subcomanda "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Mutați focalizarea pe alt panou</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>Un alias pentru subcomanda "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Focalizați panoul de la indexul dat</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Deschideți cu profilul dat. Acceptă numele sau GUID-ul unui profil</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Setează variabila WT_SESSION; trebuie să fie un GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Creați un panou scindat nou</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>Un alias pentru subcomanda "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Creați noul panou printr-o scindare orizontală (de forma [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Creați noul panou printr-o scindare verticală (de forma [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Creați noul panou duplicând profilul panoului focalizat</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Deschideți în directorul dat în locul valorii "startingDirectory" setate în profil</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Deschideți terminalul cu titlul furnizat în locul valorii "title" setate în profil</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Deschideți fila cu culoarea specificată, în formatul #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Deschideți fila cu tabTitle în locul titlului implicit și suprimați mesajele aplicației care schimbă titlul</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Moșteniți variabilele de mediu ale terminalului la crearea noii file sau a noului panou, în loc de a crea un bloc de mediu nou. Această opțiune este activată implicit când este transmisă o valoare "command". </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Deschideți fila cu schema de culori specificată, în locul valorii "colorScheme" setate în profil</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Afișați versiunea aplicației</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Lansați fereastra maximizată</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Lansați fereastra în modul ecran complet</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Mutați focalizarea pe panoul adiacent în direcția specificată</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>Un alias pentru subcomanda "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Direcția în care se mută focalizarea</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Interschimbați panoul focalizat cu panoul adiacent în direcția specificată</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Direcția în care se mută panoul focalizat</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Lansați fereastra în modul focalizare</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Acest parametru este un detaliu intern de implementare și nu trebuie utilizat.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Specificați o fereastră de terminal în care să fie rulată linia de comandă dată. „0” se referă întotdeauna la fereastra curentă. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Specificați poziția terminalului în formatul „x,y”.</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Specificați numărul de coloane și de rânduri ale terminalului în formatul „c,r”.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Apăsați butonul pentru a deschide o filă de terminal nouă cu profilul implicit. Deschideți meniul volant pentru a selecta profilul pe care doriți să-l deschideți.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Filă nouă</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Deschideți o filă nouă</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+clic pentru a scinda fereastra curentă</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+clic pentru a deschide o fereastră nouă</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+clic pentru a deschide ca administrator</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Închideți</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Închideți</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Minimizați</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Minimizați</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Despre</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Trimiteți feedback</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Versiune:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Cod sursă</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Documentație</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Note privind versiunea</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Politica de confidențialitate</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Notificări de la terți</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Anulați</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Doriți să închideți toate ferestrele?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Închideți tot</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Doriți să închideți toate filele?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Închideți tot</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Doriți să închideți această filă?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Închideți fila</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Doriți să închideți acest panou?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Închideți panoul</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Doriți să închideți aceste file?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Închideți filele</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Doriți să închideți aceste panouri?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Închideți panourile</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Nu mă mai întrebați</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Anulați</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Închideți oricum</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Avertisment</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Sunteți pe punctul de a închide un terminal doar în citire. Doriți să continuați?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Anulați</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Sunteți pe punctul de a lipi un text mai mare de 5 KiB. Doriți să continuați?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Lipiți oricum</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Avertisment</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Anulați</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Sunteți pe punctul de a lipi un text care conține mai multe linii. Lipirea acestui text în shell poate duce la executarea neașteptată a unor comenzi. Doriți să continuați?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Lipiți oricum</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Avertisment</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Tastați numele unei comenzi...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Nicio comandă corespunzătoare</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Mod de căutare a acțiunilor</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Mod de căutare a titlurilor filelor</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Mod linie de comandă</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Mod de solicitare pentru agent</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Mod de sarcini în fundal pentru agent</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Întrebați agentul...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Rulați o sarcină a agentului în fundal...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Mai multe opțiuni pentru „{}”</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Executarea liniei de comandă va invoca următoarele comenzi:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Analizarea liniei de comandă a eșuat:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Paleta de comenzi</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Comutator de file</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Tastați numele unei file...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Niciun nume de filă corespunzător</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Introduceți o linie de comandă wt de rulat</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Mai multe opțiuni pentru „{}”</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Tastați numele unei comenzi...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Nicio comandă corespunzătoare</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Meniu de sugestii</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Mai multe opțiuni</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Sugestii găsite: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Roșu carmin</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Albastru oțel</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Verde marin mediu</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Portocaliu închis</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Roșu-violet mediu</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Albastru intens</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Verde-lămâie</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Galben</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Albastru-violet</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Albastru ardezie</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Verde crud</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Brun deschis</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Magenta</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Cian</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Albastru cer</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Gri închis</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Acest link nu este valid:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Acest tip de link nu este acceptat în prezent:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Anulați</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Acest link poate duce la o locație nesigură. Hyperlinkurile vă pot afecta computerul și datele. Pentru a vă proteja computerul, accesați numai linkuri din surse de încredere.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Deschideți oricum</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Setări</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Nu s-a putut scrie în fișierul de setări. Verificați permisiunile fișierului pentru a vă asigura că nu este marcat doar în citire și că aveți acces de scriere.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Înapoi</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Înapoi</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Depanare</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Eroare</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Informații</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Avertisment</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Conținutul clipboardului (previzualizare):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Mai multe opțiuni</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Fereastră</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>fereastră fără nume</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Denumiți această fereastră...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Redenumiți această fereastră...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (fără nume)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Ștergeți spațiul de lucru?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Deschideți spațiul de lucru</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Ștergeți „{0}”?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Sigur doriți să ștergeți „{0}”? Vor fi șterse și sesiunile asociate acestui spațiu de lucru.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Ștergeți</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Anulați</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Introduceți un nume nou:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Anulați</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Maximizați</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Restabiliți dimensiunea</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Paleta de comenzi</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Focalizați terminalul</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Restaurare</value>
@@ -745,24 +1434,242 @@
     <value>{0} · Într-o altă fereastră</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Scindați panoul</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Faceți clic dreapta pentru direcțiile de scindare: dreapta/jos/sus/stânga</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Scindați panoul în jos</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Scindați panoul la dreapta</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Scindați panoul în sus</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Scindați panoul la stânga</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Duplicați</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Interschimbați panoul</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Interschimbați panoul în jos</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Interschimbați panoul la dreapta</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Interschimbați panoul în sus</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Interschimbați panoul la stânga</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Comutați mărirea panoului</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Închideți celelalte panouri</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Căutare pe web</value>
+  </data>
   <data name="TabColorChoose"><value>Schimbați culoarea filei</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Particularizat</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Resetați</value>
+  </data>
   <data name="RenameTabText"><value>Redenumiți fila</value></data>
   <data name="DuplicateTabText"><value>Duplicați fila</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Închideți panoul</value>
+  </data>
   <data name="SplitTabText"><value>Scindați fila</value></data>
   <data name="TabMoveSubMenu"><value>Mutați fila</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Ferestre</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Activitate în fila „{0}”</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Activitate în fila „{0}” (fereastra „{1}”)</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Deschideți o filă nouă în directorul de pornire dat</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Deschideți o fereastră nouă cu directorul de pornire dat</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Scindați fereastra și porniți în directorul dat</value>
+  </data>
   <data name="ExportTabText"><value>Exportați textul</value></data>
   <data name="FindText"><value>Căutați</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Mută fila într-o fereastră nouă </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Rulați ca administrator</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Panoul activ a fost mutat în fila „{0}”</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>Fila „{0}” a fost mutată în fereastra „{1}”</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Fila „{0}” a fost mutată într-o fereastră nouă</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>Fila „{0}” a fost mutată la poziția „{1}”</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Panoul activ a fost mutat în fereastra „{0}”</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Panoul activ a fost mutat într-o fereastră nouă</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Panoul activ a fost mutat într-o filă nouă</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Dacă este setat, comanda va fi adăugată la comanda implicită a profilului în loc să o înlocuiască.</value>
+  </data>
   <data name="RestartConnectionText"><value>Reporniți sesiunea</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Setările nu au putut fi încărcate din fișier. Verificați dacă există erori de sintaxă, inclusiv virgule finale.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Profilul implicit nu a fost găsit în lista de profiluri; se utilizează primul profil. Asigurați-vă că "defaultProfile" corespunde GUID-ului unuia dintre profiluri.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>În fișierul de setări au fost găsite mai multe profiluri cu același GUID; dublurile vor fi ignorate. Asigurați-vă că fiecare profil are un GUID unic.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>A fost găsit un profil cu o valoare "colorScheme" nevalidă. Pentru acest profil se folosesc culorile implicite. Asigurați-vă că valoarea "colorScheme" corespunde valorii "name" a unei scheme de culori din lista "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Nu au fost găsite profiluri în setări.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Toate profilurile sunt ascunse în setări. Trebuie să aveți cel puțin un profil care nu este ascuns.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Setările nu au putut fi reîncărcate din fișier. Verificați dacă există erori de sintaxă, inclusiv virgule finale.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Se utilizează temporar setările implicite Windows Terminal.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Încărcarea setărilor a eșuat</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Au apărut erori la încărcarea setărilor utilizatorului</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>Serviciul „{0}” nu rulează pe computer. Acest lucru poate împiedica terminalul să primească date introduse de la tastatură.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Reîncărcarea setărilor a eșuat</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Despre</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Setări</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Mai multe panouri</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} panouri</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Închideți</value></data>
   <data name="TabClose"><value>Închideți fila</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Închideți panoul activ dacă există mai multe panouri</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Resetați culoarea filei</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Mutați fila într-o fereastră nouă</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Reporniți sesiunea din panoul activ</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Fragmente</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Filtrați fragmentele...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Introduceți această comandă</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Introduceți această comandă</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Nu au fost găsite fragmente în setări.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Adăugați acțiuni „Trimiteți date de intrare” în setări pentru a le afișa aici.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Acțiune salvată</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Salvarea acțiunii a eșuat</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Închideți panoul</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Închideți panoul</value>
+  </data>
   <data name="TabMoveLeft"><value>Mutați la stânga</value></data>
   <data name="TabMoveRight"><value>Mutați la dreapta</value></data>
   <data name="TabMoveUp"><value>Mutați în sus</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Mutați în jos</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Închideți filele din dreapta</value></data>
   <data name="TabCloseOther"><value>Închideți celelalte file</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Închideți toate filele în afară de aceasta</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Închideți această filă</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Gol</value>
+  </data>
   <data name="ClosePaneText"><value>Închideți panoul</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Comută la Agenți</value>

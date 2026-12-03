@@ -998,6 +998,15 @@
     <value>在所有終端機視窗中使用側邊欄</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>變更索引標籤配置需要重新啟動</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>請重新啟動 Windows Terminal 以套用新的索引標籤配置。</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>索引標籤列</value>
+  </data>
   <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
     <value>您可以在進階設定檔設定中設定終止行為。</value>
   </data>

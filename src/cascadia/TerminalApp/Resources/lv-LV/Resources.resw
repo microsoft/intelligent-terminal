@@ -149,6 +149,21 @@
     <value>Tālāk</value>
   </data>
   <!-- ═══ FRE Settings Page ═══ -->
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>AI palīgs nav pieejams</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Nav atrasts neviens AI aģents. Instalējiet aģentu (piemēram, copilot vai gemini) un pārliecinieties, vai tas ir pieejams jūsu PATH, vai konfigurējiet to sadaļā Iestatījumi &gt; AI aģenti.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>AI aģentu izmantošana ir ierobežota</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Jūsu organizācijas politika neatļauj nevienu AI aģentu. Lai saņemtu palīdzību, sazinieties ar IT administratoru.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>Šo iestatījumu pārvalda jūsu organizācija.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -421,6 +436,30 @@
     <value>Uzziniet, kā to manuāli novērst</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Atrasta nederīga regulārā izteiksme.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Čaulas integrācija inicializēta</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Čaulas integrācija ir konfigurēta. Tā stāsies spēkā tikai jaunās čaulas sesijās (PowerShell, bash vai WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Čaulas integrācija jau ir konfigurēta</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Čaulas integrācija jau ir konfigurēta sistēmā atrastajām čaulām (PowerShell, bash vai WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Čaulas integrācijas kļūda</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Neizdevās inicializēt čaulas integrāciju. Pārskatiet tālāk norādīto informāciju un mēģiniet vēlreiz.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell izpildes politika bloķē skriptus.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -440,6 +479,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Lietošana</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>tokeni</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Konteksta logs</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Piezīme. Neatpazītie argumenti tiek automātiski nodoti apakškomandai 'new-tab'.
+Piemēram, 'wt -p "Ubuntu" -d C:\' ir ekvivalents 'wt new-tab -p "Ubuntu" -d C:\'.
+Lai skatītu visas pieejamās opcijas, palaidiet 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>MI palīgs</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -622,8 +667,652 @@
     <value>Izmantot sānjoslu visos Terminal logos</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Ciļņu izkārtojuma maiņai nepieciešama restartēšana</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Restartējiet Windows Terminal, lai lietotu jauno ciļņu izkārtojumu.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>ciļņu josla</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Darbību pēc procesa beigām var konfigurēt profila papildu iestatījumos.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Vairs nerādīt</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Šis termināļa logs darbojas ar administratora tiesībām</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Darbvietas</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Atrasto ieteikumu skaits: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Pārbauda atjauninājumus...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Ir pieejams atjauninājums.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Instalēt tūlīt</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>Laukā "newTabMenu" ir vairāki "remainingProfiles" tipa ieraksti. Tiks ņemts vērā tikai pirmais.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>Rekvizīts "__content" ir rezervēts iekšējai lietošanai</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Atvērt dialoglodziņu ar informāciju par produktu</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Atvērt krāsu atlasītāju, lai izvēlētos šīs cilnes krāsu</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Atvērt komandu paleti</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Atvērt jaunu cilni pašreizējā direktorijā, izmantojot aktīvo profilu</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Eksportēt teksta bufera saturu teksta failā</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Atvērt meklēšanas dialoglodziņu</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Pārdēvēt šo cilni</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Atvērt iestatījumu lapu</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Atvērt jaunu paneli pašreizējā direktorijā, izmantojot aktīvo profilu</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Aizvērt visas cilnes pa labi no šīs cilnes</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Aizvērt visas cilnes zem šīs cilnes</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Neizdevās atrast vienu vai vairākus iestatījumos norādītos resursus, piemēram, icon vai backgroundImage.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Parsējot taustiņu piesaistes, konstatēti brīdinājumi:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• Atrasta taustiņu piesaiste ar pārāk daudzām virknēm masīvā "keys". Masīvā "keys" jābūt tikai vienai virknes vērtībai.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Neizdevās parsēt visas ligzdotās komandas apakškomandas.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Atrasta taustiņu piesaiste, kurai trūkst obligāta parametra vērtības. Šī piesaiste tiks ignorēta.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Norādītais "theme" nav atrasts dizainu sarakstā. Īslaicīgi tiek izmantota noklusējuma vērtība.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Neizdevās izvērst komandu ar iestatītu "iterateOn". Šī komanda tiks ignorēta.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Atrasta komanda ar nederīgu "colorScheme". Šī komanda tiks ignorēta. Norādot "colorScheme", vērtībai jāatbilst krāsu shēmas laukam "name" sarakstā "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Atrasta komanda "splitPane" ar nederīgu "size". Šī komanda tiks ignorēta. Izmēram jābūt lielākam par 0 un mazākam par 1.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Neizdevās parsēt "startupActions".</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Atrasti vairāki vides mainīgie, kuru nosaukumi atšķiras tikai ar lielajiem vai mazajiem burtiem — tiks izmantota tikai viena vērtība.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Neobligāta komanda ar argumentiem, kuru palaist jaunajā cilnē vai panelī</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Saglabāt komandrindu kā ievades darbību</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Neobligāts arguments</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Neobligāts arguments</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Pārvietot fokusu uz citu cilni</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Pārvietot fokusu uz nākamo cilni</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>Apakškomandas "focus-tab" aizstājvārds.</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Pārvietot fokusu uz iepriekšējo cilni</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Fokusēt cilni ar norādīto indeksu</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Pārvietot fokusēto paneli uz cilni ar norādīto indeksu</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Pārvietot fokusēto paneli uz citu cilni</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>Apakškomandas "move-pane" aizstājvārds.</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Norādiet izmēru kā vecākpaneļa daļu. Derīgās vērtības ir intervālā (0,1), neiekļaujot galapunktus.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Izveidot jaunu cilni</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>Apakškomandas "new-tab" aizstājvārds.</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Pārvietot fokusu uz citu paneli</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>Apakškomandas "focus-pane" aizstājvārds.</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Fokusēt paneli ar norādīto indeksu</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Atvērt ar norādīto profilu. Var norādīt profila nosaukumu vai GUID</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Iestatīt mainīgo WT_SESSION; vērtībai jābūt GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Izveidot jaunu sadalītu paneli</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>Apakškomandas "split-pane" aizstājvārds.</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Izveidot jauno paneli, sadalot horizontāli (kā [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Izveidot jauno paneli, sadalot vertikāli (kā [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Izveidot jauno paneli, dublējot fokusētā paneļa profilu</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Atvērt norādītajā direktorijā, nevis profilā iestatītajā "startingDirectory"</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Atvērt termināli ar norādīto virsrakstu, nevis profilā iestatīto "title"</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Atvērt cilni ar norādīto krāsu formātā #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Atvērt cilni, aizstājot noklusējuma virsrakstu ar tabTitle un ignorējot lietojumprogrammas ziņojumus par virsraksta maiņu</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Veidojot jaunu cilni vai paneli, mantot termināļa vides mainīgos, nevis izveidot jaunu vides bloku. Pēc noklusējuma tas ir iespējots, ja nodots "command". </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Atvērt cilni ar norādīto krāsu shēmu, nevis profilā iestatīto "colorScheme"</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Parādīt lietojumprogrammas versiju</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Palaist logu maksimizētu</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Palaist logu pilnekrāna režīmā</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Pārvietot fokusu uz blakus paneli norādītajā virzienā</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>Apakškomandas "move-focus" aizstājvārds.</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Fokusa pārvietošanas virziens</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Samainīt fokusēto paneli ar blakus paneli norādītajā virzienā</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Fokusētā paneļa pārvietošanas virziens</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Palaist logu fokusa režīmā</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Šis parametrs ir iekšēja ieviešanas detaļa, un to nevajadzētu izmantot.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Norādiet termināļa logu, kurā izpildīt norādīto komandrindu. "0" vienmēr apzīmē pašreizējo logu. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Norādiet termināļa pozīciju formātā "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Norādiet termināļa kolonnu un rindu skaitu formātā "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Nospiediet pogu, lai atvērtu jaunu termināļa cilni ar noklusējuma profilu. Atveriet izlidojošo izvēlni, lai izvēlētos atveramo profilu.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jauna cilne</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Atvērt jaunu cilni</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+klikšķis, lai sadalītu pašreizējo logu</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+klikšķis, lai atvērtu jaunu logu</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+klikšķis, lai atvērtu kā administratoram</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Aizvērt</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Aizvērt</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Minimizēt</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Minimizēt</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Par programmu</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Sūtīt atsauksmes</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>Labi</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Versija:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Pirmkods</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Dokumentācija</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Piezīmes par laidienu</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Konfidencialitātes politika</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Trešo pušu paziņojumi</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Atcelt</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Vai aizvērt visus logus?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Aizvērt visus</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Vai aizvērt visas cilnes?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Aizvērt visas</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Vai aizvērt šo cilni?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Aizvērt cilni</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Vai aizvērt šo paneli?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Aizvērt paneli</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Vai aizvērt šīs cilnes?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Aizvērt cilnes</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Vai aizvērt šos paneļus?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Aizvērt paneļus</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Vairs nejautāt</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Atcelt</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Tomēr aizvērt</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Brīdinājums</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Jūs aizvērsiet tikai lasāmu termināli. Vai turpināt?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Atcelt</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Jūs ielīmēsiet tekstu, kura apjoms pārsniedz 5 KiB. Vai turpināt?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Tomēr ielīmēt</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Brīdinājums</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Atcelt</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Jūs ielīmēsiet tekstu ar vairākām rindām. Ielīmējot to čaulā, var neparedzēti tikt izpildītas komandas. Vai turpināt?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Tomēr ielīmēt</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Brīdinājums</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Ierakstiet komandas nosaukumu...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Nav atbilstošu komandu</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Darbību meklēšanas režīms</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Cilnes virsraksta režīms</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Komandrindas režīms</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Aģenta uzvednes režīms</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Aģenta fona uzdevuma režīms</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Jautājiet aģentam...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Palaist aģenta uzdevumu fonā...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Papildu opcijas komandai "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Izpildot komandrindu, tiks izsauktas šādas komandas:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Neizdevās parsēt komandrindu:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Komandu palete</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Ciļņu pārslēdzējs</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Ierakstiet cilnes nosaukumu...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Nav atbilstošu ciļņu nosaukumu</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Ievadiet izpildāmo wt komandrindu</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Papildu opcijas komandai "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Ierakstiet komandas nosaukumu...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Nav atbilstošu komandu</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Ieteikumu izvēlne</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Papildu opcijas</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Atrasto ieteikumu skaits: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Aveņsarkana</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tēraudzila</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Vidēji jūraszaļa</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tumši oranža</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Vidēji violetsarkana</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Koši zila</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Laimzaļa</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Dzeltena</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Zilvioleta</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Slānekļzila</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Koši zaļa</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Dzeltenbrūna</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Fuksīna</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ciāna</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Debeszila</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tumši pelēka</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Šī saite nav derīga:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Šis saites tips pašlaik netiek atbalstīts:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Atcelt</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Šī saite var novest uz nedrošu vietu. Hipersaites var apdraudēt jūsu datoru un datus. Lai aizsargātu datoru, klikšķiniet tikai uz saitēm no uzticamiem avotiem.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Tomēr atvērt</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Iestatījumi</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Neizdevās ierakstīt iestatījumu failā. Pārbaudiet faila atļaujas — tam nedrīkst būt tikai lasāma faila atribūts, un jābūt piešķirtai rakstīšanas piekļuvei.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Atpakaļ</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Atpakaļ</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Labi</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Atkļūdošana</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Kļūda</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Informācija</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Brīdinājums</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Starpliktuves saturs (priekšskatījums):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Papildu opcijas</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Logs</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>nenosaukts logs</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Nosaukt šo logu...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Pārdēvēt šo logu...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (nenosaukts)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Vai dzēst darbvietu?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Atvērt darbvietu</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Vai dzēst "{0}"?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Vai tiešām vēlaties dzēst "{0}"? Tiks dzēstas arī ar šo darbvietu saistītās sesijas.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Dzēst</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Atcelt</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Ievadiet jaunu nosaukumu:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>Labi</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Atcelt</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Maksimizēt</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Atjaunot iepriekšējo izmēru</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Komandu palete</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Fokusēt termināli</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Atjaunot</value>
@@ -767,24 +1456,242 @@
     <value>{0} · Citā logā</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Sadalīt paneli</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Ar peles labo pogu izvēlieties sadalīšanas virzienu — pa labi, uz leju, uz augšu vai pa kreisi</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Sadalīt paneli uz leju</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Sadalīt paneli pa labi</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Sadalīt paneli uz augšu</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Sadalīt paneli pa kreisi</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Dublēt</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Samainīt paneļus</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Samainīt ar apakšējo paneli</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Samainīt ar labo paneli</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Samainīt ar augšējo paneli</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Samainīt ar kreiso paneli</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Pārslēgt paneļa tālummaiņu</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Aizvērt citus paneļus</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Meklēt tīmeklī</value>
+  </data>
   <data name="TabColorChoose"><value>Mainīt cilnes krāsu</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Pielāgota</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Atiestatīt</value>
+  </data>
   <data name="RenameTabText"><value>Pārdēvēt cilni</value></data>
   <data name="DuplicateTabText"><value>Dublēt cilni</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Aizvērt paneli</value>
+  </data>
   <data name="SplitTabText"><value>Sadalīt cilni</value></data>
   <data name="TabMoveSubMenu"><value>Pārvietot cilni</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Logi</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Darbība cilnē "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Darbība cilnē "{0}" (logs "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Atvērt jaunu cilni norādītajā sākuma direktorijā</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Atvērt jaunu logu ar norādīto sākuma direktoriju</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Sadalīt logu un sākt norādītajā direktorijā</value>
+  </data>
   <data name="ExportTabText"><value>Eksportēt tekstu</value></data>
   <data name="FindText"><value>Atrast</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Pārvietot cilni uz jaunu logu</value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Palaist kā administratoram</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Aktīvais panelis pārvietots uz cilni "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>Cilne "{0}" pārvietota uz logu "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Cilne "{0}" pārvietota uz jaunu logu</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>Cilne "{0}" pārvietota uz pozīciju "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Aktīvais panelis pārvietots uz logu "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Aktīvais panelis pārvietots uz jaunu logu</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Aktīvais panelis pārvietots uz jaunu cilni</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Ja iestatīts, komanda tiks pievienota profila noklusējuma komandai, nevis to aizstās.</value>
+  </data>
   <data name="RestartConnectionText"><value>Restartēt sesiju</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Neizdevās ielādēt iestatījumus no faila. Pārbaudiet, vai nav sintakses kļūdu, tostarp lieku komatu beigās.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Noklusējuma profils nav atrasts profilu sarakstā — tiek izmantots pirmais profils. Pārliecinieties, vai "defaultProfile" atbilst kāda profila GUID.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Iestatījumu failā atrasti vairāki profili ar vienādu GUID — dublikāti tiek ignorēti. Katram profilam jābūt unikālam GUID.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>Atrasts profils ar nederīgu "colorScheme". Šim profilam tiek izmantotas noklusējuma krāsas. Norādot "colorScheme", vērtībai jāatbilst krāsu shēmas laukam "name" sarakstā "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Iestatījumos nav atrasts neviens profils.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Iestatījumos visi profili ir paslēpti. Vismaz vienam profilam jābūt redzamam.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Neizdevās atkārtoti ielādēt iestatījumus no faila. Pārbaudiet, vai nav sintakses kļūdu, tostarp lieku komatu beigās.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Īslaicīgi tiek izmantoti Windows Terminal noklusējuma iestatījumi.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Neizdevās ielādēt iestatījumus</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Ielādējot lietotāja iestatījumus, radās kļūdas</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>Jūsu datorā nedarbojas pakalpojums "{0}". Tas var liegt terminālim saņemt tastatūras ievadi.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>Labi</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Neizdevās atkārtoti ielādēt iestatījumus</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Par programmu</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Iestatījumi</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Vairāki paneļi</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} rūtis</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Aizvērt</value></data>
   <data name="TabClose"><value>Aizvērt cilni</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Aizvērt aktīvo paneli, ja ir vairāki paneļi</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Atiestatīt cilnes krāsu</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Pārvietot cilni uz jaunu logu</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Restartēt sesiju aktīvajā panelī</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Fragmenti</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Filtrēt fragmentus...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ievadīt šo komandu</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ievadīt šo komandu</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Iestatījumos nav atrasts neviens fragments.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Pievienojiet iestatījumos darbības "Sūtīt ievadi", lai tās būtu redzamas šeit.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Darbība saglabāta</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Neizdevās saglabāt darbību</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Aizvērt paneli</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Aizvērt paneli</value>
+  </data>
   <data name="TabMoveLeft"><value>Pārvietot pa kreisi</value></data>
   <data name="TabMoveRight"><value>Pārvietot pa labi</value></data>
   <data name="TabMoveUp"><value>Pārvietot augšup</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Pārvietot lejup</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Aizvērt cilnes labajā pusē</value></data>
   <data name="TabCloseOther"><value>Aizvērt pārējās cilnes</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Aizvērt visas cilnes, izņemot šo</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Aizvērt šo cilni</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Tukša</value>
+  </data>
   <data name="ClosePaneText"><value>Aizvērt rūti</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Pārslēgties uz Aģentiem</value>

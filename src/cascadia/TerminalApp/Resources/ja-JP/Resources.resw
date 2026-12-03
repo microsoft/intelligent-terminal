@@ -999,6 +999,15 @@
     <value>すべてのターミナル ウィンドウでサイドバーを使用する</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>タブ レイアウトの変更には再起動が必要です</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>新しいタブ レイアウトを適用するには、Windows Terminal を再起動してください。</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>タブ バー</value>
+  </data>
   <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
     <value>終了動作は、プロファイルの詳細設定で構成できます。</value>
   </data>

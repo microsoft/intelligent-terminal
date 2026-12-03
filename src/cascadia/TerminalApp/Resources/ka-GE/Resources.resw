@@ -35,6 +35,21 @@
   <data name="FreOverlay_NextButton.Content" xml:space="preserve">
     <value>შემდეგი</value>
   </data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>ხელოვნური ინტელექტის ასისტენტი მიუწვდომელია</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>ხელოვნური ინტელექტის აგენტი ვერ მოიძებნა. დააინსტალირეთ აგენტი (მაგალითად, copilot ან gemini) და დარწმუნდით, რომ ის PATH-შია, ან მოარგეთ იგი პარამეტრების ხელოვნური ინტელექტის აგენტების განყოფილებაში.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>ხელოვნური ინტელექტის აგენტები შეზღუდულია</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>თქვენი ორგანიზაციის პოლიტიკა ხელოვნური ინტელექტის არცერთ აგენტს არ უშვებს. დახმარებისთვის დაუკავშირდით თქვენს IT ადმინისტრატორს.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>ამ პარამეტრს თქვენი ორგანიზაცია მართავს.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -307,6 +322,30 @@
     <value>შეიტყვეთ, როგორ გამოასწოროთ ეს ხელით</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>აღმოჩნდა არასწორი რეგულარული გამოსახულება.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>გარსთან ინტეგრაცია ინიციალიზებულია</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>გარსთან ინტეგრაცია კონფიგურირებულია. იგი მხოლოდ გარსის ახალ სესიებში ამოქმედდება (PowerShell, bash ან WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>გარსთან ინტეგრაცია უკვე კონფიგურირებულია</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>გარსთან ინტეგრაცია უკვე კონფიგურირებულია თქვენს სისტემაში აღმოჩენილი გარსებისთვის (PowerShell, bash ან WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>გარსთან ინტეგრაციის შეცდომა</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>გარსთან ინტეგრაციის ინიციალიზაცია ვერ მოხერხდა. გადახედეთ ქვემოთ მოცემულ დეტალებს და სცადეთ ხელახლა.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell-ის შესრულების პოლიტიკა ბლოკავს სკრიპტებს.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -326,6 +365,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>გამოყენება</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>ტოკენები</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>კონტექსტური ფანჯარა</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>შენიშვნა: უცნობი არგუმენტები ავტომატურად გადაეცემა 'new-tab' ქვებრძანებას.
+მაგალითად, 'wt -p "Ubuntu" -d C:\' უდრის 'wt new-tab -p "Ubuntu" -d C:\' ბრძანებას.
+ყველა ხელმისაწვდომი პარამეტრისთვის გაუშვით 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI ასისტენტი</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -508,8 +553,652 @@
     <value>გვერდითი ზოლის გამოყენება Terminal-ის ყველა ფანჯარაში</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>ჩანართების განლაგების შეცვლას გადატვირთვა სჭირდება</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>ჩანართების ახალი განლაგების გამოსაყენებლად გადატვირთეთ Windows Terminal.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>ჩანართების ზოლი</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>დასრულების ქცევა შეგიძლიათ პროფილის დამატებით პარამეტრებში მოარგოთ.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>აღარ მაჩვენო</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ტერმინალის ეს ფანჯარა ადმინისტრატორად მუშაობს</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>სამუშაო სივრცეები</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>ნაპოვნი შემოთავაზებები: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>განახლებების შემოწმება...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>ხელმისაწვდომია განახლება.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>ახლავე დაინსტალირება</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>"newTabMenu" ველი შეიცავს "remainingProfiles" ტიპის ერთზე მეტ ჩანაწერს. გათვალისწინებული იქნება მხოლოდ პირველი.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>"__content" თვისება შიდა გამოყენებისთვისაა განკუთვნილი</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>პროდუქტის ინფორმაციის დიალოგის გახსნა</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>ამ ჩანართის ფერის ასარჩევად ფერის ამრჩევის გახსნა</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>ბრძანებების პალიტრის გახსნა</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>მიმდინარე საქაღალდეში ახალი ჩანართის გახსნა აქტიური პროფილით</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>ტექსტური ბუფერის შიგთავსის ტექსტურ ფაილში გატანა</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>ძიების დიალოგის გახსნა</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>ამ ჩანართის სახელის შეცვლა</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>პარამეტრების გვერდის გახსნა</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>მიმდინარე საქაღალდეში ახალი პანელის გახსნა აქტიური პროფილით</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>ამ ჩანართის მარჯვნივ ყველა ჩანართის დახურვა</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>ამ ჩანართის ქვემოთ ყველა ჩანართის დახურვა</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>თქვენს პარამეტრებში მითითებული ერთი ან რამდენიმე რესურსი (მაგალითად, icon ან backgroundImage) ვერ მოიძებნა.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>კლავიშთა კომბინაციების ანალიზისას აღმოჩნდა გაფრთხილებები:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• აღმოჩნდა კლავიშთა კომბინაცია, რომლის "keys" მასივშიც მეტისმეტად ბევრი სტრიქონია. "keys" მასივი მხოლოდ ერთ სტრიქონულ მნიშვნელობას უნდა შეიცავდეს.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• ჩადგმული ბრძანების ყველა ქვებრძანების გარჩევა ვერ მოხერხდა.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• აღმოჩნდა კლავიშთა კომბინაცია აუცილებელი პარამეტრის მნიშვნელობის გარეშე. ეს კომბინაცია უგულებელყოფილი იქნება.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• მითითებული "theme" თემების სიაში ვერ მოიძებნა. დროებით გამოიყენება ნაგულისხმევი მნიშვნელობა.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>"iterateOn"-ის მქონე ბრძანების გაშლა ვერ მოხერხდა. ეს ბრძანება უგულებელყოფილი იქნება.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>აღმოჩნდა ბრძანება არასწორი "colorScheme" მნიშვნელობით. ეს ბრძანება უგულებელყოფილი იქნება. დარწმუნდით, რომ "colorScheme"-ის მნიშვნელობა ემთხვევა "schemes" სიაში არსებული ფერთა სქემის "name" მნიშვნელობას.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>აღმოჩნდა "splitPane" ბრძანება არასწორი "size" მნიშვნელობით. ეს ბრძანება უგულებელყოფილი იქნება. ზომა უნდა იყოს 0-სა და 1-ს შორის, ამ საზღვრების გამოკლებით.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>"startupActions"-ის გარჩევა ვერ მოხერხდა.</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>აღმოჩნდა რამდენიმე გარემოს ცვლადი ერთი და იმავე სახელით, მაგრამ განსხვავებული ასოთა რეგისტრით — გამოყენებული იქნება მხოლოდ ერთი მნიშვნელობა.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>არასავალდებულო ბრძანება არგუმენტებით, რომელიც ახალ ჩანართში ან პანელში გაეშვება</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>ბრძანების სტრიქონის შეყვანის მოქმედებად შენახვა</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>არასავალდებულო არგუმენტი</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>არასავალდებულო არგუმენტი</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>ფოკუსის სხვა ჩანართზე გადატანა</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>ფოკუსის შემდეგ ჩანართზე გადატანა</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>"focus-tab" ქვებრძანების სხვა სახელი.</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>ფოკუსის წინა ჩანართზე გადატანა</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>ფოკუსის მითითებული ინდექსის მქონე ჩანართზე გადატანა</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>ფოკუსირებული პანელის მითითებული ინდექსის მქონე ჩანართში გადატანა</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>ფოკუსირებული პანელის სხვა ჩანართში გადატანა</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>"move-pane" ქვებრძანების სხვა სახელი.</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>მიუთითეთ ზომა მშობელი პანელის წილის სახით. დასაშვებია (0,1) შუალედის მნიშვნელობები, საზღვრების გამოკლებით.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>ახალი ჩანართის შექმნა</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>"new-tab" ქვებრძანების სხვა სახელი.</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>ფოკუსის სხვა პანელზე გადატანა</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>"focus-pane" ქვებრძანების სხვა სახელი.</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>მითითებული ინდექსის მქონე პანელის ფოკუსირება</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>მითითებული პროფილით გახსნა. მიიღება პროფილის სახელი ან GUID</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>ადგენს WT_SESSION ცვლადს; უნდა იყოს GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>ახალი გაყოფილი პანელის შექმნა</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>"split-pane" ქვებრძანების სხვა სახელი.</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>ახალი პანელის ჰორიზონტალური გაყოფით შექმნა (როგორც [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>ახალი პანელის ვერტიკალური გაყოფით შექმნა (როგორც [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>ახალი პანელის შექმნა ფოკუსირებული პანელის პროფილის დუბლირებით</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>მითითებულ საქაღალდეში გახსნა პროფილის "startingDirectory"-ის ნაცვლად</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>ტერმინალის მითითებული სათაურით გახსნა პროფილის "title"-ის ნაცვლად</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>ჩანართის მითითებული ფერით გახსნა, #rrggbb ფორმატში</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>ჩანართის გახსნა ისე, რომ tabTitle-მა ჩაანაცვლოს ნაგულისხმევი სათაური და პროგრამისგან სათაურის შეცვლის შეტყობინებები უგულებელყოფილი იყოს</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>ახალი ჩანართის ან პანელის შექმნისას ტერმინალის საკუთარი გარემოს ცვლადების მემკვიდრეობით მიღება, გარემოს ახალი ბლოკის შექმნის ნაცვლად. ნაგულისხმევად ჩართულია, როცა გადაცემულია "command". </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>ჩანართის მითითებული ფერთა სქემით გახსნა პროფილის "colorScheme"-ის ნაცვლად</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>პროგრამის ვერსიის ჩვენება</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>ფანჯრის გაშლილად გაშვება</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>ფანჯრის სრულეკრანიან რეჟიმში გაშვება</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>ფოკუსის მითითებული მიმართულებით მეზობელ პანელზე გადატანა</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>"move-focus" ქვებრძანების სხვა სახელი.</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>ფოკუსის გადატანის მიმართულება</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>ფოკუსირებული პანელის გაცვლა მითითებული მიმართულებით მეზობელ პანელთან</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>ფოკუსირებული პანელის გადატანის მიმართულება</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>ფანჯრის ფოკუსის რეჟიმში გაშვება</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>ეს პარამეტრი შიდა განხორციელების დეტალია და არ უნდა გამოიყენოთ.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>მიუთითეთ ტერმინალის ფანჯარა მოცემული ბრძანების სტრიქონის გასაშვებად. "0" ყოველთვის მიმდინარე ფანჯარას აღნიშნავს. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>მიუთითეთ ტერმინალის მდებარეობა "x,y" ფორმატში.</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>მიუთითეთ ტერმინალის სვეტებისა და მწკრივების რაოდენობა "c,r" ფორმატში.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>ღილაკზე დაჭერით გახსენით ტერმინალის ახალი ჩანართი ნაგულისხმევი პროფილით. გასახსნელი პროფილის ასარჩევად გახსენით ჩამოსაშლელი მენიუ.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ახალი ჩანართი</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>ახალი ჩანართის გახსნა</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+დაწკაპუნება მიმდინარე ფანჯრის გასაყოფად</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+დაწკაპუნება ახალი ფანჯრის გასახსნელად</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+დაწკაპუნება ადმინისტრატორად გასახსნელად</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>დახურვა</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>დახურვა</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ჩაკეცვა</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>ჩაკეცვა</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>პროგრამის შესახებ</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>გამოხმაურების გაგზავნა</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>კარგი</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>ვერსია:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>წყაროს კოდი</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>დოკუმენტაცია</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>გამოშვების შენიშვნები</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>კონფიდენციალურობის პოლიტიკა</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>მესამე მხარეთა შეტყობინებები</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>გაუქმება</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>გსურთ ყველა ფანჯრის დახურვა?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>ყველას დახურვა</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>გსურთ ყველა ჩანართის დახურვა?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>ყველას დახურვა</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>გსურთ ამ ჩანართის დახურვა?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>ჩანართის დახურვა</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>გსურთ ამ პანელის დახურვა?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>პანელის დახურვა</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>გსურთ ამ ჩანართების დახურვა?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>ჩანართების დახურვა</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>გსურთ ამ პანელების დახურვა?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>პანელების დახურვა</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>აღარ მკითხო</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>გაუქმება</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>მაინც დახურვა</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>გაფრთხილება</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>მხოლოდ წასაკითხი ტერმინალის დახურვას აპირებთ. გსურთ გაგრძელება?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>გაუქმება</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>5 KiB-ზე გრძელი ტექსტის ჩასმას აპირებთ. გსურთ გაგრძელება?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>მაინც ჩასმა</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>გაფრთხილება</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>გაუქმება</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>მრავალსტრიქონიანი ტექსტის ჩასმას აპირებთ. გარსში ამ ტექსტის ჩასმამ შეიძლება ბრძანებების მოულოდნელი შესრულება გამოიწვიოს. გსურთ გაგრძელება?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>მაინც ჩასმა</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>გაფრთხილება</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>აკრიფეთ ბრძანების სახელი...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>შესაბამისი ბრძანებები არ არის</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>მოქმედების ძიების რეჟიმი</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>ჩანართის სათაურის რეჟიმი</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>ბრძანების სტრიქონის რეჟიმი</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>აგენტისთვის მოთხოვნის რეჟიმი</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>აგენტის ფონური დავალების რეჟიმი</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>ჰკითხეთ აგენტს...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>გაუშვით აგენტის დავალება ფონში...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>დამატებითი პარამეტრები ბრძანებისთვის "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>ბრძანების სტრიქონის შესრულება გამოიძახებს შემდეგ ბრძანებებს:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>ბრძანების სტრიქონის გარჩევა ვერ მოხერხდა:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>ბრძანებების პალიტრა</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>ჩანართების გადამრთველი</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>აკრიფეთ ჩანართის სახელი...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>შესაბამისი ჩანართის სახელი არ არის</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>შეიყვანეთ გასაშვები wt ბრძანების სტრიქონი</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>დამატებითი პარამეტრები ბრძანებისთვის "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>აკრიფეთ ბრძანების სახელი...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>შესაბამისი ბრძანებები არ არის</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>შემოთავაზებების მენიუ</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>დამატებითი პარამეტრები</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>ნაპოვნი შემოთავაზებები: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ჟოლოსფერი</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ფოლადისფერი ლურჯი</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ზღვის საშუალო მწვანე</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>მუქი ნარინჯისფერი</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>საშუალო იისფერ-წითელი</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>კაშკაშა ლურჯი</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ლაიმისფერი მწვანე</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ყვითელი</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ლურჯ-იისფერი</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ფიქალისფერი ლურჯი</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ლაიმისფერი</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>მოყავისფრო</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>მეწამული</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ცისფერი</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ცისფერი ლურჯი</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>მუქი ნაცრისფერი</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>ეს ბმული არასწორია:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>ამ ტიპის ბმული ამჟამად მხარდაჭერილი არ არის:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>გაუქმება</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>ეს ბმული შეიძლება სახიფათო ადგილს უკავშირდებოდეს. ჰიპერბმულებმა შეიძლება თქვენს კომპიუტერსა და მონაცემებს ზიანი მიაყენოს. კომპიუტერის დასაცავად მხოლოდ სანდო წყაროების ბმულებს დააწკაპუნეთ.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>მაინც გახსნა</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>პარამეტრები</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>თქვენს პარამეტრების ფაილში ჩაწერა ვერ მოხერხდა. შეამოწმეთ ფაილის ნებართვები: დარწმუნდით, რომ მხოლოდ წაკითხვის ატრიბუტი გამორთულია და ჩაწერა ნებადართულია.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>უკან</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>უკან</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>კარგი</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>გამართვა</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>შეცდომა</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>ინფორმაცია</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>გაფრთხილება</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>ბუფერის შიგთავსი (წინასწარი ნახვა):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>დამატებითი პარამეტრები</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>ფანჯარა</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>უსახელო ფანჯარა</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>ამ ფანჯრისთვის სახელის დარქმევა...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>ამ ფანჯრის სახელის შეცვლა...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (უსახელო)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>წაიშალოს სამუშაო სივრცე?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>სამუშაო სივრცის გახსნა</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>წაიშალოს "{0}"?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>ნამდვილად გსურთ "{0}"-ის წაშლა? ამ სამუშაო სივრცესთან დაკავშირებული სესიებიც წაიშლება.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>წაშლა</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>გაუქმება</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>შეიყვანეთ ახალი სახელი:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>კარგი</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>გაუქმება</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>გაშლა</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>წინა ზომის აღდგენა</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>ბრძანებების პალიტრა</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>ტერმინალზე ფოკუსირება</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>აღდგენა</value>
@@ -653,24 +1342,242 @@
     <value>{0} · სხვა ფანჯარაში</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>პანელის გაყოფა</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>გაყოფის მიმართულებისთვის დააწკაპუნეთ მარჯვენა ღილაკით — მარჯვნივ/ქვემოთ/ზემოთ/მარცხნივ</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>პანელის გაყოფა ქვემოთ</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>პანელის გაყოფა მარჯვნივ</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>პანელის გაყოფა ზემოთ</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>პანელის გაყოფა მარცხნივ</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>დუბლირება</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>პანელების გაცვლა</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>პანელის გაცვლა ქვედასთან</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>პანელის გაცვლა მარჯვენასთან</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>პანელის გაცვლა ზედასთან</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>პანელის გაცვლა მარცხენასთან</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>პანელის გადიდების გადართვა</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>სხვა პანელების დახურვა</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>ვებში ძიება</value>
+  </data>
   <data name="TabColorChoose"><value>ჩანართის ფერის შეცვლა</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>მორგებული</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>საწყისზე დაბრუნება</value>
+  </data>
   <data name="RenameTabText"><value>ჩანართის სახელის შეცვლა</value></data>
   <data name="DuplicateTabText"><value>ჩანართის დუბლირება</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>პანელის დახურვა</value>
+  </data>
   <data name="SplitTabText"><value>ჩანართის გაყოფა</value></data>
   <data name="TabMoveSubMenu"><value>ჩანართის გადატანა</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>ფანჯრები</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>აქტივობა ჩანართში "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>აქტივობა ჩანართში "{0}" (ფანჯარა "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>ახალი ჩანართის გახსნა მითითებულ საწყის საქაღალდეში</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>ახალი ფანჯრის გახსნა მითითებული საწყისი საქაღალდით</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>ფანჯრის გაყოფა და მითითებულ საქაღალდეში დაწყება</value>
+  </data>
   <data name="ExportTabText"><value>ტექსტის ექსპორტი</value></data>
   <data name="FindText"><value>ძიება</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>ჩანართის ახალ ფანჯარაში გადატანა </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>ადმინისტრატორად გაშვება</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>აქტიური პანელი გადავიდა "{0}" ჩანართში</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>"{0}" ჩანართი გადავიდა "{1}" ფანჯარაში</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>"{0}" ჩანართი გადავიდა ახალ ფანჯარაში</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>"{0}" ჩანართი გადავიდა "{1}" პოზიციაზე</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>აქტიური პანელი გადავიდა "{0}" ფანჯარაში</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>აქტიური პანელი გადავიდა ახალ ფანჯარაში</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>აქტიური პანელი გადავიდა ახალ ჩანართში</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>ჩართვისას ბრძანება პროფილის ნაგულისხმევ ბრძანებას დაემატება, ნაცვლად მისი ჩანაცვლებისა.</value>
+  </data>
   <data name="RestartConnectionText"><value>სესიის ხელახლა დაწყება</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>პარამეტრების ფაილიდან ჩატვირთვა ვერ მოხერხდა. შეამოწმეთ სინტაქსური შეცდომები, მათ შორის ზედმეტი მძიმეები.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>პროფილების სიაში ნაგულისხმევი პროფილი ვერ მოიძებნა — გამოიყენება პირველი პროფილი. დარწმუნდით, რომ "defaultProfile" თქვენი ერთ-ერთი პროფილის GUID-ს ემთხვევა.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>პარამეტრების ფაილში აღმოჩნდა ერთნაირი GUID-ის მქონე რამდენიმე პროფილი — დუბლიკატები უგულებელყოფილია. დარწმუნდით, რომ თითოეული პროფილის GUID უნიკალურია.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>აღმოჩნდა პროფილი არასწორი "colorScheme" მნიშვნელობით. ამ პროფილისთვის გამოიყენება ნაგულისხმევი ფერები. დარწმუნდით, რომ "colorScheme"-ის მნიშვნელობა ემთხვევა "schemes" სიაში არსებული ფერთა სქემის "name" მნიშვნელობას.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>თქვენს პარამეტრებში პროფილები ვერ მოიძებნა.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>თქვენს პარამეტრებში ყველა პროფილი დამალულია. საჭიროა სულ მცირე ერთი ხილული პროფილი.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>პარამეტრების ფაილიდან ხელახლა ჩატვირთვა ვერ მოხერხდა. შეამოწმეთ სინტაქსური შეცდომები, მათ შორის ზედმეტი მძიმეები.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>დროებით გამოიყენება Windows Terminal-ის ნაგულისხმევი პარამეტრები.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>პარამეტრების ჩატვირთვა ვერ მოხერხდა</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>მომხმარებლის პარამეტრების ჩატვირთვისას აღმოჩნდა შეცდომები</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>თქვენს კომპიუტერზე "{0}" არ მუშაობს. ამან შეიძლება ტერმინალში კლავიატურით შეყვანას ხელი შეუშალოს.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>კარგი</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>პარამეტრების ხელახლა ჩატვირთვა ვერ მოხერხდა</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>პროგრამის შესახებ</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>პარამეტრები</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>რამდენიმე პანელი</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} პანელი</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>დახურვა</value></data>
   <data name="TabClose"><value>ჩანართის დახურვა</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>აქტიური პანელის დახურვა, თუ რამდენიმე პანელია</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>ჩანართის ფერის საწყისზე დაბრუნება</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>ჩანართის ახალ ფანჯარაში გადატანა</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>აქტიურ პანელში სესიის გადატვირთვა</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>ფრაგმენტები</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>ფრაგმენტების გაფილტვრა...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ამ ბრძანების შეყვანა</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ამ ბრძანების შეყვანა</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>თქვენს პარამეტრებში ფრაგმენტები ვერ მოიძებნა.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>აქ გამოსაჩენად პარამეტრებში დაამატეთ „შეყვანის გაგზავნის“ მოქმედებები.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>მოქმედება შენახულია</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>მოქმედების შენახვა ვერ მოხერხდა</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>პანელის დახურვა</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>პანელის დახურვა</value>
+  </data>
   <data name="TabMoveLeft"><value>მარცხნივ გადატანა</value></data>
   <data name="TabMoveRight"><value>მარჯვნივ გადატანა</value></data>
   <data name="TabMoveUp"><value>ზემოთ გადატანა</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>ქვემოთ გადატანა</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>მარჯვნივ მდებარე ჩანართების დახურვა</value></data>
   <data name="TabCloseOther"><value>სხვა ჩანართების დახურვა</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>ყველა ჩანართის დახურვა ამ ჩანართის გარდა</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>ამ ჩანართის დახურვა</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>ცარიელი</value>
+  </data>
   <data name="ClosePaneText"><value>პანელის დახურვა</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>აგენტებზე გადართვა</value>

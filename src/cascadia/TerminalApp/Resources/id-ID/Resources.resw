@@ -148,6 +148,21 @@
   <data name="FreOverlay_NextButton.Content" xml:space="preserve">
     <value>Berikutnya</value>
   </data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>Asisten AI tidak tersedia</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Tidak ditemukan agen AI. Instal agen (mis. copilot, gemini) dan pastikan agen ada di PATH Anda, atau konfigurasikan di Pengaturan &gt; Agen AI.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>Agen AI dibatasi</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Kebijakan organisasi Anda tidak mengizinkan agen AI apa pun. Hubungi administrator TI Anda untuk mendapatkan bantuan.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>Pengaturan ini dikelola oleh organisasi Anda.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -348,6 +363,30 @@
     <value>Pelajari cara memperbaikinya secara manual</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Ditemukan ekspresi reguler yang tidak valid.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Integrasi Shell Diinisialisasi</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Integrasi shell telah dikonfigurasi. Ini hanya akan berlaku dalam sesi shell baru (PowerShell, bash, atau WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Integrasi Shell Sudah Dikonfigurasi</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Integrasi shell sudah dikonfigurasi untuk shell yang terdeteksi di sistem Anda (PowerShell, bash, atau WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Kesalahan Integrasi Shell</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Gagal menginisialisasi integrasi shell. Tinjau detail di bawah lalu coba lagi.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>Kebijakan eksekusi PowerShell memblokir skrip.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -355,6 +394,10 @@
   <data name="FreOverlay_InstallErrorShellIntegrationExecutionPolicy" xml:space="preserve">
     <value>Kebijakan eksekusi PowerShell memblokir skrip. Deteksi kesalahan dinonaktifkan.</value>
     <comment>{Locked="PowerShell"} FRE setup error shown when PowerShell execution policy prevents shell-integration scripts from running. Error detection is turned off so setup can continue.</comment>
+  </data>
+  <data name="AgentPane_SwitchAgentAutomationName" xml:space="preserve">
+    <value>Ganti agen</value>
+    <comment>Accessibility (screen reader) name for the agent-bar button that opens a menu to pick which AI agent runs in this tab. In this context, agent refers to an AI agent, not a human representative.</comment>
   </data>
   <data name="ShellPaneFocusStopName" xml:space="preserve">
     <value>Panel shell</value>
@@ -367,6 +410,16 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Penggunaan</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>token</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Jendela konteks</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="TerminalProtocolTeachingTipTitle" xml:space="preserve">
+    <value>Terminal Protocol</value>
+    <comment>Title for the teaching tip that displays Terminal Protocol connection information. {Locked="Terminal Protocol"}</comment>
+  </data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Catatan: Argumen yang tidak dikenali otomatis diteruskan ke subperintah 'new-tab'.
+Misalnya, 'wt -p "Ubuntu" -d C:\' setara dengan 'wt new-tab -p "Ubuntu" -d C:\'.
+Untuk semua opsi yang tersedia, jalankan 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Asisten AI</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -374,6 +427,66 @@
   <data name="AgentPane_ConnectingTitle" xml:space="preserve">
     <value>Agen · Menyambungkan</value>
     <comment>Status shown in the agent pane title bar while the AI agent is connecting. Preserve the centered dot separator. Here "agent" means an AI intelligent agent, not a proxy or human agent.</comment>
+  </data>
+  <data name="Diagnostics_AnalyzingTooltip" xml:space="preserve">
+    <value>Menganalisis kesalahan…</value>
+    <comment>Tooltip for the diagnostics button while an automatic error analysis is in progress.</comment>
+  </data>
+  <data name="Diagnostics_ErrorPendingLabel" xml:space="preserve">
+    <value>Kesalahan terdeteksi: menganalisis…</value>
+    <comment>Short status label shown next to the diagnostics button while an automatic error analysis is in progress.</comment>
+  </data>
+  <data name="Diagnostics_ErrorArmedLabelFormat" xml:space="preserve">
+    <value>Kesalahan terdeteksi: {0} untuk memperbaiki</value>
+    <comment>Short status label shown next to the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ErrorDetectedLabelFormat" xml:space="preserve">
+    <value>Klik atau tekan {0} untuk meminta saran perbaikan dari agen</value>
+    <comment>Short status label shown next to the diagnostics button when an error is detected and the user can ask the agent for a fix. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ReviewLabelFormat" xml:space="preserve">
+    <value>Perbaikan siap. Tekan {0} untuk meninjau</value>
+    <comment>Short status label shown next to the diagnostics button when an analysis result is ready and the agent pane is closed; pressing the shortcut opens the pane to review. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ReviewTooltip" xml:space="preserve">
+    <value>Buka panel agen untuk meninjau perbaikan yang disarankan</value>
+    <comment>Tooltip on the diagnostics button when an analysis result is ready to review in the agent pane.</comment>
+  </data>
+  <data name="Diagnostics_ErrorDetectedTooltipFormat" xml:space="preserve">
+    <value>Kesalahan terdeteksi. Klik atau tekan {0} untuk meminta agen AI mendiagnosis dan menyarankan perbaikan.</value>
+    <comment>Tooltip for the diagnostics button when an error is detected and a fix can be requested. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_FixReadyTooltipFormat" xml:space="preserve">
+    <value>Perbaikan siap — {0} untuk menerapkan</value>
+    <comment>Tooltip for the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_FixReadyTooltipWithPreviewFormat" xml:space="preserve">
+    <value>Perbaikan siap — {0} untuk menerapkan: {1}</value>
+    <comment>Tooltip for the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut; {1} is a preview of the suggested command or fix.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionReadyLabel" xml:space="preserve">
+    <value>Saran siap — buka panel agen</value>
+    <comment>Short status label shown next to the diagnostics button when a suggestion is available in the agent pane.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionTooltipIntro" xml:space="preserve">
+    <value>Perbaikan otomatis menolak memperbaiki ini secara langsung. </value>
+    <comment>First sentence of the diagnostics tooltip when automatic fix generation declines to apply a fix directly. Preserve the trailing space; additional guidance follows in the same tooltip.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionTooltipInstruction" xml:space="preserve">
+    <value>Klik di sini atau tekan Ctrl+Shift+. untuk membuka panel agen dan membaca saran selengkapnya.</value>
+    <comment>Second sentence of the diagnostics tooltip when a suggestion is available. {Locked="Ctrl+Shift+."}</comment>
+  </data>
+  <data name="Diagnostics_Tooltip" xml:space="preserve">
+    <value>Diagnostik</value>
+    <comment>Tooltip for the diagnostics button when there is no active diagnostic.</comment>
+  </data>
+  <data name="AgentPane_SessionsTitle" xml:space="preserve">
+    <value>Sesi agen</value>
+    <comment>Title shown in the agent pane title bar when the session-management view is active. In this context, agent refers to an AI agent, not a human representative.</comment>
+  </data>
+  <data name="AgentPane_SessionsTitleFormat" xml:space="preserve">
+    <value>Sesi agen: {0}</value>
+    <comment>Title shown in the agent pane title bar when the session-management view is active. {0} is replaced with the AI agent display name and the environment it runs in, for example "Copilot · Debian".</comment>
   </data>
   <data name="AgentPane_SessionsDisabledHint.Text" xml:space="preserve">
     <value>Untuk pengalaman pengelolaan sesi terbaik, aktifkan Sessions di Settings &gt; Agents.</value>
@@ -553,8 +666,652 @@
     <value>Gunakan bilah sisi di semua jendela Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Perubahan tata letak tab memerlukan mulai ulang</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Mulai ulang Windows Terminal untuk menerapkan tata letak tab yang baru.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>bilah tab</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Perilaku penghentian dapat dikonfigurasi dalam pengaturan profil tingkat lanjut.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Jangan tampilkan lagi</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Jendela Terminal ini berjalan sebagai administrator</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ruang kerja</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Saran ditemukan: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Memeriksa pembaruan...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Pembaruan tersedia.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Instal sekarang</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>Bidang "newTabMenu" berisi lebih dari satu entri berjenis "remainingProfiles". Hanya entri pertama yang akan dipertimbangkan.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>Properti "__content" dikhususkan untuk penggunaan internal</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Buka dialog berisi informasi produk</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Buka pemilih warna untuk memilih warna tab ini</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Buka palet perintah</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Buka tab baru menggunakan profil aktif di direktori saat ini</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Ekspor isi buffer teks ke file teks</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Buka dialog pencarian</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Ganti nama tab ini</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Buka halaman pengaturan</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Buka panel baru menggunakan profil aktif di direktori saat ini</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Tutup semua tab di sebelah kanan tab ini</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Tutup semua tab di bawah tab ini</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Satu atau beberapa sumber daya (seperti icon atau backgroundImage) yang ditentukan dalam pengaturan Anda tidak ditemukan.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Ditemukan peringatan saat mengurai pengikatan tombol Anda:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• Ditemukan pengikatan tombol dengan terlalu banyak string untuk larik "keys". Seharusnya hanya ada satu nilai string dalam larik "keys".</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Gagal mengurai semua subperintah dari perintah bertingkat.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Ditemukan pengikatan tombol yang tidak memiliki nilai parameter wajib. Pengikatan tombol ini akan diabaikan.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• "theme" yang ditentukan tidak ditemukan dalam daftar tema. Untuk sementara menggunakan nilai default.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Gagal memperluas perintah dengan "iterateOn" yang ditetapkan. Perintah ini akan diabaikan.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Ditemukan perintah dengan "colorScheme" yang tidak valid. Perintah ini akan diabaikan. Saat mengatur "colorScheme", pastikan nilainya cocok dengan "name" skema warna dalam daftar "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Ditemukan perintah "splitPane" dengan "size" yang tidak valid. Perintah ini akan diabaikan. Pastikan ukuran lebih besar dari 0 dan lebih kecil dari 1.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Gagal mengurai "startupActions".</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Ditemukan beberapa variabel lingkungan bernama sama dengan huruf besar/kecil yang berbeda - hanya satu nilai yang akan digunakan.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Perintah opsional beserta argumen yang akan dijalankan di tab atau panel baru</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Simpan baris perintah sebagai tindakan input</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Argumen opsional</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Argumen opsional</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Pindahkan fokus ke tab lain</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Pindahkan fokus ke tab berikutnya</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>Alias untuk subperintah "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Pindahkan fokus ke tab sebelumnya</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Pindahkan fokus ke tab pada indeks yang ditentukan</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Pindahkan panel yang difokuskan ke tab pada indeks yang ditentukan</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Pindahkan panel yang difokuskan ke tab lain</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>Alias untuk subperintah "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Tentukan ukuran sebagai persentase panel induk. Nilai yang valid lebih besar dari 0 dan lebih kecil dari 1, atau (0,1).</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Buat tab baru</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>Alias untuk subperintah "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Pindahkan fokus ke panel lain</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>Alias untuk subperintah "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Fokuskan panel pada indeks yang ditentukan</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Buka dengan profil yang ditentukan. Menerima nama atau GUID profil</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Tetapkan variabel WT_SESSION; harus berupa GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Buat panel terbagi baru</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>Alias untuk subperintah "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Buat panel baru dengan pembagian horizontal (bayangkan [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Buat panel baru dengan pembagian vertikal (bayangkan [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Buat panel baru dengan menduplikasi profil panel yang difokuskan</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Buka di direktori yang ditentukan, bukan "startingDirectory" yang diatur dalam profil</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Buka terminal dengan judul yang diberikan, bukan "title" yang diatur dalam profil</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Buka tab dengan warna yang ditentukan, dalam format #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Buka tab dengan tabTitle menggantikan judul default dan abaikan pesan perubahan judul dari aplikasi</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Warisi variabel lingkungan terminal sendiri saat membuat tab atau panel baru, alih-alih membuat blok lingkungan baru. Ini ditetapkan secara default saat "command" diberikan. </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Buka tab dengan skema warna yang ditentukan, bukan "colorScheme" yang diatur dalam profil</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Tampilkan versi aplikasi</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Luncurkan jendela yang dimaksimalkan</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Luncurkan jendela dalam mode layar penuh</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Pindahkan fokus ke panel yang bersebelahan dalam arah yang ditentukan</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>Alias untuk subperintah "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Arah perpindahan fokus</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Tukar panel yang difokuskan dengan panel yang bersebelahan dalam arah yang ditentukan</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Arah perpindahan panel yang difokuskan</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Luncurkan jendela dalam mode fokus</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Parameter ini merupakan detail implementasi internal dan tidak boleh digunakan.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Tentukan jendela terminal tempat menjalankan baris perintah yang diberikan. "0" selalu merujuk ke jendela saat ini. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Tentukan posisi terminal dalam format "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Tentukan jumlah kolom dan baris terminal dalam format "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Tekan tombol untuk membuka tab terminal baru dengan profil default Anda. Buka menu flyout untuk memilih profil yang ingin dibuka.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tab Baru</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Buka tab baru</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+Klik untuk membagi jendela saat ini</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+Klik untuk membuka jendela baru</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+Klik untuk membuka sebagai administrator</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tutup</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Tutup</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Minimalkan</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Minimalkan</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Tentang</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Kirim umpan balik</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Versi:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Kode sumber</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Dokumentasi</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Catatan rilis</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Kebijakan privasi</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Pemberitahuan pihak ketiga</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Batal</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Ingin menutup semua jendela?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Tutup semua</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Ingin menutup semua tab?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Tutup semua</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Ingin menutup tab ini?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Tutup tab</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Ingin menutup panel ini?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Tutup panel</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Ingin menutup tab-tab ini?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Tutup tab</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Ingin menutup panel-panel ini?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Tutup panel</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Jangan tanyakan lagi</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Batal</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Tetap tutup</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Peringatan</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Anda akan menutup terminal baca-saja. Ingin melanjutkan?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Batal</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Anda akan menempelkan teks yang berukuran lebih dari 5 KiB. Ingin melanjutkan?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Tetap tempel</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Peringatan</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Batal</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Anda akan menempelkan teks yang berisi beberapa baris. Jika teks ini ditempel ke shell, perintah dapat dijalankan secara tidak terduga. Ingin melanjutkan?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Tetap tempel</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Peringatan</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Ketik nama perintah...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Tidak ada perintah yang cocok</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Mode pencarian tindakan</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Mode judul tab</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Mode baris perintah</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Mode perintah agen</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Mode tugas agen di latar belakang</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Tanya agen...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Jalankan tugas agen di latar belakang...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Opsi lainnya untuk "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Menjalankan baris perintah akan memanggil perintah berikut:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Gagal mengurai baris perintah:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Palet perintah</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Pengalih tab</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Ketik nama tab...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Tidak ada nama tab yang cocok</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Masukkan baris perintah wt yang akan dijalankan</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Opsi lainnya untuk "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Ketik nama perintah...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Tidak ada perintah yang cocok</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Menu saran</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Opsi lainnya</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Saran ditemukan: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Merah kirmizi</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Biru baja</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Hijau laut sedang</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Jingga tua</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Merah lembayung sedang</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Biru cerah</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Hijau limau</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Kuning</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Biru lembayung</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Biru sabak</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Limau</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Cokelat muda</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Magenta</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Sian</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Biru langit</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Abu-abu tua</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Tautan ini tidak valid:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Jenis tautan ini saat ini tidak didukung:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Batal</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Tautan ini mungkin mengarah ke lokasi yang tidak aman. Hyperlink dapat membahayakan komputer dan data Anda. Untuk melindungi komputer Anda, hanya klik tautan dari sumber tepercaya.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Tetap buka</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Pengaturan</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Kami tidak dapat menulis ke file pengaturan Anda. Periksa izin file tersebut untuk memastikan atribut baca-saja tidak ditetapkan dan akses tulis diberikan.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Kembali</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Kembali</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Debug</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Kesalahan</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Informasi</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Peringatan</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Isi papan klip (pratinjau):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Opsi lainnya</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Jendela</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>jendela tanpa nama</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Beri nama jendela ini...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Ganti nama jendela ini...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (tanpa nama)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Hapus ruang kerja?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Buka ruang kerja</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Hapus "{0}"?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Yakin ingin menghapus "{0}"? Sesi yang terkait dengan ruang kerja ini juga akan dihapus.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Hapus</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Batal</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Masukkan nama baru:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Batal</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Maksimalkan</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Pulihkan ukuran</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Palet perintah</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Fokuskan Terminal</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Pulihkan</value>
@@ -698,24 +1455,242 @@
     <value>{0} · Di jendela lain</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Bagi panel</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Klik kanan untuk arah pembagian - kanan/bawah/atas/kiri</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Bagi panel ke bawah</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Bagi panel ke kanan</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Bagi panel ke atas</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Bagi panel ke kiri</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Duplikasikan</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Tukar panel</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Tukar panel ke bawah</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Tukar panel ke kanan</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Tukar panel ke atas</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Tukar panel ke kiri</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Aktifkan/nonaktifkan zoom panel</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Tutup panel lain</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Pencarian web</value>
+  </data>
   <data name="TabColorChoose"><value>Ubah warna tab</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Kustom</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Atur ulang</value>
+  </data>
   <data name="RenameTabText"><value>Ganti nama tab</value></data>
   <data name="DuplicateTabText"><value>Duplikasikan tab</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Tutup panel</value>
+  </data>
   <data name="SplitTabText"><value>Pisahkan tab</value></data>
   <data name="TabMoveSubMenu"><value>Pindahkan tab</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Jendela</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Aktivitas di tab "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Aktivitas di tab "{0}" (jendela "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Buka tab baru di direktori awal yang ditentukan</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Buka jendela baru dengan direktori awal yang ditentukan</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Bagi jendela dan mulai di direktori yang ditentukan</value>
+  </data>
   <data name="ExportTabText"><value>Ekspor teks</value></data>
   <data name="FindText"><value>Cari</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Pindahkan tab ke jendela baru </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Jalankan sebagai administrator</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Panel aktif dipindahkan ke tab "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>Tab "{0}" dipindahkan ke jendela "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Tab "{0}" dipindahkan ke jendela baru</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>Tab "{0}" dipindahkan ke posisi "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Panel aktif dipindahkan ke jendela "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Panel aktif dipindahkan ke jendela baru</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Panel aktif dipindahkan ke tab baru</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Jika ditetapkan, perintah akan ditambahkan ke perintah default profil, bukan menggantikannya.</value>
+  </data>
   <data name="RestartConnectionText"><value>Mulai ulang sesi</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Pengaturan tidak dapat dimuat dari file. Periksa kesalahan sintaks, termasuk koma di akhir.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Profil default Anda tidak ditemukan dalam daftar profil - menggunakan profil pertama. Pastikan "defaultProfile" cocok dengan GUID salah satu profil Anda.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Ditemukan beberapa profil dengan GUID yang sama dalam file pengaturan Anda - duplikat diabaikan. Pastikan GUID setiap profil unik.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>Ditemukan profil dengan "colorScheme" yang tidak valid. Profil tersebut akan menggunakan warna default. Saat mengatur "colorScheme", pastikan nilainya cocok dengan "name" skema warna dalam daftar "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Tidak ada profil yang ditemukan dalam pengaturan Anda.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Semua profil disembunyikan dalam pengaturan Anda. Setidaknya satu profil harus tidak disembunyikan.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Pengaturan tidak dapat dimuat ulang dari file. Periksa kesalahan sintaks, termasuk koma di akhir.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Untuk sementara menggunakan pengaturan default Windows Terminal.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Gagal memuat pengaturan</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Terjadi kesalahan saat memuat pengaturan pengguna</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>"{0}" tidak berjalan di komputer Anda. Hal ini dapat menghalangi Terminal menerima input keyboard.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Gagal memuat ulang pengaturan</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Tentang</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Pengaturan</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Beberapa panel</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} panel</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Tutup</value></data>
   <data name="TabClose"><value>Tutup tab</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Tutup panel aktif jika ada beberapa panel</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Atur ulang warna tab</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Pindahkan tab ke jendela baru</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Mulai ulang sesi di panel aktif</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Cuplikan</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Filter cuplikan...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Masukkan perintah ini</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Masukkan perintah ini</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Tidak ada cuplikan yang ditemukan dalam pengaturan Anda.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Tambahkan beberapa tindakan "Kirim input" dalam pengaturan Anda agar ditampilkan di sini.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Tindakan disimpan</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Gagal menyimpan tindakan</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tutup panel</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tutup panel</value>
+  </data>
   <data name="TabMoveLeft"><value>Pindahkan ke kiri</value></data>
   <data name="TabMoveRight"><value>Pindahkan ke kanan</value></data>
   <data name="TabMoveUp"><value>Pindahkan ke atas</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Pindahkan ke bawah</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Tutup tab di sebelah kanan</value></data>
   <data name="TabCloseOther"><value>Tutup tab lain</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Tutup semua tab kecuali tab ini</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Tutup tab ini</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Kosong</value>
+  </data>
   <data name="ClosePaneText"><value>Tutup panel</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Beralih ke Agen</value>

@@ -118,6 +118,21 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
 
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>مساعد الذكاء الاصطناعي غير متوفر</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>تعذر العثور على عامل ذكاء اصطناعي. ثبّت عاملاً (مثل copilot أو gemini) وتأكد من وجوده في PATH، أو كوّن عاملاً في الإعدادات &gt; الوكلاء.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>عوامل الذكاء الاصطناعي مقيّدة</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>لا يسمح نهج مؤسستك بأي عوامل ذكاء اصطناعي. اتصل بمسؤول تكنولوجيا المعلومات للحصول على المساعدة.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>تتم إدارة هذا الإعداد بواسطة مؤسستك.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -420,6 +435,30 @@
     <value>تتم إدارة خيار الإصلاح التلقائي بواسطة مؤسستك.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>عُثر على تعبير عادي غير صالح.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>تمت تهيئة تكامل الصدفة</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>تم تكوين تكامل الصدفة. لن يسري إلا في جلسات الصدفة الجديدة (PowerShell أو bash أو WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>تكامل الصدفة مكوّن بالفعل</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>تم تكوين تكامل الصدفة بالفعل للصدفات المكتشفة على نظامك (PowerShell أو bash أو WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>خطأ في تكامل الصدفة</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>فشلت تهيئة تكامل الصدفة. راجع التفاصيل أدناه وأعد المحاولة.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>نهج تنفيذ PowerShell يحظر البرامج النصية.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -439,6 +478,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>الاستخدام</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>الرموز المميزة</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>نافذة السياق</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>ملاحظة: تُمرَّر الوسيطات غير المعروفة تلقائيًا إلى الأمر الفرعي 'new-tab'.
+على سبيل المثال، 'wt -p "Ubuntu" -d C:\' يكافئ 'wt new-tab -p "Ubuntu" -d C:\'.
+للاطلاع على جميع الخيارات المتاحة، شغّل 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>مساعد الذكاء الاصطناعي</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -621,8 +666,652 @@
     <value>استخدام الشريط الجانبي في جميع نوافذ Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>يتطلب تغيير تخطيط علامات التبويب إعادة التشغيل</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>أعد تشغيل Windows Terminal لتطبيق تخطيط علامات التبويب الجديد.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>شريط علامات التبويب</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>يمكن تكوين سلوك الإنهاء في الإعدادات المتقدمة لملف التعريف.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>عدم الإظهار مرة أخرى</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>تعمل نافذة الوحدة الطرفية هذه كمسؤول</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>مساحات العمل</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>الاقتراحات التي تم العثور عليها: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>جارٍ التحقق من وجود تحديثات...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>يتوفر تحديث.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>تثبيت الآن</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>يحتوي الحقل "newTabMenu" على أكثر من إدخال من النوع "remainingProfiles". سيُؤخذ الإدخال الأول فقط في الاعتبار.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>الخاصية "__content" محجوزة للاستخدام الداخلي</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>فتح مربع حوار يحتوي على معلومات المنتج</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>فتح منتقي الألوان لاختيار لون علامة التبويب هذه</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>فتح لوحة الأوامر</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>فتح علامة تبويب جديدة باستخدام ملف التعريف النشط في الدليل الحالي</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>تصدير محتويات المخزن النصي المؤقت إلى ملف نصي</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>فتح مربع حوار البحث</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>إعادة تسمية علامة التبويب هذه</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>فتح صفحة الإعدادات</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>فتح لوحة جديدة باستخدام ملف التعريف النشط في الدليل الحالي</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>إغلاق جميع علامات التبويب إلى يمين علامة التبويب هذه</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>إغلاق جميع علامات التبويب أسفل علامة التبويب هذه</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>تعذر العثور على مورد واحد أو أكثر (مثل icon أو backgroundImage) محدد في الإعدادات.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>عُثر على تحذيرات أثناء تحليل اختصارات لوحة المفاتيح:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• عُثر على اختصار لوحة مفاتيح يحتوي على سلاسل نصية أكثر من اللازم في مصفوفة "keys". يجب أن تحتوي مصفوفة "keys" على قيمة نصية واحدة فقط.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• فشل تحليل جميع الأوامر الفرعية للأمر المتداخل.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• عُثر على اختصار لوحة مفاتيح يفتقد قيمة معلمة مطلوبة. سيتم تجاهل هذا الاختصار.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• لم يتم العثور على "theme" المحدد في قائمة النُسق. ستُستخدم القيمة الافتراضية مؤقتًا.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>فشل توسيع أمر تم تعيين "iterateOn" له. سيتم تجاهل هذا الأمر.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>عُثر على أمر ذي "colorScheme" غير صالح. سيتم تجاهل هذا الأمر. تأكد عند تعيين "colorScheme" من أن القيمة تطابق "name" لنظام ألوان في قائمة "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>عُثر على أمر "splitPane" ذي "size" غير صالح. سيتم تجاهل هذا الأمر. تأكد من أن الحجم أكبر من 0 وأقل من 1.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>فشل تحليل "startupActions".</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>عُثر على عدة متغيرات بيئة بالاسم نفسه مع اختلاف حالة الأحرف (صغيرة/كبيرة). ستُستخدم قيمة واحدة فقط.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>أمر اختياري مع وسيطاته لتشغيله في علامة التبويب أو اللوحة الجديدة</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>حفظ سطر الأوامر كإجراء إدخال</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>وسيطة اختيارية</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>وسيطة اختيارية</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>نقل التركيز إلى علامة تبويب أخرى</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>نقل التركيز إلى علامة التبويب التالية</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>اسم مستعار للأمر الفرعي "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>نقل التركيز إلى علامة التبويب السابقة</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>نقل التركيز إلى علامة التبويب ذات الفهرس المحدد</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>نقل اللوحة التي عليها التركيز إلى علامة التبويب ذات الفهرس المحدد</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>نقل اللوحة التي عليها التركيز إلى علامة تبويب أخرى</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>اسم مستعار للأمر الفرعي "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>تحديد الحجم كنسبة من اللوحة الأصلية. القيم الصالحة أكبر من 0 وأقل من 1.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>إنشاء علامة تبويب جديدة</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>اسم مستعار للأمر الفرعي "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>نقل التركيز إلى لوحة أخرى</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>اسم مستعار للأمر الفرعي "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>التركيز على اللوحة ذات الفهرس المحدد</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>الفتح باستخدام ملف التعريف المحدد. يقبل اسم ملف التعريف أو GUID الخاص به</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>تعيين المتغير WT_SESSION؛ يجب أن تكون القيمة GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>إنشاء لوحة مقسمة جديدة</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>اسم مستعار للأمر الفرعي "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>إنشاء اللوحة الجديدة كتقسيم أفقي (على غرار [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>إنشاء اللوحة الجديدة كتقسيم عمودي (على غرار [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>إنشاء اللوحة الجديدة بتكرار ملف تعريف اللوحة التي عليها التركيز</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>الفتح في الدليل المحدد بدلاً من "startingDirectory" المعيّن لملف التعريف</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>فتح الوحدة الطرفية بالعنوان المحدد بدلاً من "title" المعيّن لملف التعريف</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>فتح علامة التبويب باللون المحدد بتنسيق #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>فتح علامة التبويب بحيث يتجاوز tabTitle العنوان الافتراضي ويمنع رسائل تغيير العنوان من التطبيق</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>وراثة متغيرات البيئة الخاصة بالوحدة الطرفية عند إنشاء علامة تبويب أو لوحة جديدة، بدلاً من إنشاء كتلة بيئة جديدة. يُفعَّل هذا افتراضيًا عند تمرير "command". </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>فتح علامة التبويب بنظام الألوان المحدد بدلاً من "colorScheme" المعيّن لملف التعريف</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>عرض إصدار التطبيق</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>تشغيل النافذة مكبّرة</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>تشغيل النافذة في وضع ملء الشاشة</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>نقل التركيز إلى اللوحة المجاورة في الاتجاه المحدد</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>اسم مستعار للأمر الفرعي "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>اتجاه نقل التركيز</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>تبديل موضع اللوحة التي عليها التركيز مع اللوحة المجاورة في الاتجاه المحدد</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>اتجاه نقل اللوحة التي عليها التركيز</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>تشغيل النافذة في وضع التركيز</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>هذه المعلمة تفصيل تنفيذي داخلي ولا ينبغي استخدامها.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>تحديد نافذة الوحدة الطرفية التي سيُنفَّذ فيها سطر الأوامر المحدد. تشير "0" دائمًا إلى النافذة الحالية. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>تحديد موضع الوحدة الطرفية بتنسيق "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>تحديد عدد الأعمدة والصفوف للوحدة الطرفية بتنسيق "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>اضغط على الزر لفتح علامة تبويب طرفية جديدة بملف التعريف الافتراضي. افتح القائمة المنبثقة لاختيار ملف التعريف الذي تريد فتحه.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>علامة تبويب جديدة</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>فتح علامة تبويب جديدة</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+نقر لتقسيم النافذة الحالية</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+نقر لفتح نافذة جديدة</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+نقر للفتح كمسؤول</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>إغلاق</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>إغلاق</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>تصغير</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>تصغير</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>حول</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>إرسال ملاحظات</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>موافق</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>الإصدار:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>التعليمات البرمجية المصدر</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>الوثائق</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>ملاحظات الإصدار</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>نهج الخصوصية</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>إشعارات الجهات الخارجية</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>إلغاء</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>هل تريد إغلاق جميع النوافذ؟</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>إغلاق الكل</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>هل تريد إغلاق جميع علامات التبويب؟</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>إغلاق الكل</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>هل تريد إغلاق علامة التبويب هذه؟</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>إغلاق علامة التبويب</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>هل تريد إغلاق هذه اللوحة؟</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>إغلاق اللوحة</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>هل تريد إغلاق علامات التبويب هذه؟</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>إغلاق علامات التبويب</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>هل تريد إغلاق هذه اللوحات؟</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>إغلاق اللوحات</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>عدم سؤالي مرة أخرى</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>إلغاء</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>إغلاق على أي حال</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>تحذير</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>أنت على وشك إغلاق وحدة طرفية للقراءة فقط. هل تريد المتابعة؟</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>إلغاء</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>أنت على وشك لصق نص يزيد حجمه عن 5 KiB. هل تريد المتابعة؟</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>لصق على أي حال</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>تحذير</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>إلغاء</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>أنت على وشك لصق نص يحتوي على أسطر متعددة. قد يؤدي لصق هذا النص في الصدفة إلى تنفيذ أوامر بشكل غير متوقع. هل تريد المتابعة؟</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>لصق على أي حال</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>تحذير</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>اكتب اسم أمر...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>لا توجد أوامر مطابقة</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>وضع البحث عن الإجراءات</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>وضع عنوان علامة التبويب</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>وضع سطر الأوامر</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>وضع مطالبة عامل الذكاء الاصطناعي</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>وضع مهمة عامل الذكاء الاصطناعي في الخلفية</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>اسأل عامل الذكاء الاصطناعي...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>تشغيل مهمة عامل الذكاء الاصطناعي في الخلفية...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>خيارات إضافية لـ "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>سيؤدي تنفيذ سطر الأوامر إلى استدعاء الأوامر التالية:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>فشل تحليل سطر الأوامر:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>لوحة الأوامر</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>مبدّل علامات التبويب</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>اكتب اسم علامة تبويب...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>لا يوجد اسم علامة تبويب مطابق</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>أدخل سطر أوامر wt لتشغيله</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>خيارات إضافية لـ "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>اكتب اسم أمر...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>لا توجد أوامر مطابقة</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>قائمة الاقتراحات</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>خيارات إضافية</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>الاقتراحات التي تم العثور عليها: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>قرمزي</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>أزرق فولاذي</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>أخضر بحري متوسط</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>برتقالي داكن</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>أحمر بنفسجي متوسط</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>أزرق زاهٍ</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>أخضر ليموني</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>أصفر</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>بنفسجي مزرق</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>أزرق أردوازي</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ليموني</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>أسمر فاتح</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>أرجواني</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>سماوي</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>أزرق سماوي</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>رمادي داكن</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>هذا الارتباط غير صالح:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>نوع الارتباط هذا غير مدعوم حاليًا:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>إلغاء</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>قد يؤدي هذا الارتباط إلى موقع غير آمن. قد تضر الارتباطات التشعبية بجهازك وبياناتك. لحماية جهازك، انقر فقط على الارتباطات الواردة من مصادر موثوقة.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>فتح على أي حال</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>الإعدادات</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>تعذرت الكتابة إلى ملف الإعدادات. تحقق من أذونات الملف للتأكد من عدم تعيين علامة القراءة فقط ومن منح حق الوصول للكتابة.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>رجوع</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>رجوع</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>موافق</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>تصحيح الأخطاء</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>خطأ</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>معلومات</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>تحذير</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>محتويات الحافظة (معاينة):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>خيارات إضافية</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>نافذة</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>نافذة بدون اسم</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>تسمية هذه النافذة...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>إعادة تسمية هذه النافذة...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (بدون اسم)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>حذف مساحة العمل؟</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>فتح مساحة العمل</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>حذف "{0}"؟</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>هل تريد بالتأكيد حذف "{0}"؟ ستُحذف أيضًا الجلسات المرتبطة بمساحة العمل هذه.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>حذف</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>إلغاء</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>أدخل اسمًا جديدًا:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>موافق</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>إلغاء</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>تكبير</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>استعادة الحجم السابق</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>لوحة الأوامر</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>التركيز على الوحدة الطرفية</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>استعادة</value>
@@ -766,8 +1455,59 @@
     <value>{0} · في نافذة أخرى</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>تقسيم اللوحة</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>انقر بزر الماوس الأيمن لاختيار اتجاه التقسيم: يمين أو أسفل أو أعلى أو يسار</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>تقسيم اللوحة إلى أسفل</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>تقسيم اللوحة إلى اليمين</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>تقسيم اللوحة إلى أعلى</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>تقسيم اللوحة إلى اليسار</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>تكرار</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>تبديل موضع اللوحة</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>تبديل موضع اللوحة مع اللوحة أدناه</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>تبديل موضع اللوحة مع اللوحة إلى اليمين</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>تبديل موضع اللوحة مع اللوحة أعلاه</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>تبديل موضع اللوحة مع اللوحة إلى اليسار</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>تبديل تكبير اللوحة</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>إغلاق اللوحات الأخرى</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>البحث في الويب</value>
+  </data>
   <data name="TabColorChoose" xml:space="preserve">
     <value>تغيير لون علامة التبويب</value>
+  </data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>مخصص</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>إعادة تعيين</value>
   </data>
   <data name="RenameTabText" xml:space="preserve">
     <value>إعادة تسمية علامة التبويب</value>
@@ -775,11 +1515,36 @@
   <data name="DuplicateTabText" xml:space="preserve">
     <value>تكرار علامة التبويب</value>
   </data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>إغلاق اللوحة</value>
+  </data>
   <data name="SplitTabText" xml:space="preserve">
     <value>تقسيم علامة التبويب</value>
   </data>
   <data name="TabMoveSubMenu" xml:space="preserve">
     <value>نقل علامة التبويب</value>
+  </data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>النوافذ</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>نشاط في علامة التبويب "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>نشاط في علامة التبويب "{0}" (النافذة "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>فتح علامة تبويب جديدة في دليل البدء المحدد</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>فتح نافذة جديدة بدليل البدء المحدد</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>تقسيم النافذة والبدء في الدليل المحدد</value>
   </data>
   <data name="ExportTabText" xml:space="preserve">
     <value>تصدير النص</value>
@@ -787,8 +1552,97 @@
   <data name="FindText" xml:space="preserve">
     <value>بحث</value>
   </data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>نقل علامة التبويب إلى نافذة جديدة </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>تشغيل كمسؤول</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>نُقلت اللوحة النشطة إلى علامة التبويب "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>نُقلت علامة التبويب "{0}" إلى النافذة "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>نُقلت علامة التبويب "{0}" إلى نافذة جديدة</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>نُقلت علامة التبويب "{0}" إلى الموضع "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>نُقلت اللوحة النشطة إلى النافذة "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>نُقلت اللوحة النشطة إلى نافذة جديدة</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>نُقلت اللوحة النشطة إلى علامة تبويب جديدة</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>عند تعيينه، سيُلحَق الأمر بالأمر الافتراضي لملف التعريف بدلاً من استبداله.</value>
+  </data>
   <data name="RestartConnectionText" xml:space="preserve">
     <value>إعادة تشغيل الجلسة</value>
+  </data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>تعذر تحميل الإعدادات من الملف. تحقق من عدم وجود أخطاء في بناء الجملة، بما في ذلك الفواصل الزائدة في النهاية.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>تعذر العثور على ملف التعريف الافتراضي في قائمة ملفات التعريف، لذا سيُستخدم أول ملف تعريف. تأكد من أن "defaultProfile" يطابق GUID لأحد ملفات التعريف.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>عُثر على عدة ملفات تعريف لها GUID نفسه في ملف الإعدادات، وسيتم تجاهل التكرارات. تأكد من أن لكل ملف تعريف GUID فريدًا.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>عُثر على ملف تعريف ذي "colorScheme" غير صالح. ستُستخدم الألوان الافتراضية لملف التعريف هذا. تأكد عند تعيين "colorScheme" من أن القيمة تطابق "name" لنظام ألوان في قائمة "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>لم يتم العثور على ملفات تعريف في الإعدادات.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>جميع ملفات التعريف مخفية في الإعدادات. يجب أن يكون لديك ملف تعريف واحد غير مخفي على الأقل.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>تعذر إعادة تحميل الإعدادات من الملف. تحقق من عدم وجود أخطاء في بناء الجملة، بما في ذلك الفواصل الزائدة في النهاية.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>تُستخدم إعدادات Windows Terminal الافتراضية مؤقتًا.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>فشل تحميل الإعدادات</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>حدثت أخطاء أثناء تحميل إعدادات المستخدم</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>الخدمة "{0}" لا تعمل على جهازك. قد يمنع ذلك الوحدة الطرفية من تلقي إدخال لوحة المفاتيح.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>موافق</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>فشلت إعادة تحميل الإعدادات</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>حول</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>الإعدادات</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>لوحات متعددة</value>
   </data>
   <data name="TabToolTipPaneCount" xml:space="preserve">
     <value>{0} لوحات</value>
@@ -800,8 +1654,52 @@
   <data name="TabClose" xml:space="preserve">
     <value>إغلاق علامة التبويب</value>
   </data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>إغلاق اللوحة النشطة في حال وجود لوحات متعددة</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>إعادة تعيين لون علامة التبويب</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText" xml:space="preserve">
     <value>نقل علامة التبويب إلى نافذة جديدة</value>
+  </data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>إعادة تشغيل الجلسة في اللوحة النشطة</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>المقتطفات</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>تصفية المقتطفات...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>إدخال هذا الأمر</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>إدخال هذا الأمر</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>لم يتم العثور على مقتطفات في الإعدادات.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>أضف بعض إجراءات «إرسال الإدخال» في الإعدادات لتظهر هنا.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>تم حفظ الإجراء</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>فشل حفظ الإجراء</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>إغلاق اللوحة</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>إغلاق اللوحة</value>
   </data>
   <data name="TabMoveLeft" xml:space="preserve">
     <value>نقل إلى اليسار</value>
@@ -822,6 +1720,15 @@
   </data>
   <data name="TabCloseOther" xml:space="preserve">
     <value>إغلاق علامات التبويب الأخرى</value>
+  </data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>إغلاق جميع علامات التبويب باستثناء علامة التبويب هذه</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>إغلاق علامة التبويب هذه</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>فارغ</value>
   </data>
   <data name="ClosePaneText" xml:space="preserve">
     <value>إغلاق اللوحة</value>

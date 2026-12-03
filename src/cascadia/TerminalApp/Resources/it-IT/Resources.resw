@@ -998,6 +998,15 @@
     <value>Usa la barra laterale in tutte le finestre di Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>La modifica del layout delle schede richiede un riavvio</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Riavvia Windows Terminal per applicare il nuovo layout delle schede.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>barra delle schede</value>
+  </data>
   <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
     <value>È possibile configurare il comportamento di terminazione nelle impostazioni avanzate del profilo.</value>
   </data>

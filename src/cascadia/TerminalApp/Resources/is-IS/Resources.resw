@@ -148,6 +148,21 @@
   <data name="FreOverlay_NextButton.Content" xml:space="preserve">
     <value>Næst</value>
   </data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>Gervigreindaraðstoð er ekki tiltæk</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Enginn gervigreindaragent fannst. Settu upp agent (t.d. copilot eða gemini) og gakktu úr skugga um að hann sé á PATH, eða stilltu einn undir Stillingar &gt; Gervigreindaragentar.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>Aðgangur að gervigreindaragentum er takmarkaður</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Stefna stofnunarinnar þinnar leyfir enga gervigreindaragenta. Hafðu samband við kerfisstjóra til að fá aðstoð.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>Þessari stillingu er stjórnað af stofnuninni þinni.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -420,6 +435,30 @@
     <value>Lærðu hvernig á að laga þetta handvirkt</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Ógild regluleg segð fannst.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Skeljasamþætting frumstillt</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Skeljasamþætting hefur verið stillt. Hún tekur aðeins gildi í nýjum skeljalotum (PowerShell, bash eða WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Skeljasamþætting þegar stillt</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Skeljasamþætting er þegar stillt fyrir skeljarnar sem fundust á kerfinu þínu (PowerShell, bash eða WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Villa í skeljasamþættingu</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Ekki tókst að frumstilla skeljasamþættingu. Farðu yfir upplýsingarnar hér að neðan og reyndu aftur.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>Keyrslustefna PowerShell hindrar forskriftir.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -439,6 +478,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Notkun</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>tókar</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Samhengisgluggi</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Athugaðu: Óþekkt viðföng eru sjálfkrafa send til undirskipunarinnar 'new-tab'.
+Til dæmis er 'wt -p "Ubuntu" -d C:\' jafngilt 'wt new-tab -p "Ubuntu" -d C:\'.
+Til að sjá alla tiltæka valkosti skaltu keyra 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Gervigreindaraðstoð</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -621,8 +666,652 @@
     <value>Nota hliðarstikuna í öllum Terminal-gluggum</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Breyting á flipauppsetningu krefst endurræsingar</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Endurræstu Windows Terminal til að nota nýju flipauppsetninguna.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>flipastika</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Hægt er að stilla hegðun við lok í ítarlegum sniðstillingum.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Ekki sýna aftur</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Þessi skjáhermisgluggi er keyrður sem stjórnandi</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Vinnusvæði</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Tillögur fundust: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Leita að uppfærslum...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Uppfærsla er tiltæk.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Setja upp núna</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>Reiturinn "newTabMenu" inniheldur fleiri en eina færslu af gerðinni "remainingProfiles". Aðeins sú fyrsta verður tekin til greina.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>Eiginleikinn "__content" er frátekinn til innri nota</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Opna glugga með vöruupplýsingum</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Opna litaval til að velja lit þessa flipa</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Opna skipanaspjaldið</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Opna nýjan flipa með virka sniðinu í núverandi möppu</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Flytja innihald textabiðminnis út í textaskrá</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Opna leitargluggann</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Endurnefna þennan flipa</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Opna stillingasíðuna</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Opna nýja rúðu með virka sniðinu í núverandi möppu</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Loka öllum flipum hægra megin við þennan flipa</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Loka öllum flipum fyrir neðan þennan flipa</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Eitt eða fleiri tilföng (svo sem icon eða backgroundImage) sem tilgreind eru í stillingunum þínum fundust ekki.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Viðvaranir komu upp við þáttun flýtilyklanna þinna:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• Flýtilykill með of mörgum strengjum í "keys" fylkinu fannst. Aðeins einn strengur má vera í "keys" fylkinu.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Ekki tókst að þátta allar undirskipanir hreiðraðrar skipunar.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Flýtilykill fannst sem vantaði áskilið færibreytugildi. Þessi flýtilykill verður hunsaður.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Tilgreint "theme" fannst ekki í lista yfir þemu. Sjálfgefið gildi verður notað tímabundið.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Ekki tókst að útvíkka skipun með "iterateOn" stillt. Þessi skipun verður hunsuð.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Skipun með ógildu "colorScheme" fannst. Hún verður hunsuð. Gakktu úr skugga um að gildi "colorScheme" samsvari "name" litastefs í listanum "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Skipun af gerðinni "splitPane" með ógildu "size" fannst. Hún verður hunsuð. Gakktu úr skugga um að stærðin sé stærri en 0 og minni en 1.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Ekki tókst að þátta "startupActions".</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Margar umhverfisbreytur fundust með sama nafni en ólíkri stafstöðu (hástöfum/lágstöfum). Aðeins eitt gildi verður notað.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Valfrjáls skipun ásamt viðföngum sem á að ræsa í nýja flipanum eða rúðunni</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Vista skipanalínu sem innsláttaraðgerð</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Valfrjálst viðfang</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Valfrjálst viðfang</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Færa áherslu á annan flipa</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Færa áherslu á næsta flipa</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>Samheiti fyrir undirskipunina "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Færa áherslu á fyrri flipa</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Færa áherslu á flipann með tilgreindu vísitölunni</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Færa virku rúðuna á flipann með tilgreindu vísitölunni</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Færa virku rúðuna á annan flipa</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>Samheiti fyrir undirskipunina "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Tilgreindu stærð sem hlutfall af yfirrúðunni. Gild gildi eru stærri en 0 og minni en 1.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Búa til nýjan flipa</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>Samheiti fyrir undirskipunina "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Færa áherslu á aðra rúðu</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>Samheiti fyrir undirskipunina "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Virkja rúðuna með tilgreindu vísitölunni</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Opna með tilgreindu sniði. Tekur við nafni eða GUID-auðkenni sniðs</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Stillir breytuna WT_SESSION; verður að vera GUID-auðkenni</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Búa til nýja skipta rúðu</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>Samheiti fyrir undirskipunina "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Búa til nýju rúðuna með láréttri skiptingu (eins og [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Búa til nýju rúðuna með lóðréttri skiptingu (eins og [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Búa til nýju rúðuna með því að afrita snið virku rúðunnar</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Opna í tilgreindri möppu í stað "startingDirectory" sem er stillt í sniðinu</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Opna skjáherminn með tilgreindum titli í stað "title" sem er stillt í sniðinu</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Opna flipann með tilgreindum lit á sniðinu #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Opna flipann þannig að tabTitle komi í stað sjálfgefins titils og hunsa skilaboð frá forritinu um titilbreytingar</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Erfa eigin umhverfisbreytur skjáhermisins þegar nýr flipi eða rúða er búin til, í stað þess að búa til nýtt umhverfi. Þetta er sjálfgefið virkt þegar "command" er gefið. </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Opna flipann með tilgreindu litastefi í stað "colorScheme" sem er stillt í sniðinu</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Birta útgáfu forritsins</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Ræsa með gluggann hámarkaðan</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Ræsa með gluggann í heilskjá</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Færa áherslu á aðliggjandi rúðu í tilgreinda átt</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>Samheiti fyrir undirskipunina "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Áttin sem færa á áhersluna í</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Víxla virku rúðunni við aðliggjandi rúðu í tilgreinda átt</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Áttin sem færa á virku rúðuna í</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Ræsa gluggann í einbeitingarham</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Þessi færibreyta er innri útfærsluatriði og ætti ekki að nota.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Tilgreindu skjáhermisglugga til að keyra skipanalínuna í. "0" vísar alltaf til núverandi glugga. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Tilgreindu staðsetningu skjáhermisins á sniðinu "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Tilgreindu fjölda dálka og raða skjáhermisins á sniðinu "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Ýttu á hnappinn til að opna nýjan skjáhermisflipa með sjálfgefna sniðinu þínu. Opnaðu fellivalmyndina til að velja sniðið sem þú vilt opna.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Nýr flipi</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Opna nýjan flipa</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+smelltu til að skipta núverandi glugga</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+smelltu til að opna nýjan glugga</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+smelltu til að opna sem stjórnandi</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Loka</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Loka</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Lágmarka</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Lágmarka</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Um</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Senda ábendingu</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>Í lagi</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Útgáfa:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Frumkóði</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Fylgiskjöl</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Útgáfuupplýsingar</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Persónuverndarstefna</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Tilkynningar frá þriðju aðilum</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Hætta við</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Viltu loka öllum gluggum?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Loka öllum</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Viltu loka öllum flipum?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Loka öllum</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Viltu loka þessum flipa?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Loka flipa</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Viltu loka þessari rúðu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Loka rúðu</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Viltu loka þessum flipum?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Loka flipum</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Viltu loka þessum rúðum?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Loka rúðum</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Ekki spyrja mig aftur</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Hætta við</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Loka samt</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Viðvörun</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Þú ert að fara að loka skrifvörðum skjáhermi. Viltu halda áfram?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Hætta við</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Þú ert að fara að líma texta sem er stærri en 5 KiB. Viltu halda áfram?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Líma samt</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Viðvörun</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Hætta við</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Þú ert að fara að líma texta sem inniheldur margar línur. Ef þú límir þennan texta í skelina gætu skipanir keyrst óvænt. Viltu halda áfram?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Líma samt</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Viðvörun</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Sláðu inn heiti skipunar...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Engar samsvarandi skipanir</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Skipanaleitarhamur</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Flipatitilshamur</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Skipanalínuhamur</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Beiðnahamur agents</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Bakgrunnsverkefnahamur agents</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Spyrðu agent...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Keyra verkefni agents í bakgrunni...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Fleiri valkostir fyrir „{}“</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Keyrsla skipanalínunnar mun kalla á eftirfarandi skipanir:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Ekki tókst að þátta skipanalínu:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Skipanaspjald</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Flipaskiptir</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Sláðu inn heiti flipa...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Ekkert samsvarandi flipanafn</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Sláðu inn wt-skipanalínu til að keyra</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Fleiri valkostir fyrir „{}“</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Sláðu inn heiti skipunar...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Engar samsvarandi skipanir</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Tillöguvalmynd</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Fleiri valkostir</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Tillögur fundust: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Djúprauður</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Stálblár</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Miðlungs sægrænn</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Dökkappelsínugulur</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Miðlungs fjólurauður</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Skærblár</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Límónugrænn</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Gulur</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Bláfjólublár</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Blágrár</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Skærgrænn</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ljósbrúnn</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Fjólurauður</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Blágrænn</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Himinblár</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Dökkgrár</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Þessi tengill er ógildur:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Þessi gerð tengla er ekki studd eins og er:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Hætta við</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Þessi tengill gæti vísað á óöruggan stað. Tenglar geta skaðað tölvuna þína og gögn. Til að vernda tölvuna skaltu aðeins smella á tengla frá traustum aðilum.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Opna samt</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Stillingar</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Ekki tókst að skrifa í stillingaskrána þína. Athugaðu heimildir skrárinnar og gakktu úr skugga um að hún sé ekki skrifvarin og að skrifaðgangur sé veittur.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Til baka</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Til baka</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Í lagi</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Villuleit</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Villa</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Upplýsingar</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Viðvörun</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Innihald klippispjalds (forskoðun):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Fleiri valkostir</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Gluggi</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>ónefndur gluggi</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Nefna þennan glugga...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Endurnefna þennan glugga...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (ónefndur)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Eyða vinnusvæði?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Opna vinnusvæði</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Eyða „{0}“?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Ertu viss um að þú viljir eyða „{0}“? Lotum sem tengjast þessu vinnusvæði verður einnig eytt.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Eyða</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Hætta við</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Sláðu inn nýtt heiti:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>Í lagi</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Hætta við</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Hámarka</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Endurheimta fyrri stærð</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Skipanaspjald</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Virkja skjáhermi</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Endurheimta</value>
@@ -766,24 +1455,242 @@
     <value>{0} · Í öðrum glugga</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Skipta rúðu</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Hægrismelltu til að velja skiptingarátt: hægri/niður/upp/vinstri</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Skipta rúðu niður á við</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Skipta rúðu til hægri</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Skipta rúðu upp á við</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Skipta rúðu til vinstri</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Afrita</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Víxla rúðu</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Víxla rúðu niður</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Víxla rúðu til hægri</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Víxla rúðu upp</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Víxla rúðu til vinstri</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Víxla aðdrætti rúðu</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Loka öðrum rúðum</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Vefleit</value>
+  </data>
   <data name="TabColorChoose"><value>Breyta lit flipa</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Sérsniðið</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Endurstilla</value>
+  </data>
   <data name="RenameTabText"><value>Endurnefna flipa</value></data>
   <data name="DuplicateTabText"><value>Tvöfalda flipa</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Loka rúðu</value>
+  </data>
   <data name="SplitTabText"><value>Skipta flipa</value></data>
   <data name="TabMoveSubMenu"><value>Færa flipa</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Gluggar</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Virkni á flipanum „{0}“</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Virkni á flipanum „{0}“ (gluggi „{1}“)</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Opna nýjan flipa í tilgreindri upphafsmöppu</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Opna nýjan glugga með tilgreindri upphafsmöppu</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Skipta glugganum og byrja í tilgreindri möppu</value>
+  </data>
   <data name="ExportTabText"><value>Flytja út texta</value></data>
   <data name="FindText"><value>Finna</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Færir flipa í nýjan glugga </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Keyra sem stjórnandi</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Virka rúðan færð á flipann „{0}“</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>Flipinn „{0}“ færður í gluggann „{1}“</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Flipinn „{0}“ færður í nýjan glugga</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>Flipinn „{0}“ færður í sæti „{1}“</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Virka rúðan færð í gluggann „{0}“</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Virka rúðan færð í nýjan glugga</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Virka rúðan færð á nýjan flipa</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Ef þetta er stillt verður skipuninni bætt við sjálfgefna skipun sniðsins í stað þess að koma í stað hennar.</value>
+  </data>
   <data name="RestartConnectionText"><value>Endurræsa lotu</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Ekki tókst að hlaða stillingum úr skrá. Athugaðu hvort málskipunarvillur séu til staðar, þar á meðal óþarfar kommur í lok lista.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Sjálfgefið snið fannst ekki á sniðalistanum þínum. Fyrsta sniðið verður notað. Gakktu úr skugga um að "defaultProfile" samsvari GUID-auðkenni eins af sniðunum þínum.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Mörg snið með sama GUID-auðkenni fundust í stillingaskránni þinni. Afrit verða hunsuð. Gakktu úr skugga um að hvert snið hafi einkvæmt GUID-auðkenni.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>Snið með ógildu "colorScheme" fannst. Sjálfgefnir litir verða notaðir fyrir það snið. Gakktu úr skugga um að gildi "colorScheme" samsvari "name" litastefs í listanum "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Engin snið fundust í stillingunum þínum.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Öll snið voru falin í stillingunum þínum. Að minnsta kosti eitt snið verður að vera sýnilegt.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Ekki tókst að endurhlaða stillingum úr skrá. Athugaðu hvort málskipunarvillur séu til staðar, þar á meðal óþarfar kommur í lok lista.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Sjálfgefnar stillingar Windows Terminal verða notaðar tímabundið.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Ekki tókst að hlaða stillingum</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Villur komu upp við að hlaða notandastillingum</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>„{0}“ er ekki í gangi á tölvunni þinni. Þetta getur hindrað að skjáhermirinn taki við lyklaborðsinnslætti.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>Í lagi</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Ekki tókst að endurhlaða stillingum</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Um</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Stillingar</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Margar rúður</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} rúður</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Loka</value></data>
   <data name="TabClose"><value>Loka flipa</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Loka virku rúðunni ef margar rúður eru til staðar</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Endurstilla flipalit</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Færa flipa í nýjan glugga</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Endurræsa lotuna í virku rúðunni</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Textabútar</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Sía textabúta...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Slá inn þessa skipun</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Slá inn þessa skipun</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Engir textabútar fundust í stillingunum þínum.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Bættu við aðgerðum af gerðinni „Senda innslátt“ í stillingunum þínum til að birta þær hér.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Aðgerð vistuð</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Ekki tókst að vista aðgerð</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Loka rúðu</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Loka rúðu</value>
+  </data>
   <data name="TabMoveLeft"><value>Færa til vinstri</value></data>
   <data name="TabMoveRight"><value>Færa til hægri</value></data>
   <data name="TabMoveUp"><value>Færa upp</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Færa niður</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Loka flipum til hægri</value></data>
   <data name="TabCloseOther"><value>Loka öðrum flipum</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Loka öllum flipum nema þessum</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Loka þessum flipa</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Tómt</value>
+  </data>
   <data name="ClosePaneText"><value>Loka rúðu</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Skipta yfir í Agenta</value>

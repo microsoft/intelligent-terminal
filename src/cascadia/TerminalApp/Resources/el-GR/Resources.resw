@@ -4,6 +4,21 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>Ο βοηθός AI δεν είναι διαθέσιμος</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Δεν βρέθηκε πράκτορας AI. Εγκαταστήστε έναν πράκτορα (π.χ. copilot, gemini) και βεβαιωθείτε ότι βρίσκεται στο PATH σας ή ρυθμίστε έναν στις Ρυθμίσεις &gt; Πράκτορες AI.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>Οι πράκτορες AI υπόκεινται σε περιορισμούς</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Η πολιτική του οργανισμού σας δεν επιτρέπει κανέναν πράκτορα AI. Επικοινωνήστε με τον διαχειριστή IT για βοήθεια.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>Αυτή η ρύθμιση τελεί υπό τη διαχείριση του οργανισμού σας.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -307,6 +322,30 @@
     <value>Η επιλογή αυτόματης διόρθωσης τελεί υπό τη διαχείριση του οργανισμού σας.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Βρέθηκε μη έγκυρη κανονική έκφραση.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Η ενοποίηση κελύφους αρχικοποιήθηκε</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Η ενοποίηση κελύφους έχει ρυθμιστεί. Θα εφαρμοστεί μόνο σε νέες συνεδρίες κελύφους (PowerShell, bash ή WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Η ενοποίηση κελύφους έχει ήδη ρυθμιστεί</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Η ενοποίηση κελύφους έχει ήδη ρυθμιστεί για τα κελύφη που εντοπίστηκαν στο σύστημά σας (PowerShell, bash ή WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Σφάλμα ενοποίησης κελύφους</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Αποτυχία αρχικοποίησης της ενοποίησης κελύφους. Ελέγξτε τις παρακάτω λεπτομέρειες και δοκιμάστε ξανά.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>Η πολιτική εκτέλεσης του PowerShell αποκλείει τα σενάρια.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -326,6 +365,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Χρήση</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>διακριτικά</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Παράθυρο περιβάλλοντος</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Σημείωση: Τα μη αναγνωρισμένα ορίσματα μεταβιβάζονται αυτόματα στην υποεντολή 'new-tab'.
+Για παράδειγμα, το 'wt -p "Ubuntu" -d C:\' ισοδυναμεί με το 'wt new-tab -p "Ubuntu" -d C:\'.
+Για όλες τις διαθέσιμες επιλογές, εκτελέστε 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Βοηθός AI</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -508,8 +553,652 @@
     <value>Χρήση της πλαϊνής γραμμής σε όλα τα παράθυρα του Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Η αλλαγή διάταξης καρτελών απαιτεί επανεκκίνηση</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Επανεκκινήστε το Windows Terminal για να εφαρμοστεί η νέα διάταξη καρτελών.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>γραμμή καρτελών</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Η συμπεριφορά τερματισμού μπορεί να ρυθμιστεί στις ρυθμίσεις προφίλ για προχωρημένους.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Να μην εμφανιστεί ξανά</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Αυτό το παράθυρο Τερματικού εκτελείται ως διαχειριστής</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Χώροι εργασίας</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Προτάσεις που βρέθηκαν: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Έλεγχος για ενημερώσεις...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Υπάρχει διαθέσιμη ενημέρωση.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Εγκατάσταση τώρα</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>Το πεδίο "newTabMenu" περιέχει περισσότερες από μία καταχωρήσεις τύπου "remainingProfiles". Θα ληφθεί υπόψη μόνο η πρώτη.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>Η ιδιότητα "__content" προορίζεται για εσωτερική χρήση</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Άνοιγμα παραθύρου διαλόγου με πληροφορίες προϊόντος</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Άνοιγμα επιλογέα χρωμάτων για την επιλογή του χρώματος αυτής της καρτέλας</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Άνοιγμα παλέτας εντολών</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Άνοιγμα νέας καρτέλας με το ενεργό προφίλ στον τρέχοντα κατάλογο</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Εξαγωγή των περιεχομένων της προσωρινής μνήμης κειμένου σε αρχείο κειμένου</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Άνοιγμα παραθύρου διαλόγου αναζήτησης</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Μετονομασία αυτής της καρτέλας</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Άνοιγμα σελίδας ρυθμίσεων</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Άνοιγμα νέου πλαισίου με το ενεργό προφίλ στον τρέχοντα κατάλογο</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Κλείσιμο όλων των καρτελών δεξιά από αυτή την καρτέλα</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Κλείσιμο όλων των καρτελών κάτω από αυτήν την καρτέλα</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Δεν ήταν δυνατή η εύρεση ενός ή περισσότερων πόρων (όπως icon ή backgroundImage) που καθορίζονται στις ρυθμίσεις σας.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Εντοπίστηκαν προειδοποιήσεις κατά την ανάλυση των συνδυασμών πλήκτρων σας:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• Βρέθηκε συνδυασμός πλήκτρων με υπερβολικά πολλές συμβολοσειρές στον πίνακα "keys". Θα πρέπει να υπάρχει μόνο μία τιμή συμβολοσειράς στον πίνακα "keys".</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Αποτυχία ανάλυσης όλων των υποεντολών της ένθετης εντολής.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Βρέθηκε συνδυασμός πλήκτρων από τον οποίο έλειπε μια απαιτούμενη τιμή παραμέτρου. Αυτός ο συνδυασμός πλήκτρων θα παραβλεφθεί.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Το καθορισμένο "theme" δεν βρέθηκε στη λίστα θεμάτων. Χρησιμοποιείται προσωρινά η προεπιλεγμένη τιμή.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Αποτυχία ανάπτυξης εντολής με ορισμένο "iterateOn". Αυτή η εντολή θα παραβλεφθεί.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Βρέθηκε εντολή με μη έγκυρο "colorScheme". Αυτή η εντολή θα παραβλεφθεί. Βεβαιωθείτε ότι, κατά τον ορισμό του "colorScheme", η τιμή αντιστοιχεί στο "name" ενός συνδυασμού χρωμάτων στη λίστα "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Βρέθηκε εντολή "splitPane" με μη έγκυρο "size". Αυτή η εντολή θα παραβλεφθεί. Βεβαιωθείτε ότι το μέγεθος είναι μεγαλύτερο από 0 και μικρότερο από 1.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Αποτυχία ανάλυσης του "startupActions".</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Βρέθηκαν πολλές μεταβλητές περιβάλλοντος με το ίδιο όνομα αλλά διαφορετικά πεζά/κεφαλαία γράμματα — θα χρησιμοποιηθεί μόνο μία τιμή.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Προαιρετική εντολή, με ορίσματα, που θα εκκινηθεί στη νέα καρτέλα ή στο νέο πλαίσιο</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Αποθήκευση γραμμής εντολών ως ενέργειας εισόδου</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Προαιρετικό όρισμα</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Προαιρετικό όρισμα</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Μετακίνηση εστίασης σε άλλη καρτέλα</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Μετακίνηση εστίασης στην επόμενη καρτέλα</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>Ψευδώνυμο για την υποεντολή "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Μετακίνηση εστίασης στην προηγούμενη καρτέλα</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Μετακίνηση εστίασης στην καρτέλα με τον καθορισμένο δείκτη</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Μετακίνηση του εστιασμένου πλαισίου στην καρτέλα με τον καθορισμένο δείκτη</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Μετακίνηση του εστιασμένου πλαισίου σε άλλη καρτέλα</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>Ψευδώνυμο για την υποεντολή "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Καθορίστε το μέγεθος ως ποσοστό του γονικού πλαισίου. Οι έγκυρες τιμές είναι μεγαλύτερες από 0 και μικρότερες από 1.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Δημιουργία νέας καρτέλας</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>Ψευδώνυμο για την υποεντολή "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Μετακίνηση εστίασης σε άλλο πλαίσιο</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>Ψευδώνυμο για την υποεντολή "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Εστίαση στο πλαίσιο με τον καθορισμένο δείκτη</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Άνοιγμα με το καθορισμένο προφίλ. Δέχεται είτε το όνομα είτε το GUID ενός προφίλ</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Ορίζει τη μεταβλητή WT_SESSION· πρέπει να είναι GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Δημιουργία νέου διαιρεμένου πλαισίου</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>Ψευδώνυμο για την υποεντολή "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Δημιουργία του νέου πλαισίου με οριζόντια διαίρεση (όπως [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Δημιουργία του νέου πλαισίου με κατακόρυφη διαίρεση (όπως [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Δημιουργία του νέου πλαισίου με αντιγραφή του προφίλ του εστιασμένου πλαισίου</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Άνοιγμα στον καθορισμένο κατάλογο αντί για το "startingDirectory" του προφίλ</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Άνοιγμα του τερματικού με τον παρεχόμενο τίτλο αντί για το "title" του προφίλ</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Άνοιγμα της καρτέλας με το καθορισμένο χρώμα σε μορφή #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Άνοιγμα της καρτέλας με το tabTitle να υπερισχύει του προεπιλεγμένου τίτλου και απόκρυψη μηνυμάτων αλλαγής τίτλου από την εφαρμογή</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Κληρονόμηση των μεταβλητών περιβάλλοντος του ίδιου του τερματικού κατά τη δημιουργία της νέας καρτέλας ή του νέου πλαισίου, αντί για τη δημιουργία νέου μπλοκ περιβάλλοντος. Ενεργοποιείται από προεπιλογή όταν μεταβιβάζεται "command". </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Άνοιγμα της καρτέλας με τον καθορισμένο συνδυασμό χρωμάτων αντί για το "colorScheme" του προφίλ</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Εμφάνιση της έκδοσης της εφαρμογής</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Εκκίνηση του παραθύρου σε μεγιστοποίηση</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Εκκίνηση του παραθύρου σε λειτουργία πλήρους οθόνης</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Μετακίνηση εστίασης στο γειτονικό πλαίσιο προς την καθορισμένη κατεύθυνση</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>Ψευδώνυμο για την υποεντολή "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Η κατεύθυνση μετακίνησης της εστίασης</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Εναλλαγή του εστιασμένου πλαισίου με το γειτονικό πλαίσιο προς την καθορισμένη κατεύθυνση</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Η κατεύθυνση μετακίνησης του εστιασμένου πλαισίου</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Εκκίνηση του παραθύρου σε λειτουργία εστίασης</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Αυτή η παράμετρος αποτελεί εσωτερική λεπτομέρεια υλοποίησης και δεν πρέπει να χρησιμοποιείται.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Καθορίστε ένα παράθυρο τερματικού στο οποίο θα εκτελεστεί η δεδομένη γραμμή εντολών. Το "0" αναφέρεται πάντα στο τρέχον παράθυρο. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Καθορίστε τη θέση του τερματικού σε μορφή "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Καθορίστε τον αριθμό στηλών και γραμμών του τερματικού σε μορφή "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Πατήστε το κουμπί για να ανοίξετε μια νέα καρτέλα τερματικού με το προεπιλεγμένο προφίλ σας. Ανοίξτε το αναδυόμενο μενού για να επιλέξετε το προφίλ που θέλετε να ανοίξετε.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Νέα καρτέλα</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Άνοιγμα νέας καρτέλας</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+κλικ για διαίρεση του τρέχοντος παραθύρου</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+κλικ για άνοιγμα νέου παραθύρου</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+κλικ για άνοιγμα ως διαχειριστής</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Κλείσιμο</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Κλείσιμο</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ελαχιστοποίηση</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Ελαχιστοποίηση</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Πληροφορίες</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Αποστολή σχολίων</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Έκδοση:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Πηγαίος κώδικας</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Τεκμηρίωση</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Σημειώσεις έκδοσης</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Πολιτική προστασίας προσωπικών δεδομένων</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Ειδοποιήσεις τρίτων</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Άκυρο</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Θέλετε να κλείσετε όλα τα παράθυρα;</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Κλείσιμο όλων</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Θέλετε να κλείσετε όλες τις καρτέλες;</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Κλείσιμο όλων</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Θέλετε να κλείσετε αυτή την καρτέλα;</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Κλείσιμο καρτέλας</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Θέλετε να κλείσετε αυτό το πλαίσιο;</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Κλείσιμο πλαισίου</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Θέλετε να κλείσετε αυτές τις καρτέλες;</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Κλείσιμο καρτελών</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Θέλετε να κλείσετε αυτά τα πλαίσια;</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Κλείσιμο πλαισίων</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Να μην ερωτηθώ ξανά</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Άκυρο</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Κλείσιμο ούτως ή άλλως</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Προειδοποίηση</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Πρόκειται να κλείσετε ένα τερματικό μόνο για ανάγνωση. Θέλετε να συνεχίσετε;</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Άκυρο</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Πρόκειται να επικολλήσετε κείμενο μεγαλύτερο από 5 KiB. Θέλετε να συνεχίσετε;</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Επικόλληση ούτως ή άλλως</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Προειδοποίηση</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Άκυρο</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Πρόκειται να επικολλήσετε κείμενο που περιέχει πολλές γραμμές. Αν επικολλήσετε αυτό το κείμενο στο κέλυφός σας, ενδέχεται να εκτελεστούν απροσδόκητα εντολές. Θέλετε να συνεχίσετε;</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Επικόλληση ούτως ή άλλως</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Προειδοποίηση</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Πληκτρολογήστε ένα όνομα εντολής...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Δεν βρέθηκαν αντίστοιχες εντολές</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Λειτουργία αναζήτησης ενεργειών</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Λειτουργία τίτλων καρτελών</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Λειτουργία γραμμής εντολών</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Λειτουργία προτροπής πράκτορα</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Λειτουργία εργασιών πράκτορα στο παρασκήνιο</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Ρωτήστε τον πράκτορα...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Εκτέλεση εργασίας πράκτορα στο παρασκήνιο...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Περισσότερες επιλογές για "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Η εκτέλεση της γραμμής εντολών θα καλέσει τις ακόλουθες εντολές:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Αποτυχία ανάλυσης γραμμής εντολών:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Παλέτα εντολών</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Εναλλαγή καρτελών</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Πληκτρολογήστε ένα όνομα καρτέλας...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Δεν βρέθηκε αντίστοιχο όνομα καρτέλας</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Εισαγάγετε μια γραμμή εντολών wt για εκτέλεση</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Περισσότερες επιλογές για "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Πληκτρολογήστε ένα όνομα εντολής...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Δεν βρέθηκαν αντίστοιχες εντολές</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Μενού προτάσεων</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Περισσότερες επιλογές</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Προτάσεις που βρέθηκαν: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Βυσσινί</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Μπλε του ατσαλιού</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Μέτριο θαλασσί πράσινο</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Σκούρο πορτοκαλί</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Μέτριο βιολετί κόκκινο</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ζωηρό μπλε</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Πράσινο του λάιμ</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Κίτρινο</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Μπλε βιολετί</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Μπλε του σχιστόλιθου</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Λαχανί</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ανοιχτό καφέ</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ματζέντα</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Κυανό</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Γαλάζιο του ουρανού</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Σκούρο γκρι</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Αυτός ο σύνδεσμος δεν είναι έγκυρος:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Αυτός ο τύπος συνδέσμου δεν υποστηρίζεται προς το παρόν:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Άκυρο</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Αυτός ο σύνδεσμος ενδέχεται να οδηγεί σε μη ασφαλή τοποθεσία. Οι υπερσύνδεσμοι μπορούν να βλάψουν τον υπολογιστή και τα δεδομένα σας. Για να προστατεύσετε τον υπολογιστή σας, κάντε κλικ μόνο σε συνδέσμους από αξιόπιστες πηγές.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Άνοιγμα ούτως ή άλλως</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Ρυθμίσεις</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Δεν ήταν δυνατή η εγγραφή στο αρχείο ρυθμίσεών σας. Ελέγξτε τα δικαιώματα του αρχείου για να βεβαιωθείτε ότι δεν έχει οριστεί η σημαία μόνο για ανάγνωση και ότι επιτρέπεται η πρόσβαση εγγραφής.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Πίσω</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Πίσω</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Εντοπισμός σφαλμάτων</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Σφάλμα</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Πληροφορίες</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Προειδοποίηση</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Περιεχόμενα προχείρου (προεπισκόπηση):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Περισσότερες επιλογές</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Παράθυρο</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>ανώνυμο παράθυρο</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Ονομασία αυτού του παραθύρου...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Μετονομασία αυτού του παραθύρου...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (ανώνυμο)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Διαγραφή χώρου εργασίας;</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Άνοιγμα χώρου εργασίας</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Διαγραφή του "{0}";</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Είστε βέβαιοι ότι θέλετε να διαγράψετε τον χώρο εργασίας "{0}"; Θα διαγραφούν επίσης οι συνεδρίες που σχετίζονται με αυτόν τον χώρο εργασίας.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Διαγραφή</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Άκυρο</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Εισαγάγετε νέο όνομα:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Άκυρο</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Μεγιστοποίηση</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Επαναφορά σε μικρότερο μέγεθος</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Παλέτα εντολών</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Εστίαση στο Τερματικό</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Επαναφορά</value>
@@ -653,24 +1342,242 @@
     <value>{0} · Σε άλλο παράθυρο</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Διαίρεση πλαισίου</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Κάντε δεξί κλικ για κατευθύνσεις διαίρεσης — δεξιά/κάτω/επάνω/αριστερά</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Διαίρεση πλαισίου προς τα κάτω</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Διαίρεση πλαισίου προς τα δεξιά</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Διαίρεση πλαισίου προς τα επάνω</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Διαίρεση πλαισίου προς τα αριστερά</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Δημιουργία διπλοτύπου</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Εναλλαγή πλαισίου</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Εναλλαγή πλαισίου προς τα κάτω</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Εναλλαγή πλαισίου προς τα δεξιά</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Εναλλαγή πλαισίου προς τα επάνω</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Εναλλαγή πλαισίου προς τα αριστερά</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Εναλλαγή ζουμ πλαισίου</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Κλείσιμο άλλων πλαισίων</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Αναζήτηση στο Web</value>
+  </data>
   <data name="TabColorChoose"><value>Αλλαγή χρώματος καρτέλας</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Προσαρμοσμένο</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Επαναφορά</value>
+  </data>
   <data name="RenameTabText"><value>Μετονομασία καρτέλας</value></data>
   <data name="DuplicateTabText"><value>Αντιγραφή καρτέλας</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Κλείσιμο πλαισίου</value>
+  </data>
   <data name="SplitTabText"><value>Διαίρεση καρτέλας</value></data>
   <data name="TabMoveSubMenu"><value>Μετακίνηση καρτέλας</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Παράθυρα</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Δραστηριότητα στην καρτέλα "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Δραστηριότητα στην καρτέλα "{0}" (παράθυρο "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Άνοιγμα νέας καρτέλας στον καθορισμένο αρχικό κατάλογο</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Άνοιγμα νέου παραθύρου με τον καθορισμένο αρχικό κατάλογο</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Διαίρεση του παραθύρου και εκκίνηση στον καθορισμένο κατάλογο</value>
+  </data>
   <data name="ExportTabText"><value>Εξαγωγή κειμένου</value></data>
   <data name="FindText"><value>Εύρεση</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Μετακίνηση καρτέλας σε νέο παράθυρο </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Εκτέλεση ως διαχειριστής</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Το ενεργό πλαίσιο μετακινήθηκε στην καρτέλα "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>Η καρτέλα "{0}" μετακινήθηκε στο παράθυρο "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Η καρτέλα "{0}" μετακινήθηκε σε νέο παράθυρο</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>Η καρτέλα "{0}" μετακινήθηκε στη θέση "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Το ενεργό πλαίσιο μετακινήθηκε στο παράθυρο "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Το ενεργό πλαίσιο μετακινήθηκε σε νέο παράθυρο</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Το ενεργό πλαίσιο μετακινήθηκε σε νέα καρτέλα</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Αν οριστεί, η εντολή θα προστεθεί στο τέλος της προεπιλεγμένης εντολής του προφίλ αντί να την αντικαταστήσει.</value>
+  </data>
   <data name="RestartConnectionText"><value>Επανεκκίνηση περιόδου λειτουργίας</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Δεν ήταν δυνατή η φόρτωση των ρυθμίσεων από το αρχείο. Ελέγξτε για συντακτικά σφάλματα, συμπεριλαμβανομένων των κομμάτων στο τέλος.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Δεν βρέθηκε το προεπιλεγμένο προφίλ σας στη λίστα προφίλ σας — χρησιμοποιείται το πρώτο προφίλ. Βεβαιωθείτε ότι το "defaultProfile" αντιστοιχεί στο GUID ενός από τα προφίλ σας.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Βρέθηκαν πολλά προφίλ με το ίδιο GUID στο αρχείο ρυθμίσεων — τα διπλότυπα παραβλέπονται. Βεβαιωθείτε ότι το GUID κάθε προφίλ είναι μοναδικό.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>Βρέθηκε προφίλ με μη έγκυρο "colorScheme". Για αυτό το προφίλ χρησιμοποιούνται τα προεπιλεγμένα χρώματα. Βεβαιωθείτε ότι, κατά τον ορισμό του "colorScheme", η τιμή αντιστοιχεί στο "name" ενός συνδυασμού χρωμάτων στη λίστα "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Δεν βρέθηκαν προφίλ στις ρυθμίσεις σας.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Όλα τα προφίλ είναι κρυφά στις ρυθμίσεις σας. Πρέπει να υπάρχει τουλάχιστον ένα μη κρυφό προφίλ.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Δεν ήταν δυνατή η εκ νέου φόρτωση των ρυθμίσεων από το αρχείο. Ελέγξτε για συντακτικά σφάλματα, συμπεριλαμβανομένων των κομμάτων στο τέλος.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Χρησιμοποιούνται προσωρινά οι προεπιλεγμένες ρυθμίσεις του Windows Terminal.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Αποτυχία φόρτωσης ρυθμίσεων</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Παρουσιάστηκαν σφάλματα κατά τη φόρτωση των ρυθμίσεων χρήστη</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>Η υπηρεσία "{0}" δεν εκτελείται στον υπολογιστή σας. Αυτό μπορεί να εμποδίσει το Τερματικό να λαμβάνει είσοδο από το πληκτρολόγιο.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Αποτυχία εκ νέου φόρτωσης ρυθμίσεων</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Πληροφορίες</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Ρυθμίσεις</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Πολλά πλαίσια</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} τμήματα παραθύρου</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Κλείσιμο</value></data>
   <data name="TabClose"><value>Κλείσιμο καρτέλας</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Κλείσιμο του ενεργού πλαισίου αν υπάρχουν πολλά πλαίσια</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Επαναφορά χρώματος καρτέλας</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Μετακίνηση καρτέλας σε νέο παράθυρο</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Επανεκκίνηση της συνεδρίας στο ενεργό πλαίσιο</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Τμήματα κειμένου</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Φιλτράρισμα τμημάτων κειμένου...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Εισαγωγή αυτής της εντολής</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Εισαγωγή αυτής της εντολής</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Δεν βρέθηκαν τμήματα κειμένου στις ρυθμίσεις σας.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Προσθέστε ενέργειες «Αποστολή εισόδου» στις ρυθμίσεις σας για να εμφανίζονται εδώ.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Η ενέργεια αποθηκεύτηκε</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Η αποθήκευση της ενέργειας απέτυχε</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Κλείσιμο πλαισίου</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Κλείσιμο πλαισίου</value>
+  </data>
   <data name="TabMoveLeft"><value>Μετακίνηση αριστερά</value></data>
   <data name="TabMoveRight"><value>Μετακίνηση δεξιά</value></data>
   <data name="TabMoveUp"><value>Μετακίνηση επάνω</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Μετακίνηση κάτω</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Κλείσιμο καρτελών στα δεξιά</value></data>
   <data name="TabCloseOther"><value>Κλείσιμο άλλων καρτελών</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Κλείσιμο όλων των καρτελών εκτός από αυτή</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Κλείσιμο αυτής της καρτέλας</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Κενό</value>
+  </data>
   <data name="ClosePaneText"><value>Κλείσιμο τμήματος παραθύρου</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Μετάβαση στους Πράκτορες</value>
