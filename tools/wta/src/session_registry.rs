@@ -5265,8 +5265,14 @@ fn assign_resume_pane_identity_locked(
     let Some(entry) = state.sessions.get_mut(identity) else {
         return false;
     };
+    let promoted_in_use = entry.status == Some(AgentStatus::InUse);
+    if promoted_in_use {
+        // `InUse` is an external history snapshot hint, not a live master
+        // binding. An authoritative resume pane assignment makes it live.
+        entry.status = Some(AgentStatus::Idle);
+    }
     if entry.pane_session_id.as_deref() == Some(pane_session_id.as_str()) {
-        return revived;
+        return revived || promoted_in_use;
     }
     if let Some(old_pane) = entry.pane_session_id.take() {
         let old_pane = pane_key(&old_pane);
