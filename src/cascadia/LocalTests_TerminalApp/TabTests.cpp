@@ -27455,7 +27455,9 @@ namespace TerminalAppLocalTests
             });
             for (uint32_t i = 0; i < 128; ++i)
             {
-                VERIFY_IS_TRUE(page->_MoveTab(tab, MoveTabArgs{ L"", MoveTabDirection::Backward }));
+                const auto forward = i % 2 == 0;
+                VERIFY_IS_TRUE(page->_MoveTab(tab, MoveTabArgs{ L"", forward ? MoveTabDirection::Forward : MoveTabDirection::Backward }));
+                VERIFY_ARE_EQUAL(forward ? 1u : 0u, page->_GetFocusedTabIndex().value());
                 const auto nativeSelection = strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>();
                 VERIFY_IS_TRUE(nativeSelection.Tab() == tab->TabViewItem());
                 VERIFY_ARE_EQUAL(0u, selectionChanges);
@@ -27514,15 +27516,19 @@ namespace TerminalAppLocalTests
                 page->_tabStrip.SelectionChanged(selectionToken);
             });
 
-            // Reorder an unselected tab while retaining the selected TreeView node.
-            page->_MoveTabToIndex(2, 1, false);
+            // Moving the preceding tab past the selected row forces that row's node to be recreated.
+            VERIFY_ARE_EQUAL(31u, page->_GetFocusedTabIndex().value());
+            const auto movedTab = page->_tabs.GetAt(30);
+            page->_MoveTabToIndex(30, 31, false);
+            VERIFY_IS_TRUE(page->_tabs.GetAt(31) == movedTab);
+            VERIFY_ARE_EQUAL(30u, page->_GetFocusedTabIndex().value());
             VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == tab->TabViewItem());
             VERIFY_ARE_EQUAL(0u, selectionChanges);
 
             VERIFY_IS_TRUE(page->_SelectTab(0));
             VERIFY_ARE_EQUAL(1u, selectionChanges);
             const auto selected = page->_tabs.GetAt(0);
-            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == selected->TabViewItem());
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == selected.TabViewItem());
 
             NewTerminalArgs args;
             VERIFY_SUCCEEDED(page->_OpenNewTab(args));
