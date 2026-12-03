@@ -16599,6 +16599,76 @@ async fn focus_session_wraps_wt_failure_as_internal_error() {
 /// by `parse_ext_request` (unit-tested in `session_registry`), so the
 /// handlers below always receive already-decoded, well-typed params.
 #[tokio::test]
+async fn claude_plugin_notification_does_not_broadcast_status_change() {
+    use crate::agent_sessions::AgentStatus;
+
+    let state = make_state();
+    let _published_events = crate::wt_protocol_events::capture_test_published_events();
+    let sid = SessionId::new("notification-session");
+    let event = |name: &str, payload: serde_json::Value| {
+        serde_json::json!({
+            "method": "agent_event",
+            "params": {
+                "event": name,
+                "cli_source": "claude",
+                "agent_session_id": "notification-session",
+                "pane_id": "ee1b7549-2c86-47a1-9337-38753ddc03fc",
+                "payload": payload
+            }
+        })
+    };
+    for name in ["agent.session.start", "agent.prompt.submit", "agent.stop"] {
+        handle_master_wt_event(&state, event(name, serde_json::json!({"cwd": "C:\\repo"}))).await;
+    }
+    let before = state.registry.snapshot().await;
+    assert_eq!(
+        state.registry.lookup(&sid).await.unwrap().status,
+        Some(AgentStatus::Idle)
+    );
+
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    state
+        .helper_ext_subscribers
+        .lock()
+        .await
+        .insert(HelperId(7), tx);
+    handle_master_wt_event(
+        &state,
+        event(
+            "agent.notification",
+            serde_json::json!({"notification_type": "plugin_notification", "message": "Plugin toast"}),
+        ),
+    )
+    .await;
+    let after = state.registry.snapshot().await;
+    let toast_broadcast = rx.try_recv().is_ok();
+
+    handle_master_wt_event(
+        &state,
+        event(
+            "agent.notification",
+            serde_json::json!({"notification_type": "permission_prompt", "message": "Approve shell command"}),
+        ),
+    )
+    .await;
+    let row = state.registry.lookup(&sid).await.unwrap();
+    assert_eq!(row.status, Some(AgentStatus::Attention));
+    assert_eq!(
+        row.attention_reason.as_deref(),
+        Some("Approve shell command")
+    );
+    assert_eq!(
+        &*rx.try_recv().expect("permission must broadcast").method,
+        crate::session_registry::INTELLTERM_METHOD_SESSIONS_CHANGED
+    );
+    assert_eq!(
+        after, before,
+        "plugin notification must not change the registry"
+    );
+    assert!(!toast_broadcast, "plugin notification must not broadcast");
+}
+
+#[tokio::test]
 async fn session_hook_broadcasts_sessions_changed_after_valid_payload() {
     let state = make_state();
     let _published_events = crate::wt_protocol_events::capture_test_published_events();
