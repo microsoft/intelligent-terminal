@@ -966,6 +966,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(DetachTerminalPanePreservesRemainingFocus);
         TEST_METHOD(ClosingAgentPaneSuppressesPrewarm);
         TEST_METHOD(HiddenAgentPrewarmPreservesFullSize);
+        TEST_METHOD(StashingAgentPanePreservesTabFocus);
         TEST_METHOD(VisibleRootSplitKeepsEntranceAnimation);
         TEST_METHOD(ClosingLastNormalPaneWithAgentSkipsAnimation);
         TEST_METHOD(ClosingNormalPanePreservesSurvivingPaneAnimation);
@@ -31745,6 +31746,37 @@ namespace TerminalAppLocalTests
                 VERIFY_ARE_EQUAL(root.ActualWidth(), sourceRoot.ActualWidth());
                 VERIFY_ARE_EQUAL(root.ActualHeight(), sourceRoot.ActualHeight());
                 VERIFY_IS_NULL(root.Background());
+            }
+        });
+    }
+
+    void TabTests::StashingAgentPanePreservesTabFocus()
+    {
+        TestOnUIThread([]() {
+            for (const bool focused : { false, true })
+            {
+                const auto tab = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                    std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>(), true));
+                tab->Initialize();
+                const auto agent = std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>());
+                agent->IsAgentPane(true);
+                const auto visible = tab->SplitPaneAtRoot(SplitDirection::Down, agent, 0.5f, false).first;
+                VERIFY_IS_TRUE(tab->FocusPane(agent->Id().value()));
+                tab->Focus(focused ? FocusState::Programmatic : FocusState::Unfocused);
+
+                unsigned int focusEvents = 0;
+                const auto token = tab->Focused([&]() { ++focusEvents; });
+                const auto revoke = wil::scope_exit([&]() { tab->Focused(token); });
+                tab->StashAgentPane();
+
+                VERIFY_IS_TRUE(tab->HasStashedAgentPane());
+                VERIFY_IS_TRUE(tab->GetActivePane() == visible);
+                VERIFY_IS_TRUE(tab->GetRootPane()->GetActivePane() == visible);
+                VERIFY_ARE_EQUAL(focused, tab->IsFocused());
+                VERIFY_ARE_EQUAL(focused ? 1u : 0u, focusEvents);
+                tab->Focus(FocusState::Programmatic);
+                VERIFY_IS_TRUE(tab->GetActivePane() == visible);
+                VERIFY_IS_TRUE(tab->GetRootPane()->GetActivePane() == visible);
             }
         });
     }
