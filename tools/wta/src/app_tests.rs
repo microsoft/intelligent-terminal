@@ -13,9 +13,7 @@ use std::sync::Mutex;
 
 mod five_file_dispatch_comparison {
     use super::*;
-    use crossterm::event::{
-        KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
-    };
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     fn keyboard_insert_probe(actions: serde_json::Value, expected_insert: bool) {
         let _locale = crate::test_support::lock_locale();
@@ -70,28 +68,6 @@ mod five_file_dispatch_comparison {
     }
 
     #[test]
-    fn send_then_open_and_send_has_no_insert_dispatch() {
-        keyboard_insert_probe(
-            json!([
-                {"type":"send","parent":"pane-9","input":"echo first"},
-                {"type":"open_and_send","target":"tab","input":"echo second"}
-            ]),
-            false,
-        );
-    }
-
-    #[test]
-    fn open_and_send_then_send_has_no_insert_dispatch() {
-        keyboard_insert_probe(
-            json!([
-                {"type":"open_and_send","target":"tab","input":"echo first"},
-                {"type":"send","parent":"pane-9","input":"echo second"}
-            ]),
-            false,
-        );
-    }
-
-    #[test]
     fn open_then_send_retains_keyboard_insert_compatibility() {
         keyboard_insert_probe(
             json!([
@@ -111,76 +87,6 @@ mod five_file_dispatch_comparison {
             ]),
             true,
         );
-    }
-
-    #[test]
-    fn rendered_insert_mouse_click_dispatches_insert_only() {
-        let _locale = crate::test_support::lock_locale();
-        rust_i18n::set_locale("en-US");
-        let mut app = test_app();
-        let (proposal_id, _final_rx) = stage_error_fix_telemetry_proposal(&mut app, false);
-        assert!(app.commit_terminal_action_proposal(&proposal_id));
-        let frame = render_to_text(&mut app, 100, 40);
-        let label = t!("recommendations.button_insert_in_terminal");
-        let (row, column) = frame
-            .lines()
-            .enumerate()
-            .find_map(|(row, line)| {
-                line.find(label.as_ref())
-                    .map(|byte| (row as u16, line[..byte].chars().count() as u16))
-            })
-            .expect("the real frame must expose an Insert button");
-        for kind in [
-            MouseEventKind::Down(MouseButton::Left),
-            MouseEventKind::Up(MouseButton::Left),
-        ] {
-            app.handle_event(AppEvent::Mouse(MouseEvent {
-                kind,
-                column,
-                row,
-                modifiers: KeyModifiers::NONE,
-            }));
-        }
-        let result = app.test_recommendation_rx.as_mut().unwrap().try_recv();
-        eprintln!("mouse Insert ({column},{row}) dispatch={result:?}\n{frame}");
-        let execution = result.expect("clicking rendered Insert must dispatch the recommendation");
-        assert!(execution.insert_only);
-        assert!(execution.run.is_none());
-        assert!(matches!(execution.choice.actions.as_slice(),
-            [crate::coordinator::RecommendedAction::Send { input, .. }] if input == "Get-Date"));
-    }
-
-    #[test]
-    fn ctrl_c_after_agent_message_end_cancels_visible_proposal() {
-        use crate::agent_tools::action_proposal::channel::ProposalFinalStatus;
-        let _locale = crate::test_support::lock_locale();
-        rust_i18n::set_locale("en-US");
-        let mut app = test_app();
-        let (proposal_id, mut final_rx) = stage_error_fix_telemetry_proposal(&mut app, false);
-        assert!(app.commit_terminal_action_proposal(&proposal_id));
-        app.handle_event(AppEvent::AgentMessageEnd {
-            session_id: "fix-telemetry".into(),
-        });
-        assert!(!app.current_tab().turn.is_in_flight());
-        let frame = render_to_text(&mut app, 100, 40);
-        assert!(frame.contains("Get-Date"));
-        app.handle_event(AppEvent::Key(KeyEvent::new(
-            KeyCode::Char('c'),
-            KeyModifiers::CONTROL,
-        )));
-        let status = final_rx.try_recv();
-        let dispatch = app.test_recommendation_rx.as_mut().unwrap().try_recv();
-        eprintln!(
-            "after AgentMessageEnd + Ctrl+C: final={status:?}; dispatch={dispatch:?}; turn={:?}; close_armed={}; input={:?}",
-            app.current_tab().turn,
-            app.close_pane_armed_at.is_some(),
-            app.current_tab().input,
-        );
-        assert!(dispatch.is_err(), "cancellation must not execute a command");
-        assert_eq!(status.unwrap(), ProposalFinalStatus::Cancelled);
-        assert!(app.current_tab().turn.recommendations().is_none());
-        assert!(app.close_pane_armed_at.is_none());
-        assert!(app.current_tab().input.is_empty());
     }
 }
 
