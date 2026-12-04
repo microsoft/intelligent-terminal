@@ -18,6 +18,8 @@
 - [Keyboard Shortcuts](#keyboard-shortcuts)
 - [Configuration](#configuration)
 - [Features](#features)
+  - [Agent Profiles](#agent-profiles)
+  - [Split Panes with Profiles](#split-panes-with-profiles)
   - [Sidebar](#sidebar)
   - [Agent Status Bar](#agent-status-bar)
   - [Agent Pane](#agent-pane)
@@ -133,7 +135,7 @@ These shortcuts open or use the feature; they don't toggle its setting. All key 
 
 You can also pin a specific agent to a profile. Open a profile in Settings (for example, "PowerShell" or "Ubuntu") and set the agent you want its agent pane to use. For a WSL profile, the picker also lists agents installed inside that distro, so an Ubuntu profile can run a Linux-side agent. Profiles you don't configure keep using the global agent.
 
-Installed Windows agent CLIs also appear as individual profiles in the new-tab dropdown, alongside shells and with their own agent icons. These launch the agent's native interactive interface, independently of the built-in agent pane. Configure their working directory, appearance, and supported agent options in the profile editor. To change the default split target, edit the profile's `defaultSplitProfile` in `settings.json`; this setting is not available in the profile editor. See [Native agent profiles](doc/agent-profiles.md).
+Installed Windows agent CLIs also appear as individual profiles in the new-tab dropdown, alongside shells and with their own agent icons. See [Agent Profiles](#agent-profiles) for profile settings and [Split Panes with Profiles](#split-panes-with-profiles) for running shells and agents side by side.
 
 Google Antigravity is supported in the agent pane on Windows and inside WSL.
 With the `agy` CLI installed in the selected source, Intelligent Terminal automatically
@@ -151,6 +153,42 @@ When **Settings > Agents > Sessions** is off, session management shows a subtle 
 ---
 
 ## Features
+
+### Agent Profiles
+
+Installed agent CLIs appear in the new-tab dropdown alongside your shells. Choose one to open its native interactive interface in a tab or pane.
+
+Open **Settings > Profiles** and select an agent. Its settings page is labeled **Agent profile**.
+
+| Setting | What you can configure |
+|---------|------------------------|
+| Agent model | Set the model for this profile. Leave it empty to use the CLI's default. |
+| Additional arguments | Pass startup options supported by your agent CLI. |
+| Resume arguments | Set the flag or command used to resume a session, such as `--resume` or `resume`. Terminal adds the session ID automatically. |
+| Command line | Override the command used to launch the agent. For built-in agents, an explicit override replaces the generated command and hides the separate model and additional-arguments controls. Reset it to restore those controls. |
+| Starting directory | Choose the folder used for new tabs. |
+| Appearance | Configure the profile's font, color scheme, and other terminal appearance settings. |
+| Advanced | Configure close-on-exit behavior and environment-variable refresh. |
+
+Copy an agent profile to keep separate configurations for different projects or models. These settings apply to the native agent CLI launched through that profile. Configure the built-in agent pane separately under **Settings > Agents**.
+
+For approval modes, use the agent CLI's configuration or `agentProfile.permissionMode` in `settings.json`; there is no permission-mode picker in the profile editor.
+
+See [Native agent profiles](doc/agent-profiles.md) for details.
+
+### Split Panes with Profiles
+
+Run a shell and an agent side by side, or open multiple agents in the same tab. Open the Command Palette with <kbd>Ctrl+Shift+P</kbd> and choose:
+
+| Command | Behavior |
+|---------|----------|
+| **Split pane...** | Choose the shell or agent profile for the new pane. |
+| **Split pane (current profile)** | Start another instance of the focused pane's profile in the chosen direction. |
+| **Split pane**, with a direction | Open the global default profile in that direction. |
+
+You can also hold <kbd>Alt</kbd> while selecting a profile from the new-tab dropdown to open it in a split pane.
+
+Splits inherit the source pane's working directory when compatible. Splitting an agent profile starts a new CLI instance with a fresh conversation.
 
 ### Sidebar
 
