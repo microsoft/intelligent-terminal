@@ -4351,7 +4351,6 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             // which can crash when opened from a text selection.
             menu.SecondaryCommands().Clear();
         }
-        }
         menu.ShowAt(*this, myOption);
     }
 
