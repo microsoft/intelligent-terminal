@@ -197,5 +197,6 @@ namespace Microsoft.Terminal.Control
         Boolean RegisterAgentContextMenu(String epoch);
         Boolean ShowAgentContextMenu(String epoch, UInt64 sequence, String token, Boolean hasSelection, Int32 column, Int32 row);
         event Windows.Foundation.TypedEventHandler<Object, String> AgentContextMenuAction;
+        Boolean IsAgentPaneContextMenuEnabled { get; };
     }
 }
