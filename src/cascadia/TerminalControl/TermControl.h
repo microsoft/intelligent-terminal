@@ -74,6 +74,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         void EnableAgentRightClickContextMenu(bool enabled);
         bool RegisterAgentContextMenu(const hstring& epoch);
         bool ShowAgentContextMenu(const hstring& epoch, uint64_t sequence, const hstring& token, bool hasSelection, int32_t column, int32_t row);
+        bool IsAgentPaneContextMenuEnabled() const noexcept { return _agentRightClickContextMenuEnabled; }
         void SelectAll();
         bool ToggleBlockSelection();
         void ToggleMarkMode();
@@ -320,6 +321,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         void _agentContextMenuAction(std::wstring_view action);
         void _agentContextMenuClosed(const winrt::Windows::UI::Xaml::Controls::Primitives::FlyoutBase& menu);
         void _invalidateAgentContextMenu();
+        bool _agentRightClickContextMenuEnabled{ false };
         til::CoordType _quickFixBufferPos{};
 
         std::shared_ptr<ThrottledFunc<>> _playWarningBell;
