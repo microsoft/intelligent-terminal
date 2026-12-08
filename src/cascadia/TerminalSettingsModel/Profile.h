@@ -143,6 +143,13 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         MTSM_PROFILE_SETTINGS(PROFILE_SETTINGS_INITIALIZE)
 #undef PROFILE_SETTINGS_INITIALIZE
 
+        // ABI-only compatibility for the retired native permission-mode setting.
+        hstring AgentProfilePermissionMode() const noexcept { return {}; }
+        void AgentProfilePermissionMode(const hstring&) noexcept {}
+        bool HasAgentProfilePermissionMode() const noexcept { return false; }
+        void ClearAgentProfilePermissionMode() noexcept {}
+        Model::Profile AgentProfilePermissionModeOverrideSource() noexcept { return nullptr; }
+
     private:
         Model::IAppearanceConfig _DefaultAppearance{ winrt::make<AppearanceConfig>(weak_ref<Model::Profile>(*this)) };
         Model::FontConfig _FontInfo{ winrt::make<FontConfig>(weak_ref<Model::Profile>(*this)) };

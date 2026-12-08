@@ -128,21 +128,19 @@ namespace SettingsModelUnitTests
         VERIFY_IS_FALSE(custom->UsesManagedAgentCommand());
         VERIFY_ARE_EQUAL(profile.Commandline(), custom->Commandline());
         profile.ClearCommandline();
-        profile.AgentProfilePermissionMode(L"invalid-edit-in-progress");
         VERIFY_IS_TRUE(TerminalSettings::CreateForPreview(settings, profile)->UsesManagedAgentCommand());
         profile.AgentProfileId(L"unknown-agent");
         VERIFY_IS_FALSE(TerminalSettings::CreateForPreview(settings, profile)->UsesManagedAgentCommand());
         profile.AgentProfileId(L"antigravity");
         VERIFY_IS_TRUE(TerminalSettings::CreateForPreview(settings, profile)->UsesManagedAgentCommand());
-        profile.AgentProfilePermissionMode(L"plan");
         const auto previewCommand = TerminalSettings::CreateForPreview(settings, profile)->Commandline();
         int previewArgc{};
         wil::unique_hlocal_ptr<PWSTR[]> previewArgv{ ::CommandLineToArgvW(previewCommand.c_str(), &previewArgc) };
         VERIFY_IS_NOT_NULL(previewArgv);
-        VERIFY_ARE_EQUAL(9, previewArgc);
+        VERIFY_ARE_EQUAL(7, previewArgc);
         VERIFY_ARE_EQUAL(std::wstring{ L"agy.exe" }, std::filesystem::path{ previewArgv[0] }.filename().native());
         const std::vector<std::wstring> expectedPreview{
-            L"--model", L"chosen", L"--mode", L"plan", L"--new-option", L"two words", L"--model", L"user model"
+            L"--model", L"chosen", L"--new-option", L"two words", L"--model", L"user model"
         };
         for (size_t i = 0; i < expectedPreview.size(); ++i)
         {
@@ -194,15 +192,14 @@ namespace SettingsModelUnitTests
         NewTerminalArgs args;
         args.Profile(Utils::GuidToString(profile.Guid()));
         const winrt::hstring nul{ std::wstring_view{ L"before\0after", 12 } };
-        for (const auto field : { 0, 1, 2 })
+        for (const auto field : { 0, 1 })
         {
             profile.AgentProfileModel(field == 0 ? nul : winrt::hstring{ L"chosen" });
-            profile.AgentProfilePermissionMode(field == 1 ? nul : winrt::hstring{ L"plan" });
             const auto preview = TerminalSettings::CreateForPreview(settings, profile);
             VERIFY_IS_TRUE(preview->UsesManagedAgentCommand());
             const auto managed = TerminalSettings::CreateWithProfile(settings, profile).DefaultSettings();
             VERIFY_IS_TRUE(managed->UsesManagedAgentCommand());
-            if (field != 2)
+            if (field == 0)
             {
                 VERIFY_IS_TRUE(std::wstring_view{ preview->Commandline() }.find(L'\0') != std::wstring_view::npos);
             }
@@ -212,11 +209,10 @@ namespace SettingsModelUnitTests
             VERIFY_IS_FALSE(replacement->UsesManagedAgentCommand());
             VERIFY_ARE_EQUAL(args.Commandline(), replacement->Commandline());
             args.AppendCommandLine(true);
-            args.Commandline(field == 2 ? nul : winrt::hstring{ L"--version" });
+            args.Commandline(field == 1 ? nul : winrt::hstring{ L"--version" });
             VERIFY_THROWS(TerminalSettings::CreateWithNewTerminalArgs(settings, args), wil::ResultException);
         }
         profile.AgentProfileModel(L"chosen");
-        profile.AgentProfilePermissionMode(L"plan");
         args.Commandline(L"--new-option \"two words\"");
         const auto appended = TerminalSettings::CreateWithNewTerminalArgs(settings, args).DefaultSettings();
         VERIFY_IS_FALSE(appended->UsesManagedAgentCommand());
@@ -224,9 +220,9 @@ namespace SettingsModelUnitTests
         int argc{};
         wil::unique_hlocal_ptr<PWSTR[]> argv{ ::CommandLineToArgvW(command.c_str(), &argc) };
         VERIFY_IS_NOT_NULL(argv);
-        VERIFY_ARE_EQUAL(7, argc);
+        VERIFY_ARE_EQUAL(5, argc);
         VERIFY_ARE_EQUAL(std::wstring{ L"agy.exe" }, std::filesystem::path{ argv[0] }.filename().native());
-        const std::vector<std::wstring> expected{ L"--model", L"chosen", L"--mode", L"plan", L"--new-option", L"two words" };
+        const std::vector<std::wstring> expected{ L"--model", L"chosen", L"--new-option", L"two words" };
         for (size_t i = 0; i < expected.size(); ++i)
         {
             VERIFY_ARE_EQUAL(expected[i], std::wstring{ argv[i + 1] });

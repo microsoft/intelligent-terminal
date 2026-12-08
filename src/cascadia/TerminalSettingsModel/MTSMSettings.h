@@ -120,7 +120,6 @@ Author(s):
     X(hstring, StartingDirectory, "startingDirectory")                                                                                                         \
     X(hstring, AgentProfileId, "agentProfile.id", L"")                                                                                                          \
     X(hstring, AgentProfileModel, "agentProfile.model", L"")                                                                                                    \
-    X(hstring, AgentProfilePermissionMode, "agentProfile.permissionMode", L"")                                                                                  \
     X(hstring, AgentProfileArguments, "agentProfile.arguments", L"")                                                                                            \
     X(hstring, AgentProfileResumeArguments, "agentProfile.resumeArguments", L"")                                                                                \
     X(hstring, DefaultSplitProfile, "defaultSplitProfile", L"")                                                                                                \

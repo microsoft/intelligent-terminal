@@ -19,6 +19,7 @@ Describe 'Native agent profile settings layout' -Tag 'Unit' {
             ForEach-Object { $_.Groups[1].Value } | Sort-Object)
         $ids.Count | Should -BeGreaterThan 0
         $schema = Get-Content -LiteralPath (Join-Path $repoRoot 'doc\cascadia\profiles.schema.json') -Raw | ConvertFrom-Json
+        $schema.'$defs'.Profile.properties.PSObject.Properties.Name | Should -Not -Contain 'agentProfile.permissionMode'
         $identity = $schema.'$defs'.Profile.properties.'agentProfile.id'
         @($identity.type) | Should -HaveCount 2
         $identity.type | Should -Contain 'string'
@@ -99,7 +100,7 @@ Describe 'Native agent profile settings layout' -Tag 'Unit' {
             $controls[0].GetAttribute('Visibility') | Should -BeExactly '{x:Bind Profile.IsManagedAgentProfile, Mode=OneWay}'
         }
         $settings = Get-Content -LiteralPath (Join-Path $repoRoot 'src\cascadia\TerminalSettingsModel\MTSMSettings.h') -Raw
-        $settings | Should -Match 'AgentProfilePermissionMode,\s*"agentProfile\.permissionMode"'
+        $settings | Should -Not -Match 'AgentProfilePermissionMode,\s*"agentProfile\.permissionMode"'
     }
 
     It 'classifies copies and explicit command overrides by persistent agent identity' {
@@ -129,13 +130,13 @@ Describe 'Native agent profile settings layout' -Tag 'Unit' {
         $page | Should -Match 'const auto id = Registry::CanonicalNativeAgentProviderId\(std::wstring_view\{ provider \}\);\s*THROW_HR_IF\(E_INVALIDARG, id\.empty\(\)\);\s*Policy::Reload\(\);\s*THROW_HR_IF\(E_ACCESSDENIED, !Registry::IsNativeAgentProviderAllowed\(id, \*Policy::_GetSnapshot\(\)\)\);'
     }
 
-    It 'removes unused permission and split picker projections without removing JSON settings' {
+    It 'retires permission configuration while preserving the split JSON setting' {
         foreach ($file in @('ProfileViewModel.idl', 'ProfileViewModel.h', 'ProfileViewModel.cpp')) {
             $viewModel = Get-Content -LiteralPath (Join-Path $editorRoot $file) -Raw
             $viewModel | Should -Not -Match '\b(AgentProfilePermissionList|CurrentAgentProfilePermission|SplitProfileList|CurrentSplitProfile|AgentProfilePermissionMode|DefaultSplitProfile|_agentProfilePermissionList|_splitProfileList|_InitializeAgentProfileSettings)\b'
         }
         $settings = Get-Content -LiteralPath (Join-Path $repoRoot 'src\cascadia\TerminalSettingsModel\MTSMSettings.h') -Raw
-        $settings | Should -Match 'AgentProfilePermissionMode,\s*"agentProfile\.permissionMode"'
+        $settings | Should -Not -Match 'AgentProfilePermissionMode,\s*"agentProfile\.permissionMode"'
         $settings | Should -Match 'DefaultSplitProfile,\s*"defaultSplitProfile"'
         $idl = Get-Content -LiteralPath (Join-Path $editorRoot 'ProfileViewModel.idl') -Raw
         foreach ($setting in @('AgentProfileModel', 'AgentProfileArguments')) {

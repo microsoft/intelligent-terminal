@@ -9405,7 +9405,6 @@ namespace TerminalAppLocalTests
                             L"C:\\Agent Tools\\" + std::wstring{ agent } + (batch ? L".cmd" : L".exe"),
                             agent,
                             L"model with spaces",
-                            L"plan",
                             L"--resume old-session");
                     }
                     NewTerminalArgs args;
@@ -10214,12 +10213,13 @@ namespace TerminalAppLocalTests
             const auto copy = settings.DuplicateProfile(profile);
             VERIFY_ARE_EQUAL(profile.AgentProfileId(), copy.AgentProfileId());
             VERIFY_ARE_EQUAL(profile.AgentProfileModel(), copy.AgentProfileModel());
-            VERIFY_ARE_EQUAL(profile.AgentProfilePermissionMode(), copy.AgentProfilePermissionMode());
             VERIFY_ARE_EQUAL(profile.AgentProfileArguments(), copy.AgentProfileArguments());
             VERIFY_ARE_EQUAL(profile.AgentProfileResumeArguments(), copy.AgentProfileResumeArguments());
             VERIFY_ARE_EQUAL(profile.DefaultSplitProfile(), copy.DefaultSplitProfile());
             VERIFY_IS_FALSE(copy.HasCommandline());
-            VERIFY_IS_TRUE(winrt::Microsoft::Terminal::Settings::TerminalSettings::CreateWithProfile(settings, copy).DefaultSettings()->UsesManagedAgentCommand());
+            const auto copiedSettings = winrt::Microsoft::Terminal::Settings::TerminalSettings::CreateWithProfile(settings, copy).DefaultSettings();
+            VERIFY_IS_TRUE(copiedSettings->UsesManagedAgentCommand());
+            VERIFY_IS_TRUE(std::wstring_view{ copiedSettings->Commandline() }.find(L"--permission-mode") == std::wstring_view::npos);
             const winrt::hstring edited{ L"claude --model handwritten --custom-option" };
             profile.Commandline(edited);
             const auto editedCopy = settings.DuplicateProfile(profile);
