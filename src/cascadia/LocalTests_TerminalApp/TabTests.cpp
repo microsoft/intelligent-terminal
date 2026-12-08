@@ -31442,35 +31442,43 @@ namespace TerminalAppLocalTests
             const auto originalSelectionSecondaryCount = selectionMenu.SecondaryCommands().Size();
             control.EnableAgentRightClickContextMenu(true);
 
+            const ScopedResourceLoader controlResources{ L"Microsoft.Terminal.Control/Resources" };
+            const auto pasteLabel = controlResources.GetLocalizedString(L"PasteCommandButton/Label");
+            const auto pasteWithSelectionLabel = controlResources.GetLocalizedString(
+                L"PasteWithSelectionCommandButton/Label");
+            const auto copyLabel = controlResources.GetLocalizedString(L"CopyCommandButton/Label");
             const auto hasPrimaryLabel = [](const auto& flyout, const auto& label) {
                 for (const auto& command : flyout.PrimaryCommands())
                 {
-                    if (const auto button = command.try_as<AppBarButton>(); button && button.Label() == label)
+                    if (const auto button = command.template try_as<AppBarButton>();
+                        button && button.Label() == label)
                     {
                         return true;
                     }
                 }
                 return false;
             };
-            const auto verifyAgentMenu = [&](const auto& flyout, const bool withSelection) {
+            const auto verifyAgentMenu = [&](const auto& flyout,
+                                             const auto& paste,
+                                             const bool withSelection) {
                 // This is the same cleanup performed immediately before an agent menu is shown.
                 flyout.SecondaryCommands().Clear();
                 flyout.ShowAt(control);
                 VERIFY_ARE_EQUAL(0u, flyout.SecondaryCommands().Size());
-                VERIFY_IS_TRUE(hasPrimaryLabel(flyout, RS_(L"PasteCommandButton")));
-                VERIFY_ARE_EQUAL(withSelection, hasPrimaryLabel(flyout, RS_(L"CopyCommandButton")));
+                VERIFY_IS_TRUE(hasPrimaryLabel(flyout, paste));
+                VERIFY_ARE_EQUAL(withSelection, hasPrimaryLabel(flyout, copyLabel));
                 flyout.Hide();
 
                 // Reopening must not repopulate the shell-specific commands.
                 flyout.ShowAt(control);
                 VERIFY_ARE_EQUAL(0u, flyout.SecondaryCommands().Size());
-                VERIFY_IS_TRUE(hasPrimaryLabel(flyout, RS_(L"PasteCommandButton")));
-                VERIFY_ARE_EQUAL(withSelection, hasPrimaryLabel(flyout, RS_(L"CopyCommandButton")));
+                VERIFY_IS_TRUE(hasPrimaryLabel(flyout, paste));
+                VERIFY_ARE_EQUAL(withSelection, hasPrimaryLabel(flyout, copyLabel));
                 flyout.Hide();
             };
 
-            verifyAgentMenu(normalMenu, false);
-            verifyAgentMenu(selectionMenu, true);
+            verifyAgentMenu(normalMenu, pasteLabel, false);
+            verifyAgentMenu(selectionMenu, pasteWithSelectionLabel, true);
 
             control.EnableAgentRightClickContextMenu(false);
             page->_PopulateContextMenu(control, normalMenu, false);
