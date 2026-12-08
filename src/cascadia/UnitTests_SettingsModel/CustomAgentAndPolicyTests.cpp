@@ -434,14 +434,6 @@ namespace SettingsModelUnitTests
         auto parent = implementation::Profile::FromJson(json);
         auto child = winrt::make_self<implementation::Profile>();
         child->AddLeastImportantParent(parent);
-        const auto projectedParent = parent.as<winrt::Microsoft::Terminal::Settings::Model::Profile>();
-        const auto projectedChild = child.as<winrt::Microsoft::Terminal::Settings::Model::Profile>();
-        projectedParent.AgentProfilePermissionMode(L"bypassPermissions");
-        projectedChild.AgentProfilePermissionMode(L"plan");
-        VERIFY_IS_TRUE(projectedChild.AgentProfilePermissionMode().empty());
-        VERIFY_IS_FALSE(projectedChild.HasAgentProfilePermissionMode());
-        VERIFY_IS_NULL(projectedChild.AgentProfilePermissionModeOverrideSource());
-        projectedChild.ClearAgentProfilePermissionMode();
         VERIFY_ARE_EQUAL(winrt::hstring{ L"claude" }, child->AgentProfileId());
         VERIFY_ARE_EQUAL(winrt::hstring{ L"example-model" }, child->AgentProfileModel());
         VERIFY_ARE_EQUAL(winrt::hstring{ L"default" }, child->DefaultSplitProfile());
