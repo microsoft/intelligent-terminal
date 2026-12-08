@@ -12,7 +12,7 @@ const paneB = "22222222-2222-2222-2222-222222222222"
 const clsid = "33333333-3333-3333-3333-333333333333"
 const location = { directory: "C:\\same-project" }
 const tick = () => new Promise((resolve) => setImmediate(resolve))
-const unavailable = () => new Error("RPC is unavailable: wt-agent-hooks")
+const unavailable = () => ({ type: "rpc.unavailable", message: "RPC is unavailable: wt-agent-hooks" })
 
 async function load(entry, env = {}) {
   const calls = []
@@ -22,7 +22,7 @@ async function load(entry, env = {}) {
   const context = vm.createContext({
     process: { platform: "win32", env },
     crypto: { randomUUID },
-    TextEncoder, AbortController, AbortSignal, Error, console: { error: (...args) => failures.push(args) },
+    TextEncoder, AbortController, AbortSignal, console: { error: (...args) => failures.push(args) },
     setTimeout, clearTimeout,
     setInterval: (callback) => { const id = {}; timers.set(id, callback); return id },
     clearInterval: (id) => timers.delete(id),
@@ -271,6 +271,69 @@ test("V2 TUI does not retry or mask non-unavailable RPC failures", async () => {
     await assert.rejects(dispose(), /forget exploded/)
     assert.equal(calls.forget, 1)
   } finally {
+    await disposeServer()
+  }
+})
+
+test("V2 TUI keeps retrying the intended session while the view switches mid-bind", async () => {
+  const server = await loadPlugin(fileURLToPath(new URL("v2/wt-agent-hooks.js", bundle)))
+  const sessions = { a: { id: "a", title: "A", location }, b: { id: "b", title: "B", location } }
+  const sdk = createContext({ ...location, getSession: async (id) => sessions[id] })
+  const disposeServer = await server.setup(sdk.context)
+  const tui = await load("v2/tui.js", { WT_SESSION: paneA, WT_COM_CLSID: clsid })
+  const bindInputs = []
+  const unbindInputs = []
+  const handlers = new Map()
+  let route = { type: "session", sessionID: "a" }
+  let switched = false
+  const client = {
+    ...sdk.client,
+    rpc: (definition) => {
+      const rpc = sdk.client.rpc(definition)
+      return {
+        ...rpc,
+        bind: async (input) => {
+          bindInputs.push(input)
+          if (!switched) {
+            switched = true
+            // The user switches to session B while the first bind of A is
+            // failing, so every retry must still target the captured A intent.
+            route = { type: "session", sessionID: "b" }
+            handlers.get("session.viewed")({ data: { sessionID: "b" } })
+            throw unavailable()
+          }
+          return rpc.bind(input)
+        },
+        unbind: async (input) => {
+          unbindInputs.push(input)
+          return rpc.unbind(input)
+        },
+      }
+    },
+  }
+  const dispose = tui.plugin.default.setup({
+    location: sdk.location,
+    client,
+    ui: { router: { current: () => route } },
+    data: {
+      session: { get: (id) => sessions[id], status: () => "idle" },
+      on: (name, handler) => { handlers.set(name, handler); return () => handlers.delete(name) },
+    },
+  })
+  try {
+    await tick()
+    await dispose.flush()
+    assert.deepEqual(bindInputs.map((input) => input.sessionID), ["a", "a", "b"])
+    assert.deepEqual(unbindInputs.map((input) => input.sessionID), ["a"])
+    assert.deepEqual(
+      tui.calls.filter((call) => call.topic === "agent.session.start").map((call) => call.payload.session_id),
+      ["b"],
+    )
+    assert.ok(tui.calls.every((call) => call.payload.session_id === "b" ||
+      call.topic === "agent.session.unbind"))
+    assert.equal(tui.failures.length, 0)
+  } finally {
+    await dispose()
     await disposeServer()
   }
 })

@@ -5,8 +5,10 @@ import { bindingRpc } from "./rpc.js";
 const UNAVAILABLE = "RPC is unavailable: wt-agent-hooks";
 const RETRY_DELAYS = [50, 150, 400];
 
+// The OpenCode Promise RPC client rejects with plain `{ type, message }`
+// objects rather than Error instances, so match on the message text alone.
 function isUnavailable(error) {
-  return error instanceof Error && error.message.includes(UNAVAILABLE);
+  return typeof error?.message === "string" && error.message.includes(UNAVAILABLE);
 }
 async function resilient(call) {
   for (let attempt = 0; ; attempt++) {
@@ -140,7 +142,10 @@ export default {
       const owner = {
         clientID, terminalID, paneID, sessionID: desired.sessionID, generation: ++generation,
       };
-      const snapshot = await resilient(() => rpc.bind({ ...owner, ...desired }, options));
+      // Capture the full bind payload up front: `desired` is mutable, and a
+      // route change mid-retry must not retarget this binding attempt.
+      const payload = { ...owner, ...desired };
+      const snapshot = await resilient(() => rpc.bind(payload, options));
       if (snapshot.status === "deleted") {
         if (bound?.sessionID === owner.sessionID) {
           await bridge("agent.session.end", owner.sessionID, { reason: "deleted", pane_owner: false });
@@ -164,8 +169,8 @@ export default {
         return;
       }
       await bridge("agent.session.start", owner.sessionID, {
-        cwd: snapshot.cwd || desired.cwd,
-        title: snapshot.title || desired.title,
+        cwd: snapshot.cwd || payload.cwd,
+        title: snapshot.title || payload.title,
         running: snapshot.status === "working" || snapshot.status === "attention",
       });
       bound = owner;
