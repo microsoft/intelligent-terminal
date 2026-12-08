@@ -143,9 +143,15 @@ export default {
         clientID, terminalID, paneID, sessionID: desired.sessionID, generation: ++generation,
       };
       // Capture the full bind payload up front: `desired` is mutable, and a
-      // route change mid-retry must not retarget this binding attempt.
+      // route change mid-retry must not retarget this binding attempt. A stale
+      // attempt (dispose or a newer intent) resolves `undefined` so resilient
+      // stops without issuing a bind that could evict a competing pane.
       const payload = { ...owner, ...desired };
-      const snapshot = await resilient(() => rpc.bind(payload, options));
+      const snapshot = await resilient(() => {
+        if (disposed || expected !== intent) return undefined;
+        return rpc.bind(payload, options);
+      });
+      if (snapshot === undefined) return;
       if (snapshot.status === "deleted") {
         if (bound?.sessionID === owner.sessionID) {
           await bridge("agent.session.end", owner.sessionID, { reason: "deleted", pane_owner: false });

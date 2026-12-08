@@ -275,7 +275,7 @@ test("V2 TUI does not retry or mask non-unavailable RPC failures", async () => {
   }
 })
 
-test("V2 TUI keeps retrying the intended session while the view switches mid-bind", async () => {
+test("V2 TUI cleans up a stale in-flight bind after the view switches", async () => {
   const server = await loadPlugin(fileURLToPath(new URL("v2/wt-agent-hooks.js", bundle)))
   const sessions = { a: { id: "a", title: "A", location }, b: { id: "b", title: "B", location } }
   const sdk = createContext({ ...location, getSession: async (id) => sessions[id] })
@@ -296,10 +296,88 @@ test("V2 TUI keeps retrying the intended session while the view switches mid-bin
           bindInputs.push(input)
           if (!switched) {
             switched = true
-            // The user switches to session B while the first bind of A is
-            // failing, so every retry must still target the captured A intent.
+            // The user switches to session B while the bind of A is already
+            // in flight, so the RPC succeeds with a stale intent and the
+            // client must clean up the A binding before binding B.
             route = { type: "session", sessionID: "b" }
             handlers.get("session.viewed")({ data: { sessionID: "b" } })
+          }
+          return rpc.bind(input)
+        },
+        unbind: async (input) => {
+          unbindInputs.push(input)
+          return rpc.unbind(input)
+        },
+      }
+    },
+  }
+  const dispose = tui.plugin.default.setup({
+    location: sdk.location,
+    client,
+    ui: { router: { current: () => route } },
+    data: {
+      session: { get: (id) => sessions[id], status: () => "idle" },
+      on: (name, handler) => { handlers.set(name, handler); return () => handlers.delete(name) },
+    },
+  })
+  try {
+    await tick()
+    await dispose.flush()
+    assert.deepEqual(bindInputs.map((input) => input.sessionID), ["a", "b"])
+    assert.deepEqual(unbindInputs.map((input) => input.sessionID), ["a"])
+    assert.deepEqual(
+      tui.calls.filter((call) => call.topic === "agent.session.start").map((call) => call.payload.session_id),
+      ["b"],
+    )
+    assert.ok(tui.calls.every((call) => call.payload.session_id === "b" ||
+      call.topic === "agent.session.unbind"))
+    assert.equal(tui.failures.length, 0)
+  } finally {
+    await dispose()
+    await disposeServer()
+  }
+})
+
+test("V2 TUI skips stale bind retries so a competing pane keeps the session", async () => {
+  const server = await loadPlugin(fileURLToPath(new URL("v2/wt-agent-hooks.js", bundle)))
+  const sessions = { a: { id: "a", title: "A", location }, b: { id: "b", title: "B", location } }
+  const sdk = createContext({ ...location, getSession: async (id) => sessions[id] })
+  const disposeServer = await server.setup(sdk.context)
+  const tui = await load("v2/tui.js", { WT_SESSION: paneA, WT_COM_CLSID: clsid })
+  const rival = await load("v2/tui.js", { WT_SESSION: paneB, WT_COM_CLSID: clsid })
+  const bindInputs = []
+  const unbindInputs = []
+  const handlers = new Map()
+  const route = { type: "session", sessionID: "a" }
+  let startedRival = false
+  let disposeRival
+  const client = {
+    ...sdk.client,
+    rpc: (definition) => {
+      const rpc = sdk.client.rpc(definition)
+      return {
+        ...rpc,
+        bind: async (input) => {
+          bindInputs.push(input)
+          if (!startedRival) {
+            startedRival = true
+            // The user switches to session B while the first bind of A is
+            // failing, and another pane takes over session A during the
+            // backoff, so the stale retry of A must never be issued: it
+            // would evict the rival pane and leave session A unowned.
+            route.sessionID = "b"
+            handlers.get("session.viewed")({ data: { sessionID: "b" } })
+            disposeRival = rival.plugin.default.setup({
+              location: sdk.location,
+              client: sdk.client,
+              ui: { router: { current: () => ({ type: "session", sessionID: "a" }) } },
+              data: {
+                session: { get: (id) => sessions[id], status: () => "idle" },
+                on: () => () => {},
+              },
+            })
+            await tick()
+            await disposeRival.flush()
             throw unavailable()
           }
           return rpc.bind(input)
@@ -323,17 +401,26 @@ test("V2 TUI keeps retrying the intended session while the view switches mid-bin
   try {
     await tick()
     await dispose.flush()
-    assert.deepEqual(bindInputs.map((input) => input.sessionID), ["a", "a", "b"])
-    assert.deepEqual(unbindInputs.map((input) => input.sessionID), ["a"])
+    await tick()
+    await disposeRival.flush()
+    assert.deepEqual(bindInputs.map((input) => input.sessionID), ["a", "b"])
+    assert.deepEqual(unbindInputs, [])
     assert.deepEqual(
       tui.calls.filter((call) => call.topic === "agent.session.start").map((call) => call.payload.session_id),
       ["b"],
     )
-    assert.ok(tui.calls.every((call) => call.payload.session_id === "b" ||
-      call.topic === "agent.session.unbind"))
+    assert.ok(tui.calls.every((call) => call.payload.session_id === "b"))
+    assert.deepEqual(
+      rival.calls.filter((call) => call.topic === "agent.session.start").map((call) => call.payload.session_id),
+      ["a"],
+    )
+    assert.ok(rival.calls.every((call) => call.payload.session_id === "a" &&
+      call.topic !== "agent.session.unbind" && call.topic !== "agent.session.end"))
     assert.equal(tui.failures.length, 0)
+    assert.equal(rival.failures.length, 0)
   } finally {
     await dispose()
+    await disposeRival?.()
     await disposeServer()
   }
 })
