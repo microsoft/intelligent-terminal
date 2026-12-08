@@ -2,6 +2,23 @@
 import { createEffect, createRoot } from "solid-js";
 import { bindingRpc } from "./rpc.js";
 
+const UNAVAILABLE = "RPC is unavailable: wt-agent-hooks";
+const RETRY_DELAYS = [50, 150, 400];
+
+function isUnavailable(error) {
+  return error instanceof Error && error.message.includes(UNAVAILABLE);
+}
+async function resilient(call) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (error) {
+      if (!isUnavailable(error) || attempt >= RETRY_DELAYS.length) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS[attempt]));
+    }
+  }
+}
+
 async function bridge(topic, sessionID, data) {
   const executable = process.env.WTCLI_PATH || "wtcli.exe";
   const child = Bun.spawn({
@@ -75,7 +92,7 @@ export default {
     async function release() {
       if (!bound) return;
       const old = bound;
-      const result = await rpc.unbind(identity(old), options);
+      const result = await resilient(() => rpc.unbind(identity(old), options));
       if (result.detached) await bridge("agent.session.unbind", old.sessionID, {});
       if (bound === old) bound = undefined;
     }
@@ -123,7 +140,7 @@ export default {
       const owner = {
         clientID, terminalID, paneID, sessionID: desired.sessionID, generation: ++generation,
       };
-      const snapshot = await rpc.bind({ ...owner, ...desired }, options);
+      const snapshot = await resilient(() => rpc.bind({ ...owner, ...desired }, options));
       if (snapshot.status === "deleted") {
         if (bound?.sessionID === owner.sessionID) {
           await bridge("agent.session.end", owner.sessionID, { reason: "deleted", pane_owner: false });
@@ -131,11 +148,11 @@ export default {
           observed.delete(owner.sessionID);
           bound = undefined;
         }
-        await rpc.unbind(identity(owner), options);
+        await resilient(() => rpc.unbind(identity(owner), options));
         return;
       }
       if (disposed || expected !== intent) {
-        await rpc.unbind(identity(owner), options);
+        await resilient(() => rpc.unbind(identity(owner), options));
         if (bound?.sessionID === owner.sessionID) {
           const old = bound;
           observed.set(owner.sessionID, owner);
@@ -193,7 +210,7 @@ export default {
         if (bound?.sessionID === sessionID) continue;
         let snapshot;
         try {
-          snapshot = await rpc.observe(identity(owner), options);
+          snapshot = await resilient(() => rpc.observe(identity(owner), options));
         } catch (error) {
           if (!(error instanceof Error) || !error.message.includes("OpenCode root session not found")) {
             throw error;
@@ -266,7 +283,7 @@ export default {
         if (!bound) {
           await synchronize(intent);
         } else {
-          const snapshot = await rpc.snapshot(identity(bound), options);
+          const snapshot = await resilient(() => rpc.snapshot(identity(bound), options));
           if (snapshot.revision > revision) await reconcile(snapshot, bound, false);
         }
         await recoverDetached();
@@ -287,8 +304,14 @@ export default {
         await enqueue(async () => {
           try {
             await release();
+          } catch (error) {
+            if (!isUnavailable(error)) throw error;
           } finally {
-            await rpc.forget({ clientID }, options);
+            try {
+              await rpc.forget({ clientID }, options);
+            } catch (error) {
+              if (!isUnavailable(error)) throw error;
+            }
             observed.clear();
           }
         });

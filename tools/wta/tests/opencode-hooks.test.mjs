@@ -12,6 +12,7 @@ const paneB = "22222222-2222-2222-2222-222222222222"
 const clsid = "33333333-3333-3333-3333-333333333333"
 const location = { directory: "C:\\same-project" }
 const tick = () => new Promise((resolve) => setImmediate(resolve))
+const unavailable = () => new Error("RPC is unavailable: wt-agent-hooks")
 
 async function load(entry, env = {}) {
   const calls = []
@@ -21,7 +22,7 @@ async function load(entry, env = {}) {
   const context = vm.createContext({
     process: { platform: "win32", env },
     crypto: { randomUUID },
-    TextEncoder, AbortController, AbortSignal, console: { error: (...args) => failures.push(args) },
+    TextEncoder, AbortController, AbortSignal, Error, console: { error: (...args) => failures.push(args) },
     setTimeout, clearTimeout,
     setInterval: (callback) => { const id = {}; timers.set(id, callback); return id },
     clearInterval: (id) => timers.delete(id),
@@ -147,6 +148,129 @@ test("V2 shared tabs cannot steal two independent pane bindings or status", asyn
     assert.ok(clients.every(({ client }) => client.failures.length === 0))
   } finally {
     for (const { dispose } of clients) await dispose()
+    await disposeServer()
+  }
+})
+
+async function loadUnavailableRpcClient(sdk, overrides) {
+  const tui = await load("v2/tui.js", { WT_SESSION: paneA, WT_COM_CLSID: clsid })
+  const calls = { bind: 0, unbind: 0, forget: 0 }
+  const client = {
+    ...sdk.client,
+    rpc: (definition) => {
+      const rpc = sdk.client.rpc(definition)
+      const implementations = {
+        bind: async (...args) => {
+          if (calls.bind === 0) {
+            calls.bind += 1
+            throw unavailable()
+          }
+          calls.bind += 1
+          return rpc.bind(...args)
+        },
+        unbind: async (...args) => {
+          calls.unbind += 1
+          return rpc.unbind(...args)
+        },
+        forget: async (...args) => {
+          calls.forget += 1
+          return rpc.forget(...args)
+        },
+      }
+      for (const [name, fn] of Object.entries(overrides)) {
+        implementations[name] = async (...args) => {
+          calls[name] += 1
+          return fn(...args)
+        }
+      }
+      return Object.fromEntries(Object.entries(implementations).map(([name, fn]) => [name, fn]))
+    },
+  }
+  return { tui, calls, client }
+}
+
+test("V2 TUI retries a transiently unavailable bind", async () => {
+  const server = await loadPlugin(fileURLToPath(new URL("v2/wt-agent-hooks.js", bundle)))
+  const sessions = { a: { id: "a", title: "A", location } }
+  const sdk = createContext({ ...location, getSession: async (id) => sessions[id] })
+  const disposeServer = await server.setup(sdk.context)
+  const { tui, calls, client } = await loadUnavailableRpcClient(sdk, {})
+  const dispose = tui.plugin.default.setup({
+    location: sdk.location,
+    client,
+    ui: { router: { current: () => ({ type: "session", sessionID: "a" }) } },
+    data: {
+      session: { get: (id) => sessions[id], status: () => "idle" },
+      on: () => () => {},
+    },
+  })
+  try {
+    await tick()
+    await dispose.flush()
+    assert.equal(calls.bind, 2)
+    assert.ok(tui.calls.some((call) => call.topic === "agent.session.start"))
+    assert.equal(tui.failures.length, 0)
+  } finally {
+    await dispose()
+    await disposeServer()
+  }
+})
+
+test("V2 TUI tolerates an unavailable forget during dispose", async () => {
+  const server = await loadPlugin(fileURLToPath(new URL("v2/wt-agent-hooks.js", bundle)))
+  const sessions = { a: { id: "a", title: "A", location } }
+  const sdk = createContext({ ...location, getSession: async (id) => sessions[id] })
+  const disposeServer = await server.setup(sdk.context)
+  const { tui, calls, client } = await loadUnavailableRpcClient(sdk, {
+    forget: async () => { throw unavailable() },
+  })
+  const dispose = tui.plugin.default.setup({
+    location: sdk.location,
+    client,
+    ui: { router: { current: () => ({ type: "session", sessionID: "a" }) } },
+    data: {
+      session: { get: (id) => sessions[id], status: () => "idle" },
+      on: () => () => {},
+    },
+  })
+  try {
+    await tick()
+    await dispose.flush()
+    assert.ok(tui.calls.some((call) => call.topic === "agent.session.start"))
+    await dispose()
+    assert.equal(calls.forget, 1)
+  } finally {
+    await disposeServer()
+  }
+})
+
+test("V2 TUI does not retry or mask non-unavailable RPC failures", async () => {
+  const server = await loadPlugin(fileURLToPath(new URL("v2/wt-agent-hooks.js", bundle)))
+  const sessions = { a: { id: "a", title: "A", location } }
+  const sdk = createContext({ ...location, getSession: async (id) => sessions[id] })
+  const disposeServer = await server.setup(sdk.context)
+  const { tui, calls, client } = await loadUnavailableRpcClient(sdk, {
+    bind: async () => { throw new Error("bind exploded") },
+    forget: async () => { throw new Error("forget exploded") },
+  })
+  const dispose = tui.plugin.default.setup({
+    location: sdk.location,
+    client,
+    ui: { router: { current: () => ({ type: "session", sessionID: "a" }) } },
+    data: {
+      session: { get: (id) => sessions[id], status: () => "idle" },
+      on: () => () => {},
+    },
+  })
+  try {
+    await tick()
+    await dispose.flush()
+    assert.equal(calls.bind, 1)
+    assert.equal(calls.forget, 0)
+    assert.ok(tui.failures.some((args) => String(args[0]).includes("pane sync failed")))
+    await assert.rejects(dispose(), /forget exploded/)
+    assert.equal(calls.forget, 1)
+  } finally {
     await disposeServer()
   }
 })
