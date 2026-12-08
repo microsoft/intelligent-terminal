@@ -50,7 +50,6 @@ The profile uses these additional, flat JSON properties:
     "name": "Claude - Project",
     "agentProfile.id": "claude",
     "agentProfile.model": "",
-    "agentProfile.permissionMode": "",
     "agentProfile.arguments": "",
     "agentProfile.resumeArguments": "--resume",
     "startingDirectory": "C:\\source\\project",
@@ -94,16 +93,16 @@ The hidden `internal.agentProfileStartingDirectoryMigrationCompleted` setting
 is saved with the migrated directories in `settings.json`. Removing this marker
 allows the migration to run again.
 
-An empty model or permission mode adds no corresponding managed option. The CLI
+An empty model adds no corresponding managed option. The CLI
 keeps its configured default unless an explicitly provided additional argument
-changes it. Permission choices use provider-specific native modes.
-The native CLI validates its option values and combinations.
+changes it. The native CLI validates its option values and combinations.
 
-The profile editor exposes model and additional startup arguments, but does not
-include a permission-mode selector. Configure approvals through the CLI or set
-`agentProfile.permissionMode` in JSON.
-For Antigravity, `accept-edits` and `plan` map to `agy --mode`; an empty value
-preserves the CLI's configured default.
+The profile editor exposes model and additional startup arguments. Configure
+approvals through the CLI's own configuration or supply its supported flags in
+**Additional agent arguments**.
+The retired `agentProfile.permissionMode` property is ignored and is omitted
+when settings are normally saved. Existing values are not migrated to arguments;
+configure any desired CLI mode explicitly.
 The agent profile's Advanced page exposes only close-on-exit behavior and
 environment-variable refresh. It omits the separate ACP agent-pane and
 command-palette delegation selectors and the other terminal fine-tuning
@@ -118,8 +117,8 @@ and existing JSON settings are unchanged.
 Additional arguments use Windows command-line quoting, for example an argument
 containing a space must be quoted. They are arguments, not PowerShell or command
 prompt script text. Terminal passes them to the selected native CLI.
-Consult the CLI's help for supported options. Structured model and permission-mode
-options precede additional arguments; the CLI decides whether duplicate options
+Consult the CLI's help for supported options. The structured model option
+precedes additional arguments; the CLI decides whether duplicate options
 override earlier values or report an error.
 
 Terminal applies its usual `%NAME%` environment expansion to the assembled
@@ -136,7 +135,7 @@ The native CLI validates configured options and manages its approval settings.
 For built-in agents, the command-line field is directly editable, just like a
 shell profile. Saving
 an explicit `commandline` runs that command unchanged by the agent command
-builder; structured model, permission, and additional-argument settings no
+builder; structured model and additional-argument settings no
 longer apply and are hidden in Settings. Reset the command-line setting to
 restore generated native commands and the structured controls. Simply opening
 Settings or leaving the displayed command unchanged does not create an override.

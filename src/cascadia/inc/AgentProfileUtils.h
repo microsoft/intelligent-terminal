@@ -178,25 +178,11 @@ namespace Microsoft::Terminal::AgentProfiles
     inline std::wstring BuildCommand(const std::wstring_view executable,
                                      const std::wstring_view id,
                                      const std::wstring_view model,
-                                     const std::wstring_view permissionMode,
                                      const std::wstring_view arguments,
                                      const bool validate = true)
     {
         THROW_HR_IF(E_INVALIDARG, !Settings::Model::AgentRegistry::SupportsNativeProfile(id));
         auto values = ParseArguments(arguments);
-        if (!permissionMode.empty())
-        {
-            // Map the structured permission option to the provider's CLI syntax.
-            if (id == L"copilot" || id == L"opencode")
-            {
-                values.insert(values.begin(), L"--" + std::wstring{ permissionMode });
-            }
-            else
-            {
-                const auto flag = id == L"claude" ? L"--permission-mode" : id == L"codex" ? L"--ask-for-approval" : id == L"antigravity" ? L"--mode" : L"--approval-mode";
-                values.insert(values.begin(), { flag, std::wstring{ permissionMode } });
-            }
-        }
         if (!model.empty())
         {
             values.insert(values.begin(), { L"--model", std::wstring{ model } });
@@ -277,7 +263,7 @@ namespace Microsoft::Terminal::AgentProfiles
                 arguments.push_back(L' ');
             }
             arguments.append(profile.AgentProfileArguments());
-            return BuildCommand(values.front(), profile.AgentProfileId(), {}, {}, arguments, requireExecutable);
+            return BuildCommand(values.front(), profile.AgentProfileId(), {}, arguments, requireExecutable);
         }
         std::filesystem::path executable;
         try
@@ -298,7 +284,7 @@ namespace Microsoft::Terminal::AgentProfiles
             // Orphaned profiles must remain editable without an installed CLI.
             executable = std::wstring{ Settings::Model::AgentRegistry::CliExecutable(std::wstring_view{ profile.AgentProfileId() }) } + L".exe";
         }
-        return BuildCommand(executable.native(), profile.AgentProfileId(), profile.AgentProfileModel(), profile.AgentProfilePermissionMode(), profile.AgentProfileArguments(), requireExecutable);
+        return BuildCommand(executable.native(), profile.AgentProfileId(), profile.AgentProfileModel(), profile.AgentProfileArguments(), requireExecutable);
     }
 
     // The profile owns both launch and resume options. The conversation ID is

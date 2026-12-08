@@ -72,6 +72,7 @@ namespace SettingsModelUnitTests
         // Round-trip tests
         TEST_METHOD(CustomAcpAgentRoundtrips);
         TEST_METHOD(AgentProfileSettingsRoundtrip);
+        TEST_METHOD(AgentProfileLegacyPermissionModeIgnored);
         TEST_METHOD(AgentProfileAntigravitySettingsRoundtrip);
         TEST_METHOD(AgentProfileCommandQuoting);
         TEST_METHOD(AgentProfileNativeCommands);
@@ -428,6 +429,7 @@ namespace SettingsModelUnitTests
         json["agentProfile.model"] = "example-model";
         json["agentProfile.permissionMode"] = "plan";
         json["agentProfile.arguments"] = "--add-dir \"C:\\source tree\"";
+        json["agentProfile.resumeArguments"] = "--resume";
         json["defaultSplitProfile"] = "default";
         auto parent = implementation::Profile::FromJson(json);
         auto child = winrt::make_self<implementation::Profile>();
@@ -442,8 +444,11 @@ namespace SettingsModelUnitTests
         const auto copy = parent->CopySettings();
         const auto restored = implementation::Profile::FromJson(copy->ToJson());
         VERIFY_ARE_EQUAL(parent->AgentProfileId(), restored->AgentProfileId());
-        VERIFY_ARE_EQUAL(parent->AgentProfilePermissionMode(), restored->AgentProfilePermissionMode());
+        VERIFY_IS_FALSE(copy->ToJson().isMember("agentProfile.permissionMode"));
         VERIFY_ARE_EQUAL(parent->AgentProfileArguments(), restored->AgentProfileArguments());
+        VERIFY_ARE_EQUAL(parent->AgentProfileResumeArguments(), restored->AgentProfileResumeArguments());
+        VERIFY_ARE_EQUAL(std::wstring{ L"\"claude.exe\" \"--model\" \"example-model\" \"--add-dir\" \"C:\\source tree\"" },
+                         ::Microsoft::Terminal::AgentProfiles::Command(*restored, false, L""));
         VERIFY_IS_TRUE(::Microsoft::Terminal::AgentProfiles::IsManaged(*restored));
         restored->Commandline(L"claude --model edited");
         VERIFY_IS_FALSE(::Microsoft::Terminal::AgentProfiles::IsManaged(*restored));
@@ -453,21 +458,69 @@ namespace SettingsModelUnitTests
         VERIFY_ARE_EQUAL(winrt::hstring{ L"claude" }, parent->AgentProfileId());
     }
 
+    void CustomAgentAndPolicyTests::AgentProfileLegacyPermissionModeIgnored()
+    {
+        namespace Agents = ::Microsoft::Terminal::AgentProfiles;
+        auto user = VerifyParseSucceeded(R"({
+            "defaultProfile":"{00000000-0000-0000-0000-000000000001}",
+            "profiles":{"defaults":{"agentProfile.permissionMode":"bypassPermissions",
+                                   "agentProfile.model":"chosen","agentProfile.arguments":"--continue",
+                                   "agentProfile.resumeArguments":"--resume"},
+                        "list":[{"guid":"{00000000-0000-0000-0000-000000000001}","name":"Copied config",
+                                 "agentProfile.id":"claude","agentProfile.permissionMode":"plan"},
+                                {"guid":"{4fc4edb5-f738-5641-939c-d899c0eb54f4}","name":"Generated",
+                                 "source":"IntelligentTerminal.AgentProfiles"}]}
+        })");
+        auto generated = VerifyParseSucceeded(R"({"profiles":[{
+            "guid":"{4fc4edb5-f738-5641-939c-d899c0eb54f4}","name":"Claude",
+            "source":"IntelligentTerminal.AgentProfiles","agentProfile.id":"claude",
+            "agentProfile.permissionMode":"bypassPermissions"}]})");
+        const auto verifySettings = [&](const auto& settings) {
+            for (const auto& id : { L"{00000000-0000-0000-0000-000000000001}", L"{4fc4edb5-f738-5641-939c-d899c0eb54f4}" })
+            {
+                const auto profile = settings->FindProfile(winrt::guid{ id });
+                VERIFY_ARE_EQUAL(winrt::hstring{ L"claude" }, profile.AgentProfileId());
+                VERIFY_ARE_EQUAL(winrt::hstring{ L"chosen" }, profile.AgentProfileModel());
+                VERIFY_ARE_EQUAL(winrt::hstring{ L"--continue" }, profile.AgentProfileArguments());
+                VERIFY_ARE_EQUAL(winrt::hstring{ L"--resume" }, profile.AgentProfileResumeArguments());
+                VERIFY_ARE_EQUAL(std::wstring{ L"\"claude.exe\" \"--model\" \"chosen\" \"--continue\"" },
+                                 Agents::Command(profile, false, L""));
+                VERIFY_ARE_EQUAL(Agents::Command(profile) + L" \"--resume\" \"known-session\"",
+                                 Agents::ResumeCommand(profile, L"known-session"));
+            }
+        };
+        for (const auto& value : { Json::Value{ "plan" }, Json::Value{ "bypassPermissions" }, Json::Value{ 42 } })
+        {
+            user["profiles"]["list"][0]["agentProfile.permissionMode"] = value;
+            const auto settings = winrt::make_self<implementation::CascadiaSettings>(toString(user), toString(generated));
+            verifySettings(settings);
+            const auto saved = settings->ToJson();
+            VERIFY_IS_FALSE(saved["profiles"]["defaults"].isMember("agentProfile.permissionMode"));
+            for (const auto& profile : saved["profiles"]["list"])
+            {
+                VERIFY_IS_FALSE(profile.isMember("agentProfile.permissionMode"));
+            }
+            const auto copy = settings->DuplicateProfile(settings->FindProfile(winrt::guid{ L"{4fc4edb5-f738-5641-939c-d899c0eb54f4}" }));
+            VERIFY_ARE_EQUAL(std::wstring{ L"\"claude.exe\" \"--model\" \"chosen\" \"--continue\"" },
+                             Agents::Command(copy, false, L""));
+            const auto reloaded = winrt::make_self<implementation::CascadiaSettings>(toString(saved), toString(generated));
+            verifySettings(reloaded);
+        }
+    }
+
     void CustomAgentAndPolicyTests::AgentProfileCommandQuoting()
     {
         const auto command = ::Microsoft::Terminal::AgentProfiles::BuildCommand(
-            LR"(C:\Program Files\Claude\claude.exe)", L"claude", LR"(model "name"\)", L"plan", LR"(--add-dir "C:\source tree")");
+            LR"(C:\Program Files\Claude\claude.exe)", L"claude", LR"(model "name"\)", LR"(--add-dir "C:\source tree")");
         int argc = 0;
         wil::unique_hlocal_ptr<PWSTR[]> argv{ ::CommandLineToArgvW(command.c_str(), &argc) };
         VERIFY_IS_NOT_NULL(argv.get());
-        VERIFY_ARE_EQUAL(7, argc);
+        VERIFY_ARE_EQUAL(5, argc);
         VERIFY_ARE_EQUAL(std::wstring{ LR"(C:\Program Files\Claude\claude.exe)" }, std::wstring{ argv[0] });
         VERIFY_ARE_EQUAL(std::wstring{ L"--model" }, std::wstring{ argv[1] });
         VERIFY_ARE_EQUAL(std::wstring{ LR"(model "name"\)" }, std::wstring{ argv[2] });
-        VERIFY_ARE_EQUAL(std::wstring{ L"--permission-mode" }, std::wstring{ argv[3] });
-        VERIFY_ARE_EQUAL(std::wstring{ L"plan" }, std::wstring{ argv[4] });
-        VERIFY_ARE_EQUAL(std::wstring{ L"--add-dir" }, std::wstring{ argv[5] });
-        VERIFY_ARE_EQUAL(std::wstring{ LR"(C:\source tree)" }, std::wstring{ argv[6] });
+        VERIFY_ARE_EQUAL(std::wstring{ L"--add-dir" }, std::wstring{ argv[3] });
+        VERIFY_ARE_EQUAL(std::wstring{ LR"(C:\source tree)" }, std::wstring{ argv[4] });
     }
 
     void CustomAgentAndPolicyTests::AgentProfileAntigravitySettingsRoundtrip()
@@ -482,10 +535,10 @@ namespace SettingsModelUnitTests
         const auto restored = implementation::Profile::FromJson(copied->ToJson());
         VERIFY_ARE_EQUAL(profile->AgentProfileId(), restored->AgentProfileId());
         VERIFY_ARE_EQUAL(profile->AgentProfileModel(), restored->AgentProfileModel());
-        VERIFY_ARE_EQUAL(profile->AgentProfilePermissionMode(), restored->AgentProfilePermissionMode());
+        VERIFY_IS_FALSE(copied->ToJson().isMember("agentProfile.permissionMode"));
         VERIFY_ARE_EQUAL(profile->AgentProfileArguments(), restored->AgentProfileArguments());
         VERIFY_IS_TRUE(::Microsoft::Terminal::AgentProfiles::IsManaged(*restored));
-        VERIFY_ARE_EQUAL(std::wstring{ L"\"agy.exe\" \"--model\" \"chosen-model\" \"--mode\" \"plan\" \"--conversation\" \"session id\"" },
+        VERIFY_ARE_EQUAL(std::wstring{ L"\"agy.exe\" \"--model\" \"chosen-model\" \"--conversation\" \"session id\"" },
                          ::Microsoft::Terminal::AgentProfiles::Command(*restored, false, L""));
         restored->Commandline(L"agy --model edited");
         VERIFY_IS_FALSE(::Microsoft::Terminal::AgentProfiles::IsManaged(*restored));
@@ -758,32 +811,20 @@ namespace SettingsModelUnitTests
         for (const auto& agent : ::Microsoft::Terminal::Settings::Model::AgentRegistry::BuiltinNativeProfileAgents)
         {
             const auto executable = L"C:\\Native Tools\\" + std::wstring{ agent.cliExecutable } + L".exe";
-            VERIFY_ARE_EQUAL(L"\"" + executable + L"\"", Agents::BuildCommand(executable, agent.id, {}, {}, {}));
-            const auto args = ParseFullCommandLine(Agents::BuildCommand(executable, agent.id, L"provider/model", {}, L"--version"));
+            VERIFY_ARE_EQUAL(L"\"" + executable + L"\"", Agents::BuildCommand(executable, agent.id, {}, {}));
+            const auto args = ParseFullCommandLine(Agents::BuildCommand(executable, agent.id, L"provider/model", L"--version"));
             VERIFY_ARE_EQUAL(size_t{ 4 }, args.size());
             VERIFY_ARE_EQUAL(executable, args[0]);
             VERIFY_ARE_EQUAL(std::wstring{ L"--model" }, args[1]);
             VERIFY_ARE_EQUAL(std::wstring{ L"provider/model" }, args[2]);
             VERIFY_ARE_EQUAL(std::wstring{ L"--version" }, args[3]);
-        }
-        for (const auto& [id, mode, flag] : {
-                 std::tuple{ L"copilot", L"allow-all-tools", L"--allow-all-tools" },
-                 std::tuple{ L"claude", L"plan", L"--permission-mode" },
-                 std::tuple{ L"codex", L"on-request", L"--ask-for-approval" },
-                 std::tuple{ L"gemini", L"auto_edit", L"--approval-mode" },
-                 std::tuple{ L"opencode", L"auto", L"--auto" },
-                 std::tuple{ L"antigravity", L"accept-edits", L"--mode" },
-                 std::tuple{ L"antigravity", L"plan", L"--mode" } })
-        {
-            const auto args = ParseFullCommandLine(Agents::BuildCommand(L"C:\\agent.exe", id, {}, mode, {}));
-            const auto flagOnly = std::wstring_view{ id } == L"copilot" || std::wstring_view{ id } == L"opencode";
-            VERIFY_ARE_EQUAL(flagOnly ? size_t{ 2 } : size_t{ 3 }, args.size());
-            VERIFY_ARE_EQUAL(std::wstring{ L"C:\\agent.exe" }, args[0]);
-            VERIFY_ARE_EQUAL(std::wstring{ flag }, args[1]);
-            if (!flagOnly)
-            {
-                VERIFY_ARE_EQUAL(std::wstring{ mode }, args[2]);
-            }
+            Json::Value json{ Json::objectValue };
+            json["agentProfile.id"] = winrt::to_string(agent.id);
+            json["agentProfile.permissionMode"] = "retired-mode";
+            const auto profile = implementation::Profile::FromJson(json);
+            const auto ordinary = ParseFullCommandLine(Agents::Command(*profile, false, L""));
+            VERIFY_ARE_EQUAL(size_t{ 1 }, ordinary.size());
+            VERIFY_ARE_EQUAL(std::wstring{ agent.cliExecutable } + L".exe", ordinary[0]);
         }
     }
 
@@ -792,17 +833,16 @@ namespace SettingsModelUnitTests
         namespace Agents = ::Microsoft::Terminal::AgentProfiles;
         // Windows process and batch transport require these constraints.
         const auto nul = std::wstring{ L"value" } + L'\0' + L"suffix";
-        VERIFY_THROWS(Agents::BuildCommand(L"C:\\claude.exe", L"claude", nul, {}, {}), wil::ResultException);
-        VERIFY_THROWS(Agents::BuildCommand(L"C:\\claude.exe", L"claude", {}, nul, {}), wil::ResultException);
-        VERIFY_THROWS(Agents::BuildCommand(L"C:\\claude.exe", L"claude", {}, {}, nul), wil::ResultException);
-        VERIFY_THROWS(Agents::BuildCommand({}, L"claude", {}, {}, {}), wil::ResultException);
-        VERIFY_THROWS(Agents::BuildCommand(L"C:\\claude.cmd", L"claude", L"%PATH%", {}, {}), wil::ResultException);
-        VERIFY_THROWS(Agents::BuildCommand(L"C:\\claude.cmd", L"claude", L"embedded\"quote", {}, {}), wil::ResultException);
-        VERIFY_IS_FALSE(Agents::BuildCommand(L"C:\\agent.exe", L"custom:claude", {}, {}, {}).empty());
+        VERIFY_THROWS(Agents::BuildCommand(L"C:\\claude.exe", L"claude", nul, {}), wil::ResultException);
+        VERIFY_THROWS(Agents::BuildCommand(L"C:\\claude.exe", L"claude", {}, nul), wil::ResultException);
+        VERIFY_THROWS(Agents::BuildCommand({}, L"claude", {}, {}), wil::ResultException);
+        VERIFY_THROWS(Agents::BuildCommand(L"C:\\claude.cmd", L"claude", L"%PATH%", {}), wil::ResultException);
+        VERIFY_THROWS(Agents::BuildCommand(L"C:\\claude.cmd", L"claude", L"embedded\"quote", {}), wil::ResultException);
+        VERIFY_IS_FALSE(Agents::BuildCommand(L"C:\\agent.exe", L"custom:claude", {}, {}).empty());
         const auto antigravity = ParseFullCommandLine(Agents::BuildCommand(
-            L"C:\\agy.exe", L"antigravity", L"chosen-model", L"plan", LR"(--conversation "session id" --add-dir "C:\source tree" --prompt-interactive "Explain this project" --continue)"));
+            L"C:\\agy.exe", L"antigravity", L"chosen-model", LR"(--conversation "session id" --add-dir "C:\source tree" --prompt-interactive "Explain this project" --continue)"));
         const std::vector<std::wstring> expected{
-            L"C:\\agy.exe", L"--model", L"chosen-model", L"--mode", L"plan", L"--conversation", L"session id", L"--add-dir", L"C:\\source tree", L"--prompt-interactive", L"Explain this project", L"--continue"
+            L"C:\\agy.exe", L"--model", L"chosen-model", L"--conversation", L"session id", L"--add-dir", L"C:\\source tree", L"--prompt-interactive", L"Explain this project", L"--continue"
         };
         VERIFY_ARE_EQUAL(expected.size(), antigravity.size());
         for (size_t i = 0; i < expected.size(); ++i)
@@ -821,15 +861,15 @@ namespace SettingsModelUnitTests
             L"--yolo", L"--new-option=value", L"-c", L"approval_policy=never", L"--model", L"extra model", L"", L"quoted \"value\"", L"C:\\path with spaces\\", L"%USERPROFILE%", L"日本語 & | < >"
         };
         for (const auto& [id, prefix] : {
-                 std::tuple{ L"copilot", std::vector<std::wstring>{ L"C:\\Native Tools\\copilot.exe", L"--model", L"chosen-model", L"--future-mode" } },
-                 std::tuple{ L"claude", std::vector<std::wstring>{ L"C:\\Native Tools\\claude.exe", L"--model", L"chosen-model", L"--permission-mode", L"future-mode" } },
-                 std::tuple{ L"codex", std::vector<std::wstring>{ L"C:\\Native Tools\\codex.exe", L"--model", L"chosen-model", L"--ask-for-approval", L"future-mode" } },
-                 std::tuple{ L"gemini", std::vector<std::wstring>{ L"C:\\Native Tools\\gemini.exe", L"--model", L"chosen-model", L"--approval-mode", L"future-mode" } },
-                 std::tuple{ L"opencode", std::vector<std::wstring>{ L"C:\\Native Tools\\opencode.exe", L"--model", L"chosen-model", L"--future-mode" } },
-                 std::tuple{ L"antigravity", std::vector<std::wstring>{ L"C:\\Native Tools\\agy.exe", L"--model", L"chosen-model", L"--mode", L"future-mode" } } })
+                 std::tuple{ L"copilot", std::vector<std::wstring>{ L"C:\\Native Tools\\copilot.exe", L"--model", L"chosen-model" } },
+                 std::tuple{ L"claude", std::vector<std::wstring>{ L"C:\\Native Tools\\claude.exe", L"--model", L"chosen-model" } },
+                 std::tuple{ L"codex", std::vector<std::wstring>{ L"C:\\Native Tools\\codex.exe", L"--model", L"chosen-model" } },
+                 std::tuple{ L"gemini", std::vector<std::wstring>{ L"C:\\Native Tools\\gemini.exe", L"--model", L"chosen-model" } },
+                 std::tuple{ L"opencode", std::vector<std::wstring>{ L"C:\\Native Tools\\opencode.exe", L"--model", L"chosen-model" } },
+                 std::tuple{ L"antigravity", std::vector<std::wstring>{ L"C:\\Native Tools\\agy.exe", L"--model", L"chosen-model" } } })
         {
             // Structured options precede additional arguments in argv.
-            const auto args = ParseFullCommandLine(Agents::BuildCommand(prefix[0], id, L"chosen-model", L"future-mode", arguments));
+            const auto args = ParseFullCommandLine(Agents::BuildCommand(prefix[0], id, L"chosen-model", arguments));
             VERIFY_ARE_EQUAL(prefix.size() + expected.size(), args.size());
             for (size_t i = 0; i < prefix.size(); ++i)
             {
@@ -882,7 +922,7 @@ namespace SettingsModelUnitTests
         VERIFY_ARE_EQUAL(openCodeShim.native(), Agents::ResolveExecutable(L"opencode", path).native());
         auto profile = winrt::make_self<implementation::Profile>();
         profile->AgentProfileId(L"opencode");
-        VERIFY_ARE_EQUAL(Agents::BuildCommand(openCodeShim.native(), L"opencode", {}, {}, {}), Agents::Command(*profile, true, path));
+        VERIFY_ARE_EQUAL(Agents::BuildCommand(openCodeShim.native(), L"opencode", {}, {}), Agents::Command(*profile, true, path));
         std::ofstream{ early / L"opencode.exe" }.put('\n');
         VERIFY_ARE_EQUAL((early / L"opencode.exe").native(), Agents::ResolveExecutable(L"opencode", path).native());
         std::filesystem::remove(early / L"opencode.exe");
@@ -939,7 +979,7 @@ namespace SettingsModelUnitTests
         VERIFY_ARE_EQUAL((root / L"claude.exe").native(), discovered.at(L"claude").native());
         auto profile = winrt::make_self<implementation::Profile>();
         profile->AgentProfileId(L"copilot");
-        VERIFY_ARE_EQUAL(Agents::BuildCommand(alias.native(), L"copilot", {}, {}, {}), Agents::Command(*profile, true, root.native()));
+        VERIFY_ARE_EQUAL(Agents::BuildCommand(alias.native(), L"copilot", {}, {}), Agents::Command(*profile, true, root.native()));
     }
 
     void CustomAgentAndPolicyTests::AgentProfileDiscoveryCacheLifecycle()
@@ -998,7 +1038,7 @@ namespace SettingsModelUnitTests
         VERIFY_IS_TRUE(std::ranges::any_of(Registry::BuiltinAcpAgents, [](const auto& agent) { return agent.id == L"antigravity"; }));
         VERIFY_IS_TRUE(std::ranges::any_of(Registry::BuiltinDelegateAgents, [](const auto& agent) { return agent.id == L"antigravity"; }));
         VERIFY_ARE_EQUAL(std::wstring{ L"\"C:\\agy.exe\"" },
-                         ::Microsoft::Terminal::AgentProfiles::BuildCommand(L"C:\\agy.exe", L"antigravity", {}, {}, {}));
+                         ::Microsoft::Terminal::AgentProfiles::BuildCommand(L"C:\\agy.exe", L"antigravity", {}, {}));
         auto profile = winrt::make_self<implementation::Profile>();
         profile->AgentProfileId(L"antigravity");
         VERIFY_IS_TRUE(::Microsoft::Terminal::AgentProfiles::IsManaged(*profile));
@@ -1105,7 +1145,7 @@ namespace SettingsModelUnitTests
         const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
         const auto shim = root / L"claude.cmd";
         std::ofstream{ shim } << "@echo off\r\n> \"%~dp0result.txt\" echo %*\r\nexit /b 37\r\n";
-        auto command = Agents::BuildCommand(shim.native(), L"claude", L"model with spaces", L"plan", LR"(--add-dir "C:\source & (tree)\\")");
+        auto command = Agents::BuildCommand(shim.native(), L"claude", L"model with spaces", LR"(--permission-mode plan --add-dir "C:\source & (tree)\\")");
         STARTUPINFOW startup{ sizeof(startup) };
         wil::unique_process_information process;
         THROW_IF_WIN32_BOOL_FALSE(CreateProcessW(nullptr, command.data(), nullptr, nullptr, false, CREATE_NO_WINDOW, nullptr, root.c_str(), &startup, &process));
