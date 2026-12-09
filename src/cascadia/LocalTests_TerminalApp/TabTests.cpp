@@ -728,6 +728,8 @@ namespace TerminalAppLocalTests
         TEST_METHOD(VerticalTabHistoryRecyclingPreservesRowInsets);
         TEST_METHOD(VerticalTabHistoryWslDistroMetadata);
         TEST_METHOD(VerticalTabHistoryCurrentSessionTracksPane);
+        TEST_METHOD(VerticalTabSelectionCoalescesHistoryCurrentRefresh);
+        TEST_METHOD(VerticalTabSelectionHistoryRefreshRecoversAfterThemeFailure);
         TEST_METHOD(VerticalTabHistoryKeepRunningTracksOwningTab);
         TEST_METHOD(VerticalTabHistoryHeadlessRestoreChangesWindow);
         TEST_METHOD(VerticalTabHistoryKeepRunningFollowsPaneTransfer);
@@ -20169,6 +20171,169 @@ namespace TerminalAppLocalTests
             VERIFY_IS_FALSE(secondItem.IsCurrent());
             VERIFY_IS_TRUE(strip->ApplyHistoryStatusDelta(L"second-session", winrt::to_hstring(secondId), L"Idle", L"Idle"));
             VERIFY_IS_TRUE(secondItem.IsCurrent());
+        });
+    }
+
+    void TabTests::VerticalTabSelectionCoalescesHistoryCurrentRefresh()
+    {
+        using Item = winrt::TerminalApp::TabStripHistoryItem;
+        struct CountingHistoryItems :
+            winrt::implements<CountingHistoryItems, IObservableVector<Item>, IVector<Item>, IVectorView<Item>, IIterable<Item>>,
+            winrt::observable_vector_base<CountingHistoryItems, Item>
+        {
+            std::vector<Item> values;
+            uint32_t firstItemReads = 0;
+            auto& get_container() noexcept { return values; }
+            const auto& get_container() const noexcept { return values; }
+            Item GetAt(const uint32_t index)
+            {
+                firstItemReads += index == 0;
+                return values.at(index);
+            }
+        };
+
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        const auto first = winrt::make_self<TestConnection>(winrt::guid{ L"{15a970e1-676f-440e-b250-e93717c1edc3}" }, State::Connected);
+        const auto second = winrt::make_self<TestConnection>(winrt::guid{ L"{15a970e1-676f-440e-b250-e93717c1edc4}" }, State::Connected);
+        const auto page = _commonSetup(*first, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto firstTab = page->_GetFocusedTabImpl();
+            const auto secondTab = page->_GetTabImpl(page->_CreateNewTabFromPane(
+                page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *second)));
+            const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
+            page->_tabStrip.HistoryActive(true);
+            strip->SetRepresentedHistorySessions({});
+            const auto makeItem = [](const winrt::guid& pane) {
+                auto item = winrt::make<winrt::TerminalApp::implementation::TabStripHistoryItem>();
+                item.SessionId(winrt::to_hstring(pane));
+                item.PaneSessionId(winrt::to_hstring(pane));
+                item.IsLive(true);
+                return item;
+            };
+            const auto firstItem = makeItem(first->SessionId());
+            const auto secondItem = makeItem(second->SessionId());
+            strip->CommitHistorySnapshot({ firstItem, secondItem });
+            const auto originalHistory = strip->_historyItems;
+            const auto history = winrt::make_self<CountingHistoryItems>();
+            for (const auto& item : originalHistory)
+            {
+                history->values.push_back(item);
+            }
+            strip->_historyItems = *history;
+            const auto restoreHistory = wil::scope_exit([&]() noexcept { strip->_historyItems = originalHistory; });
+            const auto display = strip->DisplayItemForTab(firstTab->TabViewItem());
+            const auto paneRow = display.PaneItems().GetAt(0);
+            uint32_t projections = 0;
+            const auto changed = display.PropertyChanged(winrt::auto_revoke, [&](auto&&, const auto& args) {
+                projections += args.PropertyName() == L"SearchText";
+            });
+            uint32_t colorNotifications = 0;
+            const auto observeColor = [&]() {
+                ++colorNotifications;
+                VERIFY_ARE_EQUAL(0u, history->firstItemReads);
+                VERIFY_IS_FALSE(page->_pendingSidebarUpdates);
+            };
+            const auto firstToken = firstTab->TabColorChanged(observeColor);
+            const auto secondToken = secondTab->TabColorChanged(observeColor);
+            auto revokeColors = wil::scope_exit([&]() noexcept {
+                firstTab->TabColorChanged(firstToken);
+                secondTab->TabColorChanged(secondToken);
+            });
+
+            for (const auto expanded : { false, true })
+            {
+                strip->_historyExpanded = expanded;
+                for (const auto& tab : { firstTab, secondTab })
+                {
+                    // Measure one real refresh for this target, then require exactly
+                    // the same history traversal count for the entire selection.
+                    page->_changingTabLayout = true;
+                    page->_selectedTabItem(tab->TabViewItem());
+                    page->_changingTabLayout = false;
+                    history->firstItemReads = 0;
+                    page->_UpdateSidebarHistoryCurrentSession();
+                    const auto singleRefreshReads = history->firstItemReads;
+                    VERIFY_IS_TRUE(singleRefreshReads > 0);
+                    strip->SetCurrentHistoryItem(tab == firstTab ? secondItem : firstItem,
+                                                 tab == firstTab ? secondTab->TabViewItem() : firstTab->TabViewItem());
+                    history->firstItemReads = 0;
+                    colorNotifications = 0;
+                    page->_UpdatedSelectedTab(*tab);
+                    VERIFY_ARE_EQUAL(page->_tabs.Size(), colorNotifications);
+                    VERIFY_ARE_EQUAL(singleRefreshReads, history->firstItemReads);
+                    VERIFY_ARE_EQUAL(tab == firstTab, firstItem.IsCurrent());
+                    VERIFY_ARE_EQUAL(tab == secondTab, secondItem.IsCurrent());
+                    VERIFY_IS_TRUE(strip->DisplayItemForTab(firstTab->TabViewItem()) == display);
+                    VERIFY_IS_TRUE(display.PaneItems().GetAt(0) == paneRow);
+                    VERIFY_ARE_EQUAL(0u, projections);
+                    VERIFY_IS_FALSE(page->_pendingSidebarUpdates);
+                    VERIFY_IS_FALSE(page->_sidebarUpdateFlushQueued);
+                    VERIFY_IS_FALSE(page->_deferSidebarHistoryCurrentSessionRefresh);
+                    VERIFY_IS_TRUE(history->values[0] == originalHistory.GetAt(0));
+                    VERIFY_IS_TRUE(history->values[1] == originalHistory.GetAt(1));
+                }
+            }
+
+            {
+                const auto restoreDeferral = wil::scope_exit([&]() noexcept { page->_deferSidebarHistoryCurrentSessionRefresh = false; });
+                page->_deferSidebarHistoryCurrentSessionRefresh = true;
+                history->firstItemReads = 0;
+                page->_UpdatedSelectedTab(*secondTab);
+                VERIFY_ARE_EQUAL(0u, history->firstItemReads);
+                VERIFY_IS_TRUE(page->_deferSidebarHistoryCurrentSessionRefresh);
+            }
+
+            firstTab->TabColorChanged(firstToken);
+            secondTab->TabColorChanged(secondToken);
+            revokeColors.release();
+            history->firstItemReads = 0;
+            secondTab->SetRuntimeTabColor(winrt::Windows::UI::Colors::DarkBlue());
+            VERIFY_IS_TRUE(history->firstItemReads > 0);
+            VERIFY_ARE_EQUAL(winrt::Windows::UI::Colors::DarkBlue(),
+                             secondItem.CurrentBackground().as<Media::SolidColorBrush>().Color());
+        });
+    }
+
+    void TabTests::VerticalTabSelectionHistoryRefreshRecoversAfterThemeFailure()
+    {
+        using RuntimeTab = winrt::TerminalApp::Tab;
+        struct FailingThemeTabs :
+            winrt::implements<FailingThemeTabs, IObservableVector<RuntimeTab>, IVector<RuntimeTab>, IVectorView<RuntimeTab>, IIterable<RuntimeTab>>,
+            winrt::observable_vector_base<FailingThemeTabs, RuntimeTab>
+        {
+            std::vector<RuntimeTab> values;
+            const bool* deferred = nullptr;
+            bool failedDuringTheme = false;
+            auto& get_container() noexcept { return values; }
+            const auto& get_container() const noexcept { return values; }
+            auto First()
+            {
+                if (deferred && *deferred)
+                {
+                    failedDuringTheme = true;
+                    throw winrt::hresult_error{ E_FAIL };
+                }
+                return winrt::observable_vector_base<FailingThemeTabs, RuntimeTab>::First();
+            }
+        };
+
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            const auto originalTabs = page->_tabs;
+            const auto failingTabs = winrt::make_self<FailingThemeTabs>();
+            for (const auto& value : originalTabs)
+            {
+                failingTabs->values.push_back(value);
+            }
+            failingTabs->deferred = &page->_deferSidebarHistoryCurrentSessionRefresh;
+            page->_tabs = *failingTabs;
+            const auto restoreTabs = wil::scope_exit([&]() noexcept { page->_tabs = originalTabs; });
+            page->_UpdatedSelectedTab(*tab);
+            VERIFY_IS_TRUE(failingTabs->failedDuringTheme);
+            VERIFY_IS_FALSE(page->_deferSidebarHistoryCurrentSessionRefresh);
+            tab->SetRuntimeTabColor(winrt::Windows::UI::Colors::DarkBlue());
+            VERIFY_IS_FALSE(page->_pendingSidebarUpdates);
         });
     }
 
