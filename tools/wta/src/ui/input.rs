@@ -200,11 +200,14 @@ fn caret_anchor_col(line: &str, caret_col: usize) -> usize {
         before_len += ch.len_utf8();
         col += char_display_width(ch);
     }
-    line[..before_len]
-        .split('\t')
-        .map(UnicodeWidthStr::width)
-        .sum::<usize>()
-        + line[..before_len].matches('\t').count() * char_display_width('\t')
+    // `Paragraph` drops control characters (tabs included) when it paints a
+    // span, so they occupy no cell even though `wrap_input` budgets four for a
+    // tab. Measure only what is actually painted.
+    let rendered: String = line[..before_len]
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .collect();
+    UnicodeWidthStr::width(rendered.as_str())
 }
 
 /// Screen cell of the painted caret: border + left pad + prompt column, then
@@ -678,6 +681,36 @@ mod tests {
                 "caret at byte {cursor_pos} of {mixed:?}"
             );
         }
+    }
+
+    #[test]
+    fn caret_anchor_ignores_tabs_like_the_painted_caret() {
+        // `Paragraph` paints no cell for a tab, but `wrap_input` budgets four.
+        let input = "a\tb";
+        assert_eq!(input_viewport(input, input.len(), 30).cursor_col, 6);
+        assert_eq!(anchor_col(input, input.len()), 2);
+        assert_eq!(painted_caret_x(input, input.len()), 2);
+
+        // Caret right before the tab: the caret glyph would be the tab itself,
+        // which `Paragraph` does not paint, so there is no painted cell to
+        // compare with. The anchor still sits where the tab would start.
+        assert_eq!(anchor_col(input, "a".len()), 1);
+
+        // Caret right after the tab and at the end.
+        for cursor_pos in ["a\t".len(), input.len()] {
+            assert_eq!(
+                anchor_col(input, cursor_pos),
+                painted_caret_x(input, cursor_pos),
+                "caret at byte {cursor_pos} of {input:?}"
+            );
+        }
+
+        // Tab-indented text with Hangul after it.
+        let indented = "\t테스트";
+        assert_eq!(
+            anchor_col(indented, indented.len()),
+            painted_caret_x(indented, indented.len())
+        );
     }
 
     #[test]
