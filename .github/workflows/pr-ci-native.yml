@@ -21,10 +21,52 @@ jobs:
   performance-scope:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     outputs:
+      build_required: ${{ steps.changes.outputs.build != 'false' }}
       comparison_base_sha: ${{ steps.scope.outputs.comparison_base_sha }}
       tools_sha: ${{ steps.revision.outputs.tools_sha }}
     steps:
+      - name: Select builds for changed paths
+        id: changes
+        # The PR files API is capped at 3,000 files; build when its list could be incomplete.
+        if: github.event_name == 'pull_request' && github.event.pull_request.changed_files < 3000
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
+        with:
+          filters: |
+            build:
+              - 'src/**'
+              - 'tools/**'
+              - 'installer/**'
+              - 'build/**'
+              - 'dep/**'
+              - 'oss/**'
+              - 'res/**'
+              - '.cargo/**'
+              - '.github/**'
+              - '**/.github/**'
+              - '**/AGENTS.md'
+              - '**/CLAUDE.md'
+              - '**/GEMINI.md'
+              - '**/copilot-instructions.md'
+              - '**/SKILL.md'
+              - '**/*.instructions.md'
+              - '**/*.agent.md'
+              - '**/.mcp.json'
+              - '**/.claude/**'
+              - '**/.copilot/**'
+              - '**/.agents/**'
+              - '**/.gemini/**'
+              - 'test/accessibility/**'
+              - '*.props'
+              - '*.targets'
+              - '*.sln*'
+              - 'NuGet.Config'
+              - 'vcpkg.json'
+              - 'dirs'
       - name: Resolve immutable native CI tools revision
         id: revision
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
@@ -57,6 +99,7 @@ jobs:
 
   cpp:
     needs: performance-scope
+    if: ${{ !cancelled() && (needs.performance-scope.result != 'success' || needs.performance-scope.outputs.build_required == 'true') }}
     name: C++ build
     runs-on: windows-2025-vs2026
     timeout-minutes: 120
@@ -71,6 +114,9 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: Require successful build scope
+        if: needs.performance-scope.result != 'success'
+        run: throw 'Build scope failed; required checks cannot be skipped.'
       - name: Checkout exact head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -307,6 +353,7 @@ jobs:
 
   rust:
     needs: performance-scope
+    if: ${{ !cancelled() && (needs.performance-scope.result != 'success' || needs.performance-scope.outputs.build_required == 'true') }}
     name: Rust build and unit tests
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
@@ -318,6 +365,9 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: Require successful build scope
+        if: needs.performance-scope.result != 'success'
+        run: throw 'Build scope failed; required checks cannot be skipped.'
       - name: Checkout exact head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
