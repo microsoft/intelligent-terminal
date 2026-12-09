@@ -16,9 +16,13 @@ class CiNativeGraphTests(unittest.TestCase):
         self.native = yaml.safe_load((ROOT / ".github/workflows/native-accessibility.yml").read_text(encoding="utf-8"))
 
     def test_single_build_then_sibling_consumers_with_independent_rust(self):
-        self.assertEqual({"performance-scope", "cpp", "cpp-tests", "axe", "rust"}, set(self.jobs))
+        self.assertEqual({"ci-scope", "performance-scope", "cpp", "cpp-tests", "axe", "rust"}, set(self.jobs))
+        self.assertNotIn("needs", self.jobs["ci-scope"])
+        self.assertEqual("ci-scope", self.jobs["performance-scope"]["needs"])
+        self.assertNotIn("if", self.ci["jobs"]["native"])
+        self.assertNotIn("paths", self.ci[True]["pull_request"])
         for job in ("cpp", "rust"):
-            self.assertEqual("performance-scope", self.jobs[job]["needs"])
+            self.assertEqual(["ci-scope", "performance-scope"], self.jobs[job]["needs"])
         for job in ("cpp-tests", "axe"):
             self.assertEqual(["cpp"], self.jobs[job]["needs"])
         self.assertIn("!cancelled() && needs.cpp.outputs.units == 'true'", self.jobs["cpp-tests"]["if"])
@@ -117,7 +121,8 @@ class CiNativeGraphTests(unittest.TestCase):
             "**/*.agent.md", "**/.mcp.json", "**/.claude/**", "**/.copilot/**",
             "**/.agents/**", "**/.gemini/**",
         )
-        paths = self.ci[True]["pull_request"]["paths"]
+        changes = next(step for step in self.jobs["ci-scope"]["steps"] if step.get("id") == "changes")
+        paths = yaml.safe_load(changes["with"]["filters"])["build"]
         # Instruction-only changes classified for review must be able to start
         # its authoritative CI prerequisite, at both root and nested paths.
         examples = [pattern.removeprefix("**/").replace("**", "nested/file").replace("*", "review")
