@@ -3666,61 +3666,92 @@ namespace winrt::TerminalApp::implementation
             deselectedFontBrush.Color(winrt::Windows::UI::Colors::White());
         }
 
-        // Add the empty theme dictionaries
-        const auto& tabItemThemeResources{ TabViewItem().Resources().ThemeDictionaries() };
-        ResourceDictionary lightThemeDictionary;
-        ResourceDictionary darkThemeDictionary;
-        ResourceDictionary highContrastThemeDictionary;
-        tabItemThemeResources.Insert(winrt::box_value(L"Light"), lightThemeDictionary);
-        tabItemThemeResources.Insert(winrt::box_value(L"Dark"), darkThemeDictionary);
-        tabItemThemeResources.Insert(winrt::box_value(L"HighContrast"), highContrastThemeDictionary);
-
-        // Apply the color to the tab
-        TabViewItem().Background(deselectedTabBrush);
-
-        // Now actually set the resources we want in them.
-        // Before, we used to put these on the ResourceDictionary directly.
-        // However, HighContrast mode may require some adjustments. So let's just add
-        //   all three so we can make those adjustments on the HighContrast version.
-        for (const auto& [k, v] : tabItemThemeResources)
-        {
-            const bool isHighContrast = winrt::unbox_value<hstring>(k) == L"HighContrast";
-            const auto& currentDictionary = v.as<ResourceDictionary>();
+        // Compare evaluated output, not theme/brush identity: resources and content
+        // brushes can change in place. Fresh brushes have identity transforms;
+        // reading their default Transform would needlessly create that object.
+        const auto hasIdentityTransform = [](const Media::Transform& actual) {
+            if (!actual)
+            {
+                return true;
+            }
+            const auto actualMatrix = actual.try_as<Media::MatrixTransform>();
+            return actualMatrix && actualMatrix.Matrix() == Media::Matrix{ 1, 0, 0, 1, 0, 0 };
+        };
+        using ResourceValue = winrt::Windows::Foundation::IInspectable;
+        std::array<std::pair<ResourceValue, ResourceValue>, 8> verifiedBrushes{};
+        size_t verifiedBrushCount = 0;
+        const auto brushesMatch = [&](const ResourceValue& actual, const Media::SolidColorBrush& expected) {
+            // These eight brushes are shared by many keys. Verify each pair's
+            // values once per call, never across input/resource reevaluations.
+            for (size_t index = 0; index < verifiedBrushCount; ++index)
+            {
+                if (winrt::get_abi(actual) == winrt::get_abi(verifiedBrushes[index].first) &&
+                    winrt::get_abi(expected) == winrt::get_abi(verifiedBrushes[index].second))
+                {
+                    return true;
+                }
+            }
+            const auto solid = actual.try_as<Media::SolidColorBrush>();
+            const bool matches = solid &&
+                                 solid.Color() == expected.Color() &&
+                                 solid.Opacity() == expected.Opacity() &&
+                                 hasIdentityTransform(solid.Transform()) &&
+                                 hasIdentityTransform(solid.RelativeTransform());
+            if (matches && verifiedBrushCount < verifiedBrushes.size())
+            {
+                verifiedBrushes[verifiedBrushCount++] = { actual, expected };
+            }
+            return matches;
+        };
+        const auto updateResources = [&](const ResourceDictionary& currentDictionary, const bool isHighContrast, const bool verifyOnly) {
+            bool matches = true;
+            const auto setBrushResource = [&](const winrt::Windows::Foundation::IInspectable& key, const Media::SolidColorBrush& brush) {
+                if (!verifyOnly)
+                {
+                    currentDictionary.Insert(key, brush);
+                }
+                else if (matches &&
+                         (!currentDictionary.HasKey(key) ||
+                          !brushesMatch(currentDictionary.Lookup(key), brush)))
+                {
+                    matches = false;
+                }
+            };
 
             // TabViewItem.Background
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderBackground"), selectedTabBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderBackgroundSelected"), selectedTabBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderBackgroundPointerOver"), isHighContrast ? fontBrush : hoverTabBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderBackgroundPressed"), selectedTabBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderBackground"), selectedTabBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderBackgroundSelected"), selectedTabBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderBackgroundPointerOver"), isHighContrast ? fontBrush : hoverTabBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderBackgroundPressed"), selectedTabBrush);
 
             // TabViewItem.Foreground (aka text)
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderForeground"), deselectedFontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderForegroundSelected"), fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderForegroundPointerOver"), isHighContrast ? selectedTabBrush : fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderForegroundPressed"), fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemIconForeground"), deselectedFontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemIconForegroundSelected"), fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemIconForegroundPointerOver"), isHighContrast ? selectedTabBrush : fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemIconForegroundPressed"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderForeground"), deselectedFontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderForegroundSelected"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderForegroundPointerOver"), isHighContrast ? selectedTabBrush : fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderForegroundPressed"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemIconForeground"), deselectedFontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemIconForegroundSelected"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemIconForegroundPointerOver"), isHighContrast ? selectedTabBrush : fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemIconForegroundPressed"), fontBrush);
 
             // TabViewItem.CloseButton.Foreground (aka X)
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonForeground"), deselectedFontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonForegroundPressed"), isHighContrast ? deselectedFontBrush : secondaryFontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonForegroundPointerOver"), isHighContrast ? deselectedFontBrush : fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonForeground"), deselectedFontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonForegroundPressed"), isHighContrast ? deselectedFontBrush : secondaryFontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonForegroundPointerOver"), isHighContrast ? deselectedFontBrush : fontBrush);
 
             // TabViewItem.CloseButton.Foreground _when_ interacting with the tab
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderPressedCloseButtonForeground"), fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderPointerOverCloseButtonForeground"), isHighContrast ? selectedTabBrush : fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderSelectedCloseButtonForeground"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderPressedCloseButtonForeground"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderPointerOverCloseButtonForeground"), isHighContrast ? selectedTabBrush : fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderSelectedCloseButtonForeground"), fontBrush);
 
             // TabViewItem.CloseButton.Background (aka X button)
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonBackgroundPressed"), isHighContrast ? selectedTabBrush : subtleFillColorTertiaryBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonBackgroundPointerOver"), isHighContrast ? selectedTabBrush : subtleFillColorSecondaryBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonBackgroundPressed"), isHighContrast ? selectedTabBrush : subtleFillColorTertiaryBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonBackgroundPointerOver"), isHighContrast ? selectedTabBrush : subtleFillColorSecondaryBrush);
 
             // A few miscellaneous resources that WinUI said may be removed in the future
-            currentDictionary.Insert(winrt::box_value(L"TabViewButtonForegroundActiveTab"), fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewButtonForegroundPressed"), fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewButtonForegroundPointerOver"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewButtonForegroundActiveTab"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewButtonForegroundPressed"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewButtonForegroundPointerOver"), fontBrush);
 
             // Add a few extra ones for high contrast mode
             // BODGY: contrary to the docs, Insert() seems to throw if the value already exists
@@ -3728,12 +3759,45 @@ namespace winrt::TerminalApp::implementation
             if (isHighContrast)
             {
                 // TabViewItem.CloseButton.Border: in HC mode, the border makes the button more clearly visible
-                currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonBorderBrushPressed"), fontBrush);
-                currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonBorderBrushPointerOver"), fontBrush);
-                currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonBorderBrushSelected"), fontBrush);
+                setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonBorderBrushPressed"), fontBrush);
+                setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonBorderBrushPointerOver"), fontBrush);
+                setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonBorderBrushSelected"), fontBrush);
+            }
+            return matches;
+        };
+
+        const auto& tabItemThemeResources{ TabViewItem().Resources().ThemeDictionaries() };
+        bool matches = tabItemThemeResources.Size() == 3 &&
+                       brushesMatch(TabViewItem().Background(), deselectedTabBrush);
+        for (const auto* name : { L"Light", L"Dark", L"HighContrast" })
+        {
+            if (!matches)
+            {
+                break;
+            }
+            const auto key = winrt::box_value(winrt::hstring{ name });
+            const auto dictionary = tabItemThemeResources.HasKey(key) ?
+                                        tabItemThemeResources.Lookup(key).try_as<ResourceDictionary>() :
+                                        ResourceDictionary{ nullptr };
+            const bool isHighContrast = std::wstring_view{ name } == L"HighContrast";
+            matches = dictionary &&
+                      dictionary.Size() == (isHighContrast ? 26u : 23u) &&
+                      updateResources(dictionary, isHighContrast, true);
+        }
+
+        if (!matches)
+        {
+            tabItemThemeResources.Insert(winrt::box_value(L"Light"), ResourceDictionary{});
+            tabItemThemeResources.Insert(winrt::box_value(L"Dark"), ResourceDictionary{});
+            tabItemThemeResources.Insert(winrt::box_value(L"HighContrast"), ResourceDictionary{});
+            TabViewItem().Background(deselectedTabBrush);
+            for (const auto& [key, value] : tabItemThemeResources)
+            {
+                updateResources(value.as<ResourceDictionary>(), winrt::unbox_value<hstring>(key) == L"HighContrast", false);
             }
         }
 
+        // Even unchanged colors require the WinUI theme and selected-state workaround.
         _RefreshVisualState();
     }
 
