@@ -109,7 +109,7 @@ jobs:
       cancel-in-progress: true
     steps:
       # v0.0.26 leaves its checkout and artifact dependencies on mutable tags.
-      # Keep the checker unchanged apart from those pins (check-spelling/check-spelling#108).
+      # Preserve checker code and report identity (check-spelling/check-spelling#108).
       - &prepare-check-spelling
         name: Prepare pinned spelling action
         shell: bash
@@ -139,6 +139,18 @@ jobs:
               if original.count(reference) != 1:
                   raise SystemExit(f"Unexpected upstream action reference in {path}")
               path.write_text(original.replace(reference, f"uses: actions/{action}@{os.environ[variable]}"))
+
+          path = Path(os.environ["action_dir"]) / "action.yml"
+          metadata = path.read_text()
+          for context, value in (
+              ("github.action_repository || github.repository", "check-spelling/check-spelling"),
+              ("github.action_ref || github.ref_name", os.environ["CHECK_SPELLING_SHA"]),
+          ):
+              expression = "$" + "{{ " + context + " }}"
+              if metadata.count(expression) != 3:
+                  raise SystemExit(f"Unexpected upstream action identity in {path}")
+              metadata = metadata.replace(expression, value)
+          path.write_text(metadata)
           PY
       - name: check-spelling
         id: spelling
