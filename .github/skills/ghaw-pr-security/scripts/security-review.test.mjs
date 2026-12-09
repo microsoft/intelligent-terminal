@@ -931,6 +931,34 @@ function ciDefinitionTree() {
     ({ path, mode: '100644', type: 'blob', sha: '4'.repeat(40) })) };
 }
 
+test('native CI scope compares immutable event commits and builds conservatively before retargeting', async () => {
+  const script = accessibilityScript('pr-ci-native.yml', '      - name: Resolve immutable PR comparison');
+  for (const [event, target, result] of [
+    ['pull_request', 'main', BASE], ['pull_request', 'stacked', BASE],
+    ['push', 'main', undefined], ['workflow_dispatch', 'main', undefined],
+    ['pull_request', 'main', 'invalid'],
+  ]) {
+    const outputs = {}, calls = [];
+    const github = { rest: { repos: { compareCommits: async parameters => {
+      calls.push(parameters);
+      return { data: { merge_base_commit: { sha: result } } };
+    } } } };
+    const context = { eventName: event, repo: { owner: 'owner', repo: 'repo' },
+      payload: { repository: { default_branch: 'main' },
+        pull_request: { base: { ref: target, sha: BASE }, head: { sha: HEAD } } } };
+    const execution = executeAccessibilityScript(script)(github, context, {},
+      { setOutput: (key, value) => { outputs[key] = value; } }, workflowRequire);
+    if (result === 'invalid') {
+      await assert.rejects(execution, /comparison base/);
+    } else {
+      await execution;
+      assert.equal(outputs.base_sha, result);
+      assert.equal(outputs.filter_paths, event === 'pull_request' ? target === 'main' : undefined);
+    }
+    assert.deepEqual(calls, result ? [{ ...context.repo, base: BASE, head: HEAD, per_page: 1 }] : []);
+  }
+});
+
 test('controller preserves the shared CI no-build decision before post-build review', async () => {
   const script = accessibilityScript('ghaw-pr-security-controller.yml', '      - name: Admit only successful matching current PR build CI');
   for (const [confirmation, required] of [[undefined, 'true'], ['success', 'false'], ['skipped', 'true']]) {

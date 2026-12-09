@@ -277,7 +277,8 @@ test('workflow wiring has no direct PR inference and no native rebuild in the wo
     assert.match(ci, /Collect advisory C\+\+ performance diagnostics/);
     assert.match(ci, /Collect advisory Rust performance diagnostics/);
     assert.doesNotMatch(ci, /fetch-depth: 0/);
-    assert.match(ci, /Resolve performance comparison base/);
+    assert.match(ci, /comparison_base_sha: \$\{\{ steps\.comparison\.outputs\.base_sha \}\}/);
+    assert.match(ci, /comparison_base_sha: \$\{\{ needs\.ci-scope\.outputs\.comparison_base_sha \}\}/);
     assert.equal((ci.match(/credential\.helper=!gh auth git-credential/g) ?? []).length, 2);
 });
 

@@ -22,16 +22,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      pull-requests: read
+      contents: read
     outputs:
       build_required: ${{ steps.changes.outputs.build != 'false' }}
+      comparison_base_sha: ${{ steps.comparison.outputs.base_sha }}
     steps:
+      - name: Resolve immutable PR comparison
+        id: comparison
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          retries: 2
+          script: |
+            if (context.eventName !== 'pull_request') return;
+            const pr = context.payload.pull_request;
+            const { data } = await github.rest.repos.compareCommits({
+              ...context.repo, base: pr.base.sha, head: pr.head.sha, per_page: 1,
+            });
+            const sha = data.merge_base_commit?.sha;
+            if (!/^[0-9a-f]{40}$/.test(sha || '')) throw Error('Invalid CI comparison base.');
+            core.setOutput('base_sha', sha);
+            core.setOutput('filter_paths', pr.base.ref === context.payload.repository.default_branch);
+      - name: Checkout exact PR head for path selection
+        if: steps.comparison.outputs.filter_paths == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: .github
       - name: Select builds for changed paths
         id: changes
-        # The PR files API is capped at 3,000 files; build when its list could be incomplete.
-        if: github.event_name == 'pull_request' && github.event.pull_request.changed_files < 3000
+        if: steps.comparison.outputs.filter_paths == 'true'
         uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
         with:
+          token: ''
+          base: ${{ steps.comparison.outputs.base_sha }}
           filters: |
             build:
               - 'src/**'
@@ -76,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      comparison_base_sha: ${{ steps.scope.outputs.comparison_base_sha }}
+      comparison_base_sha: ${{ needs.ci-scope.outputs.comparison_base_sha }}
       tools_sha: ${{ steps.revision.outputs.tools_sha }}
     steps:
       - name: Resolve immutable native CI tools revision
@@ -91,20 +114,6 @@ jobs:
             if (matches?.length !== 1 || !/^[0-9a-f]{40}$/.test(matches[0].sha || ''))
               throw Error('Missing immutable native CI revision.');
             core.setOutput('tools_sha', matches[0].sha);
-      - name: Resolve performance comparison base
-        id: scope
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
-        with:
-          retries: 2
-          script: |
-            if (context.eventName !== 'pull_request') return;
-            const pr = context.payload.pull_request;
-            const { data } = await github.rest.repos.compareCommits({
-              ...context.repo, base: pr.base.sha, head: pr.head.sha, per_page: 1,
-            });
-            const sha = data.merge_base_commit?.sha;
-            if (!/^[0-9a-f]{40}$/.test(sha || '')) throw Error('Invalid performance comparison base.');
-            core.setOutput('comparison_base_sha', sha);
 
   cpp:
     needs: [ci-scope, performance-scope]
