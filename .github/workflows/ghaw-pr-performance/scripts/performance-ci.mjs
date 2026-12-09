@@ -2,23 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { buildScope, hasCiBuildSkipConfirmation, readImmutableHunks, validateCiDefinition, validateCiPull, validateCiRun, verifyCiSecurity } from '../../../skills/ghaw-pr-security/scripts/security-review.mjs';
-
-function nativeCiReference(run, repository) {
-    const matches = run.referenced_workflows?.filter(item =>
-        item.path?.split('@')[0] === `${repository}/.github/workflows/pr-ci-native.yml`);
-    if (matches?.length !== 1 || !/^[0-9a-f]{40}$/.test(matches[0].sha ?? ''))
-        throw Error('CI has no unambiguous immutable native-workflow provenance.');
-    return matches[0];
-}
+import { buildScope, getNativeCiWorkflowReference, hasCiBuildSkipConfirmation, readImmutableHunks, readNativeCiProvenance, validateCiDefinition, validateCiPull, validateCiRun, validateNativeCiProvenance, verifyCiSecurity } from '../../../skills/ghaw-pr-security/scripts/security-review.mjs';
 
 export function validatePerformanceProvenance(run, proof, { allowVerifiedBuildSkips = false } = {}) {
-    if (proof.commit?.sha !== proof.reference.sha || proof.commit.parents?.length !== 2 ||
-        proof.commit.parents[1].sha !== run.head_sha ||
-        !/^[0-9a-f]{40}$/.test(proof.commit.parents[0].sha ?? '') ||
-        !['ahead', 'identical'].includes(proof.baseComparison?.status))
-        throw Error('CI workflow revision does not bind the reviewed head to default-branch history.');
-    validateCiDefinition(proof.workflowTree, proof.trustedTree);
+    const provenance = validateNativeCiProvenance(run, proof);
     if (!Array.isArray(proof.jobs) || ![5, 6].includes(proof.jobs.length))
         throw Error('CI provenance requires exactly the native workflow jobs.');
     const allowSkippedBuilds = allowVerifiedBuildSkips && hasCiBuildSkipConfirmation(proof.jobs, run);
@@ -36,11 +23,7 @@ export function validatePerformanceProvenance(run, proof, { allowVerifiedBuildSk
         job.run_id !== run.id || job.run_attempt !== run.run_attempt || job.status !== 'completed' ||
         !['success', 'skipped'].includes(job.conclusion)))
         throw Error('CI provenance contains an unexpected or unsuccessful native job.');
-    const origin = proof.jobs.find(job => job.name === 'native / ci-scope').steps?.filter(step =>
-        step.name === 'Confirm default-target CI origin');
-    if (origin?.length !== 1 || origin[0].status !== 'completed' || origin[0].conclusion !== 'success')
-        throw Error('CI attempt did not confirm its original default-target PR context.');
-    return { workflowSha: proof.reference.sha, originalBaseSha: proof.commit.parents[0].sha };
+    return provenance;
 }
 
 export async function admitPerformanceCi(github, context, trustedSha) {
@@ -52,17 +35,11 @@ export async function admitPerformanceCi(github, context, trustedSha) {
         runAttempt: source.run_attempt, headSha: source.head_sha,
         defaultBranch: context.payload.repository.default_branch };
     validateCiRun(run, identity);
-    const reference = nativeCiReference(run, identity.repository);
-    const commit = (await github.rest.git.getCommit({ ...context.repo, commit_sha: reference.sha })).data;
-    if (!/^[0-9a-f]{40}$/.test(commit.parents?.[0]?.sha ?? '')) throw Error('Missing CI merge parent.');
-    const baseComparison = (await github.rest.repos.compareCommits({
-        ...context.repo, base: commit.parents[0].sha, head: trustedSha, per_page: 1 })).data;
-    const [workflowTree, trustedTree] = await Promise.all([reference.sha, trustedSha].map(async tree_sha =>
-        (await github.rest.git.getTree({ ...context.repo, tree_sha, recursive: '1' })).data));
     const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
         ...context.repo, run_id: run.id, per_page: 100,
     });
-    validatePerformanceProvenance(run, { reference, commit, baseComparison, workflowTree, trustedTree, jobs },
+    const proof = await readNativeCiProvenance(github, context.repo, run, trustedSha, jobs);
+    validatePerformanceProvenance(run, proof,
         { allowVerifiedBuildSkips: true });
     const workflow = (await github.rest.actions.getWorkflow({ ...context.repo, workflow_id: 'pr-ci.yml' })).data;
     if (workflow.id !== run.workflow_id || workflow.path !== '.github/workflows/pr-ci.yml' || workflow.state !== 'active')
@@ -115,7 +92,7 @@ export function verifyPerformanceCi({ environment = process.env, request } = {})
         ['api', `/repos/${repository}${endpoint ? `/${endpoint}` : ''}`],
         { encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024 })));
     const verified = verifyCiSecurity({ environment, request: api });
-    const reference = nativeCiReference(verified.run, environment.GITHUB_REPOSITORY);
+    const reference = getNativeCiWorkflowReference(verified.run, environment.GITHUB_REPOSITORY);
     const commit = api(`git/commits/${reference.sha}`);
     if (!/^[0-9a-f]{40}$/.test(commit.parents?.[0]?.sha ?? '')) throw Error('Missing CI merge parent.');
     const jobs = [];

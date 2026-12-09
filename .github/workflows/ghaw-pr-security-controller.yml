@@ -62,7 +62,7 @@ jobs:
         with:
           script: |
             const { pathToFileURL } = require('node:url');
-            const { hasCiBuildSkipConfirmation, validateCiDefinition, validateCiRun, validateCiPull } = await import(pathToFileURL(
+            const { hasCiBuildSkipConfirmation, readNativeCiProvenance, validateNativeCiProvenance, validateCiDefinition, validateCiRun, validateCiPull } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/.github/skills/ghaw-pr-security/scripts/security-review.mjs`));
             const trustedSha = process.env.TRUSTED_CI_SHA;
             if (!/^[0-9a-f]{40}$/.test(trustedSha || '')) throw Error('Missing trusted CI revision.');
@@ -93,8 +93,13 @@ jobs:
             validateCiPull(pr, run, { ...identity, prNumber: pr.number });
             const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun,
               { ...context.repo, run_id: run.id, per_page: 100 });
+            const nativeBuildsRequired = !hasCiBuildSkipConfirmation(jobs, run);
+            if (!nativeBuildsRequired) {
+              const proof = await readNativeCiProvenance(github, context.repo, run, trustedSha, jobs);
+              validateNativeCiProvenance(run, proof);
+            }
             for (const [key, value] of Object.entries({
-              native_builds_required: !hasCiBuildSkipConfirmation(jobs, run),
+              native_builds_required: nativeBuildsRequired,
               pr_number: pr.number, head_sha: pr.head.sha, base_sha: pr.base.sha,
               head_ref: pr.head.ref, head_repo: pr.head.repo.full_name, base_ref: pr.base.ref,
               ci_run_id: run.id, ci_run_attempt: run.run_attempt,

@@ -987,16 +987,56 @@ export function validateCiRun(run, identity) {
   }
 }
 
-export function hasCiBuildSkipConfirmation(jobs, run) {
+function getSuccessfulCiScopeJob(jobs, run) {
   if (!Array.isArray(jobs)) fail('CI scope confirmation requires native jobs.');
   const scopes = jobs.filter(job => job.name === 'native / ci-scope');
   if (scopes.length !== 1 || scopes[0].run_id !== run.id || scopes[0].run_attempt !== run.run_attempt ||
       scopes[0].status !== 'completed' || scopes[0].conclusion !== 'success') {
     fail('CI scope confirmation requires successful native jobs from the current attempt.');
   }
-  const confirmations = scopes[0].steps?.filter(step => step.name === 'Confirm builds not required');
+  return scopes[0];
+}
+
+export function hasCiBuildSkipConfirmation(jobs, run) {
+  const confirmations = getSuccessfulCiScopeJob(jobs, run).steps?.filter(step => step.name === 'Confirm builds not required');
   return confirmations?.length === 1 && confirmations[0].status === 'completed' &&
     confirmations[0].conclusion === 'success';
+}
+
+export function getNativeCiWorkflowReference(run, repository) {
+  const matches = run.referenced_workflows?.filter(item =>
+    item.path?.split('@')[0] === `${repository}/.github/workflows/pr-ci-native.yml`);
+  if (matches?.length !== 1 || !SHA.test(matches[0].sha ?? '')) {
+    fail('CI has no unambiguous immutable native-workflow provenance.');
+  }
+  return matches[0];
+}
+
+export async function readNativeCiProvenance(github, repo, run, trustedSha, jobs) {
+  if (!SHA.test(trustedSha ?? '')) fail('Invalid trusted CI revision.');
+  const reference = getNativeCiWorkflowReference(run, `${repo.owner}/${repo.repo}`);
+  const commit = (await github.rest.git.getCommit({ ...repo, commit_sha: reference.sha })).data;
+  if (!SHA.test(commit.parents?.[0]?.sha ?? '')) fail('Missing CI merge parent.');
+  const baseComparison = (await github.rest.repos.compareCommits({
+    ...repo, base: commit.parents[0].sha, head: trustedSha, per_page: 1,
+  })).data;
+  const [workflowTree, trustedTree] = await Promise.all([reference.sha, trustedSha].map(async tree_sha =>
+    (await github.rest.git.getTree({ ...repo, tree_sha, recursive: '1' })).data));
+  return { reference, commit, baseComparison, workflowTree, trustedTree, jobs };
+}
+
+export function validateNativeCiProvenance(run, proof) {
+  if (proof.commit?.sha !== proof.reference.sha || proof.commit.parents?.length !== 2 ||
+      proof.commit.parents[1].sha !== run.head_sha || !SHA.test(proof.commit.parents[0].sha ?? '') ||
+      !['ahead', 'identical'].includes(proof.baseComparison?.status)) {
+    fail('CI workflow revision does not bind the reviewed head to default-branch history.');
+  }
+  validateCiDefinition(proof.workflowTree, proof.trustedTree);
+  const origin = getSuccessfulCiScopeJob(proof.jobs, run).steps?.filter(step => step.name === 'Confirm default-target CI origin');
+  if (origin?.length !== 1 || origin[0].status !== 'completed' || origin[0].conclusion !== 'success') {
+    fail('CI attempt did not confirm its original default-target PR context.');
+  }
+  return { workflowSha: proof.reference.sha, originalBaseSha: proof.commit.parents[0].sha };
 }
 
 export function validateCiPull(pull, run, identity) {
