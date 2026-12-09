@@ -152,23 +152,25 @@ test('controller admits only successful current same-repository CI; drafts cost 
     assert.equal(await admitPerformanceCi(draft.github, draft.context, draft.trusted), null);
 });
 
-test('controller admits documentation-only skipped builds without weakening worker admission', async () => {
+test('controller admits verified no-build scope without weakening worker admission', async () => {
     const f = fixture();
-    f.comparison.files = [{ filename: 'doc/example.md' }];
+    f.jobs[0].steps.push({ name: 'Confirm builds not required', status: 'completed', conclusion: 'success' });
     for (const job of f.jobs.slice(1)) job.conclusion = 'skipped';
     assert.equal((await admitPerformanceCi(f.github, f.context, f.trusted)).pr.number, 42);
     assert.throws(() => verifyPerformanceCi(f), /native jobs/);
 });
 
-test('skipped builds cannot admit product changes, renames, or incomplete file lists', async () => {
-    for (const files of [
-        [{ filename: 'src/renderer/sample.cpp' }],
-        [{ filename: 'doc/sample.md', previous_filename: 'tools/wta/src/main.rs' }],
-        Array.from({ length: 3000 }, (_, i) => ({ filename: `doc/${i}.md` })),
-        undefined,
+test('skipped builds require one successful no-build scope confirmation', async () => {
+    const confirmation = { name: 'Confirm builds not required', status: 'completed', conclusion: 'success' };
+    for (const steps of [
+        [],
+        [{ ...confirmation, conclusion: 'skipped' }],
+        [{ ...confirmation, conclusion: 'failure' }],
+        [{ ...confirmation, status: 'in_progress' }],
+        [confirmation, confirmation],
     ]) {
         const f = fixture();
-        f.comparison.files = files;
+        f.jobs[0].steps.push(...steps);
         for (const job of f.jobs.slice(1)) job.conclusion = 'skipped';
         await assert.rejects(admitPerformanceCi(f.github, f.context, f.trusted), /native jobs/);
     }
@@ -177,7 +179,7 @@ test('skipped builds cannot admit product changes, renames, or incomplete file l
 test('documentation-only scope never admits failed builds or an unsuccessful scope job', async () => {
     for (const [index, conclusion] of [[0, 'skipped'], [0, 'failure'], [1, 'failure'], [3, 'cancelled']]) {
         const f = fixture();
-        f.comparison.files = [{ filename: 'doc/example.md' }];
+        f.jobs[0].steps.push({ name: 'Confirm builds not required', status: 'completed', conclusion: 'success' });
         for (const job of f.jobs.slice(1)) job.conclusion = 'skipped';
         f.jobs[index].conclusion = conclusion;
         await assert.rejects(admitPerformanceCi(f.github, f.context, f.trusted), /native jobs/);

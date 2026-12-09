@@ -67,6 +67,9 @@ jobs:
               - 'NuGet.Config'
               - 'vcpkg.json'
               - 'dirs'
+      - name: Confirm builds not required
+        if: steps.changes.outputs.build == 'false'
+        run: echo "No build-relevant paths changed."
       - name: Resolve immutable native CI tools revision
         id: revision
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
