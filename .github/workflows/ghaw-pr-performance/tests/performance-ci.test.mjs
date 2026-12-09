@@ -152,6 +152,38 @@ test('controller admits only successful current same-repository CI; drafts cost 
     assert.equal(await admitPerformanceCi(draft.github, draft.context, draft.trusted), null);
 });
 
+test('controller admits documentation-only skipped builds without weakening worker admission', async () => {
+    const f = fixture();
+    f.comparison.files = [{ filename: 'doc/example.md' }];
+    for (const job of f.jobs.slice(1)) job.conclusion = 'skipped';
+    assert.equal((await admitPerformanceCi(f.github, f.context, f.trusted)).pr.number, 42);
+    assert.throws(() => verifyPerformanceCi(f), /native jobs/);
+});
+
+test('skipped builds cannot admit product changes, renames, or incomplete file lists', async () => {
+    for (const files of [
+        [{ filename: 'src/renderer/sample.cpp' }],
+        [{ filename: 'doc/sample.md', previous_filename: 'tools/wta/src/main.rs' }],
+        Array.from({ length: 3000 }, (_, i) => ({ filename: `doc/${i}.md` })),
+        undefined,
+    ]) {
+        const f = fixture();
+        f.comparison.files = files;
+        for (const job of f.jobs.slice(1)) job.conclusion = 'skipped';
+        await assert.rejects(admitPerformanceCi(f.github, f.context, f.trusted), /native jobs/);
+    }
+});
+
+test('documentation-only scope never admits failed builds or an unsuccessful scope job', async () => {
+    for (const [index, conclusion] of [[0, 'skipped'], [0, 'failure'], [1, 'failure'], [3, 'cancelled']]) {
+        const f = fixture();
+        f.comparison.files = [{ filename: 'doc/example.md' }];
+        for (const job of f.jobs.slice(1)) job.conclusion = 'skipped';
+        f.jobs[index].conclusion = conclusion;
+        await assert.rejects(admitPerformanceCi(f.github, f.context, f.trusted), /native jobs/);
+    }
+});
+
 test('worker revalidates CI and requires both matching performance artifacts', () => {
     const f = fixture();
     assert.deepEqual(verifyPerformanceCi(f).identity, { runId: '99', runAttempt: 2,

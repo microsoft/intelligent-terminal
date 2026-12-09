@@ -12,7 +12,7 @@ function nativeCiReference(run, repository) {
     return matches[0];
 }
 
-export function validatePerformanceProvenance(run, proof) {
+export function validatePerformanceProvenance(run, proof, { allowSkippedBuilds = false } = {}) {
     if (proof.commit?.sha !== proof.reference.sha || proof.commit.parents?.length !== 2 ||
         proof.commit.parents[1].sha !== run.head_sha ||
         !/^[0-9a-f]{40}$/.test(proof.commit.parents[0].sha ?? '') ||
@@ -25,8 +25,9 @@ export function validatePerformanceProvenance(run, proof) {
         'native / C++ unit tests', 'native / Rust build and unit tests'];
     for (const name of required) {
         const jobs = proof.jobs.filter(job => job.name === name);
+        const conclusions = allowSkippedBuilds && name !== 'native / performance-scope' ? ['success', 'skipped'] : ['success'];
         if (jobs.length !== 1 || jobs[0].run_id !== run.id || jobs[0].run_attempt !== run.run_attempt ||
-            jobs[0].status !== 'completed' || jobs[0].conclusion !== 'success')
+            jobs[0].status !== 'completed' || !conclusions.includes(jobs[0].conclusion))
             throw Error('CI provenance requires all native jobs to complete successfully.');
     }
     const additional = proof.jobs.filter(job => !required.includes(job.name));
@@ -60,7 +61,6 @@ export async function admitPerformanceCi(github, context, trustedSha) {
     const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
         ...context.repo, run_id: run.id, per_page: 100,
     });
-    validatePerformanceProvenance(run, { reference, commit, baseComparison, workflowTree, trustedTree, jobs });
     const workflow = (await github.rest.actions.getWorkflow({ ...context.repo, workflow_id: 'pr-ci.yml' })).data;
     if (workflow.id !== run.workflow_id || workflow.path !== '.github/workflows/pr-ci.yml' || workflow.state !== 'active')
         throw Error('CI workflow is not the active trusted workflow.');
@@ -78,6 +78,14 @@ export async function admitPerformanceCi(github, context, trustedSha) {
     if (candidates.length !== 1) throw Error('Expected exactly one current same-repository CI pull request.');
     const pr = (await github.rest.pulls.get({ ...context.repo, pull_number: candidates[0].number })).data;
     validateCiPull(pr, run, { ...identity, prNumber: pr.number });
+    const { classifyPullRequest } = await import('./performance-review.mjs');
+    const scopeIdentity = { prNumber: pr.number, baseSha: comparison.merge_base_commit.sha, headSha: run.head_sha };
+    const allowSkippedBuilds = Array.isArray(comparison.files) && comparison.files.length < 3000 &&
+        !classifyPullRequest(comparison.files, scopeIdentity).applicable &&
+        !classifyPullRequest(comparison.files.filter(file => file.previous_filename).map(file =>
+            ({ filename: file.previous_filename })), scopeIdentity).applicable;
+    validatePerformanceProvenance(run, { reference, commit, baseComparison, workflowTree, trustedTree, jobs },
+        { allowSkippedBuilds });
     return pr.draft ? null : { pr, run };
 }
 
