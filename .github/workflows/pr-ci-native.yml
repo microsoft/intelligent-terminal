@@ -117,7 +117,7 @@ jobs:
 
   cpp:
     needs: [ci-scope, performance-scope]
-    if: ${{ !cancelled() && (needs.ci-scope.result != 'success' || needs.ci-scope.outputs.build_required == 'true') }}
+    if: ${{ !cancelled() && (needs.ci-scope.result != 'success' || needs.ci-scope.outputs.build_required != 'false') }}
     name: C++ build
     runs-on: windows-2025-vs2026
     timeout-minutes: 120
@@ -371,7 +371,7 @@ jobs:
 
   rust:
     needs: [ci-scope, performance-scope]
-    if: ${{ !cancelled() && (needs.ci-scope.result != 'success' || needs.ci-scope.outputs.build_required == 'true') }}
+    if: ${{ !cancelled() && (needs.ci-scope.result != 'success' || needs.ci-scope.outputs.build_required != 'false') }}
     name: Rust build and unit tests
     runs-on: windows-2025-vs2026
     timeout-minutes: 60

@@ -959,6 +959,27 @@ test('native CI scope compares immutable event commits and builds conservatively
   }
 });
 
+test('required build gates skip only an explicit no-build decision', () => {
+  const native = readFileSync(new URL('../../../workflows/pr-ci-native.yml', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n');
+  for (const job of ['cpp', 'rust']) {
+    const block = native.split(`\n  ${job}:\n`)[1]?.split(/\n  \S/)[0];
+    const condition = block?.match(/^    if: \$\{\{ (.+) \}\}$/m)?.[1];
+    assert.ok(condition, `Missing ${job} build gate`);
+    const selected = new Function('needs', 'cancelled',
+      `return (${condition.replaceAll('needs.ci-scope', "needs['ci-scope']")});`);
+    for (const [result, decision, cancelled, expected] of [
+      ['success', 'false', false, false], ['success', 'true', false, true],
+      ['success', undefined, false, true], ['success', '', false, true],
+      ['success', 'unknown', false, true], ['failure', 'false', false, true],
+      ['success', 'true', true, false],
+    ]) {
+      assert.equal(selected({ 'ci-scope': { result, outputs: { build_required: decision } } },
+        () => cancelled), expected, `${job}: ${result}/${decision}/${cancelled}`);
+    }
+  }
+});
+
 test('controller preserves the shared CI no-build decision before post-build review', async () => {
   const script = accessibilityScript('ghaw-pr-security-controller.yml', '      - name: Admit only successful matching current PR build CI');
   for (const [confirmation, required] of [[undefined, 'true'], ['success', 'false'], ['skipped', 'true']]) {
