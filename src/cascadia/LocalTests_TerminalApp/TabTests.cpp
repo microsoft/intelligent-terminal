@@ -30969,16 +30969,16 @@ namespace TerminalAppLocalTests
                             VERIFY_ARE_EQUAL(isSelected, tab->TabViewItem().IsSelected());
                             const auto container = strip.ContainerFromIndex(tab == first ? 0 : 1).as<ListViewItem>();
                             VERIFY_IS_TRUE(container != nullptr);
-                            const auto border = findNamedElement(findNamedElement, container, L"TabColorSelectionBackground").as<Border>();
+                            const auto border = findNamedElement(findNamedElement, container, L"TabColorSelectionBackground").template as<Border>();
                             VERIFY_IS_TRUE(border != nullptr);
                             VERIFY_ARE_EQUAL(theme, border.ActualTheme());
-                            const auto brush = border.Background().as<Media::SolidColorBrush>();
+                            const auto brush = border.Background().template as<Media::SolidColorBrush>();
                             const auto expected = isSelected   ? winrt::Windows::UI::Colors::Black() :
                                                   highContrast ? winrt::Windows::UI::Colors::Transparent() :
                                                                  winrt::Windows::UI::Colors::White();
                             VERIFY_ARE_EQUAL(expected, brush.Color());
                             VERIFY_ARE_EQUAL(1.0, brush.Opacity());
-                            const auto header = findNamedElement(findNamedElement, container, L"TabHeaderPresenter").as<Control>();
+                            const auto header = findNamedElement(findNamedElement, container, L"TabHeaderPresenter").template as<Control>();
                             VERIFY_IS_TRUE(header != nullptr);
                             if (highContrast && !isSelected)
                             {
@@ -30987,7 +30987,7 @@ namespace TerminalAppLocalTests
                             else
                             {
                                 VERIFY_ARE_EQUAL(isSelected ? winrt::Windows::UI::Colors::White() : winrt::Windows::UI::Colors::Black(),
-                                                 header.Foreground().as<Media::SolidColorBrush>().Color());
+                                                 header.Foreground().template as<Media::SolidColorBrush>().Color());
                             }
                         }
                     }
