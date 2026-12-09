@@ -67,6 +67,9 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     // recommendation card or a selected completed turn). See
     // TabSession::input_has_nav_focus.
     let input_active = app.pane_focused && tab.input_has_nav_focus();
+    app.set_input_caret_cell(
+        input_active.then(|| caret_cell(area, viewport.cursor_row, viewport.cursor_col)),
+    );
 
     let lines: Vec<Line> = if tab.input.is_empty() {
         // Show a placeholder reflecting connection state. The "> " is its
@@ -170,6 +173,18 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
 
     let paragraph = Paragraph::new(lines).block(block);
     frame.render_widget(paragraph, area);
+}
+
+/// Screen cell of the painted caret: border + left pad + prompt column, then
+/// the display column within the wrapped row. Clamped inside the box so a
+/// caret at a full row never lands on the border.
+pub(crate) fn caret_cell(area: Rect, cursor_row: usize, cursor_col: usize) -> (u16, u16) {
+    let left = area.x + 1 + INPUT_LEFT_PAD + INPUT_PROMPT_WIDTH;
+    let right = (area.x + area.width).saturating_sub(2).max(left);
+    let bottom = (area.y + area.height).saturating_sub(2).max(area.y + 1);
+    let column = left.saturating_add(cursor_col.min(usize::from(u16::MAX)) as u16);
+    let row = (area.y + 1).saturating_add(cursor_row.min(usize::from(u16::MAX)) as u16);
+    (column.min(right), row.min(bottom))
 }
 
 pub(crate) fn input_height(input: &str, cursor_pos: usize, total_width: u16) -> u16 {
@@ -509,8 +524,30 @@ fn clamp_cursor_to_boundary(input: &str, cursor_pos: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{input_height, input_viewport, push_caret_spans, push_styled_input};
+    use super::{caret_cell, input_height, input_viewport, push_caret_spans, push_styled_input};
     use crate::theme;
+
+    #[test]
+    fn caret_cell_follows_wide_hangul_columns() {
+        use ratatui::layout::Rect;
+        let area = Rect::new(0, 10, 40, 3);
+        let input = "한글";
+        let viewport = input_viewport(input, input.len(), 36);
+        // border(1) + pad(1) + "> "(2) + two double-width glyphs (4 cells).
+        assert_eq!(
+            caret_cell(area, viewport.cursor_row, viewport.cursor_col),
+            (8, 11)
+        );
+    }
+
+    #[test]
+    fn caret_cell_stays_inside_the_box() {
+        use ratatui::layout::Rect;
+        let area = Rect::new(2, 5, 10, 3);
+        // Border column is x=11, so the last inner cell is x=10.
+        assert_eq!(caret_cell(area, 0, 500), (10, 6));
+        assert_eq!(caret_cell(area, 9, 0), (6, 6));
+    }
 
     #[test]
     fn empty_input_uses_single_visible_row() {
