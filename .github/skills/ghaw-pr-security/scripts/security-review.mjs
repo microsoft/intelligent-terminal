@@ -987,6 +987,18 @@ export function validateCiRun(run, identity) {
   }
 }
 
+export function hasCiBuildSkipConfirmation(jobs, run) {
+  if (!Array.isArray(jobs)) fail('CI scope confirmation requires native jobs.');
+  const scopes = jobs.filter(job => job.name === 'native / ci-scope');
+  if (scopes.length !== 1 || scopes[0].run_id !== run.id || scopes[0].run_attempt !== run.run_attempt ||
+      scopes[0].status !== 'completed' || scopes[0].conclusion !== 'success') {
+    fail('CI scope confirmation requires successful native jobs from the current attempt.');
+  }
+  const confirmations = scopes[0].steps?.filter(step => step.name === 'Confirm builds not required');
+  return confirmations?.length === 1 && confirmations[0].status === 'completed' &&
+    confirmations[0].conclusion === 'success';
+}
+
 export function validateCiPull(pull, run, identity) {
   if (pull.state !== 'open' || pull.number !== Number(identity.prNumber) ||
       pull.head?.sha !== identity.headSha || pull.head?.ref !== run.head_branch ||

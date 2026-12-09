@@ -14,7 +14,8 @@ function fixture() {
         head_sha: head, head_branch: 'topic', status: 'completed', conclusion: 'success' };
     run.referenced_workflows = [{ path: 'owner/repo/.github/workflows/pr-ci-native.yml@refs/pull/42/merge', sha: merge }];
     const commit = { sha: merge, parents: [{ sha: base }, { sha: head }] };
-    const jobs = ['native / performance-scope', 'native / C++ build', 'native / C++ unit tests', 'native / Rust build and unit tests']
+    const jobs = ['native / ci-scope', 'native / C++ build', 'native / C++ unit tests',
+        'native / Rust build and unit tests', 'native / performance-scope']
         .map(name => ({ name, run_id: 99, run_attempt: 2, status: 'completed', conclusion: 'success',
             steps: [{ name: 'Confirm default-target CI origin', status: 'completed', conclusion: 'success' }] }));
     const pr = { number: 42, state: 'open', draft: false,
@@ -177,7 +178,7 @@ test('skipped builds require one successful no-build scope confirmation', async 
 });
 
 test('documentation-only scope never admits failed builds or an unsuccessful scope job', async () => {
-    for (const [index, conclusion] of [[0, 'skipped'], [0, 'failure'], [1, 'failure'], [3, 'cancelled']]) {
+    for (const [index, conclusion] of [[0, 'skipped'], [0, 'failure'], [1, 'failure'], [3, 'cancelled'], [4, 'failure']]) {
         const f = fixture();
         f.jobs[0].steps.push({ name: 'Confirm builds not required', status: 'completed', conclusion: 'success' });
         for (const job of f.jobs.slice(1)) job.conclusion = 'skipped';

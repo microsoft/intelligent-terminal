@@ -931,6 +931,53 @@ function ciDefinitionTree() {
     ({ path, mode: '100644', type: 'blob', sha: '4'.repeat(40) })) };
 }
 
+test('controller preserves the shared CI no-build decision before post-build review', async () => {
+  const script = accessibilityScript('ghaw-pr-security-controller.yml', '      - name: Admit only successful matching current PR build CI');
+  for (const [confirmation, required] of [[undefined, 'true'], ['success', 'false'], ['skipped', 'true']]) {
+    const f = ciFixture(), outputs = {};
+    const jobs = [{ name: 'native / ci-scope', run_id: f.run.id, run_attempt: f.run.run_attempt,
+      status: 'completed', conclusion: 'success', steps: confirmation ? [
+        { name: 'Confirm builds not required', status: 'completed', conclusion: confirmation },
+      ] : [] }];
+    const github = { rest: {
+      actions: { getWorkflowRun: async () => ({ data: f.run }),
+        getWorkflow: async () => ({ data: { id: f.run.workflow_id, path: f.run.path, state: 'active' } }),
+        listJobsForWorkflowRun: 'jobs' },
+      repos: { compareCommits: async () => ({ data: { merge_base_commit: { sha: BASE } } }),
+        listPullRequestsAssociatedWithCommit: 'associated' },
+      git: { getTree: async () => ({ data: ciDefinitionTree() }) },
+      pulls: { get: async () => ({ data: f.pull }) },
+    }, paginate: async method => method === 'jobs' ? jobs : [f.pull] };
+    const context = { repo: { owner: 'owner', repo: 'repo' }, payload: {
+      workflow_run: structuredClone(f.run), repository: { id: 42, default_branch: 'main' },
+    } };
+    await executeAccessibilityScript(script)(github, context,
+      { env: { GITHUB_WORKSPACE: workspace, TRUSTED_CI_SHA: '3'.repeat(40) } },
+      { setOutput: (key, value) => { outputs[key] = value; } }, workflowRequire);
+    assert.equal(outputs.native_builds_required, required);
+  }
+});
+
+test('excluded documentation skips post-build scope without requiring absent native artifacts', t => {
+  for (const path of ['doc/security-model.md', 'NOTICE.md']) {
+    assert.equal(buildScope(BASE, HEAD, 17, 'same-repo', `M\0${path}\0`, BASE, 'repair').applicable, true);
+  }
+  const controller = readFileSync(new URL('../../../workflows/ghaw-pr-security-controller.yml', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n');
+  const script = controller.split('      - name: Resolve immutable review scope')[1]
+    .split('        run: |\n')[1].split('\n      - name:')[0];
+  const directory = mkdtempSync(join(tmpdir(), 'ci-excluded-docs-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const output = join(directory, 'output'), summary = join(directory, 'summary');
+  const bash = process.platform === 'win32' ? 'C:\\Program Files\\Git\\bin\\bash.exe' : 'bash';
+  const result = spawnSync(bash, ['--noprofile', '--norc', '-c', script], {
+    env: { ...process.env, NATIVE_BUILDS_REQUIRED: 'false', GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary },
+    encoding: 'utf8', timeout: 10_000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(readFileSync(output, 'utf8'), /applicable=false/);
+});
+
 test('CI admission rejects substituted orchestration and analyzer policy despite successful job metadata', () => {
   const trusted = ciDefinitionTree();
   assert.doesNotThrow(() => validateCiDefinition(structuredClone(trusted), trusted));
@@ -1357,7 +1404,8 @@ test('actual controller admission uses trusted commit association when workflow_
   const execute = new (Object.getPrototypeOf(async function () {}).constructor)(
     'github', 'context', 'core', 'process', 'require', script);
   for (const variant of ['current', 'ambiguous', 'stale-pr', 'failed', 'replayed', 'controller-retry', 'wrong-workflow', 'fork',
-    'no-op-builds', 'changed-test-runner', 'changed-analyzer-policy', 'missing-trusted-revision', 'older-pr', 'untrusted-target']) {
+    'no-op-builds', 'changed-test-runner', 'changed-analyzer-policy', 'missing-trusted-revision', 'older-pr', 'untrusted-target',
+    'no-build-scope', 'wrong-scope-attempt']) {
     const { run, pull } = ciFixture();
     const source = structuredClone(run);
     source.pull_requests = [];
@@ -1369,9 +1417,14 @@ test('actual controller admission uses trusted commit association when workflow_
     if (variant === 'untrusted-target') pull.base.ref = 'untrusted-target';
     const associated = [{ ...pull, head: { ...pull.head, sha: HEAD } }];
     if (variant === 'ambiguous') associated.push({ ...associated[0], number: 18 });
+    const jobs = [{ name: 'native / ci-scope', run_id: run.id,
+      run_attempt: variant === 'wrong-scope-attempt' ? 1 : run.run_attempt, status: 'completed', conclusion: 'success',
+      steps: variant === 'no-build-scope' ?
+        [{ name: 'Confirm builds not required', status: 'completed', conclusion: 'success' }] : [] }];
     const github = { rest: { actions: {
       getWorkflowRun: async () => ({ data: run }),
       getWorkflow: async () => ({ data: { id: 7, path: run.path, state: 'active' } }),
+      listJobsForWorkflowRun: 'jobs',
     }, repos: { listPullRequestsAssociatedWithCommit: 'associated',
       compareCommits: async ({ base, head }) => {
         assert.equal(base, '3'.repeat(40));
@@ -1391,7 +1444,7 @@ test('actual controller admission uses trusted commit association when workflow_
       return { data: tree };
     } },
     pulls: { get: async () => ({ data: pull }) } },
-    paginate: async () => associated };
+    paginate: async method => method === 'jobs' ? jobs : associated };
     const output = {};
     const invoke = () => execute(github, { repo: { owner: 'owner', repo: 'repo' },
       runAttempt: variant === 'controller-retry' ? 2 : 1,
@@ -1401,11 +1454,12 @@ test('actual controller admission uses trusted commit association when workflow_
       TRUSTED_CI_SHA: variant === 'missing-trusted-revision' ? '' : '3'.repeat(40),
       GITHUB_RUN_ATTEMPT: variant === 'controller-retry' ? '2' : '1' } },
     name => name === 'node:url' ? { pathToFileURL: value => new URL(`file:///${value.replaceAll('\\', '/')}`) } : null);
-    if (['current', 'controller-retry', 'older-pr'].includes(variant)) {
+    if (['current', 'controller-retry', 'older-pr', 'no-build-scope'].includes(variant)) {
       await invoke();
       assert.equal(output.pr_number, '17');
       assert.equal(output.ci_run_attempt, '2');
       assert.equal(output.base_sha, BASE);
+      assert.equal(output.native_builds_required, String(variant !== 'no-build-scope'));
     } else {
       await assert.rejects(invoke);
       assert.deepEqual(output, {});

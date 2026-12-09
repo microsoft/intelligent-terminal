@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { buildScope, readImmutableHunks, validateCiDefinition, validateCiPull, validateCiRun, verifyCiSecurity } from '../../../skills/ghaw-pr-security/scripts/security-review.mjs';
+import { buildScope, hasCiBuildSkipConfirmation, readImmutableHunks, validateCiDefinition, validateCiPull, validateCiRun, verifyCiSecurity } from '../../../skills/ghaw-pr-security/scripts/security-review.mjs';
 
 function nativeCiReference(run, repository) {
     const matches = run.referenced_workflows?.filter(item =>
@@ -19,17 +19,14 @@ export function validatePerformanceProvenance(run, proof, { allowVerifiedBuildSk
         !['ahead', 'identical'].includes(proof.baseComparison?.status))
         throw Error('CI workflow revision does not bind the reviewed head to default-branch history.');
     validateCiDefinition(proof.workflowTree, proof.trustedTree);
-    if (!Array.isArray(proof.jobs) || ![4, 5].includes(proof.jobs.length))
+    if (!Array.isArray(proof.jobs) || ![5, 6].includes(proof.jobs.length))
         throw Error('CI provenance requires exactly the native workflow jobs.');
-    const skipConfirmation = proof.jobs.find(job => job.name === 'native / performance-scope')?.steps?.filter(step =>
-        step.name === 'Confirm builds not required');
-    const allowSkippedBuilds = allowVerifiedBuildSkips && skipConfirmation?.length === 1 &&
-        skipConfirmation[0].status === 'completed' && skipConfirmation[0].conclusion === 'success';
-    const required = ['native / performance-scope', 'native / C++ build',
+    const allowSkippedBuilds = allowVerifiedBuildSkips && hasCiBuildSkipConfirmation(proof.jobs, run);
+    const required = ['native / ci-scope', 'native / performance-scope', 'native / C++ build',
         'native / C++ unit tests', 'native / Rust build and unit tests'];
     for (const name of required) {
         const jobs = proof.jobs.filter(job => job.name === name);
-        const conclusions = allowSkippedBuilds && name !== 'native / performance-scope' ? ['success', 'skipped'] : ['success'];
+        const conclusions = allowSkippedBuilds && name !== 'native / ci-scope' ? ['success', 'skipped'] : ['success'];
         if (jobs.length !== 1 || jobs[0].run_id !== run.id || jobs[0].run_attempt !== run.run_attempt ||
             jobs[0].status !== 'completed' || !conclusions.includes(jobs[0].conclusion))
             throw Error('CI provenance requires all native jobs to complete successfully.');
@@ -39,7 +36,7 @@ export function validatePerformanceProvenance(run, proof, { allowVerifiedBuildSk
         job.run_id !== run.id || job.run_attempt !== run.run_attempt || job.status !== 'completed' ||
         !['success', 'skipped'].includes(job.conclusion)))
         throw Error('CI provenance contains an unexpected or unsuccessful native job.');
-    const origin = proof.jobs.find(job => job.name === 'native / performance-scope').steps?.filter(step =>
+    const origin = proof.jobs.find(job => job.name === 'native / ci-scope').steps?.filter(step =>
         step.name === 'Confirm default-target CI origin');
     if (origin?.length !== 1 || origin[0].status !== 'completed' || origin[0].conclusion !== 'success')
         throw Error('CI attempt did not confirm its original default-target PR context.');

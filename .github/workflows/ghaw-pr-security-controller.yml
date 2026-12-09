@@ -62,7 +62,7 @@ jobs:
         with:
           script: |
             const { pathToFileURL } = require('node:url');
-            const { validateCiDefinition, validateCiRun, validateCiPull } = await import(pathToFileURL(
+            const { hasCiBuildSkipConfirmation, validateCiDefinition, validateCiRun, validateCiPull } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/.github/skills/ghaw-pr-security/scripts/security-review.mjs`));
             const trustedSha = process.env.TRUSTED_CI_SHA;
             if (!/^[0-9a-f]{40}$/.test(trustedSha || '')) throw Error('Missing trusted CI revision.');
@@ -91,7 +91,10 @@ jobs:
             if (candidates.length !== 1) throw Error('Expected exactly one current same-repository CI pull request.');
             const pr = (await github.rest.pulls.get({ ...context.repo, pull_number: candidates[0].number })).data;
             validateCiPull(pr, run, { ...identity, prNumber: pr.number });
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun,
+              { ...context.repo, run_id: run.id, per_page: 100 });
             for (const [key, value] of Object.entries({
+              native_builds_required: !hasCiBuildSkipConfirmation(jobs, run),
               pr_number: pr.number, head_sha: pr.head.sha, base_sha: pr.base.sha,
               head_ref: pr.head.ref, head_repo: pr.head.repo.full_name, base_ref: pr.base.ref,
               ci_run_id: run.id, ci_run_attempt: run.run_attempt,
@@ -128,8 +131,14 @@ jobs:
           HEAD_SHA: ${{ steps.admission.outputs.head_sha }}
           PR_NUMBER: ${{ steps.admission.outputs.pr_number }}
           SAME_REPO: 'true'
+          NATIVE_BUILDS_REQUIRED: ${{ steps.admission.outputs.native_builds_required }}
         run: |
           set -euo pipefail
+          if [ "$NATIVE_BUILDS_REQUIRED" = false ]; then
+            echo "applicable=false" >> "$GITHUB_OUTPUT"
+            echo "CI excluded these paths; automatic post-build review skipped." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
           [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]

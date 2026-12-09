@@ -18,17 +18,13 @@ env:
 # codeql-action v4 tag 5895b2c9be147bc7f1c75ce72c5cb577febb1907
 #   -> commit 33d7b85da1a04171e211befe2c739303b9a4c066
 jobs:
-  performance-scope:
+  ci-scope:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: read
-      contents: read
       pull-requests: read
     outputs:
       build_required: ${{ steps.changes.outputs.build != 'false' }}
-      comparison_base_sha: ${{ steps.scope.outputs.comparison_base_sha }}
-      tools_sha: ${{ steps.revision.outputs.tools_sha }}
     steps:
       - name: Select builds for changed paths
         id: changes
@@ -70,6 +66,19 @@ jobs:
       - name: Confirm builds not required
         if: steps.changes.outputs.build == 'false'
         run: echo "No build-relevant paths changed."
+      - name: Confirm default-target CI origin
+        if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.head.repo.id == github.repository_id
+        run: echo "Same-repository default-target PR CI."
+
+  performance-scope:
+    needs: ci-scope
+    if: needs.ci-scope.outputs.build_required == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      comparison_base_sha: ${{ steps.scope.outputs.comparison_base_sha }}
+      tools_sha: ${{ steps.revision.outputs.tools_sha }}
+    steps:
       - name: Resolve immutable native CI tools revision
         id: revision
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
@@ -82,9 +91,6 @@ jobs:
             if (matches?.length !== 1 || !/^[0-9a-f]{40}$/.test(matches[0].sha || ''))
               throw Error('Missing immutable native CI revision.');
             core.setOutput('tools_sha', matches[0].sha);
-      - name: Confirm default-target CI origin
-        if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.head.repo.id == github.repository_id
-        run: echo "Same-repository default-target PR CI."
       - name: Resolve performance comparison base
         id: scope
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
@@ -101,8 +107,8 @@ jobs:
             core.setOutput('comparison_base_sha', sha);
 
   cpp:
-    needs: performance-scope
-    if: ${{ !cancelled() && (needs.performance-scope.result != 'success' || needs.performance-scope.outputs.build_required == 'true') }}
+    needs: [ci-scope, performance-scope]
+    if: ${{ !cancelled() && (needs.ci-scope.result != 'success' || needs.ci-scope.outputs.build_required == 'true') }}
     name: C++ build
     runs-on: windows-2025-vs2026
     timeout-minutes: 120
@@ -117,9 +123,9 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - name: Require successful build scope
-        if: needs.performance-scope.result != 'success'
-        run: throw 'Build scope failed; required checks cannot be skipped.'
+      - name: Require successful CI preparation
+        if: needs.ci-scope.result != 'success' || needs.performance-scope.result != 'success'
+        run: throw 'CI preparation failed; required checks cannot be skipped.'
       - name: Checkout exact head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -355,8 +361,8 @@ jobs:
       payload-attempt: ${{ needs.cpp.outputs.payload-attempt }}
 
   rust:
-    needs: performance-scope
-    if: ${{ !cancelled() && (needs.performance-scope.result != 'success' || needs.performance-scope.outputs.build_required == 'true') }}
+    needs: [ci-scope, performance-scope]
+    if: ${{ !cancelled() && (needs.ci-scope.result != 'success' || needs.ci-scope.outputs.build_required == 'true') }}
     name: Rust build and unit tests
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
@@ -368,9 +374,9 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - name: Require successful build scope
-        if: needs.performance-scope.result != 'success'
-        run: throw 'Build scope failed; required checks cannot be skipped.'
+      - name: Require successful CI preparation
+        if: needs.ci-scope.result != 'success' || needs.performance-scope.result != 'success'
+        run: throw 'CI preparation failed; required checks cannot be skipped.'
       - name: Checkout exact head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
