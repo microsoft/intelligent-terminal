@@ -7484,7 +7484,10 @@ namespace winrt::TerminalApp::implementation
 
     void TerminalPage::_UpdateSidebarHistoryCurrentSession()
     {
-        if (!_DeferSidebarUpdates())
+        // During selection's theme sweep, drop history refresh requests without
+        // marking broad sidebar updates pending (which would force a full projection).
+        // Successful selection requests the final refresh after restoring the flag.
+        if (!_deferSidebarHistoryCurrentSessionRefresh && !_DeferSidebarUpdates())
         {
             _UpdateSidebarHistoryCurrentSessionCore();
         }
