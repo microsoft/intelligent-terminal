@@ -998,9 +998,13 @@ function getSuccessfulCiScopeJob(jobs, run) {
 }
 
 export function hasCiBuildSkipConfirmation(jobs, run) {
-  const confirmations = getSuccessfulCiScopeJob(jobs, run).steps?.filter(step => step.name === 'Confirm builds not required');
-  return confirmations?.length === 1 && confirmations[0].status === 'completed' &&
-    confirmations[0].conclusion === 'success';
+  if (!Array.isArray(jobs)) fail('CI scope confirmation requires native jobs.');
+  const confirmations = jobs.filter(job => job.name === 'native / ci-scope')
+    .flatMap(job => job.steps?.filter(step => step.name === 'Confirm builds not required') ?? []);
+  if (confirmations.length !== 1 || confirmations[0].status !== 'completed' ||
+      confirmations[0].conclusion !== 'success') return false;
+  getSuccessfulCiScopeJob(jobs, run);
+  return true;
 }
 
 export function getNativeCiWorkflowReference(run, repository) {

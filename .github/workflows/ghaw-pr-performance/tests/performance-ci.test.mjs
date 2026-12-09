@@ -153,12 +153,15 @@ test('controller admits only successful current same-repository CI; drafts cost 
     assert.equal(await admitPerformanceCi(draft.github, draft.context, draft.trusted), null);
 });
 
-test('controller admits verified no-build scope without weakening worker admission', async () => {
-    const f = fixture();
-    f.jobs[0].steps.push({ name: 'Confirm builds not required', status: 'completed', conclusion: 'success' });
-    for (const job of f.jobs.slice(1)) job.conclusion = 'skipped';
-    assert.equal((await admitPerformanceCi(f.github, f.context, f.trusted)).pr.number, 42);
-    assert.throws(() => verifyPerformanceCi(f), /native jobs/);
+test('controller skips verified no-build scope at every size without weakening worker admission', async () => {
+    for (const count of [1, 3000, 3001]) {
+        const f = fixture();
+        f.pr.changed_files = count;
+        f.jobs[0].steps.push({ name: 'Confirm builds not required', status: 'completed', conclusion: 'success' });
+        for (const job of f.jobs.slice(1)) job.conclusion = 'skipped';
+        assert.equal(await admitPerformanceCi(f.github, f.context, f.trusted), null);
+        assert.throws(() => verifyPerformanceCi(f), /native jobs/);
+    }
 });
 
 test('skipped builds require one successful no-build scope confirmation', async () => {

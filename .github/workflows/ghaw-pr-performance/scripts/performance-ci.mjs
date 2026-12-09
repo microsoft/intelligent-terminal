@@ -58,7 +58,7 @@ export async function admitPerformanceCi(github, context, trustedSha) {
     if (candidates.length !== 1) throw Error('Expected exactly one current same-repository CI pull request.');
     const pr = (await github.rest.pulls.get({ ...context.repo, pull_number: candidates[0].number })).data;
     validateCiPull(pr, run, { ...identity, prNumber: pr.number });
-    return pr.draft ? null : { pr, run };
+    return pr.draft || hasCiBuildSkipConfirmation(proof.jobs, run) ? null : { pr, run };
 }
 
 export function validatePerformanceArtifacts(artifacts, run) {

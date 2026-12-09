@@ -49,7 +49,7 @@ jobs:
             const { admitPerformanceCi } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/ghaw-pr-performance/scripts/performance-ci.mjs`));
             const admitted = await admitPerformanceCi(github, context, process.env.TRUSTED_CI_SHA);
-            if (!admitted) { core.info('Draft PR; performance inference skipped.'); return; }
+            if (!admitted) { core.info('No build-backed performance review required.'); return; }
             const { pr, run } = admitted;
             for (const [key, value] of Object.entries({
               pr_number: pr.number, head_sha: pr.head.sha, base_sha: pr.base.sha,

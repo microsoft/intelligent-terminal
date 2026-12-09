@@ -27,7 +27,7 @@ jobs:
         with:
           script: |
             const { pathToFileURL } = require('node:url');
-            const { validateCiRun, validateCiPull } = await import(pathToFileURL(
+            const { hasCiBuildSkipConfirmation, readNativeCiProvenance, validateNativeCiProvenance, validateCiRun, validateCiPull } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/.github/skills/ghaw-pr-security/scripts/security-review.mjs`));
             const { relevantPath } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/build/scripts/ci-accessibility-scope.mjs`));
@@ -47,6 +47,13 @@ jobs:
             const pr = (await github.rest.pulls.get({ ...context.repo, pull_number: candidates[0].number })).data;
             validateCiPull(pr, run, { ...identity, prNumber: pr.number });
             if (pr.draft) return;
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun,
+              { ...context.repo, run_id: run.id, per_page: 100 });
+            if (hasCiBuildSkipConfirmation(jobs, run)) {
+              const proof = await readNativeCiProvenance(github, context.repo, run, process.env.TRUSTED_SHA, jobs);
+              validateNativeCiProvenance(run, proof);
+              return;
+            }
             const files = await github.paginate(github.rest.pulls.listFiles,
               { ...context.repo, pull_number: pr.number, per_page: 100 });
             if (files.length < 3000 && !files.some(f => relevantPath(f.filename) || relevantPath(f.previous_filename || ''))) return;
