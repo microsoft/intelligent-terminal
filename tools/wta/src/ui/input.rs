@@ -1,6 +1,6 @@
 use ratatui::prelude::*;
 use ratatui::widgets::{Block, Borders, Padding, Paragraph};
-use unicode_width::UnicodeWidthChar;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::app::{App, ConnectionState};
 use crate::theme;
@@ -67,6 +67,17 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     // recommendation card or a selected completed turn). See
     // TabSession::input_has_nav_focus.
     let input_active = app.pane_focused && tab.input_has_nav_focus();
+    app.set_input_caret_cell(if input_active {
+        let anchor_col = viewport
+            .visible_lines
+            .get(viewport.cursor_row)
+            .map_or(viewport.cursor_col, |line| {
+                caret_anchor_col(line, viewport.cursor_col)
+            });
+        caret_cell(area, viewport.cursor_row, anchor_col)
+    } else {
+        None
+    });
 
     let lines: Vec<Line> = if tab.input.is_empty() {
         // Show a placeholder reflecting connection state. The "> " is its
@@ -170,6 +181,55 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
 
     let paragraph = Paragraph::new(lines).block(block);
     frame.render_widget(paragraph, area);
+}
+
+/// Display column, within `line`, of the painted caret.
+///
+/// `caret_col` comes from `wrap_input`, which counts every char as at least one
+/// cell (a combining accent included). The caret itself is painted after the
+/// text before it (see `push_caret_spans`), so its on-screen column is the
+/// *rendered* width of that text, where a combining mark adds no cell. Using
+/// the rendered width keeps the parked cursor on the painted caret.
+fn caret_anchor_col(line: &str, caret_col: usize) -> usize {
+    let mut before_len = 0;
+    let mut col = 0;
+    for ch in line.chars() {
+        if col >= caret_col {
+            break;
+        }
+        before_len += ch.len_utf8();
+        col += char_display_width(ch);
+    }
+    // `Paragraph` drops control characters (tabs included) when it paints a
+    // span, so they occupy no cell even though `wrap_input` budgets four for a
+    // tab. Measure only what is actually painted.
+    let rendered: String = line[..before_len]
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .collect();
+    UnicodeWidthStr::width(rendered.as_str())
+}
+
+/// Screen cell of the painted caret: border + left pad + prompt column, then
+/// the display column within the wrapped row. Clamped inside the text area so a
+/// caret at a full row never lands on the border.
+///
+/// Returns `None` when the box is too small to hold any text cell (fewer than
+/// three rows, or no column right of the border, padding and prompt), so the
+/// cursor is never parked on a border or outside the input.
+pub(crate) fn caret_cell(area: Rect, cursor_row: usize, cursor_col: usize) -> Option<(u16, u16)> {
+    let left = area
+        .x
+        .saturating_add(1 + INPUT_LEFT_PAD + INPUT_PROMPT_WIDTH);
+    let right = area.x.saturating_add(area.width).checked_sub(2)?;
+    let top = area.y.saturating_add(1);
+    let bottom = area.y.saturating_add(area.height).checked_sub(2)?;
+    if left > right || top > bottom {
+        return None;
+    }
+    let column = left.saturating_add(cursor_col.min(usize::from(u16::MAX)) as u16);
+    let row = top.saturating_add(cursor_row.min(usize::from(u16::MAX)) as u16);
+    Some((column.min(right), row.min(bottom)))
 }
 
 pub(crate) fn input_height(input: &str, cursor_pos: usize, total_width: u16) -> u16 {
@@ -509,8 +569,149 @@ fn clamp_cursor_to_boundary(input: &str, cursor_pos: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{input_height, input_viewport, push_caret_spans, push_styled_input};
+    use super::{
+        caret_anchor_col, caret_cell, input_height, input_viewport, push_caret_spans,
+        push_styled_input,
+    };
     use crate::theme;
+
+    #[test]
+    fn caret_cell_follows_wide_hangul_columns() {
+        use ratatui::layout::Rect;
+        let area = Rect::new(0, 10, 40, 3);
+        let input = "한글";
+        let viewport = input_viewport(input, input.len(), 36);
+        // border(1) + pad(1) + "> "(2) + two double-width glyphs (4 cells).
+        assert_eq!(
+            caret_cell(area, viewport.cursor_row, viewport.cursor_col),
+            Some((8, 11))
+        );
+    }
+
+    #[test]
+    fn caret_cell_stays_inside_the_box() {
+        use ratatui::layout::Rect;
+        let area = Rect::new(2, 5, 10, 3);
+        // Border column is x=11, so the last inner cell is x=10.
+        assert_eq!(caret_cell(area, 0, 500), Some((10, 6)));
+        assert_eq!(caret_cell(area, 9, 0), Some((6, 6)));
+    }
+
+    #[test]
+    fn caret_cell_is_none_when_no_text_cell_fits() {
+        use ratatui::layout::Rect;
+        // Fewer than three rows: only borders, no text row.
+        assert_eq!(caret_cell(Rect::new(0, 0, 40, 2), 0, 0), None);
+        assert_eq!(caret_cell(Rect::new(0, 0, 40, 0), 0, 0), None);
+        // Narrower than border + pad + prompt + one text column (6 cells).
+        assert_eq!(caret_cell(Rect::new(0, 0, 5, 3), 0, 0), None);
+        assert_eq!(caret_cell(Rect::new(0, 0, 0, 3), 0, 0), None);
+        // Smallest box that still holds a text cell.
+        assert_eq!(caret_cell(Rect::new(0, 0, 6, 3), 0, 0), Some((4, 1)));
+    }
+
+    /// Paints one wrapped row exactly like `render` does (via
+    /// `push_caret_spans`) into a real buffer and returns the x of the
+    /// reversed caret cell, relative to the start of the text.
+    fn painted_caret_x(input: &str, cursor_pos: usize) -> usize {
+        use ratatui::buffer::Buffer;
+        use ratatui::layout::Rect;
+        use ratatui::style::Modifier;
+        use ratatui::text::Line;
+        use ratatui::widgets::{Paragraph, Widget};
+
+        let viewport = input_viewport(input, cursor_pos, 30);
+        let line = &viewport.visible_lines[viewport.cursor_row];
+        let mut spans = Vec::new();
+        push_caret_spans(
+            &mut spans,
+            line,
+            viewport.visible_line_starts[viewport.cursor_row],
+            &[],
+            None,
+            viewport.cursor_col,
+            None,
+        );
+        let area = Rect::new(0, 0, 40, 1);
+        let mut buffer = Buffer::empty(area);
+        Paragraph::new(Line::from(spans)).render(area, &mut buffer);
+        (0..area.width)
+            .find(|x| buffer[(*x, 0)].modifier.contains(Modifier::REVERSED))
+            .map(usize::from)
+            .expect("the caret is painted as a reversed cell")
+    }
+
+    /// The anchor `render` records must land on the painted caret cell.
+    fn anchor_col(input: &str, cursor_pos: usize) -> usize {
+        let viewport = input_viewport(input, cursor_pos, 30);
+        caret_anchor_col(
+            &viewport.visible_lines[viewport.cursor_row],
+            viewport.cursor_col,
+        )
+    }
+
+    #[test]
+    fn caret_anchor_matches_painted_caret_for_plain_and_wide_text() {
+        for input in ["", "abc", "한글", "a한b", "테스트"] {
+            assert_eq!(
+                anchor_col(input, input.len()),
+                painted_caret_x(input, input.len()),
+                "caret at end of {input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn caret_anchor_ignores_combining_marks_like_the_painted_caret() {
+        // `e` + U+0301 renders as one cell, but `wrap_input` counts two.
+        let decomposed = "e\u{0301}";
+        assert_eq!(
+            input_viewport(decomposed, decomposed.len(), 30).cursor_col,
+            2
+        );
+        assert_eq!(anchor_col(decomposed, decomposed.len()), 1);
+        assert_eq!(painted_caret_x(decomposed, decomposed.len()), 1);
+
+        // Mixed with Hangul, at the end and in the middle of the text.
+        let mixed = "e\u{0301}한";
+        for cursor_pos in ["e\u{0301}".len(), mixed.len()] {
+            assert_eq!(
+                anchor_col(mixed, cursor_pos),
+                painted_caret_x(mixed, cursor_pos),
+                "caret at byte {cursor_pos} of {mixed:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn caret_anchor_ignores_tabs_like_the_painted_caret() {
+        // `Paragraph` paints no cell for a tab, but `wrap_input` budgets four.
+        let input = "a\tb";
+        assert_eq!(input_viewport(input, input.len(), 30).cursor_col, 6);
+        assert_eq!(anchor_col(input, input.len()), 2);
+        assert_eq!(painted_caret_x(input, input.len()), 2);
+
+        // Caret right before the tab: the caret glyph would be the tab itself,
+        // which `Paragraph` does not paint, so there is no painted cell to
+        // compare with. The anchor still sits where the tab would start.
+        assert_eq!(anchor_col(input, "a".len()), 1);
+
+        // Caret right after the tab and at the end.
+        for cursor_pos in ["a\t".len(), input.len()] {
+            assert_eq!(
+                anchor_col(input, cursor_pos),
+                painted_caret_x(input, cursor_pos),
+                "caret at byte {cursor_pos} of {input:?}"
+            );
+        }
+
+        // Tab-indented text with Hangul after it.
+        let indented = "\t테스트";
+        assert_eq!(
+            anchor_col(indented, indented.len()),
+            painted_caret_x(indented, indented.len())
+        );
+    }
 
     #[test]
     fn empty_input_uses_single_visible_row() {

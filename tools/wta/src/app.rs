@@ -6,7 +6,7 @@ use ratatui::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
@@ -115,6 +115,9 @@ pub use tab_state::{
 };
 pub(crate) use tab_state::{ChatReadingPosition, CompletedTurnViewportAnchor, DEFAULT_TAB_ID};
 pub use turn_state::{AutofixContext, ChunkKind, SubmittedPrompt, TurnOutcome, TurnState};
+
+/// Sentinel for "no caret cell painted this frame" in `App::input_caret_cell`.
+const NO_CARET_CELL: u32 = u32::MAX;
 
 // ─── MVP sessions origin filter ────────────────────────────────────────────────────
 //
@@ -1514,6 +1517,12 @@ pub struct App {
     /// opened pane is normally focused, and conpty only delivers an event
     /// on the *transition*, so absent a signal we assume focused.
     pub pane_focused: bool,
+    /// Screen cell (`col << 16 | row`, `u32::MAX` = none) where `ui::input`
+    /// painted the text caret this frame. `draw_frame` parks the (hidden) OS
+    /// cursor there so the IME composition string, which Windows Terminal
+    /// anchors at the real cursor, appears at the caret instead of wherever
+    /// the last diffed cell left the cursor.
+    pub input_caret_cell: AtomicU32,
     pub should_quit: bool,
     prompt_tx: mpsc::UnboundedSender<PromptSubmission>,
     #[cfg(test)]
@@ -1884,6 +1893,7 @@ impl App {
             terminal_rows: 24,
             terminal_cols: 80,
             pane_focused: true,
+            input_caret_cell: AtomicU32::new(NO_CARET_CELL),
             should_quit: false,
             prompt_tx,
             #[cfg(test)]
@@ -5461,6 +5471,20 @@ impl App {
         self.tab_id.as_deref().unwrap_or(DEFAULT_TAB_ID)
     }
 
+    /// Records the cell where the input caret was painted this frame (`None`
+    /// when the input is not the live caret target).
+    pub(crate) fn set_input_caret_cell(&self, cell: Option<(u16, u16)>) {
+        let packed = cell.map_or(NO_CARET_CELL, |(column, row)| {
+            (u32::from(column) << 16) | u32::from(row)
+        });
+        self.input_caret_cell.store(packed, Ordering::Relaxed);
+    }
+
+    pub(crate) fn take_input_caret_cell(&self) -> Option<(u16, u16)> {
+        let packed = self.input_caret_cell.swap(NO_CARET_CELL, Ordering::Relaxed);
+        (packed != NO_CARET_CELL).then(|| ((packed >> 16) as u16, (packed & 0xFFFF) as u16))
+    }
+
     /// Read-only view of the currently focused tab's per-tab state. Always
     /// non-panicking: `App::new` seeds `DEFAULT_TAB_ID` and
     /// `tab_changed` lazily creates the entry for any new tab via
@@ -5761,6 +5785,12 @@ impl App {
         crate::action_links::paint(terminal.backend_mut(), &action_overlay)?;
         self.painted_completed_turn_action_links
             .clone_from(&self.completed_turn_action_links);
+
+        // Keep the OS cursor hidden but parked on the painted caret: IME
+        // preedit text (Korean/Japanese/Chinese) is drawn at the real cursor.
+        if let Some((column, row)) = self.take_input_caret_cell() {
+            terminal.set_cursor_position((column, row))?;
+        }
 
         let backend_flush_started = std::time::Instant::now();
         terminal.backend_mut().flush()?;
