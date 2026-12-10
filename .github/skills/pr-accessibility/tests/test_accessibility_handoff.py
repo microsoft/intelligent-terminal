@@ -333,8 +333,8 @@ class CompiledGraphTests(unittest.TestCase):
 
     def test_existing_parallel_ci_build_publishes_payload_without_a_second_build(self):
         ci = yaml.safe_load((ROOT / ".github/workflows/pr-ci-native.yml").read_text(encoding="utf-8"))
-        self.assertEqual("performance-scope", ci["jobs"]["cpp"]["needs"])
-        self.assertEqual("performance-scope", ci["jobs"]["rust"]["needs"])
+        self.assertEqual(["ci-scope", "performance-scope"], ci["jobs"]["cpp"]["needs"])
+        self.assertEqual(["ci-scope", "performance-scope"], ci["jobs"]["rust"]["needs"])
         steps = ci["jobs"]["cpp"]["steps"]
         names = [step["name"] for step in steps]
         self.assertLess(names.index("Build production Terminal and C++ tests"),
@@ -351,7 +351,9 @@ class CompiledGraphTests(unittest.TestCase):
             self.assertIn("steps.accessibility-scope.outputs.required == 'true'",
                           next(step for step in steps if step["name"] == name)["if"])
         trigger = yaml.safe_load((ROOT / ".github/workflows/pr-ci.yml").read_text(encoding="utf-8"))
-        self.assertNotIn("doc/**", trigger[True]["pull_request"]["paths"])
+        self.assertNotIn("paths", trigger[True]["pull_request"])
+        changes = next(step for step in ci["jobs"]["ci-scope"]["steps"] if step.get("id") == "changes")
+        self.assertNotIn("doc/**", yaml.safe_load(changes["with"]["filters"])["build"])
         build = next(step for step in steps if step["name"] == "Build production Terminal and C++ tests")
         self.assertEqual(1, build["run"].count(r"Terminal\Tests\TestHostApp"))
 

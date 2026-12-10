@@ -14,7 +14,8 @@ function fixture() {
         head_sha: head, head_branch: 'topic', status: 'completed', conclusion: 'success' };
     run.referenced_workflows = [{ path: 'owner/repo/.github/workflows/pr-ci-native.yml@refs/pull/42/merge', sha: merge }];
     const commit = { sha: merge, parents: [{ sha: base }, { sha: head }] };
-    const jobs = ['native / performance-scope', 'native / C++ build', 'native / C++ unit tests', 'native / Rust build and unit tests']
+    const jobs = ['native / ci-scope', 'native / C++ build', 'native / C++ unit tests',
+        'native / Rust build and unit tests', 'native / performance-scope']
         .map(name => ({ name, run_id: 99, run_attempt: 2, status: 'completed', conclusion: 'success',
             steps: [{ name: 'Confirm default-target CI origin', status: 'completed', conclusion: 'success' }] }));
     const pr = { number: 42, state: 'open', draft: false,
@@ -152,6 +153,43 @@ test('controller admits only successful current same-repository CI; drafts cost 
     assert.equal(await admitPerformanceCi(draft.github, draft.context, draft.trusted), null);
 });
 
+test('controller skips verified no-build scope at every size without weakening worker admission', async () => {
+    for (const count of [1, 3000, 3001]) {
+        const f = fixture();
+        f.pr.changed_files = count;
+        f.jobs[0].steps.push({ name: 'Confirm builds not required', status: 'completed', conclusion: 'success' });
+        for (const job of f.jobs.slice(1)) job.conclusion = 'skipped';
+        assert.equal(await admitPerformanceCi(f.github, f.context, f.trusted), null);
+        assert.throws(() => verifyPerformanceCi(f), /native jobs/);
+    }
+});
+
+test('skipped builds require one successful no-build scope confirmation', async () => {
+    const confirmation = { name: 'Confirm builds not required', status: 'completed', conclusion: 'success' };
+    for (const steps of [
+        [],
+        [{ ...confirmation, conclusion: 'skipped' }],
+        [{ ...confirmation, conclusion: 'failure' }],
+        [{ ...confirmation, status: 'in_progress' }],
+        [confirmation, confirmation],
+    ]) {
+        const f = fixture();
+        f.jobs[0].steps.push(...steps);
+        for (const job of f.jobs.slice(1)) job.conclusion = 'skipped';
+        await assert.rejects(admitPerformanceCi(f.github, f.context, f.trusted), /native jobs/);
+    }
+});
+
+test('documentation-only scope never admits failed builds or an unsuccessful scope job', async () => {
+    for (const [index, conclusion] of [[0, 'skipped'], [0, 'failure'], [1, 'failure'], [3, 'cancelled'], [4, 'failure']]) {
+        const f = fixture();
+        f.jobs[0].steps.push({ name: 'Confirm builds not required', status: 'completed', conclusion: 'success' });
+        for (const job of f.jobs.slice(1)) job.conclusion = 'skipped';
+        f.jobs[index].conclusion = conclusion;
+        await assert.rejects(admitPerformanceCi(f.github, f.context, f.trusted), /native jobs/);
+    }
+});
+
 test('worker revalidates CI and requires both matching performance artifacts', () => {
     const f = fixture();
     assert.deepEqual(verifyPerformanceCi(f).identity, { runId: '99', runAttempt: 2,
@@ -242,7 +280,8 @@ test('workflow wiring has no direct PR inference and no native rebuild in the wo
     assert.match(ci, /Collect advisory C\+\+ performance diagnostics/);
     assert.match(ci, /Collect advisory Rust performance diagnostics/);
     assert.doesNotMatch(ci, /fetch-depth: 0/);
-    assert.match(ci, /Resolve performance comparison base/);
+    assert.match(ci, /comparison_base_sha: \$\{\{ steps\.comparison\.outputs\.base_sha \}\}/);
+    assert.match(ci, /comparison_base_sha: \$\{\{ needs\.ci-scope\.outputs\.comparison_base_sha \}\}/);
     assert.equal((ci.match(/credential\.helper=!gh auth git-credential/g) ?? []).length, 2);
 });
 
