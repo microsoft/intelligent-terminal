@@ -14005,6 +14005,8 @@ namespace TerminalAppLocalTests
             control.Close();
             VERIFY_IS_TRUE(control.TransferState() == TransferState::Closed);
             verifySkipped();
+            // Retire the detached source before queued layout/projection callbacks inspect it.
+            tab->Shutdown();
         });
     }
 
@@ -14228,8 +14230,40 @@ namespace TerminalAppLocalTests
             const auto manager = winrt::get_self<winrt::TerminalApp::implementation::ContentManager>(page->_manager);
             VERIFY_IS_FALSE(manager->HasReportedAgentStatus(control.ContentId()));
             VERIFY_ARE_EQUAL(CompletionKind::None, manager->UnreadAgentCompletion(control.ContentId()));
+            VERIFY_IS_FALSE(page->_IsAgentScopeEffective());
         });
 
+        bool projectionVerified = false;
+        const auto logProjectionFailure = wil::scope_exit([&]() {
+            if (!projectionVerified)
+            {
+                LOG_IF_FAILED(RunOnUIThread([&]() {
+                    const auto display = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->DisplayItemForTab(owner->TabViewItem());
+                    Log::Comment(NoThrowString().Format(
+                        L"OSC projection: vertical=%d selected=%d focused=%d scope=%d header=%d rows=%u batchDepth=%u pending=%d flushing=%d",
+                        page->_isVerticalLayout,
+                        page->_GetFocusedTabImpl() == owner,
+                        owner->IsFocused(),
+                        page->_IsAgentScopeEffective(),
+                        owner->_headerControl.Presentation().HasUnreadActivity(),
+                        display ? display.PaneItems().Size() : 0,
+                        page->_sidebarUpdateBatchDepth,
+                        page->_pendingSidebarUpdates,
+                        page->_flushingSidebarUpdates));
+                    Log::Comment(control.ProgramStatusJson().c_str());
+                    if (display)
+                    {
+                        for (const auto& pane : display.PaneItems())
+                        {
+                            Log::Comment(NoThrowString().Format(L"OSC row: id=%llu expected=%llu unread=%d",
+                                                                pane.ContentId(),
+                                                                control.ContentId(),
+                                                                pane.HasUnreadActivity()));
+                        }
+                    }
+                }));
+            }
+        });
         const std::u16string completed{ u"\x1b]7501;state=done\x1b\\\x1b]7501;state=idle\x1b\\" };
         TestOnUIThread([&]() {
             first->TerminalOutput.raise(winrt::array_view<const char16_t>{ completed.data(), completed.data() + completed.size() });
@@ -14242,6 +14276,7 @@ namespace TerminalAppLocalTests
                        return pane.ContentId() == control.ContentId() && pane.HasUnreadActivity();
                    });
         });
+        projectionVerified = true;
 
         TestOnUIThread([&]() {
             Json::Value snapshot;
