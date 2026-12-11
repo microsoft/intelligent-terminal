@@ -31819,6 +31819,58 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(hasSplitPane);
             VERIFY_IS_TRUE(hasSwapPane);
             VERIFY_IS_TRUE(hasTogglePaneZoom);
+
+            const auto control = page->_GetActiveControl();
+            control.SelectAll();
+            const auto normalMenu = control.ContextMenu();
+            const auto selectionMenu = control.SelectionContextMenu();
+            const auto originalNormalSecondaryCount = normalMenu.SecondaryCommands().Size();
+            const auto originalSelectionSecondaryCount = selectionMenu.SecondaryCommands().Size();
+            control.EnableAgentRightClickContextMenu(true);
+
+            const ScopedResourceLoader controlResources{ L"Microsoft.Terminal.Control/Resources" };
+            const auto pasteLabel = controlResources.GetLocalizedString(L"PasteCommandButton/Label");
+            const auto pasteWithSelectionLabel = controlResources.GetLocalizedString(
+                L"PasteWithSelectionCommandButton/Label");
+            const auto copyLabel = controlResources.GetLocalizedString(L"CopyCommandButton/Label");
+            const auto hasPrimaryLabel = [](const auto& flyout, const auto& label) {
+                for (const auto& command : flyout.PrimaryCommands())
+                {
+                    if (const auto button = command.template try_as<AppBarButton>();
+                        button && button.Label() == label)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            const auto verifyAgentMenu = [&](const auto& flyout,
+                                             const auto& paste,
+                                             const bool withSelection) {
+                // This is the same cleanup performed immediately before an agent menu is shown.
+                flyout.SecondaryCommands().Clear();
+                flyout.ShowAt(control);
+                VERIFY_ARE_EQUAL(0u, flyout.SecondaryCommands().Size());
+                VERIFY_IS_TRUE(hasPrimaryLabel(flyout, paste));
+                VERIFY_ARE_EQUAL(withSelection, hasPrimaryLabel(flyout, copyLabel));
+                flyout.Hide();
+
+                // Reopening must not repopulate the shell-specific commands.
+                flyout.ShowAt(control);
+                VERIFY_ARE_EQUAL(0u, flyout.SecondaryCommands().Size());
+                VERIFY_IS_TRUE(hasPrimaryLabel(flyout, paste));
+                VERIFY_ARE_EQUAL(withSelection, hasPrimaryLabel(flyout, copyLabel));
+                flyout.Hide();
+            };
+
+            verifyAgentMenu(normalMenu, pasteLabel, false);
+            verifyAgentMenu(selectionMenu, pasteWithSelectionLabel, true);
+
+            control.EnableAgentRightClickContextMenu(false);
+            page->_PopulateContextMenu(control, normalMenu, false);
+            VERIFY_IS_TRUE(normalMenu.SecondaryCommands().Size() > originalNormalSecondaryCount);
+            page->_PopulateContextMenu(control, selectionMenu, true);
+            VERIFY_IS_TRUE(selectionMenu.SecondaryCommands().Size() > originalSelectionSecondaryCount);
         });
     }
 
