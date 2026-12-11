@@ -1,54 +1,237 @@
 name: PR CI
 
+run-name: Native unread functional proof
+
 on:
-  pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
-    paths:
-      - 'src/**'
-      - 'tools/**'
-      - 'installer/**'
-      - 'build/**'
-      - 'dep/**'
-      - 'oss/**'
-      - 'res/**'
-      - '.cargo/**'
-      - '.github/**'
-      - '**/.github/**'
-      - '**/AGENTS.md'
-      - '**/CLAUDE.md'
-      - '**/GEMINI.md'
-      - '**/copilot-instructions.md'
-      - '**/SKILL.md'
-      - '**/*.instructions.md'
-      - '**/*.agent.md'
-      - '**/.mcp.json'
-      - '**/.claude/**'
-      - '**/.copilot/**'
-      - '**/.agents/**'
-      - '**/.gemini/**'
-      - 'test/accessibility/**'
-      - '*.props'
-      - '*.targets'
-      - '*.sln*'
-      - 'NuGet.Config'
-      - 'vcpkg.json'
-      - 'dirs'
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
-  actions: read
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: native-unread-proof-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  native:
-    uses: ./.github/workflows/pr-ci-native.yml
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: read
+  focused-native:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout exact proof snapshot
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Record product source identity
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -cne $env:EXPECTED_HEAD_SHA) {
+            throw 'The checked-out snapshot does not match the dispatched commit.'
+          }
+          $overlay = @(git diff --name-only HEAD^ HEAD)
+          if ($LASTEXITCODE -ne 0 -or $overlay.Count -ne 1 -or
+              $overlay[0] -cne '.github/workflows/pr-ci.yml') {
+            throw 'The proof overlay must change only this temporary CI workflow.'
+          }
+          $logs = 'Generated Files\background-unread-pr\native-ci'
+          New-Item -ItemType Directory -Path $logs -Force | Out-Null
+          $files = @(
+            'src\cascadia\TerminalApp\Tab.cpp'
+            'src\cascadia\TerminalApp\TerminalPage.cpp'
+            'src\cascadia\TerminalApp\TerminalPage.h'
+            'src\cascadia\LocalTests_TerminalApp\TabTests.cpp'
+          )
+          @{
+            proofCommit = $env:EXPECTED_HEAD_SHA
+            productCommit = (git rev-parse HEAD^)
+            sourceHashes = @($files | Get-FileHash -Algorithm SHA256 |
+              Select-Object Path, Hash)
+          } | ConvertTo-Json -Depth 4 |
+            Set-Content -LiteralPath "$logs\source-identity.json"
+          whoami /priv | Set-Content -LiteralPath "$logs\runner-token.txt"
+
+      - name: Build native TestHost and dependencies
+        shell: cmd
+        run: |
+          set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+          call tools\razzle.cmd
+          if errorlevel 1 exit /b 1
+          nuget restore OpenConsole.slnx -Verbosity quiet -NonInteractive
+          if errorlevel 1 exit /b 1
+          nuget restore dep\nuget\packages.config -Verbosity quiet -NonInteractive
+          if errorlevel 1 exit /b 1
+          "%MSBUILD%" OpenConsole.slnx /m:2 /v:minimal /nologo /p:Configuration=Debug /p:Platform=x64 /p:WindowsTerminalBranding=Dev /p:CreateHardLinksForCopyLocalIfPossible=true /p:AppxPackageSigningEnabled=false /p:GenerateAppxPackageOnBuild=false /p:AppxBundle=Never "/t:Terminal\Tests\TerminalApp_LocalTests;Terminal\Tests\TestHostApp" /fl "/flp:logfile=Generated Files\background-unread-pr\native-ci\build.log;verbosity=normal"
+          if errorlevel 1 exit /b 1
+
+      - name: Validate TestHost framework dependencies
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dependencies = @(& .\build\scripts\Get-DependenciesFromAppxRecipe.ps1 `
+            -Path 'bin\x64\Debug\TestHostApp\TestHostApp.build.appxrecipe')
+          if ($dependencies.Count -eq 0) {
+            throw 'The TestHost recipe contains no framework dependencies.'
+          }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $expectedFrameworks = @('Microsoft.UI.Xaml.2.8', 'Microsoft.VCLibs.140.00.Debug')
+          $expectedPublisher = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
+          foreach ($dependency in $dependencies) {
+            $archive = [IO.Compression.ZipFile]::OpenRead($dependency.FullName)
+            try {
+              $entry = $archive.GetEntry('AppxManifest.xml')
+              if (-not $entry) { throw "Framework has no manifest: $dependency" }
+              $reader = [IO.StreamReader]::new($entry.Open())
+              try { [xml]$framework = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            } finally { $archive.Dispose() }
+            $identity = $framework.Package.Identity
+            if ($identity.Name -notin $expectedFrameworks -or
+                $identity.Publisher -ne $expectedPublisher -or
+                $identity.ProcessorArchitecture -ne 'x64' -or
+                -not [Xml.XmlConvert]::ToBoolean([string]$framework.Package.Properties.Framework)) {
+              throw "Unexpected TestHost dependency: $dependency"
+            }
+            $installed = @(Get-AppxPackage -Name $identity.Name | Where-Object {
+              $_.Architecture -eq $identity.ProcessorArchitecture -and
+              [version]$_.Version -ge [version]$identity.Version -and
+              $_.Publisher -eq $identity.Publisher
+            })
+            if ($installed.Count -eq 0) {
+              Add-AppxPackage -Path $dependency.FullName -ErrorAction Stop
+            }
+          }
+
+      - name: Run ownership and related native cases
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Get-Location).Path
+          $testRoot = Join-Path $root 'bin\x64\Debug\TestHostApp'
+          $runner = Join-Path $root 'packages\Microsoft.Taef.10.100.251104001\build\Binaries\x64\TE.exe'
+          $logs = Join-Path $root 'Generated Files\background-unread-pr\native-ci'
+          foreach ($package in @(Get-AppxPackage -Name 'WindowsTerminal.TestHost')) {
+            if ($package.InstallLocation.TrimEnd('\') -ne $testRoot) {
+              throw "Another TestHost layout is registered: $($package.InstallLocation)"
+            }
+          }
+          Get-FileHash -Algorithm SHA256 `
+            "$testRoot\TerminalApp.dll", `
+            "$testRoot\TerminalApp.LocalTests.dll", `
+            "$testRoot\resources.pri" |
+            ConvertTo-Json | Set-Content -LiteralPath "$logs\payload-hashes.json"
+          $diagnostics = Join-Path $root 'Generated Files\background-unread-pr\crash-tools'
+          New-Item -ItemType Directory -Path $diagnostics -Force | Out-Null
+          Invoke-WebRequest 'https://download.sysinternals.com/files/Procdump.zip' `
+            -OutFile "$diagnostics\procdump.zip"
+          Expand-Archive -LiteralPath "$diagnostics\procdump.zip" -DestinationPath $diagnostics
+          $procdump = Join-Path $diagnostics 'procdump64.exe'
+          $signature = Get-AuthenticodeSignature -LiteralPath $procdump
+          if ($signature.Status -ne 'Valid' -or
+              $signature.SignerCertificate.Subject -notmatch '(?:^|, )CN=Microsoft Corporation(?:,|$)') {
+            throw 'The downloaded crash diagnostic tool is not validly Microsoft-signed.'
+          }
+          Get-FileHash -Algorithm SHA256 $procdump |
+            ConvertTo-Json | Set-Content -LiteralPath "$logs\crash-tool-hash.json"
+          $selectors = @(
+            '*SessionCompletionSkipsNonOwnedAndClearedContent*'
+            '*SessionCompletionUnreadFollowsTabFocus*'
+            '*PureOscBackgroundPaneProjectsUnreadWithoutAgentIdentity*'
+            '*StashingAgentPane*'
+            '*SessionCompletion*'
+            '*SessionAttentionUnread*'
+            '*PureOsc*'
+            '*ProgramStatusRefreshPreservesUnreadCompletionAcrossSnapshotGap*'
+            '*HiddenAgentPrewarmPreservesFullSize*'
+            '*ClosingAgentPaneSuppressesPrewarm*'
+            '*VisibleRootSplitKeepsEntranceAnimation*'
+          )
+          Set-Location -LiteralPath $testRoot
+          $results = foreach ($selector in $selectors) {
+            $name = $selector.Replace('*', '')
+            $crashWatch = $null
+            try {
+              if ($selector -eq '*SessionCompletionSkipsNonOwnedAndClearedContent*') {
+                $crashWatch = Start-Process -FilePath $procdump `
+                  -ArgumentList "-accepteula -e 1 -f C0000005 -n 1 -w TestHostApp.exe `"$logs`"" `
+                  -PassThru -NoNewWindow `
+                  -RedirectStandardOutput "$logs\crash-monitor.txt" `
+                  -RedirectStandardError "$logs\crash-monitor-errors.txt"
+                Start-Sleep -Seconds 1
+                if ($crashWatch.HasExited) { throw 'The native crash monitor failed to start.' }
+                Get-Content -LiteralPath "$logs\crash-monitor.txt" | ForEach-Object { Write-Host $_ }
+              }
+              $output = @(& $runner '.\TerminalApp.LocalTests.dll' "/name:$selector" `
+                '/stackTraceOnError' `
+                2>&1 | Tee-Object -FilePath "$logs\$name.txt")
+              $code = $LASTEXITCODE
+            } finally {
+              if ($crashWatch -and -not $crashWatch.HasExited) {
+                Stop-Process -Id $crashWatch.Id -Force
+              }
+            }
+            $summary = ($output | Select-String `
+              'Summary: Total=\d+, Passed=\d+, Failed=\d+, Blocked=\d+' |
+              ForEach-Object Line) -join [Environment]::NewLine
+            [pscustomobject]@{
+              selector = $selector
+              exitCode = $code
+              summary = $summary
+              passed = ($code -eq 0 -and
+                $summary -match 'Passed=[1-9]\d*, Failed=0, Blocked=0')
+            }
+          }
+          $results | ConvertTo-Json | Set-Content -LiteralPath "$logs\results.json"
+          if (@($results | Where-Object { -not $_.passed }).Count -gt 0) {
+            throw 'One or more focused native selectors failed or did not execute.'
+          }
+
+      - name: Record symbolic crash diagnostics
+        if: always()
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Get-Location).Path
+          $logs = Join-Path $root 'Generated Files\background-unread-pr\native-ci'
+          $dumps = @(Get-ChildItem -LiteralPath $logs -Filter '*.dmp' -Recurse)
+          if ($dumps.Count -eq 0) {
+            'No crash dump was collected by the focused crash monitor.' |
+              Set-Content -LiteralPath "$logs\crash-analysis.txt"
+            exit 0
+          }
+          $debugger = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Debuggers\x64\cdb.exe'
+          if (-not (Test-Path -LiteralPath $debugger)) {
+            'Crash diagnostics unavailable: the runner has no SDK cdb.exe. Raw memory dumps are not published.' |
+              Tee-Object -FilePath "$logs\crash-analysis.txt"
+            exit 0
+          }
+          $testRoot = Join-Path $root 'bin\x64\Debug\TestHostApp'
+          foreach ($dump in $dumps) {
+            $arguments = '-y "{0};srv*{1}\symbols*https://msdl.microsoft.com/download/symbols" -z "{2}" -c ".ecxr;kv;q"' -f $testRoot, $logs, $dump.FullName
+            $analysis = Start-Process -FilePath $debugger -ArgumentList $arguments `
+              -PassThru -NoNewWindow `
+              -RedirectStandardOutput "$logs\$($dump.BaseName)-stack.txt" `
+              -RedirectStandardError "$logs\$($dump.BaseName)-debugger-errors.txt"
+            if (-not $analysis.WaitForExit(60000)) {
+              Stop-Process -Id $analysis.Id -Force
+              throw "Crash analysis timed out for $($dump.Name)."
+            }
+            if ($analysis.ExitCode -ne 0) {
+              throw "Crash analysis failed for $($dump.Name): $($analysis.ExitCode)."
+            }
+          }
+
+      - name: Retain exact proof logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: native-unread-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            Generated Files\background-unread-pr\native-ci\*.txt
+            Generated Files\background-unread-pr\native-ci\*.json
+            Generated Files\background-unread-pr\native-ci\*.log
+          if-no-files-found: error
+          retention-days: 30
