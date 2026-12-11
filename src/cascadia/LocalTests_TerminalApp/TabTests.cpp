@@ -14141,14 +14141,14 @@ namespace TerminalAppLocalTests
             const auto display = strip->DisplayItemForTab(owner->TabViewItem());
             VERIFY_IS_NOT_NULL(display);
             VERIFY_IS_TRUE(std::ranges::any_of(display.PaneItems(), [&](const auto& pane) {
-                return pane.ContentId() == control.ContentId() && pane.HasUnreadActivity();
+                return pane.ContentId() == owner->GetRootPane()->ContentId().value() && pane.HasUnreadActivity();
             }));
 
             page->_richTabAgentStatusByPaneId.clear();
             page->_richTabAgentStatusBySessionId.clear();
             VERIFY_IS_TRUE(owner->_headerControl.Presentation().HasUnreadActivity());
             VERIFY_IS_TRUE(std::ranges::any_of(display.PaneItems(), [&](const auto& pane) {
-                return pane.ContentId() == control.ContentId() && pane.HasUnreadActivity();
+                return pane.ContentId() == owner->GetRootPane()->ContentId().value() && pane.HasUnreadActivity();
             }));
         });
 
@@ -14166,7 +14166,7 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(owner->_headerControl.Presentation().HasUnreadActivity());
             const auto display = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->DisplayItemForTab(owner->TabViewItem());
             VERIFY_IS_TRUE(std::ranges::any_of(display.PaneItems(), [&](const auto& pane) {
-                return pane.ContentId() == control.ContentId() && pane.HasUnreadActivity();
+                return pane.ContentId() == owner->GetRootPane()->ContentId().value() && pane.HasUnreadActivity();
             }));
 
             const auto paneId = winrt::to_string(::Microsoft::Console::Utils::GuidToPlainString(first->SessionId()));
@@ -14233,37 +14233,6 @@ namespace TerminalAppLocalTests
             VERIFY_IS_FALSE(page->_IsAgentScopeEffective());
         });
 
-        bool projectionVerified = false;
-        const auto logProjectionFailure = wil::scope_exit([&]() {
-            if (!projectionVerified)
-            {
-                LOG_IF_FAILED(RunOnUIThread([&]() {
-                    const auto display = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->DisplayItemForTab(owner->TabViewItem());
-                    Log::Comment(NoThrowString().Format(
-                        L"OSC projection: vertical=%d selected=%d focused=%d scope=%d header=%d rows=%u batchDepth=%u pending=%d flushing=%d",
-                        page->_isVerticalLayout,
-                        page->_GetFocusedTabImpl() == owner,
-                        owner->IsFocused(),
-                        page->_IsAgentScopeEffective(),
-                        owner->_headerControl.Presentation().HasUnreadActivity(),
-                        display ? display.PaneItems().Size() : 0,
-                        page->_sidebarUpdateBatchDepth,
-                        page->_pendingSidebarUpdates,
-                        page->_flushingSidebarUpdates));
-                    Log::Comment(control.ProgramStatusJson().c_str());
-                    if (display)
-                    {
-                        for (const auto& pane : display.PaneItems())
-                        {
-                            Log::Comment(NoThrowString().Format(L"OSC row: id=%llu expected=%llu unread=%d",
-                                                                pane.ContentId(),
-                                                                control.ContentId(),
-                                                                pane.HasUnreadActivity()));
-                        }
-                    }
-                }));
-            }
-        });
         const std::u16string completed{ u"\x1b]7501;state=done\x1b\\\x1b]7501;state=idle\x1b\\" };
         TestOnUIThread([&]() {
             first->TerminalOutput.raise(winrt::array_view<const char16_t>{ completed.data(), completed.data() + completed.size() });
@@ -14273,10 +14242,9 @@ namespace TerminalAppLocalTests
             return owner->_headerControl.Presentation().HasUnreadActivity() &&
                    display &&
                    std::ranges::any_of(display.PaneItems(), [&](const auto& pane) {
-                       return pane.ContentId() == control.ContentId() && pane.HasUnreadActivity();
+                       return pane.ContentId() == owner->GetRootPane()->ContentId().value() && pane.HasUnreadActivity();
                    });
         });
-        projectionVerified = true;
 
         TestOnUIThread([&]() {
             Json::Value snapshot;
@@ -14296,7 +14264,7 @@ namespace TerminalAppLocalTests
             const auto display = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->DisplayItemForTab(owner->TabViewItem());
             VERIFY_IS_NOT_NULL(display);
             VERIFY_IS_TRUE(std::ranges::any_of(display.PaneItems(), [&](const auto& pane) {
-                return pane.ContentId() == control.ContentId() && pane.HasUnreadActivity();
+                return pane.ContentId() == owner->GetRootPane()->ContentId().value() && pane.HasUnreadActivity();
             }));
 
             VERIFY_IS_TRUE(page->_SelectTab(0));
@@ -14432,7 +14400,7 @@ namespace TerminalAppLocalTests
             VERIFY_IS_NOT_NULL(display);
             VERIFY_ARE_EQUAL(1u, display.PaneItems().Size());
             const auto pane = display.PaneItems().GetAt(0);
-            VERIFY_ARE_EQUAL(control.ContentId(), pane.ContentId());
+            VERIFY_ARE_EQUAL(owner->GetRootPane()->ContentId().value(), pane.ContentId());
             VERIFY_IS_NOT_NULL(pane.IconSource());
             VERIFY_ARE_EQUAL(uint64_t{ 1 }, pane.ProgressState());
             VERIFY_ARE_EQUAL(0u, pane.ProgressValue());
@@ -14449,7 +14417,7 @@ namespace TerminalAppLocalTests
             const auto display = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->DisplayItemForTab(owner->TabViewItem());
             VERIFY_ARE_EQUAL(1u, display.PaneItems().Size());
             const auto pane = display.PaneItems().GetAt(0);
-            VERIFY_ARE_EQUAL(control.ContentId(), pane.ContentId());
+            VERIFY_ARE_EQUAL(owner->GetRootPane()->ContentId().value(), pane.ContentId());
             VERIFY_ARE_EQUAL(uint64_t{ 1 }, pane.ProgressState());
             VERIFY_ARE_EQUAL(37u, pane.ProgressValue());
             VERIFY_IS_TRUE(pane.IsProgressRingActive());
@@ -14464,7 +14432,7 @@ namespace TerminalAppLocalTests
             const auto display = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->DisplayItemForTab(owner->TabViewItem());
             VERIFY_ARE_EQUAL(1u, display.PaneItems().Size());
             const auto pane = display.PaneItems().GetAt(0);
-            VERIFY_ARE_EQUAL(control.ContentId(), pane.ContentId());
+            VERIFY_ARE_EQUAL(owner->GetRootPane()->ContentId().value(), pane.ContentId());
             VERIFY_ARE_EQUAL(uint64_t{ 3 }, pane.ProgressState());
             VERIFY_IS_TRUE(pane.IsProgressRingActive());
             VERIFY_IS_TRUE(pane.IsProgressRingIndeterminate());
