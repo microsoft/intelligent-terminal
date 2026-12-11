@@ -3211,11 +3211,17 @@ namespace winrt::TerminalApp::implementation
                         if (dispatcher)
                         {
                             auto weakControl = winrt::make_weak(termControl);
-                            dispatcher.TryEnqueue(DispatcherQueuePriority::Low, [weakControl, weakThis = get_weak()]() {
+                            const auto tabContent = Content();
+                            const auto xamlRoot = tabContent ? tabContent.XamlRoot() : nullptr;
+                            const auto focusedElement = xamlRoot ? WUX::Input::FocusManager::GetFocusedElement(xamlRoot) : nullptr;
+                            dispatcher.TryEnqueue(DispatcherQueuePriority::Low, [weakControl, weakThis = get_weak(), xamlRoot, focusedElement]() {
                                 const auto tab = weakThis.get();
                                 const auto ctrl = weakControl.get();
-                                // A transferred layout may restore a different final focus.
-                                if (tab && ctrl && tab->GetActiveTerminalControl() == ctrl)
+                                // Layout may clear IsFocused; only restore if actual XAML focus is unchanged.
+                                if (tab && ctrl && xamlRoot && ctrl.IsLoaded() &&
+                                    ctrl.XamlRoot() == xamlRoot &&
+                                    tab->GetActiveTerminalControl() == ctrl &&
+                                    WUX::Input::FocusManager::GetFocusedElement(xamlRoot) == focusedElement)
                                 {
                                     ctrl.Focus(winrt::Windows::UI::Xaml::FocusState::Programmatic);
                                 }
