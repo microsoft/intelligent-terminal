@@ -83,6 +83,22 @@ namespace winrt::TerminalApp::implementation
         return {};
     }
 
+    bool ContentManager::_UsesNativeAgentFallback(const TerminalContent& content) const noexcept
+    {
+        const auto& provider = content.explicitNativeAgentProviderId.empty() ?
+                                   content.nativeAgentProviderId :
+                                   content.explicitNativeAgentProviderId;
+        return !content.agentHelper && !provider.empty() &&
+               (!_nativeAgentSessionEventsEnabled || !::Microsoft::Terminal::Settings::Model::AgentRegistry::SupportsSessionHooks(provider));
+    }
+
+    bool ContentManager::UsesNativeAgentFallback(const uint64_t contentId) const
+    {
+        std::lock_guard lock{ _mutex };
+        const auto it = _content.find(contentId);
+        return it != _content.end() && _UsesNativeAgentFallback(it->second);
+    }
+
     std::optional<ContentManager::NativeAgentObservationIdentity> ContentManager::NativeAgentObservationForContent(const uint64_t contentId) const
     {
         std::lock_guard lock{ _mutex };
@@ -101,11 +117,183 @@ namespace winrt::TerminalApp::implementation
         return it == _content.end() ? 0 : it->second.ownerGeneration;
     }
 
+    void ContentManager::RecordNativeAgentProgramPublication(const uint64_t contentId, const uint64_t modeEpoch, const std::optional<uint64_t> revision)
+    {
+        std::lock_guard lock{ _mutex };
+        if (const auto it = _content.find(contentId); it != _content.end() && it->second.observation.modeEpoch == modeEpoch)
+        {
+            auto& identity = it->second.observation;
+            if (revision)
+            {
+                identity.publishedProgramRevision = std::max(identity.publishedProgramRevision, *revision);
+            }
+            else
+            {
+                // Fence even an in-flight sessions/list response for the retired foreground.
+                identity.retiredProgramRevision = identity.publishedProgramRevision;
+            }
+        }
+    }
+
+    bool ContentManager::MatchesNativeAgentProgramAuthority(const uint64_t contentId, const uint64_t modeEpoch, const uint64_t receiverGeneration, const uint64_t sinceRevision) const
+    {
+        std::lock_guard lock{ _mutex };
+        const auto it = _content.find(contentId);
+        if (it == _content.end())
+        {
+            return false;
+        }
+        const auto& content = it->second;
+        const auto& identity = content.observation;
+        return modeEpoch != 0 && identity.modeEpoch == modeEpoch &&
+               identity.receiverGeneration == receiverGeneration &&
+               content.observationOwnerGeneration == content.ownerGeneration &&
+               sinceRevision > identity.retiredProgramRevision;
+    }
+
+    bool ContentManager::BeginProgramBadgeCandidate(const uint64_t contentId, const uint64_t modeEpoch, const uint64_t revision)
+    {
+        std::lock_guard lock{ _mutex };
+        if (const auto it = _content.find(contentId); it != _content.end())
+        {
+            auto& identity = it->second.observation;
+            if (identity.modeEpoch == modeEpoch && revision > identity.retiredProgramRevision &&
+                (!identity.programBadgeCandidate || revision > *identity.programBadgeCandidate))
+            {
+                identity.programBadgeCandidate = revision;
+                identity.programBadgeApproved.reset();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void ContentManager::ResolveProgramBadgeCandidate(const uint64_t contentId, const NativeAgentObservationIdentity& expected, const uint64_t revision, const bool approved, const bool active)
+    {
+        std::lock_guard lock{ _mutex };
+        if (const auto it = _content.find(contentId); it != _content.end())
+        {
+            auto& content = it->second;
+            auto& identity = content.observation;
+            if (it->second.observationOwnerGeneration == it->second.ownerGeneration &&
+                identity.modeEpoch == expected.modeEpoch && identity.receiverGeneration == expected.receiverGeneration)
+            {
+                if (identity.programBadgeCandidate == revision && revision > identity.retiredProgramRevision)
+                {
+                    identity.programBadgeApproved = active;
+                }
+                if (identity.retiredPendingBadgeCandidate == revision)
+                {
+                    identity.retiredPendingBadgeCandidate.reset();
+                    if (approved)
+                    {
+                        content.retiredProgressReceipt = content.LegacyProgressFence();
+                    }
+                    content.pendingRetiredProgressReceipt.reset();
+                }
+            }
+        }
+    }
+
+    uint64_t ContentManager::NativeAgentProgressReceipt(const uint64_t contentId) const
+    {
+        std::lock_guard lock{ _mutex };
+        const auto it = _content.find(contentId);
+        return it == _content.end() ? 0 : it->second.progressReceipt;
+    }
+
+    bool ContentManager::ClaimNativeAgentProgressReceipt(const uint64_t contentId, const uint64_t receipt)
+    {
+        std::lock_guard lock{ _mutex };
+        if (const auto it = _content.find(contentId);
+            it != _content.end() && receipt > it->second.publishedProgressReceipt &&
+            receipt > it->second.LegacyProgressFence().value_or(0))
+        {
+            it->second.publishedProgressReceipt = receipt;
+            return true;
+        }
+        return false;
+    }
+
+    void ContentManager::RetireNativeAgentBadge(const uint64_t contentId, const uint64_t modeEpoch, const uint64_t promptProgressReceipt)
+    {
+        std::lock_guard lock{ _mutex };
+        if (const auto it = _content.find(contentId); it != _content.end() && it->second.observation.modeEpoch == modeEpoch)
+        {
+            auto& content = it->second;
+            auto& identity = content.observation;
+            if (identity.programBadgeCandidate && identity.programBadgeApproved != false)
+            {
+                if (identity.programBadgeApproved.has_value())
+                {
+                    content.retiredProgressReceipt = promptProgressReceipt;
+                    content.pendingRetiredProgressReceipt.reset();
+                }
+                else
+                {
+                    content.pendingRetiredProgressReceipt = promptProgressReceipt;
+                }
+                if (content.progressReceipt == promptProgressReceipt)
+                {
+                    content.parsedProgress.reset();
+                }
+                identity.retiredPendingBadgeCandidate = identity.programBadgeApproved.has_value() ? std::nullopt : identity.programBadgeCandidate;
+            }
+            identity.programBadgeCandidate.reset();
+            identity.programBadgeApproved.reset();
+        }
+    }
+
+    bool ContentManager::SuppressesNativeAgentLegacyBadge(const uint64_t contentId, const uint64_t receiverGeneration, const bool includeRetiredProgress) const
+    {
+        std::lock_guard lock{ _mutex };
+        if (const auto it = _content.find(contentId); it != _content.end())
+        {
+            const auto& content = it->second;
+            const auto& identity = content.observation;
+            return (includeRetiredProgress && content.LegacyProgressFence() == content.progressReceipt) ||
+                   (identity.receiverGeneration == receiverGeneration &&
+                    content.observationOwnerGeneration == content.ownerGeneration &&
+                    identity.programBadgeCandidate && identity.programBadgeApproved != false);
+        }
+        return false;
+    }
+
+    bool ContentManager::SuppressesNativeAgentLegacyPercent(const uint64_t contentId) const
+    {
+        std::lock_guard lock{ _mutex };
+        const auto it = _content.find(contentId);
+        if (it != _content.end())
+        {
+            const auto fence = it->second.LegacyProgressFence();
+            return fence && it->second.progressValueReceipt <= *fence;
+        }
+        return false;
+    }
+
+    bool ContentManager::HasPendingProgramBadgeCandidate(const uint64_t contentId, const uint64_t receiverGeneration, const uint64_t modeEpoch, const uint64_t revision) const
+    {
+        std::lock_guard lock{ _mutex };
+        const auto it = _content.find(contentId);
+        if (it == _content.end())
+        {
+            return false;
+        }
+        const auto& content = it->second;
+        const auto& identity = content.observation;
+        return identity.receiverGeneration == receiverGeneration && identity.modeEpoch == modeEpoch &&
+               content.observationOwnerGeneration == content.ownerGeneration &&
+               ((identity.programBadgeCandidate == revision && !identity.programBadgeApproved.has_value()) ||
+                identity.retiredPendingBadgeCandidate == revision);
+    }
+
     std::optional<ContentManager::NativeAgentObservationIdentity> ContentManager::RecordNativeAgentProgress(
         const uint64_t contentId,
         const winrt::guid& paneId,
         const uint64_t progressState,
-        const uint64_t ownerGeneration)
+        const uint64_t ownerGeneration,
+        uint64_t* const receipt,
+        const bool replacesPercent)
     {
         std::lock_guard lock{ _mutex };
         if (const auto it = _content.find(contentId);
@@ -115,6 +303,15 @@ namespace winrt::TerminalApp::implementation
             if (const auto connection = it->second.core.Core().Connection();
                 connection && connection.SessionId() == paneId)
             {
+                ++it->second.progressReceipt;
+                if (replacesPercent)
+                {
+                    it->second.progressValueReceipt = it->second.progressReceipt;
+                }
+                if (receipt)
+                {
+                    *receipt = it->second.progressReceipt;
+                }
                 it->second.parsedProgress = std::pair{ paneId, progressState };
                 if (it->second.observation.modeEpoch != 0 &&
                     it->second.observationOwnerGeneration == it->second.ownerGeneration)
@@ -194,6 +391,19 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
+    void ContentManager::_FenceReplacedNativeAgentProgress(TerminalContent& content)
+    {
+        const auto& identity = content.observation;
+        if (content.LegacyProgressFence() ||
+            (identity.programBadgeCandidate && identity.programBadgeApproved != false))
+        {
+            // An old masked receipt and its value cannot become the replacement's progress.
+            content.retiredProgressReceipt = content.progressReceipt;
+            content.pendingRetiredProgressReceipt.reset();
+            content.parsedProgress.reset();
+        }
+    }
+
     void ContentManager::_ConfirmNativeAgentOwner(
         TerminalContent& content,
         const winrt::hstring& providerId,
@@ -211,6 +421,7 @@ namespace winrt::TerminalApp::implementation
                               (!owner.location.empty() && !location.empty() && owner.location != location));
         if (changed)
         {
+            _FenceReplacedNativeAgentProgress(content);
             content.parsedProgress.reset();
             ++content.ownerGeneration;
         }
@@ -256,6 +467,10 @@ namespace winrt::TerminalApp::implementation
                 identity.agentSessionId != agentSessionId || identity.location != observationLocation ||
                 identity.receiverGeneration != receiverGeneration)
             {
+                if (identity.modeEpoch != 0 && it->second.observationOwnerGeneration == it->second.ownerGeneration)
+                {
+                    _FenceReplacedNativeAgentProgress(it->second);
+                }
                 const auto retainQualified = identity.providerId == provider &&
                     (agentSessionId.empty() ? identity.agentSessionId.empty() : identity.qualifiedSessionId == agentSessionId) &&
                     (observationLocation.empty() || identity.qualifiedLocation == observationLocation);
@@ -292,6 +507,7 @@ namespace winrt::TerminalApp::implementation
         std::lock_guard lock{ _mutex };
         if (const auto it = _content.find(contentId); it != _content.end())
         {
+            _FenceReplacedNativeAgentProgress(it->second);
             it->second.observation = {};
         }
     }
@@ -306,13 +522,14 @@ namespace winrt::TerminalApp::implementation
                                                                    std::chrono::system_clock::now().time_since_epoch())
                                                                    .count());
             it->second.paneCreationSequence = ++_nativeAgentPaneCreationSequence;
+            _FenceReplacedNativeAgentProgress(it->second);
             it->second.observation = {};
             it->second.observationAdmitted = false;
             it->second.completion = {};
             it->second.reportedAgentStatusPaneId.reset();
             it->second.parsedProgress.reset();
             it->second.lastConfirmedOwner = {};
-            if (!_nativeAgentSessionEventsEnabled)
+            if (_UsesNativeAgentFallback(it->second))
             {
                 it->second.explicitNativeAgentProviderId = winrt::hstring{};
                 _agentBindings.erase(contentId);
@@ -328,6 +545,7 @@ namespace winrt::TerminalApp::implementation
         {
             for (auto& [id, content] : _content)
             {
+                _FenceReplacedNativeAgentProgress(content);
                 content.observation = {};
                 content.completion = {};
             }
@@ -354,19 +572,16 @@ namespace winrt::TerminalApp::implementation
     bool ContentManager::AcceptsAgentSessionEvents(const winrt::guid& paneId) const
     {
         std::lock_guard lock{ _mutex };
-        if (_nativeAgentSessionEventsEnabled)
-        {
-            return true;
-        }
         for (const auto& [id, content] : _content)
         {
             const auto connection = content.core.Core().Connection();
             if (connection && connection.SessionId() == paneId)
             {
-                return content.agentHelper;
+                return content.agentHelper ||
+                       (_nativeAgentSessionEventsEnabled && !_UsesNativeAgentFallback(content));
             }
         }
-        return false;
+        return _nativeAgentSessionEventsEnabled;
     }
 
     void ContentManager::UpdateAgentCompletion(
@@ -416,6 +631,22 @@ namespace winrt::TerminalApp::implementation
         return false;
     }
 
+    ContentManager::UnreadAgentCompletionKind ContentManager::UnreadAgentCompletion(const uint64_t contentId) const
+    {
+        std::lock_guard lock{ _mutex };
+        if (const auto it = _content.find(contentId);
+            it != _content.end() && it->second.completion.HasUnread())
+        {
+            const auto& completion = it->second.completion;
+            const auto connection = it->second.core.Core().Connection();
+            if (connection && connection.SessionId() == completion.paneId)
+            {
+                return completion.UnreadKind();
+            }
+        }
+        return UnreadAgentCompletionKind::None;
+    }
+
     bool ContentManager::HasUnreadAgentCompletion(
         const winrt::guid& paneId, const std::string_view sessionId, const std::string_view providerId) const
     {
@@ -423,7 +654,7 @@ namespace winrt::TerminalApp::implementation
         for (const auto& [id, content] : _content)
         {
             const auto& completion = content.completion;
-            if (completion.unread && completion.paneId == paneId &&
+            if (completion.HasUnread() && completion.paneId == paneId &&
                 completion.sessionId == sessionId && completion.providerId == providerId)
             {
                 const auto connection = content.core.Core().Connection();
@@ -439,9 +670,9 @@ namespace winrt::TerminalApp::implementation
         std::optional<winrt::guid> changed;
         {
             std::lock_guard lock{ _mutex };
-            if (const auto it = _content.find(contentId); it != _content.end() && it->second.completion.unread)
+            if (const auto it = _content.find(contentId); it != _content.end() && it->second.completion.HasUnread())
             {
-                it->second.completion.unread = false;
+                it->second.completion.MarkRead();
                 changed = it->second.completion.paneId;
             }
         }
@@ -541,7 +772,7 @@ namespace winrt::TerminalApp::implementation
                 std::lock_guard lock{ _mutex };
                 if (const auto found = _content.find(contentId); found != _content.end())
                 {
-                    if (!_nativeAgentSessionEventsEnabled && !found->second.agentHelper && found->second.observation.modeEpoch != 0)
+                    if (_UsesNativeAgentFallback(found->second) && found->second.observation.modeEpoch != 0)
                     {
                         retired = found->second.observation;
                     }
@@ -707,17 +938,32 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    void ContentManager::KeepTab(const winrt::TerminalApp::TerminalPage& owner, const winrt::TerminalApp::Tab& tab)
+    KeptWindowGeometry ContentManager::CaptureKeptWindowGeometry(const winrt::TerminalApp::TerminalPage& owner)
+    {
+        _CheckThread();
+        THROW_HR_IF(E_INVALIDARG, !owner);
+        KeptWindowGeometry geometry;
+        geometry.bounds = { 0, 0, static_cast<float>(owner.ActualWidth()), static_cast<float>(owner.ActualHeight()) };
+        geometry.captureOrdinal = ++_keptGeometryCaptureOrdinal;
+        const auto request = winrt::make<LaunchPositionRequest>();
+        winrt::get_self<TerminalPage>(owner)->RequestLaunchPosition.raise(owner, request);
+        const auto position = request.Position();
+        if (position.X && position.Y)
+        {
+            geometry.position = position;
+        }
+        return geometry;
+    }
+
+    void ContentManager::KeepTab(const winrt::TerminalApp::TerminalPage& owner, const winrt::TerminalApp::Tab& tab, const KeptWindowGeometry* geometry)
     {
         _CheckThread();
         THROW_HR_IF(E_INVALIDARG, !owner || !tab);
         const auto impl = winrt::get_self<Tab>(tab);
         const winrt::guid id{ impl->StableId() };
         THROW_HR_IF(E_ILLEGAL_METHOD_CALL, !impl->KeepRunning() || _keptGroups.contains(id));
-        const winrt::Windows::Foundation::Rect bounds{
-            0, 0, static_cast<float>(owner.ActualWidth()), static_cast<float>(owner.ActualHeight())
-        };
-        _keptGroups.emplace(id, KeptGroup{ owner, tab, bounds, false, SharedWta::Instance().AcquireKeepRunningLease() });
+        const auto snapshot = geometry ? *geometry : CaptureKeptWindowGeometry(owner);
+        _keptGroups.emplace(id, KeptGroup{ owner, tab, snapshot, false, SharedWta::Instance().AcquireKeepRunningLease() });
         _NotifyKeptSessionsChanged();
     }
 
@@ -810,6 +1056,23 @@ namespace winrt::TerminalApp::implementation
         return it == _keptGroups.end() ? nullptr : it->second.owner;
     }
 
+    void ContentManager::MarkKeptGroupSelectedOnWindowClose(const winrt::TerminalApp::TerminalPage& owner, const winrt::guid& groupId)
+    {
+        _CheckThread();
+        const auto it = _keptGroups.find(groupId);
+        if (it != _keptGroups.end() && it->second.owner == owner && !it->second.restoring)
+        {
+            it->second.selectedOnWindowClose = true;
+        }
+    }
+
+    bool ContentManager::WasKeptGroupSelectedOnWindowClose(const winrt::guid& groupId)
+    {
+        _CheckThread();
+        const auto it = _keptGroups.find(groupId);
+        return it != _keptGroups.end() && !it->second.restoring && it->second.selectedOnWindowClose;
+    }
+
     winrt::Windows::Foundation::Collections::IVectorView<winrt::TerminalApp::IPaneContent> ContentManager::KeptPanes()
     {
         _CheckThread();
@@ -844,7 +1107,39 @@ namespace winrt::TerminalApp::implementation
         _CheckThread();
         const auto it = _keptGroups.find(groupId);
         THROW_HR_IF(E_INVALIDARG, it == _keptGroups.end());
-        return it->second.bounds;
+        return it->second.geometry.bounds;
+    }
+
+    winrt::TerminalApp::WindowRequestedArgs ContentManager::KeptWindowRequest(const winrt::Windows::Foundation::Collections::IVectorView<winrt::guid>& groups)
+    {
+        _CheckThread();
+        THROW_HR_IF(E_INVALIDARG, !groups || groups.Size() == 0);
+        winrt::Windows::Foundation::Rect bounds{};
+        const KeptWindowGeometry* newestPosition{};
+        winrt::guid newestGroup{};
+        for (const auto& groupId : groups)
+        {
+            const auto it = _keptGroups.find(groupId);
+            THROW_HR_IF(E_INVALIDARG, it == _keptGroups.end());
+            THROW_HR_IF(E_ILLEGAL_METHOD_CALL, it->second.restoring);
+            const auto& saved = it->second.geometry;
+            bounds.Width = std::max(bounds.Width, saved.bounds.Width);
+            bounds.Height = std::max(bounds.Height, saved.bounds.Height);
+            if (saved.position &&
+                (!newestPosition || saved.captureOrdinal > newestPosition->captureOrdinal ||
+                 (saved.captureOrdinal == newestPosition->captureOrdinal && groupId < newestGroup)))
+            {
+                newestPosition = &saved;
+                newestGroup = groupId;
+            }
+        }
+        winrt::TerminalApp::WindowRequestedArgs request{ winrt::hstring{}, winrt::hstring{}, bounds };
+        request.KeptGroupIds(winrt::single_threaded_vector<winrt::guid>(wil::to_vector(groups)));
+        if (newestPosition)
+        {
+            request.KeptLaunchPosition(newestPosition->position);
+        }
+        return request;
     }
 
     void ContentManager::CompleteKeptGroupReattach(const winrt::guid& groupId, const bool committed)

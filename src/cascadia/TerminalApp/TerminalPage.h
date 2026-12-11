@@ -25,6 +25,7 @@
 #include "WindowListRequest.g.h"
 #include "Toast.h"
 #include "SharedWta.h"
+#include "ProgramStatusPresentation.h"
 
 #include "WindowsPackageManagerFactory.h"
 #include "../inc/CustomModelProviderUtils.h"
@@ -59,6 +60,7 @@ namespace winrt::Microsoft::Terminal::Settings
 
 namespace winrt::TerminalApp::implementation
 {
+    struct KeptWindowGeometry;
     struct TerminalSettingsCache;
 
     inline constexpr uint32_t DefaultRowsToScroll{ 3 };
@@ -214,6 +216,7 @@ namespace winrt::TerminalApp::implementation
         void RequestSetMaximized(bool newMaximized);
 
         void SetStartupActions(std::vector<Microsoft::Terminal::Settings::Model::ActionAndArgs> actions);
+        void SetStartupSidebarCollapsed(std::optional<bool> collapsed) noexcept { _startupSidebarCollapsed = collapsed; }
         void SetStartupTransfer(uint64_t transferId) noexcept { _startupTransferId = transferId; }
         void ContentTransferReceiverReady();
         void SetStartupConnection(winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection connection);
@@ -285,9 +288,13 @@ namespace winrt::TerminalApp::implementation
         void OnAgentSwitchRequested(hstring eventJson);
         void OnCloseAgentPaneRequested(hstring eventJson);
         void OnDefaultPasteRequested(hstring eventJson);
+        void OnAgentContextMenuRequested(hstring eventJson);
         void OnAgentStateChanged(hstring eventJson);
         void OnResumeInNewAgentTabRequested(hstring eventJson);
+        Windows::Foundation::IAsyncOperation<hstring> CreateNativeProfileResumeTab(hstring eventJson);
+        void _OnResumeInNewAgentTabRequested(hstring eventJson, Json::Value* creationReceipt);
         void OnPaneAgentSessionChanged(hstring eventJson);
+        void OnVerifiedNativeHook(hstring eventJson, winrt::guid paneId, uint64_t rootProcessHandle);
         void OnAgentChipTargetChanged(hstring eventJson);
         void OnRestartAgentStackRequested(hstring eventJson);
         void OnAgentSessionsRetired(hstring eventJson);
@@ -361,6 +368,7 @@ namespace winrt::TerminalApp::implementation
         bool _tabLayoutTransitionPreviousVertical{ false };
         bool _isVerticalRailVisible{ true };
         bool _isVerticalRailCollapsed{ false };
+        std::optional<bool> _startupSidebarCollapsed;
         Windows::UI::Xaml::Controls::Button _sidebarPaneFocusStop{ nullptr };
         winrt::weak_ref<Microsoft::Terminal::Control::TermControl> _sidebarPaneFocusShell;
         TerminalApp::TabStripFilterMode _tabFilterMode{ TerminalApp::TabStripFilterMode::AllTabs };
@@ -371,6 +379,7 @@ namespace winrt::TerminalApp::implementation
         bool _pendingSidebarUpdates{ false };
         bool _flushingSidebarUpdates{ false };
         bool _sidebarUpdateFlushQueued{ false };
+        bool _deferSidebarHistoryCurrentSessionRefresh{ false };
         bool _mutatingTabCollections{ false };
         bool _suppressTabFocusRequests{ false };
         uint64_t _historyRequestGeneration{ 0 };
@@ -789,7 +798,7 @@ namespace winrt::TerminalApp::implementation
         // Serialize and raise a `{type:"event", method, params}` envelope on
         // ProtocolVtSequenceReceived. Single source of the wta protocol-event
         // wire shape — callers just supply the method name and a params object.
-        void _RaiseProtocolEvent(std::string_view method, const Json::Value& params);
+        bool _RaiseProtocolEvent(std::string_view method, const Json::Value& params);
         // Raises one `connection_state` protocol event. Terminal end states
         // (`closed` / `failed`) must go through `_TryRaiseTerminalEndStateEvent`
         // so only the first producer emits.
@@ -997,7 +1006,7 @@ namespace winrt::TerminalApp::implementation
         bool _applyingSidebarFilters{ false };
         ::TerminalApp::SidebarTelemetry::KeyboardEntry _sidebarKeyboardEntry;
         bool _IsSidebarElement(const Windows::Foundation::IInspectable& element) const;
-        bool _KeepTabRunning(const winrt::com_ptr<Tab>& tab);
+        bool _KeepTabRunning(const winrt::com_ptr<Tab>& tab, const KeptWindowGeometry* geometry = nullptr);
         friend struct ContentManager;
         void _SettingsButtonOnClick(const IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& eventArgs);
         void _CommandPaletteButtonOnClick(const IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& eventArgs);
@@ -1070,7 +1079,13 @@ namespace winrt::TerminalApp::implementation
             std::string tabId;
             Json::Value location;
             Json::Value inferredHistoryKey;
+            bool inputRequired{};
+            bool canonicalError{};
+            bool canonicalWorking{};
+            std::string inputMessage;
             bool launchMetadata{ false };
+            std::optional<uint64_t> oscAuthoritySinceRevision;
+            uint64_t oscAuthorityModeEpoch{ 0 };
         };
         static bool _IsBuiltinAgentProviderId(std::string_view id);
         static bool _ShouldUseIncomingAgentProvider(std::string_view existingProviderId, std::string_view incomingProviderId);
@@ -1090,14 +1105,34 @@ namespace winrt::TerminalApp::implementation
         std::optional<_RichTabAgentInfo> _RichTabAgentInfoForControl(const Microsoft::Terminal::Control::TermControl& control);
         void _UpdateAgentCompletions();
         void _ReadFocusedPaneAgentActivity(Tab& tab);
-        bool _HasUnreadAgentActivity(const Microsoft::Terminal::Control::TermControl& control);
+        bool _HasUnreadAgentActivity(const Microsoft::Terminal::Control::TermControl& control, bool* needsAttention = nullptr);
         void _RefreshTabUnreadActivity(Tab& tab);
         void _AgentCompletionChanged(const winrt::guid& paneId);
         bool _HistoryItemHasUnreadCompletion(const TerminalApp::TabStripHistoryItem& item) const;
         std::string_view _AgentStatusForPresentation(const _RichTabAgentInfo& info) const;
         void _SyncNativeAgentStatusMode();
         void _PublishNativeAgentSignal(const Microsoft::Terminal::Control::TermControl& control, bool attention, uint64_t progressState);
-        void _PublishNativeAgentObservation(const Microsoft::Terminal::Control::TermControl& control, std::string_view kind, bool reset = false, std::optional<uint64_t> progressState = std::nullopt, bool birthBeforeReset = false);
+        void _UpdateProgramStatusForTab(Tab& tab);
+        ::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus _ProgramPaneStatus(const Json::Value& snapshot, const Microsoft::Terminal::Control::TermControl& control);
+        static std::optional<::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus> _ParseHistoryProgramStatus(const Json::Value& pane);
+        static winrt::hstring _ProgramSummaryText(const ::Microsoft::Terminal::ProgramStatusPresentation::Summary& summary);
+        void _PublishNativeAgentObservation(const Microsoft::Terminal::Control::TermControl& control, std::string_view kind, bool reset = false, std::optional<uint64_t> progressState = std::nullopt, bool birthBeforeReset = false, Json::Value* promptContext = nullptr, uint64_t promptProgressReceipt = 0);
+        void _OnPaneAgentSessionChanged(hstring eventJson, std::optional<uint64_t> verifiedHostContentId);
+        uint64_t _nativeAgentPromptSequence{ 0 };
+        std::optional<uint64_t> _programBadgeDispositionReceiver;
+        struct _ProgramBadgeRetry
+        {
+            Json::Value probe;
+            uint64_t contentId;
+            uint64_t receiver;
+            uint64_t epoch;
+            uint64_t revision;
+            unsigned attempts{ 0 };
+        };
+        std::vector<_ProgramBadgeRetry> _programBadgeRetries;
+        bool _programBadgeRetryScheduled{ false };
+        void _ScheduleProgramBadgeRetry();
+        safe_void_coroutine _RetryProgramBadgeDisposition();
         static std::string _NativeAgentObservationSource(const Microsoft::Terminal::Control::TermControl& control, const winrt::hstring& backend);
         static Json::Value _NativeAgentObservationLocation(std::string_view source);
         std::optional<bool> _lastEffectiveAgentSessionManagementEnabled;
@@ -1107,7 +1142,14 @@ namespace winrt::TerminalApp::implementation
         std::pair<bool, std::optional<std::string>> _RichTabAgentCwdForControl(const Microsoft::Terminal::Control::TermControl& control);
         bool _RichTabCwdDependentFieldsVisible() const;
         std::vector<std::string> _SelectedRichTabVisibleFields() const;
-        winrt::hstring _AgentIconForControl(const Microsoft::Terminal::Control::TermControl& control, const winrt::hstring& profileIcon);
+        winrt::hstring _AgentIconForControl(const Microsoft::Terminal::Control::TermControl& control,
+                                            const winrt::hstring& profileIcon,
+                                            const winrt::Microsoft::Terminal::Settings::Model::Profile& profile = nullptr);
+        winrt::Microsoft::Terminal::Settings::Model::Profile _FindNativeAgentProfile(
+            const winrt::hstring& providerId,
+            const winrt::hstring& sessionId,
+            std::optional<winrt::guid> requestedGuid = std::nullopt);
+        winrt::hstring _ResolveSidebarHistoryIconPath(const TerminalApp::TabStripHistoryItem& item);
         std::unordered_map<std::string, std::string> _BuildRichTabFirstPartyFields(const Microsoft::Terminal::Control::TermControl& control);
         void _UpdateRichTabFirstPartyFields(const Microsoft::Terminal::Control::TermControl& control);
         void _LogSidebarRowFieldsTelemetry(const char* source) const;
@@ -1292,6 +1334,12 @@ namespace winrt::TerminalApp::implementation
             winrt::hstring resumeCommandline;
             winrt::hstring backend;
             winrt::hstring cwd;
+            struct VerifiedHost
+            {
+                uint64_t contentId;
+                uint64_t afterRevision;
+            };
+            std::optional<VerifiedHost> verifiedHost;
         };
         // Most recent resumable agent session observed in each shell pane.
         // Retained after the CLI exits so a persisted-layout restore can

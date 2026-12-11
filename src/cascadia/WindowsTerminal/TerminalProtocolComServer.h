@@ -10,9 +10,15 @@
 
 #include <wrl/implements.h>
 #include <wrl/client.h>
+#include <wil/resource.h>
 
 #include "ITerminalProtocol.h"
 #include "../inc/BoundedDispatchQueue.h"
+
+namespace Json
+{
+    class Value;
+}
 
 // Per-brand CLSIDs — same pattern as CTerminalHandoff. Reused unchanged from the
 // previous WinRT/MBM server, so WT_COM_CLSID discovery on the client is identical.
@@ -63,6 +69,7 @@ TerminalProtocolComServer : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::
     STDMETHODIMP ListProfiles(BSTR* json) override;
     STDMETHODIMP CreateAgentCliTab(unsigned __int64 windowId, BSTR profile, BSTR commandline, BSTR title, BSTR startingDirectory, boolean suppressAppTitle, boolean background, BSTR providerId, BSTR* json) override;
     STDMETHODIMP SplitAgentCliPane(GUID sessionId, BSTR direction, float size, BSTR profile, BSTR commandline, boolean background, BSTR providerId, BSTR* json) override;
+    STDMETHODIMP CreateNativeProfileResumeTab(unsigned __int64 windowId, BSTR eventJson, BSTR* json) override;
 
     // Static setup — must be called before s_StartListening().
     static void s_setEmperor(WindowEmperor* emperor) noexcept;
@@ -140,9 +147,16 @@ private:
     static void _dispatchAgentSwitchToPage(const winrt::hstring& eventJson);
     static void _dispatchCloseAgentPaneToPage(const winrt::hstring& eventJson);
     static void _dispatchDefaultPasteToPage(const winrt::hstring& eventJson);
+    static void _dispatchAgentContextMenuToPage(const winrt::hstring& eventJson);
     static void _dispatchAgentStateChangedToPage(const winrt::hstring& eventJson);
     static void _dispatchResumeInNewAgentTabToPage(const winrt::hstring& eventJson);
-    static void _dispatchPaneAgentSessionToPage(const winrt::hstring& eventJson);
+    struct NativeHookOrigin
+    {
+        wil::unique_handle root;
+        wil::unique_handle agent;
+    };
+    static std::shared_ptr<NativeHookOrigin> _verifyNativeHookOrigin(const Json::Value& params) noexcept;
+    static void _dispatchPaneAgentSessionToPage(const winrt::hstring& eventJson, winrt::guid paneId = {}, const std::shared_ptr<NativeHookOrigin>& origin = {});
     static void _dispatchAgentChipTargetToPage(const winrt::hstring& eventJson);
     static void _dispatchRestartAgentStackToPage(const winrt::hstring& eventJson);
     static void _dispatchAgentSessionsRetiredToPage(const winrt::hstring& eventJson);

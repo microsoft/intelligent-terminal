@@ -189,6 +189,21 @@
   <data name="FreOverlay_ErrorDetectionAutoFixOption.Content" xml:space="preserve"><value>Zisťovať a opravovať chyby</value><comment>Dropdown option that detects shell errors and automatically sends failed commands to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
   <data name="FreOverlay_ErrorDetectionOffOption.Content" xml:space="preserve"><value>Vypnuté</value><comment>Dropdown option that disables automatic shell error detection.</comment></data>
   <data name="FreOverlay_ErrorDetectionAutoFixPolicyLocked" xml:space="preserve"><value>Možnosť automatickej opravy spravuje vaša organizácia.</value><comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment></data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>Asistent AI nie je k dispozícii</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Nenašiel sa žiadny agent AI. Nainštalujte agenta (napr. copilot, gemini) a uistite sa, že je v premennej PATH, alebo ho nakonfigurujte v časti Nastavenia &gt; Agenti AI.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>Agenti AI sú obmedzení</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Politika vašej organizácie nepovoľuje žiadnych agentov AI. Požiadajte o pomoc správcu IT.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve"><value>Toto nastavenie spravuje vaša organizácia.</value><comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Relácie</value>
@@ -400,6 +415,30 @@
     <value>Zistite, ako to ručne opraviť</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Našiel sa neplatný regulárny výraz.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Integrácia prostredia príkazového riadka bola inicializovaná</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Integrácia prostredia príkazového riadka bola nastavená. Prejaví sa až v nových reláciách prostredia príkazového riadka (PowerShell, bash alebo WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Integrácia prostredia príkazového riadka je už nastavená</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Integrácia prostredia príkazového riadka je už nastavená pre prostredia zistené v systéme (PowerShell, bash alebo WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Chyba integrácie prostredia príkazového riadka</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Integráciu prostredia príkazového riadka sa nepodarilo inicializovať. Pozrite si podrobnosti nižšie a skúste to znova.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>Politika spúšťania PowerShellu blokuje skripty.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -419,6 +458,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Použitie</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>tokeny</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Kontextové okno</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Poznámka: Nerozpoznané argumenty sa automaticky odovzdajú podpríkazu 'new-tab'.
+Napríklad 'wt -p "Ubuntu" -d C:\' je ekvivalentom 'wt new-tab -p "Ubuntu" -d C:\'.
+Všetky dostupné možnosti zobrazíte spustením 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Asistent AI</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -496,9 +541,9 @@
     <value>Metadáta karty</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>Stav agenta</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>Stav</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>Aktuálny pracovný adresár</value>
@@ -601,8 +646,652 @@
     <value>Používať bočný panel vo všetkých oknách aplikácie Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Zmena rozloženia kariet vyžaduje reštart</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Nové rozloženie kariet sa použije po reštartovaní aplikácie Windows Terminal.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>pás kariet</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Správanie pri ukončení môžete nastaviť v rozšírených nastaveniach profilu.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Viac nezobrazovať</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Toto okno terminálu je spustené ako správca</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Pracovné priestory</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Počet nájdených návrhov: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Vyhľadávajú sa aktualizácie...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>K dispozícii je aktualizácia.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Inštalovať teraz</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>Pole "newTabMenu" obsahuje viacero položiek typu "remainingProfiles". Zohľadní sa iba prvá z nich.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>Vlastnosť "__content" je vyhradená na interné použitie</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Otvoriť dialógové okno s informáciami o produkte</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Otvoriť výber farby tejto karty</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Otvoriť paletu príkazov</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Otvoriť novú kartu s aktívnym profilom v aktuálnom adresári</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Exportovať obsah textovej vyrovnávacej pamäte do textového súboru</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Otvoriť dialógové okno vyhľadávania</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Premenovať túto kartu</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Otvoriť stránku nastavení</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Otvoriť novú tablu s aktívnym profilom v aktuálnom adresári</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Zavrieť všetky karty napravo od tejto karty</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Zavrieť všetky karty pod touto kartou</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Niektoré prostriedky (napríklad icon alebo backgroundImage) uvedené v nastaveniach sa nepodarilo nájsť.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Pri analýze klávesových skratiek sa našli upozornenia:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• Našla sa klávesová skratka s príliš veľkým počtom reťazcov v poli "keys". Pole "keys" má obsahovať iba jednu reťazcovú hodnotu.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Nepodarilo sa analyzovať všetky podpríkazy vnoreného príkazu.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Našla sa klávesová skratka, ktorej chýbala hodnota povinného parametra. Táto skratka sa bude ignorovať.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Zadaná téma "theme" sa v zozname tém nenašla. Dočasne sa použije predvolená hodnota.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Nepodarilo sa rozbaliť príkaz s nastavenou vlastnosťou "iterateOn". Tento príkaz sa bude ignorovať.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Našiel sa príkaz s neplatnou hodnotou "colorScheme". Tento príkaz sa bude ignorovať. Pri nastavovaní hodnoty "colorScheme" skontrolujte, či sa zhoduje s hodnotou "name" farebnej schémy v zozname "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Našiel sa príkaz "splitPane" s neplatnou hodnotou "size". Tento príkaz sa bude ignorovať. Veľkosť musí byť väčšia ako 0 a menšia ako 1.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Nepodarilo sa analyzovať "startupActions".</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Našlo sa viacero premenných prostredia s rovnakým názvom odlišujúcim sa len veľkosťou písmen – použije sa iba jedna hodnota.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Voliteľný príkaz s argumentmi, ktorý sa spustí v novej karte alebo table</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Uložiť príkazový riadok ako vstupnú akciu</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Voliteľný argument</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Voliteľný argument</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Presunúť zameranie na inú kartu</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Presunúť zameranie na nasledujúcu kartu</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>Alias pre podpríkaz "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Presunúť zameranie na predchádzajúcu kartu</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Zamerať kartu na zadanom indexe</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Presunúť zameranú tablu na kartu na zadanom indexe</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Presunúť zameranú tablu na inú kartu</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>Alias pre podpríkaz "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Zadajte veľkosť ako podiel nadradenej tably. Platné hodnoty sú väčšie ako 0 a menšie ako 1.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Vytvoriť novú kartu</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>Alias pre podpríkaz "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Presunúť zameranie na inú tablu</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>Alias pre podpríkaz "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Zamerať tablu na zadanom indexe</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Otvoriť so zadaným profilom. Prijíma názov alebo identifikátor GUID profilu</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Nastaví premennú WT_SESSION; musí ísť o identifikátor GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Vytvoriť novú rozdelenú tablu</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>Alias pre podpríkaz "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Vytvoriť novú tablu vodorovným rozdelením (ako [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Vytvoriť novú tablu zvislým rozdelením (ako [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Vytvoriť novú tablu duplikovaním profilu zameranej tably</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Otvoriť v zadanom adresári namiesto hodnoty "startingDirectory" nastavenej v profile</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Otvoriť terminál so zadaným názvom namiesto hodnoty "title" nastavenej v profile</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Otvoriť kartu so zadanou farbou vo formáte #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Otvoriť kartu s názvom tabTitle namiesto predvoleného názvu a potlačiť správy aplikácie o zmene názvu</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Pri vytváraní novej karty alebo tably zdediť vlastné premenné prostredia terminálu namiesto vytvorenia nového bloku prostredia. Táto možnosť je predvolene zapnutá, ak je zadaný "command". </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Otvoriť kartu so zadanou farebnou schémou namiesto hodnoty "colorScheme" nastavenej v profile</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Zobraziť verziu aplikácie</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Spustiť maximalizované okno</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Spustiť okno v režime celej obrazovky</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Presunúť zameranie na susednú tablu v zadanom smere</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>Alias pre podpríkaz "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Smer presunu zamerania</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Vymeniť zameranú tablu so susednou tablou v zadanom smere</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Smer presunu zameranej tably</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Spustiť okno v režime sústredenia</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Tento parameter je interným implementačným detailom a nemal by sa používať.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Zadajte okno terminálu, v ktorom sa spustí daný príkazový riadok. "0" vždy označuje aktuálne okno. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Zadajte polohu terminálu vo formáte "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Zadajte počet stĺpcov a riadkov terminálu vo formáte "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Stlačením tlačidla otvoríte novú kartu terminálu s predvoleným profilom. Otvorením rozbaľovacej ponuky vyberiete profil, ktorý chcete otvoriť.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Nová karta</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Otvoriť novú kartu</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+kliknutie rozdelí aktuálne okno</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+kliknutie otvorí nové okno</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+kliknutie otvorí ako správca</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Zavrieť</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Zavrieť</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Minimalizovať</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Minimalizovať</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Informácie</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Odoslať pripomienky</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Verzia:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Zdrojový kód</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Dokumentácia</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Poznámky k vydaniu</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Zásady ochrany osobných údajov</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Oznámenia tretích strán</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Zrušiť</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Chcete zavrieť všetky okná?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Zavrieť všetko</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Chcete zavrieť všetky karty?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Zavrieť všetko</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Chcete zavrieť túto kartu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Zavrieť kartu</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Chcete zavrieť túto tablu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Zavrieť tablu</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Chcete zavrieť tieto karty?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Zavrieť karty</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Chcete zavrieť tieto tably?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Zavrieť tably</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Viac sa nepýtať</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Zrušiť</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Napriek tomu zavrieť</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Upozornenie</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Chystáte sa zavrieť terminál iba na čítanie. Chcete pokračovať?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Zrušiť</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Chystáte sa prilepiť text dlhší ako 5 KiB. Chcete pokračovať?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Napriek tomu prilepiť</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Upozornenie</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Zrušiť</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Chystáte sa prilepiť text, ktorý obsahuje viacero riadkov. Prilepenie tohto textu do prostredia príkazového riadka môže viesť k neočakávanému spusteniu príkazov. Chcete pokračovať?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Napriek tomu prilepiť</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Upozornenie</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Zadajte názov príkazu...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Žiadne zodpovedajúce príkazy</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Režim vyhľadávania akcií</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Režim názvov kariet</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Režim príkazového riadka</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Režim výziev pre agenta</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Režim úloh agenta na pozadí</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Opýtajte sa agenta...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Spustiť úlohu agenta na pozadí...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Ďalšie možnosti pre "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Spustenie príkazového riadka vyvolá nasledujúce príkazy:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Nepodarilo sa analyzovať príkazový riadok:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Paleta príkazov</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Prepínač kariet</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Zadajte názov karty...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Žiadny zodpovedajúci názov karty</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Zadajte príkazový riadok wt, ktorý chcete spustiť</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Ďalšie možnosti pre "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Zadajte názov príkazu...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Žiadne zodpovedajúce príkazy</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Ponuka návrhov</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Ďalšie možnosti</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Počet nájdených návrhov: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Karmínová</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Oceľovomodrá</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Stredná morská zelená</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tmavooranžová</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Stredná fialovočervená</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Žiarivá modrá</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Limetkovozelená</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Žltá</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Modrofialová</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Bridlicovomodrá</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Limetková</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Svetlohnedá</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Purpurová</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Azúrová</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Nebeská modrá</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tmavosivá</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Tento odkaz je neplatný:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Tento typ odkazu momentálne nie je podporovaný:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Zrušiť</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Tento odkaz môže viesť na nebezpečné miesto. Hypertextové prepojenia môžu poškodiť počítač a údaje. V záujme ochrany počítača klikajte iba na odkazy z dôveryhodných zdrojov.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Napriek tomu otvoriť</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Nastavenia</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Nepodarilo sa zapísať do súboru nastavení. Skontrolujte povolenia súboru, uistite sa, že nemá nastavený príznak iba na čítanie a že máte povolený zápis.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Späť</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Späť</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Ladenie</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Chyba</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Informácie</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Upozornenie</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Obsah schránky (ukážka):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Ďalšie možnosti</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Okno</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>nepomenované okno</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Pomenovať toto okno...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Premenovať toto okno...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (nepomenované)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Odstrániť pracovný priestor?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Otvoriť pracovný priestor</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Odstrániť "{0}"?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Naozaj chcete odstrániť "{0}"? Odstránia sa aj relácie priradené k tomuto pracovnému priestoru.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Odstrániť</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Zrušiť</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Zadajte nový názov:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Zrušiť</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Maximalizovať</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Obnoviť pôvodnú veľkosť</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Paleta príkazov</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Zamerať terminál</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Obnoviť</value>
@@ -746,24 +1435,242 @@
     <value>{0} · V inom okne</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Rozdeliť tablu</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Kliknutím pravým tlačidlom vyberte smer rozdelenia – doprava/nadol/nahor/doľava</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Rozdeliť tablu nadol</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Rozdeliť tablu doprava</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Rozdeliť tablu nahor</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Rozdeliť tablu doľava</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Duplikovať</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Vymeniť tablu</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Vymeniť tablu nadol</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Vymeniť tablu doprava</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Vymeniť tablu nahor</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Vymeniť tablu doľava</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Prepnúť zväčšenie tably</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Zavrieť ostatné tably</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Vyhľadávanie na webe</value>
+  </data>
   <data name="TabColorChoose"><value>Zmeniť farbu karty</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Vlastná</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Obnoviť</value>
+  </data>
   <data name="RenameTabText"><value>Premenovať kartu</value></data>
   <data name="DuplicateTabText"><value>Duplikovať kartu</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Zavrieť tablu</value>
+  </data>
   <data name="SplitTabText"><value>Rozdeliť kartu</value></data>
   <data name="TabMoveSubMenu"><value>Presunúť kartu</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Okná</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Aktivita na karte "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Aktivita na karte "{0}" (okno "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Otvoriť novú kartu v zadanom počiatočnom adresári</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Otvoriť nové okno so zadaným počiatočným adresárom</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Rozdeliť okno a spustiť v zadanom adresári</value>
+  </data>
   <data name="ExportTabText"><value>Exportovať text</value></data>
   <data name="FindText"><value>Nájsť</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Presunie kartu do nového okna </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Spustiť ako správca</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Aktívna tabla bola presunutá na kartu "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>Karta "{0}" bola presunutá do okna "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Karta "{0}" bola presunutá do nového okna</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>Karta "{0}" bola presunutá na pozíciu "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Aktívna tabla bola presunutá do okna "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Aktívna tabla bola presunutá do nového okna</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Aktívna tabla bola presunutá na novú kartu</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Ak je táto možnosť nastavená, príkaz sa pripojí k predvolenému príkazu profilu namiesto toho, aby ho nahradil.</value>
+  </data>
   <data name="RestartConnectionText"><value>Reštartovať reláciu</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Nastavenia sa nepodarilo načítať zo súboru. Skontrolujte syntaktické chyby vrátane čiarok na konci zoznamov.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Predvolený profil sa v zozname profilov nenašiel – používa sa prvý profil. Skontrolujte, či sa hodnota "defaultProfile" zhoduje s identifikátorom GUID niektorého z vašich profilov.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>V súbore nastavení sa našlo viacero profilov s rovnakým identifikátorom GUID – duplicity sa ignorujú. Každý profil musí mať jedinečný identifikátor GUID.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>Našiel sa profil s neplatnou hodnotou "colorScheme". Pre tento profil sa použijú predvolené farby. Pri nastavovaní hodnoty "colorScheme" skontrolujte, či sa zhoduje s hodnotou "name" farebnej schémy v zozname "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>V nastaveniach sa nenašli žiadne profily.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Všetky profily sú v nastaveniach skryté. Musíte mať aspoň jeden neskrytý profil.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Nastavenia sa nepodarilo znova načítať zo súboru. Skontrolujte syntaktické chyby vrátane čiarok na konci zoznamov.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Dočasne sa používajú predvolené nastavenia aplikácie Windows Terminal.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Nastavenia sa nepodarilo načítať</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Pri načítaní používateľských nastavení sa vyskytli chyby</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>Služba "{0}" vo vašom počítači nie je spustená. Terminálu to môže brániť v prijímaní vstupu z klávesnice.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Nastavenia sa nepodarilo znova načítať</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Informácie</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Nastavenia</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Viacero tabiel</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} tabule</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Zavrieť</value></data>
   <data name="TabClose"><value>Zavrieť kartu</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Zavrieť aktívnu tablu, ak je otvorených viacero tabiel</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Obnoviť farbu karty</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Presunúť kartu do nového okna</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Reštartovať reláciu v aktívnej table</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Úryvky</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Filtrovať úryvky...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Zadať tento príkaz</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Zadať tento príkaz</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>V nastaveniach sa nenašli žiadne úryvky.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Pridajte do nastavení akcie „Odoslať vstup“ a zobrazia sa tu.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Akcia bola uložená</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Akciu sa nepodarilo uložiť</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Zavrieť tablu</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Zavrieť tablu</value>
+  </data>
   <data name="TabMoveLeft"><value>Presunúť doľava</value></data>
   <data name="TabMoveRight"><value>Presunúť doprava</value></data>
   <data name="TabMoveUp"><value>Presunúť nahor</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Presunúť nadol</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Zavrieť karty napravo</value></data>
   <data name="TabCloseOther"><value>Zavrieť ostatné karty</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Zavrieť všetky karty okrem tejto karty</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Zavrieť túto kartu</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Prázdne</value>
+  </data>
   <data name="ClosePaneText"><value>Zavrieť tablu</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Prepnúť na Agentov</value>
@@ -800,5 +1707,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>Prepnite na zvislé karty a majte prehľad o aktivite svojich agentov na prvý pohľad. Kliknite pravým tlačidlom na kartu a vyberte {0}.</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>Dokončené</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>Predchádzajúci výsledok</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>Vyžiadané povolenie</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>Čakanie na autorizáciu...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>Tabla {0} z {1}</value>
   </data>
 </root>

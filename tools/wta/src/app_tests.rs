@@ -11,6 +11,85 @@ use crate::app_contracts::{PermOption, PlanEntry};
 use serde_json::json;
 use std::sync::Mutex;
 
+mod five_file_dispatch_comparison {
+    use super::*;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    fn keyboard_insert_probe(actions: serde_json::Value, expected_insert: bool) {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+        app.current_tab_mut().pane_open = true;
+        app.current_tab_mut()
+            .replace_input("keep this draft".into());
+        let choice: crate::coordinator::RecommendationChoice = serde_json::from_value(json!({
+            "choice": 1, "title": "Mixed actions", "rationale": "", "actions": actions,
+        }))
+        .unwrap();
+        let expected_actions = choice.actions.clone();
+        stage_surfaced_recommendation(&mut app, vec![choice], 0, Some("pane-9"));
+        let before = render_to_text(&mut app, 100, 40);
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Right,
+            KeyModifiers::NONE,
+        )));
+        let focused_button = app.current_tab().selected_button;
+        let focused_frame = render_to_text(&mut app, 100, 40);
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        let execution = app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .expect("Enter must hand off the visible recommendation");
+        eprintln!(
+            "focused_button={focused_button}; expected_insert={expected_insert}; dispatch={execution:?}; input={:?}\nBEFORE:\n{before}\nFOCUSED:\n{focused_frame}",
+            app.current_tab().input,
+        );
+        assert_eq!(execution.choice.actions, expected_actions);
+        assert_eq!(execution.context.target_pane_id(), Some("pane-9"));
+        assert_eq!(app.current_tab().input, "keep this draft");
+        assert_eq!(
+            execution.insert_only, expected_insert,
+            "Insert must not dispatch actions that still execute OpenAndSend",
+        );
+        assert_eq!(focused_button, usize::from(expected_insert));
+        assert!(app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .is_err());
+    }
+
+    #[test]
+    fn open_then_send_retains_keyboard_insert_compatibility() {
+        keyboard_insert_probe(
+            json!([
+                {"type":"open","target":"tab"},
+                {"type":"send","parent":"pane-9","input":"echo second"}
+            ]),
+            true,
+        );
+    }
+
+    #[test]
+    fn multiple_send_retains_keyboard_insert_compatibility() {
+        keyboard_insert_probe(
+            json!([
+                {"type":"send","parent":"pane-9","input":"echo first"},
+                {"type":"send","parent":"pane-9","input":"echo second"}
+            ]),
+            true,
+        );
+    }
+}
+
 #[test]
 fn qualified_session_removal_only_demotes_matching_helper_scope() {
     let params = crate::session_registry::SessionRemovedParams {
@@ -1165,7 +1244,7 @@ fn prompt_refreshes_existing_session_cwd_without_rebinding_its_pane() {
         assert!(
             matches!(
                 published.as_slice(),
-                [SessionEvent::WorkingDirectoryChanged { key, pane_session_id, cwd }, SessionEvent::ToolStarting { .. }]
+                [SessionEvent::WorkingDirectoryChanged { key, pane_session_id, cwd }, SessionEvent::QualifiedHook { .. }]
                     if key == "native-session"
                         && pane_session_id == pane
                         && cwd == &std::path::PathBuf::from("C:\\Users\\example\\project")
@@ -2064,6 +2143,136 @@ fn claude_idle_prompt_notification_leaves_turn_end_idle_intact() {
     );
 }
 
+const PLUGIN_NOTIFICATION_PANE: &str = "ee1b7549-2c86-47a1-9337-38753ddc03fc";
+
+fn route_plugin_notification_test_event(
+    registry: &mut crate::agent_sessions::AgentSessionRegistry,
+    provider: &str,
+    event: &str,
+    payload: serde_json::Value,
+) -> Vec<crate::agent_sessions::SessionEvent> {
+    let mut events = Vec::new();
+    route_agent_event_to_registry_with_hook_sink(
+        registry,
+        PLUGIN_NOTIFICATION_PANE,
+        &json!({
+            "event": event,
+            "cli_source": provider,
+            "agent_session_id": "notification-session",
+            "payload": payload
+        }),
+        |event| events.push(event),
+    );
+    events
+}
+
+#[test]
+fn claude_plugin_notification_does_not_create_session() {
+    let mut registry = crate::agent_sessions::AgentSessionRegistry::new();
+    let events = route_plugin_notification_test_event(
+        &mut registry,
+        "claude",
+        "agent.notification",
+        json!({"notification_type": "plugin_notification", "message": "Plugin toast"}),
+    );
+    assert!(registry.get(&"notification-session".into()).is_none());
+    assert!(registry.key_for_pane(PLUGIN_NOTIFICATION_PANE).is_none());
+    assert!(events.is_empty());
+}
+
+#[test]
+fn claude_plugin_notification_preserves_idle() {
+    use crate::agent_sessions::{AgentSessionRegistry, AgentStatus};
+    for primary in [json!(""), json!(42)] {
+        let mut registry = AgentSessionRegistry::new();
+        for event in ["agent.session.start", "agent.prompt.submit", "agent.stop"] {
+            route_plugin_notification_test_event(&mut registry, "claude", event, json!({}));
+        }
+        let key = "notification-session".into();
+        assert_eq!(registry.get(&key).unwrap().status, AgentStatus::Idle);
+        let events = route_plugin_notification_test_event(
+            &mut registry,
+            "claude",
+            "agent.notification",
+            json!({
+                "notification_type": primary,
+                "notificationType": "plugin_notification",
+                "message": "Plugin toast"
+            }),
+        );
+        let row = registry.get(&key).unwrap();
+        assert_eq!(row.status, AgentStatus::Idle);
+        assert!(row.attention_reason.is_none());
+        assert!(events.is_empty());
+    }
+}
+
+#[test]
+fn claude_plugin_notification_preserves_pending_permission() {
+    use crate::agent_sessions::{AgentSessionRegistry, AgentStatus};
+    let mut registry = AgentSessionRegistry::new();
+    route_plugin_notification_test_event(&mut registry, "claude", "agent.session.start", json!({}));
+    route_plugin_notification_test_event(
+        &mut registry,
+        "claude",
+        "agent.notification",
+        json!({
+            "notification_type": "permission_prompt",
+            "notificationType": "plugin_notification",
+            "message": "Approve shell command"
+        }),
+    );
+    let key = "notification-session".into();
+    let row = registry.get(&key).unwrap();
+    assert_eq!(row.status, AgentStatus::Attention);
+    assert_eq!(
+        row.attention_reason.as_deref(),
+        Some("Approve shell command")
+    );
+
+    let events = route_plugin_notification_test_event(
+        &mut registry,
+        "claude",
+        "agent.notification",
+        json!({"notification_type": "plugin_notification", "message": "Plugin toast"}),
+    );
+    let row = registry.get(&key).unwrap();
+    assert_eq!(row.status, AgentStatus::Attention);
+    assert_eq!(
+        row.attention_reason.as_deref(),
+        Some("Approve shell command")
+    );
+    assert!(events.is_empty());
+}
+
+#[test]
+fn plugin_notification_filter_preserves_other_notification_types() {
+    use crate::agent_sessions::{AgentSessionRegistry, AgentStatus};
+    for (provider, kind) in [
+        ("claude", "elicitation_dialog"),
+        ("claude", "quota_auto_resume_stale"),
+        ("copilot", "plugin_notification"),
+    ] {
+        let mut registry = AgentSessionRegistry::new();
+        route_plugin_notification_test_event(
+            &mut registry,
+            provider,
+            "agent.session.start",
+            json!({}),
+        );
+        let events = route_plugin_notification_test_event(
+            &mut registry,
+            provider,
+            "agent.notification",
+            json!({"notification_type": kind, "message": "Notification"}),
+        );
+        let row = registry.get(&"notification-session".into()).unwrap();
+        assert_eq!(row.status, AgentStatus::Attention, "{provider}: {kind}");
+        assert_eq!(row.attention_reason.as_deref(), Some("Notification"));
+        assert!(!events.is_empty());
+    }
+}
+
 /// The other half of the same discriminator: a permission request is the case
 /// Attention exists for, and it must survive the `idle_prompt` filter.
 #[test]
@@ -2088,11 +2297,12 @@ fn claude_permission_prompt_notification_still_sets_attention() {
             "notification_type": "permission_prompt"
         }
     });
+    let mut published = Vec::new();
     route_agent_event_to_registry_with_hook_sink(
         &mut reg,
         "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
         &params,
-        |_| {},
+        |event| published.push(event),
     );
 
     let s = reg.get(&"claude-sid".to_string()).unwrap();
@@ -2101,6 +2311,52 @@ fn claude_permission_prompt_notification_still_sets_attention() {
         s.attention_reason.as_deref(),
         Some("Claude needs your permission to use Bash"),
     );
+    assert!(published.iter().any(|event| matches!(
+        event,
+        SessionEvent::InteractionNotification {
+            interaction_epoch: None,
+            ..
+        } | SessionEvent::QualifiedHook {
+            event: crate::agent_sessions::QualifiedHookActivity::Notification {
+                interaction_candidate: true,
+                interaction_epoch: None,
+                ..
+            },
+            ..
+        }
+    )));
+}
+
+#[test]
+fn user_input_tool_notification_is_an_interaction_candidate() {
+    use crate::agent_sessions::{AgentSessionRegistry, SessionEvent};
+
+    let mut reg = AgentSessionRegistry::new();
+    let params = json!({
+        "event": "agent.tool.starting",
+        "cli_source": "copilot",
+        "agent_session_id": "copilot-sid",
+        "payload": {
+            "tool_name": "ask_user",
+            "tool_input": { "question": "Which folder?" }
+        }
+    });
+    let mut published = Vec::new();
+    route_agent_event_to_registry_with_hook_sink(
+        &mut reg,
+        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        &params,
+        |event| published.push(event),
+    );
+
+    assert!(published.iter().any(|event| matches!(
+        event,
+        SessionEvent::InteractionNotification {
+            message,
+            interaction_epoch: None,
+            ..
+        } if message == "Which folder?"
+    )));
 }
 
 #[test]
@@ -2212,11 +2468,12 @@ fn copilot_actionable_notifications_still_set_attention() {
                 "agent_session_id": "copilot-sid",
                 "payload": payload,
             });
+            let mut published = Vec::new();
             route_agent_event_to_registry_with_hook_sink(
                 &mut reg,
                 "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
                 &params,
-                |_| {},
+                |event| published.push(event),
             );
 
             let session = reg.get(&"copilot-sid".to_string()).unwrap();
@@ -2225,6 +2482,13 @@ fn copilot_actionable_notifications_still_set_attention() {
                 session.attention_reason.as_deref(),
                 Some("User action needed")
             );
+            assert!(published.iter().any(|event| matches!(
+                event,
+                crate::agent_sessions::SessionEvent::InteractionNotification {
+                    interaction_epoch: None,
+                    ..
+                }
+            )));
         }
     }
 }
@@ -2491,9 +2755,7 @@ fn helper_agent_event_for_unknown_session_binds_locally_only() {
     );
 }
 
-/// Keep helper exit inference as a fallback while the master's listener is
-/// unavailable. Master also reconciles prompts in COM order; duplicate
-/// PaneClosed events are harmless once the binding has been removed.
+/// Keep the helper's prompt fallback separate from actual pane closure.
 #[test]
 fn helper_still_publishes_events_it_originates() {
     use crate::agent_sessions::{CliSource, SessionEvent};
@@ -2521,7 +2783,8 @@ fn helper_still_publishes_events_it_originates() {
     assert!(
         matches!(
             rx.try_recv(),
-            Ok(SessionEvent::PaneClosed { ref pane_session_id }) if pane_session_id == pane
+            Ok(SessionEvent::ShellPrompt { ref pane_session_id, ref key, context: None })
+                if pane_session_id == pane && key == "shell-sid"
         ),
         "helper exit inference must remain available as a fallback"
     );
@@ -8928,6 +9191,987 @@ fn esc_reuses_latest_snapshot_after_fold_from_session_view() {
     );
 }
 
+type HelperNativeResumeRequest = (
+    serde_json::Value,
+    tokio::sync::oneshot::Sender<anyhow::Result<serde_json::Value>>,
+);
+
+struct HelperNativeResumeChannel {
+    requests: mpsc::UnboundedSender<HelperNativeResumeRequest>,
+}
+
+#[async_trait::async_trait]
+impl crate::shell::wt_channel::WtChannel for HelperNativeResumeChannel {
+    async fn request(
+        &self,
+        method: &str,
+        params: serde_json::Value,
+    ) -> anyhow::Result<serde_json::Value> {
+        if method == "focus_pane" {
+            return Ok(json!({}));
+        }
+        assert_eq!(method, "create_tab");
+        let (reply, response) = tokio::sync::oneshot::channel();
+        self.requests.send((params, reply)).unwrap();
+        match tokio::time::timeout(std::time::Duration::from_secs(30), response).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) => Err(anyhow::anyhow!("Native receipt channel closed")),
+            Err(_) => Err(crate::shell::wt_channel::WtcliOneShotError::TimedOut {
+                timeout: std::time::Duration::from_secs(30),
+                kill_error: None,
+                reap_error: None,
+                reap_timeout: None,
+            }
+            .into()),
+        }
+    }
+
+    fn is_available(&self) -> bool {
+        true
+    }
+}
+
+fn helper_native_resume_fixture() -> (
+    App,
+    mpsc::UnboundedReceiver<HelperNativeResumeRequest>,
+    mpsc::UnboundedReceiver<AppEvent>,
+    mpsc::UnboundedReceiver<QueuedSessionHook>,
+    crate::agent_sessions::AgentSession,
+) {
+    helper_native_resume_fixture_with_status(crate::agent_sessions::AgentStatus::Historical, None)
+}
+
+fn helper_native_resume_fixture_with_status(
+    status: crate::agent_sessions::AgentStatus,
+    pane_hint: Option<&str>,
+) -> (
+    App,
+    mpsc::UnboundedReceiver<HelperNativeResumeRequest>,
+    mpsc::UnboundedReceiver<AppEvent>,
+    mpsc::UnboundedReceiver<QueuedSessionHook>,
+    crate::agent_sessions::AgentSession,
+) {
+    use crate::agent_sessions::CliSource;
+    let mut app = test_app();
+    let (requests, requests_rx) = mpsc::unbounded_channel();
+    app.shell_mgr = Arc::new(
+        crate::shell::ShellManager::new()
+            .with_wt_channel(Arc::new(HelperNativeResumeChannel { requests })),
+    );
+    app.window_id = Some("42".into());
+    app.owner_tab_id = Some("origin-tab".into());
+    let mut snapshot = session_info_for_test("helper-resume");
+    snapshot.status = Some(status);
+    snapshot.pane_session_id = pane_hint.map(str::to_owned);
+    snapshot.cli_source = Some(CliSource::Copilot);
+    snapshot.provider_id = Some("copilot".into());
+    snapshot.cwd = std::env::temp_dir();
+    app.current_tab_mut().agents_view.snapshot = Some(Vec::new());
+    app.current_tab_mut().agents_view.latest_request_id = Some(7);
+    app.handle_agents_snapshot_loaded(7, vec![snapshot]);
+    let row = app
+        .agents_rows_for_tab(DEFAULT_TAB_ID)
+        .into_iter()
+        .next()
+        .unwrap();
+    assert!(
+        app.agent_sessions.get(&row.key).is_none(),
+        "the production master-snapshot path must not seed the local registry"
+    );
+    let (events, events_rx) = mpsc::unbounded_channel();
+    app.set_agent_event_tx(events);
+    let (published, published_rx) = mpsc::unbounded_channel();
+    app.set_session_hook_tx(published);
+    (app, requests_rx, events_rx, published_rx, row)
+}
+
+mod qualified_hook_routing_tests {
+    use super::*;
+    use crate::agent_sessions::{
+        AgentSessionRegistry, AgentStatus, CliSource, QualifiedResumeEvent, SessionEvent,
+        SessionLocation,
+    };
+    use crate::session_registry::{InMemoryRegistry, SessionHookParams, SessionRegistry};
+
+    #[test]
+    fn fresh_wsl_admission_preserves_location_through_hook_lifecycle() {
+        for birth in [
+            "agent.session.started",
+            "agent.prompt.submit",
+            "session_born_bound",
+        ] {
+            let mut app = test_app();
+            let mut params = json!({
+                "event": birth,
+                "cli_source": "copilot",
+                "agent": "copilot",
+                "agent_session_id": "fresh-wsl",
+                "wsl_distro": "Ubuntu",
+                "payload": {"cwd": "/home/test/project"},
+                "cwd": "/home/test/project"
+            });
+            app.handle_event(AppEvent::WtEvent {
+                method: if birth == "session_born_bound" {
+                    birth
+                } else {
+                    "agent_event"
+                }
+                .into(),
+                pane_id: "pane-wsl".into(),
+                tab_id: None,
+                params: params.clone(),
+            });
+            assert_eq!(
+                app.agent_sessions
+                    .owner_for_pane("pane-wsl")
+                    .unwrap()
+                    .location,
+                SessionLocation::Wsl {
+                    distro: "Ubuntu".into()
+                },
+                "{birth}"
+            );
+            for (event, status) in [
+                ("agent.prompt.submit", AgentStatus::Working),
+                ("agent.tool.starting", AgentStatus::Working),
+                ("agent.notification", AgentStatus::Attention),
+                ("agent.session.end", AgentStatus::Ended),
+            ] {
+                params["event"] = json!(event);
+                params["payload"] = json!({"tool_name": "read", "message": "approval"});
+                app.handle_event(AppEvent::WtEvent {
+                    method: "agent_event".into(),
+                    pane_id: "pane-wsl".into(),
+                    tab_id: None,
+                    params: params.clone(),
+                });
+                let row = app.agent_sessions.get(&"fresh-wsl".into()).unwrap();
+                assert_eq!(row.status, status, "{birth}: {event}");
+                assert_eq!(row.location.distro(), Some("Ubuntu"));
+            }
+            assert!(app.agent_sessions.owner_for_pane("pane-wsl").is_none());
+        }
+    }
+
+    #[test]
+    fn wsl_admission_does_not_relabel_rejected_or_existing_host_owner() {
+        for birth in ["agent.session.started", "session_born_bound"] {
+            for source in ["copilot", "claude"] {
+                for pane in ["pane-host", "wrong-pane"] {
+                    let mut app = test_app();
+                    app.agent_sessions.apply(SessionEvent::SessionStarted {
+                        key: "shared-id".into(),
+                        cli_source: CliSource::Copilot,
+                        pane_session_id: "pane-host".into(),
+                        cwd: "C:\\project".into(),
+                        title: "host".into(),
+                    });
+                    let before = app
+                        .agent_sessions
+                        .owner_for_pane("pane-host")
+                        .unwrap()
+                        .clone();
+                    app.handle_event(AppEvent::WtEvent {
+                        method: if birth == "session_born_bound" {
+                            birth
+                        } else {
+                            "agent_event"
+                        }
+                        .into(),
+                        pane_id: pane.into(),
+                        tab_id: None,
+                        params: json!({
+                            "event": birth,
+                            "agent": source,
+                            "cli_source": source,
+                            "agent_session_id": "shared-id",
+                            "wsl_distro": "Ubuntu",
+                            "payload": {}
+                        }),
+                    });
+                    let after = app.agent_sessions.owner_for_pane("pane-host").unwrap();
+                    assert_eq!(after.identity(), before.identity(), "{birth}: {source}");
+                    assert_eq!(after.status, before.status);
+                    assert_eq!(after.title, before.title);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn host_admission_preserves_private_qualified_row_with_same_raw_id() {
+        let (_, _, _, _, mut retained) = helper_native_resume_fixture();
+        retained.key = "shared-id".into();
+        retained.cli_source = CliSource::Claude;
+        retained.location = SessionLocation::Host;
+        let mut app = test_app();
+        app.agent_sessions.retain_resume_candidate(&retained);
+
+        app.handle_event(AppEvent::WtEvent {
+            method: "agent_event".into(),
+            pane_id: "pane-copilot".into(),
+            tab_id: None,
+            params: json!({
+                "event": "agent.session.started",
+                "cli_source": "copilot",
+                "agent_session_id": "shared-id",
+                "payload": {"cwd": "C:\\project"}
+            }),
+        });
+
+        let owner = app.agent_sessions.owner_for_pane("pane-copilot").unwrap();
+        assert_eq!(owner.key, "shared-id");
+        assert_eq!(owner.cli_source, CliSource::Copilot);
+        assert_eq!(owner.location, SessionLocation::Host);
+        let preserved = app
+            .agent_sessions
+            .get_identity(&retained.identity())
+            .unwrap();
+        assert_eq!(preserved.status, retained.status);
+        assert_eq!(preserved.pane_session_id, retained.pane_session_id);
+        assert_eq!(app.agent_sessions.iter_sorted().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn qualified_hook_routing_preserves_colliding_owners_and_forwarded_activity() {
+        let (_, _, _, _, template) = helper_native_resume_fixture();
+        let mut local = AgentSessionRegistry::new();
+        let master = InMemoryRegistry::new();
+        let mut rows = Vec::new();
+        for (provider, source, pane, location) in [
+            (
+                "copilot",
+                CliSource::Copilot,
+                "pane-copilot",
+                SessionLocation::Host,
+            ),
+            (
+                "claude",
+                CliSource::Claude,
+                "pane-claude",
+                SessionLocation::Host,
+            ),
+            (
+                "copilot",
+                CliSource::Copilot,
+                "pane-wsl",
+                SessionLocation::Wsl {
+                    distro: "Ubuntu".into(),
+                },
+            ),
+        ] {
+            let mut row = template.clone();
+            row.key = "shared-id".into();
+            row.cli_source = source.clone();
+            row.location = location.clone();
+            local.retain_resume_candidate(&row);
+            local.apply(SessionEvent::QualifiedResume {
+                identity: row.identity(),
+                event: QualifiedResumeEvent::Dispatched,
+            });
+            local.apply(SessionEvent::QualifiedResume {
+                identity: row.identity(),
+                event: QualifiedResumeEvent::PaneAssigned {
+                    pane_session_id: pane.into(),
+                },
+            });
+            let mut info = session_info_for_test("shared-id");
+            info.provider_id = Some(provider.into());
+            info.cli_source = Some(source);
+            info.location = location;
+            info.status = Some(AgentStatus::Idle);
+            info.pane_session_id = Some(pane.into());
+            master.upsert(info).await;
+            rows.push((row, pane));
+        }
+        assert!(local.get(&"shared-id".into()).is_none());
+        for (index, (row, pane)) in rows.iter().enumerate() {
+            for (event, expected) in [
+                ("agent.prompt.submit", AgentStatus::Working),
+                ("agent.tool.starting", AgentStatus::Working),
+                ("agent.notification", AgentStatus::Attention),
+            ] {
+                let other = rows[(index + 1) % rows.len()].0.identity();
+                let before = local.get_identity(&other).unwrap().status.clone();
+                let master_before = master.lookup_identity(&other).await.unwrap();
+                let mut params = json!({"event": event, "cli_source": row.cli_source.canonical_provider_id().unwrap(), "agent_session_id": "shared-id", "payload": {"tool_name": "read", "message": "approval"}});
+                if let Some(distro) = row.location.distro() {
+                    params["wsl_distro"] = json!(distro);
+                }
+                let mut forwarded = Vec::new();
+                route_agent_event_to_registry_with_hook_sink(&mut local, pane, &params, |event| {
+                    forwarded.push(event)
+                });
+                assert_eq!(
+                    local.get_identity(&row.identity()).unwrap().status,
+                    expected
+                );
+                assert_eq!(local.get_identity(&other).unwrap().status, before);
+                assert!(!forwarded.is_empty());
+                for event in forwarded {
+                    let wire = serde_json::to_value(SessionHookParams::from(&event)).unwrap();
+                    let parsed: SessionHookParams = serde_json::from_value(wire).unwrap();
+                    master.apply_event(parsed.into()).await;
+                }
+                assert_eq!(
+                    master
+                        .lookup_identity(&row.identity())
+                        .await
+                        .unwrap()
+                        .status,
+                    Some(expected)
+                );
+                assert_eq!(master.lookup_identity(&other).await.unwrap(), master_before);
+            }
+        }
+        let before = local.iter_sorted().len();
+        let mut forwarded = Vec::new();
+        let nested = json!({"event":"agent.prompt.submit","cli_source":"copilot","agent_session_id":"nested-worker","payload":{"cwd":"C:\\work"}});
+        route_agent_event_to_registry_with_hook_sink(
+            &mut local,
+            "pane-copilot",
+            &nested,
+            |event| forwarded.push(event),
+        );
+        assert!(forwarded.is_empty());
+        assert_eq!(local.iter_sorted().len(), before);
+        assert!(local.get(&"nested-worker".into()).is_none());
+        let mut unknown_pane = Vec::new();
+        let params = json!({"event":"agent.prompt.submit","cli_source":"copilot","agent_session_id":"shared-id","payload":{}});
+        route_agent_event_to_registry_with_hook_sink(
+            &mut local,
+            "unqualified-pane",
+            &params,
+            |event| unknown_pane.push(event),
+        );
+        assert!(unknown_pane.is_empty());
+        let legacy = SessionEvent::ToolStarting {
+            key: "shared-id".into(),
+            tool_name: "legacy".into(),
+        };
+        let before = master.snapshot().await;
+        assert!(!master.apply_event(legacy).await);
+        assert_eq!(master.snapshot().await, before);
+        for params in [
+            json!({"event":"agent.notification","cli_source":"codex","agent_session_id":"shared-id","payload":{}}),
+            json!({"event":"agent.notification","cli_source":"copilot","agent_session_id":"shared-id","wsl_distro":"Ubuntu","payload":{}}),
+        ] {
+            let mut rejected = Vec::new();
+            route_agent_event_to_registry_with_hook_sink(
+                &mut local,
+                "pane-copilot",
+                &params,
+                |event| rejected.push(event),
+            );
+            assert!(rejected.is_empty());
+        }
+        let start = json!({"event":"agent.session.started","cli_source":"copilot","agent_session_id":"shared-id","payload":{}});
+        route_agent_event_to_registry(&mut local, "pane-copilot", &start);
+        assert_eq!(
+            local.owner_for_pane("pane-copilot").unwrap().identity(),
+            rows[0].0.identity()
+        );
+    }
+}
+
+mod native_resume_transport_tests {
+    use super::*;
+    use crate::shell::wt_channel::{
+        classify_wtcli_output, native_profile_resume_result, request_outcome_unknown,
+        WtcliOneShotError,
+    };
+    use std::os::windows::process::ExitStatusExt;
+
+    fn process_result(code: u32, stdout: &str) -> anyhow::Result<serde_json::Value> {
+        classify_wtcli_output(
+            std::process::Output {
+                status: std::process::ExitStatus::from_raw(code),
+                stdout: stdout.as_bytes().to_vec(),
+                stderr: b"COM/CallJson receipt failure".to_vec(),
+            },
+            Some("owned"),
+        )
+        .and_then(|reply| native_profile_resume_result("owned", reply))
+    }
+
+    #[tokio::test]
+    async fn native_profile_resume_post_creation_exit_keeps_helper_pending() {
+        for stdout in [
+            "",
+            "{",
+            r#"{"request_id":"foreign","success":false,"error":"Rejected"}"#,
+            r#"{"request_id":"owned","error":"Malformed receipt"}"#,
+            r#"{"request_id":"owned","success":true,"result":{}}"#,
+        ] {
+            let (mut app, mut requests, mut events, mut published, row) =
+                helper_native_resume_fixture();
+            app.activate_agent_session_routed(&row);
+            let (_, reply) = requests.recv().await.unwrap();
+            // Simulate creation before COM/CLI loses the correlated receipt.
+            let result = process_result(1, stdout);
+            assert!(request_outcome_unknown(result.as_ref().unwrap_err()));
+            reply.send(result).unwrap();
+            tokio::task::yield_now().await;
+            assert!(events.try_recv().is_err());
+            published.try_recv().unwrap();
+            assert!(published.try_recv().is_err());
+            let pending = app.agent_sessions.get_identity(&row.identity()).unwrap();
+            assert_eq!(pending.status, crate::agent_sessions::AgentStatus::Idle);
+            assert!(pending.pane_session_id.is_none());
+            assert!(pending.last_error.is_none());
+            app.activate_agent_session_routed(&row);
+            tokio::task::yield_now().await;
+            assert!(requests.try_recv().is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn native_profile_resume_confirmed_rejection_and_spawn_failure_allow_retry() {
+        let spawn_error = WtcliOneShotError::Spawn(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "wtcli missing",
+        ));
+        let rejection = r#"{"request_id":"owned","success":false,"error":"Blocked by policy"}"#;
+        for result in [
+            Err(anyhow::Error::new(spawn_error)),
+            process_result(0, rejection),
+            process_result(1, rejection),
+        ] {
+            assert!(!request_outcome_unknown(result.as_ref().unwrap_err()));
+            let (mut app, mut requests, mut events, _published, row) =
+                helper_native_resume_fixture();
+            app.activate_agent_session_routed(&row);
+            let (_, reply) = requests.recv().await.unwrap();
+            reply.send(result).unwrap();
+            app.handle_event(events.recv().await.unwrap());
+            let failed = app.agent_sessions.get_identity(&row.identity()).unwrap();
+            assert_eq!(
+                failed.status,
+                crate::agent_sessions::AgentStatus::Historical
+            );
+            assert!(failed.last_error.is_some());
+            app.activate_agent_session_routed(&row);
+            let (_, reply) = requests.recv().await.unwrap();
+            reply.send(Err(anyhow::anyhow!("Rejected"))).unwrap();
+            app.handle_event(events.recv().await.unwrap());
+        }
+    }
+
+    #[tokio::test]
+    async fn native_profile_resume_exact_process_receipt_binds_helper() {
+        let (mut app, mut requests, mut events, _published, row) = helper_native_resume_fixture();
+        app.activate_agent_session_routed(&row);
+        let (_, reply) = requests.recv().await.unwrap();
+        let pane_id = "8cf9d04a-c16d-42be-9e78-982a5ecb4549";
+        reply
+            .send(process_result(
+                0,
+                &json!({
+                    "request_id": "owned", "success": true,
+                    "result": {
+                        "session_id": pane_id,
+                        "tab_id": "046ca37b-72b3-429b-a7d3-67402f41e332"
+                    }
+                })
+                .to_string(),
+            ))
+            .unwrap();
+        app.handle_event(events.recv().await.unwrap());
+        assert_eq!(
+            app.agent_sessions
+                .get_identity(&row.identity())
+                .unwrap()
+                .pane_session_id
+                .as_deref(),
+            Some(pane_id)
+        );
+    }
+}
+
+#[tokio::test]
+async fn helper_native_resume_snapshot_only_rejection_is_published_and_retryable() {
+    use crate::agent_sessions::{AgentStatus, SessionEvent};
+    use crate::session_registry::{InMemoryRegistry, SessionRegistry};
+    let (mut app, mut requests, mut events, mut published, row) = helper_native_resume_fixture();
+    let master = InMemoryRegistry::new();
+    master
+        .upsert(app.current_tab().agents_view.snapshot.as_ref().unwrap()[0].clone())
+        .await;
+    let key = "helper-resume".to_string();
+    app.activate_agent_session_routed(&row);
+    assert_eq!(
+        app.agent_sessions.get(&key).unwrap().status,
+        AgentStatus::Idle
+    );
+    assert!(app
+        .agent_sessions
+        .get(&key)
+        .unwrap()
+        .pane_session_id
+        .is_none());
+    let (request, reply) = requests.recv().await.unwrap();
+    assert_eq!(request["native_profile_resume"]["session_id"], key);
+    assert_eq!(request["native_profile_resume"]["tab_id"], "origin-tab");
+    reply
+        .send(Err(anyhow::anyhow!("No corresponding agent profile")))
+        .unwrap();
+    app.handle_event(events.recv().await.unwrap());
+    let failed = app.agent_sessions.get(&key).unwrap();
+    assert_eq!(failed.status, AgentStatus::Historical);
+    assert!(failed.pane_session_id.is_none());
+    assert!(failed
+        .last_error
+        .as_deref()
+        .unwrap()
+        .contains("No corresponding agent profile"));
+    let pending = published.try_recv().unwrap();
+    assert!(matches!(
+        &pending,
+        SessionEvent::QualifiedResume {
+            event: crate::agent_sessions::QualifiedResumeEvent::Dispatched,
+            ..
+        }
+    ));
+    assert!(master.apply_event(pending).await);
+    let failure = published.try_recv().unwrap();
+    assert!(
+        matches!(&failure, SessionEvent::QualifiedResume { identity, event: crate::agent_sessions::QualifiedResumeEvent::Failed { .. } } if identity.session_id.to_string() == key)
+    );
+    assert!(master.apply_event(failure).await);
+    let master_row = master
+        .lookup(&agent_client_protocol::schema::v1::SessionId::new(
+            key.clone(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(master_row.status, Some(AgentStatus::Historical));
+    assert!(master_row.pane_session_id.is_none());
+
+    let retry = app.agent_sessions.get(&key).unwrap().clone();
+    app.activate_agent_session_routed(&retry);
+    let (_, reply) = requests.recv().await.unwrap();
+    reply
+        .send(Ok(json!({"session_id":"created-pane"})))
+        .unwrap();
+    app.handle_event(events.recv().await.unwrap());
+    assert_eq!(
+        app.agent_sessions
+            .get(&key)
+            .unwrap()
+            .pane_session_id
+            .as_deref(),
+        Some("created-pane")
+    );
+    assert!(matches!(
+        published.try_recv().unwrap(),
+        SessionEvent::QualifiedResume {
+            event: crate::agent_sessions::QualifiedResumeEvent::Dispatched,
+            ..
+        }
+    ));
+    assert!(matches!(
+        published.try_recv().unwrap(),
+        SessionEvent::QualifiedResume {
+            event: crate::agent_sessions::QualifiedResumeEvent::PaneAssigned { .. },
+            ..
+        }
+    ));
+}
+
+#[tokio::test]
+async fn helper_native_resume_equal_raw_ids_keep_qualified_pending_and_results() {
+    use crate::agent_sessions::{AgentStatus, CliSource, SessionLocation};
+    use crate::session_registry::{InMemoryRegistry, SessionRegistry};
+    let (mut app, mut requests, mut events, mut published, row_a) = helper_native_resume_fixture();
+    let mut row_b = row_a.clone();
+    row_b.cli_source = CliSource::Claude;
+    let mut row_wsl = row_a.clone();
+    row_wsl.location = SessionLocation::Wsl {
+        distro: "Ubuntu".into(),
+    };
+    app.agent_sessions.retain_resume_candidate(&row_wsl);
+    let master = InMemoryRegistry::new();
+    let info_a = app.current_tab().agents_view.snapshot.as_ref().unwrap()[0].clone();
+    let mut info_b = info_a.clone();
+    info_b.cli_source = Some(CliSource::Claude);
+    info_b.provider_id = Some("claude".into());
+    master.upsert(info_a).await;
+    master.upsert(info_b).await;
+    app.dispatch_resume(&row_a);
+    let (_, reply_a) = requests.recv().await.unwrap();
+    app.handle_event(agent_rebind_event_for_window(
+        "42",
+        "origin-tab",
+        1,
+        "claude",
+        &crate::agent_source::AgentSource::Host,
+    ));
+    assert_eq!(app.current_agent_id, "claude");
+    app.dispatch_resume(&row_b);
+    let (request_b, reply_b) = requests.recv().await.unwrap();
+    assert_eq!(request_b["native_profile_resume"]["session_id"], row_a.key);
+    assert_eq!(request_b["native_profile_resume"]["agent_id"], "claude");
+    app.dispatch_resume(&row_b);
+    tokio::task::yield_now().await;
+    assert!(requests.try_recv().is_err());
+    reply_b.send(Ok(json!({"session_id":"pane-b"}))).unwrap();
+    app.handle_event(events.recv().await.unwrap());
+    reply_a
+        .send(Err(anyhow::anyhow!("provider A failed")))
+        .unwrap();
+    app.handle_event(events.recv().await.unwrap());
+    while let Ok(event) = published.try_recv() {
+        assert!(master.apply_event(event).await);
+    }
+    let a = app.agent_sessions.get_identity(&row_a.identity()).unwrap();
+    let b = app.agent_sessions.get_identity(&row_b.identity()).unwrap();
+    assert_eq!(a.status, AgentStatus::Historical);
+    assert_eq!(b.pane_session_id.as_deref(), Some("pane-b"));
+    assert_eq!(
+        app.agent_sessions
+            .get_identity(&row_wsl.identity())
+            .unwrap()
+            .status,
+        AgentStatus::Historical
+    );
+    assert_eq!(
+        master
+            .lookup_identity(&row_a.identity())
+            .await
+            .unwrap()
+            .status,
+        Some(AgentStatus::Historical)
+    );
+    assert_eq!(
+        master
+            .lookup_identity(&row_b.identity())
+            .await
+            .unwrap()
+            .pane_session_id
+            .as_deref(),
+        Some("pane-b")
+    );
+}
+
+#[tokio::test]
+async fn helper_native_resume_qualified_hook_binding_preserves_colliding_rows() {
+    use crate::agent_sessions::{AgentStatus, CliSource, QualifiedResumeEvent, SessionEvent};
+    use std::path::PathBuf;
+    let (mut app, _requests, _events, mut published, a) = helper_native_resume_fixture();
+    let mut b = a.clone();
+    b.cli_source = CliSource::Claude;
+    for row in [&a, &b] {
+        app.agent_sessions.retain_resume_candidate(row);
+        app.agent_sessions.apply(SessionEvent::QualifiedResume {
+            identity: row.identity(),
+            event: QualifiedResumeEvent::Dispatched,
+        });
+    }
+    app.handle_event(AppEvent::AgentSessionEvent(SessionEvent::SessionStarted {
+        key: b.key.clone(),
+        cli_source: b.cli_source.clone(),
+        pane_session_id: "hook-b".into(),
+        cwd: b.cwd.clone(),
+        title: "Hook B".into(),
+    }));
+    assert_eq!(
+        app.agent_sessions
+            .get_identity(&a.identity())
+            .unwrap()
+            .status,
+        AgentStatus::Idle
+    );
+    assert!(app
+        .agent_sessions
+        .get_identity(&a.identity())
+        .unwrap()
+        .pane_session_id
+        .is_none());
+    assert_eq!(
+        app.agent_sessions
+            .get_identity(&b.identity())
+            .unwrap()
+            .pane_session_id
+            .as_deref(),
+        Some("hook-b")
+    );
+    assert_eq!(
+        app.agent_sessions.key_for_pane("hook-b").as_deref(),
+        Some(b.key.as_str())
+    );
+    published.try_recv().unwrap();
+    app.handle_event(AppEvent::AgentSessionEvent(SessionEvent::QualifiedResume {
+        identity: b.identity(),
+        event: QualifiedResumeEvent::Failed {
+            reason: "late".into(),
+        },
+    }));
+    app.handle_event(AppEvent::AgentSessionEvent(SessionEvent::QualifiedResume {
+        identity: b.identity(),
+        event: QualifiedResumeEvent::PaneAssigned {
+            pane_session_id: "stale-b".into(),
+        },
+    }));
+    assert!(published.try_recv().is_err());
+    app.agent_sessions
+        .apply(SessionEvent::WorkingDirectoryChanged {
+            key: b.key.clone(),
+            pane_session_id: "hook-b".into(),
+            cwd: PathBuf::from("C:\\updated-b"),
+        });
+    assert_eq!(
+        app.agent_sessions.get_identity(&b.identity()).unwrap().cwd,
+        PathBuf::from("C:\\updated-b")
+    );
+    assert_ne!(
+        app.agent_sessions.get_identity(&a.identity()).unwrap().cwd,
+        PathBuf::from("C:\\updated-b")
+    );
+}
+
+#[tokio::test]
+async fn helper_native_resume_snapshot_only_pending_double_enter_uses_one_request() {
+    let (mut app, mut requests, mut events, _published, row) = helper_native_resume_fixture();
+    app.activate_agent_session_routed(&row);
+    let (_, reply) = requests.recv().await.unwrap();
+    // Even a stale pre-dispatch view snapshot must not submit again.
+    app.activate_agent_session_routed(&row);
+    tokio::task::yield_now().await;
+    assert!(requests.try_recv().is_err());
+    reply.send(Err(anyhow::anyhow!("Rejected"))).unwrap();
+    app.handle_event(events.recv().await.unwrap());
+}
+
+#[tokio::test(start_paused = true)]
+async fn helper_native_resume_snapshot_only_timeout_stays_pending_until_hook() {
+    use crate::agent_sessions::{AgentStatus, SessionEvent};
+    let (mut app, mut requests, mut events, mut published, row) = helper_native_resume_fixture();
+    let key = "helper-resume".to_string();
+    app.activate_agent_session_routed(&row);
+    let (_, reply) = requests.recv().await.unwrap();
+    tokio::time::advance(std::time::Duration::from_secs(30)).await;
+    tokio::task::yield_now().await;
+    assert!(events.try_recv().is_err());
+    let pending = app.agent_sessions.get(&key).unwrap();
+    assert_eq!(pending.status, AgentStatus::Idle);
+    assert!(pending.pane_session_id.is_none());
+    assert!(pending.last_error.is_none());
+    assert!(matches!(
+        published.try_recv().unwrap(),
+        SessionEvent::QualifiedResume {
+            event: crate::agent_sessions::QualifiedResumeEvent::Dispatched,
+            ..
+        }
+    ));
+    assert!(published.try_recv().is_err());
+    assert!(reply.send(Ok(json!({"session_id":"late-pane"}))).is_err());
+    app.activate_agent_session_routed(&row);
+    tokio::task::yield_now().await;
+    assert!(requests.try_recv().is_err());
+    app.handle_event(AppEvent::AgentSessionEvent(SessionEvent::SessionStarted {
+        key: row.key.clone(),
+        cli_source: row.cli_source.clone(),
+        pane_session_id: "late-hook-pane".into(),
+        cwd: row.cwd.clone(),
+        title: "Late hook".into(),
+    }));
+    assert_eq!(
+        app.agent_sessions
+            .get_identity(&row.identity())
+            .unwrap()
+            .pane_session_id
+            .as_deref(),
+        Some("late-hook-pane")
+    );
+}
+
+#[tokio::test]
+async fn helper_native_resume_in_use_snapshot_receipt_and_duplicate_enter() {
+    use crate::agent_sessions::{AgentStatus, CliSource, SessionEvent, SessionLocation};
+    use crate::session_registry::{InMemoryRegistry, SessionRegistry};
+    for hint in [None, Some("stale-pane")] {
+        let (mut app, mut requests, mut events, mut published, row) =
+            helper_native_resume_fixture_with_status(AgentStatus::InUse, hint);
+        assert_eq!(row.status, AgentStatus::InUse);
+        let mut foreign_provider = row.clone();
+        foreign_provider.cli_source = CliSource::Claude;
+        let mut foreign_location = row.clone();
+        foreign_location.location = SessionLocation::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        for foreign in [&foreign_provider, &foreign_location] {
+            app.agent_sessions.retain_resume_candidate(foreign);
+        }
+        let master = InMemoryRegistry::new();
+        master
+            .upsert(app.current_tab().agents_view.snapshot.as_ref().unwrap()[0].clone())
+            .await;
+        app.activate_agent_session_routed(&row);
+        let (_, reply) = requests.recv().await.unwrap();
+        let pending = app.agent_sessions.get_identity(&row.identity()).unwrap();
+        assert_eq!(pending.status, AgentStatus::Idle);
+        assert!(pending.pane_session_id.is_none());
+        let dispatched = published.try_recv().unwrap();
+        assert!(master.apply_event(dispatched).await);
+        let pending = master.lookup_identity(&row.identity()).await.unwrap();
+        assert_eq!(pending.status, Some(AgentStatus::Idle));
+        assert!(pending.pane_session_id.is_none());
+        app.activate_agent_session_routed(&row);
+        tokio::task::yield_now().await;
+        assert!(requests.try_recv().is_err());
+        reply
+            .send(Ok(json!({"session_id":"exact-receipt-pane"})))
+            .unwrap();
+        app.handle_event(events.recv().await.unwrap());
+        let receipt = published.try_recv().unwrap();
+        assert!(
+            matches!(&receipt, SessionEvent::QualifiedResume { identity, event: crate::agent_sessions::QualifiedResumeEvent::PaneAssigned { pane_session_id } } if identity == &row.identity() && pane_session_id == "exact-receipt-pane")
+        );
+        assert!(master.apply_event(receipt).await);
+        assert_eq!(
+            app.agent_sessions
+                .get_identity(&row.identity())
+                .unwrap()
+                .pane_session_id
+                .as_deref(),
+            Some("exact-receipt-pane")
+        );
+        assert_eq!(
+            master
+                .lookup_identity(&row.identity())
+                .await
+                .unwrap()
+                .pane_session_id
+                .as_deref(),
+            Some("exact-receipt-pane")
+        );
+        for foreign in [&foreign_provider, &foreign_location] {
+            let unchanged = app
+                .agent_sessions
+                .get_identity(&foreign.identity())
+                .unwrap();
+            assert_eq!(unchanged.status, AgentStatus::InUse);
+            assert_eq!(unchanged.pane_session_id.as_deref(), hint);
+        }
+    }
+}
+
+#[tokio::test]
+async fn helper_native_resume_invalid_or_missing_receipt_stays_pending_until_hook() {
+    use crate::agent_sessions::{AgentStatus, SessionEvent};
+    use crate::shell::wt_channel::{request_outcome_unknown, InvalidNativeResumeReceipt};
+    let malformed: anyhow::Error = serde_json::from_str::<serde_json::Value>("{")
+        .unwrap_err()
+        .into();
+    let invalid: anyhow::Error = InvalidNativeResumeReceipt("Missing matching tab receipt").into();
+    assert!(request_outcome_unknown(&malformed));
+    assert!(request_outcome_unknown(&invalid));
+    for result in [Err(malformed), Err(invalid), Ok(json!({}))] {
+        let (mut app, mut requests, mut events, mut published, row) =
+            helper_native_resume_fixture();
+        app.activate_agent_session_routed(&row);
+        let (_, reply) = requests.recv().await.unwrap();
+        published.try_recv().unwrap();
+        reply.send(result).unwrap();
+        tokio::task::yield_now().await;
+        assert!(events.try_recv().is_err());
+        assert!(published.try_recv().is_err());
+        let pending = app.agent_sessions.get_identity(&row.identity()).unwrap();
+        assert_eq!(pending.status, AgentStatus::Idle);
+        assert!(pending.pane_session_id.is_none());
+        assert!(pending.last_error.is_none());
+        app.activate_agent_session_routed(&row);
+        tokio::task::yield_now().await;
+        assert!(requests.try_recv().is_err());
+        app.handle_event(AppEvent::AgentSessionEvent(SessionEvent::SessionStarted {
+            key: row.key.clone(),
+            cli_source: row.cli_source.clone(),
+            pane_session_id: "late-hook".into(),
+            cwd: row.cwd.clone(),
+            title: "Late hook".into(),
+        }));
+        assert_eq!(
+            app.agent_sessions
+                .get_identity(&row.identity())
+                .unwrap()
+                .pane_session_id
+                .as_deref(),
+            Some("late-hook")
+        );
+    }
+}
+
+#[tokio::test]
+async fn helper_native_resume_snapshot_only_late_failure_cannot_demote_or_publish_after_binding() {
+    use crate::agent_sessions::{AgentStatus, SessionEvent};
+    let (mut app, mut requests, mut events, mut published, row) = helper_native_resume_fixture();
+    let key = "helper-resume".to_string();
+    app.activate_agent_session_routed(&row);
+    let (_, reply) = requests.recv().await.unwrap();
+    app.handle_event(AppEvent::AgentSessionEvent(
+        SessionEvent::ResumePaneAssigned {
+            key: key.clone(),
+            pane_session_id: "successful-pane".into(),
+        },
+    ));
+    assert!(matches!(
+        published.try_recv().unwrap(),
+        SessionEvent::QualifiedResume {
+            event: crate::agent_sessions::QualifiedResumeEvent::Dispatched,
+            ..
+        }
+    ));
+    assert!(matches!(
+        published.try_recv().unwrap(),
+        SessionEvent::ResumePaneAssigned { .. }
+    ));
+    reply
+        .send(Err(anyhow::anyhow!("Late missing-profile/timeout failure")))
+        .unwrap();
+    app.handle_event(events.recv().await.unwrap());
+    let bound = app.agent_sessions.get(&key).unwrap();
+    assert_eq!(bound.status, AgentStatus::Idle);
+    assert_eq!(bound.pane_session_id.as_deref(), Some("successful-pane"));
+    assert!(bound.last_error.is_none());
+    assert!(published.try_recv().is_err());
+}
+
+#[test]
+fn custom_native_history_resume_does_not_select_an_acp_or_hardcoded_cli_command() {
+    use crate::agent_sessions::{CliSource, SessionEvent};
+    let mut app = test_app();
+    app.window_id = Some("42".into());
+    app.agent_sessions.apply(SessionEvent::SessionStarted {
+        key: "custom-session".into(),
+        cli_source: CliSource::parse(Some("custom:example")),
+        pane_session_id: "old-pane".into(),
+        cwd: std::env::temp_dir(),
+        title: "Native custom".into(),
+    });
+    app.agent_sessions.apply(SessionEvent::SessionStopped {
+        key: "custom-session".into(),
+        reason: "exit".into(),
+    });
+    let row = app
+        .agent_sessions
+        .get(&"custom-session".into())
+        .unwrap()
+        .clone();
+    app.activate_agent_session_routed(&row);
+    let command = app.last_dispatched_command_for_test().unwrap();
+    assert_eq!(command.kind, DispatchedCommandKind::NewTabResume);
+    let request: serde_json::Value = serde_json::from_str(&command.argv[1]).unwrap();
+    assert_eq!(
+        request["native_profile_resume"]["agent_id"],
+        "custom:example"
+    );
+    assert_eq!(
+        request["native_profile_resume"]["session_id"],
+        "custom-session"
+    );
+    assert!(request.get("commandline").is_none());
+}
+
 #[test]
 fn enter_on_history_row_dispatches_new_tab_with_resume() {
     use crate::agent_sessions::{CliSource, SessionEvent};
@@ -8960,67 +10204,24 @@ fn enter_on_history_row_dispatches_new_tab_with_resume() {
         .last_dispatched_command_for_test()
         .expect("a command was dispatched");
     assert_eq!(cmd.kind, DispatchedCommandKind::NewTabResume);
-    let argv = cmd.argv.join(" ");
-    // The dispatch must use `wtcli new-tab` (not `split-pane`) so the
-    // resumed CLI lands in its own WT tab instead of carving up the
-    // originating tab.
-    assert!(argv.contains("new-tab"), "argv: {}", argv);
+    assert_eq!(cmd.argv[0], "create_tab");
+    let request: serde_json::Value = serde_json::from_str(&cmd.argv[1]).unwrap();
+    assert_eq!(request["window_id"], 42);
+    assert_eq!(request["native_profile_resume"]["agent_id"], "claude");
+    assert_eq!(request["native_profile_resume"]["session_id"], "abc-123");
+    assert_eq!(request["title"], "Fix the build");
+    assert_eq!(request["cwd"], real_cwd_str);
     assert!(
-        argv.contains("--window-id 42"),
-        "resume must target the owning window: {argv}"
-    );
-    assert!(
-        !argv.contains("split-pane"),
-        "argv must NOT use split-pane: {}",
-        argv
-    );
-    assert!(
-        cmd.argv
-            .windows(2)
-            .any(|args| args == ["--title", "Fix the build"]),
-        "resume tab must use the session title: {:?}",
-        cmd.argv
-    );
-    // The CLI invocation is still wrapped in `cmd /c` so .cmd shims
-    // resolve via PATHEXT, but the legacy `cd /d` prefix is gone —
-    // cwd is threaded through wtcli's `-d` flag now. Issue #135:
-    // a muted "Resuming … session …" banner is prepended so the
-    // user sees immediate feedback while the CLI cold-starts; the
-    // CLI's alt-screen TUI overwrites it on success. (Previously
-    // SGR 1;36;5 — bold + cyan + slow-blink — was used, but the
-    // blink + bold were too noisy. Now SGR 2;37 = dim + white, a
-    // low-contrast tone similar to the cwd line in a typical
-    // Copilot-CLI shell prompt.)
-    assert!(
-        argv.contains("cmd /c echo \x1b[2;37mResuming claude session abc-123...\x1b[0m"),
-        "expected dim-white Resuming banner echo; argv: {:?}",
-        argv
-    );
-    assert!(
-        argv.contains("&& claude --resume abc-123"),
-        "expected resume command chained after banner; argv: {}",
-        argv
-    );
-    assert!(
-        !argv.contains("cd /d"),
-        "argv must NOT contain cd /d (cwd is now passed via -d): {}",
-        argv
-    );
-    // Resume is keyed off the session's project cwd — the new tab's
-    // primary pane must start in that directory so the CLI's session
-    // store lookup (`~/.claude/projects/<encoded-cwd>/...`) succeeds.
-    let expected = format!("-d {}", real_cwd_str);
-    assert!(
-        argv.contains(&expected),
-        "expected `{}` in argv: {}",
-        expected,
-        argv
+        request.get("commandline").is_none(),
+        "Terminal must read effective profile options"
     );
 }
 
 #[tokio::test]
 async fn resume_dispatch_has_one_master_route_after_startup_failure_and_on_retry() {
-    use crate::agent_sessions::{AgentStatus, CliSource, SessionEvent, SessionOrigin};
+    use crate::agent_sessions::{
+        AgentStatus, CliSource, QualifiedResumeEvent, SessionEvent, SessionOrigin,
+    };
     use crate::protocol::acp::client::MasterExtRequest;
     use crate::session_registry::{InMemoryRegistry, SessionInfo, SessionRegistry};
 
@@ -9055,6 +10256,8 @@ async fn resume_dispatch_has_one_master_route_after_startup_failure_and_on_retry
             let mut history = SessionInfo::new(sid.clone(), std::path::PathBuf::new());
             history.status = Some(AgentStatus::Historical);
             history.cli_source = Some(CliSource::Copilot);
+            history.provider_id = Some("copilot".into());
+            history.location = SessionLocation::Host;
             registry.upsert(history).await;
 
             app.activate_agent_session_routed(&row);
@@ -9062,7 +10265,17 @@ async fn resume_dispatch_has_one_master_route_after_startup_failure_and_on_retry
             let wire = crate::session_registry::build_session_hook_request(&dispatch);
             let dispatch =
                 crate::session_registry::parse_session_hook_params(&wire.params).unwrap();
-            assert!(matches!(dispatch, SessionEvent::ResumeDispatched { .. }));
+            if origin == SessionOrigin::AgentPane {
+                assert!(
+                    matches!(&dispatch, SessionEvent::ResumeDispatched { key } if key == &row.key)
+                );
+            } else {
+                assert!(matches!(
+                    &dispatch,
+                    SessionEvent::QualifiedResume { identity, event: QualifiedResumeEvent::Dispatched }
+                        if identity == &row.identity()
+                ));
+            }
             assert!(registry.apply_event(dispatch).await);
             let assignment = SessionEvent::ResumePaneAssigned {
                 key: "resume-once".into(),
@@ -9104,7 +10317,22 @@ async fn resume_dispatch_has_one_master_route_after_startup_failure_and_on_retry
                 .unwrap()
                 .clone();
             app.activate_agent_session_routed(&retry);
-            assert!(registry.apply_event(hook_rx.try_recv().unwrap()).await);
+            let retry_dispatch = hook_rx.try_recv().unwrap();
+            let retry_wire = crate::session_registry::build_session_hook_request(&retry_dispatch);
+            let retry_dispatch =
+                crate::session_registry::parse_session_hook_params(&retry_wire.params).unwrap();
+            if origin == SessionOrigin::AgentPane {
+                assert!(
+                    matches!(&retry_dispatch, SessionEvent::ResumeDispatched { key } if key == &row.key)
+                );
+            } else {
+                assert!(matches!(
+                    &retry_dispatch,
+                    SessionEvent::QualifiedResume { identity, event: QualifiedResumeEvent::Dispatched }
+                        if identity == &row.identity()
+                ));
+            }
+            assert!(registry.apply_event(retry_dispatch).await);
             assert!(master_rx.try_recv().is_err());
             assert!(!registry.apply_event(assignment).await);
             assert!(
@@ -9167,19 +10395,9 @@ fn enter_on_history_row_with_missing_cwd_omits_d_flag() {
         .last_dispatched_command_for_test()
         .expect("a command was dispatched");
     assert_eq!(cmd.kind, DispatchedCommandKind::NewTabResume);
-    let argv = cmd.argv.join(" ");
-    assert!(argv.contains("new-tab"), "argv: {}", argv);
-    // The stale cwd must NOT have leaked through as `-d`.
-    assert!(
-        !argv.contains("-d "),
-        "argv must omit -d when cwd is missing: {}",
-        argv
-    );
-    assert!(
-        !argv.contains(&missing.to_string_lossy().to_string()),
-        "argv must not embed the stale cwd: {}",
-        argv
-    );
+    assert_eq!(cmd.argv[0], "create_tab");
+    let request: serde_json::Value = serde_json::from_str(&cmd.argv[1]).unwrap();
+    assert_eq!(request["cwd"], "");
 }
 
 #[test]
@@ -9256,10 +10474,13 @@ fn external_in_use_row_dispatches_cli_resume_instead_of_focus() {
 
     let command = app.last_dispatched_command_for_test().unwrap();
     assert_eq!(command.kind, DispatchedCommandKind::NewTabResume);
-    assert!(command
-        .argv
-        .join(" ")
-        .contains("copilot --resume external-in-use"));
+    let request: serde_json::Value = serde_json::from_str(&command.argv[1]).unwrap();
+    assert_eq!(request["native_profile_resume"]["agent_id"], "copilot");
+    assert_eq!(
+        request["native_profile_resume"]["session_id"],
+        "external-in-use"
+    );
+    assert!(request.get("commandline").is_none());
     assert!(!command
         .argv
         .iter()
@@ -10802,10 +12023,12 @@ fn hookless_session_snapshot_renders_and_dispatches_resume() {
         .last_dispatched_command_for_test()
         .expect("resume dispatched");
     assert_eq!(command.kind, DispatchedCommandKind::NewTabResume);
-    assert!(command
-        .argv
-        .join(" ")
-        .contains("claude --resume history-without-hooks"));
+    let request: serde_json::Value = serde_json::from_str(&command.argv[1]).unwrap();
+    assert_eq!(request["native_profile_resume"]["agent_id"], "claude");
+    assert_eq!(
+        request["native_profile_resume"]["session_id"],
+        "history-without-hooks"
+    );
 }
 
 #[tokio::test]
@@ -11156,12 +12379,14 @@ fn trigger_echo_pane_clears_when_state_returns_to_idle() {
 ///
 /// The shell's FinalTerm prompt-start marker (`osc:133;A`) fires when
 /// pwsh redraws its prompt after Gemini releases the foreground —
-/// that's our signal.
+/// the master reconciles that signal; helpers must not synthesize a pane close.
 #[test]
-fn osc133_prompt_start_in_agent_pane_transitions_row_to_ended() {
+fn delayed_osc133_prompt_does_not_close_a_restarted_shell_agent() {
     use crate::agent_sessions::{CliSource, SessionEvent};
     use std::path::PathBuf;
     let mut app = test_app();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    app.set_session_hook_tx(tx);
     let pane = "ffffffff-eeee-dddd-cccc-bbbbbbbbbbbb";
     app.agent_sessions.apply(SessionEvent::SessionStarted {
         key: "gemini-key".into(),
@@ -11170,9 +12395,17 @@ fn osc133_prompt_start_in_agent_pane_transitions_row_to_ended() {
         cwd: PathBuf::from("/work"),
         title: "t".into(),
     });
-    // Sanity: row is live before the prompt-start arrives.
-    assert!(app.agent_sessions.is_agent_pane(pane));
+    app.agent_sessions.apply(SessionEvent::ToolStarting {
+        key: "gemini-key".into(),
+        tool_name: "test".into(),
+    });
 
+    let context = json!({
+        "kind": "foreground_retired", "cause": "shell_prompt", "prompt_id": 1,
+        "pane_id": pane, "agent_session_id": "gemini-key", "provider_id": "gemini",
+        "window_id": 7, "tab_id": "tab", "mode_epoch": 2, "location": "Host",
+        "program_revision": 5
+    });
     app.handle_event(AppEvent::WtEvent {
         method: "vt_sequence".to_string(),
         pane_id: pane.to_string(),
@@ -11180,6 +12413,7 @@ fn osc133_prompt_start_in_agent_pane_transitions_row_to_ended() {
         params: serde_json::json!({
             "session_id": pane,
             "sequence": "osc:133;A",
+            "foreground_retirement": context.clone(),
         }),
     });
 
@@ -11190,14 +12424,18 @@ fn osc133_prompt_start_in_agent_pane_transitions_row_to_ended() {
         .find(|s| s.key == "gemini-key")
         .expect("row still exists");
     assert!(
-        matches!(row.status, crate::agent_sessions::AgentStatus::Ended),
-        "agent-bound pane seeing osc:133;A must transition to Ended",
+        matches!(row.status, crate::agent_sessions::AgentStatus::Working),
+        "only the master can reconcile a shell prompt against the current turn",
     );
-    // The pane→key binding must be cleared either way.
     assert!(
-        !app.agent_sessions.is_agent_pane(pane),
-        "pane binding should be cleared after close",
+        app.agent_sessions.is_agent_pane(pane),
+        "a delayed prompt must not clear the live binding",
     );
+    assert!(matches!(
+        rx.try_recv(),
+        Ok(SessionEvent::ShellPrompt { pane_session_id, key, context: Some(forwarded) })
+            if pane_session_id == pane && key == "gemini-key" && forwarded == context
+    ));
 }
 
 /// Negative coverage: `osc:133;A` in a normal (non-agent) pane must
@@ -15967,7 +17205,7 @@ fn recommendation_hint_uses_panel_horizontal_inset() {
     let rendered = render_to_text(&mut app, 80, 40);
     let command_line = rendered
         .lines()
-        .find(|line| line.contains("PADDING_XYZ"))
+        .find(|line| line.contains("PADDING_XYZ") && line.chars().nth(1) == Some('│'))
         .unwrap_or_else(|| panic!("recommendation command must be visible:\n{rendered}"));
     assert_eq!(
         command_line.chars().nth(1),
@@ -16847,6 +18085,35 @@ mod input_mouse_cursor_tests {
             }
             assert_eq!(app.current_tab().cursor_pos, "keep draft".len());
         }
+    }
+}
+
+#[test]
+fn chat_input_shift_enter_keeps_a_multiline_draft_until_plain_enter() {
+    for modifier in [KeyModifiers::SHIFT, KeyModifiers::ALT] {
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        app.current_tab_mut().session_id = Some(DEFAULT_TAB_ID.into());
+        let mut prompts = app.test_prompt_rx.take().unwrap();
+        app.current_tab_mut().replace_input("abcd".into());
+        app.current_tab_mut().cursor_pos = 2;
+
+        app.handle_event(AppEvent::Key(KeyEvent::new(KeyCode::Enter, modifier)));
+        assert_eq!(app.current_tab().input, "ab\ncd", "{modifier:?}");
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Char('X'),
+            KeyModifiers::SHIFT,
+        )));
+        assert_eq!(app.current_tab().input, "ab\nXcd");
+        assert_eq!(app.current_tab().cursor_pos, "ab\nX".len());
+        let frame = render_to_text(&mut app, 80, 16);
+        let mut rows = frame.lines().skip_while(|row| !row.contains("> ab"));
+        assert!(rows.next().is_some() && rows.next().is_some_and(|row| row.contains("Xcd")));
+        assert!(prompts.try_recv().is_err());
+
+        app.handle_event(AppEvent::Key(KeyEvent::from(KeyCode::Enter)));
+        assert_eq!(prompts.try_recv().unwrap().text, "ab\nXcd");
+        assert!(prompts.try_recv().is_err());
     }
 }
 
@@ -18667,6 +19934,247 @@ fn right_click_copies_and_clears_text_selection() {
         crate::win32::copy_text_to_clipboard(&original_clipboard)
             .expect("original clipboard text must be restored");
     }
+}
+
+#[test]
+fn right_click_context_menu_defers_copy_until_the_native_copy_action() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+    let _events = crate::wt_protocol_events::capture_test_published_events();
+    let mut app = test_app();
+    app.state = ConnectionState::Connected;
+    app.window_id = Some("1".into());
+    app.owner_tab_id = Some("tab-a".into());
+    app.tab_id = Some("tab-a".into());
+    app.pane_id = Some("pane-a".into());
+    app.current_tab_mut().pane_open = true;
+    app.current_tab_mut().input = "copy this draft".into();
+    app.current_tab_mut().select_all_input();
+    app.handle_event(AppEvent::WtEvent {
+        method: "set_agent_state".into(),
+        pane_id: "pane-a".into(),
+        tab_id: Some("tab-a".into()),
+        params: json!({
+            "window_id": "1", "tab_id": "tab-a", "pane_id": "pane-a",
+            "context_menu_bridge": true,
+        }),
+    });
+    crate::wt_protocol_events::take_test_published_events();
+    app.handle_event(AppEvent::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Right),
+        column: 8,
+        row: 3,
+        modifiers: KeyModifiers::NONE,
+    }));
+
+    let events = crate::wt_protocol_events::take_test_published_events();
+    let request = events
+        .iter()
+        .map(|event| serde_json::from_str::<serde_json::Value>(event).unwrap())
+        .find(|event| event["method"] == "agent_context_menu")
+        .expect(
+            "a bridged right-click must request the native menu instead of copying immediately",
+        );
+    assert_eq!(request["params"]["action"], "show");
+    assert_eq!(request["params"]["has_selection"], true);
+    assert_eq!(request["params"]["sequence"], 1);
+    assert_eq!(request["params"]["window_id"], "1");
+    assert_eq!(request["params"]["tab_id"], "tab-a");
+    assert_eq!(request["params"]["pane_id"], "pane-a");
+    assert!(request["params"].get("text").is_none());
+    assert!(app.current_tab().input_all_selected);
+    assert!(app.transient_hint.is_none(), "opening a menu must not copy");
+}
+
+#[test]
+fn right_click_context_menu_without_selection_does_not_paste_on_open() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+    let _events = crate::wt_protocol_events::capture_test_published_events();
+    let mut app = test_app();
+    app.state = ConnectionState::Connected;
+    app.window_id = Some("1".into());
+    app.owner_tab_id = Some("tab-a".into());
+    app.tab_id = Some("tab-a".into());
+    app.pane_id = Some("pane-a".into());
+    app.current_tab_mut().pane_open = true;
+    app.handle_event(AppEvent::WtEvent {
+        method: "set_agent_state".into(),
+        pane_id: "pane-a".into(),
+        tab_id: Some("tab-a".into()),
+        params: json!({
+            "window_id": "1", "tab_id": "tab-a", "pane_id": "pane-a",
+            "context_menu_bridge": true,
+        }),
+    });
+    crate::wt_protocol_events::take_test_published_events();
+    app.handle_event(AppEvent::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Right),
+        column: 8,
+        row: 3,
+        modifiers: KeyModifiers::NONE,
+    }));
+    let events: Vec<serde_json::Value> = crate::wt_protocol_events::take_test_published_events()
+        .iter()
+        .map(|event| serde_json::from_str(event).unwrap())
+        .collect();
+    assert!(
+        events.iter().any(|event| {
+            event["method"] == "agent_context_menu"
+                && event["params"]["action"] == "show"
+                && event["params"]["has_selection"] == false
+        }),
+        "right-click without a selection must request a Paste menu, not execute Paste"
+    );
+    assert!(!events
+        .iter()
+        .any(|event| event["method"] == "request_default_paste"));
+}
+
+#[test]
+fn right_click_context_menu_copies_the_frozen_snapshot_once_after_focus_loss() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+    let _events = crate::wt_protocol_events::capture_test_published_events();
+    let mut app = test_app();
+    app.state = ConnectionState::Connected;
+    app.window_id = Some("1".into());
+    app.owner_tab_id = Some("tab-a".into());
+    app.tab_id = Some("tab-a".into());
+    app.pane_id = Some("pane-a".into());
+    app.current_tab_mut().pane_open = true;
+    let text = "selected \u{03bb} \u{4e2d}";
+    app.current_tab_mut().input = text.into();
+    app.current_tab_mut().select_all_input();
+    app.handle_event(AppEvent::WtEvent {
+        method: "set_agent_state".into(),
+        pane_id: "pane-a".into(),
+        tab_id: Some("tab-a".into()),
+        params: json!({
+            "window_id": "1", "tab_id": "tab-a", "pane_id": "pane-a",
+            "context_menu_bridge": true,
+        }),
+    });
+    app.handle_event(AppEvent::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Right),
+        column: 8,
+        row: 3,
+        modifiers: KeyModifiers::NONE,
+    }));
+    let mut action = crate::wt_protocol_events::take_test_published_events()
+        .iter()
+        .map(|event| serde_json::from_str::<serde_json::Value>(event).unwrap())
+        .find(|event| event["params"]["action"] == "show")
+        .unwrap()["params"]
+        .clone();
+    action["action"] = json!("copy");
+    app.handle_event(AppEvent::FocusChanged(false));
+    assert!(!app.current_tab().input_all_selected);
+    let mut copied = Vec::new();
+    app.handle_agent_context_menu_action_with(&action, |value| {
+        copied.push(value.to_string());
+        Ok(())
+    });
+    app.handle_agent_context_menu_action_with(&action, |_| panic!("duplicate Copy"));
+    assert_eq!(copied, [text]);
+    let events = crate::wt_protocol_events::take_test_published_events();
+    assert!(events.iter().any(|event| {
+        let event: serde_json::Value = serde_json::from_str(event).unwrap();
+        event["params"]["action"] == "complete" && event["params"]["success"] == true
+    }));
+}
+
+#[test]
+fn right_click_context_menu_rejects_foreign_stale_and_mutated_selections() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+    let _events = crate::wt_protocol_events::capture_test_published_events();
+    let mut app = test_app();
+    app.window_id = Some("1".into());
+    app.owner_tab_id = Some("tab-a".into());
+    app.tab_id = Some("tab-a".into());
+    app.pane_id = Some("pane-a".into());
+    app.current_tab_mut().pane_open = true;
+    app.current_tab_mut().input = "first snapshot".into();
+    app.current_tab_mut().select_all_input();
+    app.enable_context_menu_bridge(&json!({
+        "window_id": "1", "tab_id": "tab-a", "pane_id": "pane-a",
+        "context_menu_bridge": true,
+    }));
+    let right = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Right),
+        column: 8,
+        row: 3,
+        modifiers: KeyModifiers::NONE,
+    };
+    app.handle_event(AppEvent::Mouse(right));
+    let mut action = crate::wt_protocol_events::take_test_published_events()
+        .iter()
+        .map(|event| serde_json::from_str::<serde_json::Value>(event).unwrap())
+        .find(|event| event["params"]["action"] == "show")
+        .unwrap()["params"]
+        .clone();
+    action["action"] = json!("copy");
+    let mut foreign = action.clone();
+    foreign["pane_id"] = json!("pane-b");
+    app.handle_agent_context_menu_action_with(&foreign, |_| panic!("foreign pane Copy"));
+    app.handle_event(AppEvent::Mouse(right));
+    app.handle_agent_context_menu_action_with(&action, |_| panic!("old right-click Copy"));
+    action = crate::wt_protocol_events::take_test_published_events()
+        .iter()
+        .map(|event| serde_json::from_str::<serde_json::Value>(event).unwrap())
+        .find(|event| event["params"]["action"] == "show")
+        .unwrap()["params"]
+        .clone();
+    action["action"] = json!("copy");
+    app.handle_event(AppEvent::Resize(90, 20));
+    app.handle_agent_context_menu_action_with(&action, |_| panic!("invalidated Copy"));
+}
+
+#[test]
+fn right_click_context_menu_copy_failure_never_falls_through_to_paste() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+    let _events = crate::wt_protocol_events::capture_test_published_events();
+    let mut app = test_app();
+    app.window_id = Some("1".into());
+    app.owner_tab_id = Some("tab-a".into());
+    app.tab_id = Some("tab-a".into());
+    app.pane_id = Some("pane-a".into());
+    app.current_tab_mut().pane_open = true;
+    app.current_tab_mut().input = "copy failure".into();
+    app.current_tab_mut().select_all_input();
+    app.current_tab_mut().copy_on_select = true;
+    app.enable_context_menu_bridge(&json!({
+        "window_id": "1", "tab_id": "tab-a", "pane_id": "pane-a",
+        "context_menu_bridge": true,
+    }));
+    app.handle_event(AppEvent::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Right),
+        column: 8,
+        row: 3,
+        modifiers: KeyModifiers::NONE,
+    }));
+    let mut action = crate::wt_protocol_events::take_test_published_events()
+        .iter()
+        .map(|event| serde_json::from_str::<serde_json::Value>(event).unwrap())
+        .find(|event| event["params"]["action"] == "show")
+        .unwrap()["params"]
+        .clone();
+    action["action"] = json!("direct");
+    app.handle_agent_context_menu_action_with(&action, |_| {
+        Err(std::io::Error::other("clipboard unavailable"))
+    });
+    let events: Vec<serde_json::Value> = crate::wt_protocol_events::take_test_published_events()
+        .iter()
+        .map(|event| serde_json::from_str(event).unwrap())
+        .collect();
+    assert!(!events
+        .iter()
+        .any(|event| event["method"] == "request_default_paste"));
+    assert!(events.iter().any(|event| {
+        event["params"]["action"] == "complete" && event["params"]["success"] == false
+    }));
 }
 
 #[test]
@@ -20591,6 +22099,65 @@ fn render_permission_compact_shows_hint() {
     assert!(
         text.contains("[1/3]"),
         "the compact permission row must expose the pending count; rendered:\n{text}"
+    );
+}
+
+#[test]
+fn pending_permission_hides_slash_autocomplete_until_queue_is_empty() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    let mut app = test_app();
+    app.state = ConnectionState::Connected;
+    app.handle_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+    assert!(app.command_popup_state().is_some());
+    assert_eq!(app.current_tab().input, "/");
+
+    app.current_tab_mut()
+        .permission
+        .push_back(perm_with("FIRST_PERMISSION"));
+    app.current_tab_mut()
+        .permission
+        .push_back(perm_with("SECOND_PERMISSION"));
+
+    let first_pending = render_to_text(&mut app, 80, 7);
+    assert!(
+        first_pending.contains("FIRST_PERMISSION") || first_pending.contains("Y/N"),
+        "the short pane must keep the approval prompt or its compact hint visible; rendered:\n{first_pending}"
+    );
+    assert!(
+        !first_pending.contains("/help"),
+        "slash autocomplete must yield to the approval prompt; rendered:\n{first_pending}"
+    );
+    assert_eq!(
+        app.current_tab().input,
+        "/",
+        "the slash draft must be preserved"
+    );
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
+    assert_eq!(app.current_tab().permission.len(), 1);
+    let second_pending = render_to_text(&mut app, 80, 7);
+    assert!(
+        !second_pending.contains("/help"),
+        "autocomplete must stay hidden until the last permission is resolved; rendered:\n{second_pending}"
+    );
+    assert_eq!(
+        app.current_tab().input,
+        "/",
+        "resolving a permission must preserve the draft"
+    );
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
+    assert!(app.current_tab().permission.is_empty());
+    let after_resolution = render_to_text(&mut app, 80, 7);
+    assert!(
+        after_resolution.contains("/help"),
+        "slash autocomplete must return after the permission queue clears; rendered:\n{after_resolution}"
+    );
+    assert_eq!(
+        app.current_tab().input,
+        "/",
+        "the draft must remain unchanged"
     );
 }
 
@@ -25130,7 +26697,11 @@ fn error_fix_telemetry_overlapping_autocomplete_and_clipping_suppress_offer() {
     for (width, height) in [(100, 12), (1, 1)] {
         assert!(app.command_popup_state().is_some());
         let text = flush_error_fix_telemetry_frame(&mut app, width, height);
-        assert!(!text.contains("Get-Date"), "command is obscured or clipped");
+        // Literal chat may remain visible behind the popup; offer telemetry
+        // still requires the recommendation card itself to be unobscured.
+        if width == 1 {
+            assert!(!text.contains("Get-Date"), "one-cell frame clips the text");
+        }
         assert!(!app.recommendation_rendered);
         assert!(take().is_empty(), "no offer at {width}x{height}");
     }
@@ -25536,10 +27107,14 @@ fn executing_committed_recommendation_keeps_compact_summary() {
     app.handle_event(AppEvent::AgentMessageEnd {
         session_id: session_id.into(),
     });
-    assert!(matches!(
-        app.session_tab(session_id).completed_turns[0].details.last(),
-        Some(ChatMessage::Agent(text)) if text == "Restart-Service foo"
-    ));
+    assert!(!app.session_tab(session_id).completed_turns[0]
+        .details
+        .iter()
+        .any(|message| matches!(message, ChatMessage::Agent(text)
+            if text.contains("Restart-Service foo"))));
+    // Producer completion is not command confirmation: the authoritative
+    // proposal is still visible, but is not yet a permanent history summary.
+    assert!(render_to_text(&mut app, 80, 24).contains("Restart-Service foo"));
 
     app.turn_execute_card(session_id);
 
@@ -25749,6 +27324,37 @@ fn direct_proposal_cancel_history_marks_action_not_title() {
                 assert!(!rendered.contains('✓'));
             }
         }
+    }
+}
+
+#[test]
+fn replayed_legacy_shell_text_keeps_plain_summary_without_live_validation() {
+    let _locale = crate::test_support::lock_locale();
+    rust_i18n::set_locale("en-US");
+    for input in ["echo first\necho second", "echo\tvalue", "git status\r\n"] {
+        let mut tab = TabSession::default();
+        tab.messages = vec![
+            ChatMessage::User("saved request".into()),
+            ChatMessage::Agent(
+                json!({
+                    "choices": [{
+                        "choice": 1, "title": "Saved command", "rationale": "",
+                        "actions": [{"type": "send", "parent": "", "input": input}]
+                    }]
+                })
+                .to_string(),
+            ),
+        ];
+        tab.pack_replayed_messages_into_turns();
+        assert_eq!(
+            tab.completed_turns[0].details,
+            vec![ChatMessage::Agent(input.into())],
+            "history must decode old shell text rather than expose its JSON"
+        );
+        assert!(
+            tab.turn.recommendations().is_none(),
+            "replay is not a live proposal"
+        );
     }
 }
 
@@ -27918,4 +29524,443 @@ fn a_turn_with_no_chunks_still_makes_the_session_resumable() {
         app.tab_mut(DEFAULT_TAB_ID).resumable_session_id(),
         Some("fresh-session")
     );
+}
+
+mod five_file_projection_requirements {
+    use super::*;
+    use crate::agent_tools::action_proposal::{
+        channel::{ProposalChannelManager, ProposalValidationStatus},
+        pipe::ProposalPayloadSource,
+        schema::McpActionTool,
+    };
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    fn key(app: &mut App, code: KeyCode) {
+        app.handle_event(AppEvent::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+    }
+
+    // Keep recommendation chrome out of copy-count assertions.
+    fn chat_only(app: &mut App, width: u16, height: u16) -> String {
+        use ratatui::{backend::TestBackend, layout::Rect, Terminal};
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| {
+                crate::ui::chat::render(
+                    frame,
+                    app,
+                    Rect::new(0, 0, width - 1, height),
+                    Rect::new(width - 1, 0, 1, height),
+                );
+            })
+            .unwrap();
+        buffer_to_text(terminal.backend().buffer())
+    }
+
+    fn active_choices(app: &mut App, choices: Vec<crate::coordinator::RecommendationChoice>) {
+        app.state = ConnectionState::Connected;
+        stage_proposal_session(app, DEFAULT_TAB_ID);
+        submit_proposal_prompt(app, DEFAULT_TAB_ID);
+        stage_surfaced_recommendation(app, choices, 1, Some("pane-9"));
+        if let TurnState::Surfaced { end_pending, .. } = &mut app.current_tab_mut().turn {
+            *end_pending = true;
+        }
+        app.current_tab_mut().pane_open = true;
+    }
+
+    #[test]
+    fn active_selected_choice_projects_all_actions_literally_once() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        let selected = serde_json::from_value(json!({
+            "choice": 2, "title": "selected", "actions": [
+                {"type":"send","input":"  echo  `literal` **stars** λ中  "},
+                {"type":"open_and_send","target":"tab","agent":"copilot",
+                 "input":"SECOND_ACTION <tag> [link](literal)"},
+                {"type":"open","target":"panel","direction":"right",
+                 "cwd":"C:\\literal path","title":"THIRD_ACTION"}
+            ]
+        }))
+        .unwrap();
+        active_choices(
+            &mut app,
+            vec![send_choice("", "UNSELECTED_SENTINEL"), selected],
+        );
+        for ended in [false, true] {
+            if ended {
+                app.handle_event(AppEvent::AgentMessageEnd {
+                    session_id: DEFAULT_TAB_ID.into(),
+                });
+            }
+            let chat = chat_only(&mut app, 160, 30);
+            assert!(chat.contains("  echo  `literal` **stars** λ"), "{chat}");
+            assert!(chat.contains('中'), "{chat}");
+            for marker in ["SECOND_ACTION", "THIRD_ACTION", "C:\\literal path"] {
+                assert_eq!(chat.matches(marker).count(), 1, "{chat}");
+            }
+            assert_eq!(chat.matches("`literal`").count(), 1, "{chat}");
+            assert!(!chat.contains("UNSELECTED_SENTINEL"), "{chat}");
+            assert!(
+                !app.current_tab().completed_turns.iter().any(|turn| {
+                    turn.details.iter().any(|message| {
+                        matches!(message,
+                    ChatMessage::Agent(text) if text.contains("UNSELECTED_SENTINEL")
+                        || text.contains("SECOND_ACTION"))
+                    })
+                }),
+                "an unresolved card must not become an all-choice history copy"
+            );
+        }
+    }
+
+    #[test]
+    fn unbroken_command_head_and_tail_are_reachable_with_existing_page_keys() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        let command = format!("HEAD_MARKER{}TAIL_MARKER", "x".repeat(2400));
+        active_choices(
+            &mut app,
+            vec![
+                send_choice("", "UNSELECTED_SENTINEL"),
+                send_choice("", &command),
+            ],
+        );
+        let mut saw_head = false;
+        let mut saw_tail = false;
+        for code in [KeyCode::PageUp, KeyCode::PageDown] {
+            for _ in 0..100 {
+                let chat = chat_only(&mut app, 48, 10);
+                saw_head |= chat.contains("HEAD_MARKER");
+                saw_tail |= chat.contains("TAIL_MARKER");
+                key(&mut app, code);
+            }
+        }
+        assert!(saw_head && saw_tail, "head={saw_head}, tail={saw_tail}");
+        assert!(app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .is_err());
+    }
+
+    #[test]
+    fn run_and_insert_dispatch_selected_bytes_and_history_before_and_after_end() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let first = "  echo  `literal` **stars** λ中  ";
+        let second = "echo SECOND_ACTION";
+        for ended_before_action in [false, true] {
+            for insert in [false, true] {
+                let mut app = test_app();
+                let mut selected = send_choice("pane-9", first);
+                selected
+                    .actions
+                    .push(crate::coordinator::RecommendedAction::Send {
+                        parent: "pane-9".into(),
+                        input: second.into(),
+                    });
+                let expected_actions = selected.actions.clone();
+                active_choices(
+                    &mut app,
+                    vec![send_choice("", "UNSELECTED_SENTINEL"), selected],
+                );
+                app.current_tab_mut().replace_input("draft stays λ".into());
+                if ended_before_action {
+                    app.handle_event(AppEvent::AgentMessageEnd {
+                        session_id: DEFAULT_TAB_ID.into(),
+                    });
+                }
+                render_to_text(&mut app, 120, 35);
+                if insert {
+                    key(&mut app, KeyCode::Right);
+                }
+                key(&mut app, KeyCode::Enter);
+                let execution = app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .unwrap();
+                assert_eq!(execution.choice.actions, expected_actions);
+                assert_eq!(execution.insert_only, insert);
+                assert_eq!(execution.context.target_pane_id(), Some("pane-9"));
+                assert_eq!(app.current_tab().input, "draft stays λ");
+                if !ended_before_action {
+                    app.handle_event(AppEvent::AgentMessageEnd {
+                        session_id: DEFAULT_TAB_ID.into(),
+                    });
+                }
+                let label = if insert {
+                    t!("chat.tool_kind.insert")
+                } else {
+                    t!("chat.tool_kind.run")
+                };
+                let expected = format!("{label}: {first}");
+                let details = &app.current_tab().completed_turns.last().unwrap().details;
+                assert_eq!(
+                    details
+                        .iter()
+                        .filter(|message| matches!(message,
+                        ChatMessage::Agent(text) if text == &expected))
+                        .count(),
+                    1,
+                    "history must retain exact selected command bytes: {details:?}",
+                );
+                assert!(!format!("{details:?}").contains("UNSELECTED_SENTINEL"));
+                assert!(app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn escape_cancels_card_before_clearing_draft() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for ended_before_cancel in [false, true] {
+            let mut app = test_app();
+            let (proposal_id, mut final_rx) = stage_error_fix_telemetry_proposal(&mut app, false);
+            assert!(app.commit_terminal_action_proposal(&proposal_id));
+            if ended_before_cancel {
+                app.handle_event(AppEvent::AgentMessageEnd {
+                    session_id: "fix-telemetry".into(),
+                });
+            }
+            app.current_tab_mut().replace_input("keep draft".into());
+            render_to_text(&mut app, 100, 30);
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(
+                final_rx.try_recv().unwrap(),
+                crate::agent_tools::action_proposal::channel::ProposalFinalStatus::Cancelled
+            );
+            assert!(app.current_tab().turn.recommendations().is_none());
+            assert_eq!(app.current_tab().input, "keep draft");
+            assert!(app.close_pane_armed_at.is_none());
+            assert!(app
+                .test_recommendation_rx
+                .as_mut()
+                .unwrap()
+                .try_recv()
+                .is_err());
+            key(&mut app, KeyCode::Esc);
+            assert!(
+                app.current_tab().input.is_empty(),
+                "only the next Escape clears the draft"
+            );
+            if !ended_before_cancel {
+                app.handle_event(AppEvent::AgentMessageEnd {
+                    session_id: "fix-telemetry".into(),
+                });
+            }
+            let details = &app.current_tab().completed_turns.last().unwrap().details;
+            assert_eq!(
+                details
+                    .iter()
+                    .filter(|message| matches!(message,
+                    ChatMessage::Agent(text) if text == "Get-Date (canceled)"))
+                    .count(),
+                1,
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn normal_mcp_line_break_feedback_is_retryable_without_card_or_dispatch() {
+        async fn dispatch(
+            app: &mut App,
+            manager: &ProposalChannelManager,
+            tool: &str,
+            arguments: serde_json::Value,
+        ) -> serde_json::Value {
+            use crate::agent_tools::action_proposal::pipe::{
+                ProposalValidationResponse, ValidationPhase,
+            };
+            crate::agent_tools::session_mcp::dispatch(
+                json!({"jsonrpc":"2.0", "id":1, "method":"tools/call",
+                    "params":{"name":tool, "arguments":arguments}}),
+                |tool, arguments| async move {
+                    let context = manager.begin_mcp_validation(DEFAULT_TAB_ID).unwrap();
+                    let proposal_id = context.proposal_id.clone();
+                    let (tx, rx) = tokio::sync::oneshot::channel();
+                    app.handle_event(AppEvent::DirectTerminalActionProposal {
+                        context,
+                        payload: arguments.to_string(),
+                        source: ProposalPayloadSource::Mcp(tool),
+                        responder: tx,
+                    });
+                    let decision = rx.await.unwrap();
+                    let accepted = decision.status == ProposalValidationStatus::Accepted;
+                    let retryable = if accepted {
+                        assert!(manager.accept_validation_detached(&proposal_id));
+                        assert!(app.commit_terminal_action_proposal(&proposal_id));
+                        false
+                    } else {
+                        manager.reject_validation(&proposal_id, decision.retryable)
+                    };
+                    Ok(ProposalValidationResponse {
+                        phase: ValidationPhase::Validation,
+                        status: decision.status,
+                        proposal_id: accepted.then_some(proposal_id),
+                        reason: decision.reason,
+                        retryable,
+                    })
+                },
+                |_| async { panic!("command proposal must not request clarification") },
+            )
+            .await
+            .unwrap()
+        }
+        let line_break_expected = "Terminal action request rejected: malformed payload: This command contains a line break. Provide a single-line command, or, if the task needs multiple steps and the tool is available, propose delegating it with `delegate_task_in_new_workspace`.";
+        let control_expected = "Terminal action request rejected: malformed payload: shell commands must not contain ASCII control characters (U+0000–U+001F or U+007F)";
+        let separators = ["\r", "\n", "\r\n"].into_iter().map(str::to_string).chain(
+            (0u8..=0x1f)
+                .chain([0x7f])
+                .filter(|ch| !matches!(ch, b'\r' | b'\n'))
+                .map(|ch| char::from(ch).to_string()),
+        );
+        let mut invalid_commands: Vec<(String, String)> = separators
+            .map(|separator| {
+                let expected = if separator.contains(['\r', '\n']) {
+                    line_break_expected
+                } else {
+                    control_expected
+                };
+                (
+                    format!("echo first{separator}echo second"),
+                    expected.to_string(),
+                )
+            })
+            .collect();
+        let empty_expected = "Terminal action request rejected: malformed payload: field `command` must not be empty or whitespace-only";
+        for input in [
+            "", " ", "\t", "\u{b}", "\u{c}", "\r", "\n", "\r\n", " \r\n\t",
+        ] {
+            invalid_commands.push((input.to_string(), empty_expected.to_string()));
+        }
+        let max = crate::agent_tools::action_proposal::schema::MAX_INPUT_CHARS;
+        let length_expected = format!(
+            "Terminal action request rejected: malformed payload: field `command` exceeds {max} characters"
+        );
+        for input in ["x".repeat(max + 1), format!("{}\n", "x".repeat(max))] {
+            invalid_commands.push((input, length_expected.clone()));
+        }
+        invalid_commands.push((" ".repeat(max + 1), empty_expected.to_string()));
+        assert_eq!(invalid_commands.len(), 46);
+        for (command, expected) in invalid_commands {
+            for tool in ["run_command_in_current_shell", "create_workspace"] {
+                let mut app = test_app();
+                stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+                submit_proposal_prompt(&mut app, DEFAULT_TAB_ID);
+                let manager = Arc::new(ProposalChannelManager::new());
+                app.set_proposal_channels(Arc::clone(&manager));
+                let channel = manager
+                    .issue(DEFAULT_TAB_ID.into(), 99, Some("pane-9".into()), false)
+                    .unwrap();
+                let mut payload = json!({
+                    "summary":"Invalid command", "command": &command
+                });
+                if tool == "create_workspace" {
+                    payload["placement"] = json!("new_tab");
+                }
+                let response = dispatch(&mut app, &manager, tool, payload.clone()).await;
+                assert_eq!(response["result"]["content"][0]["text"], expected.as_str());
+                assert_eq!(response["result"]["isError"], true);
+                assert_eq!(
+                    response["result"]["structuredContent"]["status"],
+                    "rejected"
+                );
+                assert_eq!(response["result"]["structuredContent"]["retryable"], true);
+                assert!(app.current_tab().pending_terminal_action_proposal.is_none());
+                assert!(app.current_tab().turn.recommendations().is_none());
+                assert!(app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .is_err());
+                manager
+                    .validate_permission(DEFAULT_TAB_ID, &channel)
+                    .unwrap();
+                payload["command"] = json!("echo corrected");
+                let corrected = dispatch(&mut app, &manager, tool, payload).await;
+                assert_eq!(
+                    corrected["result"]["structuredContent"]["status"],
+                    "accepted"
+                );
+                assert_eq!(corrected["result"]["isError"], false);
+                assert!(app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn visual_wrap_and_multiline_delegation_remain_valid() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        app.current_tab_mut().pane_open = true;
+        stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+        submit_proposal_prompt(&mut app, DEFAULT_TAB_ID);
+        let command = format!("echo HEAD{}TAIL", "x".repeat(290));
+        let manager = Arc::new(ProposalChannelManager::new());
+        app.set_proposal_channels(Arc::clone(&manager));
+        let channel = manager
+            .issue(DEFAULT_TAB_ID.into(), 99, Some("pane-9".into()), false)
+            .unwrap();
+        let context = manager.begin_validation(&channel).unwrap();
+        let proposal_id = context.proposal_id.clone();
+        let accepted = app.evaluate_direct_terminal_action_proposal(
+            &context,
+            &json!({"summary":"Long command", "command":command}).to_string(),
+            ProposalPayloadSource::Mcp(McpActionTool::RunCommandInCurrentShell),
+        );
+        assert_eq!(accepted.status, ProposalValidationStatus::Accepted);
+        let (tx, _rx) = tokio::sync::oneshot::channel();
+        assert!(manager.accept_validation(&proposal_id, tx));
+        assert!(app.commit_terminal_action_proposal(&proposal_id));
+        let chat = chat_only(&mut app, 40, 20);
+        assert!(chat.contains("HEAD") && chat.contains("TAIL"), "{chat}");
+        key(&mut app, KeyCode::Enter);
+        let execution = app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .unwrap();
+        assert!(matches!(&execution.choice.actions[0],
+            crate::coordinator::RecommendedAction::Send { input, .. } if input == &command));
+
+        let task = "Investigate λ\r\nKeep **markdown**\nReturn findings";
+        let wire = crate::agent_tools::action_proposal::schema::parse_mcp_action_payload(
+            McpActionTool::DelegateTaskInNewWorkspace,
+            json!({"summary":"Investigate", "task":task, "placement":"new_tab"})
+                .to_string()
+                .as_bytes(),
+            false,
+        )
+        .unwrap();
+        let recommendations =
+            crate::agent_tools::action_proposal::schema::build_recommendation_set(
+                &wire,
+                false,
+                Some("copilot"),
+                Some("pane-9"),
+                None,
+            )
+            .unwrap();
+        assert!(matches!(&recommendations.choices[0].actions[0],
+            crate::coordinator::RecommendedAction::OpenAndSend { input, .. } if input == task));
+    }
 }

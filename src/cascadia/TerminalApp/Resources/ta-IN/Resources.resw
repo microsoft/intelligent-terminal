@@ -189,6 +189,21 @@
   <data name="FreOverlay_ErrorDetectionAutoFixOption.Content" xml:space="preserve"><value>பிழைகளைக் கண்டறிந்து சரிசெய்</value><comment>Dropdown option that detects shell errors and automatically sends failed commands to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
   <data name="FreOverlay_ErrorDetectionOffOption.Content" xml:space="preserve"><value>முடக்கு</value><comment>Dropdown option that disables automatic shell error detection.</comment></data>
   <data name="FreOverlay_ErrorDetectionAutoFixPolicyLocked" xml:space="preserve"><value>தானியங்கு திருத்த விருப்பம் உங்கள் நிறுவனத்தால் நிர்வகிக்கப்படுகிறது.</value><comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment></data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>AI உதவியாளர் கிடைக்கவில்லை</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>AI முகவர் எதுவும் கிடைக்கவில்லை. ஒரு முகவரை (எ.கா. copilot, gemini) நிறுவி, அது உங்கள் PATH-இல் உள்ளதை உறுதிசெய்யவும் அல்லது அமைப்புகள் &gt; AI முகவர்கள் பகுதியில் ஒன்றை உள்ளமைக்கவும்.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>AI முகவர்களுக்குக் கட்டுப்பாடுகள் உள்ளன</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>உங்கள் நிறுவனத்தின் கொள்கை எந்த AI முகவரையும் அனுமதிக்கவில்லை. உதவிக்கு உங்கள் தகவல் தொழில்நுட்ப நிர்வாகியைத் தொடர்புகொள்ளவும்.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve"><value>இந்த அமைப்பு உங்கள் நிறுவனத்தால் நிர்வகிக்கப்படுகிறது.</value><comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>அமர்வுகள்</value>
@@ -406,6 +421,30 @@
     <value>இதை கைமுறையாக சரிசெய்வது எப்படி என்பதை அறிக</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>செல்லாத வழக்கமான கோவை கண்டறியப்பட்டது.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>ஷெல் ஒருங்கிணைப்பு தொடங்கப்பட்டது</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>ஷெல் ஒருங்கிணைப்பு உள்ளமைக்கப்பட்டது. புதிய ஷெல் அமர்வுகளில் (PowerShell, bash அல்லது WSL bash) மட்டுமே இது செயல்படும்.</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>ஷெல் ஒருங்கிணைப்பு ஏற்கனவே உள்ளமைக்கப்பட்டுள்ளது</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>உங்கள் கணினியில் கண்டறியப்பட்ட ஷெல்களுக்கு (PowerShell, bash அல்லது WSL bash) ஷெல் ஒருங்கிணைப்பு ஏற்கனவே உள்ளமைக்கப்பட்டுள்ளது.</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>ஷெல் ஒருங்கிணைப்புப் பிழை</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>ஷெல் ஒருங்கிணைப்பைத் தொடங்க முடியவில்லை. கீழேயுள்ள விவரங்களை மதிப்பாய்வு செய்து மீண்டும் முயற்சிக்கவும்.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell செயல்படுத்தல் கொள்கை ஸ்கிரிப்ட்களைத் தடுக்கிறது.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -421,6 +460,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>பயன்பாடு</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>டோக்கன்கள்</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>சூழல் சாளரம்</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>குறிப்பு: அடையாளம் காணப்படாத மதிப்புருக்கள் தானாகவே 'new-tab' துணைக்கட்டளைக்கு அனுப்பப்படும்.
+எடுத்துக்காட்டாக, 'wt -p "Ubuntu" -d C:\' என்பது 'wt new-tab -p "Ubuntu" -d C:\' என்பதற்குச் சமமானது.
+கிடைக்கும் எல்லா விருப்பங்களுக்கும், 'wt new-tab --help' என்பதை இயக்கவும்.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI உதவியாளர்</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -498,9 +543,9 @@
     <value>தாவல் மெட்டாடேட்டா</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>முகவர் நிலை</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>நிலை</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>தற்போதைய வேலை அடைவு</value>
@@ -603,8 +648,652 @@
     <value>அனைத்து Terminal சாளரங்களிலும் பக்கப்பட்டியைப் பயன்படுத்து</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>தாவல் தளவமைப்பு மாற்றத்திற்கு மறுதொடக்கம் தேவை</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>புதிய தாவல் தளவமைப்பைப் பயன்படுத்த Windows Terminal-ஐ மறுதொடக்கம் செய்யவும்.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>தாவல் பட்டை</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>முடிக்கும் நடத்தையை மேம்பட்ட சுயவிவர அமைப்புகளில் உள்ளமைக்கலாம்.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>மீண்டும் காட்ட வேண்டாம்</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>இந்த முனையச் சாளரம் நிர்வாகியாக இயங்குகிறது</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>பணியிடங்கள்</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>கிடைத்த பரிந்துரைகள்: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>புதுப்பிப்புகள் சரிபார்க்கப்படுகின்றன...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>புதுப்பிப்பு கிடைக்கிறது.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>இப்போது நிறுவு</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>"newTabMenu" புலத்தில் "remainingProfiles" வகையைச் சேர்ந்த ஒன்றுக்கு மேற்பட்ட உள்ளீடுகள் உள்ளன. முதலாவது மட்டுமே எடுத்துக்கொள்ளப்படும்.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>"__content" பண்பு உள் பயன்பாட்டிற்காக ஒதுக்கப்பட்டுள்ளது</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>தயாரிப்புத் தகவல் உள்ள உரையாடலைத் திற</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>இந்தத் தாவலின் நிறத்தைத் தேர்ந்தெடுக்க நிறத் தேர்வியைத் திற</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>கட்டளைத் தட்டைத் திற</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>தற்போதைய கோப்பகத்தில் செயலில் உள்ள சுயவிவரத்தைப் பயன்படுத்திப் புதிய தாவலைத் திற</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>உரை இடையகத்தின் உள்ளடக்கத்தை உரைக் கோப்பிற்கு ஏற்றுமதி செய்</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>தேடல் உரையாடலைத் திற</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>இந்தத் தாவலுக்கு மறுபெயரிடு</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>அமைப்புகள் பக்கத்தைத் திற</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>தற்போதைய கோப்பகத்தில் செயலில் உள்ள சுயவிவரத்தைப் பயன்படுத்திப் புதிய பலகத்தைத் திற</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>இந்தத் தாவலுக்கு வலதுபுறமுள்ள எல்லாத் தாவல்களையும் மூடு</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>இந்தத் தாவலுக்குக் கீழே உள்ள அனைத்துத் தாவல்களையும் மூடு</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>உங்கள் அமைப்புகளில் குறிப்பிடப்பட்டுள்ள ஒன்று அல்லது அதற்கு மேற்பட்ட வளங்கள் (icon அல்லது backgroundImage போன்றவை) கிடைக்கவில்லை.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>உங்கள் விசைப் பிணைப்புகளைப் பாகுபடுத்தும்போது எச்சரிக்கைகள் கண்டறியப்பட்டன:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• "keys" அணிவரிசையில் அதிகப்படியான சரங்களைக் கொண்ட விசைப் பிணைப்பு உள்ளது. "keys" அணிவரிசையில் ஒரே ஒரு சர மதிப்பு மட்டுமே இருக்க வேண்டும்.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• உள்ளமைந்த கட்டளையின் எல்லாத் துணைக்கட்டளைகளையும் பாகுபடுத்த முடியவில்லை.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• தேவையான அளவுரு மதிப்பு இல்லாத விசைப் பிணைப்பு உள்ளது. இந்த விசைப் பிணைப்பு புறக்கணிக்கப்படும்.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• குறிப்பிடப்பட்ட "theme" கருப்பொருள் பட்டியலில் இல்லை. இயல்புநிலை மதிப்பு தற்காலிகமாகப் பயன்படுத்தப்படுகிறது.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>"iterateOn" அமைக்கப்பட்ட கட்டளையை விரிவாக்க முடியவில்லை. இந்தக் கட்டளை புறக்கணிக்கப்படும்.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>செல்லாத "colorScheme" கொண்ட கட்டளை உள்ளது. இந்தக் கட்டளை புறக்கணிக்கப்படும். "colorScheme" அமைக்கும்போது, அதன் மதிப்பு "schemes" பட்டியலிலுள்ள நிறத்திட்டத்தின் "name" உடன் பொருந்துவதை உறுதிசெய்யவும்.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>செல்லாத "size" கொண்ட "splitPane" கட்டளை உள்ளது. இந்தக் கட்டளை புறக்கணிக்கப்படும். அளவு 0-ஐ விட அதிகமாகவும் 1-ஐ விடக் குறைவாகவும் இருப்பதை உறுதிசெய்யவும்.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>"startupActions"-ஐப் பாகுபடுத்த முடியவில்லை.</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>வெவ்வேறு எழுத்துவகைகளில் (சிறிய/பெரிய) ஒரே பெயருடன் பல சூழல் மாறிகள் உள்ளன — ஒரு மதிப்பு மட்டுமே பயன்படுத்தப்படும்.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>புதிய தாவல் அல்லது பலகத்தில் தொடங்கப்பட வேண்டிய, மதிப்புருக்களுடன் கூடிய விருப்பக் கட்டளை</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>கட்டளை வரியை உள்ளீட்டுச் செயலாகச் சேமி</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>விருப்ப மதிப்புரு</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>விருப்ப மதிப்புரு</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>மற்றொரு தாவலுக்கு கவனத்தை நகர்த்து</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>அடுத்த தாவலுக்கு கவனத்தை நகர்த்து</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>"focus-tab" துணைக்கட்டளைக்கான மாற்றுப்பெயர்.</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>முந்தைய தாவலுக்கு கவனத்தை நகர்த்து</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>குறிப்பிட்ட குறியீட்டிலுள்ள தாவலுக்கு கவனத்தை நகர்த்து</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>கவனம் பெற்ற பலகத்தைக் குறிப்பிட்ட குறியீட்டிலுள்ள தாவலுக்கு நகர்த்து</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>கவனம் பெற்ற பலகத்தை மற்றொரு தாவலுக்கு நகர்த்து</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>"move-pane" துணைக்கட்டளைக்கான மாற்றுப்பெயர்.</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>அளவைத் தாய்ப் பலகத்தின் விகிதமாகக் குறிப்பிடவும். செல்லுபடியான மதிப்புகள் 0-ஐ விட அதிகமாகவும் 1-ஐ விடக் குறைவாகவும் இருக்க வேண்டும்.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>புதிய தாவலை உருவாக்கு</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>"new-tab" துணைக்கட்டளைக்கான மாற்றுப்பெயர்.</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>மற்றொரு பலகத்திற்கு கவனத்தை நகர்த்து</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>"focus-pane" துணைக்கட்டளைக்கான மாற்றுப்பெயர்.</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>குறிப்பிட்ட குறியீட்டிலுள்ள பலகத்திற்கு கவனம் செலுத்து</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>குறிப்பிட்ட சுயவிவரத்துடன் திற. சுயவிவரத்தின் பெயர் அல்லது GUID ஏற்கப்படும்</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>WT_SESSION மாறியை அமைக்கிறது; GUID ஆக இருக்க வேண்டும்</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>புதிய பிரிக்கப்பட்ட பலகத்தை உருவாக்கு</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>"split-pane" துணைக்கட்டளைக்கான மாற்றுப்பெயர்.</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>புதிய பலகத்தைக் கிடைமட்டப் பிரிவாக உருவாக்கு ([-] போல)</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>புதிய பலகத்தைச் செங்குத்துப் பிரிவாக உருவாக்கு ([|] போல)</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>கவனம் பெற்ற பலகத்தின் சுயவிவரத்தை நகலாக்கிப் புதிய பலகத்தை உருவாக்கு</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>சுயவிவரத்தில் அமைக்கப்பட்ட "startingDirectory"-க்குப் பதிலாகக் குறிப்பிட்ட கோப்பகத்தில் திற</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>சுயவிவரத்தில் அமைக்கப்பட்ட "title"-க்குப் பதிலாக வழங்கப்பட்ட தலைப்புடன் முனையத்தைத் திற</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>#rrggbb வடிவத்தில் குறிப்பிடப்பட்ட நிறத்துடன் தாவலைத் திற</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>இயல்புநிலைத் தலைப்பை tabTitle மூலம் மேலெழுதியும் பயன்பாட்டிலிருந்து வரும் தலைப்பு மாற்றச் செய்திகளைத் தடுத்தும் தாவலைத் திற</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>புதிய தாவல் அல்லது பலகத்தை உருவாக்கும்போது புதிய சூழல் தொகுதியை உருவாக்குவதற்குப் பதிலாக முனையத்தின் சொந்தச் சூழல் மாறிகளைப் பெறுக. "command" வழங்கப்படும்போது இது இயல்பாக அமைக்கப்படும். </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>சுயவிவரத்தில் அமைக்கப்பட்ட "colorScheme"-க்குப் பதிலாகக் குறிப்பிட்ட நிறத்திட்டத்துடன் தாவலைத் திற</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>பயன்பாட்டின் பதிப்பைக் காட்டு</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>சாளரத்தைப் பெரிதாக்கித் தொடங்கு</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>சாளரத்தை முழுத்திரைப் பயன்முறையில் தொடங்கு</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>குறிப்பிட்ட திசையிலுள்ள அடுத்த பலகத்திற்கு கவனத்தை நகர்த்து</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>"move-focus" துணைக்கட்டளைக்கான மாற்றுப்பெயர்.</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>கவனத்தை நகர்த்த வேண்டிய திசை</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>கவனம் பெற்ற பலகத்தைக் குறிப்பிட்ட திசையிலுள்ள அடுத்த பலகத்துடன் இடமாற்று</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>கவனம் பெற்ற பலகத்தை நகர்த்த வேண்டிய திசை</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>சாளரத்தை கவனப் பயன்முறையில் தொடங்கு</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>இந்த அளவுரு உள் செயலாக்க விவரம்; இதைப் பயன்படுத்தக்கூடாது.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>குறிப்பிட்ட கட்டளை வரியை இயக்க வேண்டிய முனையச் சாளரத்தைக் குறிப்பிடவும். "0" எப்போதும் தற்போதைய சாளரத்தைக் குறிக்கிறது. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>முனையத்தின் இடத்தை "x,y" வடிவத்தில் குறிப்பிடவும்.</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>முனையத்தின் நெடுவரிசை மற்றும் வரி எண்ணிக்கையை "c,r" வடிவத்தில் குறிப்பிடவும்.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>இயல்புநிலைச் சுயவிவரத்துடன் புதிய முனையத் தாவலைத் திறக்கப் பொத்தானை அழுத்தவும். திறக்க வேண்டிய சுயவிவரத்தைத் தேர்ந்தெடுக்க மேல்தோன்று பட்டியலைத் திறக்கவும்.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>புதிய தாவல்</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>புதிய தாவலைத் திற</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>தற்போதைய சாளரத்தைப் பிரிக்க Alt+Click</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>புதிய சாளரத்தைத் திறக்க Shift+Click</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>நிர்வாகியாகத் திறக்க Ctrl+Click</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>மூடு</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>மூடு</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>சிறிதாக்கு</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>சிறிதாக்கு</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>அறிமுகம்</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>கருத்தை அனுப்பு</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>சரி</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>பதிப்பு:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>மூலக் குறியீடு</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>ஆவணங்கள்</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>வெளியீட்டுக் குறிப்புகள்</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>தனியுரிமைக் கொள்கை</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>மூன்றாம் தரப்பு அறிவிப்புகள்</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>ரத்துசெய்</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>எல்லாச் சாளரங்களையும் மூட வேண்டுமா?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>அனைத்தையும் மூடு</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>எல்லாத் தாவல்களையும் மூட வேண்டுமா?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>அனைத்தையும் மூடு</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>இந்தத் தாவலை மூட வேண்டுமா?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>தாவலை மூடு</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>இந்தப் பலகத்தை மூட வேண்டுமா?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>பலகத்தை மூடு</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>இந்தத் தாவல்களை மூட வேண்டுமா?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>தாவல்களை மூடு</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>இந்தப் பலகங்களை மூட வேண்டுமா?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>பலகங்களை மூடு</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>மீண்டும் என்னிடம் கேட்க வேண்டாம்</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>ரத்துசெய்</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>எப்படியும் மூடு</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>எச்சரிக்கை</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>படிக்க மட்டுமான முனையத்தை மூட உள்ளீர்கள். தொடர விரும்புகிறீர்களா?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>ரத்துசெய்</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>5 KiB-ஐ விட நீளமான உரையை ஒட்ட உள்ளீர்கள். தொடர விரும்புகிறீர்களா?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>எப்படியும் ஒட்டு</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>எச்சரிக்கை</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>ரத்துசெய்</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>பல வரிகள் உள்ள உரையை ஒட்ட உள்ளீர்கள். இதை உங்கள் ஷெல்லில் ஒட்டினால் கட்டளைகள் எதிர்பாராதவிதமாக இயங்கக்கூடும். தொடர விரும்புகிறீர்களா?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>எப்படியும் ஒட்டு</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>எச்சரிக்கை</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>கட்டளைப் பெயரைத் தட்டச்சு செய்யவும்...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>பொருந்தும் கட்டளைகள் இல்லை</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>செயல் தேடல் பயன்முறை</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>தாவல் தலைப்புப் பயன்முறை</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>கட்டளை வரிப் பயன்முறை</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>முகவர் அறிவுறுத்தல் பயன்முறை</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>முகவர் பின்னணிப் பணிப் பயன்முறை</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>முகவரிடம் கேளுங்கள்...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>முகவர் பணியைப் பின்னணியில் இயக்கு...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}"-க்கான கூடுதல் விருப்பங்கள்</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>கட்டளை வரியை இயக்குவது பின்வரும் கட்டளைகளை அழைக்கும்:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>கட்டளை வரியைப் பாகுபடுத்த முடியவில்லை:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>கட்டளைத் தட்டு</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>தாவல் மாற்றி</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>தாவல் பெயரைத் தட்டச்சு செய்யவும்...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>பொருந்தும் தாவல் பெயர் இல்லை</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>இயக்க வேண்டிய wt கட்டளை வரியை உள்ளிடவும்</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}"-க்கான கூடுதல் விருப்பங்கள்</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>கட்டளைப் பெயரைத் தட்டச்சு செய்யவும்...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>பொருந்தும் கட்டளைகள் இல்லை</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>பரிந்துரைகள் பட்டி</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>கூடுதல் விருப்பங்கள்</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>கிடைத்த பரிந்துரைகள்: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>கருஞ்சிவப்பு</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>எஃகு நீலம்</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>நடுத்தரக் கடல்பச்சை</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>அடர் ஆரஞ்சு</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>நடுத்தர ஊதாச்சிவப்பு</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ஒளிர் நீலம்</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>எலுமிச்சைப் பச்சை</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>மஞ்சள்</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>நீல ஊதா</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>கற்பலகை நீலம்</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>இளம்பச்சை</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>வெளிர் பழுப்பு</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>செவ்வூதா</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>பச்சை கலந்த நீலம்</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>வான நீலம்</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>அடர் சாம்பல்</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>இந்த இணைப்பு செல்லாது:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>இந்த இணைப்பு வகை தற்போது ஆதரிக்கப்படவில்லை:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>ரத்துசெய்</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>இந்த இணைப்பு பாதுகாப்பற்ற இடத்திற்கு அழைத்துச் செல்லலாம். மீயிணைப்புகள் உங்கள் கணினிக்கும் தரவுக்கும் தீங்கு விளைவிக்கலாம். உங்கள் கணினியைப் பாதுகாக்க, நம்பகமான மூலங்களிலிருந்து வரும் இணைப்புகளை மட்டுமே கிளிக் செய்யவும்.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>எப்படியும் திற</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>அமைப்புகள்</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>உங்கள் அமைப்புக் கோப்பில் எழுத முடியவில்லை. படிக்க மட்டும் என்ற கொடி அமைக்கப்படவில்லை என்பதையும் எழுதும் அணுகல் வழங்கப்பட்டுள்ளது என்பதையும் உறுதிசெய்ய அந்தக் கோப்பின் அனுமதிகளைச் சரிபார்க்கவும்.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>பின்செல்</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>பின்செல்</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>சரி</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>பிழைத்திருத்தம்</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>பிழை</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>தகவல்</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>எச்சரிக்கை</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>கிளிப்போர்டு உள்ளடக்கம் (முன்னோட்டம்):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>கூடுதல் விருப்பங்கள்</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>சாளரம்</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>பெயரிடப்படாத சாளரம்</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>இந்தச் சாளரத்திற்குப் பெயரிடு...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>இந்தச் சாளரத்திற்கு மறுபெயரிடு...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (பெயரிடப்படாதது)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>பணியிடத்தை நீக்கவா?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>பணியிடத்தைத் திற</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>"{0}"-ஐ நீக்கவா?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>"{0}"-ஐ நிச்சயமாக நீக்க வேண்டுமா? இந்தப் பணியிடத்துடன் தொடர்புடைய அமர்வுகளும் நீக்கப்படும்.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>நீக்கு</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>ரத்துசெய்</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>புதிய பெயரை உள்ளிடவும்:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>சரி</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>ரத்துசெய்</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>பெரிதாக்கு</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>முந்தைய அளவிற்கு மீட்டமை</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>கட்டளைத் தட்டு</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>முனையத்திற்கு கவனம் செலுத்து</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>மீட்டமை</value>
@@ -748,24 +1437,242 @@
     <value>{0} · மற்றொரு சாளரத்தில்</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>பலகத்தைப் பிரி</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>பிரிக்கும் திசைகளுக்கு வலது கிளிக் செய்யவும் — வலது/கீழ்/மேல்/இடது</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>பலகத்தைக் கீழே பிரி</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>பலகத்தை வலதுபுறம் பிரி</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>பலகத்தை மேலே பிரி</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>பலகத்தை இடதுபுறம் பிரி</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>நகலாக்கு</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>பலகத்தை இடமாற்று</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>பலகத்தைக் கீழே இடமாற்று</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>பலகத்தை வலதுபுறம் இடமாற்று</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>பலகத்தை மேலே இடமாற்று</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>பலகத்தை இடதுபுறம் இடமாற்று</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>பலகப் பெரிதாக்கலை மாற்று</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>பிற பலகங்களை மூடு</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>வலைத் தேடல்</value>
+  </data>
   <data name="TabColorChoose"><value>தாவலின் நிறத்தை மாற்று</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>தனிப்பயன்</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>மீட்டமை</value>
+  </data>
   <data name="RenameTabText"><value>தாவலின் பெயரை மாற்று</value></data>
   <data name="DuplicateTabText"><value>தாவலை நகலெடு</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>பலகத்தை மூடு</value>
+  </data>
   <data name="SplitTabText"><value>தாவலைப் பிரி</value></data>
   <data name="TabMoveSubMenu"><value>தாவலை நகர்த்து</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>சாளரங்கள்</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>"{0}" தாவலில் செயல்பாடு</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>"{0}" தாவலில் செயல்பாடு (சாளரம் "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>குறிப்பிட்ட தொடக்கக் கோப்பகத்தில் புதிய தாவலைத் திற</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>குறிப்பிட்ட தொடக்கக் கோப்பகத்துடன் புதிய சாளரத்தைத் திற</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>சாளரத்தைப் பிரித்துக் குறிப்பிட்ட கோப்பகத்தில் தொடங்கு</value>
+  </data>
   <data name="ExportTabText"><value>உரையை ஏற்றுமதி செய்</value></data>
   <data name="FindText"><value>தேடு</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>தாவலைப் புதிய சாளரத்திற்கு நகர்த்துகிறது </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>நிர்வாகியாக இயக்கு</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>செயலில் உள்ள பலகம் "{0}" தாவலுக்கு நகர்த்தப்பட்டது</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>"{0}" தாவல் "{1}" சாளரத்திற்கு நகர்த்தப்பட்டது</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>"{0}" தாவல் புதிய சாளரத்திற்கு நகர்த்தப்பட்டது</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>"{0}" தாவல் "{1}" இடத்திற்கு நகர்த்தப்பட்டது</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>செயலில் உள்ள பலகம் "{0}" சாளரத்திற்கு நகர்த்தப்பட்டது</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>செயலில் உள்ள பலகம் புதிய சாளரத்திற்கு நகர்த்தப்பட்டது</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>செயலில் உள்ள பலகம் புதிய தாவலுக்கு நகர்த்தப்பட்டது</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>அமைக்கப்பட்டால், கட்டளை சுயவிவரத்தின் இயல்புநிலைக் கட்டளையை மாற்றுவதற்குப் பதிலாக அதன் இறுதியில் சேர்க்கப்படும்.</value>
+  </data>
   <data name="RestartConnectionText"><value>அமர்வை மறுதொடக்கம் செய்</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>கோப்பிலிருந்து அமைப்புகளை ஏற்ற முடியவில்லை. இறுதியில் உள்ள காற்புள்ளிகள் உள்ளிட்ட தொடரியல் பிழைகளைச் சரிபார்க்கவும்.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>உங்கள் சுயவிவரப் பட்டியலில் இயல்புநிலைச் சுயவிவரம் கிடைக்கவில்லை — முதல் சுயவிவரம் பயன்படுத்தப்படுகிறது. "defaultProfile" என்பது உங்கள் சுயவிவரங்களில் ஒன்றின் GUID உடன் பொருந்துகிறதா என்பதைச் சரிபார்க்கவும்.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>அமைப்புக் கோப்பில் ஒரே GUID கொண்ட பல சுயவிவரங்கள் உள்ளன — நகல்கள் புறக்கணிக்கப்படுகின்றன. ஒவ்வொரு சுயவிவரத்தின் GUID-உம் தனித்துவமாக இருப்பதை உறுதிசெய்யவும்.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>செல்லாத "colorScheme" கொண்ட சுயவிவரம் உள்ளது. அந்தச் சுயவிவரத்திற்கு இயல்புநிலை நிறங்கள் பயன்படுத்தப்படுகின்றன. "colorScheme" அமைக்கும்போது, அதன் மதிப்பு "schemes" பட்டியலிலுள்ள நிறத்திட்டத்தின் "name" உடன் பொருந்துவதை உறுதிசெய்யவும்.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>உங்கள் அமைப்புகளில் சுயவிவரங்கள் எதுவும் இல்லை.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>உங்கள் அமைப்புகளில் எல்லாச் சுயவிவரங்களும் மறைக்கப்பட்டுள்ளன. மறைக்கப்படாத சுயவிவரம் குறைந்தது ஒன்று இருக்க வேண்டும்.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>கோப்பிலிருந்து அமைப்புகளை மீண்டும் ஏற்ற முடியவில்லை. இறுதியில் உள்ள காற்புள்ளிகள் உள்ளிட்ட தொடரியல் பிழைகளைச் சரிபார்க்கவும்.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Windows Terminal இயல்புநிலை அமைப்புகள் தற்காலிகமாகப் பயன்படுத்தப்படுகின்றன.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>அமைப்புகளை ஏற்ற முடியவில்லை</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>பயனர் அமைப்புகளை ஏற்றும்போது பிழைகள் ஏற்பட்டன</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>உங்கள் கணினியில் "{0}" இயங்கவில்லை. இதனால் முனையம் விசைப்பலகை உள்ளீட்டைப் பெறுவது தடுக்கப்படலாம்.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>சரி</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>அமைப்புகளை மீண்டும் ஏற்ற முடியவில்லை</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>அறிமுகம்</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>அமைப்புகள்</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>பல பலகங்கள்</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} பலகங்கள்</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>மூடு</value></data>
   <data name="TabClose"><value>தாவலை மூடு</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>பல பலகங்கள் இருந்தால் செயலில் உள்ள பலகத்தை மூடு</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>தாவல் நிறத்தை மீட்டமை</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>தாவலைப் புதிய சாளரத்திற்கு நகர்த்து</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>செயலில் உள்ள பலகத்தின் அமர்வை மறுதொடக்கம் செய்</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>துணுக்குகள்</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>துணுக்குகளை வடிகட்டு...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>இந்தக் கட்டளையை உள்ளிடு</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>இந்தக் கட்டளையை உள்ளிடு</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>உங்கள் அமைப்புகளில் துணுக்குகள் எதுவும் இல்லை.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>இங்கே காட்டுவதற்கு உங்கள் அமைப்புகளில் சில "உள்ளீட்டை அனுப்பு" செயல்களைச் சேர்க்கவும்.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>செயல் சேமிக்கப்பட்டது</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>செயலைச் சேமிக்க முடியவில்லை</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>பலகத்தை மூடு</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>பலகத்தை மூடு</value>
+  </data>
   <data name="TabMoveLeft"><value>இடப்புறம் நகர்த்து</value></data>
   <data name="TabMoveRight"><value>வலப்புறம் நகர்த்து</value></data>
   <data name="TabMoveUp"><value>மேலே நகர்த்து</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>கீழே நகர்த்து</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>வலப்புறத் தாவல்களை மூடு</value></data>
   <data name="TabCloseOther"><value>மற்ற தாவல்களை மூடு</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>இந்தத் தாவலைத் தவிர மற்ற எல்லாத் தாவல்களையும் மூடு</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>இந்தத் தாவலை மூடு</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>காலி</value>
+  </data>
   <data name="ClosePaneText"><value>பலகத்தை மூடு</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>எஜென்ட்களுக்கு மாறு</value>
@@ -802,5 +1709,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>உங்கள் முகவர்களின் செயல்பாட்டை ஒரே பார்வையில் காண செங்குத்துத் தாவல்களுக்கு மாறவும். ஒரு தாவலில் வலது கிளிக் செய்து, {0} என்பதைத் தேர்ந்தெடுக்கவும்.</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>முடிந்தது</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>முந்தைய முடிவு</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>அனுமதி கோரப்பட்டது</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>அங்கீகாரத்திற்காகக் காத்திருக்கிறது...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>மொத்தம் {1} இல் பலகம் {0}</value>
   </data>
 </root>

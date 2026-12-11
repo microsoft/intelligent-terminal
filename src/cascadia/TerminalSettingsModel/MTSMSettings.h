@@ -44,9 +44,10 @@ Author(s):
     X(winrt::Microsoft::UI::Xaml::Controls::TabViewWidthMode, TabWidthMode, "tabWidthMode", winrt::Microsoft::UI::Xaml::Controls::TabViewWidthMode::Equal)                                            \
     X(Model::TabLayout, TabLayout, "tabLayout", Model::TabLayout::Vertical)                                                                                                                           \
     X(int32_t, TabLayoutVerticalWidth, "tabLayoutVerticalWidth", 220)                                                                                                                                 \
+    X(bool, SidebarCollapsed, "sidebarCollapsed", false)                                                                                                                                              \
     X(bool, SidebarShowAgentsOnly, "sidebarShowAgentsOnly", false)                                                                                                                                   \
     X(bool, SidebarShowRecentAgentSessions, "sidebarShowRecentAgentSessions", true)                                                                                                                   \
-    X(bool, UseAcrylicInTabRow, "useAcrylicInTabRow", false)                                                                                                                                          \
+    X(bool, UseAcrylicInTabRow, "useAcrylicInTabRow", true)                                                                                                                                           \
     X(bool, ShowTabsInTitlebar, "showTabsInTitlebar", true)                                                                                                                                           \
     X(bool, InputServiceWarning, "warning.inputService", true)                                                                                                                                        \
     X(winrt::Microsoft::Terminal::Control::CopyFormat, CopyFormatting, "copyFormatting", 0)                                                                                                           \
@@ -99,7 +100,8 @@ Author(s):
     X(hstring, AiCoordinatorProfile, "aiIntegration.coordinator.profile", L"{fd19208a-412b-4857-8a2d-9ca592b4b16e}")                                                                                   \
     X(hstring, AiConfirmationReadOps, "aiIntegration.confirmation.readOperations", L"auto")                                                                                                             \
     X(hstring, AiConfirmationCreateOps, "aiIntegration.confirmation.createOperations", L"auto")                                                                                                         \
-    X(hstring, AiConfirmationInputOps, "aiIntegration.confirmation.inputOperations", L"auto")
+    X(hstring, AiConfirmationInputOps, "aiIntegration.confirmation.inputOperations", L"auto")                                                                                                         \
+    X(bool, AgentProfileStartingDirectoryMigrationCompleted, "internal.agentProfileStartingDirectoryMigrationCompleted", false)
 
 // Also add these settings to:
 // * Profile.idl
@@ -118,8 +120,8 @@ Author(s):
     X(hstring, StartingDirectory, "startingDirectory")                                                                                                         \
     X(hstring, AgentProfileId, "agentProfile.id", L"")                                                                                                          \
     X(hstring, AgentProfileModel, "agentProfile.model", L"")                                                                                                    \
-    X(hstring, AgentProfilePermissionMode, "agentProfile.permissionMode", L"")                                                                                  \
     X(hstring, AgentProfileArguments, "agentProfile.arguments", L"")                                                                                            \
+    X(hstring, AgentProfileResumeArguments, "agentProfile.resumeArguments", L"")                                                                                \
     X(hstring, DefaultSplitProfile, "defaultSplitProfile", L"")                                                                                                \
     X(hstring, AgentPaneBackend, "agentPaneBackend", L"")                                                                                                      \
     X(hstring, CommandPaletteAgent, "commandPaletteAgent", L"")                                                                                                \
@@ -179,7 +181,7 @@ Author(s):
     X(IMediaResource, BackgroundImagePath, "backgroundImage", implementation::MediaResource::Empty())                                                              \
     X(Model::IntenseStyle, IntenseTextStyle, "intenseTextStyle", Model::IntenseStyle::Bright)                                                                      \
     X(Core::AdjustTextMode, AdjustIndistinguishableColors, "adjustIndistinguishableColors", Core::AdjustTextMode::Automatic)                                       \
-    X(bool, UseAcrylic, "useAcrylic", false)
+    X(bool, UseAcrylic, "useAcrylic", true)
 
 // Intentionally omitted Appearance settings:
 // * ForegroundKey, BackgroundKey, SelectionBackgroundKey, CursorColorKey: all optional colors

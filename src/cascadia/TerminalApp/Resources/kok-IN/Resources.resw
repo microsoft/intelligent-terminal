@@ -149,6 +149,21 @@
   <data name="FreOverlay_NextButton.Content" xml:space="preserve">
     <value>फुडें</value>
   </data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>AI सहाय्यक उपलब्ध ना</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>खंयचोच AI एजेंट मेळ्ळो ना. एजेंट (देखीक copilot, gemini) इन्स्टॉल करात आनी तो तुमच्या PATH चेर आसा हाची खात्री करात, वा मांडावळ &gt; AI एजेंट हांगा ताची मांडावळ करात.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>AI एजेंटांचेर मर्यादा आसात</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>तुमच्या संस्थेचें धोरण खंयच्याच AI एजेंटाक परवानगी दिना. मजतीखातीर तुमच्या IT प्रशासकाक संपर्क करात.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>ही सेटिंग तुमची संस्था वेवस्थापीत करता.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -428,6 +443,30 @@
     <value>हें मेन्युअल रितीन कशें दुरुस्त करचें तें शिका</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>अवैध नियमित अभिव्यक्ती मेळ्ळी.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>शेल एकत्रीकरण सुरू जालें</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>शेल एकत्रीकरणाची मांडावळ जाली. तें फकत नव्या शेल सत्रांनी (PowerShell, bash, वा WSL bash) लागू जातलें.</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>शेल एकत्रीकरणाची मांडावळ पयलींच जाल्या</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>तुमच्या यंत्रणेंत मेळ्ळ्या शेलांखातीर (PowerShell, bash, वा WSL bash) शेल एकत्रीकरणाची मांडावळ पयलींच जाल्या.</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>शेल एकत्रीकरणांत चूक</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>शेल एकत्रीकरण सुरू करूंक जमलें ना. सकयले तपशील पळयात आनी परत यत्न करात.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell एक्झिक्यूशन धोरणान स्क्रिप्ट्स आडावपी आसा.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -443,6 +482,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>वापर</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>टोकन</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>संदर्भ विंडो</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>नोंद: वळखूंक नाशिल्लीं आर्ग्युमेंटां आपशींच 'new-tab' उपकमांडीक धाडटात.
+देखीक, 'wt -p "Ubuntu" -d C:\' आनी 'wt new-tab -p "Ubuntu" -d C:\' एकसारकेच आसात.
+सगळे उपलब्ध पर्याय पळोवपाक 'wt new-tab --help' चलयात.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI सहाय्यक</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -520,9 +565,9 @@
     <value>टॅब मेटाडेटा</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>एजंटाची स्थिती</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>स्थिती</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>सद्याची कार्यरत निर्देशिका</value>
@@ -625,8 +670,652 @@
     <value>सगळ्या Terminal विंडोंनी बाजू पट्टी वापरात</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>टॅब मांडणी बदलपाखातीर परत सुरू करप गरजेचें</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>नवी टॅब मांडणी लागू करपाक Windows Terminal परत सुरू करात.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>टॅब पट्टी</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>प्रोफायलीच्या प्रगत मांडावळींत समाप्तीची वागणूक थारावंक येता.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>परत दाखोवंक नाका</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>हें टर्मिनल जनेल प्रशासक म्हणून चलता</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>कामाच्यो सुवाती</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>मेळ्ळ्यो सुचोवण्यो: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>अद्ययावत आवृत्ती तपासता...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>अद्ययावत आवृत्ती उपलब्ध आसा.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>आतांच इन्स्टॉल करात</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>"newTabMenu" क्षेत्रांत "remainingProfiles" प्रकाराची एके परस चड नोंद आसा. फकत पयलीच विचारांत घेतले.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>"__content" गुणधर्म भितरल्या वापराखातीर राखून दवरला</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>उत्पादनाची म्हायती आशिल्लो संवाद उगडात</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>ह्या टॅबाचो रंग वेंचपाक रंग वेंचपी उगडात</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>कमांड संच उगडात</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>सध्याच्या धारिकेंत सक्रिय प्रोफायल वापरून नवो टॅब उगडात</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>मजकूर बफरांतलो मजकूर एका मजकूर फायलींत निर्यात करात</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>सोद संवाद उगडात</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>ह्या टॅबाचें नांव बदलात</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>मांडावळीचें पान उगडात</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>सध्याच्या धारिकेंत सक्रिय प्रोफायल वापरून नवो फलक उगडात</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>ह्या टॅबाच्या उजवे कडले सगळे टॅब बंद करात</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>ह्या टॅबाच्या सकयले सगळे टॅब बंद करात</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>तुमच्या मांडावळींत दिल्ली एक वा चड संसाधनां (देखीक icon वा backgroundImage) मेळ्ळीं नात.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>तुमच्या कळ-जोडण्यांचें विश्लेशण करतना शिटकावण्यो मेळ्ळ्यो:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• "keys" सरणेंत चड अक्षरमाळा आशिल्ली कळ-जोडणी मेळ्ळी. "keys" सरणेंत फकत एकूच अक्षरमाळ मोल आसपाक जाय.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• भितरल्या कमांडीच्या सगळ्या उपकमांडींचें विश्लेशण करूंक जमलें ना.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• गरजेचें परिमाण मोल नाशिल्ली कळ-जोडणी मेळ्ळी. ही कळ-जोडणी वगळटले.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• दिल्ली "theme" थीमांच्या वळेरेंत मेळ्ळी ना. तात्पुरतें मुलभूत मोल वापरता.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>"iterateOn" दिल्ल्या कमांडीचो विस्तार करूंक जमलें ना. ही कमांड वगळटले.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>अवैध "colorScheme" आशिल्ली कमांड मेळ्ळी. ही कमांड वगळटले. "colorScheme" दितना ताचें मोल "schemes" वळेरेंतल्या रंग येवजणेच्या "name" कडेन जुळटा हाची खात्री करात.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>अवैध "size" आशिल्ली "splitPane" कमांड मेळ्ळी. ही कमांड वगळटले. आकार 0 परस चड आनी 1 परस उणो आसा हाची खात्री करात.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>"startupActions" चें विश्लेशण करूंक जमलें ना.</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>ल्हान/व्हड अक्षरांनी बरयल्लें एकूच नांव आशिल्ले जायते पर्यावरण बदल मेळ्ळे - फकत एकूच मोल वापरतले.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>नव्या टॅबांत वा फलकांत सुरू करपाची, आर्ग्युमेंटां सयत ऐच्छिक कमांड</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>कमांड ओळ इनपुट कृती म्हणून जतनाय करात</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>ऐच्छिक आर्ग्युमेंट</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>ऐच्छिक आर्ग्युमेंट</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>दुसऱ्या टॅबाचेर लक्ष व्हरात</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>फुडल्या टॅबाचेर लक्ष व्हरात</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>"focus-tab" उपकमांडीचें दुसरें नांव.</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>आदल्या टॅबाचेर लक्ष व्हरात</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>दिल्ल्या अनुक्रमांकाच्या टॅबाचेर लक्ष व्हरात</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>लक्ष आशिल्लो फलक दिल्ल्या अनुक्रमांकाच्या टॅबांत व्हरात</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>लक्ष आशिल्लो फलक दुसऱ्या टॅबांत व्हरात</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>"move-pane" उपकमांडीचें दुसरें नांव.</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>मूळ फलकाच्या टक्केवारीन आकार दियात. वैध मोलां 0 परस चड आनी 1 परस उणीं (0,1) आसात.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>नवो टॅब तयार करात</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>"new-tab" उपकमांडीचें दुसरें नांव.</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>दुसऱ्या फलकाचेर लक्ष व्हरात</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>"focus-pane" उपकमांडीचें दुसरें नांव.</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>दिल्ल्या अनुक्रमांकाच्या फलकाचेर लक्ष दियात</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>दिल्ल्या प्रोफायलीन उगडात. प्रोफायलीचें नांव वा GUID दियात</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>WT_SESSION बदलाचें मोल दिता; तें GUID आसपाक जाय</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>नवो वांटिल्लो फलक तयार करात</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>"split-pane" उपकमांडीचें दुसरें नांव.</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>आडवो वांटो करून नवो फलक तयार करात (देखीक [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>उबो वांटो करून नवो फलक तयार करात (देखीक [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>लक्ष आशिल्ल्या फलकाच्या प्रोफायलीची प्रत करून नवो फलक तयार करात</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>प्रोफायलीच्या "startingDirectory" परस दिल्ल्या धारिकेंत उगडात</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>प्रोफायलीच्या "title" परस दिल्ल्या माथाळ्यान टर्मिनल उगडात</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>#rrggbb स्वरूपांत दिल्ल्या रंगान टॅब उगडात</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>मुलभूत माथाळ्याच्या सुवातेर tabTitle वापरून आनी अनुप्रयोगाचे माथाळो बदलपाचे संदेश आडावन टॅब उगडात</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>नवो टॅब वा फलक तयार करतना नवो पर्यावरण खंड तयार करचे बदला टर्मिनलाचे स्वतःचे पर्यावरण बदल वारसान घेयात. "command" दिल्ल्यार हें मुलभूत रितीन चालू आसता. </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>प्रोफायलीच्या "colorScheme" परस दिल्ल्या रंग येवजणेन टॅब उगडात</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>अनुप्रयोगाची आवृत्ती दाखयात</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>जनेल पुराय व्हड करून सुरू करात</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>पुराय पडदो प्रकारांत जनेल सुरू करात</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>दिल्ल्या दिकेक कुशीच्या फलकाचेर लक्ष व्हरात</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>"move-focus" उपकमांडीचें दुसरें नांव.</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>लक्ष व्हरपाची दिका</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>लक्ष आशिल्ल्या फलकाची दिल्ल्या दिकेच्या कुशीच्या फलका वांगडा अदलाबदल करात</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>लक्ष आशिल्लो फलक व्हरपाची दिका</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>लक्ष प्रकारांत जनेल सुरू करात</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>हें परिमाण भितरल्या कार्यपद्दतीचो तपशील आसा; तें वापरचें न्हय.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>दिल्ली कमांड ओळ चलोवपाखातीर टर्मिनल जनेल दियात. "0" सदांच सध्याचें जनेल दाखयता. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>"x,y" स्वरूपांत टर्मिनलाची सुवात दियात.</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>"c,r" स्वरूपांत टर्मिनलाचे स्तंभ आनी ओळींची संख्या दियात.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>तुमच्या मुलभूत प्रोफायलीन नवो टर्मिनल टॅब उगडपाक बटण दामात. खंयची प्रोफायल उगडपाची तें वेंचपाक उडटो मेनू उगडात.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>नवो टॅब</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>नवो टॅब उगडात</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>सध्याचें जनेल वांटपाक Alt+Click</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>नवें जनेल उगडपाक Shift+Click</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>प्रशासक म्हणून उगडपाक Ctrl+Click</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>बंद करात</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>बंद करात</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ल्हान करात</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>ल्हान करात</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>विशीं</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>अभिप्राय धाडात</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>बरें</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>आवृत्ती:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>मूळ कोड</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>दस्तावेज</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>प्रकाशन नोंदी</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>गुप्तताय धोरण</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>तिसऱ्या पक्षाच्यो सुचोवण्यो</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>रद्द करात</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>सगळीं जनेलां बंद करपाचीं?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>सगळीं बंद करात</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>सगळे टॅब बंद करपाचे?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>सगळे बंद करात</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>हो टॅब बंद करपाचो?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>टॅब बंद करात</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>हो फलक बंद करपाचो?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>फलक बंद करात</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>हे टॅब बंद करपाचे?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>टॅब बंद करात</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>हे फलक बंद करपाचे?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>फलक बंद करात</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>म्हाका परत विचारूं नाकात</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>रद्द करात</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>तरीय बंद करात</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>शिटकावणी</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>तुमी फकत वाचपाखातीर आशिल्लें टर्मिनल बंद करपाक सोदतात. फुडें वचपाचें?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>रद्द करात</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>तुमी 5 KiB परस लांब मजकूर चिकटयतले. फुडें वचपाचें?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>तरीय चिकटयात</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>शिटकावणी</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>रद्द करात</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>तुमी जायत्यो ओळी आशिल्लो मजकूर चिकटयतले. हो मजकूर शेलांत चिकटयल्यार नकळत कमांडी चलूंक शकतात. फुडें वचपाचें?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>तरीय चिकटयात</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>शिटकावणी</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>कमांडीचें नांव बरयात...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>जुळपी कमांडी नात</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>कृती सोद प्रकार</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>टॅब माथाळो प्रकार</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>कमांड ओळ प्रकार</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>एजेंटाक विनंती करपाचो प्रकार</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>एजेंटाचें फाटभूंयेरलें काम प्रकार</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>एजेंटाक विचारात...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>एजेंटाचें काम फाटभूंयेर चलयात...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}" खातीर चड पर्याय</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>कमांड ओळ चलयल्यार ह्यो कमांडी चलतल्यो:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>कमांड ओळीचें विश्लेशण करूंक जमलें ना:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>कमांड संच</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>टॅब बदलपी</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>टॅबाचें नांव बरयात...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>जुळपी टॅब नांव ना</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>चलोवपाखातीर wt कमांड ओळ बरयात</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}" खातीर चड पर्याय</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>कमांडीचें नांव बरयात...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>जुळपी कमांडी नात</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>सुचोवण्यांचो मेनू</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>चड पर्याय</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>मेळ्ळ्यो सुचोवण्यो: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>गडद तांबडो</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>पोलादी निळो</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>मध्यम दर्यायी पाचवो</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>गडद नारंगी</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>मध्यम जांबळट तांबडो</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>उजळ निळो</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>लिंबू पाचवो</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>हळदुवो</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>निळसर जांबळो</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>पाटयेचो निळो</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>लिंबाचो रंग</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>फिकट तपकिरी</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>जांबळट गुलाबी</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>निळसर पाचवो</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>मळबाचो निळो</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>गडद गोबरो</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>हो दुवो अवैध आसा:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>ह्या दुव्याच्या प्रकाराक सद्या आदार ना:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>रद्द करात</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>हो दुवो असुरक्षीत सुवातेर व्हरूंक शकता. दुव्यांक लागून तुमच्या संगणकाक आनी म्हायतीक धोको जावंक शकता. तुमचो संगणक राखपाखातीर फकत विस्वासू स्रोतांतल्या दुव्यांचेर क्लिक करात.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>तरीय उगडात</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>मांडावळ</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>तुमच्या मांडावळीच्या फायलींत बरयपाक जमलें ना. ती फकत वाचपाखातीर ना आनी तातूंत बरयपाची परवानगी आसा हाची खात्री करपाक फायलीच्यो परवानग्यो तपासात.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>फाटीं</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>फाटीं</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>बरें</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>दोष सोद</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>चूक</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>म्हायती</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>शिटकावणी</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>क्लिपबोर्डाचो मजकूर (पयलें दृश्य):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>चड पर्याय</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>जनेल</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>नांव नाशिल्लें जनेल</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>ह्या जनेलाक नांव दियात...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>ह्या जनेलाचें नांव बदलात...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (नांव ना)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>कामाची सुवात काडून उडोवपाची?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>कामाची सुवात उगडात</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>"{0}" काडून उडोवपाची?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>"{0}" काडून उडोवपाची हाची खात्री आसा? ह्या कामाच्या सुवातेक जोडिल्लीं सत्रांय काडून उडयतले.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>काडून उडयात</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>रद्द करात</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>नवें नांव बरयात:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>बरें</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>रद्द करात</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>पुराय व्हड करात</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>आदल्या आकारांत हाडात</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>कमांड संच</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>टर्मिनलाचेर लक्ष दियात</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>परत मेळयात</value>
@@ -770,24 +1459,242 @@
     <value>{0} · दुसऱ्या विंडोंत</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>फलक वांटात</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>वांटपाची दिका वेंचपाक उजवो क्लिक करात - उजवी/सकयल/वयर/दावी</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>फलक सकयल वांटात</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>फलक उजवेक वांटात</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>फलक वयर वांटात</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>फलक दावेक वांटात</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>दुबार करात</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>फलकांची अदलाबदल करात</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>सकयल्या फलका वांगडा अदलाबदल करात</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>उजव्या फलका वांगडा अदलाबदल करात</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>वयल्या फलका वांगडा अदलाबदल करात</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>दाव्या फलका वांगडा अदलाबदल करात</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>फलकाचें झूम चालू/बंद करात</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>हेर फलक बंद करात</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>वेबाचेर सोदात</value>
+  </data>
   <data name="TabColorChoose"><value>टॅबाचो रंग बदलात</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>आपल्या आवडीचो</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>परत मुळावें करात</value>
+  </data>
   <data name="RenameTabText"><value>टॅबाचें नांव बदलात</value></data>
   <data name="DuplicateTabText"><value>टॅबाची प्रत तयार करात</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>फलक बंद करात</value>
+  </data>
   <data name="SplitTabText"><value>टॅब विभागात</value></data>
   <data name="TabMoveSubMenu"><value>टॅब हलयात</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>जनेलां</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>"{0}" टॅबांत हालचाल</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>"{0}" टॅबांत हालचाल (जनेल "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>दिल्ल्या सुरवातीच्या धारिकेंत नवो टॅब उगडात</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>दिल्ली सुरवातीची धारिका वापरून नवें जनेल उगडात</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>जनेल वांटात आनी दिल्ल्या धारिकेंत सुरू करात</value>
+  </data>
   <data name="ExportTabText"><value>मजकूर निर्यात करात</value></data>
   <data name="FindText"><value>सोदात</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>टॅब नव्या जनेलांत व्हरता </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>प्रशासक म्हणून चलयात</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>सक्रिय फलक "{0}" टॅबांत व्हरला</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>"{0}" टॅब "{1}" जनेलांत व्हरला</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>"{0}" टॅब नव्या जनेलांत व्हरला</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>"{0}" टॅब "{1}" सुवातेर व्हरला</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>सक्रिय फलक "{0}" जनेलांत व्हरला</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>सक्रिय फलक नव्या जनेलांत व्हरला</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>सक्रिय फलक नव्या टॅबांत व्हरला</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>हें दिल्ल्यार कमांड प्रोफायलीची मुलभूत कमांड बदलचे बदला तिच्या शेवटाक जोडटले.</value>
+  </data>
   <data name="RestartConnectionText"><value>सत्र परत सुरू करात</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>फायलींतल्यान मांडावळ लोड करूंक जमलें ना. शेवटाक उरिल्ले स्वल्पविराम धरून वाक्यरचनेच्यो चुका तपासात.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>प्रोफायलांच्या वळेरेंत तुमची मुलभूत प्रोफायल मेळ्ळी ना - पयली प्रोफायल वापरता. "defaultProfile" तुमच्या एका प्रोफायलीच्या GUID कडेन जुळटा हाची खात्री करात.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>तुमच्या मांडावळीच्या फायलींत एकूच GUID आशिल्ल्यो जायत्यो प्रोफायली मेळ्ळ्यो - दुबार प्रोफायली वगळटा. दरेक प्रोफायलीचो GUID वेगळो आसा हाची खात्री करात.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>अवैध "colorScheme" आशिल्ली प्रोफायल मेळ्ळी. त्या प्रोफायलीखातीर मुलभूत रंग वापरता. "colorScheme" दितना ताचें मोल "schemes" वळेरेंतल्या रंग येवजणेच्या "name" कडेन जुळटा हाची खात्री करात.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>तुमच्या मांडावळींत खंयचीच प्रोफायल मेळ्ळी ना.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>तुमच्या मांडावळींत सगळ्यो प्रोफायली लिपयल्यात. उण्यांत उणी एक तरी न लिपयल्ली प्रोफायल आसपाक जाय.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>फायलींतल्यान मांडावळ परत लोड करूंक जमलें ना. शेवटाक उरिल्ले स्वल्पविराम धरून वाक्यरचनेच्यो चुका तपासात.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>तात्पुरती Windows Terminal ची मुलभूत मांडावळ वापरता.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>मांडावळ लोड करूंक जमलें ना</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>वापरप्याची मांडावळ लोड करतना चुका मेळ्ळ्यो</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>तुमच्या संगणकाचेर "{0}" चालू ना. हाका लागून टर्मिनलाक कळफलकाचें इनपुट मेळप बंद जावंक शकता.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>बरें</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>मांडावळ परत लोड करूंक जमलें ना</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>विशीं</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>मांडावळ</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>जायते फलक</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} पेन</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>बंद करात</value></data>
   <data name="TabClose"><value>टॅब बंद करात</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>जायते फलक आसल्यार सक्रिय फलक बंद करात</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>टॅबाचो रंग परत मुळावो करात</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>टॅब नव्या विंडोंत हलयात</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>सक्रिय फलकांतलें सत्र परत सुरू करात</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>मजकूर तुकडे</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>मजकूर तुकडे गाळात...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ही कमांड घालात</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ही कमांड घालात</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>तुमच्या मांडावळींत मजकूर तुकडे मेळ्ळे नात.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>हांगा दाखोवपाखातीर तुमच्या मांडावळींत थोड्यो "इनपुट धाडात" कृती जोडात.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>कृती जतनाय जाली</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>कृती जतनाय करूंक जमलें ना</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>फलक बंद करात</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>फलक बंद करात</value>
+  </data>
   <data name="TabMoveLeft"><value>दावेकडेन हलयात</value></data>
   <data name="TabMoveRight"><value>उजवेकडेन हलयात</value></data>
   <data name="TabMoveUp"><value>वयर हलयात</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>सकयल हलयात</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>उजवेकडले टॅब बंद करात</value></data>
   <data name="TabCloseOther"><value>हेर टॅब बंद करात</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>हो टॅब सोडून हेर सगळे टॅब बंद करात</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>हो टॅब बंद करात</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>रिकामें</value>
+  </data>
   <data name="ClosePaneText"><value>पेन बंद करात</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>एजंटांकडेन वचात</value>
@@ -824,5 +1731,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>तुमच्या एजंटांची हालचाल एकाच नदरेन पळोवपाक उब्या टॅबांक बदलात. टॅबाचेर उजवो क्लिक करात आनी {0} वेंचात.</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>पुराय जालें</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>आदलो निकाल</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>परवानगी मागल्या</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>अधिकृततायेची वाट पळयता...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>{1} मदलो पेन {0}</value>
   </data>
 </root>

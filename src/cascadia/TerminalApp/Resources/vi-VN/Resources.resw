@@ -189,6 +189,21 @@
   <data name="FreOverlay_ErrorDetectionAutoFixOption.Content" xml:space="preserve"><value>Phát hiện và sửa lỗi</value><comment>Dropdown option that detects shell errors and automatically sends failed commands to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
   <data name="FreOverlay_ErrorDetectionOffOption.Content" xml:space="preserve"><value>Tắt</value><comment>Dropdown option that disables automatic shell error detection.</comment></data>
   <data name="FreOverlay_ErrorDetectionAutoFixPolicyLocked" xml:space="preserve"><value>Tùy chọn sửa tự động do tổ chức của bạn quản lý.</value><comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment></data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>Trợ lý AI không khả dụng</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Không tìm thấy tác nhân AI nào. Cài đặt tác nhân (ví dụ: copilot, gemini) và bảo đảm tác nhân có trong PATH, hoặc thiết lập một tác nhân trong Cài đặt &gt; Tác nhân AI.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>Tác nhân AI bị hạn chế</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Chính sách của tổ chức bạn không cho phép tác nhân AI nào. Liên hệ quản trị viên CNTT để được hỗ trợ.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve"><value>Cài đặt này do tổ chức của bạn quản lý.</value><comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Phiên</value>
@@ -327,6 +342,30 @@
     <value>Tìm hiểu cách khắc phục theo cách thủ công</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Phát hiện biểu thức chính quy không hợp lệ.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Đã khởi tạo tích hợp shell</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Đã thiết lập tích hợp shell. Thay đổi chỉ có hiệu lực trong các phiên shell mới (PowerShell, bash hoặc WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Đã thiết lập tích hợp shell trước đó</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Tích hợp shell đã được thiết lập cho các shell được phát hiện trên hệ thống của bạn (PowerShell, bash hoặc WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Lỗi tích hợp shell</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Không thể khởi tạo tích hợp shell. Xem chi tiết bên dưới và thử lại.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>Chính sách thực thi PowerShell đang chặn các tập lệnh.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -334,6 +373,10 @@
   <data name="FreOverlay_InstallErrorShellIntegrationExecutionPolicy" xml:space="preserve">
     <value>Chính sách thực thi PowerShell đang chặn các tập lệnh. Phát hiện lỗi đã bị tắt.</value>
     <comment>{Locked="PowerShell"} FRE setup error shown when PowerShell execution policy prevents shell-integration scripts from running. Error detection is turned off so setup can continue.</comment>
+  </data>
+  <data name="AgentPane_SwitchAgentAutomationName" xml:space="preserve">
+    <value>Chuyển tác nhân</value>
+    <comment>Accessibility (screen reader) name for the agent-bar button that opens a menu to pick which AI agent runs in this tab. In this context, agent refers to an AI agent, not a human representative.</comment>
   </data>
   <data name="ShellPaneFocusStopName" xml:space="preserve">
     <value>Ngăn shell</value>
@@ -346,6 +389,16 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Mức sử dụng</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>token</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Cửa sổ ngữ cảnh</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="TerminalProtocolTeachingTipTitle" xml:space="preserve">
+    <value>Terminal Protocol</value>
+    <comment>Title for the teaching tip that displays Terminal Protocol connection information. {Locked="Terminal Protocol"}</comment>
+  </data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Lưu ý: Đối số không được nhận dạng sẽ tự động được truyền cho lệnh con 'new-tab'.
+Ví dụ: 'wt -p "Ubuntu" -d C:\' tương đương với 'wt new-tab -p "Ubuntu" -d C:\'.
+Để xem tất cả tùy chọn khả dụng, hãy chạy 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Trợ lý AI</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -353,6 +406,66 @@
   <data name="AgentPane_ConnectingTitle" xml:space="preserve">
     <value>Tác tử · Đang kết nối</value>
     <comment>Status shown in the agent pane title bar while the AI agent is connecting. Preserve the centered dot separator. Here "agent" means an AI intelligent agent, not a proxy or human agent.</comment>
+  </data>
+  <data name="Diagnostics_AnalyzingTooltip" xml:space="preserve">
+    <value>Đang phân tích lỗi…</value>
+    <comment>Tooltip for the diagnostics button while an automatic error analysis is in progress.</comment>
+  </data>
+  <data name="Diagnostics_ErrorPendingLabel" xml:space="preserve">
+    <value>Phát hiện lỗi: đang phân tích…</value>
+    <comment>Short status label shown next to the diagnostics button while an automatic error analysis is in progress.</comment>
+  </data>
+  <data name="Diagnostics_ErrorArmedLabelFormat" xml:space="preserve">
+    <value>Phát hiện lỗi: {0} để sửa</value>
+    <comment>Short status label shown next to the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ErrorDetectedLabelFormat" xml:space="preserve">
+    <value>Bấm hoặc nhấn {0} để yêu cầu tác nhân đề xuất cách sửa</value>
+    <comment>Short status label shown next to the diagnostics button when an error is detected and the user can ask the agent for a fix. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ReviewLabelFormat" xml:space="preserve">
+    <value>Đã có cách sửa. Nhấn {0} để xem lại</value>
+    <comment>Short status label shown next to the diagnostics button when an analysis result is ready and the agent pane is closed; pressing the shortcut opens the pane to review. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ReviewTooltip" xml:space="preserve">
+    <value>Mở ngăn tác nhân để xem lại cách sửa được đề xuất</value>
+    <comment>Tooltip on the diagnostics button when an analysis result is ready to review in the agent pane.</comment>
+  </data>
+  <data name="Diagnostics_ErrorDetectedTooltipFormat" xml:space="preserve">
+    <value>Phát hiện lỗi. Bấm hoặc nhấn {0} để yêu cầu tác nhân AI chẩn đoán và đề xuất cách sửa.</value>
+    <comment>Tooltip for the diagnostics button when an error is detected and a fix can be requested. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_FixReadyTooltipFormat" xml:space="preserve">
+    <value>Đã có cách sửa — {0} để áp dụng</value>
+    <comment>Tooltip for the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_FixReadyTooltipWithPreviewFormat" xml:space="preserve">
+    <value>Đã có cách sửa — {0} để áp dụng: {1}</value>
+    <comment>Tooltip for the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut; {1} is a preview of the suggested command or fix.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionReadyLabel" xml:space="preserve">
+    <value>Đã có đề xuất — mở ngăn tác nhân</value>
+    <comment>Short status label shown next to the diagnostics button when a suggestion is available in the agent pane.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionTooltipIntro" xml:space="preserve">
+    <value>Tính năng tự động sửa đã từ chối sửa trực tiếp lỗi này. </value>
+    <comment>First sentence of the diagnostics tooltip when automatic fix generation declines to apply a fix directly. Preserve the trailing space; additional guidance follows in the same tooltip.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionTooltipInstruction" xml:space="preserve">
+    <value>Bấm vào đây hoặc nhấn Ctrl+Shift+. để mở ngăn tác nhân và đọc đề xuất đầy đủ.</value>
+    <comment>Second sentence of the diagnostics tooltip when a suggestion is available. {Locked="Ctrl+Shift+."}</comment>
+  </data>
+  <data name="Diagnostics_Tooltip" xml:space="preserve">
+    <value>Chẩn đoán</value>
+    <comment>Tooltip for the diagnostics button when there is no active diagnostic.</comment>
+  </data>
+  <data name="AgentPane_SessionsTitle" xml:space="preserve">
+    <value>Phiên tác nhân</value>
+    <comment>Title shown in the agent pane title bar when the session-management view is active. In this context, agent refers to an AI agent, not a human representative.</comment>
+  </data>
+  <data name="AgentPane_SessionsTitleFormat" xml:space="preserve">
+    <value>Phiên tác nhân: {0}</value>
+    <comment>Title shown in the agent pane title bar when the session-management view is active. {0} is replaced with the AI agent display name and the environment it runs in, for example "Copilot · Debian".</comment>
   </data>
   <data name="AgentPane_SessionsDisabledHint.Text" xml:space="preserve">
     <value>Để có trải nghiệm quản lý phiên tốt nhất, hãy bật Sessions trong Settings &gt; Agents.</value>
@@ -427,9 +540,9 @@
     <value>Siêu dữ liệu tab</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>trạng thái đại lý</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>Trạng thái</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>Thư mục làm việc hiện tại</value>
@@ -532,8 +645,652 @@
     <value>Sử dụng thanh bên trong tất cả cửa sổ Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Cần khởi động lại để thay đổi bố trí tab</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Khởi động lại Windows Terminal để áp dụng bố trí tab mới.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>dải tab</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Bạn có thể thiết lập hành vi khi kết thúc trong cài đặt nâng cao của hồ sơ.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Không hiển thị lại</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Cửa sổ Terminal này đang chạy với quyền quản trị viên</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Không gian làm việc</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Số đề xuất tìm thấy: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Đang kiểm tra bản cập nhật...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Có bản cập nhật.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Cài đặt ngay</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>Trường "newTabMenu" chứa nhiều mục thuộc loại "remainingProfiles". Chỉ mục đầu tiên được xét đến.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>Thuộc tính "__content" được dành riêng cho sử dụng nội bộ</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Mở hộp thoại chứa thông tin sản phẩm</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Mở bộ chọn màu để chọn màu cho tab này</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Mở bảng lệnh</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Mở tab mới bằng hồ sơ đang hoạt động trong thư mục hiện tại</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Xuất nội dung bộ đệm văn bản ra tệp văn bản</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Mở hộp thoại tìm kiếm</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Đổi tên tab này</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Mở trang cài đặt</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Mở ngăn mới bằng hồ sơ đang hoạt động trong thư mục hiện tại</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Đóng tất cả tab bên phải tab này</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Đóng tất cả tab bên dưới tab này</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Không tìm thấy một hoặc nhiều tài nguyên (như icon hoặc backgroundImage) được chỉ định trong cài đặt.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Phát hiện cảnh báo khi phân tích liên kết phím:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• Phát hiện liên kết phím có quá nhiều chuỗi trong mảng "keys". Mảng "keys" chỉ được chứa một giá trị chuỗi.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Không thể phân tích tất cả lệnh con của lệnh lồng nhau.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Phát hiện liên kết phím thiếu giá trị tham số bắt buộc. Liên kết phím này sẽ bị bỏ qua.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Không tìm thấy "theme" được chỉ định trong danh sách chủ đề. Tạm thời dùng giá trị mặc định.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Không thể mở rộng lệnh có đặt "iterateOn". Lệnh này sẽ bị bỏ qua.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Phát hiện lệnh có "colorScheme" không hợp lệ. Lệnh này sẽ bị bỏ qua. Khi đặt "colorScheme", hãy bảo đảm giá trị khớp với "name" của một bảng phối màu trong danh sách "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Phát hiện lệnh "splitPane" có "size" không hợp lệ. Lệnh này sẽ bị bỏ qua. Hãy bảo đảm kích thước lớn hơn 0 và nhỏ hơn 1.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Không thể phân tích "startupActions".</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Phát hiện nhiều biến môi trường có cùng tên nhưng khác chữ hoa/chữ thường — chỉ một giá trị sẽ được dùng.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Lệnh tùy chọn kèm đối số để khởi chạy trong tab hoặc ngăn mới</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Lưu dòng lệnh làm hành động nhập</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Đối số tùy chọn</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Đối số tùy chọn</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Chuyển tiêu điểm sang tab khác</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Chuyển tiêu điểm sang tab tiếp theo</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>Bí danh của lệnh con "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Chuyển tiêu điểm sang tab trước</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Chuyển tiêu điểm sang tab tại chỉ mục đã cho</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Di chuyển ngăn có tiêu điểm sang tab tại chỉ mục đã cho</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Di chuyển ngăn có tiêu điểm sang tab khác</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>Bí danh của lệnh con "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Chỉ định kích thước theo tỷ lệ của ngăn mẹ. Giá trị hợp lệ nằm trong khoảng (0,1), không gồm hai đầu mút.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Tạo tab mới</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>Bí danh của lệnh con "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Chuyển tiêu điểm sang ngăn khác</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>Bí danh của lệnh con "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Đặt tiêu điểm vào ngăn tại chỉ mục đã cho</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Mở bằng hồ sơ đã cho. Chấp nhận tên hoặc GUID của hồ sơ</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Đặt biến WT_SESSION; phải là GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Tạo ngăn chia mới</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>Bí danh của lệnh con "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Tạo ngăn mới bằng cách chia ngang (hình dung [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Tạo ngăn mới bằng cách chia dọc (hình dung [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Tạo ngăn mới bằng cách nhân đôi hồ sơ của ngăn có tiêu điểm</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Mở trong thư mục đã cho thay vì "startingDirectory" của hồ sơ</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Mở terminal với tiêu đề đã cho thay vì "title" của hồ sơ</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Mở tab với màu đã chỉ định ở định dạng #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Mở tab với tabTitle ghi đè tiêu đề mặc định và chặn thông báo đổi tiêu đề từ ứng dụng</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Kế thừa các biến môi trường của terminal khi tạo tab hoặc ngăn mới thay vì tạo khối môi trường mới. Tùy chọn này mặc định được bật khi truyền "command". </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Mở tab với bảng phối màu đã chỉ định thay vì "colorScheme" của hồ sơ</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Hiển thị phiên bản ứng dụng</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Khởi chạy cửa sổ ở kích thước tối đa</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Khởi chạy cửa sổ ở chế độ toàn màn hình</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Chuyển tiêu điểm sang ngăn liền kề theo hướng đã chỉ định</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>Bí danh của lệnh con "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Hướng chuyển tiêu điểm</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Hoán đổi ngăn có tiêu điểm với ngăn liền kề theo hướng đã chỉ định</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Hướng di chuyển ngăn có tiêu điểm</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Khởi chạy cửa sổ ở chế độ tập trung</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Tham số này là chi tiết triển khai nội bộ và không nên sử dụng.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Chỉ định cửa sổ terminal để chạy dòng lệnh đã cho. "0" luôn chỉ cửa sổ hiện tại. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Chỉ định vị trí của terminal ở định dạng "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Chỉ định số cột và hàng của terminal ở định dạng "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Nhấn nút để mở tab terminal mới bằng hồ sơ mặc định. Mở menu thả xuống để chọn hồ sơ muốn mở.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tab mới</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Mở tab mới</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+Bấm để chia cửa sổ hiện tại</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+Bấm để mở cửa sổ mới</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+Bấm để mở với quyền quản trị viên</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Thu nhỏ</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Thu nhỏ</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Giới thiệu</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Gửi phản hồi</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Phiên bản:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Mã nguồn</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Tài liệu</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Ghi chú phát hành</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Chính sách quyền riêng tư</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Thông báo của bên thứ ba</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Hủy</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Bạn có muốn đóng tất cả cửa sổ không?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Đóng tất cả</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Bạn có muốn đóng tất cả tab không?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Đóng tất cả</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Bạn có muốn đóng tab này không?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Đóng tab</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Bạn có muốn đóng ngăn này không?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Đóng ngăn</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Bạn có muốn đóng các tab này không?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Đóng các tab</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Bạn có muốn đóng các ngăn này không?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Đóng các ngăn</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Không hỏi lại</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Hủy</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Vẫn đóng</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Cảnh báo</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Bạn sắp đóng terminal chỉ đọc. Bạn có muốn tiếp tục không?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Hủy</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Bạn sắp dán văn bản dài hơn 5 KiB. Bạn có muốn tiếp tục không?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Vẫn dán</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Cảnh báo</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Hủy</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Bạn sắp dán văn bản có nhiều dòng. Nếu dán văn bản này vào shell, các lệnh có thể bị thực thi ngoài ý muốn. Bạn có muốn tiếp tục không?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Vẫn dán</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Cảnh báo</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Nhập tên lệnh...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Không có lệnh phù hợp</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Chế độ tìm kiếm hành động</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Chế độ tiêu đề tab</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Chế độ dòng lệnh</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Chế độ nhập yêu cầu cho tác nhân</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Chế độ tác vụ nền của tác nhân</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Hỏi tác nhân...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Chạy tác vụ của tác nhân trong nền...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Tùy chọn khác cho "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Thực thi dòng lệnh sẽ gọi các lệnh sau:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Không thể phân tích dòng lệnh:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Bảng lệnh</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Bộ chuyển tab</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Nhập tên tab...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Không có tên tab phù hợp</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Nhập dòng lệnh wt để chạy</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Tùy chọn khác cho "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Nhập tên lệnh...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Không có lệnh phù hợp</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Menu đề xuất</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Tùy chọn khác</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Số đề xuất tìm thấy: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Đỏ thẫm</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Xanh thép</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Xanh lục biển vừa</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Cam đậm</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Đỏ tím vừa</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Xanh dương tươi</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Xanh lá mạ</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Vàng</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tím xanh</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Xanh đá phiến</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Xanh chanh</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Nâu vàng nhạt</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Đỏ tía</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Xanh lơ</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Xanh da trời</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Xám đậm</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Liên kết này không hợp lệ:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Loại liên kết này hiện chưa được hỗ trợ:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Hủy</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Liên kết này có thể dẫn đến vị trí không an toàn. Siêu liên kết có thể gây hại cho máy tính và dữ liệu của bạn. Để bảo vệ máy tính, chỉ bấm vào liên kết từ nguồn đáng tin cậy.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Vẫn mở</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Cài đặt</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Không thể ghi vào tệp cài đặt của bạn. Hãy kiểm tra quyền trên tệp để bảo đảm tệp không được đặt là chỉ đọc và bạn có quyền ghi.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Gỡ lỗi</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Lỗi</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Thông tin</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Cảnh báo</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Nội dung bộ nhớ tạm (xem trước):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Tùy chọn khác</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Cửa sổ</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>cửa sổ chưa đặt tên</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Đặt tên cửa sổ này...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Đổi tên cửa sổ này...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (chưa đặt tên)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Xóa không gian làm việc?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Mở không gian làm việc</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Xóa "{0}"?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Bạn có chắc muốn xóa "{0}" không? Các phiên liên kết với không gian làm việc này cũng sẽ bị xóa.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Xóa</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Hủy</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Nhập tên mới:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Hủy</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Phóng to</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Khôi phục kích thước</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Bảng lệnh</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Đặt tiêu điểm vào Terminal</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Khôi phục</value>
@@ -677,24 +1434,242 @@
     <value>{0} · Trong cửa sổ khác</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Chia ngăn</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Bấm chuột phải để chọn hướng chia — phải/dưới/trên/trái</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Chia ngăn xuống dưới</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Chia ngăn sang phải</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Chia ngăn lên trên</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Chia ngăn sang trái</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Nhân đôi</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Hoán đổi ngăn</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Hoán đổi với ngăn bên dưới</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Hoán đổi với ngăn bên phải</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Hoán đổi với ngăn bên trên</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Hoán đổi với ngăn bên trái</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Bật/tắt phóng to ngăn</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Đóng các ngăn khác</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Tìm kiếm trên web</value>
+  </data>
   <data name="TabColorChoose"><value>Đổi màu tab</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Tùy chỉnh</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Đặt lại</value>
+  </data>
   <data name="RenameTabText"><value>Đổi tên tab</value></data>
   <data name="DuplicateTabText"><value>Nhân bản tab</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Đóng ngăn</value>
+  </data>
   <data name="SplitTabText"><value>Chia tab</value></data>
   <data name="TabMoveSubMenu"><value>Di chuyển tab</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Cửa sổ</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Có hoạt động trong tab "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Có hoạt động trong tab "{0}" (cửa sổ "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Mở tab mới trong thư mục khởi đầu đã cho</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Mở cửa sổ mới với thư mục khởi đầu đã cho</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Chia cửa sổ và bắt đầu trong thư mục đã cho</value>
+  </data>
   <data name="ExportTabText"><value>Xuất văn bản</value></data>
   <data name="FindText"><value>Tìm</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Di chuyển tab sang cửa sổ mới</value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Chạy với quyền quản trị viên</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Đã di chuyển ngăn đang hoạt động sang tab "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>Đã di chuyển tab "{0}" sang cửa sổ "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Đã di chuyển tab "{0}" sang cửa sổ mới</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>Đã di chuyển tab "{0}" đến vị trí "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Đã di chuyển ngăn đang hoạt động sang cửa sổ "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Đã di chuyển ngăn đang hoạt động sang cửa sổ mới</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Đã di chuyển ngăn đang hoạt động sang tab mới</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Nếu được đặt, lệnh sẽ được nối vào lệnh mặc định của hồ sơ thay vì thay thế lệnh đó.</value>
+  </data>
   <data name="RestartConnectionText"><value>Khởi động lại phiên</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Không thể tải cài đặt từ tệp. Hãy kiểm tra lỗi cú pháp, kể cả dấu phẩy ở cuối.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Không tìm thấy hồ sơ mặc định trong danh sách hồ sơ của bạn — sẽ dùng hồ sơ đầu tiên. Hãy bảo đảm "defaultProfile" khớp với GUID của một hồ sơ.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Phát hiện nhiều hồ sơ có cùng GUID trong tệp cài đặt — sẽ bỏ qua các bản trùng lặp. Hãy bảo đảm mỗi hồ sơ có GUID riêng.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>Phát hiện hồ sơ có "colorScheme" không hợp lệ. Hồ sơ đó sẽ dùng màu mặc định. Khi đặt "colorScheme", hãy bảo đảm giá trị khớp với "name" của một bảng phối màu trong danh sách "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Không tìm thấy hồ sơ nào trong cài đặt của bạn.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Tất cả hồ sơ đều bị ẩn trong cài đặt. Bạn phải có ít nhất một hồ sơ không bị ẩn.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Không thể tải lại cài đặt từ tệp. Hãy kiểm tra lỗi cú pháp, kể cả dấu phẩy ở cuối.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Tạm thời dùng cài đặt mặc định của Windows Terminal.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Không thể tải cài đặt</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Đã xảy ra lỗi khi tải cài đặt người dùng</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>"{0}" không chạy trên máy của bạn. Điều này có thể khiến Terminal không nhận được dữ liệu nhập từ bàn phím.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Không thể tải lại cài đặt</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Giới thiệu</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Cài đặt</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Nhiều ngăn</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} ngăn</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Đóng</value></data>
   <data name="TabClose"><value>Đóng tab</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Đóng ngăn đang hoạt động nếu có nhiều ngăn</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Đặt lại màu tab</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Di chuyển tab sang cửa sổ mới</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Khởi động lại phiên trong ngăn đang hoạt động</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Đoạn lệnh</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Lọc đoạn lệnh...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Nhập lệnh này</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Nhập lệnh này</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Không tìm thấy đoạn lệnh nào trong cài đặt.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Thêm hành động "Gửi dữ liệu nhập" trong cài đặt để chúng xuất hiện tại đây.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Đã lưu hành động</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Không thể lưu hành động</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Đóng ngăn</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Đóng ngăn</value>
+  </data>
   <data name="TabMoveLeft"><value>Di chuyển sang trái</value></data>
   <data name="TabMoveRight"><value>Di chuyển sang phải</value></data>
   <data name="TabMoveUp"><value>Di chuyển lên</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Di chuyển xuống</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Đóng các tab bên phải</value></data>
   <data name="TabCloseOther"><value>Đóng các tab khác</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Đóng tất cả tab trừ tab này</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Đóng tab này</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Trống</value>
+  </data>
   <data name="ClosePaneText"><value>Đóng ngăn</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Chuyển sang Các tác tử</value>
@@ -731,5 +1706,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>Chuyển sang tab dọc để xem nhanh hoạt động của các tác tử. Nhấp chuột phải vào một tab rồi chọn {0}.</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>Đã hoàn tất</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>Kết quả trước</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>Yêu cầu quyền</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>Đang chờ ủy quyền...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>Ngăn {0} trong tổng số {1}</value>
   </data>
 </root>
