@@ -4,6 +4,21 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>AA laguntzailea ez dago erabilgarri</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Ez da AA agenterik aurkitu. Instalatu agente bat (adibidez, copilot edo gemini) eta ziurtatu PATH aldagaian dagoela, edo konfiguratu bat Ezarpenak &gt; AA agenteak atalean.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>AA agenteak mugatuta daude</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Zure erakundearen gidalerroek ez dute AA agenterik onartzen. Jarri harremanetan IT administratzailearekin laguntza jasotzeko.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>Zure erakundeak kudeatzen du ezarpen hau.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -234,6 +249,30 @@
     <value>Zure erakundeak kudeatzen du konponketa automatikoko aukera.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Adierazpen erregular baliogabea aurkitu da.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Shell-integrazioa hasieratu da</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Shell-integrazioa konfiguratu da. Shell-saio berrietan soilik izango du eragina (PowerShell, bash edo WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Shell-integrazioa konfiguratuta dago dagoeneko</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Shell-integrazioa dagoeneko konfiguratuta dago sisteman hautemandako shelletarako (PowerShell, bash edo WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Shell-integrazioaren errorea</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Ezin izan da shell-integrazioa hasieratu. Berrikusi beheko xehetasunak eta saiatu berriro.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell exekuzio-politikak script-ak blokeatzen ditu.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -241,6 +280,10 @@
   <data name="FreOverlay_InstallErrorShellIntegrationExecutionPolicy" xml:space="preserve">
     <value>PowerShell exekuzio-politikak script-ak blokeatzen ditu. Erroreen detekzioa desaktibatuta.</value>
     <comment>{Locked="PowerShell"} FRE setup error shown when PowerShell execution policy prevents shell-integration scripts from running. Error detection is turned off so setup can continue.</comment>
+  </data>
+  <data name="AgentPane_SwitchAgentAutomationName" xml:space="preserve">
+    <value>Aldatu agentea</value>
+    <comment>Accessibility (screen reader) name for the agent-bar button that opens a menu to pick which AI agent runs in this tab. In this context, agent refers to an AI agent, not a human representative.</comment>
   </data>
   <data name="ShellPaneFocusStopName" xml:space="preserve">
     <value>Shell-panela</value>
@@ -253,6 +296,16 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Erabilera</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>tokenak</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Testuinguru-leihoa</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="TerminalProtocolTeachingTipTitle" xml:space="preserve">
+    <value>Terminal Protocol</value>
+    <comment>Title for the teaching tip that displays Terminal Protocol connection information. {Locked="Terminal Protocol"}</comment>
+  </data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Oharra: ezagutzen ez diren argumentuak 'new-tab' azpikomandoari pasatzen zaizkio automatikoki.
+Adibidez, 'wt -p "Ubuntu" -d C:\' eta 'wt new-tab -p "Ubuntu" -d C:\' baliokideak dira.
+Aukera erabilgarri guztiak ikusteko, exekutatu 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>IA laguntzailea</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -260,6 +313,66 @@
   <data name="AgentPane_ConnectingTitle" xml:space="preserve">
     <value>Agentea · Konektatzen</value>
     <comment>Status shown in the agent pane title bar while the AI agent is connecting. Preserve the centered dot separator. Here "agent" means an AI intelligent agent, not a proxy or human agent.</comment>
+  </data>
+  <data name="Diagnostics_AnalyzingTooltip" xml:space="preserve">
+    <value>Errorea analizatzen…</value>
+    <comment>Tooltip for the diagnostics button while an automatic error analysis is in progress.</comment>
+  </data>
+  <data name="Diagnostics_ErrorPendingLabel" xml:space="preserve">
+    <value>Errorea hauteman da: analizatzen…</value>
+    <comment>Short status label shown next to the diagnostics button while an automatic error analysis is in progress.</comment>
+  </data>
+  <data name="Diagnostics_ErrorArmedLabelFormat" xml:space="preserve">
+    <value>Errorea hauteman da: {0} konpontzeko</value>
+    <comment>Short status label shown next to the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ErrorDetectedLabelFormat" xml:space="preserve">
+    <value>Egin klik edo sakatu {0} agenteari konponketa bat iradokitzeko eskatzeko</value>
+    <comment>Short status label shown next to the diagnostics button when an error is detected and the user can ask the agent for a fix. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ReviewLabelFormat" xml:space="preserve">
+    <value>Konponketa prest. Sakatu {0} berrikusteko</value>
+    <comment>Short status label shown next to the diagnostics button when an analysis result is ready and the agent pane is closed; pressing the shortcut opens the pane to review. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ReviewTooltip" xml:space="preserve">
+    <value>Ireki agente-panela iradokitako konponketa berrikusteko</value>
+    <comment>Tooltip on the diagnostics button when an analysis result is ready to review in the agent pane.</comment>
+  </data>
+  <data name="Diagnostics_ErrorDetectedTooltipFormat" xml:space="preserve">
+    <value>Errorea hauteman da. Egin klik edo sakatu {0} AA agenteari diagnostikoa eta konponketa-iradokizuna eskatzeko.</value>
+    <comment>Tooltip for the diagnostics button when an error is detected and a fix can be requested. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_FixReadyTooltipFormat" xml:space="preserve">
+    <value>Konponketa prest — {0} aplikatzeko</value>
+    <comment>Tooltip for the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_FixReadyTooltipWithPreviewFormat" xml:space="preserve">
+    <value>Konponketa prest — {0} aplikatzeko: {1}</value>
+    <comment>Tooltip for the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut; {1} is a preview of the suggested command or fix.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionReadyLabel" xml:space="preserve">
+    <value>Iradokizuna prest — ireki agente-panela</value>
+    <comment>Short status label shown next to the diagnostics button when a suggestion is available in the agent pane.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionTooltipIntro" xml:space="preserve">
+    <value>Konponketa automatikoak uko egin dio hau zuzenean konpontzeari. </value>
+    <comment>First sentence of the diagnostics tooltip when automatic fix generation declines to apply a fix directly. Preserve the trailing space; additional guidance follows in the same tooltip.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionTooltipInstruction" xml:space="preserve">
+    <value>Egin klik hemen edo sakatu Ctrl+Shift+. agente-panela irekitzeko eta iradokizun osoa irakurtzeko.</value>
+    <comment>Second sentence of the diagnostics tooltip when a suggestion is available. {Locked="Ctrl+Shift+."}</comment>
+  </data>
+  <data name="Diagnostics_Tooltip" xml:space="preserve">
+    <value>Diagnostikoak</value>
+    <comment>Tooltip for the diagnostics button when there is no active diagnostic.</comment>
+  </data>
+  <data name="AgentPane_SessionsTitle" xml:space="preserve">
+    <value>Agente-saioak</value>
+    <comment>Title shown in the agent pane title bar when the session-management view is active. In this context, agent refers to an AI agent, not a human representative.</comment>
+  </data>
+  <data name="AgentPane_SessionsTitleFormat" xml:space="preserve">
+    <value>Agente-saioak: {0}</value>
+    <comment>Title shown in the agent pane title bar when the session-management view is active. {0} is replaced with the AI agent display name and the environment it runs in, for example "Copilot · Debian".</comment>
   </data>
   <data name="AgentPane_SessionsDisabledHint.Text" xml:space="preserve">
     <value>Saioak kudeatzeko esperientziarik onena izateko, aktibatu «Sessions» aukera Settings &gt; Agents atalean.</value>
@@ -334,9 +447,9 @@
     <value>Fitxa metadatuak</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>Agentearen egoera</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>Egoera</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>Uneko lan-direktorioa</value>
@@ -439,8 +552,652 @@
     <value>Erabili alboko barra Terminal leiho guztietan</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Fitxen diseinua aldatzeko berrabiarazi behar da</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Berrabiarazi Windows Terminal fitxen diseinu berria aplikatzeko.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>fitxa-barra</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Amaitze-portaera profilaren ezarpen aurreratuetan konfigura daiteke.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Ez erakutsi berriro</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Terminal-leiho hau administratzaile gisa exekutatzen ari da</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Lan-eremuak</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Aurkitutako iradokizunak: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Eguneratzeak bilatzen...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Eguneratze bat dago erabilgarri.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Instalatu orain</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>"newTabMenu" eremuak "remainingProfiles" motako sarrera bat baino gehiago ditu. Lehenengoa soilik hartuko da kontuan.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>"__content" propietatea barne-erabilerarako gordeta dago</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Ireki produktuaren informazioa duen elkarrizketa-koadroa</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Ireki kolore-hautatzailea fitxa honen kolorea hautatzeko</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Ireki komando-paleta</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Ireki fitxa berria uneko direktorioan profil aktiboa erabiliz</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Esportatu testu-bufferraren edukia testu-fitxategi batera</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Ireki bilaketa-elkarrizketa</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Aldatu fitxa honen izena</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Ireki ezarpenen orria</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Ireki panel berria uneko direktorioan profil aktiboa erabiliz</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Itxi fitxa honen eskuineko fitxa guztiak</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Itxi fitxa honen azpiko fitxa guztiak</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Ezarpenetan zehaztutako baliabide bat edo gehiago (adibidez, icon edo backgroundImage) ezin izan dira aurkitu.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Abisuak aurkitu dira tekla-loturak analizatzean:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• "keys" matrizerako kate gehiegi dituen tekla-lotura bat aurkitu da. "keys" matrizean kate-balio bakarra egon behar da.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Ezin izan dira komando habiaratuaren azpikomando guztiak analizatu.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Beharrezko parametro-balio bat falta zaion tekla-lotura bat aurkitu da. Tekla-lotura horri ez ikusi egingo zaio.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Zehaztutako "theme" ez da gai-zerrendan aurkitu. Balio lehenetsia erabiliko da aldi baterako.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Ezin izan da "iterateOn" ezarrita duen komando bat zabaldu. Komando horri ez ikusi egingo zaio.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>"colorScheme" baliogabea duen komando bat aurkitu da. Komando horri ez ikusi egingo zaio. Ziurtatu "colorScheme" ezartzean balioa "schemes" zerrendako kolore-eskema baten "name" balioarekin bat datorrela.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>"size" baliogabea duen "splitPane" komando bat aurkitu da. Komando horri ez ikusi egingo zaio. Ziurtatu tamaina 0 eta 1 artekoa dela, muturrak kanpo.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Ezin izan da "startupActions" analizatu.</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Izen bera maiuskula/minuskula desberdinez duten hainbat ingurune-aldagai aurkitu dira; balio bakarra erabiliko da.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Fitxa edo panel berrian abiaraziko den aukerako komandoa, argumentuekin</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Gorde komando-lerroa sarrera-ekintza gisa</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Aukerako argumentua</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Aukerako argumentua</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Eraman fokua beste fitxa batera</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Eraman fokua hurrengo fitxara</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>"focus-tab" azpikomandoaren aliasa.</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Eraman fokua aurreko fitxara</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Eraman fokua emandako indizeko fitxara</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Eraman fokua duen panela emandako indizeko fitxara</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Eraman fokua duen panela beste fitxa batera</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>"move-pane" azpikomandoaren aliasa.</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Zehaztu tamaina panel nagusiaren ehuneko gisa. Balioek (0,1) tartekoak izan behar dute, muturrak kanpo.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Sortu fitxa berria</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>"new-tab" azpikomandoaren aliasa.</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Eraman fokua beste panel batera</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>"focus-pane" azpikomandoaren aliasa.</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Jarri fokua emandako indizeko panelean</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Ireki emandako profilarekin. Profilaren izena edo GUIDa onartzen du</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Ezarri WT_SESSION aldagaia; GUID bat izan behar du</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Sortu panel zatitu berria</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>"split-pane" azpikomandoaren aliasa.</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Sortu panel berria zatiketa horizontal gisa ([-] moduan)</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Sortu panel berria zatiketa bertikal gisa ([|] moduan)</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Sortu panel berria fokua duen panelaren profila bikoiztuz</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Ireki emandako direktorioan, profileko "startingDirectory" erabili ordez</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Ireki terminala emandako izenburuarekin, profileko "title" erabili ordez</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Ireki fitxa zehaztutako kolorearekin, #rrggbb formatuan</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Ireki fitxa tabTitle erabiliz izenburu lehenetsiaren ordez, eta eragotzi aplikazioaren izenburu-aldaketak</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Heredatu terminalaren beraren ingurune-aldagaiak fitxa edo panel berria sortzean, ingurune-bloke berri bat sortu ordez. Lehenespenez gaituta dago "command" bat ematen denean. </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Ireki fitxa zehaztutako kolore-eskemarekin, profileko "colorScheme" erabili ordez</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Erakutsi aplikazioaren bertsioa</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Abiarazi leihoa maximizatuta</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Abiarazi leihoa pantaila osoko moduan</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Eraman fokua zehaztutako norabideko alboko panelera</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>"move-focus" azpikomandoaren aliasa.</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Fokua eramateko norabidea</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Trukatu fokua duen panela zehaztutako norabideko alboko panelarekin</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Fokua duen panela mugitzeko norabidea</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Abiarazi leihoa foku-moduan</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Parametro hau barne-inplementazioko xehetasun bat da eta ez da erabili behar.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Zehaztu terminal-leiho bat emandako komando-lerroa bertan exekutatzeko. "0" uneko leihoa da beti. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Zehaztu terminalaren kokapena, "x,y" formatuan.</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Zehaztu terminalaren zutabe eta errenkada kopurua, "c,r" formatuan.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Sakatu botoia terminal-fitxa berria zure profil lehenetsiarekin irekitzeko. Ireki menu gainerakorra zein profil ireki hautatzeko.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Fitxa berria</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Ireki fitxa berria</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+klik uneko leihoa zatitzeko</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+klik leiho berria irekitzeko</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+klik administratzaile gisa irekitzeko</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Itxi</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Itxi</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Minimizatu</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Minimizatu</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Honi buruz</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Bidali iritzia</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>Ados</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Bertsioa:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Iturburu-kodea</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Dokumentazioa</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Bertsio-oharrak</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Pribatutasun-gidalerroak</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Hirugarrenen oharrak</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Utzi</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Leiho guztiak itxi nahi dituzu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Itxi guztiak</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Fitxa guztiak itxi nahi dituzu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Itxi guztiak</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Fitxa hau itxi nahi duzu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Itxi fitxa</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Panel hau itxi nahi duzu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Itxi panela</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Fitxa hauek itxi nahi dituzu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Itxi fitxak</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Panel hauek itxi nahi dituzu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Itxi panelak</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Ez galdetu berriro</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Utzi</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Itxi hala ere</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Abisua</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Irakurtzeko soilik den terminal bat ixtera zoaz. Jarraitu nahi duzu?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Utzi</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>5 KiB baino luzeagoa den testua itsastera zoaz. Jarraitu nahi duzu?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Itsatsi hala ere</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Abisua</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Utzi</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Hainbat lerro dituen testua itsastera zoaz. Testu hau shellean itsasteak komandoak ustekabean exekutatzea eragin dezake. Jarraitu nahi duzu?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Itsatsi hala ere</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Abisua</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Idatzi komando baten izena...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Ez dago bat datorren komandorik</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Ekintzak bilatzeko modua</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Fitxen izenburuen modua</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Komando-lerroaren modua</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Agenteari mezuak bidaltzeko modua</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Agentearen atzeko planoko zereginen modua</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Galdetu agenteari...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Exekutatu agentearen zeregina atzeko planoan...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}" komandoaren aukera gehiago</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Komando-lerroa exekutatzeak komando hauek deituko ditu:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Ezin izan da komando-lerroa analizatu:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Komando-paleta</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Fitxa-aldatzailea</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Idatzi fitxa baten izena...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Ez dago bat datorren fitxa-izenik</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Idatzi exekutatzeko wt komando-lerro bat</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}" komandoaren aukera gehiago</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Idatzi komando baten izena...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Ez dago bat datorren komandorik</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Iradokizunen menua</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Aukera gehiago</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Aurkitutako iradokizunak: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Gorri bizia</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Altzairu-urdina</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Itsas berde ertaina</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Laranja iluna</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Gorri more ertaina</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Urdin bizia</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Lima-berdea</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Horia</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Urdin morea</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Arbel-urdina</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Lima</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Marroi argia</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Magenta</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ziana</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Zeru-urdina</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Gris iluna</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Esteka hau baliogabea da:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Esteka mota hau ez da onartzen une honetan:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Utzi</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Esteka honek kokaleku arriskutsu batera eraman zaitzake. Hiperestekek ordenagailua eta datuak kaltetu ditzakete. Ordenagailua babesteko, egin klik iturri fidagarrietako esteketan soilik.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Ireki hala ere</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Ezarpenak</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Ezin izan dugu ezarpen-fitxategian idatzi. Egiaztatu fitxategiaren baimenak: irakurtzeko soilik marka ez dagoela ezarrita eta idazteko sarbidea emanda dagoela.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Atzera</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Atzera</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Ados</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Arazketa</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Errorea</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Informazioa</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Abisua</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Arbelaren edukia (aurrebista):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Aukera gehiago</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Leihoa</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>izenik gabeko leihoa</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Eman izena leiho honi...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Aldatu leiho honen izena...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (izenik gabe)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Ezabatu lan-eremua?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Ireki lan-eremua</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Ezabatu "{0}"?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Ziur zaude "{0}" ezabatu nahi duzula? Lan-eremu honekin lotutako saioak ere ezabatuko dira.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Ezabatu</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Utzi</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Idatzi izen berria:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>Ados</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Utzi</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Maximizatu</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Leheneratu tamaina</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Komando-paleta</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Jarri fokua Terminal-en</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Leheneratu</value>
@@ -584,24 +1341,242 @@
     <value>{0} · Beste leiho batean</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Zatitu panela</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Egin eskuineko botoiaz klik zatitzeko norabidea hautatzeko: eskuinera/behera/gora/ezkerrera</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Zatitu panela behera</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Zatitu panela eskuinera</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Zatitu panela gora</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Zatitu panela ezkerrera</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Bikoiztu</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Trukatu panela</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Trukatu panela behekoarekin</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Trukatu panela eskuinekoarekin</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Trukatu panela goikoarekin</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Trukatu panela ezkerrekoarekin</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Txandakatu panelaren zooma</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Itxi beste panelak</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Bilatu webean</value>
+  </data>
   <data name="TabColorChoose"><value>Aldatu fitxaren kolorea</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Pertsonalizatua</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Berrezarri</value>
+  </data>
   <data name="RenameTabText"><value>Aldatu fitxaren izena</value></data>
   <data name="DuplicateTabText"><value>Bikoiztu fitxa</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Itxi panela</value>
+  </data>
   <data name="SplitTabText"><value>Zatitu fitxa</value></data>
   <data name="TabMoveSubMenu"><value>Mugitu fitxa</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Leihoak</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Jarduera "{0}" fitxan</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Jarduera "{0}" fitxan ("{1}" leihoa)</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Ireki fitxa berria emandako hasierako direktorioan</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Ireki leiho berria emandako hasierako direktorioarekin</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Zatitu leihoa eta hasi emandako direktorioan</value>
+  </data>
   <data name="ExportTabText"><value>Esportatu testua</value></data>
   <data name="FindText"><value>Bilatu</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Eraman fitxa leiho berri batera </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Exekutatu administratzaile gisa</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Panel aktiboa "{0}" fitxara eraman da</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>"{0}" fitxa "{1}" leihora eraman da</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>"{0}" fitxa leiho berri batera eraman da</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>"{0}" fitxa "{1}" kokapenera eraman da</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Panel aktiboa "{0}" leihora eraman da</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Panel aktiboa leiho berri batera eraman da</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Panel aktiboa fitxa berri batera eraman da</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Ezarriz gero, komandoa profileko komando lehenetsiari erantsiko zaio, hura ordeztu ordez.</value>
+  </data>
   <data name="RestartConnectionText"><value>Berrabiarazi saioa</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Ezin izan dira ezarpenak fitxategitik kargatu. Egiaztatu sintaxi-erroreak dauden, amaierako komak barne.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Ez da zure profil lehenetsia aurkitu profil-zerrendan; lehen profila erabiliko da. Ziurtatu "defaultProfile" zure profiletako baten GUIDarekin bat datorrela.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>GUID bera duten hainbat profil aurkitu dira ezarpen-fitxategian; bikoiztuak ez ikusi egingo dira. Ziurtatu profil bakoitzaren GUIDa bakarra dela.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>"colorScheme" baliogabea duen profil bat aurkitu da. Profil horrek kolore lehenetsiak erabiliko ditu. Ziurtatu "colorScheme" ezartzean balioa "schemes" zerrendako kolore-eskema baten "name" balioarekin bat datorrela.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Ez da profilik aurkitu ezarpenetan.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Profil guztiak ezkutatuta daude ezarpenetan. Ezkutatu gabeko profil bat behar duzu gutxienez.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Ezin izan dira ezarpenak fitxategitik berriz kargatu. Egiaztatu sintaxi-erroreak dauden, amaierako komak barne.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Windows Terminal-en ezarpen lehenetsiak erabiliko dira aldi baterako.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Ezin izan dira ezarpenak kargatu</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Erroreak gertatu dira erabiltzailearen ezarpenak kargatzean</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>"{0}" ez dago martxan zure ordenagailuan. Horrek Terminal-ek teklatuaren sarrera jasotzea eragotz dezake.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>Ados</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Ezin izan dira ezarpenak berriz kargatu</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Honi buruz</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Ezarpenak</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Hainbat panel</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} panel</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Itxi</value></data>
   <data name="TabClose"><value>Itxi fitxa</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Itxi panel aktiboa hainbat panel badaude</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Berrezarri fitxaren kolorea</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Mugitu fitxa leiho berri batera</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Berrabiarazi panel aktiboko saioa</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Kode-zatiak</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Iragazi kode-zatiak...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Sartu komando hau</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sartu komando hau</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Ez da kode-zatirik aurkitu ezarpenetan.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Gehitu "Bidali sarrera" ekintzak ezarpenetan, hemen ager daitezen.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Ekintza gorde da</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Ezin izan da ekintza gorde</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Itxi panela</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Itxi panela</value>
+  </data>
   <data name="TabMoveLeft"><value>Mugitu ezkerrera</value></data>
   <data name="TabMoveRight"><value>Mugitu eskuinera</value></data>
   <data name="TabMoveUp"><value>Mugitu gora</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Mugitu behera</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Itxi eskuineko fitxak</value></data>
   <data name="TabCloseOther"><value>Itxi beste fitxak</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Itxi fitxa guztiak hau izan ezik</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Itxi fitxa hau</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Hutsik</value>
+  </data>
   <data name="ClosePaneText"><value>Itxi panela</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Aldatu Agenteak ikuspegira</value>
@@ -638,5 +1613,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>Aldatu fitxa bertikaletara zure agenteen jarduera begirada batean ikusteko. Egin eskuineko klik fitxa batean eta aukeratu {0}.</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>Osatuta</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>Aurreko emaitza</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>Baimena eskatuta</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>Baimenaren zain...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>{0}. panela ({1} guztira)</value>
   </data>
 </root>

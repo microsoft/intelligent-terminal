@@ -189,6 +189,21 @@
   <data name="FreOverlay_ErrorDetectionAutoFixOption.Content" xml:space="preserve"><value>Identifiera och åtgärda fel</value><comment>Dropdown option that detects shell errors and automatically sends failed commands to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
   <data name="FreOverlay_ErrorDetectionOffOption.Content" xml:space="preserve"><value>Av</value><comment>Dropdown option that disables automatic shell error detection.</comment></data>
   <data name="FreOverlay_ErrorDetectionAutoFixPolicyLocked" xml:space="preserve"><value>Alternativet för automatisk korrigering hanteras av din organisation.</value><comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment></data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>AI-assistenten är inte tillgänglig</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Ingen AI-agent hittades. Installera en agent (t.ex. copilot eller gemini) och kontrollera att den finns i PATH, eller konfigurera en i Inställningar &gt; AI-agenter.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>AI-agenter är begränsade</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Organisationens policy tillåter inga AI-agenter. Kontakta IT-administratören för att få hjälp.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve"><value>Den här inställningen hanteras av din organisation.</value><comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Sessioner</value>
@@ -399,6 +414,30 @@
     <value>Lär dig hur du åtgärdar detta manuellt</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Ett ogiltigt reguljärt uttryck hittades.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Skalintegreringen har initierats</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Skalintegreringen har konfigurerats. Den börjar gälla först i nya skalsessioner (PowerShell, bash eller WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Skalintegreringen är redan konfigurerad</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Skalintegreringen är redan konfigurerad för de skal som hittats på systemet (PowerShell, bash eller WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Fel i skalintegreringen</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Det gick inte att initiera skalintegreringen. Granska informationen nedan och försök igen.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShells körningsprincip blockerar skript.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -418,6 +457,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Användning</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>token</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Kontextfönster</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Obs! Okända argument skickas automatiskt till underkommandot 'new-tab'.
+Till exempel motsvarar 'wt -p "Ubuntu" -d C:\' kommandot 'wt new-tab -p "Ubuntu" -d C:\'.
+Kör 'wt new-tab --help' för att visa alla tillgängliga alternativ.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI-assistent</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -495,9 +540,9 @@
     <value>Flikens metadata</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>Agentstatus</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>Status</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>Aktuell arbetskatalog</value>
@@ -600,8 +645,652 @@
     <value>Använd sidofältet i alla Terminal-fönster</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Ändring av fliklayout kräver omstart</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Starta om Windows Terminal för att använda den nya fliklayouten.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>flikrad</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Avslutningsbeteendet kan konfigureras i profilens avancerade inställningar.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Visa inte igen</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Det här Terminal-fönstret körs som administratör</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Arbetsytor</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Förslag hittade: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Söker efter uppdateringar...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>En uppdatering är tillgänglig.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Installera nu</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>Fältet "newTabMenu" innehåller fler än en post av typen "remainingProfiles". Endast den första används.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>Egenskapen "__content" är reserverad för internt bruk</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Öppna en dialogruta med produktinformation</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Öppna färgväljaren för att välja färg på den här fliken</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Öppna kommandopaletten</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Öppna en ny flik med den aktiva profilen i aktuell katalog</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Exportera textbuffertens innehåll till en textfil</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Öppna sökdialogrutan</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Byt namn på den här fliken</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Öppna inställningssidan</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Öppna en ny fönsterruta med den aktiva profilen i aktuell katalog</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Stäng alla flikar till höger om den här fliken</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Stäng alla flikar under den här fliken</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>En eller flera resurser (till exempel icon eller backgroundImage) som anges i inställningarna kunde inte hittas.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Varningar påträffades när tangentbindningarna tolkades:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• En tangentbindning med för många strängar i matrisen "keys" hittades. Matrisen "keys" ska bara innehålla ett strängvärde.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Det gick inte att tolka alla underkommandon i ett kapslat kommando.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• En tangentbindning som saknar ett obligatoriskt parametervärde hittades. Tangentbindningen ignoreras.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Det angivna värdet för "theme" hittades inte i temalistan. Standardvärdet används tillfälligt.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Det gick inte att expandera ett kommando med "iterateOn" angivet. Kommandot ignoreras.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Ett kommando med ett ogiltigt "colorScheme" hittades. Kommandot ignoreras. När du anger ett "colorScheme" ska värdet motsvara "name" för ett färgschema i listan "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Ett "splitPane"-kommando med ett ogiltigt "size" hittades. Kommandot ignoreras. Storleken måste vara större än 0 och mindre än 1.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Det gick inte att tolka "startupActions".</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Flera miljövariabler med samma namn men olika skiftläge hittades – endast ett värde används.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Ett valfritt kommando med argument som ska startas i den nya fliken eller fönsterrutan</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Spara kommandoraden som en inmatningsåtgärd</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Ett valfritt argument</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Ett valfritt argument</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Flytta fokus till en annan flik</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Flytta fokus till nästa flik</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>Ett alias för underkommandot "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Flytta fokus till föregående flik</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Flytta fokus till fliken med angivet index</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Flytta den fokuserade fönsterrutan till fliken med angivet index</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Flytta den fokuserade fönsterrutan till en annan flik</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>Ett alias för underkommandot "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Ange storleken som en andel av den överordnade fönsterrutan. Giltiga värden är större än 0 och mindre än 1.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Skapa en ny flik</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>Ett alias för underkommandot "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Flytta fokus till en annan fönsterruta</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>Ett alias för underkommandot "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Fokusera fönsterrutan med angivet index</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Öppna med angiven profil. Tar emot antingen profilens namn eller GUID</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Anger variabeln WT_SESSION; måste vara ett GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Skapa en ny delad fönsterruta</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>Ett alias för underkommandot "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Skapa den nya fönsterrutan som en vågrät delning (tänk [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Skapa den nya fönsterrutan som en lodrät delning (tänk [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Skapa den nya fönsterrutan genom att duplicera den fokuserade fönsterrutans profil</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Öppna i angiven katalog i stället för profilens angivna "startingDirectory"</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Öppna terminalen med angiven rubrik i stället för profilens angivna "title"</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Öppna fliken med angiven färg i formatet #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Öppna fliken med tabTitle som ersätter standardrubriken och förhindrar meddelanden om rubrikändringar från programmet</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Ärv terminalens egna miljövariabler när den nya fliken eller fönsterrutan skapas, i stället för att skapa ett nytt miljöblock. Detta är aktiverat som standard när ett "command" anges. </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Öppna fliken med angivet färgschema i stället för profilens angivna "colorScheme"</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Visa programversionen</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Starta fönstret maximerat</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Starta fönstret i helskärmsläge</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Flytta fokus till den intilliggande fönsterrutan i angiven riktning</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>Ett alias för underkommandot "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Riktningen som fokus ska flyttas i</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Byt plats på den fokuserade fönsterrutan och den intilliggande fönsterrutan i angiven riktning</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Riktningen som den fokuserade fönsterrutan ska flyttas i</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Starta fönstret i fokusläge</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Denna parameter är en intern implementeringsdetalj och ska inte användas.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Ange ett terminalfönster där den angivna kommandoraden ska köras. "0" avser alltid det aktuella fönstret. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Ange terminalens position i formatet "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Ange antalet kolumner och rader för terminalen i formatet "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Tryck på knappen för att öppna en ny terminalflik med standardprofilen. Öppna den utfällbara menyn för att välja vilken profil du vill öppna.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ny flik</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Öppna en ny flik</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+klick för att dela det aktuella fönstret</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Skift+klick för att öppna ett nytt fönster</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+klick för att öppna som administratör</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Stäng</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Stäng</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Minimera</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Minimera</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Om</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Skicka feedback</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Version:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Källkod</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Dokumentation</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Versionsinformation</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Sekretesspolicy</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Meddelanden från tredje part</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Avbryt</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Vill du stänga alla fönster?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Stäng alla</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Vill du stänga alla flikar?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Stäng alla</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Vill du stänga den här fliken?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Stäng flik</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Vill du stänga den här fönsterrutan?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Stäng fönsterruta</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Vill du stänga dessa flikar?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Stäng flikar</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Vill du stänga dessa fönsterrutor?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Stäng fönsterrutor</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Fråga inte igen</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Avbryt</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Stäng ändå</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Varning</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Du håller på att stänga en skrivskyddad terminal. Vill du fortsätta?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Avbryt</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Du håller på att klistra in text som är längre än 5 KiB. Vill du fortsätta?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Klistra in ändå</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Varning</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Avbryt</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Du håller på att klistra in text som innehåller flera rader. Om du klistrar in texten i skalet kan kommandon köras oväntat. Vill du fortsätta?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Klistra in ändå</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Varning</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Skriv ett kommandonamn...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Inga matchande kommandon</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Läge för åtgärdssökning</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Flikrubriksläge</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Kommandoradsläge</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Läge för agentprompter</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Läge för agentuppgifter i bakgrunden</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Fråga agenten...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Kör agentuppgift i bakgrunden...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Fler alternativ för "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>När kommandoraden körs anropas följande kommandon:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Det gick inte att tolka kommandoraden:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Kommandopalett</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Flikväxlare</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Skriv ett fliknamn...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Inget matchande fliknamn</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Ange en wt-kommandorad att köra</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Fler alternativ för "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Skriv ett kommandonamn...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Inga matchande kommandon</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Förslagsmeny</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Fler alternativ</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Förslag hittade: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Karmosinröd</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Stålblå</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mellanhavsgrön</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mörkorange</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mellanviolettröd</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Klarblå</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Limegrön</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Gul</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Blåviolett</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Skifferblå</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Lime</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ljusbrun</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Magenta</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Cyan</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Himmelsblå</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mörkgrå</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Länken är ogiltig:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Den här länktypen stöds inte för närvarande:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Avbryt</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Länken kan leda till en osäker plats. Hyperlänkar kan skada datorn och dina data. Skydda datorn genom att bara klicka på länkar från betrodda källor.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Öppna ändå</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Inställningar</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Det gick inte att skriva till inställningsfilen. Kontrollera filens behörigheter så att skrivskyddet är avstängt och skrivåtkomst har beviljats.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tillbaka</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tillbaka</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Felsökning</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Fel</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Information</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Varning</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Urklippsinnehåll (förhandsgranskning):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Fler alternativ</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Fönster</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>namnlöst fönster</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Namnge det här fönstret...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Byt namn på det här fönstret...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (namnlöst)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Ta bort arbetsytan?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Öppna arbetsyta</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Ta bort "{0}"?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Vill du verkligen ta bort "{0}"? Sessioner som är kopplade till arbetsytan tas också bort.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Ta bort</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Avbryt</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Ange ett nytt namn:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Avbryt</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Maximera</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Återställ nedåt</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Kommandopalett</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Fokusera Terminal</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Återställ</value>
@@ -745,24 +1434,242 @@
     <value>{0} · I ett annat fönster</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Dela fönsterruta</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Högerklicka för att välja delningsriktning – höger/nedåt/uppåt/vänster</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Dela fönsterruta nedåt</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Dela fönsterruta åt höger</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Dela fönsterruta uppåt</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Dela fönsterruta åt vänster</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Duplicera</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Byt plats på fönsterrutor</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Byt plats med fönsterrutan nedanför</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Byt plats med fönsterrutan till höger</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Byt plats med fönsterrutan ovanför</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Byt plats med fönsterrutan till vänster</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Växla zoomning av fönsterruta</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Stäng andra fönsterrutor</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Sök på webben</value>
+  </data>
   <data name="TabColorChoose"><value>Ändra flikfärg</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Anpassad</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Återställ</value>
+  </data>
   <data name="RenameTabText"><value>Byt namn på fliken</value></data>
   <data name="DuplicateTabText"><value>Duplicera fliken</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Stäng fönsterruta</value>
+  </data>
   <data name="SplitTabText"><value>Dela fliken</value></data>
   <data name="TabMoveSubMenu"><value>Flytta fliken</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Fönster</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Aktivitet i fliken "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Aktivitet i fliken "{0}" (fönstret "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Öppna en ny flik i angiven startkatalog</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Öppna ett nytt fönster med angiven startkatalog</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Dela fönstret och starta i angiven katalog</value>
+  </data>
   <data name="ExportTabText"><value>Exportera text</value></data>
   <data name="FindText"><value>Sök</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Flyttar fliken till ett nytt fönster </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Kör som administratör</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Den aktiva fönsterrutan har flyttats till fliken "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>Fliken "{0}" har flyttats till fönstret "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Fliken "{0}" har flyttats till ett nytt fönster</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>Fliken "{0}" har flyttats till position "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Den aktiva fönsterrutan har flyttats till fönstret "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Den aktiva fönsterrutan har flyttats till ett nytt fönster</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Den aktiva fönsterrutan har flyttats till en ny flik</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Om detta anges läggs kommandot till efter profilens standardkommando i stället för att ersätta det.</value>
+  </data>
   <data name="RestartConnectionText"><value>Starta om sessionen</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Det gick inte att läsa in inställningarna från filen. Kontrollera om det finns syntaxfel, inklusive avslutande kommatecken.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Det gick inte att hitta standardprofilen i profillistan – den första profilen används. Kontrollera att "defaultProfile" motsvarar GUID:t för någon av dina profiler.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Flera profiler med samma GUID hittades i inställningsfilen – dubbletter ignoreras. Kontrollera att varje profil har ett unikt GUID.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>En profil med ett ogiltigt "colorScheme" hittades. Standardfärgerna används för profilen. När du anger ett "colorScheme" ska värdet motsvara "name" för ett färgschema i listan "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Inga profiler hittades i inställningarna.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Alla profiler är dolda i inställningarna. Du måste ha minst en profil som inte är dold.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Det gick inte att läsa in inställningarna från filen igen. Kontrollera om det finns syntaxfel, inklusive avslutande kommatecken.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Standardinställningarna för Windows Terminal används tillfälligt.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Det gick inte att läsa in inställningarna</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Fel uppstod när användarinställningarna lästes in</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>"{0}" körs inte på datorn. Detta kan hindra Terminal från att ta emot tangentbordsinmatning.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Det gick inte att läsa in inställningarna igen</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Om</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Inställningar</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Flera fönsterrutor</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} rutor</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Stäng</value></data>
   <data name="TabClose"><value>Stäng fliken</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Stäng den aktiva fönsterrutan om det finns flera fönsterrutor</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Återställ flikfärg</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Flytta fliken till ett nytt fönster</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Starta om sessionen i den aktiva fönsterrutan</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Kodavsnitt</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Filtrera kodavsnitt...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mata in det här kommandot</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mata in det här kommandot</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Inga kodavsnitt hittades i inställningarna.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Lägg till åtgärder av typen "Skicka inmatning" i inställningarna för att visa dem här.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Åtgärden har sparats</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Det gick inte att spara åtgärden</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Stäng fönsterruta</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Stäng fönsterruta</value>
+  </data>
   <data name="TabMoveLeft"><value>Flytta åt vänster</value></data>
   <data name="TabMoveRight"><value>Flytta åt höger</value></data>
   <data name="TabMoveUp"><value>Flytta uppåt</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Flytta nedåt</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Stäng flikarna till höger</value></data>
   <data name="TabCloseOther"><value>Stäng övriga flikar</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Stäng alla flikar utom den här</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Stäng den här fliken</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Tom</value>
+  </data>
   <data name="ClosePaneText"><value>Stäng rutan</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Växla till Agenter</value>
@@ -799,5 +1706,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>Byt till lodräta flikar för att se dina agenters aktivitet med en enda blick. Högerklicka på en flik och välj {0}.</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>Slutfört</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>Föregående resultat</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>Behörighet begärd</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>Väntar på auktorisering...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>Ruta {0} av {1}</value>
   </data>
 </root>

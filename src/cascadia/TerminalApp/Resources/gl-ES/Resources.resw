@@ -35,6 +35,21 @@
   <data name="FreOverlay_NextButton.Content" xml:space="preserve">
     <value>Seguinte</value>
   </data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>O asistente de IA non está dispoñible</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Non se atopou ningún axente de IA. Instale un axente (por exemplo, copilot ou gemini) e asegúrese de que estea no PATH, ou configure un en Configuración &gt; Axentes de IA.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>Os axentes de IA están restrinxidos</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>A política da súa organización non permite ningún axente de IA. Póñase en contacto co administrador de TI para obter axuda.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>Esta configuración xestiónaa a súa organización.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -235,6 +250,30 @@
     <value>Aprenda como solucionar isto manualmente</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Atopouse unha expresión regular non válida.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Integración co intérprete de ordes inicializada</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Configurouse a integración co intérprete de ordes. Só terá efecto en novas sesións do intérprete de ordes (PowerShell, bash ou WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>A integración co intérprete de ordes xa está configurada</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>A integración xa está configurada para os intérpretes de ordes detectados no sistema (PowerShell, bash ou WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Erro de integración co intérprete de ordes</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Non se puido inicializar a integración co intérprete de ordes. Revise os detalles seguintes e volva tentalo.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>A directiva de execución de PowerShell está a bloquear os scripts.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -242,6 +281,10 @@
   <data name="FreOverlay_InstallErrorShellIntegrationExecutionPolicy" xml:space="preserve">
     <value>A directiva de execución de PowerShell está a bloquear os scripts. Detección de erros desactivada.</value>
     <comment>{Locked="PowerShell"} FRE setup error shown when PowerShell execution policy prevents shell-integration scripts from running. Error detection is turned off so setup can continue.</comment>
+  </data>
+  <data name="AgentPane_SwitchAgentAutomationName" xml:space="preserve">
+    <value>Cambiar de axente</value>
+    <comment>Accessibility (screen reader) name for the agent-bar button that opens a menu to pick which AI agent runs in this tab. In this context, agent refers to an AI agent, not a human representative.</comment>
   </data>
   <data name="ShellPaneFocusStopName" xml:space="preserve">
     <value>Panel do shell</value>
@@ -254,6 +297,16 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Uso</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>tokens</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Xanela de contexto</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="TerminalProtocolTeachingTipTitle" xml:space="preserve">
+    <value>Terminal Protocol</value>
+    <comment>Title for the teaching tip that displays Terminal Protocol connection information. {Locked="Terminal Protocol"}</comment>
+  </data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Nota: Os argumentos non recoñecidos pásanse automaticamente á suborde 'new-tab'.
+Por exemplo, 'wt -p "Ubuntu" -d C:\' equivale a 'wt new-tab -p "Ubuntu" -d C:\'.
+Para ver todas as opcións dispoñibles, execute 'wt new-tab --help'.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Asistente de IA</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -261,6 +314,66 @@
   <data name="AgentPane_ConnectingTitle" xml:space="preserve">
     <value>Axente · Conectando</value>
     <comment>Status shown in the agent pane title bar while the AI agent is connecting. Preserve the centered dot separator. Here "agent" means an AI intelligent agent, not a proxy or human agent.</comment>
+  </data>
+  <data name="Diagnostics_AnalyzingTooltip" xml:space="preserve">
+    <value>Analizando o erro…</value>
+    <comment>Tooltip for the diagnostics button while an automatic error analysis is in progress.</comment>
+  </data>
+  <data name="Diagnostics_ErrorPendingLabel" xml:space="preserve">
+    <value>Erro detectado: analizando…</value>
+    <comment>Short status label shown next to the diagnostics button while an automatic error analysis is in progress.</comment>
+  </data>
+  <data name="Diagnostics_ErrorArmedLabelFormat" xml:space="preserve">
+    <value>Erro detectado: {0} para corrixir</value>
+    <comment>Short status label shown next to the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ErrorDetectedLabelFormat" xml:space="preserve">
+    <value>Prema co rato ou prema {0} para pedirlle ao axente unha proposta de corrección</value>
+    <comment>Short status label shown next to the diagnostics button when an error is detected and the user can ask the agent for a fix. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ReviewLabelFormat" xml:space="preserve">
+    <value>Corrección lista. Prema {0} para revisala</value>
+    <comment>Short status label shown next to the diagnostics button when an analysis result is ready and the agent pane is closed; pressing the shortcut opens the pane to review. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ReviewTooltip" xml:space="preserve">
+    <value>Abra o panel de axente para revisar a corrección proposta</value>
+    <comment>Tooltip on the diagnostics button when an analysis result is ready to review in the agent pane.</comment>
+  </data>
+  <data name="Diagnostics_ErrorDetectedTooltipFormat" xml:space="preserve">
+    <value>Erro detectado. Prema co rato ou prema {0} para pedirlle ao axente de IA un diagnóstico e unha proposta de corrección.</value>
+    <comment>Tooltip for the diagnostics button when an error is detected and a fix can be requested. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_FixReadyTooltipFormat" xml:space="preserve">
+    <value>Corrección lista — {0} para aplicala</value>
+    <comment>Tooltip for the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_FixReadyTooltipWithPreviewFormat" xml:space="preserve">
+    <value>Corrección lista — {0} para aplicala: {1}</value>
+    <comment>Tooltip for the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut; {1} is a preview of the suggested command or fix.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionReadyLabel" xml:space="preserve">
+    <value>Suxestión lista — abra o panel de axente</value>
+    <comment>Short status label shown next to the diagnostics button when a suggestion is available in the agent pane.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionTooltipIntro" xml:space="preserve">
+    <value>A corrección automática rexeitou corrixir isto directamente. </value>
+    <comment>First sentence of the diagnostics tooltip when automatic fix generation declines to apply a fix directly. Preserve the trailing space; additional guidance follows in the same tooltip.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionTooltipInstruction" xml:space="preserve">
+    <value>Prema aquí ou prema Ctrl+Shift+. para abrir o panel de axente e ler a suxestión completa.</value>
+    <comment>Second sentence of the diagnostics tooltip when a suggestion is available. {Locked="Ctrl+Shift+."}</comment>
+  </data>
+  <data name="Diagnostics_Tooltip" xml:space="preserve">
+    <value>Diagnóstico</value>
+    <comment>Tooltip for the diagnostics button when there is no active diagnostic.</comment>
+  </data>
+  <data name="AgentPane_SessionsTitle" xml:space="preserve">
+    <value>Sesións de axente</value>
+    <comment>Title shown in the agent pane title bar when the session-management view is active. In this context, agent refers to an AI agent, not a human representative.</comment>
+  </data>
+  <data name="AgentPane_SessionsTitleFormat" xml:space="preserve">
+    <value>Sesións de axente: {0}</value>
+    <comment>Title shown in the agent pane title bar when the session-management view is active. {0} is replaced with the AI agent display name and the environment it runs in, for example "Copilot · Debian".</comment>
   </data>
   <data name="AgentPane_SessionsDisabledHint.Text" xml:space="preserve">
     <value>Para gozar da mellor experiencia de xestión de sesións, activa «Sessions» en Settings &gt; Agents.</value>
@@ -335,9 +448,9 @@
     <value>Metadatos da pestana</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>Estado de axente</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>Estado</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>Directorio de traballo actual</value>
@@ -440,8 +553,652 @@
     <value>Usar a barra lateral en todas as xanelas de Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>O cambio na disposición das pestanas require reiniciar</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Reinicie Windows Terminal para aplicar a nova disposición das pestanas.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>barra de pestanas</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Pode configurar o comportamento ao rematar na configuración avanzada do perfil.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Non volver mostrar</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Esta ventá de Terminal execútase como administrador</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Espazos de traballo</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Suxestións atopadas: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Buscando actualizacións...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Hai unha actualización dispoñible.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Instalar agora</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>O campo "newTabMenu" contén máis dunha entrada do tipo "remainingProfiles". Só se terá en conta a primeira.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>A propiedade "__content" está reservada para uso interno</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Abrir un diálogo con información do produto</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Abrir o selector de cores para escoller a cor desta pestana</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Abrir a paleta de ordes</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Abrir unha nova pestana usando o perfil activo no directorio actual</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Exportar o contido do búfer de texto a un ficheiro de texto</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Abrir o diálogo de busca</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Renomear esta pestana</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Abrir a páxina de configuración</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Abrir un novo panel usando o perfil activo no directorio actual</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Pechar todas as pestanas á dereita desta pestana</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Pechar todas as pestanas situadas debaixo desta</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Non se atoparon un ou varios recursos (como icon ou backgroundImage) indicados na configuración.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Atopáronse avisos ao analizar as combinacións de teclas:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• Atopouse unha combinación de teclas con demasiadas cadeas na matriz "keys". Só debe haber un valor de cadea na matriz "keys".</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Non se puideron analizar todas as subordes da orde aniñada.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Atopouse unha combinación de teclas á que lle falta o valor dun parámetro obrigatorio. Ignorarase esta combinación de teclas.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Non se atopou o "theme" indicado na lista de temas. Usarase temporalmente o valor predefinido.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Non se puido expandir unha orde que ten "iterateOn" definido. Ignorarase esta orde.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Atopouse unha orde cun "colorScheme" non válido. Ignorarase esta orde. Ao definir un "colorScheme", asegúrese de que o valor coincida co "name" dun esquema de cores da lista "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Atopouse unha orde "splitPane" cun "size" non válido. Ignorarase esta orde. Asegúrese de que o tamaño estea entre 0 e 1, sen incluílos.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>Non se puido analizar "startupActions".</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Atopáronse varias variables de contorno co mesmo nome con diferenzas de maiúsculas e minúsculas; só se usará un valor.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Unha orde opcional, con argumentos, que se iniciará na nova pestana ou panel</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Gardar a liña de ordes como acción de entrada</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Un argumento opcional</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Un argumento opcional</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Mover o foco a outra pestana</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Mover o foco á seguinte pestana</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>Un alias da suborde "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Mover o foco á pestana anterior</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Mover o foco á pestana do índice indicado</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Mover o panel co foco á pestana do índice indicado</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Mover o panel co foco a outra pestana</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>Un alias da suborde "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Indicar o tamaño como porcentaxe do panel principal. Os valores válidos están entre (0,1), sen incluílos.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Crear unha pestana</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>Un alias da suborde "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Mover o foco a outro panel</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>Un alias da suborde "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Poñer o foco no panel do índice indicado</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Abrir co perfil indicado. Acepta o nome ou o GUID dun perfil</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Define a variable WT_SESSION; debe ser un GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Crear un novo panel dividido</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>Un alias da suborde "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Crear o novo panel cunha división horizontal (como [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Crear o novo panel cunha división vertical (como [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Crear o novo panel duplicando o perfil do panel co foco</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Abrir no directorio indicado en lugar do "startingDirectory" definido no perfil</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Abrir o terminal co título indicado en lugar do "title" definido no perfil</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Abrir a pestana coa cor indicada, no formato #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Abrir a pestana facendo que tabTitle substitúa o título predefinido e suprima as mensaxes de cambio de título da aplicación</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Herdar as propias variables de contorno do terminal ao crear a nova pestana ou panel, en lugar de crear un bloque de contorno novo. Actívase de xeito predefinido cando se pasa unha "command".</value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Abrir a pestana co esquema de cores indicado, en lugar do "colorScheme" definido no perfil</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Mostrar a versión da aplicación</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Iniciar a ventá maximizada</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Iniciar a ventá no modo de pantalla completa</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Mover o foco ao panel adxacente na dirección indicada</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>Un alias da suborde "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>A dirección na que mover o foco</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Intercambiar o panel co foco co panel adxacente na dirección indicada</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>A dirección na que mover o panel co foco</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Iniciar a ventá no modo de foco</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Este parámetro é un detalle da implementación interna e non se debe usar.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Indicar unha ventá do terminal na que executar a liña de ordes indicada. "0" sempre fai referencia á ventá actual.</value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Indicar a posición do terminal no formato "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Indicar o número de columnas e filas do terminal no formato "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Prema o botón para abrir unha nova pestana do terminal co seu perfil predefinido. Abra o menú despregable para seleccionar o perfil que quere abrir.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Nova pestana</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Abrir unha nova pestana</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+clic para dividir a ventá actual</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+clic para abrir unha nova ventá</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+clic para abrir como administrador</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Pechar</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Pechar</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Minimizar</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Minimizar</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Acerca de</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Enviar comentarios</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>Aceptar</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Versión:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Código fonte</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Documentación</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Notas da versión</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Política de privacidade</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Avisos de terceiros</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Quere pechar todas as ventás?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Pechar todo</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Quere pechar todas as pestanas?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Pechar todo</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Quere pechar esta pestana?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Pechar pestana</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Quere pechar este panel?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Pechar panel</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Quere pechar estas pestanas?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Pechar pestanas</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Quere pechar estes paneis?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Pechar paneis</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Non volver preguntar</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Pechar de todos os xeitos</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Aviso</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Está a piques de pechar un terminal de só lectura. Quere continuar?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Está a piques de pegar un texto de máis de 5 KiB. Quere continuar?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Pegar de todos os xeitos</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Aviso</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Está a piques de pegar un texto que contén varias liñas. Se o pega no intérprete de ordes, poderíanse executar ordes de maneira inesperada. Quere continuar?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Pegar de todos os xeitos</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Aviso</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Escriba o nome dunha orde...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Non hai ordes coincidentes</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Modo de busca de accións</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Modo de títulos de pestanas</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Modo de liña de ordes</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Modo de peticións ao axente</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Modo de tarefas do axente en segundo plano</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Preguntar ao axente...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Executar unha tarefa do axente en segundo plano...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Máis opcións para "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>A execución da liña de ordes invocará as seguintes ordes:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Non se puido analizar a liña de ordes:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Paleta de ordes</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Selector de pestanas</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Escriba o nome dunha pestana...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Non hai nomes de pestana coincidentes</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Introduza unha liña de ordes de wt para executar</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Máis opcións para "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Escriba o nome dunha orde...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Non hai ordes coincidentes</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Menú de suxestións</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Máis opcións</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Suxestións atopadas: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Carmesí</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Azul aceiro</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Verde mar medio</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Laranxa escura</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Vermello violeta medio</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Azul Dodger</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Verde lima</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Amarelo</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Azul violeta</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Azul lousa</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Lima</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tostado</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Maxenta</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ciano</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Azul ceo</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Gris escuro</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Esta ligazón non é válida:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Este tipo de ligazón non se admite actualmente:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Esta ligazón pode levar a unha localización non segura. As hiperligazóns poden danar o equipo e os datos. Para protexer o equipo, prema só ligazóns de fontes de confianza.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Abrir de todos os xeitos</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Configuración</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Non se puido escribir no ficheiro de configuración. Comprobe os permisos dese ficheiro para asegurarse de que non está marcada a opción de só lectura e de que se permite a escritura.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Atrás</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Atrás</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Aceptar</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Depuración</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Erro</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Información</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Aviso</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Contido do portapapeis (previsualización):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Máis opcións</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Ventá</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>ventá sen nome</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Poñerlle un nome a esta ventá...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Renomear esta ventá...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (sen nome)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Eliminar espazo de traballo?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Abrir espazo de traballo</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>Eliminar "{0}"?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Seguro que quere eliminar "{0}"? Tamén se eliminarán as sesións asociadas con este espazo de traballo.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Eliminar</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Cancelar</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Introduza un novo nome:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>Aceptar</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Maximizar</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Restaurar tamaño</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Paleta de ordes</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Poñer o foco en Terminal</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Restaurar</value>
@@ -585,24 +1342,242 @@
     <value>{0} · Noutra xanela</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Dividir panel</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Prema co botón dereito para escoller a dirección da división: dereita/abaixo/arriba/esquerda</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Dividir panel cara abaixo</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Dividir panel cara á dereita</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Dividir panel cara arriba</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Dividir panel cara á esquerda</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Duplicar</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Intercambiar panel</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Intercambiar panel cara abaixo</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Intercambiar panel cara á dereita</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Intercambiar panel cara arriba</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Intercambiar panel cara á esquerda</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Alternar ampliación do panel</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Pechar os outros paneis</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Busca na web</value>
+  </data>
   <data name="TabColorChoose"><value>Cambiar a cor da pestana</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Personalizada</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Restablecer</value>
+  </data>
   <data name="RenameTabText"><value>Renomear a pestana</value></data>
   <data name="DuplicateTabText"><value>Duplicar a pestana</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Pechar panel</value>
+  </data>
   <data name="SplitTabText"><value>Dividir a pestana</value></data>
   <data name="TabMoveSubMenu"><value>Mover a pestana</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Ventás</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Actividade na pestana "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Actividade na pestana "{0}" (ventá "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Abrir unha nova pestana no directorio de inicio indicado</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Abrir unha nova ventá co directorio de inicio indicado</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Dividir a ventá e iniciar no directorio indicado</value>
+  </data>
   <data name="ExportTabText"><value>Exportar texto</value></data>
   <data name="FindText"><value>Buscar</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Move a pestana a unha nova ventá</value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Executar como administrador</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Moveuse o panel activo á pestana "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>Moveuse a pestana "{0}" á ventá "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Moveuse a pestana "{0}" a unha nova ventá</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>Moveuse a pestana "{0}" á posición "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Moveuse o panel activo á ventá "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Moveuse o panel activo a unha nova ventá</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Moveuse o panel activo a unha nova pestana</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Se se define, a orde engadirase á orde predefinida do perfil en lugar de substituíla.</value>
+  </data>
   <data name="RestartConnectionText"><value>Reiniciar a sesión</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Non se puido cargar a configuración do ficheiro. Comprobe se hai erros de sintaxe, incluídas comas finais.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Non se atopou o perfil predefinido na lista de perfís; usarase o primeiro perfil. Comprobe que "defaultProfile" coincida co GUID dun dos seus perfís.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Atopáronse varios perfís co mesmo GUID no ficheiro de configuración; ignoraranse os duplicados. Asegúrese de que o GUID de cada perfil sexa único.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>Atopouse un perfil cun "colorScheme" non válido. Usaranse as cores predefinidas para ese perfil. Ao definir un "colorScheme", asegúrese de que o valor coincida co "name" dun esquema de cores da lista "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Non se atoparon perfís na configuración.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Todos os perfís están ocultos na configuración. Debe haber polo menos un perfil non oculto.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Non se puido volver cargar a configuración do ficheiro. Comprobe se hai erros de sintaxe, incluídas comas finais.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Estase a usar temporalmente a configuración predefinida de Windows Terminal.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Non se puido cargar a configuración</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Atopáronse erros ao cargar a configuración do usuario</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>"{0}" non se está a executar no equipo. Isto pode impedir que Terminal reciba entradas do teclado.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>Aceptar</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Non se puido volver cargar a configuración</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Acerca de</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Configuración</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Varios paneis</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} paneis</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Pechar</value></data>
   <data name="TabClose"><value>Pechar a pestana</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Pechar o panel activo se hai varios paneis</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Restablecer a cor da pestana</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Mover a pestana a unha nova xanela</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Reiniciar a sesión no panel activo</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Fragmentos</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Filtrar fragmentos...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Introducir esta orde</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Introducir esta orde</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Non se atoparon fragmentos na configuración.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Engada algunhas accións de «Enviar entrada» na configuración para que aparezan aquí.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Acción gardada</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Non se puido gardar a acción</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Pechar panel</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Pechar panel</value>
+  </data>
   <data name="TabMoveLeft"><value>Mover á esquerda</value></data>
   <data name="TabMoveRight"><value>Mover á dereita</value></data>
   <data name="TabMoveUp"><value>Mover cara arriba</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Mover cara abaixo</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Pechar as pestanas da dereita</value></data>
   <data name="TabCloseOther"><value>Pechar as outras pestanas</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Pechar todas as pestanas excepto esta</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Pechar esta pestana</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Baleiro</value>
+  </data>
   <data name="ClosePaneText"><value>Pechar o panel</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Cambiar a Axentes</value>
@@ -639,5 +1614,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>Cambia ás pestanas verticais para ver a actividade dos teus axentes dunha ollada. Preme co botón dereito nunha pestana e escolle {0}.</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>Completado</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>Resultado anterior</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>Permiso solicitado</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>Agardando autorización...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>Panel {0} de {1}</value>
   </data>
 </root>

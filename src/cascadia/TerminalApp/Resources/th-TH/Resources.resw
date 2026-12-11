@@ -189,6 +189,21 @@
   <data name="FreOverlay_ErrorDetectionAutoFixOption.Content" xml:space="preserve"><value>ตรวจหาและแก้ไขข้อผิดพลาด</value><comment>Dropdown option that detects shell errors and automatically sends failed commands to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
   <data name="FreOverlay_ErrorDetectionOffOption.Content" xml:space="preserve"><value>ปิด</value><comment>Dropdown option that disables automatic shell error detection.</comment></data>
   <data name="FreOverlay_ErrorDetectionAutoFixPolicyLocked" xml:space="preserve"><value>ตัวเลือกการแก้ไขอัตโนมัติได้รับการจัดการโดยองค์กรของคุณ</value><comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment></data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>ผู้ช่วย AI ไม่พร้อมใช้งาน</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>ไม่พบเอเจนต์ AI ติดตั้งเอเจนต์ (เช่น copilot, gemini) และตรวจสอบว่าอยู่ใน PATH ของคุณ หรือกำหนดค่าเอเจนต์ใน การตั้งค่า &gt; เอเจนต์ AI</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>เอเจนต์ AI ถูกจำกัด</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>นโยบายขององค์กรของคุณไม่อนุญาตเอเจนต์ AI ใดๆ ติดต่อผู้ดูแลระบบไอทีเพื่อขอความช่วยเหลือ</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve"><value>การตั้งค่านี้ได้รับการจัดการโดยองค์กรของคุณ</value><comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>เซสชัน</value>
@@ -327,6 +342,30 @@
     <value>เรียนรู้วิธีแก้ไขปัญหานี้ด้วยตนเอง</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>พบนิพจน์ทั่วไปที่ไม่ถูกต้อง</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>เริ่มต้นการรวมเชลล์แล้ว</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>กำหนดค่าการรวมเชลล์แล้ว โดยจะมีผลเฉพาะในเซสชันเชลล์ใหม่ (PowerShell, bash หรือ WSL bash)</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>กำหนดค่าการรวมเชลล์ไว้แล้ว</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>กำหนดค่าการรวมเชลล์ไว้แล้วสำหรับเชลล์ที่ตรวจพบในระบบของคุณ (PowerShell, bash หรือ WSL bash)</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>ข้อผิดพลาดในการรวมเชลล์</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>เริ่มต้นการรวมเชลล์ล้มเหลว ตรวจสอบรายละเอียดด้านล่างแล้วลองอีกครั้ง</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>นโยบายการดำเนินการของ PowerShell กำลังบล็อกสคริปต์</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -334,6 +373,10 @@
   <data name="FreOverlay_InstallErrorShellIntegrationExecutionPolicy" xml:space="preserve">
     <value>นโยบายการดำเนินการของ PowerShell กำลังบล็อกสคริปต์ การตรวจจับข้อผิดพลาดถูกปิดใช้งาน</value>
     <comment>{Locked="PowerShell"} FRE setup error shown when PowerShell execution policy prevents shell-integration scripts from running. Error detection is turned off so setup can continue.</comment>
+  </data>
+  <data name="AgentPane_SwitchAgentAutomationName" xml:space="preserve">
+    <value>สลับเอเจนต์</value>
+    <comment>Accessibility (screen reader) name for the agent-bar button that opens a menu to pick which AI agent runs in this tab. In this context, agent refers to an AI agent, not a human representative.</comment>
   </data>
   <data name="ShellPaneFocusStopName" xml:space="preserve">
     <value>บานหน้าต่างเชลล์</value>
@@ -346,6 +389,16 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>การใช้งาน</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>โทเค็น</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>หน้าต่างบริบท</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="TerminalProtocolTeachingTipTitle" xml:space="preserve">
+    <value>Terminal Protocol</value>
+    <comment>Title for the teaching tip that displays Terminal Protocol connection information. {Locked="Terminal Protocol"}</comment>
+  </data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>หมายเหตุ: อาร์กิวเมนต์ที่ไม่รู้จักจะถูกส่งไปยังคำสั่งย่อย 'new-tab' โดยอัตโนมัติ
+ตัวอย่างเช่น 'wt -p "Ubuntu" -d C:\' เทียบเท่ากับ 'wt new-tab -p "Ubuntu" -d C:\'
+หากต้องการดูตัวเลือกทั้งหมด ให้เรียกใช้ 'wt new-tab --help'</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>ผู้ช่วย AI</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -353,6 +406,66 @@
   <data name="AgentPane_ConnectingTitle" xml:space="preserve">
     <value>เอเจนต์ · กำลังเชื่อมต่อ</value>
     <comment>Status shown in the agent pane title bar while the AI agent is connecting. Preserve the centered dot separator. Here "agent" means an AI intelligent agent, not a proxy or human agent.</comment>
+  </data>
+  <data name="Diagnostics_AnalyzingTooltip" xml:space="preserve">
+    <value>กำลังวิเคราะห์ข้อผิดพลาด…</value>
+    <comment>Tooltip for the diagnostics button while an automatic error analysis is in progress.</comment>
+  </data>
+  <data name="Diagnostics_ErrorPendingLabel" xml:space="preserve">
+    <value>ตรวจพบข้อผิดพลาด: กำลังวิเคราะห์…</value>
+    <comment>Short status label shown next to the diagnostics button while an automatic error analysis is in progress.</comment>
+  </data>
+  <data name="Diagnostics_ErrorArmedLabelFormat" xml:space="preserve">
+    <value>ตรวจพบข้อผิดพลาด: {0} เพื่อแก้ไข</value>
+    <comment>Short status label shown next to the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ErrorDetectedLabelFormat" xml:space="preserve">
+    <value>คลิกหรือกด {0} เพื่อขอแนวทางแก้ไขจากเอเจนต์</value>
+    <comment>Short status label shown next to the diagnostics button when an error is detected and the user can ask the agent for a fix. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ReviewLabelFormat" xml:space="preserve">
+    <value>แนวทางแก้ไขพร้อมแล้ว กด {0} เพื่อตรวจสอบ</value>
+    <comment>Short status label shown next to the diagnostics button when an analysis result is ready and the agent pane is closed; pressing the shortcut opens the pane to review. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_ReviewTooltip" xml:space="preserve">
+    <value>เปิดแผงเอเจนต์เพื่อตรวจสอบแนวทางแก้ไขที่แนะนำ</value>
+    <comment>Tooltip on the diagnostics button when an analysis result is ready to review in the agent pane.</comment>
+  </data>
+  <data name="Diagnostics_ErrorDetectedTooltipFormat" xml:space="preserve">
+    <value>ตรวจพบข้อผิดพลาด คลิกหรือกด {0} เพื่อขอให้เอเจนต์ AI วินิจฉัยและแนะนำแนวทางแก้ไข</value>
+    <comment>Tooltip for the diagnostics button when an error is detected and a fix can be requested. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_FixReadyTooltipFormat" xml:space="preserve">
+    <value>แนวทางแก้ไขพร้อมแล้ว — {0} เพื่อนำไปใช้</value>
+    <comment>Tooltip for the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut.</comment>
+  </data>
+  <data name="Diagnostics_FixReadyTooltipWithPreviewFormat" xml:space="preserve">
+    <value>แนวทางแก้ไขพร้อมแล้ว — {0} เพื่อนำไปใช้: {1}</value>
+    <comment>Tooltip for the diagnostics button when a fix is ready. {0} is replaced with the keyboard shortcut; {1} is a preview of the suggested command or fix.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionReadyLabel" xml:space="preserve">
+    <value>คำแนะนำพร้อมแล้ว — เปิดแผงเอเจนต์</value>
+    <comment>Short status label shown next to the diagnostics button when a suggestion is available in the agent pane.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionTooltipIntro" xml:space="preserve">
+    <value>การแก้ไขอัตโนมัติปฏิเสธที่จะแก้ไขปัญหานี้โดยตรง </value>
+    <comment>First sentence of the diagnostics tooltip when automatic fix generation declines to apply a fix directly. Preserve the trailing space; additional guidance follows in the same tooltip.</comment>
+  </data>
+  <data name="Diagnostics_SuggestionTooltipInstruction" xml:space="preserve">
+    <value>คลิกที่นี่หรือกด Ctrl+Shift+. เพื่อเปิดแผงเอเจนต์และอ่านคำแนะนำทั้งหมด</value>
+    <comment>Second sentence of the diagnostics tooltip when a suggestion is available. {Locked="Ctrl+Shift+."}</comment>
+  </data>
+  <data name="Diagnostics_Tooltip" xml:space="preserve">
+    <value>การวินิจฉัย</value>
+    <comment>Tooltip for the diagnostics button when there is no active diagnostic.</comment>
+  </data>
+  <data name="AgentPane_SessionsTitle" xml:space="preserve">
+    <value>เซสชันเอเจนต์</value>
+    <comment>Title shown in the agent pane title bar when the session-management view is active. In this context, agent refers to an AI agent, not a human representative.</comment>
+  </data>
+  <data name="AgentPane_SessionsTitleFormat" xml:space="preserve">
+    <value>เซสชันเอเจนต์: {0}</value>
+    <comment>Title shown in the agent pane title bar when the session-management view is active. {0} is replaced with the AI agent display name and the environment it runs in, for example "Copilot · Debian".</comment>
   </data>
   <data name="AgentPane_SessionsDisabledHint.Text" xml:space="preserve">
     <value>เพื่อประสบการณ์การจัดการเซสชันที่ดีที่สุด ให้เปิด Sessions ใน Settings &gt; Agents</value>
@@ -427,9 +540,9 @@
     <value>ข้อมูลเมตาของแท็บ</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>สถานะตัวแทน</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>สถานะ</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>ไดเร็กทอรีการทำงานปัจจุบัน</value>
@@ -532,8 +645,652 @@
     <value>ใช้แถบด้านข้างในหน้าต่าง Terminal ทั้งหมด</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>การเปลี่ยนเค้าโครงแท็บต้องเริ่มแอปใหม่</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>เริ่ม Windows Terminal ใหม่เพื่อใช้เค้าโครงแท็บใหม่</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>แถบแท็บ</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>สามารถกำหนดลักษณะการทำงานเมื่อสิ้นสุดได้ในการตั้งค่าโปรไฟล์ขั้นสูง</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>ไม่ต้องแสดงอีก</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>หน้าต่างเทอร์มินัลนี้กำลังทำงานในฐานะผู้ดูแลระบบ</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>พื้นที่ทำงาน</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>พบคำแนะนำ: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>กำลังตรวจหาการอัปเดต...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>มีการอัปเดตพร้อมใช้งาน</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>ติดตั้งทันที</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>เขตข้อมูล "newTabMenu" มีรายการประเภท "remainingProfiles" มากกว่าหนึ่งรายการ จะพิจารณาเฉพาะรายการแรกเท่านั้น</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>คุณสมบัติ "__content" สงวนไว้สำหรับการใช้งานภายใน</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>เปิดกล่องโต้ตอบที่มีข้อมูลผลิตภัณฑ์</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>เปิดตัวเลือกสีเพื่อเลือกสีของแท็บนี้</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>เปิดชุดคำสั่ง</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>เปิดแท็บใหม่โดยใช้โปรไฟล์ที่ใช้งานอยู่ในไดเรกทอรีปัจจุบัน</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>ส่งออกเนื้อหาของบัฟเฟอร์ข้อความเป็นไฟล์ข้อความ</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>เปิดกล่องโต้ตอบการค้นหา</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>เปลี่ยนชื่อแท็บนี้</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>เปิดหน้าการตั้งค่า</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>เปิดแผงใหม่โดยใช้โปรไฟล์ที่ใช้งานอยู่ในไดเรกทอรีปัจจุบัน</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>ปิดแท็บทั้งหมดทางขวาของแท็บนี้</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>ปิดแท็บทั้งหมดที่อยู่ใต้แท็บนี้</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>ไม่พบทรัพยากรอย่างน้อยหนึ่งรายการ (เช่น icon หรือ backgroundImage) ที่ระบุในการตั้งค่าของคุณ</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>พบคำเตือนขณะแยกวิเคราะห์การผูกแป้นของคุณ:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• พบการผูกแป้นที่มีสตริงมากเกินไปในอาร์เรย์ "keys" อาร์เรย์ "keys" ควรมีค่าสตริงเพียงค่าเดียว</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• ไม่สามารถแยกวิเคราะห์คำสั่งย่อยทั้งหมดของคำสั่งที่ซ้อนกันได้</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• พบการผูกแป้นที่ขาดค่าพารามิเตอร์ที่จำเป็น การผูกแป้นนี้จะถูกละเว้น</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• ไม่พบ "theme" ที่ระบุในรายการธีม จึงกลับไปใช้ค่าเริ่มต้นชั่วคราว</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>ไม่สามารถขยายคำสั่งที่ตั้งค่า "iterateOn" ได้ คำสั่งนี้จะถูกละเว้น</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>พบคำสั่งที่มี "colorScheme" ไม่ถูกต้อง คำสั่งนี้จะถูกละเว้น ตรวจสอบว่าเมื่อตั้งค่า "colorScheme" ค่าตรงกับ "name" ของแบบแผนชุดสีในรายการ "schemes"</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>พบคำสั่ง "splitPane" ที่มี "size" ไม่ถูกต้อง คำสั่งนี้จะถูกละเว้น ตรวจสอบว่าขนาดมากกว่า 0 และน้อยกว่า 1</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>ไม่สามารถแยกวิเคราะห์ "startupActions" ได้</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>พบหลายตัวแปรสภาพแวดล้อมที่มีชื่อเดียวกันแต่ใช้ตัวพิมพ์เล็ก/ใหญ่ต่างกัน จะใช้เพียงค่าเดียว</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>คำสั่งพร้อมอาร์กิวเมนต์ที่ไม่จำเป็นต้องระบุ สำหรับเริ่มในแท็บหรือแผงใหม่</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>บันทึกบรรทัดคำสั่งเป็นการดำเนินการป้อนข้อมูล</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>อาร์กิวเมนต์ที่ไม่จำเป็นต้องระบุ</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>อาร์กิวเมนต์ที่ไม่จำเป็นต้องระบุ</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>ย้ายโฟกัสไปยังแท็บอื่น</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>ย้ายโฟกัสไปยังแท็บถัดไป</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>นามแฝงสำหรับคำสั่งย่อย "focus-tab"</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>ย้ายโฟกัสไปยังแท็บก่อนหน้า</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>ย้ายโฟกัสไปยังแท็บที่ดัชนีที่กำหนด</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>ย้ายแผงที่มีโฟกัสไปยังแท็บที่ดัชนีที่กำหนด</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>ย้ายแผงที่มีโฟกัสไปยังแท็บอื่น</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>นามแฝงสำหรับคำสั่งย่อย "move-pane"</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>ระบุขนาดเป็นสัดส่วนของแผงหลัก ค่าที่ใช้ได้ต้องมากกว่า 0 และน้อยกว่า 1 (0,1)</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>สร้างแท็บใหม่</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>นามแฝงสำหรับคำสั่งย่อย "new-tab"</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>ย้ายโฟกัสไปยังแผงอื่น</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>นามแฝงสำหรับคำสั่งย่อย "focus-pane"</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>โฟกัสแผงที่ดัชนีที่กำหนด</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>เปิดด้วยโปรไฟล์ที่กำหนด รับได้ทั้งชื่อหรือ GUID ของโปรไฟล์</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>ตั้งค่าตัวแปร WT_SESSION ซึ่งต้องเป็น GUID</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>สร้างแผงแยกใหม่</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>นามแฝงสำหรับคำสั่งย่อย "split-pane"</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>สร้างแผงใหม่โดยแยกตามแนวนอน (นึกถึง [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>สร้างแผงใหม่โดยแยกตามแนวตั้ง (นึกถึง [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>สร้างแผงใหม่โดยทำซ้ำโปรไฟล์ของแผงที่มีโฟกัส</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>เปิดในไดเรกทอรีที่กำหนดแทน "startingDirectory" ที่ตั้งไว้ในโปรไฟล์</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>เปิดเทอร์มินัลด้วยชื่อที่ระบุแทน "title" ที่ตั้งไว้ในโปรไฟล์</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>เปิดแท็บด้วยสีที่ระบุในรูปแบบ #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>เปิดแท็บโดยใช้ tabTitle แทนชื่อเริ่มต้นและระงับข้อความเปลี่ยนชื่อจากแอปพลิเคชัน</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>สืบทอดตัวแปรสภาพแวดล้อมของเทอร์มินัลเองเมื่อสร้างแท็บหรือแผงใหม่ แทนการสร้างบล็อกสภาพแวดล้อมใหม่ โดยจะเปิดใช้ตามค่าเริ่มต้นเมื่อส่ง "command" </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>เปิดแท็บด้วยแบบแผนชุดสีที่ระบุแทน "colorScheme" ที่ตั้งไว้ในโปรไฟล์</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>แสดงเวอร์ชันของแอปพลิเคชัน</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>เปิดหน้าต่างแบบขยายใหญ่สุด</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>เปิดหน้าต่างในโหมดเต็มหน้าจอ</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>ย้ายโฟกัสไปยังแผงที่อยู่ติดกันในทิศทางที่ระบุ</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>นามแฝงสำหรับคำสั่งย่อย "move-focus"</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>ทิศทางที่จะย้ายโฟกัส</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>สลับแผงที่มีโฟกัสกับแผงที่อยู่ติดกันในทิศทางที่ระบุ</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>ทิศทางที่จะย้ายแผงที่มีโฟกัส</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>เปิดหน้าต่างในโหมดโฟกัส</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>พารามิเตอร์นี้เป็นรายละเอียดการทำงานภายในและไม่ควรใช้</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>ระบุหน้าต่างเทอร์มินัลที่จะเรียกใช้บรรทัดคำสั่งที่กำหนด "0" หมายถึงหน้าต่างปัจจุบันเสมอ </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>ระบุตำแหน่งของเทอร์มินัลในรูปแบบ "x,y"</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>ระบุจำนวนคอลัมน์และแถวของเทอร์มินัลในรูปแบบ "c,r"</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>กดปุ่มเพื่อเปิดแท็บเทอร์มินัลใหม่ด้วยโปรไฟล์เริ่มต้น เปิดเมนูลอยเพื่อเลือกโปรไฟล์ที่ต้องการเปิด</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>แท็บใหม่</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>เปิดแท็บใหม่</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+คลิก เพื่อแยกหน้าต่างปัจจุบัน</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+คลิก เพื่อเปิดหน้าต่างใหม่</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+คลิก เพื่อเปิดในฐานะผู้ดูแลระบบ</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ปิด</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>ปิด</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ย่อเล็กสุด</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>ย่อเล็กสุด</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>เกี่ยวกับ</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>ส่งคำติชม</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>ตกลง</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>เวอร์ชัน:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>ซอร์สโค้ด</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>เอกสารประกอบ</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>บันทึกย่อประจำรุ่น</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>นโยบายความเป็นส่วนตัว</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>ประกาศของบุคคลที่สาม</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>ยกเลิก</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>คุณต้องการปิดหน้าต่างทั้งหมดหรือไม่</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>ปิดทั้งหมด</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>คุณต้องการปิดแท็บทั้งหมดหรือไม่</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>ปิดทั้งหมด</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>คุณต้องการปิดแท็บนี้หรือไม่</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>ปิดแท็บ</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>คุณต้องการปิดแผงนี้หรือไม่</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>ปิดแผง</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>คุณต้องการปิดแท็บเหล่านี้หรือไม่</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>ปิดแท็บ</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>คุณต้องการปิดแผงเหล่านี้หรือไม่</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>ปิดแผง</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>ไม่ต้องถามฉันอีก</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>ยกเลิก</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>ปิดอยู่ดี</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>คำเตือน</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>คุณกำลังจะปิดเทอร์มินัลแบบอ่านอย่างเดียว คุณต้องการดำเนินการต่อหรือไม่</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>ยกเลิก</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>คุณกำลังจะวางข้อความที่ยาวเกิน 5 KiB คุณต้องการดำเนินการต่อหรือไม่</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>วางอยู่ดี</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>คำเตือน</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>ยกเลิก</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>คุณกำลังจะวางข้อความที่มีหลายบรรทัด หากวางข้อความนี้ลงในเชลล์ อาจทำให้มีการเรียกใช้คำสั่งโดยไม่คาดคิด คุณต้องการดำเนินการต่อหรือไม่</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>วางอยู่ดี</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>คำเตือน</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>พิมพ์ชื่อคำสั่ง...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>ไม่มีคำสั่งที่ตรงกัน</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>โหมดค้นหาการดำเนินการ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>โหมดชื่อแท็บ</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>โหมดบรรทัดคำสั่ง</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>โหมดพรอมต์เอเจนต์</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>โหมดงานเบื้องหลังของเอเจนต์</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>ถามเอเจนต์...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>เรียกใช้งานเอเจนต์ในเบื้องหลัง...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>ตัวเลือกเพิ่มเติมสำหรับ "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>การเรียกใช้บรรทัดคำสั่งจะเรียกคำสั่งต่อไปนี้:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>แยกวิเคราะห์บรรทัดคำสั่งล้มเหลว:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>ชุดคำสั่ง</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>ตัวสลับแท็บ</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>พิมพ์ชื่อแท็บ...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>ไม่มีชื่อแท็บที่ตรงกัน</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>ป้อนบรรทัดคำสั่ง wt เพื่อเรียกใช้</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>ตัวเลือกเพิ่มเติมสำหรับ "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>พิมพ์ชื่อคำสั่ง...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>ไม่มีคำสั่งที่ตรงกัน</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>เมนูคำแนะนำ</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>ตัวเลือกเพิ่มเติม</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>พบคำแนะนำ: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>แดงเข้ม</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>น้ำเงินเหล็ก</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>เขียวน้ำทะเลปานกลาง</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ส้มเข้ม</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>แดงม่วงปานกลาง</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>น้ำเงินสด</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>เขียวมะนาว</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>เหลือง</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ม่วงน้ำเงิน</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>น้ำเงินหินชนวน</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>มะนาว</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>น้ำตาลอ่อน</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ม่วงแดง</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ฟ้าอมเขียว</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ฟ้าท้องฟ้า</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>เทาเข้ม</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>ลิงก์นี้ไม่ถูกต้อง:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>ยังไม่รองรับลิงก์ประเภทนี้:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>ยกเลิก</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>ลิงก์นี้อาจนำไปยังตำแหน่งที่ไม่ปลอดภัย ไฮเปอร์ลิงก์อาจเป็นอันตรายต่อคอมพิวเตอร์และข้อมูลของคุณ เพื่อปกป้องคอมพิวเตอร์ ให้คลิกเฉพาะลิงก์จากแหล่งที่เชื่อถือได้</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>เปิดอยู่ดี</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>การตั้งค่า</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>เราไม่สามารถเขียนลงในไฟล์การตั้งค่าของคุณได้ ตรวจสอบสิทธิ์ของไฟล์เพื่อให้แน่ใจว่าไม่ได้ตั้งค่าอ่านอย่างเดียวและได้รับสิทธิ์เขียนแล้ว</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ย้อนกลับ</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ย้อนกลับ</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>ตกลง</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>ดีบัก</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>ข้อผิดพลาด</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>ข้อมูล</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>คำเตือน</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>เนื้อหาคลิปบอร์ด (ตัวอย่าง):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>ตัวเลือกเพิ่มเติม</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>หน้าต่าง</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>หน้าต่างไม่มีชื่อ</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>ตั้งชื่อหน้าต่างนี้...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>เปลี่ยนชื่อหน้าต่างนี้...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (ไม่มีชื่อ)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>ลบพื้นที่ทำงานหรือไม่</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>เปิดพื้นที่ทำงาน</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>ลบ "{0}" หรือไม่</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>คุณแน่ใจหรือไม่ว่าต้องการลบ "{0}" เซสชันที่เกี่ยวข้องกับพื้นที่ทำงานนี้จะถูกลบด้วย</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>ลบ</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>ยกเลิก</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>ป้อนชื่อใหม่:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>ตกลง</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>ยกเลิก</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>ขยายใหญ่สุด</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>คืนค่าขนาด</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>ชุดคำสั่ง</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>โฟกัสเทอร์มินัล</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>คืนค่า</value>
@@ -677,24 +1434,242 @@
     <value>{0} · ในหน้าต่างอื่น</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>แยกแผง</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>คลิกขวาเพื่อเลือกทิศทางการแยก ขวา/ลง/ขึ้น/ซ้าย</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>แยกแผงลง</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>แยกแผงไปทางขวา</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>แยกแผงขึ้น</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>แยกแผงไปทางซ้าย</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>ทำซ้ำ</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>สลับแผง</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>สลับแผงลง</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>สลับแผงไปทางขวา</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>สลับแผงขึ้น</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>สลับแผงไปทางซ้าย</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>สลับการขยายแผง</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>ปิดแผงอื่น</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>ค้นหาบนเว็บ</value>
+  </data>
   <data name="TabColorChoose"><value>เปลี่ยนสีแท็บ</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>กำหนดเอง</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>รีเซ็ต</value>
+  </data>
   <data name="RenameTabText"><value>เปลี่ยนชื่อแท็บ</value></data>
   <data name="DuplicateTabText"><value>ทำสำเนาแท็บ</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>ปิดแผง</value>
+  </data>
   <data name="SplitTabText"><value>แบ่งแท็บ</value></data>
   <data name="TabMoveSubMenu"><value>ย้ายแท็บ</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>หน้าต่าง</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>กิจกรรมในแท็บ "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>กิจกรรมในแท็บ "{0}" (หน้าต่าง "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>เปิดแท็บใหม่ในไดเรกทอรีเริ่มต้นที่กำหนด</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>เปิดหน้าต่างใหม่ด้วยไดเรกทอรีเริ่มต้นที่กำหนด</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>แยกหน้าต่างและเริ่มในไดเรกทอรีที่กำหนด</value>
+  </data>
   <data name="ExportTabText"><value>ส่งออกข้อความ</value></data>
   <data name="FindText"><value>ค้นหา</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>ย้ายแท็บไปยังหน้าต่างใหม่ </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>เรียกใช้ในฐานะผู้ดูแลระบบ</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>ย้ายแผงที่ใช้งานอยู่ไปยังแท็บ "{0}" แล้ว</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>ย้ายแท็บ "{0}" ไปยังหน้าต่าง "{1}" แล้ว</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>ย้ายแท็บ "{0}" ไปยังหน้าต่างใหม่แล้ว</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>ย้ายแท็บ "{0}" ไปยังตำแหน่ง "{1}" แล้ว</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>ย้ายแผงที่ใช้งานอยู่ไปยังหน้าต่าง "{0}" แล้ว</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>ย้ายแผงที่ใช้งานอยู่ไปยังหน้าต่างใหม่แล้ว</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>ย้ายแผงที่ใช้งานอยู่ไปยังแท็บใหม่แล้ว</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>หากตั้งค่าไว้ คำสั่งจะถูกต่อท้ายคำสั่งเริ่มต้นของโปรไฟล์แทนการแทนที่</value>
+  </data>
   <data name="RestartConnectionText"><value>เริ่มเซสชันใหม่</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>ไม่สามารถโหลดการตั้งค่าจากไฟล์ได้ ตรวจสอบข้อผิดพลาดทางไวยากรณ์ รวมถึงจุลภาคที่เกินมาท้ายรายการ</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>ไม่พบโปรไฟล์เริ่มต้นในรายการโปรไฟล์ของคุณ จึงใช้โปรไฟล์แรก ตรวจสอบว่า "defaultProfile" ตรงกับ GUID ของโปรไฟล์ใดโปรไฟล์หนึ่ง</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>พบหลายโปรไฟล์ที่มี GUID เดียวกันในไฟล์การตั้งค่า จึงละเว้นรายการซ้ำ ตรวจสอบให้แต่ละโปรไฟล์มี GUID ไม่ซ้ำกัน</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>พบโปรไฟล์ที่มี "colorScheme" ไม่ถูกต้อง จึงใช้สีเริ่มต้นสำหรับโปรไฟล์นั้น ตรวจสอบว่าเมื่อตั้งค่า "colorScheme" ค่าตรงกับ "name" ของแบบแผนชุดสีในรายการ "schemes"</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>ไม่พบโปรไฟล์ในการตั้งค่าของคุณ</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>โปรไฟล์ทั้งหมดถูกซ่อนไว้ในการตั้งค่า ต้องมีโปรไฟล์ที่ไม่ซ่อนอย่างน้อยหนึ่งรายการ</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>ไม่สามารถโหลดการตั้งค่าจากไฟล์อีกครั้งได้ ตรวจสอบข้อผิดพลาดทางไวยากรณ์ รวมถึงจุลภาคที่เกินมาท้ายรายการ</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>กำลังใช้การตั้งค่าเริ่มต้นของ Windows Terminal ชั่วคราว</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>โหลดการตั้งค่าล้มเหลว</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>พบข้อผิดพลาดขณะโหลดการตั้งค่าของผู้ใช้</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>"{0}" ไม่ได้ทำงานบนเครื่องของคุณ ซึ่งอาจทำให้เทอร์มินัลรับข้อมูลจากแป้นพิมพ์ไม่ได้</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>ตกลง</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>โหลดการตั้งค่าอีกครั้งล้มเหลว</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>เกี่ยวกับ</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>การตั้งค่า</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>หลายแผง</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} แผง</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>ปิด</value></data>
   <data name="TabClose"><value>ปิดแท็บ</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>ปิดแผงที่ใช้งานอยู่หากมีหลายแผง</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>รีเซ็ตสีแท็บ</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>ย้ายแท็บไปยังหน้าต่างใหม่</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>เริ่มเซสชันในแผงที่ใช้งานอยู่ใหม่</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>ส่วนย่อย</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>กรองส่วนย่อย...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ป้อนคำสั่งนี้</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ป้อนคำสั่งนี้</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>ไม่พบส่วนย่อยในการตั้งค่าของคุณ</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>เพิ่มการดำเนินการ "ส่งข้อมูลป้อนเข้า" ในการตั้งค่าเพื่อให้แสดงที่นี่</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>บันทึกการดำเนินการแล้ว</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>บันทึกการดำเนินการล้มเหลว</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ปิดแผง</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ปิดแผง</value>
+  </data>
   <data name="TabMoveLeft"><value>ย้ายไปทางซ้าย</value></data>
   <data name="TabMoveRight"><value>ย้ายไปทางขวา</value></data>
   <data name="TabMoveUp"><value>ย้ายขึ้น</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>ย้ายลง</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>ปิดแท็บทางด้านขวา</value></data>
   <data name="TabCloseOther"><value>ปิดแท็บอื่น</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>ปิดแท็บทั้งหมดยกเว้นแท็บนี้</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>ปิดแท็บนี้</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>ว่าง</value>
+  </data>
   <data name="ClosePaneText"><value>ปิดแผง</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>สลับไปยังเอเจนต์</value>
@@ -731,5 +1706,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>สลับไปใช้แท็บแนวตั้งเพื่อดูกิจกรรมของเอเจนต์ได้อย่างรวดเร็ว คลิกขวาที่แท็บแล้วเลือก {0}</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>เสร็จสมบูรณ์</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>ผลลัพธ์ก่อนหน้า</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>ขอสิทธิ์การเข้าถึง</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>กำลังรอการอนุญาต...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>แผงที่ {0} จาก {1}</value>
   </data>
 </root>

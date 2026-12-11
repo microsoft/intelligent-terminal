@@ -19,10 +19,34 @@ Describe 'Native agent profile settings layout' -Tag 'Unit' {
             ForEach-Object { $_.Groups[1].Value } | Sort-Object)
         $ids.Count | Should -BeGreaterThan 0
         $schema = Get-Content -LiteralPath (Join-Path $repoRoot 'doc\cascadia\profiles.schema.json') -Raw | ConvertFrom-Json
-        $enum = @($schema.'$defs'.Profile.properties.'agentProfile.id'.enum)
+        $schema.'$defs'.Profile.properties.PSObject.Properties.Name | Should -Not -Contain 'agentProfile.permissionMode'
+        $identity = $schema.'$defs'.Profile.properties.'agentProfile.id'
+        @($identity.type) | Should -HaveCount 2
+        $identity.type | Should -Contain 'string'
+        $identity.type | Should -Contain 'null'
+        $builtinBranches = @($identity.anyOf | Where-Object { $_.PSObject.Properties.Name -contains 'enum' })
+        $builtinBranches | Should -HaveCount 1
+        $enum = @($builtinBranches[0].enum)
         $enum | Should -Contain ''
-        ($enum | Where-Object { $null -ne $_ -and $_ -ne '' } | Sort-Object) -join ',' |
+        $enum | Should -Not -Contain $null
+        ($enum | Where-Object { $_ -ne '' } | Sort-Object) -join ',' |
             Should -BeExactly ($ids -join ',')
+        $customBranches = @($identity.anyOf | Where-Object { $_.PSObject.Properties.Name -contains 'pattern' })
+        $customBranches | Should -HaveCount 1
+        $customBranches[0].type | Should -BeExactly 'string'
+        @($identity.anyOf | Where-Object { $_.type -eq 'null' }) | Should -HaveCount 1
+        $pattern = $customBranches[0].pattern
+        $pattern | Should -Not -BeNullOrEmpty
+        foreach ($id in @('custom:x', 'custom:my agent', 'custom:my "agent"', 'custom:my\agent')) {
+            $id | Should -MatchExactly $pattern
+        }
+        foreach ($id in @('', 'unknown', 'Copilot', 'custom:', 'custom: ', 'custom: x', 'custom:x ', 'custom: my agent', 'custom:my agent ', "custom:my`ragent", "custom:my`nagent", "custom:my`tagent") + $ids) {
+            $id | Should -Not -MatchExactly $pattern
+        }
+        foreach ($id in $ids) {
+            "prefix$id" | Should -Not -MatchExactly $pattern
+            "${id}suffix" | Should -Not -MatchExactly $pattern
+        }
     }
 
     It 'keeps auxiliary assistant selectors only on the shell base page' {
@@ -76,7 +100,7 @@ Describe 'Native agent profile settings layout' -Tag 'Unit' {
             $controls[0].GetAttribute('Visibility') | Should -BeExactly '{x:Bind Profile.IsManagedAgentProfile, Mode=OneWay}'
         }
         $settings = Get-Content -LiteralPath (Join-Path $repoRoot 'src\cascadia\TerminalSettingsModel\MTSMSettings.h') -Raw
-        $settings | Should -Match 'AgentProfilePermissionMode,\s*"agentProfile\.permissionMode"'
+        $settings | Should -Not -Match 'AgentProfilePermissionMode,\s*"agentProfile\.permissionMode"'
     }
 
     It 'classifies copies and explicit command overrides by persistent agent identity' {
@@ -84,7 +108,7 @@ Describe 'Native agent profile settings layout' -Tag 'Unit' {
         $header | Should -Match 'bool IsAgentProfile\(\) const \{ return !_profile\.AgentProfileId\(\)\.empty\(\); \}'
     }
 
-    It 'has no native-profile policy warning or launch-policy check' {
+    It 'omits native-profile policy warnings while validating every native provider before launch' {
         $base.SelectNodes('//*') | Where-Object {
             $_.GetAttribute('Uid', $xamlNamespace) -eq 'Profile_AgentPolicyBlocked'
         } | Should -BeNullOrEmpty
@@ -103,16 +127,16 @@ Describe 'Native agent profile settings layout' -Tag 'Unit' {
         $native | Should -Not -Match '\bCheckLaunchPolicy\b'
         $page | Should -Not -Match '\bCheckLaunchPolicy\b'
         $page | Should -Match 'Command\(profile, true\)'
-        $page | Should -Match 'if \(!Registry::SupportsNativeProfile\(std::wstring_view\{ profile.AgentProfileId\(\) \}\)\)'
+        $page | Should -Match 'const auto id = Registry::CanonicalNativeAgentProviderId\(std::wstring_view\{ provider \}\);\s*THROW_HR_IF\(E_INVALIDARG, id\.empty\(\)\);\s*Policy::Reload\(\);\s*THROW_HR_IF\(E_ACCESSDENIED, !Registry::IsNativeAgentProviderAllowed\(id, \*Policy::_GetSnapshot\(\)\)\);'
     }
 
-    It 'removes unused permission and split picker projections without removing JSON settings' {
+    It 'retires permission configuration while preserving the split JSON setting' {
         foreach ($file in @('ProfileViewModel.idl', 'ProfileViewModel.h', 'ProfileViewModel.cpp')) {
             $viewModel = Get-Content -LiteralPath (Join-Path $editorRoot $file) -Raw
             $viewModel | Should -Not -Match '\b(AgentProfilePermissionList|CurrentAgentProfilePermission|SplitProfileList|CurrentSplitProfile|AgentProfilePermissionMode|DefaultSplitProfile|_agentProfilePermissionList|_splitProfileList|_InitializeAgentProfileSettings)\b'
         }
         $settings = Get-Content -LiteralPath (Join-Path $repoRoot 'src\cascadia\TerminalSettingsModel\MTSMSettings.h') -Raw
-        $settings | Should -Match 'AgentProfilePermissionMode,\s*"agentProfile\.permissionMode"'
+        $settings | Should -Not -Match 'AgentProfilePermissionMode,\s*"agentProfile\.permissionMode"'
         $settings | Should -Match 'DefaultSplitProfile,\s*"defaultSplitProfile"'
         $idl = Get-Content -LiteralPath (Join-Path $editorRoot 'ProfileViewModel.idl') -Raw
         foreach ($setting in @('AgentProfileModel', 'AgentProfileArguments')) {
@@ -132,8 +156,17 @@ Describe 'Native agent profile settings layout' -Tag 'Unit' {
         } | Should -BeNullOrEmpty
     }
 
-    It 'does not add a public setting or shift existing WinRT members for page selection' {
+    It 'exposes read-only agent identity to the indicator and resume controls without adding a JSON setting' {
         $idl = Get-Content -LiteralPath (Join-Path $editorRoot 'ProfileViewModel.idl') -Raw
-        $idl | Should -Not -Match 'Boolean IsAgentProfile\b'
+        $idl | Should -Match 'Boolean IsAgentProfile \{ get; \};'
+        foreach ($uid in @('Profile_AgentIndicator', 'Profile_AgentResumeArguments')) {
+            $controls = @($base.SelectNodes('//*') | Where-Object {
+                $_.GetAttribute('Uid', $xamlNamespace) -eq $uid
+            })
+            $controls | Should -HaveCount 1
+            $controls[0].GetAttribute('Visibility') | Should -BeExactly '{x:Bind Profile.IsAgentProfile, Mode=OneWay}'
+        }
+        $schema = Get-Content -LiteralPath (Join-Path $repoRoot 'doc\cascadia\profiles.schema.json') -Raw | ConvertFrom-Json
+        $schema.'$defs'.Profile.properties.PSObject.Properties.Name | Should -Not -Contain 'isAgentProfile'
     }
 }

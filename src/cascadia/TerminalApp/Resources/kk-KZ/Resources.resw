@@ -148,6 +148,21 @@
   <data name="FreOverlay_NextButton.Content" xml:space="preserve">
     <value>Келесі</value>
   </data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>AI көмекшісі қолжетімсіз</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>AI агенті табылмады. Агентті (мысалы, copilot, gemini) орнатып, оның PATH ішінде бар екеніне көз жеткізіңіз немесе Параметрлер &gt; AI агенттері бөлімінде реттеңіз.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>AI агенттерін пайдалану шектелген</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Ұйымыңыздың саясаты ешбір AI агентін пайдалануға рұқсат бермейді. Көмек алу үшін АТ әкімшісіне хабарласыңыз.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>Бұл параметрді ұйымыңыз басқарады.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -420,6 +435,30 @@
     <value>Мұны қолмен қалай түзетуге болатынын біліңіз</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Жарамсыз тұрақты өрнек табылды.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Қабықшамен біріктіру бапталды</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Қабықшамен біріктіру реттелді. Ол тек жаңа қабықша сеанстарында (PowerShell, bash немесе WSL bash) күшіне енеді.</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Қабықшамен біріктіру әлдеқашан реттелген</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Жүйеңізден анықталған қабықшалар (PowerShell, bash немесе WSL bash) үшін біріктіру әлдеқашан реттелген.</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Қабықшамен біріктіру қатесі</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Қабықшамен біріктіруді баптау сәтсіз аяқталды. Төмендегі мәліметтерді қарап шығып, қайталап көріңіз.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell орындау саясаты сценарийлерді бұғаттайды.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -439,6 +478,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Пайдалану</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>токендер</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Мәтінмәндік терезе</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Ескерту: танылмаған аргументтер автоматты түрде 'new-tab' ішкі пәрменіне беріледі.
+Мысалы, 'wt -p "Ubuntu" -d C:\' пәрмені 'wt new-tab -p "Ubuntu" -d C:\' пәрменіне балама.
+Барлық қолжетімді параметрді көру үшін 'wt new-tab --help' пәрменін орындаңыз.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI көмекшісі</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -516,9 +561,9 @@
     <value>Қойынды метадеректері</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>Агент мәртебесі</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>Мәртебе</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>Ағымдағы жұмыс каталогы</value>
@@ -621,8 +666,652 @@
     <value>Барлық Terminal терезелерінде бүйірлік тақтаны пайдалану</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Қойындылар орналасуын өзгерту үшін қайта іске қосу қажет</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Қойындылардың жаңа орналасуын қолдану үшін Windows Terminal қолданбасын қайта іске қосыңыз.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>қойындылар жолағы</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Аяқтау кезіндегі әрекетті профильдің кеңейтілген параметрлерінде реттеуге болады.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Қайта көрсетпеу</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Бұл терминал терезесі әкімші ретінде іске қосылған</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Жұмыс кеңістіктері</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Табылған ұсыныстар: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Жаңартулар тексерілуде...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Жаңарту қолжетімді.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Қазір орнату</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>"newTabMenu" өрісінде "remainingProfiles" түріндегі бірнеше жазба бар. Тек біріншісі ескеріледі.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>"__content" сипаты ішкі пайдалануға сақталған</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Өнім туралы ақпараты бар диалогтық терезені ашу</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Осы қойындының түсін таңдау үшін түс таңдау құралын ашу</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Пәрмендер палитрасын ашу</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Ағымдағы каталогта белсенді профильді пайдаланып жаңа қойынды ашу</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Мәтін буферінің мазмұнын мәтіндік файлға экспорттау</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Іздеу диалогтық терезесін ашу</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Осы қойындының атауын өзгерту</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Параметрлер бетін ашу</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Ағымдағы каталогта белсенді профильді пайдаланып жаңа панель ашу</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Осы қойындының оң жағындағы барлық қойындыны жабу</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Осы қойындының астындағы барлық қойындыларды жабу</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Параметрлерде көрсетілген бір немесе бірнеше ресурс (мысалы, icon немесе backgroundImage) табылмады.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Пернелер тіркесімдерін талдау кезінде ескертулер анықталды:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• "keys" массивінде жолдары тым көп пернелер тіркесімі табылды. "keys" массивінде бір ғана жол мәні болуы тиіс.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Кірістірілген пәрменнің барлық ішкі пәрменін талдау мүмкін болмады.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Міндетті параметр мәні жоқ пернелер тіркесімі табылды. Бұл пернелер тіркесімі еленбейді.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Көрсетілген "theme" тақырыптар тізімінен табылмады. Әдепкі мән уақытша қолданылады.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>"iterateOn" орнатылған пәрменді кеңейту мүмкін болмады. Бұл пәрмен еленбейді.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>"colorScheme" мәні жарамсыз пәрмен табылды. Бұл пәрмен еленбейді. "colorScheme" мәнін орнатқанда, оның "schemes" тізіміндегі түс схемасының "name" мәніне сәйкес келетініне көз жеткізіңіз.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>"size" мәні жарамсыз "splitPane" пәрмені табылды. Бұл пәрмен еленбейді. Өлшем 0 мен 1 арасында, шеткі мәндерді қоспағанда, болуы тиіс.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>"startupActions" параметрін талдау мүмкін болмады.</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Атаулары бірдей, бірақ әріп регистрі әртүрлі (кіші/бас әріп) бірнеше орта айнымалысы табылды. Бір ғана мән қолданылады.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Жаңа қойындыда немесе панельде іске қосылатын, аргументтері бар қосымша пәрмен</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Пәрмен жолын енгізу әрекеті ретінде сақтау</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Міндетті емес аргумент</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Міндетті емес аргумент</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Фокусты басқа қойындыға жылжыту</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Фокусты келесі қойындыға жылжыту</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>"focus-tab" ішкі пәрменінің балама атауы.</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Фокусты алдыңғы қойындыға жылжыту</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Фокусты берілген индекстегі қойындыға жылжыту</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Фокустағы панельді берілген индекстегі қойындыға жылжыту</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Фокустағы панельді басқа қойындыға жылжыту</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>"move-pane" ішкі пәрменінің балама атауы.</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Өлшемді ата-аналық панельге қатысты үлес ретінде көрсетіңіз. Жарамды мәндер (0,1) аралығында, шеткі мәндерді қоспағанда.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Жаңа қойынды жасау</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>"new-tab" ішкі пәрменінің балама атауы.</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Фокусты басқа панельге жылжыту</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>"focus-pane" ішкі пәрменінің балама атауы.</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Берілген индекстегі панельге фокустау</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Берілген профильмен ашу. Профильдің атауын немесе GUID идентификаторын қабылдайды</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>WT_SESSION айнымалысын орнатады; мәні GUID болуы тиіс</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Жаңа бөлінген панель жасау</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>"split-pane" ішкі пәрменінің балама атауы.</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Жаңа панельді көлденең бөлу арқылы жасау ([-] түрінде)</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Жаңа панельді тік бөлу арқылы жасау ([|] түрінде)</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Фокустағы панельдің профилін көшіріп, жаңа панель жасау</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Профильдегі "startingDirectory" орнына берілген каталогта ашу</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Терминалды профильдегі "title" орнына берілген тақырыппен ашу</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Қойындыны #rrggbb пішімінде көрсетілген түспен ашу</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Қойындыны әдепкі тақырыпты tabTitle мәнімен алмастырып және қолданбадан келетін тақырыпты өзгерту хабарларын басып ашу</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Жаңа қойындыны немесе панельді жасағанда жаңа орта блогын құрудың орнына терминалдың өз орта айнымалыларын мұралау. "command" берілгенде бұл әдепкі бойынша қосылады. </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Қойындыны профильдегі "colorScheme" орнына көрсетілген түс схемасымен ашу</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Қолданба нұсқасын көрсету</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Терезені үлкейтілген күйде іске қосу</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Терезені толық экран режимінде іске қосу</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Фокусты көрсетілген бағыттағы көршілес панельге жылжыту</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>"move-focus" ішкі пәрменінің балама атауы.</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Фокусты жылжыту бағыты</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Фокустағы панельдің орнын көрсетілген бағыттағы көршілес панельмен ауыстыру</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Фокустағы панельді жылжыту бағыты</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Терезені фокус режимінде іске қосу</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Бұл параметр ішкі іске асыруға арналған және оны пайдаланбау керек.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Берілген пәрмен жолын орындайтын терминал терезесін көрсетіңіз. "0" әрқашан ағымдағы терезені білдіреді. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Терминалдың орнын "x,y" пішімінде көрсетіңіз.</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Терминалдың бағандар мен жолдар санын "c,r" пішімінде көрсетіңіз.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Әдепкі профильмен жаңа терминал қойындысын ашу үшін түймешікті басыңыз. Ашылатын профильді таңдау үшін қалқымалы мәзірді ашыңыз.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Жаңа қойынды</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Жаңа қойынды ашу</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Ағымдағы терезені бөлу үшін Alt пернесін басып тұрып, тінтуірмен басыңыз</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Жаңа терезе ашу үшін Shift пернесін басып тұрып, тінтуірмен басыңыз</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Әкімші ретінде ашу үшін Ctrl пернесін басып тұрып, тінтуірмен басыңыз</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Жабу</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Жабу</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Қайыру</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Қайыру</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Бағдарлама туралы</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Пікір жіберу</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>Жарайды</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Нұсқа:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Бастапқы код</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Құжаттама</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Шығарылым ескертпелері</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Құпиялық саясаты</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Үшінші тарап хабарламалары</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Бас тарту</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Барлық терезені жабу керек пе?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Барлығын жабу</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Барлық қойындыны жабу керек пе?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Барлығын жабу</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Осы қойындыны жабу керек пе?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Қойындыны жабу</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Осы панельді жабу керек пе?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Панельді жабу</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Осы қойындыларды жабу керек пе?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Қойындыларды жабу</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Осы панельдерді жабу керек пе?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Панельдерді жабу</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Қайта сұрамау</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Бас тарту</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Бәрібір жабу</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Ескерту</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Сіз тек оқуға арналған терминалды жапқалы жатырсыз. Жалғастырғыңыз келе ме?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Бас тарту</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>Сіз көлемі 5 КиБ-тан асатын мәтінді қойғалы жатырсыз. Жалғастырғыңыз келе ме?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Бәрібір қою</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Ескерту</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Бас тарту</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Сіз бірнеше жолдан тұратын мәтінді қойғалы жатырсыз. Бұл мәтінді қабықшаға қою пәрмендердің күтпеген жерден орындалуына әкелуі мүмкін. Жалғастырғыңыз келе ме?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Бәрібір қою</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Ескерту</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Пәрмен атауын енгізіңіз...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Сәйкес пәрмендер жоқ</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Әрекетті іздеу режимі</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Қойынды тақырыбы режимі</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Пәрмен жолы режимі</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Агентке сұрау жіберу режимі</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Агенттің фондық тапсырмасы режимі</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Агенттен сұраңыз...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Агент тапсырмасын фонда іске қосу...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}" үшін қосымша параметрлер</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Пәрмен жолын орындау келесі пәрмендерді шақырады:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Пәрмен жолын талдау сәтсіз аяқталды:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Пәрмендер палитрасы</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Қойынды ауыстырғышы</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Қойынды атауын енгізіңіз...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Сәйкес қойынды атауы жоқ</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Орындалатын wt пәрмен жолын енгізіңіз</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}" үшін қосымша параметрлер</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Пәрмен атауын енгізіңіз...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Сәйкес пәрмендер жоқ</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Ұсыныстар мәзірі</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Қосымша параметрлер</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Табылған ұсыныстар: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Қырмызы</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Болат көк</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Орташа теңіз жасылы</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Қою қызғылт сары</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Орташа күлгін қызыл</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Қанық көк</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Лайм жасылы</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Сары</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Көкшіл күлгін</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Тақтатас көк</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Лайм</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Сарғыш қоңыр</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ашық күлгін</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Көгілдір</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Аспан көк</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Қою сұр</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Бұл сілтеме жарамсыз:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Бұл сілтеме түріне әзірше қолдау көрсетілмейді:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Бас тарту</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Бұл сілтеме қауіпті орынға апаруы мүмкін. Гиперсілтемелер компьютеріңіз бен деректеріңізге зиян келтіруі мүмкін. Компьютеріңізді қорғау үшін тек сенімді көздерден алынған сілтемелерді басыңыз.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Бәрібір ашу</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Параметрлер</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Параметрлер файлына жазу мүмкін болмады. Файлдың рұқсаттарын тексеріп, тек оқуға арналған белгісі орнатылмағанына және жазуға рұқсат берілгеніне көз жеткізіңіз.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Артқа</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Артқа</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Жарайды</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Жөндеу</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Қате</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Ақпарат</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Ескерту</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Алмасу буферінің мазмұны (алдын ала қарау):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Қосымша параметрлер</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Терезе</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>атаусыз терезе</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Осы терезеге атау беру...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Осы терезенің атауын өзгерту...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (атаусыз)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Жұмыс кеңістігін жою керек пе?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Жұмыс кеңістігін ашу</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>"{0}" жұмыс кеңістігін жою керек пе?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>"{0}" жұмыс кеңістігін жойғыңыз келетініне сенімдісіз бе? Осы жұмыс кеңістігімен байланысты сеанстар да жойылады.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Жою</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Бас тарту</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Жаңа атауды енгізіңіз:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>Жарайды</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Бас тарту</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Үлкейту</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Бұрынғы өлшеміне қайтару</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Пәрмендер палитрасы</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Терминалға фокустау</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Қалпына келтіру</value>
@@ -766,24 +1455,242 @@
     <value>{0} · Басқа терезеде</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Панельді бөлу</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Бөлу бағытын таңдау үшін тінтуірдің оң жақ түймешігін басыңыз: оңға, төмен, жоғары, солға</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Панельді төмен бөлу</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Панельді оңға бөлу</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Панельді жоғары бөлу</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Панельді солға бөлу</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Көшірмесін жасау</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Панельдің орнын ауыстыру</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Панельдің орнын төмен ауыстыру</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Панельдің орнын оңға ауыстыру</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Панельдің орнын жоғары ауыстыру</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Панельдің орнын солға ауыстыру</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Панельді үлкейтуді ауыстырып қосу</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Басқа панельдерді жабу</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Интернеттен іздеу</value>
+  </data>
   <data name="TabColorChoose"><value>Қойынды түсін өзгерту</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Теңшелетін</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Қалпына келтіру</value>
+  </data>
   <data name="RenameTabText"><value>Қойынды атын өзгерту</value></data>
   <data name="DuplicateTabText"><value>Қойынды көшірмесін жасау</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Панельді жабу</value>
+  </data>
   <data name="SplitTabText"><value>Қойындыны бөлу</value></data>
   <data name="TabMoveSubMenu"><value>Қойындыны жылжыту</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Терезелер</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>"{0}" қойындысында белсенділік бар</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>"{0}" қойындысында белсенділік бар ("{1}" терезесі)</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Берілген бастапқы каталогта жаңа қойынды ашу</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Берілген бастапқы каталогпен жаңа терезе ашу</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Терезені бөліп, берілген каталогта бастау</value>
+  </data>
   <data name="ExportTabText"><value>Мәтінді экспорттау</value></data>
   <data name="FindText"><value>Іздеу</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Қойындыны жаңа терезеге жылжытады </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Әкімші ретінде іске қосу</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Белсенді панель "{0}" қойындысына жылжытылды</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>"{0}" қойындысы "{1}" терезесіне жылжытылды</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>"{0}" қойындысы жаңа терезеге жылжытылды</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>"{0}" қойындысы "{1}" орнына жылжытылды</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Белсенді панель "{0}" терезесіне жылжытылды</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Белсенді панель жаңа терезеге жылжытылды</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Белсенді панель жаңа қойындыға жылжытылды</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Орнатылса, пәрмен профильдің әдепкі пәрменін ауыстырудың орнына оның соңына қосылады.</value>
+  </data>
   <data name="RestartConnectionText"><value>Сеансты қайта іске қосу</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Параметрлерді файлдан жүктеу мүмкін болмады. Синтаксистік қателерді, соның ішінде соңындағы артық үтірлерді тексеріңіз.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Профильдер тізімінен әдепкі профиль табылмады, сондықтан бірінші профиль қолданылады. "defaultProfile" мәні профильдердің бірінің GUID идентификаторына сәйкес келетініне көз жеткізіңіз.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Параметрлер файлынан GUID идентификаторлары бірдей бірнеше профиль табылды. Қайталанатындары еленбейді. Әр профильдің GUID идентификаторы бірегей болуын қамтамасыз етіңіз.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>"colorScheme" мәні жарамсыз профиль табылды. Бұл профиль үшін әдепкі түстер қолданылады. "colorScheme" мәнін орнатқанда, оның "schemes" тізіміндегі түс схемасының "name" мәніне сәйкес келетініне көз жеткізіңіз.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Параметрлеріңізден профильдер табылмады.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Параметрлеріңіздегі барлық профиль жасырылған. Кемінде бір профиль жасырылмаған болуы тиіс.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Параметрлерді файлдан қайта жүктеу мүмкін болмады. Синтаксистік қателерді, соның ішінде соңындағы артық үтірлерді тексеріңіз.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Windows Terminal әдепкі параметрлері уақытша қолданылады.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Параметрлерді жүктеу сәтсіз аяқталды</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Пайдаланушы параметрлерін жүктеу кезінде қателер орын алды</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>Компьютеріңізде "{0}" қызметі жұмыс істемейді. Бұл терминалға пернетақтадан дерек енгізуге кедергі келтіруі мүмкін.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>Жарайды</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Параметрлерді қайта жүктеу сәтсіз аяқталды</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Бағдарлама туралы</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Параметрлер</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Бірнеше панель</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} панель</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Жабу</value></data>
   <data name="TabClose"><value>Қойындыны жабу</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Бірнеше панель болғанда белсенді панельді жабу</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Қойынды түсін қалпына келтіру</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Қойындыны жаңа терезеге жылжыту</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Белсенді панельдегі сеансты қайта іске қосу</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Үзінділер</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Үзінділерді сүзу...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Осы пәрменді енгізу</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Осы пәрменді енгізу</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Параметрлеріңізден үзінділер табылмады.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Мұнда көрсетілуі үшін параметрлеріңізге «Енгізілген деректерді жіберу» әрекеттерін қосыңыз.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Әрекет сақталды</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Әрекетті сақтау сәтсіз аяқталды</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Панельді жабу</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Панельді жабу</value>
+  </data>
   <data name="TabMoveLeft"><value>Солға жылжыту</value></data>
   <data name="TabMoveRight"><value>Оңға жылжыту</value></data>
   <data name="TabMoveUp"><value>Жоғары жылжыту</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Төмен жылжыту</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Оң жақтағы қойындыларды жабу</value></data>
   <data name="TabCloseOther"><value>Басқа қойындыларды жабу</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Осы қойындыдан басқа барлық қойындыны жабу</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Осы қойындыны жабу</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Бос</value>
+  </data>
   <data name="ClosePaneText"><value>Панельді жабу</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Агенттерге ауысу</value>
@@ -820,5 +1727,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>Агенттеріңіздің әрекетін бір қарағанда көру үшін тік қойындыларға ауысыңыз. Қойындыны тінтуірдің оң жақ түймешігімен басып, {0} пәрменін таңдаңыз.</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>Аяқталды</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>Алдыңғы нәтиже</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>Рұқсат сұралуда</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>Авторизация күтілуде...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>Панель {0}, барлығы {1}</value>
   </data>
 </root>

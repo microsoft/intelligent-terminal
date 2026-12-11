@@ -117,6 +117,21 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>AI সহকারী উপলব্ধ নয়</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>কোনো AI এজেন্ট পাওয়া যায়নি। একটি এজেন্ট (যেমন copilot, gemini) ইনস্টল করে নিশ্চিত করুন যে এটি আপনার PATH-এ আছে, অথবা সেটিংস &gt; AI এজেন্ট-এ একটি কনফিগার করুন।</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>AI এজেন্টের ব্যবহার সীমাবদ্ধ</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>আপনার সংস্থার নীতি কোনো AI এজেন্টকে অনুমতি দেয় না। সহায়তার জন্য আপনার IT প্রশাসকের সঙ্গে যোগাযোগ করুন।</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>এই সেটিংটি আপনার সংস্থা পরিচালনা করে।</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -426,6 +441,30 @@
     <value>স্বয়ংক্রিয়ভাবে ঠিক করার বিকল্পটি আপনার সংস্থা পরিচালনা করে।</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>একটি অবৈধ রেগুলার এক্সপ্রেশন পাওয়া গেছে।</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>শেল ইন্টিগ্রেশন শুরু করা হয়েছে</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>শেল ইন্টিগ্রেশন কনফিগার করা হয়েছে। এটি কেবল নতুন শেল সেশনে (PowerShell, bash বা WSL bash) কার্যকর হবে।</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>শেল ইন্টিগ্রেশন ইতিমধ্যে কনফিগার করা আছে</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>আপনার সিস্টেমে শনাক্ত শেলগুলির (PowerShell, bash বা WSL bash) জন্য শেল ইন্টিগ্রেশন ইতিমধ্যে কনফিগার করা আছে।</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>শেল ইন্টিগ্রেশনে ত্রুটি</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>শেল ইন্টিগ্রেশন শুরু করা যায়নি। নীচের বিবরণ পর্যালোচনা করে আবার চেষ্টা করুন।</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell এক্সিকিউশন পলিসি স্ক্রিপ্ট ব্লক করছে।</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -441,6 +480,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>ব্যবহার</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>টোকেন</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>প্রসঙ্গ উইন্ডো</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>দ্রষ্টব্য: অপরিচিত আর্গুমেন্টগুলি স্বয়ংক্রিয়ভাবে 'new-tab' সাবকমান্ডে পাঠানো হয়।
+যেমন, 'wt -p "Ubuntu" -d C:\' ও 'wt new-tab -p "Ubuntu" -d C:\' সমতুল্য।
+সব উপলব্ধ বিকল্প দেখতে 'wt new-tab --help' চালান।</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI সহকারী</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -518,9 +563,9 @@
     <value>ট্যাব মেটাডেটা</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>এজেন্ট অবস্থা</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>অবস্থা</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>বর্তমান কাজের ডিরেক্টরি</value>
@@ -623,8 +668,652 @@
     <value>সব Terminal উইন্ডোতে সাইডবার ব্যবহার করুন</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>ট্যাবের বিন্যাস পরিবর্তনে পুনরায় চালু করা প্রয়োজন</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>ট্যাবের নতুন বিন্যাস প্রয়োগ করতে Windows Terminal পুনরায় চালু করুন।</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>ট্যাবের সারি</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>উন্নত প্রোফাইল সেটিংসে সমাপ্তির আচরণ কনফিগার করা যায়।</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>আর দেখাবেন না</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>এই টার্মিনাল উইন্ডোটি প্রশাসক হিসেবে চলছে</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>কর্মক্ষেত্রসমূহ</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>পাওয়া পরামর্শ: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>আপডেট খোঁজা হচ্ছে...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>একটি আপডেট উপলব্ধ।</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>এখনই ইনস্টল করুন</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>"newTabMenu" ক্ষেত্রে "remainingProfiles" ধরনের একাধিক এন্ট্রি আছে। কেবল প্রথমটি বিবেচনা করা হবে।</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>"__content" বৈশিষ্ট্যটি অভ্যন্তরীণ ব্যবহারের জন্য সংরক্ষিত</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>পণ্যের তথ্য-সহ একটি ডায়ালগ খুলুন</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>এই ট্যাবের রং বেছে নিতে রং নির্বাচক খুলুন</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>কমান্ড প্যালেট খুলুন</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>বর্তমান ডিরেক্টরিতে সক্রিয় প্রোফাইল দিয়ে একটি নতুন ট্যাব খুলুন</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>টেক্সট বাফারের বিষয়বস্তু একটি পাঠ্য ফাইলে রপ্তানি করুন</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>অনুসন্ধানের ডায়ালগ খুলুন</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>এই ট্যাবের নাম বদলান</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>সেটিংস পৃষ্ঠা খুলুন</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>বর্তমান ডিরেক্টরিতে সক্রিয় প্রোফাইল দিয়ে একটি নতুন ফলক খুলুন</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>এই ট্যাবের ডানদিকের সব ট্যাব বন্ধ করুন</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>এই ট্যাবের নিচের সব ট্যাব বন্ধ করুন</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>আপনার সেটিংসে উল্লেখ করা এক বা একাধিক রিসোর্স (যেমন icon বা backgroundImage) পাওয়া যায়নি।</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>আপনার কী-বাইন্ডিংগুলি পার্স করার সময় সতর্কতা পাওয়া গেছে:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• একটি কী-বাইন্ডিংয়ের "keys" অ্যারেতে অত্যধিক স্ট্রিং পাওয়া গেছে। "keys" অ্যারেতে কেবল একটি স্ট্রিং মান থাকা উচিত।</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• নেস্ট করা কমান্ডের সব সাবকমান্ড পার্স করা যায়নি।</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• একটি কী-বাইন্ডিংয়ে প্রয়োজনীয় প্যারামিটারের মান অনুপস্থিত। এই কী-বাইন্ডিংটি উপেক্ষা করা হবে।</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• নির্দিষ্ট "theme" থিমের তালিকায় পাওয়া যায়নি। সাময়িকভাবে ডিফল্ট মান ব্যবহার করা হচ্ছে।</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>"iterateOn" সেট করা একটি কমান্ড প্রসারিত করা যায়নি। এই কমান্ডটি উপেক্ষা করা হবে।</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>অবৈধ "colorScheme"-যুক্ত একটি কমান্ড পাওয়া গেছে। এই কমান্ডটি উপেক্ষা করা হবে। "colorScheme" সেট করার সময় তার মান "schemes" তালিকার কোনো রঙের বিন্যাসের "name"-এর সঙ্গে মেলে কি না নিশ্চিত করুন।</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>অবৈধ "size"-যুক্ত একটি "splitPane" কমান্ড পাওয়া গেছে। এই কমান্ডটি উপেক্ষা করা হবে। আকার 0-এর বেশি এবং 1-এর কম কি না নিশ্চিত করুন।</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>"startupActions" পার্স করা যায়নি।</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>ছোট-বড় অক্ষরের পার্থক্য-সহ একই নামের একাধিক এনভায়রনমেন্ট ভেরিয়েবল পাওয়া গেছে — কেবল একটি মান ব্যবহার করা হবে।</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>নতুন ট্যাব বা ফলকে শুরু করার জন্য আর্গুমেন্ট-সহ একটি ঐচ্ছিক কমান্ড</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>কমান্ড লাইনকে ইনপুট অ্যাকশন হিসেবে সংরক্ষণ করুন</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>একটি ঐচ্ছিক আর্গুমেন্ট</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>একটি ঐচ্ছিক আর্গুমেন্ট</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>অন্য ট্যাবে ফোকাস সরান</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>পরের ট্যাবে ফোকাস সরান</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>"focus-tab" সাবকমান্ডের একটি বিকল্প নাম।</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>আগের ট্যাবে ফোকাস সরান</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>দেওয়া সূচকের ট্যাবে ফোকাস সরান</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>ফোকাস করা ফলকটি দেওয়া সূচকের ট্যাবে সরান</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>ফোকাস করা ফলকটি অন্য ট্যাবে সরান</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>"move-pane" সাবকমান্ডের একটি বিকল্প নাম।</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>মূল ফলকের অনুপাত হিসেবে আকার নির্দিষ্ট করুন। বৈধ মান 0-এর বেশি ও 1-এর কম (0,1)।</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>একটি নতুন ট্যাব তৈরি করুন</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>"new-tab" সাবকমান্ডের একটি বিকল্প নাম।</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>অন্য ফলকে ফোকাস সরান</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>"focus-pane" সাবকমান্ডের একটি বিকল্প নাম।</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>দেওয়া সূচকের ফলকে ফোকাস করুন</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>দেওয়া প্রোফাইল দিয়ে খুলুন। প্রোফাইলের নাম বা GUID গ্রহণ করে</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>WT_SESSION ভেরিয়েবল সেট করে; মানটি GUID হতে হবে</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>একটি নতুন বিভক্ত ফলক তৈরি করুন</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>"split-pane" সাবকমান্ডের একটি বিকল্প নাম।</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>অনুভূমিক বিভাজন হিসেবে নতুন ফলক তৈরি করুন (ভাবুন [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>উল্লম্ব বিভাজন হিসেবে নতুন ফলক তৈরি করুন (ভাবুন [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>ফোকাস করা ফলকের প্রোফাইলের প্রতিলিপি করে নতুন ফলক তৈরি করুন</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>প্রোফাইলে সেট করা "startingDirectory"-এর বদলে দেওয়া ডিরেক্টরিতে খুলুন</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>প্রোফাইলে সেট করা "title"-এর বদলে দেওয়া শিরোনাম দিয়ে টার্মিনাল খুলুন</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>নির্দিষ্ট রঙে ট্যাব খুলুন, #rrggbb বিন্যাসে</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>tabTitle দিয়ে ডিফল্ট শিরোনাম প্রতিস্থাপন করে এবং অ্যাপ্লিকেশনের শিরোনাম পরিবর্তনের বার্তা দমন করে ট্যাব খুলুন</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>নতুন ট্যাব বা ফলক তৈরির সময় নতুন এনভায়রনমেন্ট ব্লক তৈরির বদলে টার্মিনালের নিজস্ব এনভায়রনমেন্ট ভেরিয়েবলগুলি নিন। "command" দেওয়া হলে এটি ডিফল্টভাবে সেট থাকে। </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>প্রোফাইলে সেট করা "colorScheme"-এর বদলে নির্দিষ্ট রঙের বিন্যাস দিয়ে ট্যাব খুলুন</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>অ্যাপ্লিকেশনের সংস্করণ দেখান</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>উইন্ডোটি সর্বাধিক আকারে চালু করুন</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>পূর্ণস্ক্রিন মোডে উইন্ডো চালু করুন</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>নির্দিষ্ট দিকের সংলগ্ন ফলকে ফোকাস সরান</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>"move-focus" সাবকমান্ডের একটি বিকল্প নাম।</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>যে দিকে ফোকাস সরানো হবে</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>ফোকাস করা ফলক ও নির্দিষ্ট দিকের সংলগ্ন ফলকের স্থান বিনিময় করুন</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>যে দিকে ফোকাস করা ফলক সরানো হবে</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>ফোকাস মোডে উইন্ডো চালু করুন</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>এই প্যারামিটারটি অভ্যন্তরীণ বাস্তবায়নের অংশ এবং ব্যবহার করা উচিত নয়।</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>দেওয়া কমান্ড লাইন চালানোর জন্য একটি টার্মিনাল উইন্ডো নির্দিষ্ট করুন। "0" সর্বদা বর্তমান উইন্ডোকে বোঝায়। </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>"x,y" বিন্যাসে টার্মিনালের অবস্থান নির্দিষ্ট করুন।</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>"c,r" বিন্যাসে টার্মিনালের কলাম ও সারির সংখ্যা নির্দিষ্ট করুন।</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>আপনার ডিফল্ট প্রোফাইল দিয়ে একটি নতুন টার্মিনাল ট্যাব খুলতে বোতামটি টিপুন। কোন প্রোফাইল খুলবেন তা বেছে নিতে ফ্লাইআউট খুলুন।</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>নতুন ট্যাব</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>একটি নতুন ট্যাব খুলুন</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>বর্তমান উইন্ডো ভাগ করতে Alt+Click করুন</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>একটি নতুন উইন্ডো খুলতে Shift+Click করুন</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>প্রশাসক হিসেবে খুলতে Ctrl+Click করুন</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>বন্ধ করুন</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>বন্ধ করুন</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ছোট করুন</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>ছোট করুন</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>সম্পর্কে</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>মতামত পাঠান</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>ঠিক আছে</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>সংস্করণ:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>সোর্স কোড</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>নথিপত্র</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>প্রকাশনার বিবরণ</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>গোপনীয়তা নীতি</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>তৃতীয় পক্ষের বিজ্ঞপ্তি</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>বাতিল করুন</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>আপনি কি সব উইন্ডো বন্ধ করতে চান?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>সব বন্ধ করুন</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>আপনি কি সব ট্যাব বন্ধ করতে চান?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>সব বন্ধ করুন</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>আপনি কি এই ট্যাব বন্ধ করতে চান?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>ট্যাব বন্ধ করুন</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>আপনি কি এই ফলক বন্ধ করতে চান?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>ফলক বন্ধ করুন</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>আপনি কি এই ট্যাবগুলি বন্ধ করতে চান?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>ট্যাবগুলি বন্ধ করুন</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>আপনি কি এই ফলকগুলি বন্ধ করতে চান?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>ফলকগুলি বন্ধ করুন</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>আমাকে আর জিজ্ঞাসা করবেন না</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>বাতিল করুন</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>তবুও বন্ধ করুন</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>সতর্কতা</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>আপনি একটি কেবল-পঠনযোগ্য টার্মিনাল বন্ধ করতে চলেছেন। আপনি কি এগিয়ে যেতে চান?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>বাতিল করুন</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>আপনি 5 KiB-এর বেশি দৈর্ঘ্যের পাঠ্য পেস্ট করতে চলেছেন। আপনি কি এগিয়ে যেতে চান?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>তবুও পেস্ট করুন</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>সতর্কতা</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>বাতিল করুন</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>আপনি একাধিক লাইনযুক্ত পাঠ্য পেস্ট করতে চলেছেন। আপনার শেলে এই পাঠ্য পেস্ট করলে অপ্রত্যাশিতভাবে কমান্ড চলতে পারে। আপনি কি এগিয়ে যেতে চান?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>তবুও পেস্ট করুন</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>সতর্কতা</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>কমান্ডের নাম লিখুন...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>কোনো মিলে যাওয়া কমান্ড নেই</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>অ্যাকশন অনুসন্ধান মোড</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>ট্যাব শিরোনাম মোড</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>কমান্ড-লাইন মোড</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>এজেন্ট প্রম্পট মোড</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>এজেন্টের পটভূমির কাজের মোড</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>এজেন্টকে জিজ্ঞাসা করুন...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>পটভূমিতে এজেন্টের কাজ চালান...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}"-এর আরও বিকল্প</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>কমান্ড লাইন চালালে নিম্নলিখিত কমান্ডগুলি চালু হবে:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>কমান্ড লাইন পার্স করা যায়নি:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>কমান্ড প্যালেট</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>ট্যাব পরিবর্তক</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>ট্যাবের নাম লিখুন...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>কোনো মিলে যাওয়া ট্যাবের নাম নেই</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>চালানোর জন্য একটি wt কমান্ড লাইন লিখুন</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}"-এর আরও বিকল্প</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>কমান্ডের নাম লিখুন...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>কোনো মিলে যাওয়া কমান্ড নেই</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>পরামর্শের মেনু</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>আরও বিকল্প</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>পাওয়া পরামর্শ: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>গাঢ় লাল</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ইস্পাত নীল</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>মাঝারি সমুদ্র সবুজ</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>গাঢ় কমলা</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>মাঝারি বেগুনি লাল</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>উজ্জ্বল নীল</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>কচি কলাপাতা সবুজ</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>হলুদ</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>নীলাভ বেগুনি</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>স্লেট নীল</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>লাইম সবুজ</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>হালকা বাদামি</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ম্যাজেন্টা</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>সায়ান</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>আকাশি নীল</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>গাঢ় ধূসর</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>এই লিঙ্কটি অবৈধ:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>এই ধরনের লিঙ্ক বর্তমানে সমর্থিত নয়:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>বাতিল করুন</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>এই লিঙ্ক আপনাকে অনিরাপদ স্থানে নিয়ে যেতে পারে। হাইপারলিঙ্ক আপনার কম্পিউটার ও ডেটার ক্ষতি করতে পারে। কম্পিউটার সুরক্ষিত রাখতে কেবল বিশ্বস্ত উৎসের লিঙ্কে ক্লিক করুন।</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>তবুও খুলুন</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>সেটিংস</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>আমরা আপনার সেটিংস ফাইলে লিখতে পারিনি। ফাইলের অনুমতি পরীক্ষা করে নিশ্চিত করুন যে কেবল-পঠনযোগ্য ফ্ল্যাগ সেট নেই এবং লেখার অনুমতি আছে।</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ফিরে যান</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ফিরে যান</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>ঠিক আছে</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>ডিবাগ</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>ত্রুটি</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>তথ্য</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>সতর্কতা</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>ক্লিপবোর্ডের বিষয়বস্তু (পূর্বরূপ):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>আরও বিকল্প</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>উইন্ডো</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>নামহীন উইন্ডো</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>এই উইন্ডোর নাম দিন...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>এই উইন্ডোর নাম বদলান...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (নামহীন)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>কর্মক্ষেত্র মুছবেন?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>কর্মক্ষেত্র খুলুন</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>"{0}" মুছবেন?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>আপনি কি নিশ্চিতভাবে "{0}" মুছতে চান? এই কর্মক্ষেত্রের সঙ্গে যুক্ত সেশনগুলিও মুছে যাবে।</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>মুছুন</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>বাতিল করুন</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>একটি নতুন নাম লিখুন:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>ঠিক আছে</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>বাতিল করুন</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>সর্বাধিক করুন</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>আগের আকারে ফেরান</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>কমান্ড প্যালেট</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>টার্মিনালে ফোকাস করুন</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>পুনরুদ্ধার করুন</value>
@@ -768,24 +1457,242 @@
     <value>{0} · অন্য উইন্ডোতে</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>ফলক ভাগ করুন</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>বিভাজনের দিক বেছে নিতে ডান-ক্লিক করুন — ডানে/নীচে/উপরে/বামে</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>নীচে ফলক ভাগ করুন</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>ডানে ফলক ভাগ করুন</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>উপরে ফলক ভাগ করুন</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>বামে ফলক ভাগ করুন</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>প্রতিলিপি তৈরি করুন</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>ফলকের স্থান বিনিময় করুন</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>নীচের ফলকের সঙ্গে স্থান বিনিময় করুন</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>ডানদিকের ফলকের সঙ্গে স্থান বিনিময় করুন</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>উপরের ফলকের সঙ্গে স্থান বিনিময় করুন</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>বামদিকের ফলকের সঙ্গে স্থান বিনিময় করুন</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>ফলকের জুম চালু বা বন্ধ করুন</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>অন্যান্য ফলক বন্ধ করুন</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>ওয়েবে অনুসন্ধান</value>
+  </data>
   <data name="TabColorChoose"><value>ট্যাবের রং পরিবর্তন করুন</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>কাস্টম</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>রিসেট করুন</value>
+  </data>
   <data name="RenameTabText"><value>ট্যাবের নাম পরিবর্তন করুন</value></data>
   <data name="DuplicateTabText"><value>ট্যাবের প্রতিলিপি তৈরি করুন</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>ফলক বন্ধ করুন</value>
+  </data>
   <data name="SplitTabText"><value>ট্যাব বিভক্ত করুন</value></data>
   <data name="TabMoveSubMenu"><value>ট্যাব সরান</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>উইন্ডোসমূহ</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>"{0}" ট্যাবে কার্যকলাপ</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>"{0}" ট্যাবে কার্যকলাপ (উইন্ডো "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>দেওয়া প্রারম্ভিক ডিরেক্টরিতে একটি নতুন ট্যাব খুলুন</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>দেওয়া প্রারম্ভিক ডিরেক্টরি দিয়ে একটি নতুন উইন্ডো খুলুন</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>উইন্ডো ভাগ করুন এবং দেওয়া ডিরেক্টরিতে শুরু করুন</value>
+  </data>
   <data name="ExportTabText"><value>পাঠ্য রপ্তানি করুন</value></data>
   <data name="FindText"><value>অনুসন্ধান</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>ট্যাবকে একটি নতুন উইন্ডোতে সরায় </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>প্রশাসক হিসেবে চালান</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>সক্রিয় ফলক "{0}" ট্যাবে সরানো হয়েছে</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>"{0}" ট্যাব "{1}" উইন্ডোতে সরানো হয়েছে</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>"{0}" ট্যাব নতুন উইন্ডোতে সরানো হয়েছে</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>"{0}" ট্যাব "{1}" অবস্থানে সরানো হয়েছে</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>সক্রিয় ফলক "{0}" উইন্ডোতে সরানো হয়েছে</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>সক্রিয় ফলক নতুন উইন্ডোতে সরানো হয়েছে</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>সক্রিয় ফলক নতুন ট্যাবে সরানো হয়েছে</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>সেট করা থাকলে কমান্ডটি প্রোফাইলের ডিফল্ট কমান্ড প্রতিস্থাপন না করে তার শেষে যোগ করা হবে।</value>
+  </data>
   <data name="RestartConnectionText"><value>সেশন পুনরায় শুরু করুন</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>ফাইল থেকে সেটিংস লোড করা যায়নি। শেষে অতিরিক্ত কমা-সহ সিনট্যাক্সের ত্রুটি আছে কি না পরীক্ষা করুন।</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>আপনার প্রোফাইলের তালিকায় ডিফল্ট প্রোফাইলটি পাওয়া যায়নি — প্রথম প্রোফাইলটি ব্যবহার করা হচ্ছে। "defaultProfile" আপনার কোনো একটি প্রোফাইলের GUID-এর সঙ্গে মেলে কি না পরীক্ষা করুন।</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>আপনার সেটিংস ফাইলে একই GUID-যুক্ত একাধিক প্রোফাইল পাওয়া গেছে — সদৃশগুলি উপেক্ষা করা হচ্ছে। প্রতিটি প্রোফাইলের GUID অনন্য কি না নিশ্চিত করুন।</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>অবৈধ "colorScheme"-যুক্ত একটি প্রোফাইল পাওয়া গেছে। সেই প্রোফাইলে ডিফল্ট রং ব্যবহার করা হচ্ছে। "colorScheme" সেট করার সময় তার মান "schemes" তালিকার কোনো রঙের বিন্যাসের "name"-এর সঙ্গে মেলে কি না নিশ্চিত করুন।</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>আপনার সেটিংসে কোনো প্রোফাইল পাওয়া যায়নি।</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>আপনার সেটিংসে সব প্রোফাইল লুকানো ছিল। অন্তত একটি প্রোফাইল দৃশ্যমান থাকতে হবে।</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>ফাইল থেকে সেটিংস পুনরায় লোড করা যায়নি। শেষে অতিরিক্ত কমা-সহ সিনট্যাক্সের ত্রুটি আছে কি না পরীক্ষা করুন।</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>সাময়িকভাবে Windows Terminal-এর ডিফল্ট সেটিংস ব্যবহার করা হচ্ছে।</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>সেটিংস লোড করা যায়নি</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>ব্যবহারকারীর সেটিংস লোড করার সময় ত্রুটি দেখা দিয়েছে</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>আপনার মেশিনে "{0}" চলছে না। এর ফলে টার্মিনাল কীবোর্ড ইনপুট নাও পেতে পারে।</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>ঠিক আছে</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>সেটিংস পুনরায় লোড করা যায়নি</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>সম্পর্কে</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>সেটিংস</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>একাধিক ফলক</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0}টি পেন</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>বন্ধ করুন</value></data>
   <data name="TabClose"><value>ট্যাব বন্ধ করুন</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>একাধিক ফলক থাকলে সক্রিয় ফলক বন্ধ করুন</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>ট্যাবের রং রিসেট করুন</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>ট্যাব নতুন উইন্ডোতে সরান</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>সক্রিয় ফলকের সেশন পুনরায় চালু করুন</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>স্নিপেট</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>স্নিপেট ফিল্টার করুন...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>এই কমান্ড ইনপুট দিন</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>এই কমান্ড ইনপুট দিন</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>আপনার সেটিংসে কোনো স্নিপেট পাওয়া যায়নি।</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>এখানে দেখাতে আপনার সেটিংসে কিছু "ইনপুট পাঠান" অ্যাকশন যোগ করুন।</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>অ্যাকশন সংরক্ষিত হয়েছে</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>অ্যাকশন সংরক্ষণ করা যায়নি</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ফলক বন্ধ করুন</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ফলক বন্ধ করুন</value>
+  </data>
   <data name="TabMoveLeft"><value>বামে সরান</value></data>
   <data name="TabMoveRight"><value>ডানে সরান</value></data>
   <data name="TabMoveUp"><value>উপরে সরান</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>নিচে সরান</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>ডান দিকের ট্যাবগুলি বন্ধ করুন</value></data>
   <data name="TabCloseOther"><value>অন্যান্য ট্যাব বন্ধ করুন</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>এই ট্যাব ছাড়া বাকি সব ট্যাব বন্ধ করুন</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>এই ট্যাব বন্ধ করুন</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>খালি</value>
+  </data>
   <data name="ClosePaneText"><value>পেন বন্ধ করুন</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>এজেন্টে স্যুইচ করুন</value>
@@ -822,5 +1729,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>আপনার এজেন্টের কার্যকলাপ এক নজরে দেখতে উল্লম্ব ট্যাবে পাল্টান। একটি ট্যাবে ডান-ক্লিক করুন এবং {0} বেছে নিন।</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>সম্পন্ন হয়েছে</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>আগের ফলাফল</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>অনুমতি অনুরোধ করা হয়েছে</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>অনুমোদনের জন্য অপেক্ষা করা হচ্ছে...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>পেন {0}, মোট {1}</value>
   </data>
 </root>

@@ -4,6 +4,8 @@
 
 #include "pch.h"
 #include "TerminalPage.h"
+#include "ProgramStatusPresentation.h"
+#include "ProgressPresentation.h"
 #include "TabStrip.h"
 #include "TabHeaderControl.h"
 #include "CommandPalette.h"
@@ -30,6 +32,7 @@
 #include "../inc/AgentRegistry.h"
 #include "../inc/AgentIconUtils.h"
 #include "../inc/AgentProfileUtils.h"
+#include "../inc/CustomAgentId.h"
 #include "../inc/NewTabMenuUtils.h"
 #include "../inc/AgentPolicy.h"
 #include "../inc/AgentPaneBackend.h"
@@ -936,7 +939,7 @@ namespace winrt::TerminalApp::implementation
             richTabBroker.SetFieldDisplayNames(
                 gitStatusProviderId,
                 {
-                    { "agentStatus", winrt::to_string(RS_(L"VerticalTabsMetadataAgentStatus/Text")) },
+                    { "agentStatus", winrt::to_string(RS_(L"VerticalTabsMetadataStatus/Text")) },
                     { "workingDirectory", winrt::to_string(RS_(L"VerticalTabsMetadataWorkingDirectory/Text")) },
                     { "repository", winrt::to_string(RS_(L"VerticalTabsMetadataRepository/Text")) },
                     { "branch", winrt::to_string(RS_(L"VerticalTabsMetadataBranch/Text")) },
@@ -978,6 +981,14 @@ namespace winrt::TerminalApp::implementation
                     if (changed)
                     {
                         page->_LogSidebarRowFieldsTelemetry("UserChange");
+                    }
+                    for (const auto& runtime : page->_RuntimeTabs())
+                    {
+                        if (const auto tab = page->_GetTabImpl(runtime))
+                        {
+                            page->_UpdateProgramStatusForTab(*tab);
+                            page->_RefreshTabStripPaneItems(tab);
+                        }
                     }
                     if (page->_tabStrip.RichTabAgentStatusVisible() || page->_RichTabCwdDependentFieldsVisible())
                     {
@@ -3252,7 +3263,7 @@ namespace winrt::TerminalApp::implementation
     // `{type:"event", method, params}` envelope, serializes it compactly, and
     // raises it on ProtocolVtSequenceReceived (which fans out to the agent
     // helper(s) over the COM event bus).
-    void TerminalPage::_RaiseProtocolEvent(std::string_view method, const Json::Value& params)
+    bool TerminalPage::_RaiseProtocolEvent(std::string_view method, const Json::Value& params)
     {
         if (_receivingContentTransfer)
         {
@@ -3265,14 +3276,14 @@ namespace winrt::TerminalApp::implementation
                     {
                         if (id == winrt::to_string(tab->StableId()))
                         {
-                            return;
+                            return false;
                         }
                     }
                 }
             }
             if (params["pane_id"].isString() && _receivingContentTransfer->sessionIds.contains(params["pane_id"].asString()))
             {
-                return;
+                return false;
             }
         }
         Json::Value evt{ Json::objectValue };
@@ -3289,11 +3300,12 @@ namespace winrt::TerminalApp::implementation
         {
             winrt::get_self<implementation::ContentManager>(_manager)->DetachedSessionEvent.raise(
                 _manager, winrt::to_hstring(Json::writeString(wb, evt)));
-            return;
+            return true;
         }
         ProtocolVtSequenceReceived.raise(
             *this,
             winrt::to_hstring(Json::writeString(wb, evt)));
+        return true;
     }
 
     void TerminalPage::_RaiseConnectionStateEvent(std::string_view paneId,
@@ -3335,7 +3347,8 @@ namespace winrt::TerminalApp::implementation
         }
 
         if (const auto paneSessionId = _TryParsePaneSessionId(paneId);
-            paneSessionId && _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled())
+            paneSessionId && _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled() &&
+            winrt::get_self<ContentManager>(_manager)->AcceptsAgentSessionEvents(*paneSessionId))
         {
             _pendingRestoredSessionBindings.erase(*paneSessionId);
             // A CLI that exited on its own leaves nothing to resume. One that
@@ -3883,6 +3896,18 @@ namespace winrt::TerminalApp::implementation
             info.sessionId = report.sessionId;
             info.paneSessionId = report.paneSessionId;
             info.status = report.status;
+            if (report.status != "Attention")
+            {
+                info.inputRequired = false;
+            }
+            if (report.status != "Error")
+            {
+                info.canonicalError = false;
+            }
+            if (report.status != "Working")
+            {
+                info.canonicalWorking = false;
+            }
             if (!report.providerId.empty())
             {
                 info.providerId = report.providerId;
@@ -4109,6 +4134,8 @@ namespace winrt::TerminalApp::implementation
                 if (const auto control = pane->GetTerminalControl())
                 {
                     params["copy_on_select"] = control.Settings().CopyOnSelect();
+                    params["pane_id"] = winrt::to_string(::Microsoft::Console::Utils::GuidToString(pane->GetSessionId()));
+                    params["context_menu_bridge"] = true;
                 }
             }
         }
@@ -6195,20 +6222,55 @@ namespace winrt::TerminalApp::implementation
                     }
                     self->_layoutUpdatedRevoker.revoke();
                     const auto groups = std::exchange(self->_startupKeptGroups, {});
+                    const auto manager = winrt::get_self<ContentManager>(self->_manager);
+                    std::vector<winrt::guid> selectionCandidates;
+                    for (const auto& groupId : groups)
+                    {
+                        if (manager->WasKeptGroupSelectedOnWindowClose(groupId))
+                        {
+                            selectionCandidates.push_back(groupId);
+                        }
+                    }
                     _agentPaneLog(fmt::format("restoring kept startup tabs count={} content_width={} content_height={}",
                                               groups.size(),
                                               self->_tabContent.ActualWidth(),
                                               self->_tabContent.ActualHeight()));
                     for (const auto& groupId : groups)
                     {
+                        const auto candidate = std::ranges::find(selectionCandidates, groupId);
+                        const auto stableId = winrt::to_hstring(groupId);
+                        const auto existingTab = candidate != selectionCandidates.end() ? self->_FindTabByStableId(stableId) : nullptr;
+                        const bool alreadyPresent = existingTab && self->_GetTabIndex(*existingTab).has_value();
+                        bool restored = false;
+                        bool restoreThrew = false;
                         try
                         {
-                            self->RestoreKeptGroup(groupId);
+                            restored = self->RestoreKeptGroup(groupId);
                         }
                         catch (...)
                         {
+                            restoreThrew = true;
                             LOG_CAUGHT_EXCEPTION();
                             _agentPaneLog(fmt::format("kept startup tab restore failed tab={}", winrt::to_string(winrt::to_hstring(groupId))));
+                        }
+                        // Notifications may throw after commit. Only a newly attached,
+                        // consumed group can restore this batch's window selection.
+                        if (candidate != selectionCandidates.end() &&
+                            (alreadyPresent || (!restored && !restoreThrew) ||
+                             self->_manager.KeptGroupOwner(groupId) || !self->_FindTabByStableId(stableId)))
+                        {
+                            selectionCandidates.erase(candidate);
+                        }
+                    }
+                    for (const auto& groupId : selectionCandidates)
+                    {
+                        if (const auto tab = self->_FindTabByStableId(winrt::to_hstring(groupId)))
+                        {
+                            if (const auto index = self->_GetTabIndex(*tab))
+                            {
+                                self->_SelectTab(*index);
+                                break;
+                            }
                         }
                     }
                     self->_restoringStartupKeptGroups = false;
@@ -7422,7 +7484,10 @@ namespace winrt::TerminalApp::implementation
 
     void TerminalPage::_UpdateSidebarHistoryCurrentSession()
     {
-        if (!_DeferSidebarUpdates())
+        // During selection's theme sweep, drop history refresh requests without
+        // marking broad sidebar updates pending (which would force a full projection).
+        // Successful selection requests the final refresh after restoring the flag.
+        if (!_deferSidebarHistoryCurrentSessionRefresh && !_DeferSidebarUpdates())
         {
             _UpdateSidebarHistoryCurrentSessionCore();
         }
@@ -7971,6 +8036,20 @@ namespace winrt::TerminalApp::implementation
             nativeItem->LastActivityAtMs(lastActivityAtMs);
             nativeItem->BackgroundTab(background);
             nativeItem->OtherWindow(otherWindow);
+            if constexpr (Feature_ProgramStatusProtocol::IsEnabled())
+            {
+                const auto& pane = row["pane_status"];
+                if (isLive && pane.isObject() && pane["provider_id"] == providerId &&
+                    pane["location"] == location &&
+                    pane["session_universe"] == row["session_universe"] &&
+                    (pane["agent_session_id"].isNull() || pane["agent_session_id"] == sessionId) &&
+                    pane["pane_id"].isString() &&
+                    _TryParsePaneSessionId(pane["pane_id"].asString()) == _TryParsePaneSessionId(row.get("pane_session_id", "").asString()) &&
+                    _TryParsePaneSessionId(pane["pane_id"].asString()).has_value())
+                {
+                    nativeItem->ProgramStatus(_ParseHistoryProgramStatus(pane));
+                }
+            }
             nativeItem->UpdateStatusText(statusText);
             snapshot.items.emplace_back(std::move(item));
         }
@@ -8002,6 +8081,56 @@ namespace winrt::TerminalApp::implementation
             snapshot.state = _SidebarHistorySnapshot::State::MasterUnavailable;
         }
         return snapshot;
+    }
+
+    Profile TerminalPage::_FindNativeAgentProfile(const winrt::hstring& providerId,
+                                                  const winrt::hstring& sessionId,
+                                                  const std::optional<winrt::guid> requestedGuid)
+    {
+        namespace Profiles = ::Microsoft::Terminal::AgentProfiles;
+        namespace Registry = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
+        if (requestedGuid)
+        {
+            const auto profile = _settings.FindProfile(*requestedGuid);
+            return profile && Registry::AgentIdEquals(profile.AgentProfileId(), providerId) ? profile : nullptr;
+        }
+        if (!sessionId.empty())
+        {
+            for (const auto& [paneId, binding] : _paneAgentSessions)
+            {
+                if (binding.sessionId != sessionId || !Registry::AgentIdEquals(binding.agent, providerId) ||
+                    (!binding.backend.empty() && !std::wstring_view{ binding.backend }.starts_with(L"host:")))
+                {
+                    continue;
+                }
+                for (const auto& tab : _RuntimeTabs())
+                {
+                    const auto tabImpl = _GetTabImpl(tab);
+                    const auto root = tabImpl ? tabImpl->GetRootPane() : nullptr;
+                    if (const auto pane = root ? root->FindPaneBySessionId(paneId) : nullptr)
+                    {
+                        const auto candidate = pane->GetProfile();
+                        if (candidate && Registry::AgentIdEquals(candidate.AgentProfileId(), providerId))
+                        {
+                            if (const auto profile = _settings.FindProfile(candidate.Guid()))
+                            {
+                                return profile;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return Profiles::FindOriginal(_settings.AllProfiles(), providerId);
+    }
+
+    winrt::hstring TerminalPage::_ResolveSidebarHistoryIconPath(const TerminalApp::TabStripHistoryItem& item)
+    {
+        if (const auto profile = _FindNativeAgentProfile(item.AgentId(), item.AgentSource() == L"host" ? item.SessionId() : winrt::hstring{}))
+        {
+            return profile.Icon().Resolved();
+        }
+        return L"ms-appx:///AgentIcons/generic.svg";
     }
 
     void TerminalPage::_CompleteSidebarHistoryRefresh(const uint64_t generation, _SidebarHistorySnapshot snapshot)
@@ -8073,6 +8202,10 @@ namespace winrt::TerminalApp::implementation
         if (snapshot.state == State::Ready ||
             (snapshot.state != State::InvalidResponse && !snapshot.items.empty()))
         {
+            for (const auto& item : snapshot.items)
+            {
+                winrt::get_self<TabStripHistoryItem>(item)->SyncIcon(_ResolveSidebarHistoryIconPath(item));
+            }
             strip->CommitHistorySnapshot(std::move(snapshot.items), snapshot.state == State::Ready);
         }
         if (snapshot.state == State::Error)
@@ -9866,7 +9999,7 @@ namespace winrt::TerminalApp::implementation
             g_hTerminalAppProvider,
             "NewTabMenuCreatedNewTerminalSession",
             TraceLoggingDescription("Event emitted when a new terminal was created via the new tab menu"),
-            TraceLoggingValue(NumberOfTabs(), "NewTabCount", "The count of tabs currently opened in this window"),
+            TraceLoggingUInt32(NumberOfTabs(), "NewTabCount", "The count of tabs currently opened in this window"),
             TraceLoggingValue(sessionType, "SessionType", "The type of session that was created"),
             TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
             TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
@@ -9938,7 +10071,10 @@ namespace winrt::TerminalApp::implementation
             {
                 try
                 {
-                    settingsInternal->Commandline(winrt::hstring{ ::Microsoft::Terminal::AgentProfiles::Command(profile, true) });
+                    settingsInternal->Commandline(winrt::hstring{
+                        settingsInternal->NativeAgentSessionId().empty() ?
+                            ::Microsoft::Terminal::AgentProfiles::Command(profile, true) :
+                            ::Microsoft::Terminal::AgentProfiles::ResumeCommand(profile, settingsInternal->NativeAgentSessionId(), true) });
                 }
                 catch (const wil::ResultException& e)
                 {
@@ -10082,6 +10218,12 @@ namespace winrt::TerminalApp::implementation
             // TODO GH#5047 If we cache the NewTerminalArgs, we no longer need to do this.
             profile = GetClosestProfileForDuplicationOfProfile(profile);
             controlSettings = Settings::TerminalSettings::CreateWithProfile(_settings, profile);
+            if (::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(
+                    winrt::get_self<ContentManager>(_manager)->NativeAgentProviderId(control.ContentId()), profile.AgentProfileId()))
+            {
+                controlSettings.DefaultSettings()->NativeAgentSessionId(
+                    winrt::get_self<TerminalPaneContent>(paneContent)->NativeAgentSessionId());
+            }
             controlSettings.DefaultSettings()->UsesManagedAgentCommand(
                 controlSettings.DefaultSettings()->UsesManagedAgentCommand() &&
                 winrt::get_self<Settings::TerminalSettings>(control.Settings())->UsesManagedAgentCommand());
@@ -10158,7 +10300,7 @@ namespace winrt::TerminalApp::implementation
             g_hTerminalAppProvider,
             "NewTabMenuItemClicked",
             TraceLoggingDescription("Event emitted when an item from the new tab menu is invoked"),
-            TraceLoggingValue(NumberOfTabs(), "TabCount", "The count of tabs currently opened in this window"),
+            TraceLoggingUInt32(NumberOfTabs(), "TabCount", "The count of tabs currently opened in this window"),
             TraceLoggingValue("Settings", "ItemType", "The type of item that was clicked in the new tab menu"),
             TraceLoggingValue(targetAsString, "SettingsTarget", "The target settings file or UI"),
             TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
@@ -10180,7 +10322,7 @@ namespace winrt::TerminalApp::implementation
             g_hTerminalAppProvider,
             "NewTabMenuItemClicked",
             TraceLoggingDescription("Event emitted when an item from the new tab menu is invoked"),
-            TraceLoggingValue(NumberOfTabs(), "TabCount", "The count of tabs currently opened in this window"),
+            TraceLoggingUInt32(NumberOfTabs(), "TabCount", "The count of tabs currently opened in this window"),
             TraceLoggingValue("CommandPalette", "ItemType", "The type of item that was clicked in the new tab menu"),
             TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
             TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
@@ -10201,7 +10343,7 @@ namespace winrt::TerminalApp::implementation
             g_hTerminalAppProvider,
             "NewTabMenuItemClicked",
             TraceLoggingDescription("Event emitted when an item from the new tab menu is invoked"),
-            TraceLoggingValue(NumberOfTabs(), "TabCount", "The count of tabs currently opened in this window"),
+            TraceLoggingUInt32(NumberOfTabs(), "TabCount", "The count of tabs currently opened in this window"),
             TraceLoggingValue("About", "ItemType", "The type of item that was clicked in the new tab menu"),
             TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
             TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
@@ -11120,6 +11262,71 @@ namespace winrt::TerminalApp::implementation
             });
     }
 
+    void TerminalPage::OnAgentContextMenuRequested(hstring eventJson)
+    {
+        Json::Value event;
+        Json::CharReaderBuilder reader;
+        std::istringstream stream{ winrt::to_string(eventJson) };
+        std::string errors;
+        if (!Json::parseFromStream(reader, stream, &event, &errors) || !event["params"].isObject())
+        {
+            _agentPaneLog("Agent context menu: malformed request");
+            return;
+        }
+        const auto& params = event["params"];
+        if (!params["window_id"].isString() || !params["tab_id"].isString() ||
+            !params["pane_id"].isString() || !params["epoch"].isString() || !params["action"].isString())
+        {
+            _agentPaneLog("Agent context menu: missing request identity");
+            return;
+        }
+        if (params["window_id"].asString() != std::to_string(_WindowProperties.WindowId()))
+        {
+            return;
+        }
+        const auto tab = _FindTabByStableId(winrt::to_hstring(params["tab_id"].asString()));
+        const auto requestedPane = _TryParsePaneSessionId(params["pane_id"].asString());
+        const auto pane = tab ? tab->FindAgentPane() : nullptr;
+        if (!pane || !requestedPane || pane->GetSessionId() != *requestedPane)
+        {
+            _agentPaneLog("Agent context menu: stale owner connection");
+            return;
+        }
+        const auto control = pane->GetTerminalControl();
+        if (!control)
+        {
+            return;
+        }
+        const auto action = params["action"].asString();
+        if (action == "ready")
+        {
+            control.RegisterAgentContextMenu(winrt::to_hstring(params["epoch"].asString()));
+            return;
+        }
+        const auto focused = _GetFocusedTabImpl();
+        if (!focused || focused->StableId() != tab->StableId() || pane->IsHidden())
+        {
+            _agentPaneLog("Agent context menu: owner is not visible and active");
+            return;
+        }
+        if (action == "complete")
+        {
+            if (!params["success"].isBool() || !params["success"].asBool())
+            {
+                _agentPaneLog("Agent context menu: clipboard operation failed");
+            }
+            return;
+        }
+        if (action != "show" || !params["sequence"].isUInt64() || !params["token"].isString() ||
+            !params["has_selection"].isBool() || !params["column"].isInt() || !params["row"].isInt())
+        {
+            _agentPaneLog("Agent context menu: invalid menu request");
+            return;
+        }
+        control.ShowAgentContextMenu(
+            winrt::to_hstring(params["epoch"].asString()), params["sequence"].asUInt64(), winrt::to_hstring(params["token"].asString()), params["has_selection"].asBool(), params["column"].asInt(), params["row"].asInt());
+    }
+
     void TerminalPage::OnDefaultPasteRequested(hstring eventJson)
     {
         _agentPaneLog("OnDefaultPasteRequested: received");
@@ -11644,6 +11851,27 @@ namespace winrt::TerminalApp::implementation
     //
     void TerminalPage::OnResumeInNewAgentTabRequested(hstring eventJson)
     {
+        _OnResumeInNewAgentTabRequested(eventJson, nullptr);
+    }
+
+    Windows::Foundation::IAsyncOperation<hstring> TerminalPage::CreateNativeProfileResumeTab(hstring eventJson)
+    {
+        auto strong = get_strong();
+        co_await wil::resume_foreground(Dispatcher());
+
+        Json::Value receipt;
+        receipt["success"] = false;
+        receipt["error"] = "Invalid native profile resume request.";
+        // The receipt belongs to this operation and survives absent, dropped,
+        // or exhausted background event subscriptions.
+        _OnResumeInNewAgentTabRequested(eventJson, &receipt);
+        Json::StreamWriterBuilder writer;
+        writer["indentation"] = "";
+        co_return winrt::to_hstring(Json::writeString(writer, receipt));
+    }
+
+    void TerminalPage::_OnResumeInNewAgentTabRequested(hstring eventJson, Json::Value* creationReceipt)
+    {
         _agentPaneLog("OnResumeInNewAgentTabRequested: received from wta");
 
         Json::Value evt;
@@ -11662,7 +11890,7 @@ namespace winrt::TerminalApp::implementation
             return;
         }
         const auto& params = evt["params"];
-        for (const auto* key : { "session_id", "cwd", "agent_id", "agent_model", "agent_source", "wsl_distro", "tab_id", "window_id" })
+        for (const auto* key : { "session_id", "cwd", "agent_id", "agent_model", "agent_source", "wsl_distro", "tab_id", "window_id", "profile_id", "resume_target", "title", "request_id" })
         {
             if (params.isMember(key) && !params[key].isString())
             {
@@ -11670,7 +11898,17 @@ namespace winrt::TerminalApp::implementation
                 return;
             }
         }
-        if (params.isMember("tab_id") &&
+        if (creationReceipt)
+        {
+            (*creationReceipt)["request_id"] = params.get("request_id", "");
+            if (params.get("request_id", "").asString().empty() ||
+                params.get("resume_target", "").asString() != "native" ||
+                params.get("agent_source", "").asString() != "host")
+            {
+                return;
+            }
+        }
+        if (params.isMember("tab_id") && !params["tab_id"].asString().empty() &&
             !_FindTabByStableId(winrt::to_hstring(params["tab_id"].asString())))
         {
             return;
@@ -11682,6 +11920,7 @@ namespace winrt::TerminalApp::implementation
         const std::string agentModelStr = params.get("agent_model", "").asString();
         const std::string agentSourceStr = params.get("agent_source", "").asString();
         const std::string agentWslDistroStr = params.get("wsl_distro", "").asString();
+        // A foreign window must not answer this request, even when tab_id is omitted.
         if (windowIdStr != std::to_string(_WindowProperties.WindowId()))
         {
             _agentPaneLog("OnResumeInNewAgentTabRequested: window mismatch");
@@ -11700,6 +11939,95 @@ namespace winrt::TerminalApp::implementation
         if (agentSourceStr == "wsl" && agentWslDistroStr.empty())
         {
             _agentPaneLog("OnResumeInNewAgentTabRequested: WSL source missing distro");
+            return;
+        }
+
+        if (params.get("resume_target", "").asString() == "native" && agentSourceStr == "host")
+        {
+            Json::Value receipt;
+            receipt["request_id"] = params.get("request_id", "");
+            receipt["success"] = false;
+            receipt["error"] = "Could not launch the selected native agent profile.";
+            const auto reply = wil::scope_exit([&]() noexcept {
+                try
+                {
+                    if (creationReceipt)
+                    {
+                        *creationReceipt = std::move(receipt);
+                    }
+                    else if (!receipt["request_id"].asString().empty())
+                    {
+                        _RaiseProtocolEvent("native_profile_resume_result", receipt);
+                    }
+                }
+                CATCH_LOG()
+            });
+            if (_changingTabLayout)
+            {
+                receipt["error"] = winrt::to_string(winrt::hresult_error{ HRESULT_FROM_WIN32(ERROR_RETRY) }.message());
+                return;
+            }
+            namespace Registry = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
+            namespace Policy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
+            Policy::Reload();
+            // IsNativeAgentProviderAllowed canonicalizes and validates the incoming ID internally.
+            if (!Registry::IsNativeAgentProviderAllowed(winrt::to_hstring(agentIdStr), *Policy::_GetSnapshot()))
+            {
+                receipt["error"] = "The native agent provider is invalid or blocked by policy.";
+                return;
+            }
+            const auto requested = winrt::to_hstring(params.get("profile_id", "").asString());
+            const auto requestedGuid = requested.empty() ? std::optional<winrt::guid>{} : _TryParsePaneSessionId(winrt::to_string(requested));
+            if (!requested.empty() && !requestedGuid)
+            {
+                receipt["error"] = "The requested native agent profile_id is not a valid GUID.";
+                return;
+            }
+            const auto selected = _FindNativeAgentProfile(winrt::to_hstring(agentIdStr), winrt::to_hstring(sessionIdStr), requestedGuid);
+            if (!selected)
+            {
+                _agentPaneLog("Native profile resume: no corresponding profile");
+                receipt["error"] = "No corresponding native agent profile was found. Check the selected profile and its agentProfile.id.";
+                return;
+            }
+            const auto selectedProvider = selected.AgentProfileId();
+            if (Registry::CanonicalNativeAgentProviderId(std::wstring_view{ selectedProvider }).starts_with(L"custom:") &&
+                selected.Commandline().empty())
+            {
+                receipt["error"] = "Configure the native interactive command for this custom agent profile.";
+                return;
+            }
+            if (selected.Elevate() && !IsRunningElevated())
+            {
+                receipt["error"] = winrt::to_string(winrt::hresult_error{ HRESULT_FROM_WIN32(ERROR_ELEVATION_REQUIRED) }.message());
+                return;
+            }
+            Settings::Model::NewTerminalArgs args;
+            args.Profile(Utils::GuidToString(selected.Guid()));
+            args.NativeAgentSessionId(winrt::to_hstring(sessionIdStr));
+            args.TabTitle(winrt::to_hstring(params.get("title", "").asString()));
+            if (!cwdStr.empty() && Utils::IsValidDirectory(winrt::to_hstring(cwdStr).c_str()))
+            {
+                args.StartingDirectory(winrt::to_hstring(cwdStr));
+            }
+            const auto previousTab = _GetFocusedTabImpl();
+            const auto hr = _OpenNewTab(args, false);
+            if (FAILED(hr))
+            {
+                LOG_HR(hr);
+                receipt["error"] = winrt::to_string(winrt::hresult_error{ hr }.message());
+                return;
+            }
+            if (const auto tab = _GetFocusedTabImpl(); tab && tab != previousTab)
+            {
+                const auto paneId = _FindSessionIdForControl(tab->GetActiveTerminalControl());
+                if (!paneId.empty())
+                {
+                    receipt["success"] = true;
+                    receipt["result"]["session_id"] = paneId;
+                    receipt["result"]["tab_id"] = winrt::to_string(tab->StableId());
+                }
+            }
             return;
         }
 
@@ -12046,7 +12374,46 @@ namespace winrt::TerminalApp::implementation
         _ApplyTabListProjection();
     }
 
+    static Json::Value _ReadProgramStatus(const TermControl& control);
+
     void TerminalPage::OnPaneAgentSessionChanged(hstring eventJson)
+    {
+        _OnPaneAgentSessionChanged(std::move(eventJson), std::nullopt);
+    }
+
+    void TerminalPage::OnVerifiedNativeHook(hstring eventJson, const winrt::guid paneId, const uint64_t rootProcessHandle)
+    {
+        std::optional<uint64_t> verifiedHostContentId;
+        const auto verifiedRoot = reinterpret_cast<HANDLE>(rootProcessHandle);
+        for (const auto& runtimeTab : _RuntimeTabs())
+        {
+            if (const auto tab = _GetTabImpl(runtimeTab))
+            {
+                if (const auto root = tab->GetRootPane())
+                {
+                    if (const auto pane = root->FindPaneBySessionId(paneId))
+                    {
+                        if (const auto control = pane->GetTerminalControl())
+                        {
+                            if (const auto connection = control.Connection().try_as<TerminalConnection::ConptyConnection>())
+                            {
+                                const auto currentRoot = reinterpret_cast<HANDLE>(connection.RootProcessHandle());
+                                if (currentRoot && verifiedRoot && CompareObjectHandles(currentRoot, verifiedRoot) &&
+                                    WaitForSingleObject(verifiedRoot, 0) == WAIT_TIMEOUT)
+                                {
+                                    verifiedHostContentId = control.ContentId();
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        _OnPaneAgentSessionChanged(std::move(eventJson), verifiedHostContentId);
+    }
+
+    void TerminalPage::_OnPaneAgentSessionChanged(hstring eventJson, const std::optional<uint64_t> verifiedHostContentId)
     {
         // COM ingress updates the manager once through TrackPaneAgentSession.
         // Page fan-out and restore replay must not write older bindings back.
@@ -12412,10 +12779,13 @@ namespace winrt::TerminalApp::implementation
                             {
                                 _pendingRestoredSessionBindings.erase(*paneSessionId);
                             }
-                            if (const auto previous = _paneAgentSessions.find(*paneSessionId);
-                                previous == _paneAgentSessions.end() ||
-                                previous->second.sessionId != winrt::to_hstring(agentSessionId) ||
-                                previous->second.agent != winrt::to_hstring(agent))
+                            const auto previous = _paneAgentSessions.find(*paneSessionId);
+                            const auto sameOwner = previous != _paneAgentSessions.end() &&
+                                                   previous->second.sessionId == winrt::to_hstring(agentSessionId) &&
+                                                   previous->second.agent == winrt::to_hstring(agent);
+                            const auto hostFence = sameOwner && bindingBackend.empty() ?
+                                                       previous->second.verifiedHost : std::nullopt;
+                            if (!sameOwner)
                             {
                                 clearExplicitResume();
                             }
@@ -12426,7 +12796,8 @@ namespace winrt::TerminalApp::implementation
                                     winrt::to_hstring(agent),
                                     winrt::to_hstring(resumeCommandline),
                                     bindingBackend,
-                                    bindingCwd });
+                                    bindingCwd,
+                                    hostFence });
                             if (control)
                             {
                                 // Accepted ownership must fence parser receipts even before the receiver is ready.
@@ -12463,6 +12834,23 @@ namespace winrt::TerminalApp::implementation
                     {
                         if (const auto control = ownerPane->GetTerminalControl())
                         {
+                            if ((sessionStarted || promptSubmitted) && agent == "copilot" &&
+                                verifiedHostContentId == control.ContentId() &&
+                                _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled() &&
+                                !winrt::get_self<Settings::TerminalSettings>(control.Settings())->UsesManagedAgentCommand() &&
+                                !params.isMember("wsl_distro") && !params.isMember("agent_backend"))
+                            {
+                                if (const auto binding = _paneAgentSessions.find(*paneSessionId);
+                                    binding != _paneAgentSessions.end() && binding->second.agent == L"copilot" &&
+                                    binding->second.sessionId == winrt::to_hstring(agentSessionId) &&
+                                    !binding->second.verifiedHost &&
+                                    _NativeAgentObservationSource(control, binding->second.backend).empty())
+                                {
+                                    const auto snapshot = _ReadProgramStatus(control);
+                                    const auto revision = snapshot["revision"].isUInt64() ? snapshot["revision"].asUInt64() : 0;
+                                    binding->second.verifiedHost = _PaneAgentSession::VerifiedHost{ control.ContentId(), revision };
+                                }
+                            }
                             _PublishNativeAgentObservation(control, "reset");
                         }
                     }
@@ -12813,8 +13201,7 @@ namespace winrt::TerminalApp::implementation
             return;
         }
         if (control.ConnectionState() != ConnectionState::Connected &&
-            (_settings.GlobalSettings().EffectiveAgentSessionManagementEnabled() ||
-             winrt::get_self<ContentManager>(_manager)->NativeAgentProviderId(control.ContentId()).empty()))
+            !winrt::get_self<ContentManager>(_manager)->UsesNativeAgentFallback(control.ContentId()))
         {
             return;
         }
@@ -13179,10 +13566,6 @@ namespace winrt::TerminalApp::implementation
                 _ReplayRestoredSessionBindings(tab, /*helperSubscribed*/ false);
             }
         }
-        if (_settings.GlobalSettings().EffectiveAgentSessionManagementEnabled() && !replacement)
-        {
-            return;
-        }
         for (const auto& runtimeTab : _RuntimeTabs())
         {
             if (const auto tab = _GetTabImpl(runtimeTab); tab && tab->GetRootPane())
@@ -13191,6 +13574,11 @@ namespace winrt::TerminalApp::implementation
                     if (const auto control = pane->GetTerminalControl())
                     {
                         const auto manager = winrt::get_self<ContentManager>(_manager);
+                        if (!replacement && _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled() &&
+                            !manager->UsesNativeAgentFallback(control.ContentId()))
+                        {
+                            return false;
+                        }
                         const auto identity = manager->NativeAgentObservationForContent(control.ContentId());
                         const auto paneId = _TryParsePaneSessionId(_FindSessionIdForControl(control));
                         if (!replacement && identity && paneId)
@@ -13210,7 +13598,7 @@ namespace winrt::TerminalApp::implementation
                         }
                         if (replacement)
                         {
-                            if (_settings.GlobalSettings().EffectiveAgentSessionManagementEnabled())
+                            if (!manager->UsesNativeAgentFallback(control.ContentId()))
                             {
                                 _PublishNativeAgentObservation(control, "reset", true, std::nullopt, true);
                             }
@@ -13231,9 +13619,351 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    void TerminalPage::_PublishNativeAgentObservation(const TermControl& control, const std::string_view kind, const bool reset, const std::optional<uint64_t> progressState, const bool birthBeforeReset)
+    static Json::Value _ReadProgramStatus(const TermControl& control)
     {
-        _SyncNativeAgentStatusMode();
+        const auto encoded = winrt::to_string(control.ProgramStatusJson());
+        Json::Value snapshot;
+        Json::CharReaderBuilder builder;
+        std::string errors;
+        const std::unique_ptr<Json::CharReader> reader{ builder.newCharReader() };
+        if (!reader->parse(encoded.data(), encoded.data() + encoded.size(), &snapshot, &errors) || !snapshot.isObject())
+        {
+            LOG_HR_MSG(E_UNEXPECTED, "Invalid terminal program status snapshot");
+            return {};
+        }
+        return snapshot;
+    }
+
+    static winrt::hstring _ProgramStatusLabel(const ::Microsoft::Terminal::ProgramStatusPresentation::Category category)
+    {
+        using Category = ::Microsoft::Terminal::ProgramStatusPresentation::Category;
+        switch (category)
+        {
+        case Category::InputRequest:
+        case Category::Blocked:
+        case Category::Attention:
+            return RS_(L"VerticalTabsHistoryStatusAttention");
+        case Category::Error:
+            return RS_(L"VerticalTabsHistoryStatusError");
+        case Category::Working:
+            return RS_(L"VerticalTabsHistoryStatusWorking");
+        case Category::Done:
+            return RS_(L"ProgramStatusCompleted");
+        case Category::Idle:
+            return RS_(L"VerticalTabsHistoryStatusIdle");
+        default:
+            return {};
+        }
+    }
+
+    static void _ProgramTaskDescription(::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus& status, const Json::Value& snapshot)
+    {
+        status.taskState = snapshot.get("state", "").isString() ? snapshot["state"].asString() : std::string{};
+        status.blockKind = snapshot.get("kind", "").isString() ? snapshot["kind"].asString() : std::string{};
+        status.title = snapshot["title"].isString() ? std::wstring{ winrt::to_hstring(snapshot["title"].asString()) } : std::wstring{};
+        status.message = snapshot["message"].isString() ? std::wstring{ winrt::to_hstring(snapshot["message"].asString()) } : std::wstring{};
+    }
+
+    ::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus TerminalPage::_ProgramPaneStatus(const Json::Value& snapshot, const TermControl& control)
+    {
+        ::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus result;
+        result.observed = snapshot.get("observed", false).asBool();
+        result.nativeLeaseActive = snapshot.get("native_lease_active", result.observed).asBool();
+        result.working = snapshot.get("working", 0).asUInt();
+        result.blocked = snapshot.get("blocked", 0).asUInt();
+        result.error = snapshot.get("error", 0).asUInt();
+        result.unseenDone = snapshot.get("unseen_done", 0).asUInt();
+        result.unseenError = snapshot.get("unseen_error", 0).asUInt();
+        const auto receiver = SharedWta::Instance().MasterGeneration();
+        const auto manager = winrt::get_self<ContentManager>(_manager);
+        result.suppressLegacyProgress = manager->SuppressesNativeAgentLegacyBadge(control.ContentId(), receiver);
+        _ProgramTaskDescription(result, snapshot);
+        if (const auto connection = control.Connection())
+        {
+            result.connectionError = connection.State() == ConnectionState::Failed;
+        }
+        if (const auto canonical = _RichTabAgentInfoForControl(control))
+        {
+            if (canonical->oscAuthoritySinceRevision)
+            {
+                result.oscOwned = _nativeAgentStatusSnapshotReceiverGeneration == receiver &&
+                                  canonical->paneSessionId == _TryParsePaneSessionId(_FindSessionIdForControl(control)) &&
+                                  manager->MatchesNativeAgentProgramAuthority(
+                                      control.ContentId(), canonical->oscAuthorityModeEpoch, receiver, *canonical->oscAuthoritySinceRevision);
+            }
+            else if (!manager->SuppressesNativeAgentLegacyBadge(control.ContentId(), receiver, false))
+            {
+                result.canonicalInput = canonical->inputRequired;
+                result.canonicalAttention = canonical->status == "Attention";
+                result.connectionError = result.connectionError || canonical->canonicalError;
+                result.canonicalWorking = canonical->canonicalWorking;
+                result.inputMessage = winrt::to_hstring(canonical->inputMessage);
+            }
+        }
+        if (snapshot["progress"].isUInt() && snapshot["progress"].asUInt() <= 100)
+        {
+            result.progress = snapshot["progress"].asUInt();
+        }
+        return result;
+    }
+
+    std::optional<::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus> TerminalPage::_ParseHistoryProgramStatus(const Json::Value& pane)
+    {
+        Json::Value response;
+        response["pane_statuses"].append(pane);
+        const auto statuses = _ParsePaneAgentStatuses(response);
+        const auto& program = pane["program_status"];
+        const auto counts = { "working", "blocked", "unseen_done", "unseen_error" };
+        const auto strings = { "state", "kind", "title", "message", "task_id" };
+        if (statuses.size() != 1 || !program.isObject() || !program["observed"].isBool() ||
+            (!program["native_lease_active"].isNull() && !program["native_lease_active"].isBool()) ||
+            (!program["error"].isNull() && (!program["error"].isUInt() || program["error"].asUInt() > 256)) ||
+            std::ranges::any_of(counts, [&](const auto key) { return !program[key].isUInt() || program[key].asUInt() > 256; }) ||
+            std::ranges::any_of(strings, [&](const auto key) { return !program[key].isNull() && !program[key].isString(); }) ||
+            (!program["progress"].isNull() && (!program["progress"].isUInt() || program["progress"].asUInt() > 100)))
+        {
+            LOG_HR_MSG(E_INVALIDARG, "WTA history program status has an invalid facet");
+            return std::nullopt;
+        }
+        if (!program["observed"].asBool())
+        {
+            return std::nullopt;
+        }
+        const auto& canonical = statuses.front();
+        auto result = ::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus{
+            true,
+            program.get("native_lease_active", program["observed"]).asBool(),
+            program["working"].asUInt(),
+            program["blocked"].asUInt(),
+            program["unseen_done"].asUInt(),
+            program["unseen_error"].asUInt(),
+            canonical.inputRequired,
+            canonical.status == "Attention",
+            canonical.canonicalError,
+            program["progress"].isUInt() ? std::optional<uint32_t>{ program["progress"].asUInt() } : std::nullopt,
+            canonical.canonicalWorking,
+        };
+        result.error = program.get("error", 0).asUInt();
+        _ProgramTaskDescription(result, program);
+        result.inputMessage = winrt::to_hstring(canonical.inputMessage);
+        return result;
+    }
+
+    winrt::hstring TerminalPage::_ProgramSummaryText(const ::Microsoft::Terminal::ProgramStatusPresentation::Summary& summary)
+    {
+        using Category = ::Microsoft::Terminal::ProgramStatusPresentation::Category;
+        if (summary.category == Category::None)
+        {
+            return {};
+        }
+        auto text = std::wstring{ _ProgramStatusLabel(summary.category) };
+        if (summary.category == Category::Blocked && summary.blockKind == "permission")
+        {
+            text = RS_(L"ProgramStatusPermissionRequested");
+        }
+        else if (summary.category == Category::Blocked && summary.blockKind == "auth")
+        {
+            text = RS_(L"ProgramStatusWaitingAuthentication");
+        }
+        return winrt::hstring{ ::Microsoft::Terminal::ProgramStatusPresentation::FormatText(
+            summary, text, summary.progress ? _FormatLocalizedPercentValue(*summary.progress) : winrt::hstring{}) };
+    }
+
+    enum class ProgramStatusDetailsSurface
+    {
+        TabHover,
+        PaneList,
+    };
+
+    static winrt::hstring _ProgramStatusDetails(const Json::Value& snapshot,
+                                              const ::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus& status,
+                                              const ProgramStatusDetailsSurface surface)
+    {
+        using Category = ::Microsoft::Terminal::ProgramStatusPresentation::Category;
+        const auto showSourceLabels = surface == ProgramStatusDetailsSurface::PaneList;
+        std::wstring details;
+        if (showSourceLabels && (status.canonicalInput || status.canonicalWorking))
+        {
+            details.append(L"Hook/ACP: ");
+            details.append(_ProgramStatusLabel(status.canonicalInput ? Category::InputRequest : Category::Working));
+            if (status.canonicalInput && !status.inputMessage.empty())
+            {
+                details.append(L" | \u2068");
+                details.append(::Microsoft::Terminal::ProgramStatusPresentation::DisplayText(status.inputMessage));
+                details.append(L"\u2069");
+            }
+        }
+        if (showSourceLabels)
+        {
+            if (!details.empty())
+            {
+                details.append(L"\n");
+            }
+            details.append(L"OSC 7501:");
+        }
+        else if (status.canonicalInput && !status.inputMessage.empty())
+        {
+            details.append(L"\u2068");
+            details.append(::Microsoft::Terminal::ProgramStatusPresentation::DisplayText(status.inputMessage));
+            details.append(L"\u2069");
+        }
+        for (const bool archived : { false, true })
+        {
+            for (const auto& record : snapshot[archived ? "results" : "records"])
+            {
+                if (archived &&
+                    (!record.get("unread", false).asBool() ||
+                     std::any_of(snapshot["records"].begin(), snapshot["records"].end(), [&](const auto& current) {
+                         return current["id"] == record["id"] && current["state"] == record["state"];
+                     })))
+                {
+                    continue;
+                }
+                const auto state = record["state"].asString();
+                const auto showResult = state == "done" || state == "error";
+                if (!showSourceLabels &&
+                    ((showResult && !record.get("unread", false).asBool()) ||
+                     (!showResult && record["title"].asString().empty() && record["message"].asString().empty())))
+                {
+                    continue;
+                }
+                const auto category = state == "working" ? Category::Working :
+                                      state == "blocked" ? Category::Blocked :
+                                      state == "done"    ? Category::Done :
+                                      state == "error"   ? Category::Error :
+                                                           Category::Idle;
+                if (!details.empty())
+                {
+                    details.append(L"\n");
+                }
+                if (showSourceLabels)
+                {
+                    details.append(L"/");
+                    details.append(winrt::to_hstring(record.get("id", "").asString()));
+                    details.append(L": ");
+                }
+                if (archived)
+                {
+                    details.append(RS_(L"ProgramStatusPreviousResult"));
+                    details.append(L" - ");
+                }
+                auto hasText = showSourceLabels || showResult;
+                if (hasText)
+                {
+                    details.append(_ProgramStatusLabel(category));
+                }
+                if (showSourceLabels && record["progress"].isUInt())
+                {
+                    details.append(fmt::format(FMT_COMPILE(L" {}%"), record["progress"].asUInt()));
+                }
+                for (const auto* field : { "app", "title", "kind", "message" })
+                {
+                    if (!showSourceLabels && (std::string_view{ field } == "app" || std::string_view{ field } == "kind"))
+                    {
+                        continue;
+                    }
+                    if (record[field].isString() && !record[field].asString().empty())
+                    {
+                        const auto value = winrt::to_hstring(record[field].asString());
+                        details.append(hasText ? L" | \u2068" : L"\u2068");
+                        details.append(::Microsoft::Terminal::ProgramStatusPresentation::DisplayText(std::wstring_view{ value.c_str(), value.size() }));
+                        details.append(L"\u2069");
+                        hasText = true;
+                    }
+                }
+                if (details.size() > 16384)
+                {
+                    return winrt::hstring{ details };
+                }
+            }
+        }
+        return winrt::hstring{ details };
+    }
+
+    void TerminalPage::_UpdateProgramStatusForTab(Tab& tab)
+    {
+        if constexpr (!Feature_ProgramStatusProtocol::IsEnabled())
+        {
+            return;
+        }
+        using namespace ::Microsoft::Terminal::ProgramStatusPresentation;
+        std::vector<PaneStatus> panes;
+        std::vector<std::pair<uint32_t, TermControl>> controls;
+        std::wstring details;
+        if (const auto root = tab.GetRootPane())
+        {
+            root->WalkTree([&](const auto& pane) {
+                if (const auto control = pane->GetTerminalControl())
+                {
+                    const auto snapshot = _ReadProgramStatus(control);
+                    auto status = _ProgramPaneStatus(snapshot, control);
+                    panes.push_back(status);
+                    controls.emplace_back(pane->ContentId().value(), control);
+                    if (status.observed && details.size() < 32768)
+                    {
+                        const auto paneDetails = _ProgramStatusDetails(snapshot, status, ProgramStatusDetailsSurface::TabHover);
+                        if (!paneDetails.empty())
+                        {
+                            if (!details.empty())
+                            {
+                                details.append(L"\n\n");
+                            }
+                            const auto title = control.Title();
+                            if (std::wstring_view{ title }.find_first_not_of(L" \t\r\n") != std::wstring_view::npos)
+                            {
+                                details.append(title);
+                                details.append(L"\n");
+                            }
+                            details.append(paneDetails);
+                        }
+                    }
+                }
+                return false;
+            });
+        }
+        const auto summary = std::any_of(panes.begin(), panes.end(), [](const auto& pane) { return pane.observed; }) ? Reduce(panes) : Summary{};
+        auto text = _ProgramSummaryText(summary);
+        std::vector<Pane::TaskbarStateWithContentId> states;
+        for (size_t i = 0; i < panes.size(); ++i)
+        {
+            const auto& pane = panes[i];
+            const auto canonicalOverlay = pane.canonicalInput || pane.canonicalAttention || pane.connectionError || pane.canonicalWorking;
+            // WTA's qualified ownership can outlast the local native lease.
+            const auto& [contentId, control] = controls[i];
+            if (!pane.SuppressesLegacyBadge() && !pane.nativeLeaseActive && !canonicalOverlay)
+            {
+                if (winrt::get_self<ContentManager>(_manager)->SuppressesNativeAgentLegacyPercent(control.ContentId()))
+                {
+                    states.push_back({
+                        .CombinedState = winrt::make<implementation::TaskbarState>(control.TaskbarState(), 0),
+                        .ContentId = contentId,
+                    });
+                }
+                continue;
+            }
+            const auto category = Reduce(std::span{ &pane, 1 }).category;
+            const auto state = category == Category::InputRequest || category == Category::Blocked ? 4u :
+                               category == Category::Error                                         ? 2u :
+                               category == Category::Attention                                     ? 4u :
+                               category == Category::Working                                       ? (summary.progress ? 1u : 3u) :
+                                                                                                     0u;
+            states.push_back({
+                .CombinedState = winrt::make<implementation::TaskbarState>(state, summary.progress.value_or(0)),
+                .ContentId = contentId,
+                // Synthesized error/paused states are meaningful to the taskbar, but have no progress to draw in the header.
+                .StatusOnly = state == 2 || state == 4,
+            });
+        }
+        tab.SetProgramStatusPresentation(text, winrt::hstring{ details }, std::move(states), StatusId(summary.category), _tabStrip.RichTabAgentStatusVisible());
+    }
+
+    void TerminalPage::_PublishNativeAgentObservation(const TermControl& control, const std::string_view kind, const bool reset, const std::optional<uint64_t> progressState, const bool birthBeforeReset, Json::Value* const promptContext, const uint64_t promptProgressReceipt)
+    {
+        const auto retiring = kind == "foreground_retired";
+        if (!retiring)
+        {
+            _SyncNativeAgentStatusMode();
+        }
         const auto paneId = _FindSessionIdForControl(control);
         const auto tabId = _FindTabIdForControl(control);
         if (paneId.empty() || tabId.empty())
@@ -13241,16 +13971,29 @@ namespace winrt::TerminalApp::implementation
             return;
         }
         const auto manager = winrt::get_self<ContentManager>(_manager);
-        _PreserveNativeAgentIdentity(control);
+        if (!retiring)
+        {
+            _PreserveNativeAgentIdentity(control);
+        }
         const auto receiverGeneration = SharedWta::Instance().MasterGeneration();
         if (receiverGeneration != 0 && _lastReadyNativeAgentReceiverGeneration != receiverGeneration)
         {
-            _RequestAgentSnapshotRefresh();
+            if (!retiring)
+            {
+                _RequestAgentSnapshotRefresh();
+            }
             return;
         }
         const auto previous = manager->NativeAgentObservationForContent(control.ContentId());
+        if (retiring && (!previous || previous->receiverGeneration != receiverGeneration ||
+                         previous->agentSessionId.empty() || previous->location.empty() ||
+                         previous->windowId != _WindowProperties.WindowId() || previous->tabId != tabId))
+        {
+            return;
+        }
         const auto paneSessionId = _TryParsePaneSessionId(paneId);
-        const auto enabled = _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled();
+        const auto enabled = _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled() &&
+                             !manager->UsesNativeAgentFallback(control.ContentId());
         std::string agentSessionId;
         std::string source;
         bool explicitBinding = false;
@@ -13276,11 +14019,12 @@ namespace winrt::TerminalApp::implementation
                                  previous->agentSessionId;
             source = previous->location;
         }
-        if (explicitBinding && agentSessionId.empty() && previous)
+        if (!retiring && explicitBinding && agentSessionId.empty() && previous)
         {
             manager->RetainQualifiedNativeAgentIdentity(control.ContentId(), previous->modeEpoch, {}, {});
         }
         winrt::hstring hookProviderId;
+        _PaneAgentSession::VerifiedHost* verifiedHost = nullptr;
         if (enabled && paneSessionId)
         {
             if (const auto binding = _paneAgentSessions.find(*paneSessionId);
@@ -13289,9 +14033,26 @@ namespace winrt::TerminalApp::implementation
                 hookProviderId = binding->second.agent;
                 agentSessionId = winrt::to_string(binding->second.sessionId);
                 source = _NativeAgentObservationSource(control, binding->second.backend);
+                if (source.empty() && binding->second.verifiedHost &&
+                    binding->second.verifiedHost->contentId == control.ContentId())
+                {
+                    source = "Host";
+                    verifiedHost = &*binding->second.verifiedHost;
+                }
             }
         }
-        const auto identity = kind == "removed" && previous ?
+        if (!enabled && paneSessionId && source == "Host")
+        {
+            if (const auto binding = _paneAgentSessions.find(*paneSessionId);
+                binding != _paneAgentSessions.end() && binding->second.verifiedHost &&
+                binding->second.verifiedHost->contentId == control.ContentId() &&
+                winrt::to_string(binding->second.sessionId) == agentSessionId)
+            {
+                verifiedHost = &*binding->second.verifiedHost;
+            }
+        }
+        const auto oldBadgeSuppressed = manager->SuppressesNativeAgentLegacyBadge(control.ContentId(), receiverGeneration);
+        const auto identity = (kind == "removed" || retiring) && previous ?
                                   *previous :
                                   manager->AdmitNativeAgentObservation(
                                       control.ContentId(), _WindowProperties.WindowId(), tabId, agentSessionId, source, reset, receiverGeneration, hookProviderId);
@@ -13299,14 +14060,20 @@ namespace winrt::TerminalApp::implementation
         {
             return;
         }
+        if (verifiedHost && previous && previous->location == "Host" &&
+            previous->modeEpoch != identity.modeEpoch)
+        {
+            const auto snapshot = _ReadProgramStatus(control);
+            verifiedHost->afterRevision = snapshot.get("revision", Json::UInt64{ 0 }).asUInt64();
+        }
+        const auto verifiedHostAfterRevision = verifiedHost ?
+                                                   std::optional{ verifiedHost->afterRevision } : std::nullopt;
         Json::Value params;
         params["pane_id"] = paneId;
         params["provider_id"] = winrt::to_string(identity.providerId);
         params["window_id"] = Json::UInt64{ identity.windowId };
         params["tab_id"] = identity.tabId;
         params["mode_epoch"] = Json::UInt64{ identity.modeEpoch };
-        params["pane_created_at_ms"] = Json::UInt64{ identity.paneCreatedAtMs };
-        params["pane_creation_sequence"] = Json::UInt64{ identity.paneCreationSequence };
         if (identity.receiverGeneration != 0)
         {
             params["receiver_generation"] = Json::UInt64{ identity.receiverGeneration };
@@ -13320,6 +14087,81 @@ namespace winrt::TerminalApp::implementation
         {
             params["location"] = observationLocation;
         }
+        const auto refreshRetiredOverlay = [&] {
+            if (const auto tab = _FindTabByStableId(winrt::to_hstring(tabId)))
+            {
+                _UpdateProgramStatusForTab(*tab);
+                _RefreshTabStripPaneItems(tab);
+            }
+        };
+        if (retiring)
+        {
+            manager->RecordNativeAgentProgramPublication(control.ContentId(), identity.modeEpoch, std::nullopt);
+            manager->RetireNativeAgentBadge(control.ContentId(), identity.modeEpoch, promptProgressReceipt);
+            params["kind"] = "foreground_retired";
+            params["cause"] = "shell_prompt";
+            params["prompt_id"] = Json::UInt64{ ++_nativeAgentPromptSequence };
+            params["program_revision"] = Json::UInt64{ identity.publishedProgramRevision };
+            if (promptContext)
+            {
+                *promptContext = params;
+            }
+            _RaiseProtocolEvent("native_agent_observation", params);
+            refreshRetiredOverlay();
+            return;
+        }
+        const auto publishProgram = [&](Json::Value& params, Json::Value snapshot) {
+            const auto reportRevision = snapshot.get("report_revision", Json::UInt64{ 0 }).asUInt64();
+            snapshot.removeMember("report_revision");
+            if (verifiedHostAfterRevision &&
+                ((snapshot.get("native_lease_active", false).asBool() && reportRevision <= *verifiedHostAfterRevision) ||
+                 (!snapshot.get("native_lease_active", false).asBool() &&
+                  identity.publishedProgramRevision <= *verifiedHostAfterRevision)))
+            {
+                return;
+            }
+            const auto revision = snapshot["revision"].asUInt64();
+            manager->RecordNativeAgentProgramPublication(control.ContentId(), identity.modeEpoch, revision);
+            const auto candidate = _programBadgeDispositionReceiver == receiverGeneration &&
+                !identity.agentSessionId.empty() && !observationLocation.isNull() &&
+                snapshot.get("observed", false).asBool() &&
+                snapshot.get("native_lease_active", false).asBool() && snapshot["state"].isString() &&
+                manager->BeginProgramBadgeCandidate(control.ContentId(), identity.modeEpoch, revision);
+            if (candidate)
+            {
+                params["resolve_program_badge"] = true;
+                // Install the overlay before publishing to WTA.
+                refreshRetiredOverlay();
+            }
+            params["program_status"] = std::move(snapshot);
+            const auto sent = _RaiseProtocolEvent("native_agent_observation", params);
+            if (sent && candidate)
+            {
+                auto probe = params;
+                probe.removeMember("launch_cwd");
+                probe["program_status"] = Json::Value{ Json::objectValue };
+                probe["program_status"]["revision"] = Json::UInt64{ revision };
+                probe["program_status"]["observed"] = false;
+                const auto contentId = control.ContentId();
+                std::erase_if(_programBadgeRetries, [&](const auto& retry) {
+                    return retry.contentId == contentId &&
+                           !manager->HasPendingProgramBadgeCandidate(contentId, retry.receiver, retry.epoch, retry.revision);
+                });
+                _programBadgeRetries.push_back({ std::move(probe), contentId, receiverGeneration, identity.modeEpoch, revision });
+                _ScheduleProgramBadgeRetry();
+            }
+            else if (candidate)
+            {
+                manager->ResolveProgramBadgeCandidate(control.ContentId(), identity, revision, false, false);
+                refreshRetiredOverlay();
+            }
+        };
+        const auto cachedOscAuthority = paneSessionId && [&] {
+            const auto row = _richTabAgentStatusByPaneId.find(*paneSessionId);
+            return row != _richTabAgentStatusByPaneId.end() && row->second.oscAuthoritySinceRevision.has_value();
+        }();
+        params["pane_created_at_ms"] = Json::UInt64{ identity.paneCreatedAtMs };
+        params["pane_creation_sequence"] = Json::UInt64{ identity.paneCreationSequence };
         if (!previous || previous->modeEpoch != identity.modeEpoch || birthBeforeReset)
         {
             if (const auto connection = control.Connection().try_as<TerminalConnection::ConptyConnection>();
@@ -13390,6 +14232,19 @@ namespace winrt::TerminalApp::implementation
                 _richTabAgentStatusByPaneId.erase(*paneSessionId);
             }
             _RaiseProtocolEvent("native_agent_observation", params);
+            if constexpr (Feature_ProgramStatusProtocol::IsEnabled())
+            {
+                auto snapshot = _ReadProgramStatus(control);
+                if (!verifiedHostAfterRevision && snapshot.isObject() && snapshot.get("observed", false).asBool() && kind != "program_status")
+                {
+                    snapshot.removeMember("records");
+                    snapshot.removeMember("results");
+                    auto program = params;
+                    program.removeMember("tracking_enabled");
+                    program["kind"] = "program_status";
+                    publishProgram(program, std::move(snapshot));
+                }
+            }
             if (!enabled && !birthBeforeReset && identity.initialAdmission && control.TaskbarState() != 0)
             {
                 auto initialProgress = params;
@@ -13403,14 +14258,30 @@ namespace winrt::TerminalApp::implementation
             {
                 _RequestAgentSnapshotRefresh();
             }
+            if ((cachedOscAuthority || oldBadgeSuppressed) && previous && previous->modeEpoch != identity.modeEpoch)
+            {
+                refreshRetiredOverlay();
+            }
         }
-        if (kind != "reset" && (!enabled || kind == "progress" || kind == "removed"))
+        if (kind != "reset" && (!enabled || kind == "progress" || kind == "removed" || kind == "program_status"))
         {
             params.removeMember("tracking_enabled");
             params["kind"] = std::string{ kind };
             if (kind == "progress")
             {
                 params["progress_state"] = Json::UInt64{ progressState.value_or(control.TaskbarState()) };
+            }
+            else if (kind == "program_status")
+            {
+                auto snapshot = _ReadProgramStatus(control);
+                if (!snapshot.isObject())
+                {
+                    return;
+                }
+                snapshot.removeMember("records");
+                snapshot.removeMember("results");
+                publishProgram(params, std::move(snapshot));
+                return;
             }
             _RaiseProtocolEvent("native_agent_observation", params);
             if (kind == "removed")
@@ -13420,6 +14291,10 @@ namespace winrt::TerminalApp::implementation
                 {
                     _richTabAgentStatusByPaneId.erase(*paneSessionId);
                 }
+                if (cachedOscAuthority || oldBadgeSuppressed)
+                {
+                    refreshRetiredOverlay();
+                }
             }
         }
     }
@@ -13427,7 +14302,8 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_PublishNativeAgentSignal(const TermControl& control, const bool attention, const uint64_t progressState)
     {
         _SyncNativeAgentStatusMode();
-        if (!_lastEffectiveAgentSessionManagementEnabled.value() || !attention)
+        if (!_lastEffectiveAgentSessionManagementEnabled.value() || !attention ||
+            winrt::get_self<ContentManager>(_manager)->UsesNativeAgentFallback(control.ContentId()))
         {
             _PublishNativeAgentObservation(control, attention ? "bell" : "progress", false, progressState);
         }
@@ -13470,7 +14346,8 @@ namespace winrt::TerminalApp::implementation
         {
             return std::nullopt;
         }
-        if (!_settings.GlobalSettings().EffectiveAgentSessionManagementEnabled())
+        if (!_settings.GlobalSettings().EffectiveAgentSessionManagementEnabled() ||
+            winrt::get_self<ContentManager>(_manager)->UsesNativeAgentFallback(control.ContentId()))
         {
             const auto identity = winrt::get_self<ContentManager>(_manager)->NativeAgentObservationForContent(control.ContentId());
             if (identity)
@@ -13679,10 +14556,13 @@ namespace winrt::TerminalApp::implementation
                         if (const auto control = pane->GetTerminalControl();
                             control && control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned)
                         {
+                            const auto focused = focusedControl &&
+                                                 focusedControl.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned &&
+                                                 focusedControl.ContentId() == control.ContentId();
                             if (const auto info = _RichTabAgentInfoForControl(control); info && !info->launchMetadata && info->paneSessionId)
                             {
                                 manager->UpdateAgentCompletion(
-                                    control.ContentId(), *info->paneSessionId, info->sessionId, info->providerId, info->status, focusedControl && focusedControl.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned && focusedControl.ContentId() == control.ContentId());
+                                    control.ContentId(), *info->paneSessionId, info->sessionId, info->providerId, info->status, focused);
                             }
                         }
                         return false;
@@ -13693,14 +14573,41 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    bool TerminalPage::_HasUnreadAgentActivity(const TermControl& control)
+    bool TerminalPage::_HasUnreadAgentActivity(const TermControl& control, bool* needsAttention)
     {
-        const auto info = control && control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned ?
-                              _RichTabAgentInfoForControl(control) :
-                              std::nullopt;
-        return info && info->paneSessionId &&
-               winrt::get_self<ContentManager>(_manager)->HasUnreadAgentCompletion(
-                   *info->paneSessionId, info->sessionId, info->providerId);
+        if (needsAttention)
+        {
+            *needsAttention = false;
+        }
+        if (!control || control.TransferState() != Microsoft::Terminal::Control::ContentTransferState::Owned)
+        {
+            return false;
+        }
+        auto kind = winrt::get_self<ContentManager>(_manager)->UnreadAgentCompletion(control.ContentId());
+        if constexpr (Feature_ProgramStatusProtocol::IsEnabled())
+        {
+            if (control.Connection())
+            {
+                const auto snapshot = _ReadProgramStatus(control);
+                if (snapshot["revision"].isUInt64())
+                {
+                    if (snapshot.get("unseen_error", 0).asUInt() != 0)
+                    {
+                        kind = ContentManager::UnreadAgentCompletionKind::Attention;
+                    }
+                    else if (snapshot.get("unseen_done", 0).asUInt() != 0 &&
+                             kind == ContentManager::UnreadAgentCompletionKind::None)
+                    {
+                        kind = ContentManager::UnreadAgentCompletionKind::Complete;
+                    }
+                }
+            }
+        }
+        if (needsAttention)
+        {
+            *needsAttention = kind == ContentManager::UnreadAgentCompletionKind::Attention;
+        }
+        return kind != ContentManager::UnreadAgentCompletionKind::None;
     }
 
     void TerminalPage::_RefreshTabUnreadActivity(Tab& tab)
@@ -13710,11 +14617,11 @@ namespace winrt::TerminalApp::implementation
         if (const auto root = tab.GetRootPane())
         {
             root->WalkTree([&](const auto& pane) {
-                if (const auto control = pane->GetTerminalControl(); _HasUnreadAgentActivity(control))
+                bool paneNeedsAttention = false;
+                if (const auto control = pane->GetTerminalControl(); _HasUnreadAgentActivity(control, &paneNeedsAttention))
                 {
                     unread = true;
-                    const auto info = _RichTabAgentInfoForControl(control);
-                    needsAttention = needsAttention || (info && info->status == "Attention");
+                    needsAttention = needsAttention || paneNeedsAttention;
                 }
                 return false;
             });
@@ -13729,6 +14636,17 @@ namespace winrt::TerminalApp::implementation
             if (const auto control = tab.GetActiveTerminalControl();
                 control && control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned)
             {
+                if constexpr (Feature_ProgramStatusProtocol::IsEnabled())
+                {
+                    if (control.Connection())
+                    {
+                        const auto snapshot = _ReadProgramStatus(control);
+                        if (snapshot["revision"].isUInt64())
+                        {
+                            control.AcknowledgeProgramStatus(snapshot["revision"].asUInt64());
+                        }
+                    }
+                }
                 winrt::get_self<ContentManager>(_manager)->MarkAgentCompletionRead(control.ContentId());
             }
         }
@@ -13831,6 +14749,7 @@ namespace winrt::TerminalApp::implementation
 
     void TerminalPage::_RefreshRichTabForTab(Tab& tab, const bool activate, const bool refreshPaneItems)
     {
+        _UpdateProgramStatusForTab(tab);
         if constexpr (!Feature_RichTabProviders::IsEnabled())
         {
             tab.SetRichTabPresentation(std::nullopt);
@@ -13889,6 +14808,60 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
+    void TerminalPage::_ScheduleProgramBadgeRetry()
+    {
+        if (_agentSnapshotRefreshInFlight || _programBadgeRetryScheduled)
+        {
+            return;
+        }
+        const auto receiver = SharedWta::Instance().MasterGeneration();
+        const auto manager = winrt::get_self<ContentManager>(_manager);
+        std::erase_if(_programBadgeRetries, [&](const auto& retry) {
+            return retry.attempts >= 3 || _programBadgeDispositionReceiver != receiver || retry.receiver != receiver ||
+                   !manager->HasPendingProgramBadgeCandidate(retry.contentId, receiver, retry.epoch, retry.revision);
+        });
+        if (!_programBadgeRetries.empty())
+        {
+            _programBadgeRetryScheduled = true;
+            _RetryProgramBadgeDisposition();
+        }
+    }
+
+    safe_void_coroutine TerminalPage::_RetryProgramBadgeDisposition()
+    {
+        const auto weakThis = get_weak();
+        const auto dispatcher = Dispatcher();
+        co_await winrt::resume_after(1s);
+        co_await winrt::resume_foreground(dispatcher);
+        if (const auto page = weakThis.get())
+        {
+            page->_programBadgeRetryScheduled = false;
+            if (page->_agentSnapshotRefreshInFlight)
+            {
+                co_return; // Completion schedules the next attempt.
+            }
+            const auto receiver = SharedWta::Instance().MasterGeneration();
+            const auto manager = winrt::get_self<ContentManager>(page->_manager);
+            bool requested = false;
+            for (auto& retry : page->_programBadgeRetries)
+            {
+                if (retry.attempts < 3 && page->_programBadgeDispositionReceiver == receiver &&
+                    retry.receiver == receiver &&
+                    manager->HasPendingProgramBadgeCandidate(retry.contentId, receiver, retry.epoch, retry.revision))
+                {
+                    ++retry.attempts;
+                    page->_RaiseProtocolEvent("recover_program_badge", retry.probe);
+                    requested = true;
+                }
+            }
+            if (requested)
+            {
+                page->_RequestAgentSnapshotRefresh();
+            }
+            page->_ScheduleProgramBadgeRetry();
+        }
+    }
+
     void TerminalPage::_RequestAgentSnapshotRefresh()
     {
         if constexpr (!Feature_RichTabProviders::IsEnabled())
@@ -13941,6 +14914,13 @@ namespace winrt::TerminalApp::implementation
             }
             const auto native = !row["mode_epoch"].isNull();
             if (!row["status"].isString() ||
+                (!row["input_required"].isNull() && !row["input_required"].isBool()) ||
+                (!row["canonical_error"].isNull() && !row["canonical_error"].isBool()) ||
+                (!row["canonical_working"].isNull() && !row["canonical_working"].isBool()) ||
+                (!row["osc_authority"].isNull() &&
+                 (!row["osc_authority"].isObject() || !row["osc_authority"]["mode_epoch"].isUInt64() ||
+                  !row["osc_authority"]["since_revision"].isUInt64())) ||
+                (!row["input_message"].isNull() && !row["input_message"].isString()) ||
                 (!row["provider_id"].isNull() && !row["provider_id"].isString()) ||
                 (!row["agent_session_id"].isNull() && !row["agent_session_id"].isString()) ||
                 !row["pane_id"].isString() ||
@@ -13974,6 +14954,15 @@ namespace winrt::TerminalApp::implementation
                 continue;
             }
             _RichTabAgentInfo info{ row.get("agent_session_id", "").asString(), row["status"].asString(), provider, row["last_activity_at_ms"].isUInt64() ? std::optional<uint64_t>{ row["last_activity_at_ms"].asUInt64() } : std::nullopt, paneId };
+            info.inputRequired = row.get("input_required", false).asBool();
+            info.canonicalError = row.get("canonical_error", false).asBool();
+            info.canonicalWorking = row.get("canonical_working", false).asBool();
+            if (const auto& authority = row["osc_authority"]; authority.isObject())
+            {
+                info.oscAuthorityModeEpoch = authority["mode_epoch"].asUInt64();
+                info.oscAuthoritySinceRevision = authority["since_revision"].asUInt64();
+            }
+            info.inputMessage = row["input_message"].isString() ? row["input_message"].asString() : std::string{};
             if (row["cwd"].isString() && !row["cwd"].asString().empty())
             {
                 info.cwd = row["cwd"].asString();
@@ -14090,6 +15079,10 @@ namespace winrt::TerminalApp::implementation
         {
             if (receiverMatches)
             {
+                const auto& dispositions = response["program_badge_dispositions"];
+                page->_programBadgeDispositionReceiver = dispositions.isArray() ?
+                    std::optional<uint64_t>{ receiverGeneration } : std::nullopt;
+                auto* const manager = winrt::get_self<ContentManager>(page->_manager);
                 for (const auto& runtimeTab : page->_RuntimeTabs())
                 {
                     if (const auto tab = page->_GetTabImpl(runtimeTab); tab && tab->GetRootPane())
@@ -14097,6 +15090,35 @@ namespace winrt::TerminalApp::implementation
                         tab->GetRootPane()->WalkTree([&](const auto& pane) {
                             if (const auto control = pane->GetTerminalControl())
                             {
+                                const auto paneId = _TryParsePaneSessionId(page->_FindSessionIdForControl(control));
+                                if (paneId && dispositions.isArray())
+                                {
+                                    for (const auto& report : dispositions)
+                                    {
+                                        if (!report.isObject() || !report["pane_id"].isString() ||
+                                            _TryParsePaneSessionId(report["pane_id"].asString()) != paneId ||
+                                            !report["mode_epoch"].isUInt64() || !report["window_id"].isUInt64() ||
+                                            !report["revision"].isUInt64() || !report["approved"].isBool() || !report["active"].isBool() ||
+                                            !report["provider_id"].isString() || !report["tab_id"].isString() ||
+                                            !report["agent_session_id"].isString() ||
+                                            (receiverGeneration != 0 && (!report["receiver_generation"].isUInt64() ||
+                                                                        report["receiver_generation"].asUInt64() != receiverGeneration)))
+                                        {
+                                            continue;
+                                        }
+                                        if (const auto identity = manager->NativeAgentObservationForContent(control.ContentId());
+                                            identity && report["location"] == _NativeAgentObservationLocation(identity->location) &&
+                                            report["provider_id"].asString() == winrt::to_string(identity->providerId) &&
+                                            report["agent_session_id"].asString() == identity->agentSessionId &&
+                                            report["mode_epoch"].asUInt64() == identity->modeEpoch &&
+                                            report["window_id"].asUInt64() == identity->windowId &&
+                                            report["tab_id"].asString() == identity->tabId &&
+                                            identity->receiverGeneration == receiverGeneration)
+                                        {
+                                            manager->ResolveProgramBadgeCandidate(control.ContentId(), *identity, report["revision"].asUInt64(), report["approved"].asBool(), report["active"].asBool());
+                                        }
+                                    }
+                                }
                                 page->_PreserveNativeAgentIdentity(control);
                             }
                             return false;
@@ -14219,6 +15241,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         page->_agentSnapshotRefreshInFlight = false;
+        page->_ScheduleProgramBadgeRetry();
         return page->_agentSnapshotRefreshPending || page->_historyRefreshInFlight || receiverChanged;
     }
 
@@ -14460,6 +15483,37 @@ namespace winrt::TerminalApp::implementation
 
         term.WriteToClipboard({ get_weak(), &TerminalPage::_copyToClipboard });
         term.PasteFromClipboard({ this, &TerminalPage::_PasteFromClipboardHandler });
+        term.AgentContextMenuAction([weakThis = get_weak(), weakTerm = winrt::weak_ref{ term }, publication](auto&&, const hstring& payload) {
+            const auto page = weakThis.get();
+            const auto control = weakTerm.get();
+            if (!page || !control || (publication && !publication->load(std::memory_order_acquire)))
+            {
+                return;
+            }
+            const auto tab = page->_GetFocusedTabImpl();
+            const auto pane = tab ? tab->FindAgentPane() : nullptr;
+            if (!pane || pane->IsHidden() || pane->GetTerminalControl() != control)
+            {
+                _agentPaneLog("Agent context menu: action owner is no longer active");
+                return;
+            }
+            Json::Value params;
+            Json::CharReaderBuilder reader;
+            std::istringstream stream{ winrt::to_string(payload) };
+            std::string errors;
+            if (!Json::parseFromStream(reader, stream, &params, &errors) ||
+                !params.isObject() || !params["sequence"].isUInt64())
+            {
+                _agentPaneLog("Agent context menu: invalid control action");
+                return;
+            }
+            // Preserve integer sequences across the WinRT JSON number boundary.
+            params["sequence"] = params["sequence"].asUInt64();
+            params["window_id"] = std::to_string(page->_WindowProperties.WindowId());
+            params["tab_id"] = winrt::to_string(tab->StableId());
+            params["pane_id"] = winrt::to_string(::Microsoft::Console::Utils::GuidToString(pane->GetSessionId()));
+            page->_RaiseProtocolEvent("agent_context_menu_action", params);
+        });
 
         term.OpenHyperlink({ this, &TerminalPage::_OpenHyperlinkHandler });
 
@@ -14499,12 +15553,79 @@ namespace winrt::TerminalApp::implementation
             winrt::weak_ref<TermControl> weakTerm{ term };
             const auto contentId = term.ContentId();
 
-            const auto observe = [weakThis = get_weak(), weakTerm, contentId, publication, manager = _manager](const bool attention, const uint64_t progressState = 0) {
+            if constexpr (Feature_ProgramStatusProtocol::IsEnabled())
+            {
+                term.ProgramStatusChanged([weakThis = get_weak(), weakTerm, publication](auto&&, auto&&) {
+                    const auto page = weakThis.get();
+                    const auto control = weakTerm.get();
+                    if (!page || !control || (publication && !publication->load(std::memory_order_acquire)))
+                    {
+                        return;
+                    }
+                    const auto sessionId = page->_FindSessionIdForControl(control);
+                    page->Dispatcher().RunAsync(
+                        winrt::Windows::UI::Core::CoreDispatcherPriority::Normal,
+                        [weakThis, weakTerm, publication, sessionId]() {
+                            const auto page = weakThis.get();
+                            const auto control = weakTerm.get();
+                            if (!page || !control || sessionId.empty() ||
+                                (publication && !publication->load(std::memory_order_acquire)) ||
+                                page->_FindSessionIdForControl(control) != sessionId)
+                            {
+                                return;
+                            }
+                            const auto tabId = page->_FindTabIdForControl(control);
+                            winrt::com_ptr<Tab> ownerTab;
+                            for (const auto& projected : page->_tabs)
+                            {
+                                const auto tab = page->_GetTabImpl(projected);
+                                if (tab && winrt::to_string(tab->StableId()) == tabId)
+                                {
+                                    ownerTab = tab;
+                                    break;
+                                }
+                            }
+                            if (ownerTab &&
+                                ownerTab->IsFocused() &&
+                                control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned &&
+                                ownerTab->GetActiveTerminalControl() == control)
+                            {
+                                const auto snapshot = _ReadProgramStatus(control);
+                                if (snapshot["revision"].isUInt64() &&
+                                    (snapshot.get("unseen_done", 0).asUInt() != 0 ||
+                                     snapshot.get("unseen_error", 0).asUInt() != 0))
+                                {
+                                    control.AcknowledgeProgramStatus(snapshot["revision"].asUInt64());
+                                }
+                            }
+                            page->_PublishNativeAgentObservation(control, "program_status");
+                            if (ownerTab)
+                            {
+                                page->_UpdateProgramStatusForTab(*ownerTab);
+                                page->_UpdateAgentCompletions();
+                                page->_ApplyTabListProjection(*ownerTab);
+                            }
+                            auto snapshot = _ReadProgramStatus(control);
+                            if (snapshot.isObject())
+                            {
+                                snapshot.removeMember("records");
+                                snapshot.removeMember("results");
+                                snapshot.removeMember("report_revision");
+                                snapshot["pane_id"] = sessionId;
+                                snapshot["tab_id"] = tabId;
+                                page->_RaiseProtocolEvent("program_status_changed", snapshot);
+                            }
+                        });
+                });
+            }
+
+            const auto observe = [weakThis = get_weak(), weakTerm, contentId, publication, manager = _manager](const bool attention, const uint64_t progressState = 0, const bool replacesPercent = false) {
                 if (const auto page = weakThis.get())
                 {
                     const auto nativeManager = winrt::get_self<ContentManager>(manager);
                     const auto ownerGeneration = attention ? 0 : nativeManager->NativeAgentOwnerGenerationForContent(contentId);
                     auto identity = attention ? nativeManager->NativeAgentObservationForContent(contentId) : std::nullopt;
+                    uint64_t progressReceipt = 0;
                     const auto control = weakTerm.get();
                     if (!control)
                     {
@@ -14519,7 +15640,7 @@ namespace winrt::TerminalApp::implementation
                     {
                         if (const auto paneId = _TryParsePaneSessionId(paneIdStr))
                         {
-                            identity = nativeManager->RecordNativeAgentProgress(contentId, *paneId, progressState, ownerGeneration);
+                            identity = nativeManager->RecordNativeAgentProgress(contentId, *paneId, progressState, ownerGeneration, &progressReceipt, replacesPercent);
                         }
                     }
                     if (!identity)
@@ -14528,7 +15649,7 @@ namespace winrt::TerminalApp::implementation
                     }
                     page->Dispatcher().RunAsync(
                         winrt::Windows::UI::Core::CoreDispatcherPriority::Normal,
-                        [weakThis, weakTerm, paneIdStr, contentId, publication, attention, progressState, observationEpoch = identity->modeEpoch, manager]() {
+                        [weakThis, weakTerm, paneIdStr, contentId, publication, attention, progressState, progressReceipt, observationEpoch = identity->modeEpoch, manager]() {
                             if (publication && !publication->load(std::memory_order_acquire))
                             {
                                 return;
@@ -14541,8 +15662,10 @@ namespace winrt::TerminalApp::implementation
                                 {
                                     page->_PublishNativeAgentObservation(control, "reset");
                                 }
-                                const auto identity = winrt::get_self<ContentManager>(manager)->NativeAgentObservationForContent(contentId);
-                                if (!identity || identity->modeEpoch != observationEpoch)
+                                const auto nativeManager = winrt::get_self<ContentManager>(manager);
+                                const auto identity = nativeManager->NativeAgentObservationForContent(contentId);
+                                if (!identity || identity->modeEpoch != observationEpoch ||
+                                    (!attention && !nativeManager->ClaimNativeAgentProgressReceipt(contentId, progressReceipt)))
                                 {
                                     return;
                                 }
@@ -14550,6 +15673,14 @@ namespace winrt::TerminalApp::implementation
                                     control && page->_FindSessionIdForControl(control) == paneIdStr)
                                 {
                                     page->_PublishNativeAgentSignal(control, attention, progressState);
+                                    if (!attention)
+                                    {
+                                        if (const auto tab = page->_FindTabByStableId(winrt::to_hstring(identity->tabId)))
+                                        {
+                                            page->_UpdateProgramStatusForTab(*tab);
+                                            page->_RefreshTabStripPaneItems(tab);
+                                        }
+                                    }
                                 }
                             }
                         });
@@ -14568,13 +15699,22 @@ namespace winrt::TerminalApp::implementation
             // The control's observation handler owns the raw subscription across stashing,
             // and revokes it when this control is retired rather than retaining it on the core.
             term.SetTaskbarProgress([observe, parsedBell](auto&&, const winrt::Windows::Foundation::IInspectable& args) {
+                if (!args)
+                {
+                    return; // Program Status redraw, not parsed legacy progress.
+                }
                 const auto value = args.try_as<winrt::Windows::Foundation::IPropertyValue>();
-                if (!value || value.Type() != winrt::Windows::Foundation::PropertyType::UInt64)
+                if (!value || value.Type() != winrt::Windows::Foundation::PropertyType::UInt64Array)
                 {
                     LOG_HR_MSG(E_INVALIDARG, "Parsed taskbar observation has no state value");
                     return;
                 }
-                observe(false, value.GetUInt64());
+                winrt::com_array<uint64_t> update;
+                value.GetUInt64Array(update);
+                if (update.size() == 2)
+                {
+                    observe(false, update[0], update[1] != 0);
+                }
             });
 
             term.VtSequenceReceived(
@@ -14590,13 +15730,18 @@ namespace winrt::TerminalApp::implementation
                     const auto paneIdStr = strongThis->_FindSessionIdForControl(control);
                     if (paneIdStr.empty())
                         return;
+                    constexpr std::wstring_view shellPrompt = L"osc:133;A";
+                    const std::wstring_view sequence{ seq.c_str(), seq.size() };
+                    const auto promptProgressReceipt = sequence == shellPrompt || sequence.starts_with(L"osc:133;A;") ?
+                        winrt::get_self<ContentManager>(strongThis->_manager)->NativeAgentProgressReceipt(control.ContentId()) :
+                        0;
 
                     // Dispatch to UI thread for the `_FindTabIdForSessionId` walk
                     // of `_tabs` and the protocol event raise. Fire-and-forget —
                     // don't block the connection reader thread.
                     strongThis->Dispatcher().RunAsync(
                         winrt::Windows::UI::Core::CoreDispatcherPriority::Normal,
-                        [weakThis, weakTerm, paneIdStr, seq, publication]() {
+                        [weakThis, weakTerm, paneIdStr, seq, publication, promptProgressReceipt]() {
                             if (publication && !publication->load(std::memory_order_acquire))
                             {
                                 return;
@@ -14642,6 +15787,8 @@ namespace winrt::TerminalApp::implementation
                             static constexpr std::string_view osc133Prefix = "osc:133;";
                             const bool isAgentEvent = seqStr.starts_with(agentPrefix);
                             const bool isOsc133 = seqStr.starts_with(osc133Prefix);
+                            const auto osc133Payload = isOsc133 ? std::string_view{ seqStr }.substr(osc133Prefix.size()) : std::string_view{};
+                            const bool isShellPrompt = osc133Payload.substr(0, osc133Payload.find(';')) == "A";
                             const bool isRichTabContextEvent =
                                 seqStr.starts_with("osc:7;") ||
                                 seqStr.starts_with("osc:9;9;") ||
@@ -14653,12 +15800,14 @@ namespace winrt::TerminalApp::implementation
                                 return;
                             }
 
+                            Json::Value promptContext;
                             if (isOsc133 || isRichTabContextEvent)
                             {
                                 if (const auto richTabControl = weakTerm.get())
                                 {
-                                    if (seqStr == "osc:133;A")
+                                    if (isShellPrompt)
                                     {
+                                        page->_PublishNativeAgentObservation(richTabControl, "foreground_retired", false, std::nullopt, false, &promptContext, promptProgressReceipt);
                                         page->_ReconcileShellPromptAgentExit(richTabControl);
                                     }
                                     const bool isConEmuCwd = seqStr.starts_with("osc:9;9;");
@@ -14892,7 +16041,12 @@ namespace winrt::TerminalApp::implementation
                             {
                                 params["tab_id"] = tabIdStr;
                             }
-                            params["sequence"] = seqStr;
+                            // Legacy prompt consumers need the mark, not optional payload.
+                            params["sequence"] = isShellPrompt ? "osc:133;A" : seqStr;
+                            if (!promptContext.isNull())
+                            {
+                                params["foreground_retirement"] = std::move(promptContext);
+                            }
                             page->_RaiseProtocolEvent("vt_sequence", params);
                         });
                 });
@@ -15000,8 +16154,7 @@ namespace winrt::TerminalApp::implementation
                                 }
                                 else
                                 {
-                                    if (page->_settings.GlobalSettings().EffectiveAgentSessionManagementEnabled() ||
-                                        winrt::get_self<ContentManager>(page->_manager)->NativeAgentProviderId(term2.ContentId()).empty())
+                                    if (!winrt::get_self<ContentManager>(page->_manager)->UsesNativeAgentFallback(term2.ContentId()))
                                     {
                                         page->_DetachRichTabControl(term2);
                                     }
@@ -15388,12 +16541,10 @@ namespace winrt::TerminalApp::implementation
 
         layout.LaunchMode({ mode });
 
-        // Only save the content size because the tab size will be added on load.
-        const auto contentWidth = static_cast<float>(_tabContent.ActualWidth());
-        const auto contentHeight = static_cast<float>(_tabContent.ActualHeight());
-        const winrt::Windows::Foundation::Size windowSize{ contentWidth, contentHeight };
-
-        layout.InitialSize(windowSize);
+        // The page includes the in-page tab row and bottom toolbar. Keep the
+        // separate content size so older versions can still restore this layout.
+        layout.InitialPageSize(winrt::Windows::Foundation::Size{ static_cast<float>(ActualWidth()), static_cast<float>(ActualHeight()) });
+        layout.InitialSize(winrt::Windows::Foundation::Size{ static_cast<float>(_tabContent.ActualWidth()), static_cast<float>(_tabContent.ActualHeight()) });
 
         // We don't actually know our own position. So we have to ask the window
         // layer for that.
@@ -15464,6 +16615,7 @@ namespace winrt::TerminalApp::implementation
             }
             layout.InitialPosition(visibleLayout.InitialPosition());
             layout.InitialSize(visibleLayout.InitialSize());
+            layout.InitialPageSize(visibleLayout.InitialPageSize());
             layout.LaunchMode(visibleLayout.LaunchMode());
         }
         actions.insert(actions.end(), std::make_move_iterator(extraActions.begin()), std::make_move_iterator(extraActions.end()));
@@ -15608,16 +16760,26 @@ namespace winrt::TerminalApp::implementation
             }
         }
         CATCH_LOG()
+        const auto selectedTab = _GetFocusedTabImpl();
+        const auto selectedTabId = selectedTab ? winrt::guid{ selectedTab->StableId() } : winrt::guid{};
         _windowCloseAccepted = true;
         auto rollback = wil::scope_exit([&]() noexcept {
             _windowCloseAccepted = false;
             _closingStartupRestoreLayout = nullptr;
         });
         const std::vector<winrt::TerminalApp::Tab> closingTabs{ _tabs.begin(), _tabs.end() };
+        std::optional<KeptWindowGeometry> keptGeometry;
+        if (std::ranges::any_of(closingTabs, [](const auto& tab) { return winrt::get_self<Tab>(tab)->KeepRunning(); }))
+        {
+            // Removing the first tab may change page layout. All tabs from this
+            // close must retain the same pre-detach size and native origin.
+            keptGeometry = winrt::get_self<ContentManager>(_manager)->CaptureKeptWindowGeometry(*this);
+        }
         for (const auto& tab : closingTabs)
         {
-            _KeepTabRunning(_GetTabImpl(tab));
+            _KeepTabRunning(_GetTabImpl(tab), keptGeometry ? &*keptGeometry : nullptr);
         }
+        winrt::get_self<ContentManager>(_manager)->MarkKeptGroupSelectedOnWindowClose(*this, selectedTabId);
         rollback.release();
         CloseWindowRequested.raise(*this, closingLayout);
     }
@@ -16106,7 +17268,7 @@ namespace winrt::TerminalApp::implementation
             }
             value.append(segment);
         };
-        const auto progressAutomationText = [&](const Tab::VisiblePaneSnapshot& pane) -> winrt::hstring {
+        const auto progressAutomationText = [&](const Tab::VisiblePaneSnapshot& pane, const bool showPercent) -> winrt::hstring {
             if (pane.ProgressState == 0)
             {
                 return {};
@@ -16130,7 +17292,7 @@ namespace winrt::TerminalApp::implementation
             default:
                 return {};
             }
-            if (pane.ProgressState == 3)
+            if (pane.ProgressState == 3 || !showPercent)
             {
                 return status;
             }
@@ -16140,22 +17302,12 @@ namespace winrt::TerminalApp::implementation
         size_t groupPaneCount = 0;
         bool headerProgressProjectedToPaneRows = false;
         const auto headerProgressSource = tab->GetCombinedTaskbarStateWithContentId();
-        const auto headerProgressState = headerProgressSource.CombinedState.State();
+        const auto showHeaderProgress = headerProgressSource.ShowsHeaderProgress();
         const auto headerProgressContentId = headerProgressSource.ContentId;
         std::vector<TerminalApp::TabStripPaneItem> items;
         for (const auto& pane : visiblePanes)
         {
             const auto projectedPane = _IsPaneRowProjectionEligible(pane);
-
-            // Hidden or filtered panes still contribute to the tab aggregate,
-            // so only suppress the header when a projected row shows that
-            // exact winning content.
-            headerProgressProjectedToPaneRows =
-                headerProgressProjectedToPaneRows ||
-                (projectedPane &&
-                 headerProgressState != 0 &&
-                 headerProgressContentId.has_value() &&
-                 pane.ContentId == headerProgressContentId.value());
 
             if (!pane.IsAgentPane)
             {
@@ -16167,7 +17319,7 @@ namespace winrt::TerminalApp::implementation
             }
             const auto sourcePane = tab->GetRootPane()->FindPaneByContentId(pane.ContentId);
             const auto sourceControl = sourcePane ? sourcePane->GetTerminalControl() : nullptr;
-            const auto icon = _AgentIconForControl(sourceControl, pane.Icon);
+            const auto icon = _AgentIconForControl(sourceControl, pane.Icon, sourcePane ? sourcePane->GetProfile() : nullptr);
             auto item = winrt::make<TabStripPaneItem>(
                 tab->TabViewItem(),
                 pane.ContentId,
@@ -16175,13 +17327,16 @@ namespace winrt::TerminalApp::implementation
                 pane.Title,
                 pane.IsActive || activeSourceContentId == pane.ContentId);
             const auto itemImpl = winrt::get_self<TabStripPaneItem>(item);
-            itemImpl->HasUnreadActivity(_HasUnreadAgentActivity(sourceControl));
+            itemImpl->ProgramStatusDetails(pane.Title);
+            bool unreadNeedsAttention = false;
+            itemImpl->HasUnreadActivity(_HasUnreadAgentActivity(sourceControl, &unreadNeedsAttention));
             itemImpl->ProgressState(pane.ProgressState);
-            itemImpl->IsProgressRingActive(pane.ProgressState != 0);
+            itemImpl->IsProgressRingActive(::Microsoft::Terminal::ProgressPresentation::HasVisibleProgress(pane.ProgressState, pane.ProgressValue));
             itemImpl->IsProgressRingIndeterminate(pane.ProgressState == 3);
             itemImpl->ProgressValue(gsl::narrow<uint32_t>(pane.ProgressValue));
-            const auto agentInfo = itemImpl->HasUnreadActivity() ? _RichTabAgentInfoForControl(sourceControl) : std::nullopt;
-            const auto unreadStatus = agentInfo && agentInfo->status == "Attention" ? "Attention" : "Complete";
+            bool useLegacyRing = true;
+            bool showLegacyPercent = true;
+            const auto unreadStatus = unreadNeedsAttention ? "Attention" : "Complete";
             bool metadataIncludesUnreadStatus = false;
             std::wstring automationName{ pane.Title.c_str(), pane.Title.size() };
             if (pane.SessionId != winrt::guid{})
@@ -16193,6 +17348,7 @@ namespace winrt::TerminalApp::implementation
                     const auto& value = *presentation->second.presentation;
                     itemImpl->MetadataText(winrt::hstring{ value.text });
                     itemImpl->MetadataHighlightRanges(TabHeaderControl::BuildMetadataHighlightRanges(value));
+                    itemImpl->MetadataEllipsisRanges(TabHeaderControl::BuildMetadataEllipsisRanges(value));
                     itemImpl->MetadataHighlightColor(TabHeaderControl::AgentStatusHighlightColor(value.agentStatus));
                     itemImpl->MetadataVisibility(value.text.empty() ? Visibility::Collapsed : Visibility::Visible);
                     if (!value.accessibilityText.empty())
@@ -16201,15 +17357,82 @@ namespace winrt::TerminalApp::implementation
                         metadataIncludesUnreadStatus = value.agentStatus == unreadStatus;
                     }
                 }
+                if constexpr (Feature_ProgramStatusProtocol::IsEnabled())
+                {
+                    if (const auto control = sourcePane ? sourcePane->GetTerminalControl() : nullptr)
+                    {
+                        const auto snapshot = _ReadProgramStatus(control);
+                        auto status = _ProgramPaneStatus(snapshot, control);
+                        showLegacyPercent = !winrt::get_self<ContentManager>(_manager)->SuppressesNativeAgentLegacyPercent(control.ContentId());
+                        if (!showLegacyPercent)
+                        {
+                            itemImpl->ProgressValue(0);
+                            itemImpl->IsProgressRingActive(::Microsoft::Terminal::ProgressPresentation::HasVisibleProgress(pane.ProgressState, 0));
+                        }
+                        if (status.observed || status.SuppressesLegacyBadge())
+                        {
+                            const auto canonicalOverlay = status.canonicalInput || status.canonicalAttention || status.connectionError || status.canonicalWorking;
+                            useLegacyRing = !status.SuppressesLegacyBadge() && !status.nativeLeaseActive && !canonicalOverlay &&
+                                            pane.ProgressState != 0;
+                            const auto summary = ::Microsoft::Terminal::ProgramStatusPresentation::Reduce(std::span{ &status, 1 });
+                            const auto label = _ProgramSummaryText(summary);
+                            const auto current = _richTabPresentations.find(sessionId);
+                            const auto metadata = ::Microsoft::Terminal::RichTab::Provider::ProviderBroker::OverlayAgentStatus(
+                                current != _richTabPresentations.end() ? current->second.presentation : std::nullopt,
+                                _tabStrip.RichTabAgentStatusVisible() ? std::wstring_view{ label } : std::wstring_view{},
+                                ::Microsoft::Terminal::ProgramStatusPresentation::StatusId(summary.category));
+                            itemImpl->MetadataText(metadata ? winrt::hstring{ metadata->text } : winrt::hstring{});
+                            itemImpl->MetadataVisibility(metadata ? Visibility::Visible : Visibility::Collapsed);
+                            itemImpl->MetadataHighlightRanges(metadata ? TabHeaderControl::BuildMetadataHighlightRanges(*metadata) : nullptr);
+                            itemImpl->MetadataEllipsisRanges(metadata ? TabHeaderControl::BuildMetadataEllipsisRanges(*metadata) : nullptr);
+                            itemImpl->MetadataHighlightColor(metadata ? TabHeaderControl::AgentStatusHighlightColor(metadata->agentStatus) : TerminalApp::TextHighlightColor::None);
+                            metadataIncludesUnreadStatus = metadata && !metadata->accessibilityText.empty() && metadata->agentStatus == unreadStatus;
+                            automationName = pane.Title;
+                            if (metadata)
+                            {
+                                appendAutomationSegment(automationName, metadata->accessibilityText);
+                            }
+                            const auto details = _ProgramStatusDetails(snapshot, status, ProgramStatusDetailsSurface::PaneList);
+                            if (!details.empty())
+                            {
+                                itemImpl->ProgramStatusDetails(winrt::hstring{ fmt::format(FMT_COMPILE(L"{}\n{}"), pane.Title, details) });
+                            }
+                            if (!useLegacyRing && summary.progress)
+                            {
+                                itemImpl->ProgressState(1);
+                                itemImpl->ProgressValue(*summary.progress);
+                                itemImpl->IsProgressRingActive(::Microsoft::Terminal::ProgressPresentation::HasVisibleProgress(1, *summary.progress));
+                                itemImpl->IsProgressRingIndeterminate(false);
+                            }
+                            else if (!useLegacyRing && summary.workingPanes != 0)
+                            {
+                                itemImpl->ProgressState(3);
+                                itemImpl->ProgressValue(0);
+                                itemImpl->IsProgressRingActive(true);
+                                itemImpl->IsProgressRingIndeterminate(true);
+                            }
+                            else if (!useLegacyRing)
+                            {
+                                itemImpl->ProgressState(0);
+                                itemImpl->ProgressValue(0);
+                                itemImpl->IsProgressRingActive(false);
+                                itemImpl->IsProgressRingIndeterminate(false);
+                            }
+                        }
+                    }
+                }
             }
             if (itemImpl->HasUnreadActivity() && !metadataIncludesUnreadStatus)
             {
                 appendAutomationSegment(automationName, _SidebarHistoryStatusText(unreadStatus));
             }
-            if (const auto progressText = progressAutomationText(pane); !progressText.empty())
+            if (const auto progressText = useLegacyRing ? progressAutomationText(pane, showLegacyPercent) : winrt::hstring{}; !progressText.empty())
             {
                 appendAutomationSegment(automationName, std::wstring_view{ progressText.c_str(), progressText.size() });
             }
+            // Only delegate the header to a projected row that actually shows the winning ring.
+            headerProgressProjectedToPaneRows = headerProgressProjectedToPaneRows ||
+                (showHeaderProgress && headerProgressContentId == pane.ContentId && itemImpl->IsProgressRingActive());
             itemImpl->AutomationName(winrt::hstring{ automationName });
             items.emplace_back(std::move(item));
         }
@@ -18075,7 +19298,9 @@ namespace winrt::TerminalApp::implementation
             controlSettings = Settings::TerminalSettings::CreateWithNewTerminalArgs(_settings, newTerminalArgs);
         }
 
-        const auto restoredAgent = newTerminalArgs ?
+        const auto restoredAgent = !controlSettings.DefaultSettings()->NativeAgentSessionId().empty() ?
+                                       ::Microsoft::Terminal::AgentPaneRestore::ResumeTarget{ std::wstring{ profile.AgentProfileId() }, std::wstring{ controlSettings.DefaultSettings()->NativeAgentSessionId() } } :
+                                   newTerminalArgs ?
                                        ::Microsoft::Terminal::AgentPaneRestore::ParseResumeCommandline(newTerminalArgs.Commandline()) :
                                        ::Microsoft::Terminal::AgentPaneRestore::ResumeTarget{};
         if (newTerminalArgs && newTerminalArgs.NativeAgentProviderId().empty() && !restoredAgent.agent.empty())
@@ -18139,6 +19364,7 @@ namespace winrt::TerminalApp::implementation
         const auto replaysItsOwnHistory =
             newTerminalArgs &&
             (::Microsoft::Terminal::AgentPaneRestore::IsPaneType(newTerminalArgs.Type()) ||
+             !controlSettings.DefaultSettings()->NativeAgentSessionId().empty() ||
              ::Microsoft::Terminal::AgentPaneRestore::IsResumeCommandline(newTerminalArgs.Commandline()));
 
         if (hasSessionId && !replaysItsOwnHistory)
@@ -18177,7 +19403,7 @@ namespace winrt::TerminalApp::implementation
 
         // The master may not be listening yet. Retain the binding for independent
         // master registration and the owning helper's later subscription replay.
-        if (newTerminalArgs && (hasSessionId || !_settings.GlobalSettings().EffectiveAgentSessionManagementEnabled()))
+        if (newTerminalArgs && (hasSessionId || !controlSettings.DefaultSettings()->NativeAgentSessionId().empty() || !_settings.GlobalSettings().EffectiveAgentSessionManagementEnabled()))
         {
             const auto& target = restoredAgent;
             if (!target.agent.empty())
@@ -18188,7 +19414,7 @@ namespace winrt::TerminalApp::implementation
                     _PaneAgentSession{
                         winrt::hstring{ target.sessionId },
                         winrt::hstring{ target.agent },
-                        newTerminalArgs.Commandline(),
+                        controlSettings.DefaultSettings()->Commandline(),
                         winrt::hstring{ target.backend },
                         winrt::hstring{ target.cwd } });
                 _pendingRestoredSessionBindings.insert_or_assign(
@@ -18196,7 +19422,7 @@ namespace winrt::TerminalApp::implementation
                     _PendingRestoredSessionBinding{
                         winrt::hstring{ target.sessionId },
                         winrt::hstring{ target.agent },
-                        target.cwd.empty() ? newTerminalArgs.StartingDirectory() : winrt::hstring{ target.cwd },
+                        target.cwd.empty() ? controlSettings.DefaultSettings()->StartingDirectory() : winrt::hstring{ target.cwd },
                         winrt::hstring{ target.backend } });
             }
         }
@@ -18321,13 +19547,13 @@ namespace winrt::TerminalApp::implementation
         const auto& termControl = paneContent.GetTermControl();
         _SyncNativeAgentStatusMode();
         const auto manager = winrt::get_self<ContentManager>(_manager);
-        const auto nativeFallback = !_settings.GlobalSettings().EffectiveAgentSessionManagementEnabled() &&
-                                    !manager->NativeAgentProviderId(termControl.ContentId()).empty();
+        const auto nativeFallback = manager->UsesNativeAgentFallback(termControl.ContentId());
         std::optional<_PaneAgentSession> resumeBinding;
         std::string resumeLocation;
         const auto oldPaneId = _FindSessionIdForControl(termControl);
         const auto managedAgentLaunch = winrt::get_self<Settings::TerminalSettings>(termControl.Settings())->UsesManagedAgentCommand();
-        auto freshManagedLaunch = managedAgentLaunch;
+        auto freshManagedLaunch = managedAgentLaunch &&
+                                  winrt::get_self<TerminalPaneContent>(paneContent)->NativeAgentSessionId().empty();
         if (const auto profile = paneContent.GetProfile(); freshManagedLaunch && profile)
         {
             try
@@ -18538,6 +19764,10 @@ namespace winrt::TerminalApp::implementation
         }
 
         _ApplyTabListProjection(nullptr, false);
+
+        winrt::get_self<TabStrip>(_tabStrip)->RefreshHistoryIcons([this](const auto& item) {
+            return _ResolveSidebarHistoryIconPath(item);
+        });
 
         if (const auto focusedTab{ _GetFocusedTabImpl() })
         {
@@ -19123,6 +20353,16 @@ namespace winrt::TerminalApp::implementation
             }
         });
 
+        sui.ShowDialogRequested([weakThis{ get_weak() }](auto&&, const ContentDialog& dialog) -> safe_void_coroutine {
+            if (const auto page = weakThis.get())
+            {
+                if (const auto presenter = page->DialogPresenter())
+                {
+                    co_await presenter.ShowDialog(dialog);
+                }
+            }
+        });
+
         sui.ShowLoadWarningsDialog([weakThis{ get_weak() }](auto&& /*s*/, const Windows::Foundation::Collections::IVectorView<winrt::Microsoft::Terminal::Settings::Model::SettingsLoadWarnings>& warnings) {
             if (auto page{ weakThis.get() })
             {
@@ -19549,12 +20789,8 @@ namespace winrt::TerminalApp::implementation
             const auto provider = newTerminalArgs.NativeAgentProviderId();
             const auto id = Registry::CanonicalNativeAgentProviderId(std::wstring_view{ provider });
             THROW_HR_IF(E_INVALIDARG, id.empty());
-            // Non-profile native sessions require a provider policy check.
-            if (!Registry::SupportsNativeProfile(std::wstring_view{ profile.AgentProfileId() }))
-            {
-                Policy::Reload();
-                THROW_HR_IF(E_ACCESSDENIED, !Registry::IsNativeAgentProviderAllowed(id, *Policy::_GetSnapshot()));
-            }
+            Policy::Reload();
+            THROW_HR_IF(E_ACCESSDENIED, !Registry::IsNativeAgentProviderAllowed(id, *Policy::_GetSnapshot()));
             newTerminalArgs.NativeAgentProviderId(winrt::hstring{ id });
         }
 
@@ -19573,6 +20809,11 @@ namespace winrt::TerminalApp::implementation
         // whatever the default profile's GUID is.
         newTerminalArgs.Profile(::Microsoft::Console::Utils::GuidToString(profile.Guid()));
         newTerminalArgs.StartingDirectory(_evaluatePathForCwd(defaultSettings->StartingDirectory()));
+        if (!newTerminalArgs.NativeAgentSessionId().empty())
+        {
+            newTerminalArgs.Commandline(winrt::hstring{ ::Microsoft::Terminal::AgentProfiles::ResumeCommand(profile, newTerminalArgs.NativeAgentSessionId(), true) });
+            newTerminalArgs.NativeAgentSessionId(L"");
+        }
         _OpenElevatedWT(newTerminalArgs);
         return true;
     }

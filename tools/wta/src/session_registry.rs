@@ -15,7 +15,7 @@
 //! here to avoid mixing a lock refactor into the routing change.
 
 use agent_client_protocol as acp;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -466,6 +466,8 @@ pub struct PaneAgentStatus {
     pub status: AgentStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_universe: Option<String>,
     /// Presentation-only correlation; never a confirmed binding or action route.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inferred_history_key: Option<HistoryRowKey>,
@@ -481,6 +483,182 @@ pub struct PaneAgentStatus {
     pub window_id: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tab_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program_status: Option<ProgramStatusSnapshot>,
+    #[serde(default)]
+    pub input_required: bool,
+    #[serde(default)]
+    pub canonical_error: bool,
+    #[serde(default)]
+    pub canonical_working: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub osc_authority: Option<OscAuthorityPresentation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_message: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct OscAuthorityPresentation {
+    pub mode_epoch: u64,
+    pub since_revision: u64,
+}
+
+#[derive(Clone, serde::Serialize)]
+pub(crate) struct ProgramBadgeDisposition {
+    pane_id: String,
+    provider_id: String,
+    window_id: u64,
+    tab_id: String,
+    mode_epoch: u64,
+    receiver_generation: Option<u64>,
+    agent_session_id: String,
+    location: SessionLocation,
+    revision: u64,
+    approved: bool,
+    active: bool,
+}
+
+impl ProgramBadgeDisposition {
+    fn new(
+        pane_id: String,
+        event: &NativeAgentObservation,
+        revision: u64,
+        approved: bool,
+        active: bool,
+    ) -> Option<Self> {
+        Some(Self {
+            pane_id,
+            provider_id: event.provider_id.clone(),
+            window_id: event.window_id,
+            tab_id: event.tab_id.clone(),
+            mode_epoch: event.mode_epoch,
+            receiver_generation: event.receiver_generation,
+            agent_session_id: event.agent_session_id.clone()?,
+            location: event.location.clone()?,
+            revision,
+            approved,
+            active,
+        })
+    }
+
+    fn matches_admission(&self, pane: &str, event: &NativeAgentObservation) -> bool {
+        self.pane_id == pane
+            && self.provider_id.eq_ignore_ascii_case(&event.provider_id)
+            && self.window_id == event.window_id
+            && self.tab_id == event.tab_id
+            && self.mode_epoch == event.mode_epoch
+            && self.receiver_generation == event.receiver_generation
+            && event.agent_session_id.as_ref() == Some(&self.agent_session_id)
+            && event.location.as_ref() == Some(&self.location)
+    }
+}
+
+impl PaneAgentStatus {
+    pub fn program_display_state(&self) -> Option<ProgramState> {
+        let program = self
+            .program_status
+            .as_ref()
+            .filter(|status| status.observed)?;
+        Some(if self.input_required || program.blocked != 0 {
+            ProgramState::Blocked
+        } else if self.canonical_error {
+            ProgramState::Error
+        } else if self.status == AgentStatus::Attention {
+            ProgramState::Blocked
+        } else if self.canonical_working || program.working != 0 {
+            ProgramState::Working
+        } else if program.error != 0
+            || program.state == Some(ProgramState::Error)
+            || program.unseen_error != 0
+        {
+            ProgramState::Error
+        } else if program.unseen_done != 0 {
+            ProgramState::Done
+        } else {
+            ProgramState::Idle
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ProgramState {
+    Idle,
+    Working,
+    Blocked,
+    Done,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ProgramBlockKind {
+    Permission,
+    Question,
+    Auth,
+}
+
+/// Untrusted program activity supplements, but never answers, a hook/ACP request.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct ProgramStatusSnapshot {
+    pub revision: u64,
+    pub observed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_lease_active: Option<bool>,
+    pub state: Option<ProgramState>,
+    #[serde(default)]
+    pub kind: Option<ProgramBlockKind>,
+    #[serde(default)]
+    pub task_id: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub progress: Option<u8>,
+    #[serde(default)]
+    pub message: Option<String>,
+    #[serde(default)]
+    pub working: u32,
+    #[serde(default)]
+    pub blocked: u32,
+    #[serde(default)]
+    pub done: u32,
+    #[serde(default)]
+    pub error: u32,
+    #[serde(default)]
+    pub unseen_done: u32,
+    #[serde(default)]
+    pub unseen_error: u32,
+}
+
+impl ProgramStatusSnapshot {
+    fn native_lease_active(&self) -> bool {
+        self.native_lease_active.unwrap_or(self.observed)
+    }
+
+    fn is_valid(&self) -> bool {
+        let counts = [self.working, self.blocked, self.done, self.error];
+        self.revision <= (1_u64 << 53) - 1
+            && counts.iter().all(|count| *count <= 256)
+            && counts.iter().copied().sum::<u32>() <= 256
+            && self.unseen_done <= 256
+            && self.unseen_error <= 256
+            && self.progress.is_none_or(|progress| progress <= 100)
+            && self.message.as_ref().is_none_or(|message| {
+                message.len() <= 2048 && !message.chars().any(char::is_control)
+            })
+            && self
+                .title
+                .as_ref()
+                .is_none_or(|title| title.len() <= 2048 && !title.chars().any(char::is_control))
+            && self
+                .task_id
+                .as_ref()
+                .is_none_or(|id| id.len() <= 1024 && !id.chars().any(char::is_control))
+            && (self.observed || (self.state.is_none() && counts == [0; 4]))
+            && (self.kind.is_none() || self.state == Some(ProgramState::Blocked))
+            && (self.state != Some(ProgramState::Working) || self.working != 0)
+            && (self.state != Some(ProgramState::Blocked) || self.blocked != 0)
+    }
 }
 
 /// Terminal-authored observations, not ACP sessions. Only reset establishes an
@@ -504,6 +682,9 @@ pub struct NativeAgentObservation {
     pub pane_created_at_ms: Option<u64>,
     #[serde(default)]
     pub pane_creation_sequence: Option<u64>,
+    /// Set only by master's lifecycle-gated source arbitration, never by JSON.
+    #[serde(skip)]
+    pub canonical_owned: bool,
     #[serde(default)]
     pub current_progress_state: Option<u8>,
     #[serde(flatten)]
@@ -513,10 +694,28 @@ pub struct NativeAgentObservation {
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NativeObservationKind {
-    Reset { tracking_enabled: bool },
-    Progress { progress_state: u8 },
+    Reset {
+        tracking_enabled: bool,
+    },
+    Progress {
+        progress_state: u8,
+    },
     Bell,
+    ProgramStatus {
+        program_status: ProgramStatusSnapshot,
+    },
+    ForegroundRetired {
+        cause: ForegroundRetirementCause,
+        #[serde(default)]
+        prompt_id: Option<u64>,
+    },
     Removed,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ForegroundRetirementCause {
+    ShellPrompt,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -550,6 +749,23 @@ struct NativePaneState {
     observation: NativePaneObservation,
     bound_identity: Option<SessionIdentity>,
     inference_blocked: bool,
+}
+
+struct ProgramPaneState {
+    admission: NativeAgentObservation,
+    snapshot: Option<ProgramStatusSnapshot>,
+    last_seen_revision: Option<u64>,
+    rejected_recovery_through: Option<u64>,
+    osc_authority: Option<OscAuthority>,
+    prompt_retired_owner: Option<SessionIdentity>,
+    retired_prompt_id: Option<u64>,
+    protect_retired_binding: bool,
+}
+
+#[derive(Clone)]
+struct OscAuthority {
+    owner: SessionIdentity,
+    since_revision: u64,
 }
 
 struct NativeListingEvidence {
@@ -760,7 +976,7 @@ pub fn parse_session_activate_params(
 }
 
 pub fn build_sessions_list_response(
-    sessions: Vec<SessionInfo>,
+    mut sessions: Vec<SessionInfo>,
     history_status: Option<HistoryLoadStatus>,
     history_error_kind: Option<HistoryErrorKind>,
     native_pane_observations: Vec<NativePaneObservation>,
@@ -768,6 +984,54 @@ pub fn build_sessions_list_response(
     native_observation_listener_ready: Option<bool>,
     pane_statuses: Vec<PaneAgentStatus>,
 ) -> Box<serde_json::value::RawValue> {
+    let mut claims = HashMap::<String, usize>::new();
+    for row in sessions
+        .iter()
+        .filter(|row| active_source_pane_session(row))
+    {
+        if let Some(pane) = row
+            .pane_session_id
+            .as_deref()
+            .filter(|pane| !pane.is_empty())
+        {
+            *claims.entry(pane_key(pane)).or_default() += 1;
+        }
+    }
+    let mut panes = HashMap::new();
+    for pane in &pane_statuses {
+        panes
+            .entry(pane_key(&pane.pane_id))
+            .and_modify(|entry| *entry = None)
+            .or_insert(Some(pane));
+    }
+    for row in &mut sessions {
+        row.pane_status = None;
+        if !active_source_pane_session(row) {
+            continue;
+        }
+        let Some(pane_id) = row.pane_session_id.as_deref().map(pane_key) else {
+            continue;
+        };
+        let Some(pane) = panes.get(&pane_id).copied().flatten() else {
+            continue;
+        };
+        let Some(key) = row.history_row_key() else {
+            continue;
+        };
+        if claims.get(&pane_id) == Some(&1)
+            && pane.agent_session_id.as_deref() == Some(row.session_id.0.as_ref())
+            && pane.provider_id.eq_ignore_ascii_case(&key.provider_id)
+            && pane.location.as_ref() == Some(&key.location)
+            && pane
+                .session_universe
+                .as_ref()
+                .filter(|value| !value.trim().is_empty())
+                == key.session_universe.as_ref()
+            && pane.program_display_state().is_some()
+        {
+            row.pane_status = Some(pane.clone());
+        }
+    }
     let response = SessionsListResponse {
         sessions,
         pane_statuses,
@@ -1161,11 +1425,26 @@ impl From<SessionHookCliSource> for crate::agent_sessions::CliSource {
     }
 }
 
-/// Wire payload for [`INTELLTERM_METHOD_SESSION_HOOK`]. Mirrors every current
-/// [`crate::agent_sessions::SessionEvent`] variant.
+/// Wire payload for [`INTELLTERM_METHOD_SESSION_HOOK`]. Interaction candidates
+/// reuse the existing Notification shape with defaulted fields for compatibility.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind")]
 pub enum SessionHookParams {
+    ShellPrompt {
+        pane_session_id: String,
+        key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context: Option<serde_json::Value>,
+    },
+    QualifiedHook {
+        identity: SessionIdentity,
+        pane_session_id: String,
+        event: crate::agent_sessions::QualifiedHookActivity,
+    },
+    QualifiedResume {
+        identity: SessionIdentity,
+        event: crate::agent_sessions::QualifiedResumeEvent,
+    },
     SessionStarted {
         key: crate::agent_sessions::AgentKey,
         cli_source: SessionHookCliSource,
@@ -1200,6 +1479,10 @@ pub enum SessionHookParams {
         message: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timestamp_ms: Option<u64>,
+        #[serde(default, skip_serializing_if = "crate::agent_sessions::is_false")]
+        interaction_candidate: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        interaction_epoch: Option<u64>,
     },
     SessionStopped {
         key: crate::agent_sessions::AgentKey,
@@ -1238,6 +1521,19 @@ impl From<&crate::agent_sessions::SessionEvent> for SessionHookParams {
     fn from(value: &crate::agent_sessions::SessionEvent) -> Self {
         use crate::agent_sessions::SessionEvent;
         match value {
+            SessionEvent::QualifiedHook {
+                identity,
+                pane_session_id,
+                event,
+            } => Self::QualifiedHook {
+                identity: identity.clone(),
+                pane_session_id: pane_session_id.clone(),
+                event: event.clone(),
+            },
+            SessionEvent::QualifiedResume { identity, event } => Self::QualifiedResume {
+                identity: identity.clone(),
+                event: event.clone(),
+            },
             SessionEvent::SessionStarted {
                 key,
                 cli_source,
@@ -1286,6 +1582,20 @@ impl From<&crate::agent_sessions::SessionEvent> for SessionHookParams {
                 key: key.clone(),
                 message: message.clone(),
                 timestamp_ms: *timestamp_ms,
+                interaction_candidate: false,
+                interaction_epoch: None,
+            },
+            SessionEvent::InteractionNotification {
+                key,
+                message,
+                timestamp_ms,
+                interaction_epoch,
+            } => Self::Notification {
+                key: key.clone(),
+                message: message.clone(),
+                timestamp_ms: *timestamp_ms,
+                interaction_candidate: true,
+                interaction_epoch: *interaction_epoch,
             },
             SessionEvent::SessionStopped { key, reason } => Self::SessionStopped {
                 key: key.clone(),
@@ -1317,6 +1627,15 @@ impl From<&crate::agent_sessions::SessionEvent> for SessionHookParams {
             SessionEvent::PaneClosed { pane_session_id } => Self::PaneClosed {
                 pane_session_id: pane_session_id.clone(),
             },
+            SessionEvent::ShellPrompt {
+                pane_session_id,
+                key,
+                context,
+            } => Self::ShellPrompt {
+                pane_session_id: pane_session_id.clone(),
+                key: key.clone(),
+                context: context.clone(),
+            },
             SessionEvent::ResumeDispatched { key } => Self::ResumeDispatched { key: key.clone() },
             SessionEvent::ResumeFailed { key, reason } => Self::ResumeFailed {
                 key: key.clone(),
@@ -1336,6 +1655,18 @@ impl From<&crate::agent_sessions::SessionEvent> for SessionHookParams {
 impl From<SessionHookParams> for crate::agent_sessions::SessionEvent {
     fn from(value: SessionHookParams) -> Self {
         match value {
+            SessionHookParams::QualifiedHook {
+                identity,
+                pane_session_id,
+                event,
+            } => Self::QualifiedHook {
+                identity,
+                pane_session_id,
+                event,
+            },
+            SessionHookParams::QualifiedResume { identity, event } => {
+                Self::QualifiedResume { identity, event }
+            }
             SessionHookParams::SessionStarted {
                 key,
                 cli_source,
@@ -1378,11 +1709,24 @@ impl From<SessionHookParams> for crate::agent_sessions::SessionEvent {
                 key,
                 message,
                 timestamp_ms,
-            } => Self::Notification {
-                key,
-                message,
-                timestamp_ms,
-            },
+                interaction_candidate,
+                interaction_epoch,
+            } => {
+                if interaction_candidate {
+                    Self::InteractionNotification {
+                        key,
+                        message,
+                        timestamp_ms,
+                        interaction_epoch,
+                    }
+                } else {
+                    Self::Notification {
+                        key,
+                        message,
+                        timestamp_ms,
+                    }
+                }
+            }
             SessionHookParams::SessionStopped { key, reason } => {
                 Self::SessionStopped { key, reason }
             }
@@ -1412,6 +1756,15 @@ impl From<SessionHookParams> for crate::agent_sessions::SessionEvent {
             SessionHookParams::PaneClosed { pane_session_id } => {
                 Self::PaneClosed { pane_session_id }
             }
+            SessionHookParams::ShellPrompt {
+                pane_session_id,
+                key,
+                context,
+            } => Self::ShellPrompt {
+                pane_session_id,
+                key,
+                context,
+            },
             SessionHookParams::ResumeDispatched { key } => Self::ResumeDispatched { key },
             SessionHookParams::ResumeFailed { key, reason } => Self::ResumeFailed { key, reason },
             SessionHookParams::ResumePaneAssigned {
@@ -1565,6 +1918,9 @@ pub struct SessionInfo {
     /// Response-only whole-tab membership; absent on older or unavailable hosts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background_tab: Option<bool>,
+    /// Response-only presentation for a uniquely bound live pane; never an action route.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pane_status: Option<PaneAgentStatus>,
     #[serde(default)]
     pub status: Option<AgentStatus>,
     #[serde(default)]
@@ -1636,6 +1992,7 @@ impl PartialEq for SessionInfo {
             && self.pane_session_id == other.pane_session_id
             && self.owner_window_id == other.owner_window_id
             && self.background_tab == other.background_tab
+            && self.pane_status == other.pane_status
             && self.status == other.status
             && self.cli_source == other.cli_source
             && self.current_tool == other.current_tool
@@ -1684,6 +2041,7 @@ impl SessionInfo {
             pane_session_id: None,
             owner_window_id: None,
             background_tab: None,
+            pane_status: None,
             status: None,
             cli_source: None,
             current_tool: None,
@@ -1745,6 +2103,7 @@ pub fn agent_session_to_session_info(s: &AgentSession) -> SessionInfo {
         pane_session_id: s.pane_session_id.clone(),
         owner_window_id: None,
         background_tab: None,
+        pane_status: None,
         status: Some(s.status.clone()),
         cli_source: Some(s.cli_source.clone()),
         current_tool: s.current_tool.clone(),
@@ -1772,6 +2131,7 @@ pub fn agent_session_to_session_info(s: &AgentSession) -> SessionInfo {
 #[allow(dead_code)] // Task B wires hook RPCs into these reducer methods.
 #[async_trait::async_trait]
 pub trait SessionRegistry: Send + Sync {
+    async fn invalidate_native_listing(&self, _provider: &str, _location: &SessionLocation) {}
     /// Some means an active native OFF owner claims this id, including rejected
     /// provider/backend or non-activity events. None leaves legacy gates intact.
     async fn apply_native_watcher_activity(
@@ -1786,6 +2146,22 @@ pub trait SessionRegistry: Send + Sync {
     async fn apply_native_observation(&self, _event: NativeAgentObservation) -> bool {
         false
     }
+
+    async fn apply_native_observation_with_prompt_revision(
+        &self,
+        event: NativeAgentObservation,
+        _prompt_program_revision: Option<u64>,
+    ) -> bool {
+        self.apply_native_observation(event).await
+    }
+
+    async fn apply_program_badge_candidate(
+        &self,
+        event: NativeAgentObservation,
+        apply: bool,
+        recovery: bool,
+    ) -> bool;
+    async fn program_badge_dispositions(&self) -> Vec<ProgramBadgeDisposition>;
 
     async fn refine_native_launch_source(
         &self,
@@ -1822,6 +2198,13 @@ pub trait SessionRegistry: Send + Sync {
     /// Read effective pane metadata and its legacy native diagnostic view under
     /// the same registry lock, so OFF precedence cannot race a mode transition.
     async fn pane_status_snapshot(&self) -> (Vec<PaneAgentStatus>, Vec<NativePaneObservation>);
+
+    async fn pane_status_snapshot_with_hook_owners(
+        &self,
+        _hook_owners: &HashSet<SessionIdentity>,
+    ) -> (Vec<PaneAgentStatus>, Vec<NativePaneObservation>) {
+        self.pane_status_snapshot().await
+    }
 
     /// Successful SDK list page, before inserting its historical rows. Partial
     /// pages retain first-observation evidence but can never infer a binding.
@@ -1887,6 +2270,9 @@ pub trait SessionRegistry: Send + Sync {
 
     async fn lookup_identity(&self, identity: &SessionIdentity) -> Option<SessionInfo>;
 
+    /// Correlate an InUse row's hook evidence with its exact indexed pane owner.
+    async fn has_in_use_hook_pane_owner(&self, identity: &SessionIdentity) -> bool;
+
     /// Snapshot the full set. Order is unspecified — callers that need a
     /// stable order should sort by `session_id` themselves. The clone is
     /// cheap because `SessionInfo` is small (`Arc<str>` for the id).
@@ -1903,6 +2289,36 @@ pub trait SessionRegistry: Send + Sync {
 
     /// Apply a helper-observed session event to the master-side reducer state.
     async fn apply_event(&self, ev: SessionEvent) -> bool;
+    async fn reconcile_raw_shell_prompt(
+        &self,
+        pane: &str,
+        context: Option<&NativeAgentObservation>,
+        helper_key: Option<&str>,
+    ) -> bool;
+    async fn apply_hook_start(&self, ev: SessionEvent, location: SessionLocation) -> bool;
+    async fn apply_exact_hook_lifecycle(
+        &self,
+        identity: &SessionIdentity,
+        pane: &str,
+        ev: SessionEvent,
+    ) -> bool;
+    async fn apply_provider_error(
+        &self,
+        identity: Option<&SessionIdentity>,
+        pane: &str,
+        reason: &str,
+    ) -> bool;
+
+    /// Clear interaction-owned Attention only when the exact master epoch still owns it.
+    async fn finish_interaction_attention(&self, _identity: &SessionIdentity, _epoch: u64) -> bool {
+        false
+    }
+
+    /// Bind an already-visible interaction candidate when its request arrives later.
+    async fn bind_interaction_attention(&self, _identity: &SessionIdentity, _epoch: u64) -> bool {
+        false
+    }
+
     /// Recover only unchanged history on a connected, unowned native pane.
     /// The caller must first verify that the pane root holds this Copilot lease.
     async fn recover_copilot_prompt(
@@ -2037,12 +2453,20 @@ enum PaneConnectionState {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AttentionOwner {
+    Interaction(u64),
+    InteractionCandidate,
+    HookOnly,
+}
+
 /// Production implementation. Uses `tokio::sync::Mutex` for parity with the
 /// existing master state; the critical sections are all sync HashMap ops
 /// so a future sync-lock conversion is a mechanical swap.
 #[derive(Default)]
 struct RegistryState {
     sessions: HashMap<SessionIdentity, SessionInfo>,
+    attention_owners: HashMap<SessionIdentity, AttentionOwner>,
     identities_by_raw: HashMap<acp::schema::v1::SessionId, HashSet<SessionIdentity>>,
     active_by_pane: HashMap<String, SessionIdentity>,
     // Startup failures can arrive before create_tab returns the pane to bind.
@@ -2053,12 +2477,26 @@ struct RegistryState {
     // their epoch fence; forgetting it would admit delayed reset replays.
     native_panes: HashMap<String, NativePaneState>,
     native_retired_epochs: HashMap<uuid::Uuid, u64>,
+    program_panes: HashMap<String, ProgramPaneState>,
+    program_badge_publications: HashMap<String, ProgramBadgePublications>,
+    // Transport-only negatives for lost admissions. They never occupy a live receipt slot.
+    unadmitted_program_badge_receipts: VecDeque<ProgramBadgeDisposition>,
     hook_pane_progress: HashMap<String, NativeAgentObservation>,
     next_cwd_revision: u64,
     known_raw_ids: HashSet<String>,
     native_listing_completed_at: HashMap<(String, SessionLocation), u64>,
     native_listing_evidence: HashMap<HistoryRowKey, NativeListingEvidence>,
 }
+
+#[derive(Default)]
+struct ProgramBadgePublications {
+    current: Option<(NativeAgentObservation, bool)>,
+    retired: Option<(NativeAgentObservation, bool)>,
+    last_prompt_id: Option<u64>,
+    prompt_revision: Option<u64>,
+}
+
+const MAX_UNADMITTED_PROGRAM_BADGE_RECEIPTS: usize = 256;
 
 #[derive(Default)]
 pub struct InMemoryRegistry {
@@ -2142,6 +2580,15 @@ pub(crate) fn title_is_displayable(cli: Option<&CliSource>, title: &str) -> bool
 
 #[async_trait::async_trait]
 impl SessionRegistry for InMemoryRegistry {
+    async fn invalidate_native_listing(&self, provider: &str, location: &SessionLocation) {
+        let mut state = self.inner.lock().await;
+        state
+            .native_listing_completed_at
+            .remove(&(provider.to_ascii_lowercase(), location.clone()));
+        state.native_listing_evidence.retain(|key, _| {
+            !key.provider_id.eq_ignore_ascii_case(provider) || &key.location != location
+        });
+    }
     async fn has_pending_native_inference(
         &self,
         provider: &str,
@@ -2398,6 +2845,39 @@ impl SessionRegistry for InMemoryRegistry {
         event: SessionEvent,
     ) -> Option<bool> {
         let mut state = self.inner.lock().await;
+        if state.program_panes.iter().any(|(pane, program)| {
+            osc_owner(&state, pane).is_some_and(|identity| {
+                identity.session_id.0.as_ref() == key
+                    && state.sessions.get(identity).is_some_and(|row| {
+                        row.location == SessionLocation::Host && row.session_universe.is_none()
+                    })
+                    && cli
+                        .canonical_provider_id()
+                        .as_deref()
+                        .is_some_and(|provider| {
+                            provider.eq_ignore_ascii_case(&program.admission.provider_id)
+                        })
+            }) || (program.osc_authority.is_none()
+                && program.snapshot.as_ref().is_some_and(|snapshot| {
+                    snapshot.native_lease_active() && snapshot.state.is_some()
+                })
+                && cli.canonical_provider_id().is_some_and(|provider| {
+                    provider.eq_ignore_ascii_case(&program.admission.provider_id)
+                }))
+                && state
+                    .active_by_pane
+                    .get(pane)
+                    .and_then(|identity| state.sessions.get(identity))
+                    .is_some_and(|row| {
+                        row.session_id.to_string() == key
+                            && row.born_bound_pane
+                            && row.location == SessionLocation::Host
+                            && row.session_universe.is_none()
+                            && active_source_pane_session(row)
+                    })
+        }) {
+            return Some(false);
+        }
         let owners: Vec<_> = state
             .native_panes
             .values()
@@ -2430,7 +2910,8 @@ impl SessionRegistry for InMemoryRegistry {
         let event_key = match &event {
             SessionEvent::ToolStarting { key, .. }
             | SessionEvent::ToolCompleted { key }
-            | SessionEvent::Notification { key, .. } => key,
+            | SessionEvent::Notification { key, .. }
+            | SessionEvent::InteractionNotification { key, .. } => key,
             _ => return Some(false),
         };
         if event_key != key {
@@ -2440,11 +2921,20 @@ impl SessionRegistry for InMemoryRegistry {
     }
 
     async fn apply_native_observation(&self, event: NativeAgentObservation) -> bool {
+        self.apply_native_observation_with_prompt_revision(event, None)
+            .await
+    }
+
+    async fn apply_native_observation_with_prompt_revision(
+        &self,
+        event: NativeAgentObservation,
+        prompt_program_revision: Option<u64>,
+    ) -> bool {
         let pane_id = uuid::Uuid::parse_str(&event.pane_id).ok();
         let window_id = event.window_id;
         let mode_epoch = event.mode_epoch;
         let mut state = self.inner.lock().await;
-        let applied = apply_native_observation_locked(&mut state, event);
+        let applied = apply_native_observation_locked(&mut state, event, prompt_program_revision);
         if !applied {
             tracing::debug!(
                 target: "session_registry",
@@ -2455,24 +2945,174 @@ impl SessionRegistry for InMemoryRegistry {
         applied
     }
 
+    async fn apply_program_badge_candidate(
+        &self,
+        event: NativeAgentObservation,
+        apply: bool,
+        recovery: bool,
+    ) -> bool {
+        let NativeObservationKind::ProgramStatus { program_status } = &event.event else {
+            return false;
+        };
+        if !program_status.is_valid()
+            || !exact_program_owner_envelope(&event, &event)
+            || uuid::Uuid::parse_str(&event.pane_id).is_err()
+            || (recovery
+                && (event.mode_epoch == 0
+                    || event.provider_id.trim().is_empty()
+                    || event.tab_id.is_empty()
+                    || event.agent_session_id.as_deref() == Some("")))
+        {
+            return false;
+        }
+        let mut state = self.inner.lock().await;
+        let pane = pane_key(&event.pane_id);
+        let revision = program_status.revision;
+        let admission = state.program_panes.get(&pane);
+        let refused =
+            admission.is_some_and(|program| rejects_recovered_revision(program, &event, revision));
+        if state
+            .unadmitted_program_badge_receipts
+            .iter()
+            .any(|receipt| receipt.revision == revision && receipt.matches_admission(&pane, &event))
+            || (!recovery && refused)
+        {
+            return false;
+        }
+        if state
+            .program_badge_publications
+            .get(&pane)
+            .is_some_and(|publications| {
+                publications.current.iter().chain(publications.retired.iter()).any(|(old, _)| {
+                program_transport_matches(old, &event)
+                    && matches!(&old.event, NativeObservationKind::ProgramStatus { program_status }
+                        if program_status.revision == revision)
+            })
+            })
+        {
+            return false;
+        }
+        if recovery
+            && (refused
+                || !admission.is_some_and(|program| {
+                    program_transport_matches(&program.admission, &event)
+                        && exact_program_owner_envelope(&program.admission, &event)
+                }))
+        {
+            // Master awaits each ordered COM event. Such a probe can follow a
+            // dropped original, but cannot overtake one still queued for delivery.
+            if let Some(receipt) =
+                ProgramBadgeDisposition::new(pane, &event, revision, false, false)
+            {
+                let receipts = &mut state.unadmitted_program_badge_receipts;
+                if receipts.len() == MAX_UNADMITTED_PROGRAM_BADGE_RECEIPTS {
+                    receipts.pop_front();
+                }
+                receipts.push_back(receipt);
+            }
+            return false;
+        }
+        // A recovery probe never replays OSC state. Record the decision under
+        // the same lock so a subsequently delayed original cannot apply it.
+        let applied =
+            apply && !recovery && apply_native_observation_locked(&mut state, event.clone(), None);
+        let approved = has_program_badge_authority(&state, &pane, &event, revision);
+        // A live pane's latest decision must not be evicted by another pane.
+        // Retain a separate prompt decision until the pane/epoch is replaced.
+        let publications = state.program_badge_publications.entry(pane).or_default();
+        let pre_prompt = publications
+            .prompt_revision
+            .is_some_and(|cutoff| revision <= cutoff);
+        let slot = if pre_prompt {
+            &mut publications.retired
+        } else {
+            &mut publications.current
+        };
+        if slot.as_ref().is_some_and(|(old, _)| {
+            matches!(&old.event, NativeObservationKind::ProgramStatus { program_status }
+                if (old.receiver_generation, old.mode_epoch, program_status.revision)
+                    >= (event.receiver_generation, event.mode_epoch, revision))
+        }) {
+            return applied;
+        }
+        let previously_approved = pre_prompt
+            && slot
+                .as_ref()
+                .is_some_and(|(old, approved)| *approved && program_transport_matches(old, &event));
+        let mut publication = event;
+        publication.launch_cwd = None;
+        if let NativeObservationKind::ProgramStatus { program_status } = &mut publication.event {
+            program_status.message = None;
+            program_status.title = None;
+            program_status.task_id = None;
+        }
+        *slot = Some((publication, approved || previously_approved));
+        applied
+    }
+
+    async fn program_badge_dispositions(&self) -> Vec<ProgramBadgeDisposition> {
+        let state = self.inner.lock().await;
+        state
+            .program_badge_publications
+            .values()
+            .flat_map(|publications| {
+                publications
+                    .current
+                    .iter()
+                    .chain(publications.retired.iter())
+            })
+            .filter_map(|(event, approved)| {
+                let NativeObservationKind::ProgramStatus { program_status } = &event.event else {
+                    return None;
+                };
+                let pane = pane_key(&event.pane_id);
+                let active =
+                    has_program_badge_authority(&state, &pane, event, program_status.revision);
+                ProgramBadgeDisposition::new(
+                    pane,
+                    event,
+                    program_status.revision,
+                    *approved,
+                    active,
+                )
+            })
+            .chain(state.unadmitted_program_badge_receipts.iter().cloned())
+            .collect()
+    }
+
     async fn native_pane_observations(&self) -> Vec<NativePaneObservation> {
         let state = self.inner.lock().await;
         native_pane_observations_locked(&state)
     }
 
     async fn pane_status_snapshot(&self) -> (Vec<PaneAgentStatus>, Vec<NativePaneObservation>) {
+        self.pane_status_snapshot_with_hook_owners(&HashSet::new())
+            .await
+    }
+
+    async fn pane_status_snapshot_with_hook_owners(
+        &self,
+        hook_owners: &HashSet<SessionIdentity>,
+    ) -> (Vec<PaneAgentStatus>, Vec<NativePaneObservation>) {
         let state = self.inner.lock().await;
         let native = native_pane_observations_locked(&state);
         let mut panes: HashMap<String, PaneAgentStatus> = native
             .iter()
             .map(|row| {
+                let pane = pane_key(&row.pane_id);
+                let owner = state
+                    .native_panes
+                    .get(&pane)
+                    .and_then(|native| native.bound_identity.as_ref())
+                    .and_then(|identity| state.sessions.get(identity));
                 (
-                    pane_key(&row.pane_id),
+                    pane.clone(),
                     PaneAgentStatus {
-                        pane_id: pane_key(&row.pane_id),
+                        pane_id: pane.clone(),
                         provider_id: row.provider_id.clone(),
                         status: row.status.clone(),
                         agent_session_id: row.agent_session_id.clone(),
+                        session_universe: owner.and_then(|owner| owner.session_universe.clone()),
                         inferred_history_key: row.inferred_history_key.clone(),
                         last_activity_at_ms: Some(row.last_activity_at_ms),
                         cwd: pane_status_cwd(&row.provider_id, None, row.cwd.as_ref()).or_else(
@@ -2487,6 +3127,19 @@ impl SessionRegistry for InMemoryRegistry {
                         mode_epoch: Some(row.mode_epoch),
                         window_id: Some(row.window_id),
                         tab_id: Some(row.tab_id.clone()),
+                        program_status: state
+                            .program_panes
+                            .get(&pane)
+                            .and_then(|program| program.snapshot.clone()),
+                        input_required: owner.is_some_and(session_input_required),
+                        canonical_error: owner.is_some_and(|owner| {
+                            owner.status == Some(AgentStatus::Error) && owner.last_error.is_some()
+                        }),
+                        canonical_working: osc_owner(&state, &pane).is_none()
+                            && owner
+                                .is_some_and(|owner| session_canonical_working(owner, hook_owners)),
+                        osc_authority: osc_authority_presentation(&state, &pane),
+                        input_message: owner.and_then(|owner| owner.attention_reason.clone()),
                     },
                 )
             })
@@ -2537,9 +3190,10 @@ impl SessionRegistry for InMemoryRegistry {
                 pane.clone(),
                 PaneAgentStatus {
                     pane_id: pane.clone(),
-                    provider_id,
+                    provider_id: provider_id.clone(),
                     status,
                     agent_session_id: Some(row.session_id.to_string()),
+                    session_universe: row.session_universe.clone(),
                     inferred_history_key: None,
                     last_activity_at_ms: row.last_activity_at_ms,
                     cwd,
@@ -2547,6 +3201,23 @@ impl SessionRegistry for InMemoryRegistry {
                     mode_epoch: None,
                     window_id: None,
                     tab_id: None,
+                    program_status: state
+                        .program_panes
+                        .get(pane)
+                        .filter(|program| {
+                            program
+                                .admission
+                                .provider_id
+                                .eq_ignore_ascii_case(&provider_id)
+                        })
+                        .and_then(|program| program.snapshot.clone()),
+                    input_required: session_input_required(row),
+                    canonical_error: row.status == Some(AgentStatus::Error)
+                        && row.last_error.is_some(),
+                    canonical_working: osc_owner(&state, pane).is_none()
+                        && session_canonical_working(row, hook_owners),
+                    osc_authority: osc_authority_presentation(&state, pane),
+                    input_message: row.attention_reason.clone(),
                 },
             );
         }
@@ -2619,6 +3290,18 @@ impl SessionRegistry for InMemoryRegistry {
         guard.sessions.get(identity).cloned()
     }
 
+    async fn has_in_use_hook_pane_owner(&self, identity: &SessionIdentity) -> bool {
+        let guard = self.inner.lock().await;
+        guard.sessions.get(identity).is_some_and(|row| {
+            row.status == Some(AgentStatus::InUse)
+                && row.cwd_evidence.hook.is_some()
+                && row
+                    .pane_session_id
+                    .as_deref()
+                    .is_some_and(|pane| guard.active_by_pane.get(&pane_key(pane)) == Some(identity))
+        })
+    }
+
     async fn lookup_active_by_pane(&self, pane_session_id: &str) -> Option<SessionInfo> {
         let guard = self.inner.lock().await;
         let identity = guard.active_by_pane.get(&pane_key(pane_session_id))?;
@@ -2651,7 +3334,148 @@ impl SessionRegistry for InMemoryRegistry {
 
     async fn apply_event(&self, ev: SessionEvent) -> bool {
         let mut guard = self.inner.lock().await;
+        if let SessionEvent::PaneClosed { pane_session_id } = &ev {
+            let pane = pane_key(pane_session_id);
+            guard.program_badge_publications.remove(&pane);
+            guard
+                .unadmitted_program_badge_receipts
+                .retain(|receipt| receipt.pane_id != pane);
+        }
         apply_event_locked(&mut guard, ev, None)
+    }
+
+    async fn reconcile_raw_shell_prompt(
+        &self,
+        pane: &str,
+        context: Option<&NativeAgentObservation>,
+        helper_key: Option<&str>,
+    ) -> bool {
+        let mut state = self.inner.lock().await;
+        let pane = pane_key(pane);
+        let program = state.program_panes.get(&pane);
+        if let Some(context) = context {
+            let NativeObservationKind::ForegroundRetired {
+                prompt_id: Some(prompt_id),
+                ..
+            } = context.event
+            else {
+                return false;
+            };
+            let Some(program) = program else {
+                return false;
+            };
+            let admission = &program.admission;
+            if pane_key(&context.pane_id) != pane
+                || !exact_program_owner_envelope(admission, context)
+                || !program_transport_matches(admission, context)
+                || program_owner(&state, &pane, admission, context).is_none()
+                || program.retired_prompt_id.is_some_and(|id| prompt_id <= id)
+            {
+                return false;
+            }
+        }
+        if osc_owner(&state, &pane).is_some()
+            || (program.is_some_and(|program| program.protect_retired_binding)
+                && prompt_retired_owner(&state, &pane).is_some())
+        {
+            return false;
+        }
+        let Some(owner) = state.active_by_pane.get(&pane).cloned() else {
+            return false;
+        };
+        // An unordered fallback without admission context cannot safely retire a
+        // managed turn, even when the same session ID is still bound.
+        if helper_key.is_some_and(|key| {
+            owner.session_id.0.as_ref() != key || (context.is_none() && program.is_some())
+        }) {
+            return false;
+        }
+        if !state.sessions.get(&owner).is_some_and(|row| {
+            crate::agent_sessions::OriginFilter::ShellOnly.matches_opt(row.origin.as_ref())
+                && matches!(
+                    row.status,
+                    Some(
+                        AgentStatus::Idle
+                            | AgentStatus::Working
+                            | AgentStatus::Attention
+                            | AgentStatus::Error
+                    )
+                )
+                && row
+                    .pane_session_id
+                    .as_deref()
+                    .is_some_and(|id| pane_key(id) == pane)
+        }) {
+            return false;
+        }
+        apply_event_locked(
+            &mut state,
+            SessionEvent::PaneClosed {
+                pane_session_id: pane,
+            },
+            None,
+        )
+    }
+
+    async fn apply_hook_start(&self, ev: SessionEvent, location: SessionLocation) -> bool {
+        let mut state = self.inner.lock().await;
+        apply_start_at_location_locked(&mut state, ev, location)
+    }
+
+    async fn apply_exact_hook_lifecycle(
+        &self,
+        identity: &SessionIdentity,
+        pane: &str,
+        ev: SessionEvent,
+    ) -> bool {
+        let mut state = self.inner.lock().await;
+        let pane = pane_key(pane);
+        if state.active_by_pane.get(&pane) != Some(identity)
+            || !matches!(
+                ev,
+                SessionEvent::SessionStopped { .. }
+                    | SessionEvent::SessionStoppedIfOwner { .. }
+                    | SessionEvent::SessionUnbound { .. }
+                    | SessionEvent::SessionRenamed { .. }
+            )
+        {
+            return false;
+        }
+        apply_event_qualified_at_ms(&mut state, ev, Some(identity), now_ms())
+    }
+
+    async fn apply_provider_error(
+        &self,
+        identity: Option<&SessionIdentity>,
+        pane: &str,
+        reason: &str,
+    ) -> bool {
+        let mut state = self.inner.lock().await;
+        let pane = pane_key(pane);
+        let Some(owner) = state.active_by_pane.get(&pane).cloned() else {
+            return false;
+        };
+        if identity.is_some_and(|identity| identity != &owner)
+            || osc_owner(&state, &pane).is_some()
+            || state.native_panes.contains_key(&pane)
+            || matches!(
+                state.pane_connections.get(&pane),
+                Some(PaneConnectionState::Failed { .. })
+            )
+        {
+            return false;
+        }
+        apply_connection_failure_locked(&mut state, &pane, reason, now_ms())
+    }
+
+    async fn finish_interaction_attention(&self, identity: &SessionIdentity, epoch: u64) -> bool {
+        let mut guard = self.inner.lock().await;
+        finish_interaction_attention_locked(&mut guard, identity, epoch, now_ms())
+    }
+
+    async fn bind_interaction_attention(&self, identity: &SessionIdentity, epoch: u64) -> bool {
+        let mut guard = self.inner.lock().await;
+        bind_interaction_attention_locked(&mut guard, identity, epoch)
     }
 
     async fn recover_copilot_prompt(
@@ -2823,18 +3647,33 @@ impl SessionRegistry for InMemoryRegistry {
                 };
             }
         }
-        let sid = match &ev {
-            SessionEvent::SessionStarted { key, .. } => {
-                Some(acp::schema::v1::SessionId::new(key.clone()))
+        let applied = if preserve_live_binding {
+            if let SessionEvent::SessionStarted {
+                pane_session_id,
+                key,
+                ..
+            } = &ev
+            {
+                if matches!(location, SessionLocation::Wsl { .. }) {
+                    if let Some(owner) = state
+                        .active_by_pane
+                        .get(&pane_key(pane_session_id))
+                        .filter(|owner| owner.session_id.0.as_ref() == key)
+                        .cloned()
+                    {
+                        rekey_location_locked(&mut state, &owner, location)
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
+            } else {
+                false
             }
-            _ => None,
+        } else {
+            apply_start_at_location_locked(&mut state, ev, location)
         };
-        let mut applied = !preserve_live_binding && apply_event_locked(&mut state, ev, None);
-        if matches!(location, SessionLocation::Wsl { .. }) {
-            if let Some(sid) = sid {
-                applied |= set_location_locked(&mut state, &sid, location);
-            }
-        }
         BornBoundEventResult {
             applied,
             native_pane_owned: false,
@@ -3225,6 +4064,7 @@ fn register_native_born_binding_locked(
         }
         // Explicit foreground replacement is not evidence of process exit.
         // Detach before assignment, whose normal resume path ends competitors.
+        retire_osc_identity_locked(state, previous);
         state.active_by_pane.remove(&pane);
         if let Some(row) = state.sessions.get_mut(previous) {
             row.pane_session_id = None;
@@ -3287,13 +4127,31 @@ fn set_location_locked(
     let Some(identity) = unique_identity_for_raw(state, sid) else {
         return false;
     };
-    let Some(mut entry) = remove_identity_locked(state, &identity) else {
+    rekey_location_locked(state, &identity, location)
+}
+
+fn rekey_location_locked(
+    state: &mut RegistryState,
+    identity: &SessionIdentity,
+    location: SessionLocation,
+) -> bool {
+    let Some(mut entry) = state.sessions.get(identity).cloned() else {
         return false;
     };
-    let changed = entry.location != location;
+    if entry.location == location {
+        return false;
+    }
     entry.location = location;
+    let destination = SessionIdentity::from_info(&entry);
+    if &destination != identity && state.sessions.contains_key(&destination) {
+        return false;
+    }
+    retire_osc_identity_locked(state, identity);
+    if let Some(row) = remove_identity_locked(state, identity) {
+        entry.status = row.status;
+    }
     upsert_locked(state, entry);
-    changed
+    true
 }
 
 fn native_bound_identity(
@@ -3340,9 +4198,549 @@ fn native_bound_identity(
     Some(identity)
 }
 
+fn osc_owner<'a>(state: &'a RegistryState, pane: &str) -> Option<&'a SessionIdentity> {
+    let owner = &state.program_panes.get(pane)?.osc_authority.as_ref()?.owner;
+    (state.active_by_pane.get(pane) == Some(owner)).then_some(owner)
+}
+
+fn osc_authority_presentation(
+    state: &RegistryState,
+    pane: &str,
+) -> Option<OscAuthorityPresentation> {
+    osc_owner(state, pane)?;
+    let program = state.program_panes.get(pane)?;
+    Some(OscAuthorityPresentation {
+        mode_epoch: program.admission.mode_epoch,
+        since_revision: program.osc_authority.as_ref()?.since_revision,
+    })
+}
+
+fn has_program_badge_authority(
+    state: &RegistryState,
+    pane: &str,
+    event: &NativeAgentObservation,
+    revision: u64,
+) -> bool {
+    state.program_panes.get(pane).is_some_and(|program| {
+        exact_program_owner_envelope(&program.admission, event)
+            && program_transport_matches(&program.admission, event)
+            && program.osc_authority.as_ref().is_some_and(|authority| {
+                authority.since_revision <= revision
+                    && program_owner(state, pane, &program.admission, event)
+                        == Some(&authority.owner)
+            })
+    })
+}
+
+fn prompt_retired_owner<'a>(state: &'a RegistryState, pane: &str) -> Option<&'a SessionIdentity> {
+    let owner = state
+        .program_panes
+        .get(pane)?
+        .prompt_retired_owner
+        .as_ref()?;
+    (state.active_by_pane.get(pane) == Some(owner)).then_some(owner)
+}
+
+fn inactive_retained_result(snapshot: &ProgramStatusSnapshot) -> bool {
+    snapshot.observed
+        && !snapshot.native_lease_active()
+        && snapshot.working == 0
+        && snapshot.blocked == 0
+        && (snapshot.unseen_done > 0 || snapshot.unseen_error > 0)
+}
+
+fn begin_hook_foreground_locked(state: &mut RegistryState, identity: &SessionIdentity) {
+    let Some(pane) = state
+        .sessions
+        .get(identity)
+        .and_then(|row| row.pane_session_id.as_deref())
+        .map(pane_key)
+    else {
+        return;
+    };
+    if prompt_retired_owner(state, &pane) == Some(identity) {
+        if let Some(program) = state.program_panes.get_mut(&pane) {
+            program.protect_retired_binding = false;
+        }
+    }
+}
+
+fn inactive_empty_program(snapshot: &ProgramStatusSnapshot) -> bool {
+    !snapshot.native_lease_active()
+        && snapshot.state.is_none()
+        && [
+            snapshot.working,
+            snapshot.blocked,
+            snapshot.done,
+            snapshot.error,
+            snapshot.unseen_done,
+            snapshot.unseen_error,
+        ] == [0; 6]
+}
+
+fn retire_osc_locked(state: &mut RegistryState, pane: &str, keep_results: bool) -> bool {
+    let Some(program) = state.program_panes.get_mut(pane) else {
+        return false;
+    };
+    let owner = program
+        .osc_authority
+        .take()
+        .map(|authority| authority.owner);
+    if owner.is_none() && (keep_results || program.prompt_retired_owner.is_none()) {
+        return false;
+    }
+    if keep_results {
+        program.snapshot = program.snapshot.take().filter(inactive_retained_result);
+        program.prompt_retired_owner = owner.clone();
+        program.protect_retired_binding = true;
+    } else {
+        // A replacement Reset may already have installed a new admission.
+        if state
+            .hook_pane_progress
+            .get(pane)
+            .is_some_and(|progress| program_transport_matches(&program.admission, progress))
+        {
+            state.hook_pane_progress.remove(pane);
+        }
+        state.program_panes.remove(pane);
+    }
+    if let Some(owner) = owner {
+        if let Some(native) = state.native_panes.get_mut(pane) {
+            native.observation.status = AgentStatus::Idle;
+        }
+        if let Some(row) = state.sessions.get_mut(&owner) {
+            row.status = Some(AgentStatus::Idle);
+        }
+    }
+    true
+}
+
+fn retire_osc_identity_locked(state: &mut RegistryState, identity: &SessionIdentity) {
+    if let Some(pane) = state
+        .sessions
+        .get(identity)
+        .and_then(|row| row.pane_session_id.as_deref())
+        .map(pane_key)
+    {
+        if osc_owner(state, &pane) == Some(identity)
+            || prompt_retired_owner(state, &pane) == Some(identity)
+        {
+            retire_osc_locked(state, &pane, false);
+        }
+    }
+}
+
 fn apply_native_observation_locked(
     state: &mut RegistryState,
+    mut event: NativeAgentObservation,
+    prompt_program_revision: Option<u64>,
+) -> bool {
+    let pane = pane_key(&event.pane_id);
+    let reset = matches!(event.event, NativeObservationKind::Reset { .. });
+    if let Some(program) = state.program_panes.get(&pane) {
+        if event.receiver_generation < program.admission.receiver_generation
+            || (reset && event.mode_epoch < program.admission.mode_epoch)
+        {
+            return false;
+        }
+    }
+    if matches!(
+        state.pane_connections.get(&pane),
+        Some(PaneConnectionState::Failed { .. })
+    ) && !matches!(event.event, NativeObservationKind::Removed)
+    {
+        // Generation-less legacy OFF resets reconcile failed native bindings
+        // without installing any Program Status admission.
+        if event.receiver_generation.is_none()
+            && matches!(
+                event.event,
+                NativeObservationKind::Reset {
+                    tracking_enabled: false
+                }
+            )
+        {
+            return apply_legacy_native_observation_locked(state, event, false);
+        }
+        return false;
+    }
+    if let NativeObservationKind::ProgramStatus { program_status } = &event.event {
+        return apply_program_observation_locked(state, &event, program_status);
+    }
+    if let NativeObservationKind::ForegroundRetired {
+        cause: ForegroundRetirementCause::ShellPrompt,
+        prompt_id,
+    } = event.event
+    {
+        let matches = |program: &ProgramPaneState| {
+            exact_program_owner_envelope(&program.admission, &event)
+                && program_transport_matches(&program.admission, &event)
+                && prompt_id
+                    .zip(program.retired_prompt_id)
+                    .is_none_or(|(id, retired)| id > retired)
+        };
+        let Some(program) = state
+            .program_panes
+            .get(&pane)
+            .filter(|program| matches(program))
+        else {
+            return false;
+        };
+        let owner = program_owner(state, &pane, &program.admission, &event);
+        let retired = owner.is_some()
+            && owner
+                == program
+                    .osc_authority
+                    .as_ref()
+                    .map(|authority| &authority.owner);
+        let duplicate = program.protect_retired_binding
+            && owner.is_some()
+            && owner == program.prompt_retired_owner.as_ref();
+        let prompt_program_revision =
+            prompt_program_revision.filter(|revision| *revision <= (1_u64 << 53) - 1);
+        if let Some(revision) = prompt_program_revision {
+            // The sender may already have published a candidate that has not
+            // arrived here. An old pre-prompt publication cannot start a turn.
+            if let Some(program) = state.program_panes.get_mut(&pane) {
+                program.last_seen_revision =
+                    Some(program.last_seen_revision.unwrap_or(0).max(revision));
+            }
+        }
+        if prompt_program_revision.is_some() || state.program_badge_publications.contains_key(&pane)
+        {
+            let publications = state
+                .program_badge_publications
+                .entry(pane.clone())
+                .or_default();
+            if prompt_id
+                .zip(publications.last_prompt_id)
+                .is_none_or(|(id, last)| id > last)
+            {
+                if publications.current.as_ref().is_some_and(|(candidate, _)| {
+                    program_transport_matches(candidate, &event)
+                        && matches!(&candidate.event, NativeObservationKind::ProgramStatus { program_status }
+                            if prompt_program_revision.is_none_or(|cutoff| program_status.revision <= cutoff))
+                }) {
+                    publications.retired = publications.current.take();
+                }
+                publications.last_prompt_id = prompt_id;
+                publications.prompt_revision = prompt_program_revision;
+            }
+        }
+        if !retired && !duplicate {
+            return false;
+        }
+        if retired {
+            retire_osc_locked(state, &pane, true);
+        }
+        if let Some(program) = state.program_panes.get_mut(&pane) {
+            program.retired_prompt_id = prompt_id.or(program.retired_prompt_id);
+        }
+        return retired;
+    }
+    if matches!(
+        event.event,
+        NativeObservationKind::Progress { .. } | NativeObservationKind::Bell
+    ) && (osc_owner(state, &pane).is_some()
+        || state.program_panes.get(&pane).is_some_and(|program| {
+            program
+                .snapshot
+                .as_ref()
+                .is_some_and(ProgramStatusSnapshot::native_lease_active)
+        }))
+    {
+        return false;
+    }
+    let removed = matches!(event.event, NativeObservationKind::Removed);
+    let admitted_removal = removed
+        && state
+            .program_panes
+            .get(&pane)
+            .is_some_and(|program| program_transport_matches(&program.admission, &event));
+    let receiver_replaced = reset
+        && state.program_panes.get(&pane).is_some_and(|program| {
+            matches!((program.admission.receiver_generation, event.receiver_generation),
+            (Some(old), Some(new)) if new > old)
+        });
+    let had_authority = osc_owner(state, &pane).is_some();
+    if reset && had_authority {
+        event.current_progress_state = None;
+    }
+    let applied = apply_legacy_native_observation_locked(state, event.clone(), receiver_replaced);
+    if applied && reset {
+        if let Some(publications) = state.program_badge_publications.get_mut(&pane) {
+            publications.current = publications
+                .current
+                .take()
+                .filter(|(candidate, _)| program_transport_matches(&event, candidate));
+            publications.retired = None;
+            publications.last_prompt_id = None;
+            publications.prompt_revision = None;
+            if publications.current.is_none() {
+                state.program_badge_publications.remove(&pane);
+            }
+        }
+        if had_authority {
+            retire_osc_locked(state, &pane, false);
+        }
+        // A later matching Reset may replay the same Core snapshot. Preserve the
+        // refusal for that revision even after the detached receipt is evicted.
+        let rejected_recovery_through = state
+            .unadmitted_program_badge_receipts
+            .iter()
+            .filter(|receipt| receipt.matches_admission(&pane, &event))
+            .map(|receipt| receipt.revision)
+            .chain(state.program_panes.get(&pane).and_then(|program| {
+                (program_transport_matches(&program.admission, &event)
+                    && exact_program_owner_envelope(&program.admission, &event))
+                .then_some(program.rejected_recovery_through)
+                .flatten()
+            }))
+            .max();
+        state.program_panes.insert(
+            pane.clone(),
+            ProgramPaneState {
+                admission: event,
+                snapshot: None,
+                last_seen_revision: None,
+                rejected_recovery_through,
+                osc_authority: None,
+                prompt_retired_owner: None,
+                retired_prompt_id: None,
+                protect_retired_binding: false,
+            },
+        );
+    }
+    if removed && (applied || admitted_removal) {
+        state.program_badge_publications.remove(&pane);
+        state
+            .unadmitted_program_badge_receipts
+            .retain(|receipt| receipt.pane_id != pane);
+        retire_osc_locked(state, &pane, false);
+        state.program_panes.remove(&pane);
+    }
+    applied || admitted_removal
+}
+
+fn exact_program_owner_envelope(
+    admission: &NativeAgentObservation,
+    event: &NativeAgentObservation,
+) -> bool {
+    event.agent_session_id.is_some()
+        && event.agent_session_id == admission.agent_session_id
+        && event
+            .location
+            .as_ref()
+            .is_some_and(SessionLocation::is_actionable)
+        && event.location == admission.location
+}
+
+fn rejects_recovered_revision(
+    program: &ProgramPaneState,
+    event: &NativeAgentObservation,
+    revision: u64,
+) -> bool {
+    program
+        .rejected_recovery_through
+        .is_some_and(|cutoff| revision <= cutoff)
+        && program_transport_matches(&program.admission, event)
+        && exact_program_owner_envelope(&program.admission, event)
+}
+
+fn program_transport_matches(
+    admission: &NativeAgentObservation,
+    event: &NativeAgentObservation,
+) -> bool {
+    admission.mode_epoch == event.mode_epoch
+        && admission.receiver_generation == event.receiver_generation
+        && admission
+            .provider_id
+            .eq_ignore_ascii_case(event.provider_id.trim())
+        && admission.window_id == event.window_id
+        && admission.tab_id == event.tab_id
+        && event
+            .agent_session_id
+            .as_ref()
+            .is_none_or(|id| admission.agent_session_id.as_ref() == Some(id))
+        && event
+            .location
+            .as_ref()
+            .is_none_or(|location| admission.location.as_ref() == Some(location))
+}
+
+fn program_owner<'a>(
+    state: &'a RegistryState,
+    pane: &str,
+    admission: &NativeAgentObservation,
+    event: &NativeAgentObservation,
+) -> Option<&'a SessionIdentity> {
+    let unambiguous = state
+        .sessions
+        .values()
+        .filter(|row| {
+            active_source_pane_session(row)
+                && row
+                    .pane_session_id
+                    .as_deref()
+                    .is_some_and(|id| pane_key(id) == pane)
+        })
+        .take(2)
+        .count()
+        == 1;
+    state.active_by_pane.get(pane).filter(|identity| {
+        unambiguous
+            && state.sessions.get(*identity).is_some_and(|row| {
+                active_source_pane_session(row)
+                    && row
+                        .pane_session_id
+                        .as_deref()
+                        .is_some_and(|id| pane_key(id) == pane)
+                    && row.origin != Some(SessionOrigin::AgentPane)
+                    && (row.born_bound_pane || exact_program_owner_envelope(admission, event))
+                    && row.session_universe.is_none()
+                    && row.provider_id.as_deref().is_some_and(|provider| {
+                        provider.eq_ignore_ascii_case(&admission.provider_id)
+                    })
+                    && admission
+                        .agent_session_id
+                        .as_ref()
+                        .is_none_or(|id| row.session_id.to_string() == *id)
+                    && admission
+                        .location
+                        .as_ref()
+                        .is_none_or(|location| row.location == *location)
+            })
+    })
+}
+
+fn apply_program_observation_locked(
+    state: &mut RegistryState,
+    event: &NativeAgentObservation,
+    snapshot: &ProgramStatusSnapshot,
+) -> bool {
+    let pane = pane_key(&event.pane_id);
+    let Some(program) = state.program_panes.get(&pane) else {
+        return false;
+    };
+    if !snapshot.is_valid()
+        || !program_transport_matches(&program.admission, event)
+        || rejects_recovered_revision(program, event, snapshot.revision)
+        || program
+            .last_seen_revision
+            .is_some_and(|revision| snapshot.revision <= revision)
+    {
+        return false;
+    }
+    let qualified_report = exact_program_owner_envelope(&program.admission, event);
+    let identity = program_owner(state, &pane, &program.admission, event).cloned();
+    let retained = inactive_retained_result(snapshot);
+    if program.osc_authority.is_none()
+        && (retained || inactive_empty_program(snapshot))
+        && qualified_report
+        && identity.is_some()
+        && identity.as_ref() == prompt_retired_owner(state, &pane)
+    {
+        // Core's prompt cleanup can be published after the retirement event.
+        // Keep only its presentation; do not touch authority or row activity.
+        if let Some(program) = state.program_panes.get_mut(&pane) {
+            let changed = retained || program.snapshot.is_some();
+            program.snapshot = retained.then(|| snapshot.clone());
+            program.last_seen_revision = Some(snapshot.revision);
+            return changed;
+        }
+        return false;
+    }
+    let status = match snapshot.state {
+        Some(ProgramState::Blocked) => AgentStatus::Attention,
+        Some(ProgramState::Working) => AgentStatus::Working,
+        Some(ProgramState::Error) => AgentStatus::Error,
+        Some(ProgramState::Idle | ProgramState::Done) | None => AgentStatus::Idle,
+    };
+    let eligible = matches!(
+        program.admission.provider_id.to_ascii_lowercase().as_str(),
+        "copilot" | "claude" | "codex" | "opencode" | "antigravity"
+    );
+    let promotion_owner = identity
+        .as_ref()
+        .filter(|owner| owner.history_key.is_some());
+    let authority = if let Some(authority) = program.osc_authority.clone() {
+        if !qualified_report || promotion_owner != Some(&authority.owner) {
+            return false;
+        }
+        Some(authority)
+    } else if qualified_report && eligible {
+        let Some(owner) = promotion_owner else {
+            return false;
+        };
+        if snapshot.native_lease_active != Some(true)
+            || !snapshot.observed
+            || snapshot.state.is_none()
+        {
+            // An inactive replay advances the stream without changing presentation.
+            if let Some(program) = state.program_panes.get_mut(&pane) {
+                program.last_seen_revision = Some(snapshot.revision);
+            }
+            return false;
+        }
+        Some(OscAuthority {
+            owner: owner.clone(),
+            since_revision: snapshot.revision,
+        })
+    } else {
+        None
+    };
+    let now = now_ms();
+    if let Some(OscAuthority { owner, .. }) = &authority {
+        state.attention_owners.remove(owner);
+        if let Some(progress) = state.hook_pane_progress.get_mut(&pane) {
+            progress.current_progress_state = None;
+        }
+        if let Some(native) = state.native_panes.get_mut(&pane) {
+            native.observation.status = status.clone();
+            native.observation.last_activity_at_ms = now;
+        }
+        if let Some(row) = state.sessions.get_mut(owner) {
+            row.status = Some(status);
+            row.last_activity_at_ms = Some(now);
+            row.current_tool = None;
+            row.attention_reason = None;
+            row.last_error = None;
+            row.attention_timestamp_ms = None;
+            row.attention_cooldown_until_ms = None;
+        }
+    } else if !event.canonical_owned {
+        if let Some(native) = state.native_panes.get_mut(&pane) {
+            native.observation.status = status.clone();
+            native.observation.last_activity_at_ms = now;
+        }
+        if let Some(row) = identity
+            .as_ref()
+            .and_then(|identity| state.sessions.get_mut(identity))
+        {
+            let canonical_attention = session_input_required(row);
+            let canonical_failure =
+                row.status == Some(AgentStatus::Error) && row.last_error.is_some();
+            if !canonical_attention && !canonical_failure {
+                row.status = Some(status);
+                row.last_activity_at_ms = Some(now);
+            }
+        }
+    }
+    if let Some(program) = state.program_panes.get_mut(&pane) {
+        program.snapshot = Some(snapshot.clone());
+        program.last_seen_revision = Some(snapshot.revision);
+        if authority.is_some() {
+            program.prompt_retired_owner = None;
+            program.protect_retired_binding = false;
+        }
+        program.osc_authority = authority;
+    }
+    true
+}
+
+fn apply_legacy_native_observation_locked(
+    state: &mut RegistryState,
     event: NativeAgentObservation,
+    receiver_replaced: bool,
 ) -> bool {
     let Ok(pane_id) = uuid::Uuid::parse_str(&event.pane_id) else {
         return false;
@@ -3393,11 +4791,12 @@ fn apply_native_observation_locked(
     }
     let old = state.native_panes.get(&pane);
     if reset {
-        if old.is_some_and(|old| event.mode_epoch <= old.observation.mode_epoch)
-            || state
-                .native_retired_epochs
-                .get(&pane_id)
-                .is_some_and(|epoch| event.mode_epoch <= *epoch)
+        if !receiver_replaced
+            && (old.is_some_and(|old| event.mode_epoch <= old.observation.mode_epoch)
+                || state
+                    .native_retired_epochs
+                    .get(&pane_id)
+                    .is_some_and(|epoch| event.mode_epoch <= *epoch))
         {
             return false;
         }
@@ -3446,6 +4845,8 @@ fn apply_native_observation_locked(
         NativeObservationKind::Progress { progress_state: 2 } => (AgentStatus::Error, true, false),
         NativeObservationKind::Progress { .. } => return false,
         NativeObservationKind::Bell => (AgentStatus::Attention, true, false),
+        NativeObservationKind::ProgramStatus { .. }
+        | NativeObservationKind::ForegroundRetired { .. } => return false,
         NativeObservationKind::Removed => (AgentStatus::Ended, false, true),
     };
     let mut observation = NativePaneObservation {
@@ -3592,12 +4993,7 @@ fn apply_native_observation_locked(
         {
             // Generic terminal progress does not prove that a canonical
             // request for input was answered. Native-only BEL has no such context.
-            let canonical_attention = row.status == Some(AgentStatus::Attention)
-                && (row.attention_reason.is_some()
-                    || row
-                        .current_tool
-                        .as_deref()
-                        .is_some_and(crate::agent_sessions::is_user_input_tool));
+            let canonical_attention = session_input_required(row);
             if !(generic_activity && canonical_attention) {
                 row.status = Some(status);
                 row.current_tool = None;
@@ -3653,6 +5049,21 @@ fn active_source_pane_session(info: &SessionInfo) -> bool {
     ) && source_pane_session_identity(info)
 }
 
+fn session_input_required(info: &SessionInfo) -> bool {
+    info.status == Some(AgentStatus::Attention)
+        && (info.attention_reason.is_some()
+            || info
+                .current_tool
+                .as_deref()
+                .is_some_and(crate::agent_sessions::is_user_input_tool))
+}
+
+fn session_canonical_working(info: &SessionInfo, hook_owners: &HashSet<SessionIdentity>) -> bool {
+    info.status == Some(AgentStatus::Working)
+        && (info.origin == Some(SessionOrigin::AgentPane)
+            || hook_owners.contains(&SessionIdentity::from_info(info)))
+}
+
 fn source_pane_session_identity(info: &SessionInfo) -> bool {
     let id = info.session_id.0.as_ref();
     // Qualified provider identity takes precedence over legacy CLI stamps.
@@ -3666,9 +5077,24 @@ fn source_pane_session_identity(info: &SessionInfo) -> bool {
 }
 
 fn upsert_locked(state: &mut RegistryState, mut info: SessionInfo) {
+    info.pane_status = None;
     info.cwd_evidence.revision = advance_cwd_revision(state);
     state.known_raw_ids.insert(info.session_id.to_string());
     let identity = SessionIdentity::from_info(&info);
+    if state.sessions.get(&identity).is_some_and(|old| {
+        old.pane_session_id.as_deref().map(pane_key)
+            != info.pane_session_id.as_deref().map(pane_key)
+    }) {
+        retire_osc_identity_locked(state, &identity);
+    }
+    if let Some(pane) = info.pane_session_id.as_deref().map(pane_key) {
+        if osc_owner(state, &pane)
+            .or_else(|| prompt_retired_owner(state, &pane))
+            .is_some_and(|owner| owner != &identity)
+        {
+            retire_osc_locked(state, &pane, false);
+        }
+    }
     if let Some(old) = state.sessions.get(&identity) {
         if let Some(native) = old
             .pane_session_id
@@ -3714,6 +5140,15 @@ fn remove_identity_locked(
     state: &mut RegistryState,
     identity: &SessionIdentity,
 ) -> Option<SessionInfo> {
+    retire_osc_identity_locked(state, identity);
+    take_identity_locked(state, identity)
+}
+
+fn take_identity_locked(
+    state: &mut RegistryState,
+    identity: &SessionIdentity,
+) -> Option<SessionInfo> {
+    state.attention_owners.remove(identity);
     let removed = state.sessions.remove(identity);
     if let Some(info) = &removed {
         if let Some(pane) = info.pane_session_id.as_deref() {
@@ -3830,8 +5265,14 @@ fn assign_resume_pane_identity_locked(
     let Some(entry) = state.sessions.get_mut(identity) else {
         return false;
     };
+    let promoted_in_use = entry.status == Some(AgentStatus::InUse);
+    if promoted_in_use {
+        // `InUse` is an external history snapshot hint, not a live master
+        // binding. An authoritative resume pane assignment makes it live.
+        entry.status = Some(AgentStatus::Idle);
+    }
     if entry.pane_session_id.as_deref() == Some(pane_session_id.as_str()) {
-        return revived;
+        return revived || promoted_in_use;
     }
     if let Some(old_pane) = entry.pane_session_id.take() {
         let old_pane = pane_key(&old_pane);
@@ -3923,6 +5364,7 @@ fn unique_matching_identity_for_raw(
 
 #[allow(dead_code)] // Used through apply_event once Task B forwards hook events.
 fn end_entry(state: &mut RegistryState, identity: &SessionIdentity, now: u64) -> bool {
+    retire_osc_identity_locked(state, identity);
     let revision = advance_cwd_revision(state);
     let Some(entry) = state.sessions.get_mut(identity) else {
         return false;
@@ -3977,6 +5419,7 @@ fn apply_connection_failure_locked(
     let Some(identity) = state.active_by_pane.get(pane).cloned() else {
         return false;
     };
+    retire_osc_locked(state, pane, false);
     if state.sessions.get(&identity).is_some_and(|entry| {
         entry.born_bound_pane
             && matches!(entry.status, Some(AgentStatus::Idle | AgentStatus::Error))
@@ -4016,6 +5459,103 @@ fn apply_event_locked(
     apply_event_qualified_at_ms(state, ev, qualified_activity, now_ms())
 }
 
+fn finish_interaction_attention_locked(
+    state: &mut RegistryState,
+    identity: &SessionIdentity,
+    epoch: u64,
+    now: u64,
+) -> bool {
+    if state.attention_owners.get(identity) != Some(&AttentionOwner::Interaction(epoch)) {
+        return false;
+    }
+    let Some(entry) = state.sessions.get_mut(identity) else {
+        state.attention_owners.remove(identity);
+        return false;
+    };
+    if entry.status != Some(AgentStatus::Attention) {
+        state.attention_owners.remove(identity);
+        return false;
+    }
+    let completed_user_input = entry
+        .current_tool
+        .as_deref()
+        .is_some_and(crate::agent_sessions::is_user_input_tool);
+    if completed_user_input {
+        entry.current_tool = None;
+    }
+    entry.status = Some(if completed_user_input || entry.current_tool.is_some() {
+        AgentStatus::Working
+    } else {
+        AgentStatus::Idle
+    });
+    entry.attention_reason = None;
+    entry.attention_timestamp_ms = None;
+    entry.attention_cooldown_until_ms = None;
+    entry.last_activity_at_ms = Some(now);
+    state.attention_owners.remove(identity);
+    true
+}
+
+fn bind_interaction_attention_locked(
+    state: &mut RegistryState,
+    identity: &SessionIdentity,
+    epoch: u64,
+) -> bool {
+    if state
+        .sessions
+        .get(identity)
+        .is_some_and(|row| row.status == Some(AgentStatus::Attention))
+        && state.attention_owners.get(identity) == Some(&AttentionOwner::InteractionCandidate)
+    {
+        state
+            .attention_owners
+            .insert(identity.clone(), AttentionOwner::Interaction(epoch));
+        true
+    } else {
+        false
+    }
+}
+
+fn apply_attention_event_locked(
+    state: &mut RegistryState,
+    qualified_activity: Option<&SessionIdentity>,
+    key: String,
+    message: String,
+    timestamp_ms: Option<u64>,
+    owner: AttentionOwner,
+    now: u64,
+) -> bool {
+    let sid = acp::schema::v1::SessionId::new(key);
+    let Some(identity) = qualified_activity
+        .cloned()
+        .or_else(|| unique_identity_for_raw(state, &sid))
+    else {
+        return false;
+    };
+    let Some(entry) = state.sessions.get_mut(&identity) else {
+        return false;
+    };
+    if matches!(
+        entry.status,
+        Some(AgentStatus::Ended | AgentStatus::Historical)
+    ) {
+        return false;
+    }
+    entry.attention_timestamp_ms = if entry.status == Some(AgentStatus::Attention) {
+        entry.attention_timestamp_ms.max(timestamp_ms)
+    } else {
+        timestamp_ms
+    };
+    entry.status = Some(AgentStatus::Attention);
+    entry.attention_cooldown_until_ms = (entry.cli_source == Some(CliSource::Copilot))
+        .then_some(now.saturating_add(crate::agent_sessions::COPILOT_ATTENTION_COOLDOWN_MS));
+    entry.attention_reason = Some(message);
+    entry.last_activity_at_ms = Some(now);
+    begin_hook_foreground_locked(state, &identity);
+    state.attention_owners.insert(identity, owner);
+    true
+}
+
 #[cfg(test)]
 fn apply_event_at_ms(state: &mut RegistryState, ev: SessionEvent, now: u64) -> bool {
     apply_event_qualified_at_ms(state, ev, None, now)
@@ -4027,28 +5567,90 @@ fn apply_event_qualified_at_ms(
     qualified_activity: Option<&SessionIdentity>,
     now: u64,
 ) -> bool {
-    let unqualified_activity_key = match &ev {
+    apply_event_with_location_at_ms(state, ev, qualified_activity, None, now)
+}
+
+fn apply_start_at_location_locked(
+    state: &mut RegistryState,
+    ev: SessionEvent,
+    location: SessionLocation,
+) -> bool {
+    apply_event_with_location_at_ms(state, ev, None, Some(location), now_ms())
+}
+
+fn apply_event_with_location_at_ms(
+    state: &mut RegistryState,
+    ev: SessionEvent,
+    qualified_activity: Option<&SessionIdentity>,
+    start_location: Option<SessionLocation>,
+    now: u64,
+) -> bool {
+    if let SessionEvent::QualifiedHook {
+        identity,
+        pane_session_id,
+        event,
+    } = ev
+    {
+        let pane = pane_key(&pane_session_id);
+        if identity.history_key.is_none()
+            || state.active_by_pane.get(&pane) != Some(&identity)
+            || (state.native_panes.contains_key(&pane)
+                && osc_owner(state, &pane) != Some(&identity))
+            || !state
+                .sessions
+                .get(&identity)
+                .is_some_and(|row| row.session_universe.is_none())
+        {
+            return false;
+        }
+        let key = identity.session_id.to_string();
+        return apply_event_qualified_at_ms(state, event.into_event(key), Some(&identity), now);
+    }
+    if let SessionEvent::QualifiedResume { identity, event } = ev {
+        if identity.history_key.is_none() {
+            return false;
+        }
+        let key = identity.session_id.to_string();
+        return apply_event_qualified_at_ms(state, event.into_event(key), Some(&identity), now);
+    }
+    let activity_key = match &ev {
         SessionEvent::ToolStarting { key, .. }
         | SessionEvent::ToolReturned { key, .. }
         | SessionEvent::ToolCompleted { key }
         | SessionEvent::Notification { key, .. }
-            if qualified_activity.is_none() =>
-        {
-            Some(key)
-        }
+        | SessionEvent::InteractionNotification { key, .. } => Some(key),
         _ => None,
     };
+    if activity_key.is_some_and(|key| {
+        qualified_activity
+            .cloned()
+            .or_else(|| {
+                unique_identity_for_raw(state, &acp::schema::v1::SessionId::new(key.clone()))
+            })
+            .is_some_and(|identity| {
+                state
+                    .sessions
+                    .get(&identity)
+                    .and_then(|row| row.pane_session_id.as_deref())
+                    .is_some_and(|pane| osc_owner(state, &pane_key(pane)) == Some(&identity))
+            })
+    }) {
+        return false;
+    }
     // OFF activity belongs to OSC or the explicitly qualified watcher path,
     // never an unqualified hook sharing the same raw SDK session ID.
-    if unqualified_activity_key.is_some_and(|key| {
-        state.native_panes.values().any(|native| {
-            native.bound_identity.as_ref().is_some_and(|identity| {
-                identity.session_id.0.as_ref() == key.as_str()
-                    && state.active_by_pane.get(&native.observation.pane_id) == Some(identity)
-                    && native_bound_identity(state, &native.observation).as_ref() == Some(identity)
+    if qualified_activity.is_none()
+        && activity_key.is_some_and(|key| {
+            state.native_panes.values().any(|native| {
+                native.bound_identity.as_ref().is_some_and(|identity| {
+                    identity.session_id.0.as_ref() == key.as_str()
+                        && state.active_by_pane.get(&native.observation.pane_id) == Some(identity)
+                        && native_bound_identity(state, &native.observation).as_ref()
+                            == Some(identity)
+                })
             })
         })
-    }) {
+    {
         return false;
     }
     let protected_pane = match &ev {
@@ -4062,18 +5664,19 @@ fn apply_event_qualified_at_ms(
             pane_session_id, ..
         }
         | SessionEvent::PaneClosed { pane_session_id } => Some(pane_key(pane_session_id)),
-        SessionEvent::SessionStopped { key, .. } => {
-            unique_identity_for_raw(state, &acp::schema::v1::SessionId::new(key.clone()))
-                .and_then(|identity| state.sessions.get(&identity))
-                .and_then(|row| row.pane_session_id.as_deref())
-                .map(pane_key)
-        }
+        SessionEvent::SessionStopped { key, .. } => qualified_activity
+            .cloned()
+            .or_else(|| {
+                unique_identity_for_raw(state, &acp::schema::v1::SessionId::new(key.clone()))
+            })
+            .and_then(|identity| state.sessions.get(&identity))
+            .and_then(|row| row.pane_session_id.as_deref())
+            .map(pane_key),
         _ => None,
     };
-    if protected_pane
-        .and_then(|pane| state.native_panes.get(&pane))
-        .is_some()
-    {
+    if protected_pane.is_some_and(|pane| {
+        state.native_panes.contains_key(&pane) && osc_owner(state, &pane).is_none()
+    }) {
         return false;
     }
     let ev = match ev {
@@ -4161,7 +5764,49 @@ fn apply_event_qualified_at_ms(
         } => {
             let sid = acp::schema::v1::SessionId::new(key.clone());
             let pane_known = !pane_session_id.is_empty();
-            let existing_identity = unique_identity_for_raw(state, &sid);
+            let provider_id = cli_source.canonical_provider_id();
+            let location = start_location.clone().unwrap_or(SessionLocation::Host);
+            // A receipt can bind this exact qualified row before its first hook.
+            // Raw-ID ambiguity must not make its own pane look foreign.
+            let existing_identity = state
+                .active_by_pane
+                .get(&pane_session_id)
+                .filter(|identity| {
+                    identity.session_id == sid
+                        && state.sessions.get(*identity).is_some_and(|row| {
+                            provider_id.is_some()
+                                && row.provider_id == provider_id
+                                && start_location
+                                    .as_ref()
+                                    .is_none_or(|location| row.location == *location)
+                        })
+                })
+                .cloned()
+                .or_else(|| {
+                    let identity = SessionIdentity {
+                        session_id: sid.clone(),
+                        history_key: HistoryRowKey::new(
+                            provider_id.as_deref()?,
+                            location.clone(),
+                            sid.to_string(),
+                            None,
+                        ),
+                    };
+                    state.sessions.contains_key(&identity).then_some(identity)
+                })
+                .or_else(|| {
+                    unique_identity_for_raw(state, &sid).filter(|identity| {
+                        state.sessions.get(identity).is_some_and(|row| {
+                            (row.provider_id.is_none() || row.provider_id == provider_id)
+                                && start_location.as_ref().is_none_or(|location| {
+                                    row.location == *location
+                                        || (*location == SessionLocation::Host
+                                            && row.location == SessionLocation::Unknown
+                                            && row.provider_id.is_none())
+                                })
+                        })
+                    })
+                });
 
             // GUARD: PowerShell shell-integration hooks fire from wherever
             // an agent ran a tool, NOT from the agent's home pane. For
@@ -4244,9 +5889,18 @@ fn apply_event_qualified_at_ms(
             }
 
             let is_new_entry = existing_identity.is_none();
+            let preserve_authority = existing_identity.as_ref().is_some_and(|identity| {
+                pane_known && osc_owner(state, &pane_key(&pane_session_id)) == Some(identity)
+            });
             let mut entry = existing_identity
                 .as_ref()
-                .and_then(|identity| remove_identity_locked(state, identity))
+                .and_then(|identity| {
+                    if preserve_authority {
+                        take_identity_locked(state, identity)
+                    } else {
+                        remove_identity_locked(state, identity)
+                    }
+                })
                 .unwrap_or_else(|| SessionInfo::new(sid.clone(), cwd.clone()));
             // remove_identity_locked already released only this row's pane binding.
             let resumed = matches!(
@@ -4272,7 +5926,7 @@ fn apply_event_qualified_at_ms(
             entry.provider_id = cli_source.canonical_provider_id();
             entry.cli_source = Some(cli_source);
             if entry.location == SessionLocation::Unknown {
-                entry.location = SessionLocation::Host;
+                entry.location = location;
             }
             // Status baseline. Preserve a live status on an EXISTING row instead
             // of clobbering it to Idle: some CLIs fire activity hooks before
@@ -4286,11 +5940,12 @@ fn apply_event_qualified_at_ms(
             // reconnect); Working/Attention/Idle are preserved. Mirrors the
             // resurrection guards on ToolStarting/ToolCompleted below and the
             // helper-side reducer in `agent_sessions.rs`.
-            if is_new_entry
-                || matches!(
-                    entry.status,
-                    Some(AgentStatus::Ended | AgentStatus::Error | AgentStatus::Historical)
-                )
+            if !preserve_authority
+                && (is_new_entry
+                    || matches!(
+                        entry.status,
+                        Some(AgentStatus::Ended | AgentStatus::Error | AgentStatus::Historical)
+                    ))
             {
                 entry.status = Some(AgentStatus::Idle);
                 entry.last_error = None;
@@ -4299,7 +5954,9 @@ fn apply_event_qualified_at_ms(
                 entry.attention_cooldown_until_ms = None;
                 entry.current_tool = None;
             }
-            entry.last_activity_at_ms = Some(now);
+            if !preserve_authority {
+                entry.last_activity_at_ms = Some(now);
+            }
             if pane_known {
                 entry.pane_session_id = Some(pane_session_id.clone());
             } else {
@@ -4321,7 +5978,10 @@ fn apply_event_qualified_at_ms(
                 return false;
             }
             let sid = acp::schema::v1::SessionId::new(key);
-            let Some(identity) = unique_identity_for_raw(state, &sid) else {
+            let Some(identity) = qualified_activity
+                .cloned()
+                .or_else(|| unique_identity_for_raw(state, &sid))
+            else {
                 return false;
             };
             if state.active_by_pane.get(&pane_session_id) != Some(&identity) {
@@ -4406,6 +6066,7 @@ fn apply_event_qualified_at_ms(
             else {
                 return false;
             };
+            state.attention_owners.remove(&identity);
             let Some(entry) = state.sessions.get_mut(&identity) else {
                 return false;
             };
@@ -4429,6 +6090,7 @@ fn apply_event_qualified_at_ms(
             entry.attention_cooldown_until_ms = None;
             entry.current_tool = Some(tool_name);
             entry.last_activity_at_ms = Some(now);
+            begin_hook_foreground_locked(state, &identity);
             true
         }
         SessionEvent::ToolReturned { key, timestamp_ms } => {
@@ -4439,10 +6101,12 @@ fn apply_event_qualified_at_ms(
             else {
                 return false;
             };
+            let interaction_candidate = state.attention_owners.get(&identity)
+                == Some(&AttentionOwner::InteractionCandidate);
             let Some(entry) = state.sessions.get_mut(&identity) else {
                 return false;
             };
-            if entry.cli_source != Some(CliSource::Copilot)
+            if entry.cli_source != Some(CliSource::Copilot) && !interaction_candidate
                 || !matches!(
                     entry.status,
                     Some(AgentStatus::Working | AgentStatus::Attention)
@@ -4451,6 +6115,7 @@ fn apply_event_qualified_at_ms(
                 return false;
             }
             if entry.status == Some(AgentStatus::Attention)
+                && !interaction_candidate
                 && entry
                     .attention_cooldown_until_ms
                     .is_some_and(|until| now < until)
@@ -4472,6 +6137,8 @@ fn apply_event_qualified_at_ms(
             entry.attention_timestamp_ms = None;
             entry.attention_cooldown_until_ms = None;
             entry.last_activity_at_ms = Some(now);
+            state.attention_owners.remove(&identity);
+            begin_hook_foreground_locked(state, &identity);
             true
         }
         SessionEvent::ToolCompleted { key } => {
@@ -4482,6 +6149,7 @@ fn apply_event_qualified_at_ms(
             else {
                 return false;
             };
+            state.attention_owners.remove(&identity);
             let Some(entry) = state.sessions.get_mut(&identity) else {
                 return false;
             };
@@ -4512,41 +6180,31 @@ fn apply_event_qualified_at_ms(
             key,
             message,
             timestamp_ms,
-        } => {
-            let sid = acp::schema::v1::SessionId::new(key);
-            let Some(identity) = qualified_activity
-                .cloned()
-                .or_else(|| unique_identity_for_raw(state, &sid))
-            else {
-                return false;
-            };
-            let Some(entry) = state.sessions.get_mut(&identity) else {
-                return false;
-            };
-            // Same resurrection guard — a stale Notification on an
-            // Ended row would flip it to Attention and surface a
-            // spurious "agent needs input" prompt for a session that
-            // has already been ended.
-            if matches!(
-                entry.status,
-                Some(AgentStatus::Ended | AgentStatus::Historical)
-            ) {
-                return false;
-            }
-            entry.attention_timestamp_ms = if entry.status == Some(AgentStatus::Attention) {
-                entry.attention_timestamp_ms.max(timestamp_ms)
-            } else {
-                timestamp_ms
-            };
-            entry.status = Some(AgentStatus::Attention);
-            entry.attention_cooldown_until_ms = (entry.cli_source == Some(CliSource::Copilot))
-                .then_some(
-                    now.saturating_add(crate::agent_sessions::COPILOT_ATTENTION_COOLDOWN_MS),
-                );
-            entry.attention_reason = Some(message);
-            entry.last_activity_at_ms = Some(now);
-            true
-        }
+        } => apply_attention_event_locked(
+            state,
+            qualified_activity,
+            key,
+            message,
+            timestamp_ms,
+            AttentionOwner::HookOnly,
+            now,
+        ),
+        SessionEvent::InteractionNotification {
+            key,
+            message,
+            timestamp_ms,
+            interaction_epoch,
+        } => apply_attention_event_locked(
+            state,
+            qualified_activity,
+            key,
+            message,
+            timestamp_ms,
+            interaction_epoch
+                .map(AttentionOwner::Interaction)
+                .unwrap_or(AttentionOwner::InteractionCandidate),
+            now,
+        ),
         SessionEvent::SessionUnbound {
             key,
             pane_session_id,
@@ -4555,7 +6213,10 @@ fn apply_event_qualified_at_ms(
                 return false;
             }
             let sid = acp::schema::v1::SessionId::new(key);
-            let Some(identity) = unique_identity_for_raw(state, &sid) else {
+            let Some(identity) = qualified_activity
+                .cloned()
+                .or_else(|| unique_identity_for_raw(state, &sid))
+            else {
                 return false;
             };
             if state.active_by_pane.get(&pane_session_id) != Some(&identity)
@@ -4576,6 +6237,7 @@ fn apply_event_qualified_at_ms(
                 return false;
             }
             state.active_by_pane.remove(&pane_session_id);
+            retire_osc_locked(state, &pane_session_id, false);
             let revision = advance_cwd_revision(state);
             let row = state.sessions.get_mut(&identity).expect("checked above");
             row.pane_session_id = None;
@@ -4589,7 +6251,10 @@ fn apply_event_qualified_at_ms(
             reason,
         } => {
             let sid = acp::schema::v1::SessionId::new(key.clone());
-            let Some(identity) = unique_identity_for_raw(state, &sid) else {
+            let Some(identity) = qualified_activity
+                .cloned()
+                .or_else(|| unique_identity_for_raw(state, &sid))
+            else {
                 return false;
             };
             if !state.sessions.get(&identity).is_some_and(|row| {
@@ -4619,9 +6284,13 @@ fn apply_event_qualified_at_ms(
         }
         SessionEvent::SessionStopped { key, reason } => {
             let sid = acp::schema::v1::SessionId::new(key);
-            let Some(identity) = unique_identity_for_raw(state, &sid) else {
+            let Some(identity) = qualified_activity
+                .cloned()
+                .or_else(|| unique_identity_for_raw(state, &sid))
+            else {
                 return false;
             };
+            retire_osc_identity_locked(state, &identity);
             let reason_keeps_session_alive = reason == "complete";
             let pane_still_live = state
                 .sessions
@@ -4658,7 +6327,10 @@ fn apply_event_qualified_at_ms(
             entry.last_activity_at_ms = Some(now);
             true
         }
+        SessionEvent::ShellPrompt { .. } => false,
         SessionEvent::PaneClosed { pane_session_id } => {
+            let program_removed = retire_osc_locked(state, &pane_session_id, false)
+                | state.program_panes.remove(&pane_session_id).is_some();
             if matches!(
                 state.pane_connections.get(&pane_session_id),
                 Some(PaneConnectionState::Connected)
@@ -4666,7 +6338,7 @@ fn apply_event_qualified_at_ms(
                 state.pane_connections.remove(&pane_session_id);
             }
             let Some(sid) = state.active_by_pane.remove(&pane_session_id) else {
-                return false;
+                return program_removed;
             };
             let revision = advance_cwd_revision(state);
             let Some(entry) = state.sessions.get_mut(&sid) else {
@@ -4686,18 +6358,56 @@ fn apply_event_qualified_at_ms(
         SessionEvent::ConnectionFailed {
             pane_session_id,
             reason,
-        } => apply_connection_failure_locked(state, &pane_session_id, &reason, now),
+        } => {
+            let had_authority = osc_owner(state, &pane_session_id).is_some();
+            let applied = apply_connection_failure_locked(state, &pane_session_id, &reason, now);
+            if had_authority {
+                state.pane_connections.insert(
+                    pane_session_id,
+                    PaneConnectionState::Failed {
+                        reason,
+                        process_started: None,
+                    },
+                );
+            }
+            applied
+        }
         SessionEvent::ResumeDispatched { key } => {
             let sid = acp::schema::v1::SessionId::new(key);
-            let Some(identity) = unique_identity_for_raw(state, &sid) else {
+            let Some(identity) = qualified_activity
+                .cloned()
+                .or_else(|| unique_identity_for_raw(state, &sid))
+            else {
                 return false;
             };
+            let snapshot_in_use = qualified_activity.is_some()
+                && !state
+                    .native_panes
+                    .values()
+                    .any(|pane| pane.bound_identity.as_ref() == Some(&identity))
+                && state.sessions.get(&identity).is_some_and(|row| {
+                    row.status == Some(AgentStatus::InUse)
+                        && row.location == SessionLocation::Host
+                        && row.origin != Some(SessionOrigin::AgentPane)
+                        && row.session_universe.is_none()
+                        && !row.born_bound_pane
+                        && row.bound_pid.is_none()
+                });
+            if snapshot_in_use {
+                if let Some(row) = state.sessions.get_mut(&identity) {
+                    // The existing transition clears this snapshot-only hint and its index.
+                    row.status = Some(AgentStatus::Historical);
+                }
+            }
             mark_resume_dispatched_identity_locked(state, &identity)
                 .is_some_and(|(flipped, _)| flipped)
         }
         SessionEvent::ResumeFailed { key, reason } => {
             let sid = acp::schema::v1::SessionId::new(key);
-            let Some(identity) = unique_identity_for_raw(state, &sid) else {
+            let Some(identity) = qualified_activity
+                .cloned()
+                .or_else(|| unique_identity_for_raw(state, &sid))
+            else {
                 return false;
             };
             let Some(entry) = state.sessions.get_mut(&identity) else {
@@ -4716,9 +6426,19 @@ fn apply_event_qualified_at_ms(
             pane_session_id,
         } => {
             let sid = acp::schema::v1::SessionId::new(key);
-            let Some(identity) = unique_identity_for_raw(state, &sid) else {
+            let Some(identity) = qualified_activity
+                .cloned()
+                .or_else(|| unique_identity_for_raw(state, &sid))
+            else {
                 return false;
             };
+            if qualified_activity.is_some()
+                && !state.sessions.get(&identity).is_some_and(|row| {
+                    row.status == Some(AgentStatus::Idle) && row.pane_session_id.is_none()
+                })
+            {
+                return false;
+            }
             // The helper callback only binds an already-dispatched attempt.
             // A hook followed by PaneClosed may have ended it while the
             // callback was in flight; only an explicit new resume may revive it.
@@ -4732,6 +6452,7 @@ fn apply_event_qualified_at_ms(
             }
             assign_resume_pane_identity_locked(state, &identity, pane_session_id, now)
         }
+        SessionEvent::QualifiedResume { .. } | SessionEvent::QualifiedHook { .. } => false,
     }
 }
 
@@ -4913,6 +6634,68 @@ mod tests {
     }
 
     #[test]
+    fn interaction_tool_return_is_provider_neutral_but_rejects_stale_evidence() {
+        for source in [
+            CliSource::Copilot,
+            CliSource::Codex,
+            CliSource::Claude,
+            CliSource::Gemini,
+            CliSource::OpenCode,
+            CliSource::Antigravity,
+            CliSource::Unknown("custom".into()),
+        ] {
+            let mut state = cooldown_state();
+            state.sessions.values_mut().next().unwrap().cli_source = Some(source);
+            assert!(apply_event_at_ms(
+                &mut state,
+                SessionEvent::InteractionNotification {
+                    key: "cooldown".into(),
+                    message: "Information requested".into(),
+                    timestamp_ms: Some(100),
+                    interaction_epoch: None,
+                },
+                10_000,
+            ));
+            assert!(apply_event_at_ms(
+                &mut state,
+                SessionEvent::ToolReturned {
+                    key: "cooldown".into(),
+                    timestamp_ms: Some(200),
+                },
+                10_001,
+            ));
+            let recovered = state.sessions.values().next().unwrap();
+            assert_eq!(recovered.status, Some(AgentStatus::Working));
+            assert!(recovered.attention_reason.is_none());
+            assert!(recovered.attention_cooldown_until_ms.is_none());
+        }
+
+        let mut stale = cooldown_state();
+        assert!(apply_event_at_ms(
+            &mut stale,
+            SessionEvent::InteractionNotification {
+                key: "cooldown".into(),
+                message: "Newer question".into(),
+                timestamp_ms: Some(200),
+                interaction_epoch: None,
+            },
+            20_000,
+        ));
+        assert!(!apply_event_at_ms(
+            &mut stale,
+            SessionEvent::ToolReturned {
+                key: "cooldown".into(),
+                timestamp_ms: Some(100),
+            },
+            20_001,
+        ));
+        assert_eq!(
+            stale.sessions.values().next().unwrap().status,
+            Some(AgentStatus::Attention)
+        );
+    }
+
+    #[test]
     fn copilot_attention_cooldown_resets_without_delaying_master_stop_or_prompt() {
         let mut state = cooldown_state();
         for (received, source) in [(10_000, Some(100)), (40_000, Some(90))] {
@@ -5010,6 +6793,146 @@ mod tests {
             state.sessions.values().next().unwrap().status,
             Some(AgentStatus::Error)
         );
+    }
+
+    #[test]
+    fn interaction_attention_clears_on_matching_epoch_finish() {
+        let mut state = cooldown_state();
+        let identity = state.sessions.keys().next().unwrap().clone();
+        assert!(apply_event_at_ms(
+            &mut state,
+            SessionEvent::InteractionNotification {
+                key: "cooldown".into(),
+                message: "Which folder?".into(),
+                timestamp_ms: None,
+                interaction_epoch: Some(7),
+            },
+            10_000,
+        ));
+        assert_eq!(
+            state.sessions.get(&identity).unwrap().status,
+            Some(AgentStatus::Attention)
+        );
+
+        assert!(finish_interaction_attention_locked(
+            &mut state, &identity, 7, 10_001
+        ));
+        let row = state.sessions.get(&identity).unwrap();
+        assert_eq!(row.status, Some(AgentStatus::Working));
+        assert!(row.attention_reason.is_none());
+        assert!(row.attention_cooldown_until_ms.is_none());
+    }
+
+    #[test]
+    fn legacy_notification_wire_defaults_to_hook_only() {
+        let params: SessionHookParams = serde_json::from_value(serde_json::json!({
+            "kind": "Notification",
+            "key": "legacy",
+            "message": "approve",
+            "timestamp_ms": 10
+        }))
+        .unwrap();
+        assert!(matches!(
+            SessionEvent::from(params),
+            SessionEvent::Notification {
+                key,
+                message,
+                timestamp_ms: Some(10)
+            } if key == "legacy" && message == "approve"
+        ));
+    }
+
+    #[test]
+    fn interaction_candidate_can_bind_when_begin_arrives_after_hook() {
+        let mut state = cooldown_state();
+        let identity = state.sessions.keys().next().unwrap().clone();
+        assert!(apply_event_at_ms(
+            &mut state,
+            SessionEvent::InteractionNotification {
+                key: "cooldown".into(),
+                message: "Which folder?".into(),
+                timestamp_ms: None,
+                interaction_epoch: None,
+            },
+            10_000,
+        ));
+        assert!(bind_interaction_attention_locked(&mut state, &identity, 7));
+        assert!(finish_interaction_attention_locked(
+            &mut state, &identity, 7, 10_001
+        ));
+        assert_eq!(
+            state.sessions.get(&identity).unwrap().status,
+            Some(AgentStatus::Working)
+        );
+    }
+
+    #[test]
+    fn hook_only_attention_prevents_interaction_finish_from_clearing() {
+        let mut state = cooldown_state();
+        let identity = state.sessions.keys().next().unwrap().clone();
+        assert!(apply_event_at_ms(
+            &mut state,
+            SessionEvent::InteractionNotification {
+                key: "cooldown".into(),
+                message: "Which folder?".into(),
+                timestamp_ms: None,
+                interaction_epoch: Some(7),
+            },
+            10_000,
+        ));
+        assert!(apply_event_at_ms(
+            &mut state,
+            SessionEvent::Notification {
+                key: "cooldown".into(),
+                message: "approve another operation".into(),
+                timestamp_ms: None,
+            },
+            10_001,
+        ));
+        assert!(!bind_interaction_attention_locked(&mut state, &identity, 8));
+
+        assert!(!finish_interaction_attention_locked(
+            &mut state, &identity, 7, 10_002
+        ));
+        let row = state.sessions.get(&identity).unwrap();
+        assert_eq!(row.status, Some(AgentStatus::Attention));
+        assert_eq!(
+            row.attention_reason.as_deref(),
+            Some("approve another operation")
+        );
+    }
+
+    #[test]
+    fn stale_interaction_epoch_cannot_clear_newer_attention() {
+        let mut state = cooldown_state();
+        let identity = state.sessions.keys().next().unwrap().clone();
+        assert!(apply_event_at_ms(
+            &mut state,
+            SessionEvent::InteractionNotification {
+                key: "cooldown".into(),
+                message: "First question".into(),
+                timestamp_ms: None,
+                interaction_epoch: Some(7),
+            },
+            10_000,
+        ));
+        assert!(apply_event_at_ms(
+            &mut state,
+            SessionEvent::InteractionNotification {
+                key: "cooldown".into(),
+                message: "Second question".into(),
+                timestamp_ms: None,
+                interaction_epoch: Some(8),
+            },
+            10_001,
+        ));
+
+        assert!(!finish_interaction_attention_locked(
+            &mut state, &identity, 7, 10_002
+        ));
+        assert!(finish_interaction_attention_locked(
+            &mut state, &identity, 8, 10_003
+        ));
     }
 
     const NATIVE_PANE: &str = "00112233-4455-6677-8899-aabbccddeeff";
@@ -5289,6 +7212,661 @@ mod tests {
             .unwrap()
             .extend(kind.as_object().unwrap().clone());
         serde_json::from_value(value).unwrap()
+    }
+
+    fn program_event(state: Option<&str>, revision: u64, epoch: u64) -> NativeAgentObservation {
+        native_event(
+            serde_json::json!({
+                "kind": "program_status",
+                "program_status": {
+                    "revision": revision, "observed": true, "state": state,
+                    "working": u32::from(state == Some("working")),
+                    "blocked": u32::from(state == Some("blocked")),
+                    "done": u32::from(state == Some("done")),
+                    "error": u32::from(state == Some("error")),
+                    "unseen_done": u32::from(state == Some("done")),
+                    "unseen_error": u32::from(state == Some("error"))
+                }
+            }),
+            epoch,
+        )
+    }
+
+    #[test]
+    fn program_display_state_preserves_acknowledged_errors() {
+        for (state, error) in [("error", 0), ("idle", 1)] {
+            for unseen_done in [0, 1] {
+                let pane: PaneAgentStatus = serde_json::from_value(serde_json::json!({
+                    "pane_id": "pane", "provider_id": "codex", "status": "Idle",
+                    "program_status": {
+                        "revision": 1, "observed": true, "state": state,
+                        "error": error, "unseen_error": 0, "unseen_done": unseen_done
+                    }
+                }))
+                .unwrap();
+                assert_eq!(pane.program_display_state(), Some(ProgramState::Error));
+            }
+        }
+    }
+
+    #[test]
+    fn program_display_state_work_and_requests_override_acknowledged_errors() {
+        let mut pane: PaneAgentStatus = serde_json::from_value(serde_json::json!({
+            "pane_id": "pane", "provider_id": "codex", "status": "Idle",
+            "program_status": {
+                "revision": 1, "observed": true, "state": "error",
+                "error": 1, "unseen_error": 0, "working": 1
+            }
+        }))
+        .unwrap();
+        assert_eq!(pane.program_display_state(), Some(ProgramState::Working));
+        pane.program_status.as_mut().unwrap().working = 0;
+        pane.canonical_working = true;
+        assert_eq!(pane.program_display_state(), Some(ProgramState::Working));
+        pane.program_status.as_mut().unwrap().blocked = 1;
+        assert_eq!(pane.program_display_state(), Some(ProgramState::Blocked));
+        pane.program_status.as_mut().unwrap().blocked = 0;
+        pane.status = AgentStatus::Attention;
+        assert_eq!(pane.program_display_state(), Some(ProgramState::Blocked));
+        pane.status = AgentStatus::Idle;
+        pane.input_required = true;
+        assert_eq!(pane.program_display_state(), Some(ProgramState::Blocked));
+    }
+
+    #[tokio::test]
+    async fn program_status_hook_arrival_order_preserves_requests_work_and_results() {
+        for hook_first in [false, true] {
+            for scenario in ["request", "completion", "stop"] {
+                let (registry, _) = native_bound_registry().await;
+                assert!(
+                    registry
+                        .apply_native_observation(native_event(
+                            serde_json::json!({"kind":"reset", "tracking_enabled":true}),
+                            1,
+                        ))
+                        .await
+                );
+                let hook = match scenario {
+                    "request" => SessionEvent::Notification {
+                        key: "real-session".into(),
+                        message: "Approve deployment".into(),
+                        timestamp_ms: None,
+                    },
+                    "completion" => SessionEvent::ToolStarting {
+                        key: "real-session".into(),
+                        tool_name: "prompt".into(),
+                    },
+                    _ => SessionEvent::ToolCompleted {
+                        key: "real-session".into(),
+                    },
+                };
+                let mut program = program_event(
+                    Some(if scenario == "completion" {
+                        "done"
+                    } else {
+                        "working"
+                    }),
+                    1,
+                    1,
+                );
+                program.canonical_owned = hook_first;
+                if let NativeObservationKind::ProgramStatus { program_status } = &mut program.event
+                {
+                    program_status.task_id = Some("tests".into());
+                    program_status.title = Some("Running tests".into());
+                }
+                if hook_first {
+                    registry.apply_event(hook).await;
+                    assert!(registry.apply_native_observation(program).await);
+                } else {
+                    assert!(registry.apply_native_observation(program).await);
+                    registry.apply_event(hook).await;
+                }
+                let owners = HashSet::from([SessionIdentity::from_info(
+                    &registry
+                        .lookup(&acp::schema::v1::SessionId::new("real-session"))
+                        .await
+                        .expect("real session"),
+                )]);
+                let panes = registry
+                    .pane_status_snapshot_with_hook_owners(&owners)
+                    .await
+                    .0;
+                assert_eq!(panes.len(), 1);
+                let pane = &panes[0];
+                assert_eq!(
+                    pane.program_display_state(),
+                    Some(if scenario == "request" {
+                        ProgramState::Blocked
+                    } else {
+                        ProgramState::Working
+                    })
+                );
+                assert_eq!(pane.input_required, scenario == "request");
+                if scenario == "request" {
+                    assert_eq!(pane.input_message.as_deref(), Some("Approve deployment"));
+                }
+                let program = pane.program_status.as_ref().unwrap();
+                assert_eq!(program.title.as_deref(), Some("Running tests"));
+                assert_eq!(program.unseen_done, u32::from(scenario == "completion"));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn program_status_session_projection_requires_a_unique_live_binding() {
+        let (registry, identity) = native_bound_registry().await;
+        assert!(
+            registry
+                .apply_native_observation(native_event(
+                    serde_json::json!({"kind":"reset", "tracking_enabled":false}),
+                    1,
+                ))
+                .await
+        );
+        assert!(
+            registry
+                .apply_native_observation(program_event(Some("done"), 1, 1))
+                .await
+        );
+        let owner = registry.lookup_identity(&identity).await.unwrap();
+        let panes = registry.pane_status_snapshot().await.0;
+        let response = |sessions, panes| {
+            serde_json::from_str::<serde_json::Value>(
+                build_sessions_list_response(sessions, None, None, vec![], None, None, panes).get(),
+            )
+            .unwrap()
+        };
+        let wire = response(vec![owner.clone()], panes.clone());
+        assert_eq!(
+            wire["sessions"][0]["pane_status"]["program_status"]["unseen_done"],
+            1
+        );
+        assert_eq!(wire["sessions"][0]["status"], "Idle");
+        assert!(
+            registry.lookup_identity(&identity).await.unwrap().status == Some(AgentStatus::Idle)
+        );
+
+        let mut scoped_owner = owner.clone();
+        scoped_owner.session_universe = Some("store-a".into());
+        let mut scoped_panes = panes.clone();
+        scoped_panes[0].session_universe = scoped_owner.session_universe.clone();
+        let wire = response(vec![scoped_owner.clone()], scoped_panes.clone());
+        assert_eq!(
+            wire["sessions"][0]["pane_status"]["program_status"]["unseen_done"],
+            1
+        );
+        scoped_owner.session_universe = Some("store-b".into());
+        let wire = response(vec![scoped_owner], scoped_panes);
+        assert!(wire["sessions"][0].get("pane_status").is_none());
+
+        let mut ambiguous = owner.clone();
+        ambiguous.session_universe = Some("another-store".into());
+        let wire = response(vec![owner.clone(), ambiguous], panes.clone());
+        assert!(wire["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| { row.get("pane_status").is_none() }));
+        let mut historical = owner.clone();
+        historical.status = Some(AgentStatus::Historical);
+        let mut wrong_provider = owner.clone();
+        wrong_provider.provider_id = Some("claude".into());
+        let mut wrong_source = owner.clone();
+        wrong_source.location = SessionLocation::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        let mut wrong_session = owner;
+        wrong_session.session_id = acp::schema::v1::SessionId::new("different-session");
+        let mut wrong_universe = historical.clone();
+        wrong_universe.status = Some(AgentStatus::Idle);
+        wrong_universe.session_universe = Some("different-store".into());
+        for other in [
+            historical,
+            wrong_provider,
+            wrong_source,
+            wrong_session,
+            wrong_universe,
+        ] {
+            let wire = response(vec![other], panes.clone());
+            assert!(wire["sessions"][0].get("pane_status").is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn program_status_off_preserves_completion_and_rejects_stale_signals() {
+        let (registry, identity) = native_bound_registry().await;
+        assert!(
+            registry
+                .apply_native_observation(native_event(
+                    serde_json::json!({"kind":"reset", "tracking_enabled":false}),
+                    1
+                ))
+                .await
+        );
+        for (revision, reported, expected) in [
+            (1, "working", AgentStatus::Working),
+            (2, "blocked", AgentStatus::Attention),
+            (3, "done", AgentStatus::Idle),
+            (4, "error", AgentStatus::Error),
+        ] {
+            assert!(
+                registry
+                    .apply_native_observation(program_event(Some(reported), revision, 1))
+                    .await
+            );
+            assert_eq!(
+                registry.lookup_identity(&identity).await.unwrap().status,
+                Some(expected)
+            );
+            let panes = registry.pane_status_snapshot().await.0;
+            assert_eq!(panes[0].program_status.as_ref().unwrap().revision, revision);
+        }
+        assert!(
+            !registry
+                .apply_native_observation(program_event(Some("working"), 3, 1))
+                .await
+        );
+        assert!(
+            !registry
+                .apply_native_observation(program_event(Some("working"), 5, 0))
+                .await
+        );
+        assert!(
+            registry
+                .apply_native_observation(program_event(None, 5, 1))
+                .await
+        );
+        assert_ne!(
+            registry.lookup_identity(&identity).await.unwrap().status,
+            Some(AgentStatus::Ended)
+        );
+    }
+
+    #[tokio::test]
+    async fn program_status_on_enriches_without_dismissing_canonical_request() {
+        let (registry, identity) = native_bound_registry().await;
+        registry
+            .apply_event(SessionEvent::Notification {
+                key: "real-session".into(),
+                message: "approve operation".into(),
+                timestamp_ms: None,
+            })
+            .await;
+        assert!(
+            registry
+                .apply_native_observation(native_event(
+                    serde_json::json!({"kind":"reset", "tracking_enabled":true}),
+                    1
+                ))
+                .await
+        );
+        for (revision, reported) in [
+            (1, Some("working")),
+            (2, Some("done")),
+            (3, Some("error")),
+            (4, None),
+        ] {
+            assert!(
+                registry
+                    .apply_native_observation(program_event(reported, revision, 1))
+                    .await
+            );
+            let row = registry.lookup_identity(&identity).await.unwrap();
+            assert_eq!(row.status, Some(AgentStatus::Attention));
+            assert_eq!(row.attention_reason.as_deref(), Some("approve operation"));
+            let panes = registry.pane_status_snapshot().await.0;
+            assert_eq!(panes[0].program_status.as_ref().unwrap().revision, revision);
+            assert!(panes[0].input_required);
+            assert!(!panes[0].canonical_error);
+        }
+    }
+
+    #[tokio::test]
+    async fn program_status_never_discovers_or_resurrects_a_conversation() {
+        let registry = InMemoryRegistry::new();
+        assert!(
+            !registry
+                .apply_native_observation(program_event(Some("working"), 1, 1))
+                .await
+        );
+        registry
+            .apply_native_observation(native_event(
+                serde_json::json!({"kind":"reset", "tracking_enabled":false}),
+                1,
+            ))
+            .await;
+        assert!(
+            registry
+                .apply_native_observation(program_event(Some("done"), 1, 1))
+                .await
+        );
+        assert!(registry.snapshot().await.is_empty());
+        assert!(registry.lookup_active_by_pane(NATIVE_PANE).await.is_none());
+        registry
+            .apply_native_observation(native_event(serde_json::json!({"kind":"removed"}), 1))
+            .await;
+        assert!(
+            !registry
+                .apply_native_observation(program_event(Some("working"), 2, 1))
+                .await
+        );
+    }
+
+    #[tokio::test]
+    async fn program_status_wrong_owner_and_invalid_counts_leave_state_unchanged() {
+        let (registry, _) = native_bound_registry().await;
+        registry
+            .apply_native_observation(native_event(
+                serde_json::json!({"kind":"reset", "tracking_enabled":false}),
+                1,
+            ))
+            .await;
+        let mut wrong_provider = program_event(Some("working"), 1, 1);
+        wrong_provider.provider_id = "claude".into();
+        assert!(!registry.apply_native_observation(wrong_provider).await);
+        let mut wrong_window = program_event(Some("working"), 1, 1);
+        wrong_window.window_id = 99;
+        assert!(!registry.apply_native_observation(wrong_window).await);
+        let invalid = native_event(
+            serde_json::json!({
+                "kind":"program_status",
+                "program_status":{"revision":1,"observed":true,"state":"working","working":257}
+            }),
+            1,
+        );
+        assert!(!registry.apply_native_observation(invalid).await);
+        assert_eq!(
+            registry.pane_status_snapshot().await.0[0].status,
+            AgentStatus::Idle
+        );
+    }
+
+    #[tokio::test]
+    async fn program_status_protects_active_protocol_from_legacy_progress() {
+        let (registry, _) = native_bound_registry().await;
+        registry
+            .apply_native_observation(native_event(
+                serde_json::json!({"kind":"reset", "tracking_enabled":false}),
+                1,
+            ))
+            .await;
+        registry
+            .apply_native_observation(program_event(Some("blocked"), 1, 1))
+            .await;
+        assert!(
+            !registry
+                .apply_native_observation(native_event(
+                    serde_json::json!({"kind":"progress", "progress_state":1}),
+                    1
+                ))
+                .await
+        );
+        assert_eq!(
+            registry.pane_status_snapshot().await.0[0].status,
+            AgentStatus::Attention
+        );
+    }
+
+    #[tokio::test]
+    async fn program_status_released_lease_accepts_legacy_progress() {
+        let (registry, identity) = native_bound_registry().await;
+        registry
+            .apply_native_observation(native_event(
+                serde_json::json!({"kind":"reset", "tracking_enabled":false}),
+                1,
+            ))
+            .await;
+        assert!(
+            registry
+                .apply_native_observation(native_event(
+                    serde_json::json!({
+                        "kind":"program_status",
+                        "program_status":{
+                            "revision":1,
+                            "observed":true,
+                            "native_lease_active":false,
+                            "state":null,
+                            "working":0,
+                            "blocked":0,
+                            "done":0,
+                            "error":0,
+                            "unseen_done":0,
+                            "unseen_error":0
+                        }
+                    }),
+                    1,
+                ))
+                .await
+        );
+        assert!(
+            registry
+                .apply_native_observation(native_event(
+                    serde_json::json!({"kind":"progress", "progress_state":1}),
+                    1,
+                ))
+                .await
+        );
+        assert_eq!(
+            registry.lookup_identity(&identity).await.unwrap().status,
+            Some(AgentStatus::Working)
+        );
+    }
+
+    #[test]
+    fn program_status_snapshot_preserves_explicit_lease() {
+        let snapshot: ProgramStatusSnapshot = serde_json::from_value(serde_json::json!({
+            "revision":1,
+            "observed":true,
+            "native_lease_active":false,
+            "state":null,
+            "working":0,
+            "blocked":0,
+            "done":0,
+            "error":0,
+            "unseen_done":0,
+            "unseen_error":0
+        }))
+        .unwrap();
+        let wire = serde_json::to_value(snapshot).unwrap();
+        assert_eq!(wire["native_lease_active"], false);
+    }
+
+    #[tokio::test]
+    async fn program_status_is_additive_after_real_hook_ownership() {
+        let (registry, identity) = native_bound_registry().await;
+        registry
+            .apply_native_observation(native_event(
+                serde_json::json!({"kind":"reset", "tracking_enabled":true}),
+                1,
+            ))
+            .await;
+        registry
+            .apply_event(SessionEvent::Notification {
+                key: "real-session".into(),
+                message: "hook owns activity".into(),
+                timestamp_ms: None,
+            })
+            .await;
+        let mut event = program_event(Some("idle"), 1, 1);
+        event.canonical_owned = true;
+        assert!(registry.apply_native_observation(event).await);
+        let row = registry.lookup_identity(&identity).await.unwrap();
+        assert_eq!(row.status, Some(AgentStatus::Attention));
+        assert_eq!(row.attention_reason.as_deref(), Some("hook owns activity"));
+        assert_eq!(
+            registry.pane_status_snapshot().await.0[0]
+                .program_status
+                .as_ref()
+                .unwrap()
+                .state,
+            Some(ProgramState::Idle)
+        );
+    }
+
+    #[tokio::test]
+    async fn program_status_projection_keeps_acp_working_without_hook_ownership() {
+        let (registry, identity) = native_bound_registry().await;
+        let mut row = registry.lookup_identity(&identity).await.unwrap();
+        row.origin = Some(SessionOrigin::AgentPane);
+        row.status = Some(AgentStatus::Working);
+        registry.upsert(row.clone()).await;
+        let panes = registry.pane_status_snapshot().await.0;
+        assert!(panes[0].canonical_working);
+        assert!(panes[0].program_status.is_none());
+        row.status = Some(AgentStatus::Idle);
+        registry.upsert(row).await;
+        assert!(!registry.pane_status_snapshot().await.0[0].canonical_working);
+    }
+
+    #[tokio::test]
+    async fn program_status_beats_watcher_until_explicit_clear_without_expiring() {
+        let (registry, identity) = native_bound_registry().await;
+        registry
+            .apply_native_observation(native_event(
+                serde_json::json!({"kind":"reset", "tracking_enabled":false}),
+                1,
+            ))
+            .await;
+        registry
+            .apply_native_observation(program_event(Some("working"), 1, 1))
+            .await;
+        let completed = SessionEvent::ToolCompleted {
+            key: "real-session".into(),
+        };
+        assert_eq!(
+            registry
+                .apply_native_watcher_activity(
+                    &CliSource::Copilot,
+                    "real-session",
+                    completed.clone()
+                )
+                .await,
+            Some(false)
+        );
+        assert_eq!(
+            registry.lookup_identity(&identity).await.unwrap().status,
+            Some(AgentStatus::Working)
+        );
+        registry
+            .apply_native_observation(program_event(None, 2, 1))
+            .await;
+        assert_eq!(
+            registry
+                .apply_native_watcher_activity(
+                    &CliSource::Copilot,
+                    "real-session",
+                    SessionEvent::ToolStarting {
+                        key: "real-session".into(),
+                        tool_name: "watcher-tool".into()
+                    }
+                )
+                .await,
+            Some(true)
+        );
+    }
+
+    #[tokio::test]
+    async fn program_status_on_removal_revokes_admission_and_higher_epoch_can_restart_revision() {
+        let (registry, _) = native_bound_registry().await;
+        registry
+            .apply_native_observation(native_event(
+                serde_json::json!({"kind":"reset", "tracking_enabled":true}),
+                1,
+            ))
+            .await;
+        assert!(
+            registry
+                .apply_native_observation(program_event(Some("done"), 50, 1))
+                .await
+        );
+        assert!(
+            registry
+                .apply_native_observation(native_event(serde_json::json!({"kind":"removed"}), 1))
+                .await
+        );
+        assert!(
+            !registry
+                .apply_native_observation(program_event(Some("working"), 51, 1))
+                .await
+        );
+        assert!(
+            !registry
+                .apply_native_observation(native_event(
+                    serde_json::json!({"kind":"reset", "tracking_enabled":true}),
+                    1
+                ))
+                .await
+        );
+        assert!(
+            registry
+                .apply_native_observation(native_event(
+                    serde_json::json!({"kind":"reset", "tracking_enabled":true}),
+                    2
+                ))
+                .await
+        );
+        assert!(
+            registry
+                .apply_native_observation(program_event(Some("working"), 1, 2))
+                .await
+        );
+    }
+
+    #[tokio::test]
+    async fn program_status_completion_never_clears_a_connection_failure() {
+        let (registry, identity) = native_bound_registry().await;
+        registry
+            .apply_native_observation(native_event(
+                serde_json::json!({"kind":"reset", "tracking_enabled":true}),
+                1,
+            ))
+            .await;
+        assert!(
+            registry
+                .apply_event(SessionEvent::ConnectionFailed {
+                    pane_session_id: NATIVE_PANE.into(),
+                    reason: "connection unavailable".into()
+                })
+                .await
+        );
+        assert!(
+            registry
+                .apply_native_observation(program_event(Some("done"), 1, 1))
+                .await
+        );
+        let row = registry.lookup_identity(&identity).await.unwrap();
+        assert_eq!(row.status, Some(AgentStatus::Error));
+        assert_eq!(row.last_error.as_deref(), Some("connection unavailable"));
+    }
+
+    #[tokio::test]
+    async fn program_status_does_not_choose_between_colliding_pane_claims() {
+        let (registry, first) = native_bound_registry().await;
+        let mut second = registry.lookup_identity(&first).await.unwrap();
+        second.session_id = "second-claim".into();
+        let second_identity = SessionIdentity::from_info(&second);
+        registry.upsert(second).await;
+        registry
+            .apply_native_observation(native_event(
+                serde_json::json!({"kind":"reset", "tracking_enabled":true}),
+                1,
+            ))
+            .await;
+        assert!(
+            registry
+                .apply_native_observation(program_event(Some("working"), 1, 1))
+                .await
+        );
+        assert_eq!(
+            registry
+                .lookup_identity(&second_identity)
+                .await
+                .unwrap()
+                .status,
+            Some(AgentStatus::Idle)
+        );
+        assert!(registry.pane_status_snapshot().await.0.is_empty());
     }
 
     #[tokio::test]
@@ -7531,6 +10109,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn wsl_osc_owner_does_not_suppress_host_watcher_with_same_id() {
+        let (registry, host_identity) = native_bound_registry().await;
+        assert!(registry
+            .apply_native_observation(native_event(
+                serde_json::json!({"kind":"reset", "tracking_enabled":false}),
+                1,
+            ))
+            .await);
+
+        let wsl_pane = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+        let location = SessionLocation::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        let mut row = qualified_info("real-session", "copilot", location.clone(), "WSL");
+        row.pane_session_id = Some(wsl_pane.into());
+        row.status = Some(AgentStatus::Idle);
+        let wsl_identity = SessionIdentity::from_info(&row);
+        registry.upsert(row).await;
+
+        let mut reset = native_event(
+            serde_json::json!({"kind":"reset", "tracking_enabled":false}),
+            1,
+        );
+        reset.pane_id = wsl_pane.into();
+        reset.agent_session_id = Some("real-session".into());
+        reset.location = Some(location);
+        assert!(registry.apply_native_observation(reset.clone()).await);
+        let mut report = reset;
+        report.event = program_event(Some("working"), 1, 1).event;
+        if let NativeObservationKind::ProgramStatus { program_status } = &mut report.event {
+            program_status.native_lease_active = Some(true);
+        }
+        assert!(registry.apply_native_observation(report).await);
+        assert_eq!(
+            osc_owner(&*registry.inner.lock().await, wsl_pane),
+            Some(&wsl_identity)
+        );
+
+        assert_eq!(
+            registry
+                .apply_native_watcher_activity(
+                    &CliSource::Copilot,
+                    "real-session",
+                    SessionEvent::Notification {
+                        key: "real-session".into(),
+                        message: "Host input requested".into(),
+                        timestamp_ms: None,
+                    },
+                )
+                .await,
+            Some(true)
+        );
+        assert_eq!(
+            registry.lookup_identity(&host_identity).await.unwrap().status,
+            Some(AgentStatus::Attention)
+        );
+        assert_eq!(
+            registry.lookup_identity(&wsl_identity).await.unwrap().status,
+            Some(AgentStatus::Working)
+        );
+    }
+
+    #[tokio::test]
     async fn native_off_generic_guard_preserves_qualified_watcher_activity() {
         for (event, status) in native_activity_variants() {
             let (registry, identity) = native_bound_registry().await;
@@ -9079,6 +11720,7 @@ mod tests {
             pane_session_id: Some("pane-1".into()),
             owner_window_id: Some(42),
             background_tab: Some(false),
+            pane_status: None,
             status: Some(crate::agent_sessions::AgentStatus::Attention),
             cli_source: Some(crate::agent_sessions::CliSource::Copilot),
             current_tool: Some("ask_user".into()),
@@ -9294,6 +11936,7 @@ mod tests {
             pane_session_id: Some("pane-list".into()),
             owner_window_id: Some(42),
             background_tab: Some(false),
+            pane_status: None,
             status: Some(crate::agent_sessions::AgentStatus::Idle),
             cli_source: Some(crate::agent_sessions::CliSource::Claude),
             current_tool: None,
@@ -9662,6 +12305,7 @@ mod tests {
             status: Some(crate::agent_sessions::AgentStatus::Historical),
             owner_window_id: None,
             background_tab: None,
+            pane_status: None,
             cli_source: Some(crate::agent_sessions::CliSource::Gemini),
             current_tool: None,
             attention_reason: None,

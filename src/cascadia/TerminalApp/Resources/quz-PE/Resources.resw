@@ -94,6 +94,21 @@
     <value>Kikinmanta allichana akllanaqa huñuykiwan kamachisqam.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>AI yanapaq mana llamk'achiy atikuqchu</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Mana AI agente tarikusqachu. Huk agenteta churay (copilot, gemini hina), hinaspa PATH nisqapi kasqanta qhaway, utaq Wakichiykuna &gt; AI agentekuna nisqapi hukta wakichiy.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>AI agentekuna hark'asqa kachkanku</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Huñunaykiq kamachiyninqa mana mayqin AI agentetapas saqinchu. Yanapanapaq IT kamachiqniykiman rimay.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>Kay churanataqa huñuyki kamachin.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -307,6 +322,30 @@
     <value>Kayta makillawan imayna allichanaykita yachay</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Mana allin sapa kuti rikch'ay tarikusqa.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Shell t'inkuchiy qallarisqa</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Shell t'inkuchiy wakichisqaña. Musuq shell rimanakuykunapillam llamk'anqa (PowerShell, bash utaq WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Shell t'inkuchiy wakichisqaña</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Sistemaykipi tarisqa shell nisqakunapaq t'inkuchiyqa wakichisqañam (PowerShell, bash utaq WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Shell t'inkuchiy pantay</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Shell t'inkuchiyta mana qallarichiyta atikurqanchu. Uraypi sut'inchakuykunata qhawariy, hinaspa yapamanta ruway.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell ruwana kamachiy script-kunata hark'achkan.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -326,6 +365,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Llamk'achiy</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>tokenkuna</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Kontekstu-ventana</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Yuyariy: Mana riqsisqa tupachinakunaqa 'new-tab' sullk'a kamachiyman kikinmanta apachikun.
+Kay hina, 'wt -p "Ubuntu" -d C:\' nisqaqa 'wt new-tab -p "Ubuntu" -d C:\' nisqawan kikinmi.
+Llapan akllanakunata qhawanapaq, 'wt new-tab --help' purichiy.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI yanapaq</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -403,9 +448,9 @@
     <value>Tab metadatos nisqa</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>Agente nisqa kaynin</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>Kaynin</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>Kunan llamk&apos;anapaq qillqana mayt&apos;u</value>
@@ -508,8 +553,652 @@
     <value>Llapan Terminal ventanakunapi waqta siqita llamk'achiy</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Ripa churanata t'ikranapaq musuqmanta qallarichina</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Musuq ripa churanata churachinapaq Windows Terminal nisqata musuqmanta qallarichiy.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>ripa sinri</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Tukukuy ima hinam kananpaq wakichiypa ñawparisqa wakichiykunanpi churayta atinki.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Ama yapamanta rikuchiychu</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Kay Terminal t'uquqa kamachiq hina purichkan</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Llamk'ana kitikuna</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Tarisqa yuyaychaykuna: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Musuqyachiykunata maskachkan...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Huk musuqyachiy kachkan.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Kunan churay</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>"newTabMenu" pampapi "remainingProfiles" layayuq hukmanta aswan kaqnin kachkan. Ñawpaq kaqllam kasuchasqa kanqa.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>"__content" kaq kayninqa ukhupi llamk'achinallapaqmi</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Llamk'anamanta willakuyyuq rimanakuna t'uquta kichay</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>Kay ripaq llimp'inta akllanapaq llimp'i akllanata kichay</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Kamachiy akllanata kichay</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Kunan qillqana waqaychanapi llamk'aq wakichiywan musuq ripata kichay</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>Qillqa waqaychanaq kaqninkunata qillqa khipuman hurquy</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Maskana t'uquta kichay</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>Kay ripaq sutinta t'ikray</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>Wakichiykuna rap'ita kichay</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Kunan qillqana waqaychanapi llamk'aq wakichiywan musuq k'itita kichay</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Kay ripaq pañanpi llapan ripakunata wichq'ay</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Kay pestañapa uranpi llapan pestañakunata wichq&apos;ay</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Wakichiykunaykipi churasqa huk utaq aswan kaqkuna (icon utaq backgroundImage hina) mana tarikusqachu.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Ñit'ina t'inkiykunaykita t'aqwichkaptin paqtataq willakuykuna tarikusqa:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• Huk ñit'ina t'inkiypa "keys" huñunpi ancha achka qillqa watukuna tarikusqa. "keys" huñupi huk qillqa watullam kanan.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Ukhupi kaq kamachiyq llapan sullk'a kamachiyninkunata mana t'aqwiyta atikurqanchu.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Huk ñit'ina t'inkiy tarikusqa, munasqa tupuqpa chanin mana kaqninwan. Kay ñit'ina t'inkiyqa mana kasuchasqachu kanqa.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Churasqa "theme" nisqaqa rikch'aykunapa sinrinpi mana tarikusqachu. Kunanllapaq ñawpaqmanta akllasqa chanin llamk'achikunqa.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>"iterateOn" churasqa kamachiyta mana mast'ariyta atikurqanchu. Kay kamachiyqa mana kasuchasqachu kanqa.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Mana allin "colorScheme" nisqayuq kamachiy tarikusqa. Kay kamachiyqa mana kasuchasqachu kanqa. "colorScheme" churasqaykiqa "schemes" sinripi huk llimp'i huñuq "name" nisqanwan tupanan.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Mana allin "size" nisqayuq "splitPane" kamachiy tarikusqa. Kay kamachiyqa mana kasuchasqachu kanqa. Sayayninqa 0 nisqamanta aswan hatun, 1 nisqamanta aswan huch'uy kanan.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>"startupActions" nisqata mana t'aqwiyta atikurqanchu.</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Hatun/huch'uy qillqallapi hukniray, kikin sutiyuq achka muyuriq tikrakuqkuna tarikusqa; huk chanillam llamk'achikunqa.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Musuq ripapi utaq k'itipi qallarichina, munaspa churanapaq kamachiy, tupachinankunantin</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Kamachiy sinrita yaykuchiy ruway hina waqaychay</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Munaspa churanapaq tupachina</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Munaspa churanapaq tupachina</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>Huk ripaman qhawayta apay</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>Hamuq ripaman qhawayta apay</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>"focus-tab" sullk'a kamachiyq huk sutin.</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>Ñawpaq ripaman qhawayta apay</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>Churasqa yupayniyuq ripaman qhawayta apay</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Qhawasqa k'itita churasqa yupayniyuq ripaman apay</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Qhawasqa k'itita huk ripaman apay</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>"move-pane" sullk'a kamachiyq huk sutin.</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>Tayta k'itipa pachakninkuna hina sayayta churay. Allin chaninkunaqa 0 nisqamanta aswan hatun, 1 nisqamanta aswan huch'uy kanku.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Musuq ripata kamay</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>"new-tab" sullk'a kamachiyq huk sutin.</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>Huk k'itiman qhawayta apay</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>"focus-pane" sullk'a kamachiyq huk sutin.</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Churasqa yupayniyuq k'itita qhaway</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Churasqa wakichiywan kichay. Wakichiyq sutinta utaq GUID nisqanta chaskin</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>WT_SESSION tikrakuqta churan; GUID kanan</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Musuq rakisqa k'itita kamay</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>"split-pane" sullk'a kamachiyq huk sutin.</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Musuq k'itita sirisqa rakiy hina kamay ([-] hinata yuyay)</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Musuq k'itita sayaq rakiy hina kamay ([|] hinata yuyay)</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Qhawasqa k'itipa wakichiyninta kikinchaspa musuq k'itita kamay</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Wakichiyq "startingDirectory" nisqanmanta, churasqa qillqana waqaychanapi kichay</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>Wakichiyq "title" nisqanmanta, qusqa umalliqwan terminalta kichay</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Churasqa llimp'iwan ripata kichay, #rrggbb rikch'aypi</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Ripata kichay; tabTitle nisqaqa ñawpaqmanta akllasqa umalliqta rantin, hinaspa llamk'anamanta umalliq t'ikray willakuykunata hark'an</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Musuq ripata utaq k'itita kamaspa, musuq muyuriq huñuta kamanamanta terminalpa kikin muyuriq tikrakuqninkunata chaskiy. "command" qusqa kaptinqa kayqa ñawpaqmanta akllasqa kachkan. </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Wakichiyq "colorScheme" nisqanmanta, churasqa llimp'i huñuwan ripata kichay</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>Llamk'anaq mirayninta rikuchiy</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>T'uquta hatunyachisqata qallarichiy</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Hunt'a pantalla hinapi t'uquta qallarichiy</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>Churasqa ñanpi waqtanpi kaq k'itiman qhawayta apay</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>"move-focus" sullk'a kamachiyq huk sutin.</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>Qhawayta apana ñan</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Qhawasqa k'itita churasqa ñanpi waqtanpi kaq k'itiwan t'ikray</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>Qhawasqa k'itita apana ñan</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Qhaway hinapi t'uquta qallarichiy</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Kay tupuqqa ukhupi llamk'achiypa kaqninmi; ama llamk'achiychu.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Qusqa kamachiy sinrita purichinapaq terminal t'uquta akllay. "0" nisqaqa sapa kuti kunan t'uqutam rikuchin. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>Terminalpa maypi kananpaq "x,y" rikch'aypi churay.</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Terminalpa sapaq sayaq sinrinkunapa, sirisqa sinrinkunapa yupayninta "c,r" rikch'aypi churay.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Ñit'inata ñit'iy ñawpaqmanta akllasqa wakichiykiwan musuq terminal ripata kichanaykipaq. Akllana t'aqata kichay mayqin wakichiyta kichayta munasqaykita akllanaykipaq.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Musuq ripa</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Musuq ripata kichay</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+Click kunan t'uquta rakinapaq</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+Click musuq t'uquta kichanapaq</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+Click kamachiq hina kichanapaq</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Wichq'ay</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Wichq'ay</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Huch'uyyachiy</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Huch'uyyachiy</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Kaymanta</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Rimanaykita apachiy</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>Chaskiy</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Miraynin:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Paqarichiq qillqa</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Yachachiq qillqakuna</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Musuq miraypa willakuyninkuna</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Sapanchasqa willakuykunata amachana kamachiy</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Huk ruwaqkunapa willakuyninkuna</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Saqiy</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Llapan t'uqukunata wichq'ayta munankichu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Llapanta wichq'ay</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Llapan ripakunata wichq'ayta munankichu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Llapanta wichq'ay</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Kay ripata wichq'ayta munankichu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Ripata wichq'ay</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Kay k'itita wichq'ayta munankichu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>K'itita wichq'ay</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Kay ripakunata wichq'ayta munankichu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Ripakunata wichq'ay</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Kay k'itikunata wichq'ayta munankichu?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>K'itikunata wichq'ay</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Ama yapamanta tapuwaychu</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Saqiy</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Ima kaptinpas wichq'ay</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Paqtataq willakuy</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>Ñawinchanallapaq terminaltam wichq'achkanki. Hinalla puriyta munankichu?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Saqiy</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>5 KiB nisqamanta aswan hatun qillqatam k'askachichkanki. Hinalla puriyta munankichu?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Ima kaptinpas k'askachiy</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Paqtataq willakuy</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Saqiy</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>Achka sinriyuq qillqatam k'askachichkanki. Kay qillqata shell nisqaykiman k'askachispaqa, mana suyasqa kamachiykunata purichiwaq. Hinalla puriyta munankichu?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Ima kaptinpas k'askachiy</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Paqtataq willakuy</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Kamachiyq sutinta qillqay...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Mana tupaq kamachiy kanchu</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Ruway maskana hina</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Ripa umalliq hina</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Kamachiy sinri hina</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Agenteman mañakuna hina</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Agentepa qhipapi ruwanan hina</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Agenteta tapuy...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Agentepa ruwananta qhipapi purichiy...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}" nisqapaq aswan akllanakuna</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Kamachiy sinrita purichispaqa kay kamachiykunatam qallarichinqa:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Kamachiy sinrita mana t'aqwiyta atikurqanchu:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Kamachiy akllana</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Ripa t'ikraq</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Ripa sutita qillqay...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Mana tupaq ripa suti kanchu</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Purichinapaq wt kamachiy sinrita churay</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>"{}" nisqapaq aswan akllanakuna</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Kamachiyq sutinta qillqay...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Mana tupaq kamachiy kanchu</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Yuyaychay akllana</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Aswan akllanakuna</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Tarisqa yuyaychaykuna: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Yawar puka</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Q'illay anqas</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Chawpi mama qucha q'umir</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tutayaq willapi</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Chawpi kulli puka</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>K'anchaq anqas</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Limun q'umir</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Q'illu</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Anqas kulli</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Rumi anqas</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Limun llimp'i</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Qara p'aqu</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>K'anchaq kulli puka</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Anqas q'umir</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Hanaq pacha anqas</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Tutayaq uqi</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Kay t'inkiqa mana allinchu:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Kay t'inki layataqa kunan mana yanapanchu:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Saqiy</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Kay t'inkiqa mana waqaychasqa kitiman apanman. T'inkikunaqa computadoraykita, willakuykunaykitapas waqllichinman. Computadoraykita amachanaykipaq, iñina paqarinakunamanta hamuq t'inkikunallata ñit'iy.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Ima kaptinpas kichay</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Wakichiykuna</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Wakichiykunaykipa khipunman mana qillqayta atikurqanchu. Khipuq saqiykunanta qhaway: ñawinchanallapaq unancha mana churasqa kanan, qillqanapaqpas saqisqa kanan.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Kutiy</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Kutiy</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Chaskiy</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Pantay t'aqwiy</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Pantay</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Willakuy</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Paqtataq willakuy</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Kikinchana waqaychanaq kaqninkuna (ñawpaq qhaway):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Aswan akllanakuna</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>T'uqu</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>mana sutiyuq t'uqu</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Kay t'uquman sutita churay...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Kay t'uquq sutinta t'ikray...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (mana sutiyuq)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Llamk'ana kitita qulluy?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Llamk'ana kitita kichay</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>"{0}" nisqata qulluy?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>"{0}" nisqata qulluyta chiqapta munankichu? Kay llamk'ana kitiwan t'inkisqa rimanakuykunapas qullusqa kanqaku.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Qulluy</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Saqiy</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Musuq sutita churay:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>Chaskiy</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Saqiy</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Hatunyachiy</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Ñawpaq sayayninman kutichiy</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Kamachiy akllana</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Terminalta qhaway</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Kutichiy</value>
@@ -653,24 +1342,242 @@
     <value>{0} · Huk ventanapi</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>K'itita rakiy</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Paña ñit'inawan ñit'iy rakina ñanta akllanaykipaq: paña/uray/hanaq/lluq'i</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>K'itita urayman rakiy</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>K'itita pañaman rakiy</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>K'itita hanaqman rakiy</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>K'itita lluq'iman rakiy</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Kikinchay</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>K'itita t'inkuchispa t'ikray</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>K'itita uray kaqwan t'ikray</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>K'itita paña kaqwan t'ikray</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>K'itita hanaq kaqwan t'ikray</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>K'itita lluq'i kaqwan t'ikray</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>K'iti hatunyachiyta rikuchiy/pakay</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Wak k'itikunata wichq'ay</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Web nisqapi maskay</value>
+  </data>
   <data name="TabColorChoose"><value>Pestañap llimp'inta tikray</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Kikinpa munasqanman</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Ñawpaqman kutichiy</value>
+  </data>
   <data name="RenameTabText"><value>Pestañap sutinta tikray</value></data>
   <data name="DuplicateTabText"><value>Pestañata iskaychay</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>K'itita wichq'ay</value>
+  </data>
   <data name="SplitTabText"><value>Pestañata rakiy</value></data>
   <data name="TabMoveSubMenu"><value>Pestañata kuyuchiy</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>T'uqukuna</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>"{0}" ripapi llamk'ay</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>"{0}" ripapi llamk'ay ("{1}" t'uqu)</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Qusqa qallariy qillqana waqaychanapi musuq ripata kichay</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Qusqa qallariy qillqana waqaychanawan musuq t'uquta kichay</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>T'uquta rakiy, hinaspa qusqa qillqana waqaychanapi qallariy</value>
+  </data>
   <data name="ExportTabText"><value>Qillqata hawaman apachiy</value></data>
   <data name="FindText"><value>Maskay</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Ripata musuq t'uquman apan</value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Kamachiq hina purichiy</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Llamk'aq k'itiqa "{0}" ripaman apasqa</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>"{0}" ripaqa "{1}" t'uquman apasqa</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>"{0}" ripaqa musuq t'uquman apasqa</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>"{0}" ripaqa "{1}" kananman apasqa</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Llamk'aq k'itiqa "{0}" t'uquman apasqa</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Llamk'aq k'itiqa musuq t'uquman apasqa</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Llamk'aq k'itiqa musuq ripaman apasqa</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Churasqa kaptinqa, wakichiyq ñawpaqmanta akllasqa kamachiyninta rantinamanta, kamachiyqa chayman yapakunqa.</value>
+  </data>
   <data name="RestartConnectionText"><value>Sesionta yapamanta qallariy</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>Wakichiykunataqa khipumanta mana ñawinchayta atikurqanchu. Qillqaypa pantayninkunata qhaway, tukukuypi puchuq chikukunatapas.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Wakichiykunaykipa sinrinpi ñawpaqmanta akllasqa wakichiyta mana tarirqanchu; ñawpaq kaqta llamk'achichkan. "defaultProfile" nisqa huk wakichiykiq GUID nisqanwan tupasqanta qhaway.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Wakichiykunaykipa khipunpi kikin GUID nisqayuq achka wakichiykunata tarirqan; yapasqa kaqkunata mana kasuchanchu. Sapa wakichiyq GUID nisqan sapallan kasqanta qhaway.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>Mana allin "colorScheme" nisqayuq wakichiy tarikusqa. Chay wakichiypaq ñawpaqmanta akllasqa llimp'ikuna llamk'achikunqa. "colorScheme" churasqaykiqa "schemes" sinripi huk llimp'i huñuq "name" nisqanwan tupanan.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Wakichiykunaykipi mana wakichiy tarikusqachu.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Wakichiykunaykipi llapan wakichiykuna pakasqa kachkan. Hukllapas mana pakasqa wakichiy kananmintaq.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>Wakichiykunataqa khipumanta yapamanta mana ñawinchayta atikurqanchu. Qillqaypa pantayninkunata qhaway, tukukuypi puchuq chikukunatapas.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>Kunanllapaq Windows Terminal nisqaq ñawpaqmanta akllasqa wakichiykunan llamk'achikuchkan.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Wakichiykunata mana ñawinchayta atikurqanchu</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Ruwaqpa wakichiykunanta ñawinchachkaptin pantaykuna rikurirqan</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>"{0}" nisqaqa computadoraykipi mana purichkanchu. Chayqa Terminal nisqaman ñit'ina qillqakunamanta yaykuqta hark'anman.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>Chaskiy</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Wakichiykunata yapamanta mana ñawinchayta atikurqanchu</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Kaymanta</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Wakichiykuna</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Achka k'itikuna</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} k'itikuna</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Wichq'ay</value></data>
   <data name="TabClose"><value>Pestañata wichq'ay</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Achka k'itikuna kaptin, llamk'aq k'itita wichq'ay</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Ripaq llimp'inta ñawpaqman kutichiy</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Pestañata musuq t'uquman kuyuchiy</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>Llamk'aq k'itipi rimanakuyta musuqmanta qallarichiy</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Qillqa t'aqakuna</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Qillqa t'aqakunata suysuy...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Kay kamachiyta yaykuchiy</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Kay kamachiyta yaykuchiy</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Wakichiykunaykipi mana qillqa t'aqa tarikusqachu.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Kaypi rikurinanpaq wakichiykunaykipi "Yaykuqta kachay" ruwaykunata yapay.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Ruway waqaychasqa</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Ruwayta mana waqaychayta atikurqanchu</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>K'itita wichq'ay</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>K'itita wichq'ay</value>
+  </data>
   <data name="TabMoveLeft"><value>Lluq'iman kuyuchiy</value></data>
   <data name="TabMoveRight"><value>Pañaman kuyuchiy</value></data>
   <data name="TabMoveUp"><value>Hanayman kuyuchiy</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Urayman kuyuchiy</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Pañapi pestañakunata wichq'ay</value></data>
   <data name="TabCloseOther"><value>Huk pestañakunata wichq'ay</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Kay ripamanta wak llapan ripakunata wichq'ay</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Kay ripata wichq'ay</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Ch'usaq</value>
+  </data>
   <data name="ClosePaneText"><value>K'itita wichq'ay</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Agentekunaman tikray</value>
@@ -707,5 +1614,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>Sayasqa pestañakunaman tikray agenteykikunaq ruwayninta huk qhawariyllapi rikunapaq. Pestañapi paña clicta ruway hinaspa {0} nisqata akllay.</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>Tukusqa</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>Ñawpaq lluqsiynin</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>Kamachiyta mañakusqa</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>Kamachiyta suyachkan...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>{1} k'itikunamanta {0} k'iti</value>
   </data>
 </root>

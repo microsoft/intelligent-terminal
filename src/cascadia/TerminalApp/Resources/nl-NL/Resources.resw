@@ -149,6 +149,21 @@
     <value>Volgende</value>
   </data>
   <!-- ═══ FRE Settings Page ═══ -->
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>AI-assistent is niet beschikbaar</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>Er is geen AI-agent gevonden. Installeer een agent (bijvoorbeeld copilot of gemini) en zorg ervoor dat deze in uw PATH staat, of configureer er een via Instellingen &gt; AI-agents.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>AI-agents zijn beperkt</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>Het beleid van uw organisatie staat geen AI-agents toe. Neem voor hulp contact op met uw IT-beheerder.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>Deze instelling wordt beheerd door uw organisatie.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -420,6 +435,30 @@
     <value>Meer informatie over hoe u dit handmatig kunt oplossen</value>
     <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>Er is een ongeldige reguliere expressie gevonden.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>Shellintegratie geïnitialiseerd</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>Shellintegratie is geconfigureerd. Deze wordt alleen van kracht in nieuwe shellsessies (PowerShell, bash of WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>Shellintegratie is al geconfigureerd</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>Shellintegratie is al geconfigureerd voor de shells die op uw systeem zijn gedetecteerd (PowerShell, bash of WSL bash).</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>Fout bij shellintegratie</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>Shellintegratie initialiseren mislukt. Bekijk de onderstaande details en probeer het opnieuw.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>Het uitvoeringsbeleid van PowerShell blokkeert scripts.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -439,6 +478,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>Gebruik</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>tokens</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>Contextvenster</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>Opmerking: niet-herkende argumenten worden automatisch doorgegeven aan de subopdracht 'new-tab'.
+Zo is 'wt -p "Ubuntu" -d C:\' gelijk aan 'wt new-tab -p "Ubuntu" -d C:\'.
+Voer 'wt new-tab --help' uit voor alle beschikbare opties.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI-assistent</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -516,9 +561,9 @@
     <value>Metagegevens van tabblad</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>Agentstatus</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>Status</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>Huidige werkmap</value>
@@ -621,8 +666,652 @@
     <value>De zijbalk gebruiken in alle Terminal-vensters</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Opnieuw starten vereist voor wijziging van tabbladindeling</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Start Windows Terminal opnieuw om de nieuwe tabbladindeling toe te passen.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>tabbladenbalk</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>Het afsluitgedrag kan worden geconfigureerd in de geavanceerde profielinstellingen.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>Niet meer weergeven</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Dit Terminal-venster wordt uitgevoerd als administrator</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Werkruimten</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>Gevonden suggesties: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>Controleren op updates...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>Er is een update beschikbaar.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>Nu installeren</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>Het veld "newTabMenu" bevat meer dan één item van het type "remainingProfiles". Alleen het eerste wordt gebruikt.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>De eigenschap "__content" is gereserveerd voor intern gebruik</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>Een dialoogvenster met productinformatie openen</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>De kleurkiezer openen om de kleur van dit tabblad te kiezen</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>Het opdrachtpalet openen</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>Een nieuw tabblad openen met het actieve profiel in de huidige map</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>De inhoud van de tekstbuffer naar een tekstbestand exporteren</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>Het zoekvenster openen</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>De naam van dit tabblad wijzigen</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>De instellingenpagina openen</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>Een nieuw deelvenster openen met het actieve profiel in de huidige map</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>Alle tabbladen rechts van dit tabblad sluiten</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>Alle tabbladen onder dit tabblad sluiten</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>Een of meer bronnen (zoals icon of backgroundImage) die in uw instellingen zijn opgegeven, konden niet worden gevonden.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>Er zijn waarschuwingen gevonden bij het verwerken van uw sneltoetsen:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• Er is een sneltoets gevonden met te veel tekenreeksen in de matrix "keys". De matrix "keys" mag slechts één tekenreekswaarde bevatten.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• Niet alle subopdrachten van de geneste opdracht konden worden verwerkt.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• Er is een sneltoets gevonden waarvoor een vereiste parameterwaarde ontbreekt. Deze sneltoets wordt genegeerd.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• Het opgegeven "theme" is niet gevonden in de lijst met thema's. De standaardwaarde wordt tijdelijk gebruikt.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>Een opdracht waarvoor "iterateOn" is ingesteld, kon niet worden uitgebreid. Deze opdracht wordt genegeerd.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>Er is een opdracht met een ongeldig "colorScheme" gevonden. Deze opdracht wordt genegeerd. Zorg ervoor dat de waarde van "colorScheme" overeenkomt met de "name" van een kleurenschema in de lijst "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>Er is een opdracht "splitPane" met een ongeldige "size" gevonden. Deze opdracht wordt genegeerd. Zorg ervoor dat de grootte tussen 0 en 1 ligt, exclusief de grenswaarden.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>"startupActions" kon niet worden verwerkt.</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>Er zijn meerdere omgevingsvariabelen met dezelfde naam maar verschillend hoofdlettergebruik gevonden. Er wordt slechts één waarde gebruikt.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>Een optionele opdracht, met argumenten, die in het nieuwe tabblad of deelvenster moet worden gestart</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>Opdrachtregel opslaan als invoeractie</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>Een optioneel argument</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>Een optioneel argument</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>De focus naar een ander tabblad verplaatsen</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>De focus naar het volgende tabblad verplaatsen</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>Een alias voor de subopdracht "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>De focus naar het vorige tabblad verplaatsen</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>De focus naar het tabblad met de opgegeven index verplaatsen</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>Het actieve deelvenster naar het tabblad met de opgegeven index verplaatsen</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>Het actieve deelvenster naar een ander tabblad verplaatsen</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>Een alias voor de subopdracht "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>De grootte opgeven als een percentage van het bovenliggende deelvenster. Geldige waarden liggen tussen (0,1), exclusief de grenswaarden.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>Een nieuw tabblad maken</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>Een alias voor de subopdracht "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>De focus naar een ander deelvenster verplaatsen</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>Een alias voor de subopdracht "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>Het deelvenster met de opgegeven index activeren</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>Openen met het opgegeven profiel. Accepteert de naam of de GUID van een profiel</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>Stelt de variabele WT_SESSION in; moet een GUID zijn</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>Een nieuw gesplitst deelvenster maken</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>Een alias voor de subopdracht "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>Het nieuwe deelvenster maken met een horizontale splitsing (zoals [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>Het nieuwe deelvenster maken met een verticale splitsing (zoals [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>Het nieuwe deelvenster maken door het profiel van het actieve deelvenster te dupliceren</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>Openen in de opgegeven map in plaats van de "startingDirectory" van het profiel</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>De terminal openen met de opgegeven titel in plaats van de "title" van het profiel</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>Het tabblad openen met de opgegeven kleur in de notatie #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>Het tabblad openen waarbij tabTitle de standaardtitel vervangt en titelwijzigingsberichten van de toepassing worden onderdrukt</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>Bij het maken van het nieuwe tabblad of deelvenster de eigen omgevingsvariabelen van de terminal overnemen in plaats van een nieuw omgevingsblok te maken. Dit is standaard ingeschakeld wanneer een "command" wordt doorgegeven. </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>Het tabblad openen met het opgegeven kleurenschema in plaats van het "colorScheme" van het profiel</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>De toepassingsversie weergeven</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>Het venster gemaximaliseerd starten</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>Het venster in de modus Volledig scherm starten</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>De focus naar het aangrenzende deelvenster in de opgegeven richting verplaatsen</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>Een alias voor de subopdracht "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>De richting waarin de focus moet worden verplaatst</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>Het actieve deelvenster verwisselen met het aangrenzende deelvenster in de opgegeven richting</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>De richting waarin het actieve deelvenster moet worden verplaatst</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>Het venster in de focusmodus starten</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>Deze parameter is een intern implementatiedetail en mag niet worden gebruikt.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>Een terminalvenster opgeven waarin de opgegeven opdrachtregel moet worden uitgevoerd. "0" verwijst altijd naar het huidige venster. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>De positie van de terminal opgeven in de notatie "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>Het aantal kolommen en rijen van de terminal opgeven in de notatie "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Druk op de knop om een nieuw terminaltabblad te openen met uw standaardprofiel. Open het uitklapmenu om te selecteren welk profiel u wilt openen.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Nieuw tabblad</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>Een nieuw tabblad openen</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+klik om het huidige venster te splitsen</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+klik om een nieuw venster te openen</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+klik om als administrator te openen</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Sluiten</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>Sluiten</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Minimaliseren</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>Minimaliseren</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>Info</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Feedback verzenden</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>Versie:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>Broncode</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>Documentatie</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>Releaseopmerkingen</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>Privacybeleid</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>Kennisgevingen van derden</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>Annuleren</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>Wilt u alle vensters sluiten?</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>Alles sluiten</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>Wilt u alle tabbladen sluiten?</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>Alles sluiten</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>Wilt u dit tabblad sluiten?</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>Tabblad sluiten</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>Wilt u dit deelvenster sluiten?</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>Deelvenster sluiten</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>Wilt u deze tabbladen sluiten?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>Tabbladen sluiten</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>Wilt u deze deelvensters sluiten?</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>Deelvensters sluiten</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>Niet opnieuw vragen</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>Annuleren</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Toch sluiten</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>Waarschuwing</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>U staat op het punt een alleen-lezen terminal te sluiten. Wilt u doorgaan?</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Annuleren</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>U staat op het punt tekst van meer dan 5 KiB te plakken. Wilt u doorgaan?</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Toch plakken</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>Waarschuwing</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>Annuleren</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>U staat op het punt tekst met meerdere regels te plakken. Als u deze tekst in uw shell plakt, worden er mogelijk onverwacht opdrachten uitgevoerd. Wilt u doorgaan?</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Toch plakken</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>Waarschuwing</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Typ een opdrachtnaam...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>Geen overeenkomende opdrachten</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>Actiezoekmodus</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>Tabbladtitelmodus</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>Opdrachtregelmodus</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>Agentpromptmodus</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>Achtergrondtaakmodus voor de agent</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>Vraag het de agent...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>Agenttaak op de achtergrond uitvoeren...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Meer opties voor "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>Bij uitvoering van de opdrachtregel worden de volgende opdrachten aangeroepen:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>Opdrachtregel verwerken mislukt:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>Opdrachtpalet</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>Tabbladwisselaar</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>Typ een tabbladnaam...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>Geen overeenkomende tabbladnaam</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>Voer een wt-opdrachtregel in om uit te voeren</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>Meer opties voor "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Typ een opdrachtnaam...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>Geen overeenkomende opdrachten</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>Suggestiemenu</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Meer opties</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>Gevonden suggesties: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Karmozijnrood</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Staalblauw</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Middelzeegroen</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Donkeroranje</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Middelvioletrood</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Helderblauw</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Limoengroen</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Geel</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Blauwviolet</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Leisteenblauw</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Limoen</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Lichtbruin</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Magenta</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Cyaan</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Hemelsblauw</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Donkergrijs</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>Deze koppeling is ongeldig:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>Dit type koppeling wordt momenteel niet ondersteund:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>Annuleren</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>Deze koppeling leidt mogelijk naar een onveilige locatie. Hyperlinks kunnen schadelijk zijn voor uw computer en gegevens. Klik alleen op koppelingen uit vertrouwde bronnen om uw computer te beschermen.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>Toch openen</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>Instellingen</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>Uw instellingenbestand kon niet worden geschreven. Controleer de machtigingen voor dit bestand om er zeker van te zijn dat het kenmerk Alleen-lezen niet is ingesteld en dat schrijftoegang is verleend.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Terug</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Terug</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>Foutopsporing</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>Fout</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>Informatie</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>Waarschuwing</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>Inhoud van het klembord (voorbeeld):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Meer opties</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>Venster</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>naamloos venster</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>Dit venster een naam geven...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>Naam van dit venster wijzigen...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (naamloos)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>Werkruimte verwijderen?</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>Werkruimte openen</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>"{0}" verwijderen?</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>Weet u zeker dat u "{0}" wilt verwijderen? Sessies die aan deze werkruimte zijn gekoppeld, worden ook verwijderd.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>Verwijderen</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>Annuleren</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>Voer een nieuwe naam in:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>Annuleren</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>Maximaliseren</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>Verkleinen</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>Opdrachtpalet</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>Terminal activeren</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>Herstellen</value>
@@ -766,24 +1455,242 @@
     <value>{0} · In een ander venster</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>Deelvenster splitsen</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>Klik met de rechtermuisknop voor splitsrichtingen: rechts/omlaag/omhoog/links</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>Deelvenster naar beneden splitsen</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>Deelvenster naar rechts splitsen</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>Deelvenster naar boven splitsen</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>Deelvenster naar links splitsen</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>Dupliceren</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>Deelvenster verwisselen</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>Deelvenster met onderliggend deelvenster verwisselen</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>Deelvenster met rechterdeelvenster verwisselen</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>Deelvenster met bovenliggend deelvenster verwisselen</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>Deelvenster met linkerdeelvenster verwisselen</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>Deelvensterzoom in-/uitschakelen</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>Andere deelvensters sluiten</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>Zoeken op internet</value>
+  </data>
   <data name="TabColorChoose"><value>Tabbladkleur wijzigen</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>Aangepast</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>Opnieuw instellen</value>
+  </data>
   <data name="RenameTabText"><value>Tabbladnaam wijzigen</value></data>
   <data name="DuplicateTabText"><value>Tabblad dupliceren</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>Deelvenster sluiten</value>
+  </data>
   <data name="SplitTabText"><value>Tabblad splitsen</value></data>
   <data name="TabMoveSubMenu"><value>Tabblad verplaatsen</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>Vensters</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>Activiteit op tabblad "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>Activiteit op tabblad "{0}" (venster "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>Een nieuw tabblad openen in de opgegeven beginmap</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>Een nieuw venster openen met de opgegeven beginmap</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>Het venster splitsen en in de opgegeven map starten</value>
+  </data>
   <data name="ExportTabText"><value>Tekst exporteren</value></data>
   <data name="FindText"><value>Zoeken</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>Tabblad naar een nieuw venster verplaatsen </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>Als administrator uitvoeren</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>Actief deelvenster verplaatst naar tabblad "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>Tabblad "{0}" verplaatst naar venster "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Tabblad "{0}" verplaatst naar een nieuw venster</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>Tabblad "{0}" verplaatst naar positie "{1}"</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>Actief deelvenster verplaatst naar venster "{0}"</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>Actief deelvenster verplaatst naar een nieuw venster</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>Actief deelvenster verplaatst naar een nieuw tabblad</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>Indien ingesteld, wordt de opdracht toegevoegd aan de standaardopdracht van het profiel in plaats van deze te vervangen.</value>
+  </data>
   <data name="RestartConnectionText"><value>Sessie opnieuw starten</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>De instellingen konden niet uit het bestand worden geladen. Controleer op syntaxisfouten, waaronder afsluitende komma's.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>Uw standaardprofiel is niet gevonden in de lijst met profielen. Het eerste profiel wordt gebruikt. Controleer of "defaultProfile" overeenkomt met de GUID van een van uw profielen.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>Uw instellingenbestand bevat meerdere profielen met dezelfde GUID. Duplicaten worden genegeerd. Zorg ervoor dat elk profiel een unieke GUID heeft.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>Er is een profiel met een ongeldig "colorScheme" gevonden. Voor dit profiel worden de standaardkleuren gebruikt. Zorg ervoor dat de waarde van "colorScheme" overeenkomt met de "name" van een kleurenschema in de lijst "schemes".</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>Er zijn geen profielen gevonden in uw instellingen.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>Alle profielen zijn verborgen in uw instellingen. U moet ten minste één niet-verborgen profiel hebben.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>De instellingen konden niet opnieuw uit het bestand worden geladen. Controleer op syntaxisfouten, waaronder afsluitende komma's.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>De standaardinstellingen van Windows Terminal worden tijdelijk gebruikt.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>Instellingen laden mislukt</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>Er zijn fouten opgetreden bij het laden van de gebruikersinstellingen</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>"{0}" wordt niet uitgevoerd op uw computer. Hierdoor ontvangt Terminal mogelijk geen toetsenbordinvoer.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>Instellingen opnieuw laden mislukt</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>Info</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>Instellingen</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>Meerdere deelvensters</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} deelvensters</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>Sluiten</value></data>
   <data name="TabClose"><value>Tabblad sluiten</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>Het actieve deelvenster sluiten als er meerdere deelvensters zijn</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>Tabbladkleur opnieuw instellen</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>Tabblad naar nieuw venster verplaatsen</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>De sessie in het actieve deelvenster opnieuw starten</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>Fragmenten</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Fragmenten filteren...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Deze opdracht invoeren</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Deze opdracht invoeren</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>Er zijn geen fragmenten gevonden in uw instellingen.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>Voeg in uw instellingen acties van het type "Invoer verzenden" toe om ze hier weer te geven.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>Actie opgeslagen</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>Actie opslaan mislukt</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Deelvenster sluiten</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Deelvenster sluiten</value>
+  </data>
   <data name="TabMoveLeft"><value>Naar links verplaatsen</value></data>
   <data name="TabMoveRight"><value>Naar rechts verplaatsen</value></data>
   <data name="TabMoveUp"><value>Omhoog verplaatsen</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>Omlaag verplaatsen</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>Tabbladen rechts sluiten</value></data>
   <data name="TabCloseOther"><value>Andere tabbladen sluiten</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>Alle tabbladen behalve dit tabblad sluiten</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>Dit tabblad sluiten</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>Leeg</value>
+  </data>
   <data name="ClosePaneText"><value>Deelvenster sluiten</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>Overschakelen naar Agents</value>
@@ -820,5 +1727,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>Schakel over naar verticale tabbladen om de activiteit van je agents in één oogopslag te zien. Klik met de rechtermuisknop op een tabblad en kies {0}.</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>Voltooid</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>Vorig resultaat</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>Machtiging gevraagd</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>Wachten op autorisatie...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>Deelvenster {0} van {1}</value>
   </data>
 </root>

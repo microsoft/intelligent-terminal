@@ -1,5 +1,49 @@
 ---
 mcp-scripts:
+  read-ci-security-findings:
+    description: 'Read one bounded page of matching-CI high/medium warnings. Changed-line flags do not establish whether a warning is related to the PR.'
+    inputs:
+      offset:
+        type: integer
+        default: 0
+      limit:
+        type: integer
+        default: 20
+    env:
+      SECURITY_NATIVE_DIR: ${{ runner.temp }}/gh-aw
+      SECURITY_REVIEW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      SECURITY_REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+    script: |
+      const { readFileSync } = await import("node:fs");
+      const { pathToFileURL } = await import("node:url");
+      const directory = process.env.SECURITY_NATIVE_DIR;
+      const validator = await import(pathToFileURL(`${directory}/ci-security.mjs`).href);
+      const scope = JSON.parse(readFileSync(`${directory}/security-report-scope.json`, "utf8"));
+      const page = validator.readWarningPage(`${directory}/ci-security`, scope, offset, limit);
+      return {
+        ...page,
+        ciRunUrl: `${process.env.SECURITY_REPOSITORY_URL}/actions/runs/${page.ci.runId}`,
+        proposalArtifact: "security-ci-warning-dispositions.json",
+        reviewRunUrl: process.env.SECURITY_REVIEW_RUN_URL,
+      };
+
+  propose-ci-warning-decisions:
+    description: 'Record fix-or-ignore proposals for one to twenty known CI warnings. These are owner/coding-agent handoff proposals, not applied fixes or suppressions.'
+    inputs:
+      decisions_json:
+        type: string
+        required: true
+        description: 'JSON array with id, decision (fix/ignore), relatedToPr (introduced/existing-related/unrelated/uncertain), reason and proposal. Maximum 10 KiB.'
+    env:
+      SECURITY_NATIVE_DIR: ${{ runner.temp }}/gh-aw
+    script: |
+      const { readFileSync } = await import("node:fs");
+      const { pathToFileURL } = await import("node:url");
+      const directory = process.env.SECURITY_NATIVE_DIR;
+      const validator = await import(pathToFileURL(`${directory}/ci-security.mjs`).href);
+      const scope = JSON.parse(readFileSync(`${directory}/security-report-scope.json`, "utf8"));
+      return validator.proposeWarningDecisions(`${directory}/ci-security`, scope, decisions_json);
+
   submit-security-report:
     description: 'Validate and write one guidance report or pending source-fix proposal before build/test to its fixed native destination; accepts data, never commands.'
     inputs:
@@ -22,12 +66,16 @@ mcp-scripts:
       return validator.submitSecurityReport(report_json, scope, "/tmp/gh-aw/agent/security-findings.json", summary_markdown);
 
   read-security-diff:
-    description: 'Read immutable base/head diff hunks without shell, external diff drivers, or text conversion.'
+    description: 'Read a bounded version-1 immutable diff page. Start at offset 0 and follow nextOffset with the SAME paths_json until null; one page is not complete coverage.'
     inputs:
       paths_json:
         type: string
         default: '[]'
-        description: 'JSON array of up to 20 normalized repository paths; empty means the complete immutable diff.'
+        description: 'JSON array of up to 20 normalized repository paths; empty selects the complete immutable diff for paging.'
+      offset:
+        type: integer
+        default: 0
+        description: 'UTF-16 offset returned as nextOffset by the preceding page, or 0 for the first page.'
     env:
       SECURITY_NATIVE_DIR: ${{ runner.temp }}/gh-aw
       SECURITY_WORKSPACE: ${{ github.workspace }}
@@ -37,7 +85,7 @@ mcp-scripts:
       const directory = process.env.SECURITY_NATIVE_DIR;
       const validator = await import(pathToFileURL(`${directory}/security-review-check.mjs`).href);
       const scope = JSON.parse(readFileSync(`${directory}/security-report-scope.json`, "utf8"));
-      return { baseSha: scope.baseSha, headSha: scope.headSha, diff: validator.readSecurityDiff(scope, JSON.parse(paths_json), process.env.SECURITY_WORKSPACE) };
+      return validator.readSecurityDiffPage(scope, JSON.parse(paths_json), offset, process.env.SECURITY_WORKSPACE);
 
   read-security-source:
     description: 'Read a bounded source range from immutable Git blobs, never filesystem commands or executable scripts.'

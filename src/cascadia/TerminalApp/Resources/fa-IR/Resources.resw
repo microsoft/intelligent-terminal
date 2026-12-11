@@ -118,6 +118,21 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
 
+  <data name="AgentNotConfiguredTitle" xml:space="preserve">
+    <value>دستیار هوش مصنوعی در دسترس نیست</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentNotConfiguredSubtitle" xml:space="preserve">
+    <value>هیچ عامل هوش مصنوعی پیدا نشد. یک عامل (مانند copilot یا gemini) نصب کنید و مطمئن شوید که در PATH شما قرار دارد، یا در تنظیمات &gt; عامل‌ها یک عامل پیکربندی کنید.</value>
+    <comment>{Locked="PATH","copilot","gemini"}
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
+    <value>عامل‌های هوش مصنوعی محدود شده‌اند</value>
+  <comment>Title shown when Group Policy blocks the user from opening the agent pane. "agent" refers to an AI agent.</comment></data>
+  <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
+    <value>خط‌مشی سازمان شما استفاده از هیچ عامل هوش مصنوعی را مجاز نمی‌داند. برای دریافت کمک با سرپرست فناوری اطلاعات خود تماس بگیرید.</value>
+    <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
+  </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve">
     <value>این تنظیم توسط سازمان شما مدیریت می‌شود.</value>
     <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
@@ -420,6 +435,30 @@
     <value>گزینه رفع خودکار توسط سازمان شما مدیریت می‌شود.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="InvalidRegex" xml:space="preserve">
+    <value>یک عبارت منظم نامعتبر پیدا شد.</value>
+  </data>
+  <data name="InitShellIntegrationSuccessTitle" xml:space="preserve">
+    <value>یکپارچه‌سازی پوسته راه‌اندازی شد</value>
+  </data>
+  <data name="InitShellIntegrationSuccessMessage" xml:space="preserve">
+    <value>یکپارچه‌سازی پوسته پیکربندی شده است. این تنظیم فقط در جلسه‌های جدید پوسته (PowerShell، bash یا WSL bash) اعمال می‌شود.</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve">
+    <value>یکپارچه‌سازی پوسته از قبل پیکربندی شده است</value>
+  </data>
+  <data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve">
+    <value>یکپارچه‌سازی پوسته از قبل برای پوسته‌های شناسایی‌شده در سیستم شما (PowerShell، bash یا WSL bash) پیکربندی شده است.</value>
+    <comment>{Locked="PowerShell","bash","WSL bash"}</comment>
+  </data>
+  <data name="InitShellIntegrationErrorTitle" xml:space="preserve">
+    <value>خطای یکپارچه‌سازی پوسته</value>
+  </data>
+  <data name="InitShellIntegrationErrorMessage" xml:space="preserve">
+    <value>راه‌اندازی یکپارچه‌سازی پوسته ناموفق بود. جزئیات زیر را بررسی کنید و دوباره تلاش کنید.</value>
+    <comment>Body of the error dialog shown when the shell-integration install fails for one or more shells. The actual per-shell error message (e.g. "bash: Profile directory not writable") is appended by the caller as a separate paragraph below this sentence.</comment>
+  </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>خط‌مشی اجرای PowerShell اسکریپت‌ها را مسدود می‌کند.</value>
     <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
@@ -439,6 +478,12 @@
   <data name="UsageGroup/[using:Windows.UI.Xaml.Automation]AutomationProperties/Name" xml:space="preserve"><value>استفاده</value><comment>Accessibility name for the session usage summary in the terminal bottom bar.</comment></data>
   <data name="Usage_TokensUnit" xml:space="preserve"><value>توکن‌ها</value><comment>Unit label for AI context-window token counts. Translate this term using the established AI/LLM terminology for the locale.</comment></data>
   <data name="Usage_ContextWindowLabel" xml:space="preserve"><value>پنجره زمینه</value><comment>Label for the AI agent context-window usage percentage shown in the terminal bottom bar.</comment></data>
+  <data name="CmdAppHelpFooter" xml:space="preserve">
+    <value>توجه: آرگومان‌های ناشناخته به‌طور خودکار به زیرفرمان 'new-tab' فرستاده می‌شوند.
+برای مثال، 'wt -p "Ubuntu" -d C:\' معادل 'wt new-tab -p "Ubuntu" -d C:\' است.
+برای دیدن همهٔ گزینه‌های موجود، 'wt new-tab --help' را اجرا کنید.</value>
+    <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>دستیار هوش مصنوعی</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>
@@ -516,9 +561,9 @@
     <value>فراداده برگه</value>
     <comment>Section heading above the options that choose which metadata appears in sidebar tab rows.</comment>
   </data>
-  <data name="VerticalTabsMetadataAgentStatus.Text" xml:space="preserve">
-    <value>وضعیت نماینده</value>
-    <comment>Option that shows an agent's current status in sidebar tab rows.</comment>
+  <data name="VerticalTabsMetadataStatus.Text" xml:space="preserve">
+    <value>وضعیت</value>
+    <comment>Option that shows the current status in sidebar tab rows.</comment>
   </data>
   <data name="VerticalTabsMetadataWorkingDirectory.Text" xml:space="preserve">
     <value>فهرست کاری فعلی</value>
@@ -621,8 +666,652 @@
     <value>استفاده از نوار کناری در همهٔ پنجره‌های Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>تغییر چیدمان زبانه‌ها به راه‌اندازی مجدد نیاز دارد</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>برای اعمال چیدمان جدید زبانه‌ها، Windows Terminal را دوباره راه‌اندازی کنید.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>نوار زبانه‌ها</value>
+  </data>
+  <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
+    <value>رفتار پایان کار را می‌توان در تنظیمات پیشرفتهٔ نمایه پیکربندی کرد.</value>
+  </data>
+  <data name="InfoBarDismissButton.Content" xml:space="preserve">
+    <value>دوباره نشان نده</value>
+  </data>
+  <data name="ElevationShield.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>این پنجرهٔ پایانه با دسترسی سرپرست اجرا می‌شود</value>
+  </data>
+  <data name="WorkspaceDropdown.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>فضاهای کاری</value>
+  </data>
+  <data name="CommandPalette_MatchesAvailable" xml:space="preserve">
+    <value>پیشنهادهای یافت‌شده: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
+    <value>در حال بررسی به‌روزرسانی‌ها...</value>
+  </data>
+  <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
+    <value>یک به‌روزرسانی در دسترس است.</value>
+  </data>
+  <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
+    <value>اکنون نصب شود</value>
+  </data>
+  <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
+    <value>فیلد "newTabMenu" بیش از یک ورودی از نوع "remainingProfiles" دارد. فقط نخستین مورد در نظر گرفته می‌شود.</value>
+    <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>
+  </data>
+  <data name="InvalidUseOfContent" xml:space="preserve">
+    <value>ویژگی "__content" برای استفادهٔ داخلی رزرو شده است</value>
+    <comment>{Locked="__content"}</comment>
+  </data>
+  <data name="AboutToolTip" xml:space="preserve">
+    <value>باز کردن کادر گفتگوی حاوی اطلاعات محصول</value>
+  </data>
+  <data name="ChooseColorToolTip" xml:space="preserve">
+    <value>باز کردن انتخابگر رنگ برای انتخاب رنگ این زبانه</value>
+  </data>
+  <data name="CommandPaletteToolTip" xml:space="preserve">
+    <value>باز کردن پالت فرمان</value>
+  </data>
+  <data name="DuplicateTabToolTip" xml:space="preserve">
+    <value>باز کردن زبانهٔ جدید با نمایهٔ فعال در پوشهٔ فعلی</value>
+  </data>
+  <data name="ExportTabToolTip" xml:space="preserve">
+    <value>صدور محتوای بافر متن به پروندهٔ متنی</value>
+  </data>
+  <data name="FindToolTip" xml:space="preserve">
+    <value>باز کردن کادر گفتگوی جستجو</value>
+  </data>
+  <data name="RenameTabToolTip" xml:space="preserve">
+    <value>تغییر نام این زبانه</value>
+  </data>
+  <data name="SettingsToolTip" xml:space="preserve">
+    <value>باز کردن صفحهٔ تنظیمات</value>
+  </data>
+  <data name="SplitTabToolTip" xml:space="preserve">
+    <value>باز کردن پنل جدید با نمایهٔ فعال در پوشهٔ فعلی</value>
+  </data>
+  <data name="TabCloseAfterToolTip" xml:space="preserve">
+    <value>بستن همهٔ زبانه‌های سمت راست این زبانه</value>
+  </data>
   <data name="TabCloseBelowToolTip" xml:space="preserve">
     <value>بستن همهٔ زبانه‌های زیر این زبانه</value>
+  </data>
+  <data name="InvalidMediaResource" xml:space="preserve">
+    <value>یک یا چند منبع (مانند icon یا backgroundImage) که در تنظیمات شما مشخص شده‌اند، پیدا نشدند.</value>
+    <comment>{Locked="icon","backgroundImage"} Indicates that something has gone wrong while reading a user's settings.</comment>
+  </data>
+  <data name="AtLeastOneKeybindingWarning" xml:space="preserve">
+    <value>هنگام تجزیهٔ میان‌برهای صفحه‌کلید شما هشدارهایی پیدا شد:</value>
+  </data>
+  <data name="TooManyKeysForChord" xml:space="preserve">
+    <value>• میان‌بری پیدا شد که تعداد رشته‌های آرایهٔ "keys" آن بیش از حد مجاز است. آرایهٔ "keys" باید فقط یک مقدار رشته‌ای داشته باشد.</value>
+    <comment>{Locked="\"keys\"","•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseSubCommands" xml:space="preserve">
+    <value>• تجزیهٔ همهٔ زیرفرمان‌های فرمان تودرتو ناموفق بود.</value>
+  </data>
+  <data name="MissingRequiredParameter" xml:space="preserve">
+    <value>• میان‌بری پیدا شد که مقدار یکی از پارامترهای الزامی را ندارد. این میان‌بر نادیده گرفته می‌شود.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="UnknownTheme" xml:space="preserve">
+    <value>• مقدار "theme" مشخص‌شده در فهرست پوسته‌های ظاهری پیدا نشد. به‌طور موقت از مقدار پیش‌فرض استفاده می‌شود.</value>
+    <comment>{Locked="•"} This glyph is a bullet, used in a bulleted list.</comment>
+  </data>
+  <data name="FailedToParseCommandJson" xml:space="preserve">
+    <value>گسترش فرمانی که "iterateOn" برای آن تنظیم شده بود ناموفق بود. این فرمان نادیده گرفته می‌شود.</value>
+    <comment>{Locked="\"iterateOn\""}</comment>
+  </data>
+  <data name="InvalidColorSchemeInCmd" xml:space="preserve">
+    <value>فرمانی با "colorScheme" نامعتبر پیدا شد. این فرمان نادیده گرفته می‌شود. هنگام تنظیم "colorScheme"، مطمئن شوید که مقدار آن با "name" یک طرح رنگ در فهرست "schemes" مطابقت دارد.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="InvalidSplitSize" xml:space="preserve">
+    <value>فرمان "splitPane" با "size" نامعتبر پیدا شد. این فرمان نادیده گرفته می‌شود. مطمئن شوید که اندازه بزرگ‌تر از 0 و کوچک‌تر از 1 است.</value>
+    <comment>{Locked="\"splitPane\"","\"size\""}</comment>
+  </data>
+  <data name="FailedToParseStartupActions" xml:space="preserve">
+    <value>تجزیهٔ "startupActions" ناموفق بود.</value>
+    <comment>{Locked="\"startupActions\""}</comment>
+  </data>
+  <data name="InvalidProfileEnvironmentVariables" xml:space="preserve">
+    <value>چند متغیر محیطی با نام یکسان و بزرگی و کوچکی متفاوت حروف پیدا شد؛ فقط از یک مقدار استفاده می‌شود.</value>
+  </data>
+  <data name="CmdCommandArgDesc" xml:space="preserve">
+    <value>فرمانی اختیاری، همراه با آرگومان‌ها، برای اجرا در زبانه یا پنل جدید</value>
+  </data>
+  <data name="SaveSnippetDesc" xml:space="preserve">
+    <value>ذخیرهٔ خط فرمان به‌عنوان کنش ورودی</value>
+  </data>
+  <data name="SaveSnippetArgDesc" xml:space="preserve">
+    <value>یک آرگومان اختیاری</value>
+  </data>
+  <data name="KeyChordArgDesc" xml:space="preserve">
+    <value>یک آرگومان اختیاری</value>
+  </data>
+  <data name="CmdFocusTabDesc" xml:space="preserve">
+    <value>انتقال تمرکز به زبانه‌ای دیگر</value>
+  </data>
+  <data name="CmdFocusTabNextArgDesc" xml:space="preserve">
+    <value>انتقال تمرکز به زبانهٔ بعدی</value>
+  </data>
+  <data name="CmdFTDesc" xml:space="preserve">
+    <value>نام مستعاری برای زیرفرمان "focus-tab".</value>
+    <comment>{Locked="\"focus-tab\""}</comment>
+  </data>
+  <data name="CmdFocusTabPrevArgDesc" xml:space="preserve">
+    <value>انتقال تمرکز به زبانهٔ قبلی</value>
+  </data>
+  <data name="CmdFocusTabTargetArgDesc" xml:space="preserve">
+    <value>انتقال تمرکز به زبانه با شاخص مشخص‌شده</value>
+  </data>
+  <data name="CmdMovePaneTabArgDesc" xml:space="preserve">
+    <value>انتقال پنل دارای تمرکز به زبانه با شاخص مشخص‌شده</value>
+  </data>
+  <data name="CmdMovePaneDesc" xml:space="preserve">
+    <value>انتقال پنل دارای تمرکز به زبانه‌ای دیگر</value>
+  </data>
+  <data name="CmdMPDesc" xml:space="preserve">
+    <value>نام مستعاری برای زیرفرمان "move-pane".</value>
+    <comment>{Locked="\"move-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneSizeArgDesc" xml:space="preserve">
+    <value>تعیین اندازه به‌صورت نسبتی از اندازهٔ پنل والد. مقدار معتبر باید بزرگ‌تر از 0 و کوچک‌تر از 1 باشد.</value>
+  </data>
+  <data name="CmdNewTabDesc" xml:space="preserve">
+    <value>ایجاد زبانهٔ جدید</value>
+  </data>
+  <data name="CmdNTDesc" xml:space="preserve">
+    <value>نام مستعاری برای زیرفرمان "new-tab".</value>
+    <comment>{Locked="\"new-tab\""}</comment>
+  </data>
+  <data name="CmdFocusPaneDesc" xml:space="preserve">
+    <value>انتقال تمرکز به پنلی دیگر</value>
+  </data>
+  <data name="CmdFPDesc" xml:space="preserve">
+    <value>نام مستعاری برای زیرفرمان "focus-pane".</value>
+    <comment>{Locked="\"focus-pane\""}</comment>
+  </data>
+  <data name="CmdFocusPaneTargetArgDesc" xml:space="preserve">
+    <value>تمرکز روی پنل با شاخص مشخص‌شده</value>
+  </data>
+  <data name="CmdProfileArgDesc" xml:space="preserve">
+    <value>باز کردن با نمایهٔ مشخص‌شده. نام یا GUID نمایه را می‌پذیرد</value>
+  </data>
+  <data name="CmdSessionIdArgDesc" xml:space="preserve">
+    <value>تنظیم متغیر WT_SESSION؛ مقدار باید GUID باشد</value>
+  </data>
+  <data name="CmdSplitPaneDesc" xml:space="preserve">
+    <value>ایجاد پنل تقسیم‌شدهٔ جدید</value>
+  </data>
+  <data name="CmdSPDesc" xml:space="preserve">
+    <value>نام مستعاری برای زیرفرمان "split-pane".</value>
+    <comment>{Locked="\"split-pane\""}</comment>
+  </data>
+  <data name="CmdSplitPaneHorizontalArgDesc" xml:space="preserve">
+    <value>ایجاد پنل جدید به‌صورت تقسیم افقی (مانند [-])</value>
+  </data>
+  <data name="CmdSplitPaneVerticalArgDesc" xml:space="preserve">
+    <value>ایجاد پنل جدید به‌صورت تقسیم عمودی (مانند [|])</value>
+  </data>
+  <data name="CmdSplitPaneDuplicateArgDesc" xml:space="preserve">
+    <value>ایجاد پنل جدید با تکثیر نمایهٔ پنل دارای تمرکز</value>
+  </data>
+  <data name="CmdStartingDirArgDesc" xml:space="preserve">
+    <value>باز کردن در پوشهٔ مشخص‌شده به‌جای "startingDirectory" تنظیم‌شده در نمایه</value>
+    <comment>{Locked="\"startingDirectory\""}</comment>
+  </data>
+  <data name="CmdTitleArgDesc" xml:space="preserve">
+    <value>باز کردن پایانه با عنوان داده‌شده به‌جای "title" تنظیم‌شده در نمایه</value>
+    <comment>{Locked="\"title\""}</comment>
+  </data>
+  <data name="CmdTabColorArgDesc" xml:space="preserve">
+    <value>باز کردن زبانه با رنگ مشخص‌شده در قالب #rrggbb</value>
+  </data>
+  <data name="CmdSuppressApplicationTitleDesc" xml:space="preserve">
+    <value>باز کردن زبانه با جایگزینی عنوان پیش‌فرض با tabTitle و جلوگیری از پیام‌های تغییر عنوان برنامه</value>
+    <comment>{Locked="\"tabTitle\""}</comment>
+  </data>
+  <data name="CmdInheritEnvDesc" xml:space="preserve">
+    <value>به ارث بردن متغیرهای محیطی خود پایانه هنگام ایجاد زبانه یا پنل جدید، به‌جای ایجاد بلوک محیطی تازه. هنگام ارسال "command"، این گزینه به‌طور پیش‌فرض فعال است. </value>
+    <comment>{Locked="\"command\""}</comment>
+  </data>
+  <data name="CmdColorSchemeArgDesc" xml:space="preserve">
+    <value>باز کردن زبانه با طرح رنگ مشخص‌شده به‌جای "colorScheme" تنظیم‌شده در نمایه</value>
+    <comment>{Locked="\"colorScheme\""}</comment>
+  </data>
+  <data name="CmdVersionDesc" xml:space="preserve">
+    <value>نمایش نسخهٔ برنامه</value>
+  </data>
+  <data name="CmdMaximizedDesc" xml:space="preserve">
+    <value>اجرای پنجره در حالت بیشینه</value>
+  </data>
+  <data name="CmdFullscreenDesc" xml:space="preserve">
+    <value>اجرای پنجره در حالت تمام‌صفحه</value>
+  </data>
+  <data name="CmdMoveFocusDesc" xml:space="preserve">
+    <value>انتقال تمرکز به پنل مجاور در جهت مشخص‌شده</value>
+  </data>
+  <data name="CmdMFDesc" xml:space="preserve">
+    <value>نام مستعاری برای زیرفرمان "move-focus".</value>
+    <comment>{Locked="\"move-focus\""}</comment>
+  </data>
+  <data name="CmdMoveFocusDirectionArgDesc" xml:space="preserve">
+    <value>جهت انتقال تمرکز</value>
+  </data>
+  <data name="CmdSwapPaneDesc" xml:space="preserve">
+    <value>تعویض جای پنل دارای تمرکز با پنل مجاور در جهت مشخص‌شده</value>
+  </data>
+  <data name="CmdSwapPaneDirectionArgDesc" xml:space="preserve">
+    <value>جهت انتقال پنل دارای تمرکز</value>
+  </data>
+  <data name="CmdFocusDesc" xml:space="preserve">
+    <value>اجرای پنجره در حالت تمرکز</value>
+  </data>
+  <data name="CmdSavedLayoutArgDesc" xml:space="preserve">
+    <value>این پارامتر جزئی از پیاده‌سازی داخلی است و نباید از آن استفاده شود.</value>
+  </data>
+  <data name="CmdWindowTargetArgDesc" xml:space="preserve">
+    <value>تعیین پنجرهٔ پایانه برای اجرای خط فرمان داده‌شده. مقدار "0" همیشه به پنجرهٔ فعلی اشاره دارد. </value>
+  </data>
+  <data name="CmdPositionDesc" xml:space="preserve">
+    <value>تعیین موقعیت پایانه در قالب "x,y".</value>
+  </data>
+  <data name="CmdSizeDesc" xml:space="preserve">
+    <value>تعیین تعداد ستون‌ها و سطرهای پایانه در قالب "c,r".</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>برای باز کردن زبانهٔ پایانهٔ جدید با نمایهٔ پیش‌فرض، دکمه را فشار دهید. برای انتخاب نمایه‌ای که می‌خواهید باز کنید، منوی بازشو را باز کنید.</value>
+  </data>
+  <data name="NewTabSplitButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>زبانهٔ جدید</value>
+  </data>
+  <data name="NewTabRun.Text" xml:space="preserve">
+    <value>باز کردن زبانهٔ جدید</value>
+  </data>
+  <data name="NewPaneRun.Text" xml:space="preserve">
+    <value>Alt+کلیک برای تقسیم پنجرهٔ فعلی</value>
+  </data>
+  <data name="NewWindowRun.Text" xml:space="preserve">
+    <value>Shift+کلیک برای باز کردن پنجرهٔ جدید</value>
+  </data>
+  <data name="ElevatedRun.Text" xml:space="preserve">
+    <value>Ctrl+کلیک برای باز کردن با دسترسی سرپرست</value>
+  </data>
+  <data name="WindowCloseButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>بستن</value>
+  </data>
+  <data name="WindowCloseButtonToolTip.Text" xml:space="preserve">
+    <value>بستن</value>
+  </data>
+  <data name="WindowMinimizeButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>کمینه کردن</value>
+  </data>
+  <data name="WindowMinimizeButtonToolTip.Text" xml:space="preserve">
+    <value>کمینه کردن</value>
+  </data>
+  <data name="AboutDialog.Title" xml:space="preserve">
+    <value>درباره</value>
+  </data>
+  <data name="AboutDialog.PrimaryButtonText" xml:space="preserve">
+    <value>ارسال بازخورد</value>
+  </data>
+  <data name="AboutDialog.CloseButtonText" xml:space="preserve">
+    <value>تأیید</value>
+  </data>
+  <data name="AboutDialog_VersionLabel.Text" xml:space="preserve">
+    <value>نسخه:</value>
+    <comment>This is the heading for a version number label</comment>
+  </data>
+  <data name="AboutDialog_SourceCodeLink.Content" xml:space="preserve">
+    <value>کد منبع</value>
+    <comment>A hyperlink name for the Terminal's documentation</comment>
+  </data>
+  <data name="AboutDialog_DocumentationLink.Content" xml:space="preserve">
+    <value>مستندات</value>
+    <comment>A hyperlink name for user documentation</comment>
+  </data>
+  <data name="AboutDialog_ReleaseNotesLink.Content" xml:space="preserve">
+    <value>یادداشت‌های انتشار</value>
+    <comment>A hyperlink name for the Terminal's release notes</comment>
+  </data>
+  <data name="AboutDialog_PrivacyPolicyLink.Content" xml:space="preserve">
+    <value>خط‌مشی حریم خصوصی</value>
+    <comment>A hyperlink name for the Terminal's privacy policy</comment>
+  </data>
+  <data name="AboutDialog_ThirdPartyNoticesLink.Content" xml:space="preserve">
+    <value>اطلاعیه‌های اشخاص ثالث</value>
+    <comment>A hyperlink name for the Terminal's third-party notices</comment>
+  </data>
+  <data name="ConfirmCloseDialog_Cancel" xml:space="preserve">
+    <value>لغو</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllTitle" xml:space="preserve">
+    <value>آیا می‌خواهید همهٔ پنجره‌ها را ببندید؟</value>
+  </data>
+  <data name="ConfirmCloseDialog_CloseAllPrimary" xml:space="preserve">
+    <value>بستن همه</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowTitle" xml:space="preserve">
+    <value>آیا می‌خواهید همهٔ زبانه‌ها را ببندید؟</value>
+  </data>
+  <data name="ConfirmCloseDialog_WindowPrimary" xml:space="preserve">
+    <value>بستن همه</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabTitle" xml:space="preserve">
+    <value>آیا می‌خواهید این زبانه را ببندید؟</value>
+  </data>
+  <data name="ConfirmCloseDialog_TabPrimary" xml:space="preserve">
+    <value>بستن زبانه</value>
+  </data>
+  <data name="ConfirmCloseDialog_PaneTitle" xml:space="preserve">
+    <value>آیا می‌خواهید این پنل را ببندید؟</value>
+  </data>
+  <data name="ConfirmCloseDialog_PanePrimary" xml:space="preserve">
+    <value>بستن پنل</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsTitle" xml:space="preserve">
+    <value>آیا می‌خواهید این زبانه‌ها را ببندید؟</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultipleTabsPrimary" xml:space="preserve">
+    <value>بستن زبانه‌ها</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesTitle" xml:space="preserve">
+    <value>آیا می‌خواهید این پنل‌ها را ببندید؟</value>
+  </data>
+  <data name="ConfirmCloseDialog_MultiplePanesPrimary" xml:space="preserve">
+    <value>بستن پنل‌ها</value>
+  </data>
+  <data name="DontAskAgainCheckBox.Content" xml:space="preserve">
+    <value>دوباره از من نپرس</value>
+  </data>
+  <data name="CloseReadOnlyDialog.CloseButtonText" xml:space="preserve">
+    <value>لغو</value>
+  </data>
+  <data name="CloseReadOnlyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>در هر صورت بسته شود</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Title" xml:space="preserve">
+    <value>هشدار</value>
+  </data>
+  <data name="CloseReadOnlyDialog.Content" xml:space="preserve">
+    <value>در آستانهٔ بستن پایانه‌ای فقط‌خواندنی هستید. آیا می‌خواهید ادامه دهید؟</value>
+  </data>
+  <data name="LargePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>لغو</value>
+  </data>
+  <data name="LargePasteDialog.Content" xml:space="preserve">
+    <value>در آستانهٔ چسباندن متنی با حجم بیش از 5 KiB هستید. آیا می‌خواهید ادامه دهید؟</value>
+  </data>
+  <data name="LargePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>در هر صورت چسبانده شود</value>
+  </data>
+  <data name="LargePasteDialog.Title" xml:space="preserve">
+    <value>هشدار</value>
+  </data>
+  <data name="MultiLinePasteDialog.CloseButtonText" xml:space="preserve">
+    <value>لغو</value>
+  </data>
+  <data name="MultiLineWarningText.Text" xml:space="preserve">
+    <value>در آستانهٔ چسباندن متنی با چند سطر هستید. چسباندن این متن در پوسته ممکن است باعث اجرای ناخواستهٔ فرمان‌ها شود. آیا می‌خواهید ادامه دهید؟</value>
+  </data>
+  <data name="MultiLinePasteDialog.PrimaryButtonText" xml:space="preserve">
+    <value>در هر صورت چسبانده شود</value>
+  </data>
+  <data name="MultiLinePasteDialog.Title" xml:space="preserve">
+    <value>هشدار</value>
+  </data>
+  <data name="CommandPalette_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>نام فرمان را بنویسید...</value>
+  </data>
+  <data name="CommandPalette_NoMatchesText.Text" xml:space="preserve">
+    <value>هیچ فرمان منطبقی وجود ندارد</value>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_ActionMode" xml:space="preserve">
+    <value>حالت جستجوی کنش</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into action (command search) mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_TabSearchSwitchMode" xml:space="preserve">
+    <value>حالت عنوان زبانه</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into a mode that filters tab names.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_CommandlineMode" xml:space="preserve">
+    <value>حالت خط فرمان</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the raw commandline parsing mode.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve">
+    <value>حالت درخواست از عامل</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve">
+    <value>حالت وظیفهٔ پس‌زمینهٔ عامل</value>
+    <comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentForegroundPrompt" xml:space="preserve">
+    <value>از عامل بپرسید...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CmdPalAgentBackgroundPrompt" xml:space="preserve">
+    <value>وظیفهٔ عامل را در پس‌زمینه اجرا کنید...</value>
+    <comment>Placeholder text shown in the command palette search box when in agent background task mode.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="CommandPalette_NestedCommandAnnouncement" xml:space="preserve">
+    <value>گزینه‌های بیشتر برای "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="CommandPalette_ParsedCommandLine" xml:space="preserve">
+    <value>اجرای خط فرمان، فرمان‌های زیر را فراخوانی می‌کند:</value>
+    <comment>Will be followed by a list of strings describing parsed commands</comment>
+  </data>
+  <data name="CommandPalette_FailedParsingCommandLine" xml:space="preserve">
+    <value>تجزیهٔ خط فرمان ناموفق بود:</value>
+  </data>
+  <data name="CommandPaletteControlName" xml:space="preserve">
+    <value>پالت فرمان</value>
+  </data>
+  <data name="TabSwitcherControlName" xml:space="preserve">
+    <value>تعویض‌کنندهٔ زبانه</value>
+  </data>
+  <data name="TabSwitcher_SearchBoxText" xml:space="preserve">
+    <value>نام زبانه را بنویسید...</value>
+  </data>
+  <data name="TabSwitcher_NoMatchesText" xml:space="preserve">
+    <value>هیچ نام زبانهٔ منطبقی وجود ندارد</value>
+  </data>
+  <data name="CmdPalCommandlinePrompt" xml:space="preserve">
+    <value>یک خط فرمان wt برای اجرا وارد کنید</value>
+    <comment>{Locked="wt"}</comment>
+  </data>
+  <data name="SuggestionsControl_NestedCommandAnnouncement" xml:space="preserve">
+    <value>گزینه‌های بیشتر برای "{}"</value>
+    <comment>This text will be read aloud using assistive technologies when the user selects a command that has additional options. The {} will be expanded to the name of the command containing more options.</comment>
+  </data>
+  <data name="SuggestionsControl_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>نام فرمان را بنویسید...</value>
+  </data>
+  <data name="SuggestionsControl_NoMatchesText.Text" xml:space="preserve">
+    <value>هیچ فرمان منطبقی وجود ندارد</value>
+  </data>
+  <data name="SuggestionsControlName" xml:space="preserve">
+    <value>منوی پیشنهادها</value>
+  </data>
+  <data name="SuggestionsControl_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>گزینه‌های بیشتر</value>
+  </data>
+  <data name="SuggestionsControl_MatchesAvailable" xml:space="preserve">
+    <value>پیشنهادهای یافت‌شده: {0}</value>
+    <comment>{0} will be replaced with a number.</comment>
+  </data>
+  <data name="CrimsonColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>زرشکی</value>
+  </data>
+  <data name="SteelBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>آبی فولادی</value>
+  </data>
+  <data name="MediumSeaGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>سبز دریایی متوسط</value>
+  </data>
+  <data name="DarkOrangeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>نارنجی تیره</value>
+  </data>
+  <data name="MediumVioletRedColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>قرمز بنفش متوسط</value>
+  </data>
+  <data name="DodgerBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>آبی درخشان</value>
+  </data>
+  <data name="LimeGreenColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>سبز لیمویی</value>
+  </data>
+  <data name="YellowColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>زرد</value>
+  </data>
+  <data name="BlueVioletColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>بنفش مایل به آبی</value>
+  </data>
+  <data name="SlateBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>آبی سنگی</value>
+  </data>
+  <data name="LimeColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>لیمویی</value>
+  </data>
+  <data name="TanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>قهوه‌ای روشن</value>
+  </data>
+  <data name="MagentaColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>سرخابی</value>
+  </data>
+  <data name="CyanColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>فیروزه‌ای</value>
+  </data>
+  <data name="SkyBlueColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>آبی آسمانی</value>
+  </data>
+  <data name="DarkGrayColorButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>خاکستری تیره</value>
+  </data>
+  <data name="InvalidUriText" xml:space="preserve">
+    <value>این پیوند نامعتبر است:</value>
+  </data>
+  <data name="UnsupportedSchemeText" xml:space="preserve">
+    <value>این نوع پیوند در حال حاضر پشتیبانی نمی‌شود:</value>
+  </data>
+  <data name="UriErrorDialog.CloseButtonText" xml:space="preserve">
+    <value>لغو</value>
+  </data>
+  <data name="UnsafeUrlConfirmText" xml:space="preserve">
+    <value>این پیوند ممکن است به مکانی ناامن منتهی شود. پیوندها می‌توانند به رایانه و داده‌های شما آسیب برسانند. برای محافظت از رایانه، فقط روی پیوندهایی از منابع مورد اعتماد کلیک کنید.</value>
+  </data>
+  <data name="UnsafeUrlConfirmAllowAction" xml:space="preserve">
+    <value>در هر صورت باز شود</value>
+  </data>
+  <data name="SettingsTab" xml:space="preserve">
+    <value>تنظیمات</value>
+  </data>
+  <data name="FailedToWriteToSettings" xml:space="preserve">
+    <value>نوشتن در پروندهٔ تنظیمات شما ممکن نشد. مجوزهای این پرونده را بررسی کنید تا مطمئن شوید که نشان فقط‌خواندنی فعال نیست و دسترسی نوشتن وجود دارد.</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>بازگشت</value>
+  </data>
+  <data name="ParentCommandBackButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>بازگشت</value>
+  </data>
+  <data name="ControlNoticeDialog.PrimaryButtonText" xml:space="preserve">
+    <value>تأیید</value>
+  </data>
+  <data name="NoticeDebug" xml:space="preserve">
+    <value>اشکال‌زدایی</value>
+  </data>
+  <data name="NoticeError" xml:space="preserve">
+    <value>خطا</value>
+  </data>
+  <data name="NoticeInfo" xml:space="preserve">
+    <value>اطلاعات</value>
+  </data>
+  <data name="NoticeWarning" xml:space="preserve">
+    <value>هشدار</value>
+  </data>
+  <data name="ClipboardTextHeader.Text" xml:space="preserve">
+    <value>محتوای کلیپ‌بورد (پیش‌نمایش):</value>
+  </data>
+  <data name="CommandPalette_MoreOptions.[using:Windows.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>گزینه‌های بیشتر</value>
+  </data>
+  <data name="WindowIdLabel" xml:space="preserve">
+    <value>پنجره</value>
+    <comment>This is displayed as a label for a number, like "Window: 10"</comment>
+  </data>
+  <data name="UnnamedWindowName" xml:space="preserve">
+    <value>پنجرهٔ بی‌نام</value>
+    <comment>text used to identify when a window hasn't been assigned a name by the user</comment>
+  </data>
+  <data name="NameThisWindowMenuItem" xml:space="preserve">
+    <value>نام‌گذاری این پنجره...</value>
+    <comment>Menu item text shown when the current window has no name assigned</comment>
+  </data>
+  <data name="RenameThisWindowMenuItem" xml:space="preserve">
+    <value>تغییر نام این پنجره...</value>
+    <comment>Menu item text shown when the current window already has a name</comment>
+  </data>
+  <data name="WindowListUnnamedEntry" xml:space="preserve">
+    <value>#{0} (بی‌نام)</value>
+    <comment>{Locked="{0}"}{0} is the window ID number. Shown in the workspace flyout for windows that have no name assigned.</comment>
+  </data>
+  <data name="DeleteWorkspaceMenuItem" xml:space="preserve">
+    <value>فضای کاری حذف شود؟</value>
+    <comment>Menu item text shown in the right-click context menu on a saved workspace</comment>
+  </data>
+  <data name="OpenWorkspaceMenuItem" xml:space="preserve">
+    <value>باز کردن فضای کاری</value>
+    <comment>Menu item text for opening a saved workspace</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceTitle" xml:space="preserve">
+    <value>"{0}" حذف شود؟</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Shown as the title of a confirmation dialog when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceBody" xml:space="preserve">
+    <value>آیا مطمئن هستید که می‌خواهید "{0}" را حذف کنید؟ جلسه‌های مرتبط با این فضای کاری نیز حذف خواهند شد.</value>
+    <comment>{Locked="{0}"}{0} is the workspace name. Body text of the confirmation dialog shown when the user tries to delete a saved workspace.</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceDelete" xml:space="preserve">
+    <value>حذف</value>
+    <comment>Primary button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="ConfirmDeleteWorkspaceCancel" xml:space="preserve">
+    <value>لغو</value>
+    <comment>Cancel button text on the delete workspace confirmation dialog</comment>
+  </data>
+  <data name="WindowRenamer.Subtitle" xml:space="preserve">
+    <value>نام جدید را وارد کنید:</value>
+  </data>
+  <data name="WindowRenamer.ActionButtonContent" xml:space="preserve">
+    <value>تأیید</value>
+  </data>
+  <data name="WindowRenamer.CloseButtonContent" xml:space="preserve">
+    <value>لغو</value>
+  </data>
+  <data name="WindowMaximizeButtonToolTip" xml:space="preserve">
+    <value>بیشینه کردن</value>
+  </data>
+  <data name="WindowRestoreDownButtonToolTip" xml:space="preserve">
+    <value>بازگرداندن به اندازهٔ قبلی</value>
+  </data>
+  <data name="CommandPaletteMenuItem" xml:space="preserve">
+    <value>پالت فرمان</value>
+  </data>
+  <data name="NotificationIconFocusTerminal" xml:space="preserve">
+    <value>تمرکز روی پایانه</value>
+    <comment>This is displayed as a label for the context menu item that focuses the terminal.</comment>
   </data>
   <data name="NotificationIconRestoreKeptTab" xml:space="preserve">
     <value>بازیابی</value>
@@ -766,24 +1455,242 @@
     <value>{0} · در پنجره‌ای دیگر</value>
     <comment>Status annotation for a live agent session attached to a different Intelligent Terminal window. {0} is the already-localized activity status, such as Working or Idle. Keep the status first. This does not mean another tab, WSL distro, historical session, or detached background tab.</comment>
   </data>
+  <data name="SplitPaneText" xml:space="preserve">
+    <value>تقسیم پنل</value>
+  </data>
+  <data name="SplitPaneToolTipText" xml:space="preserve">
+    <value>برای انتخاب جهت تقسیم، راست‌کلیک کنید: راست، پایین، بالا یا چپ</value>
+  </data>
+  <data name="SplitPaneDownText" xml:space="preserve">
+    <value>تقسیم پنل به پایین</value>
+  </data>
+  <data name="SplitPaneRightText" xml:space="preserve">
+    <value>تقسیم پنل به راست</value>
+  </data>
+  <data name="SplitPaneUpText" xml:space="preserve">
+    <value>تقسیم پنل به بالا</value>
+  </data>
+  <data name="SplitPaneLeftText" xml:space="preserve">
+    <value>تقسیم پنل به چپ</value>
+  </data>
+  <data name="SplitPaneDuplicateText" xml:space="preserve">
+    <value>تکثیر</value>
+  </data>
+  <data name="SwapPaneText" xml:space="preserve">
+    <value>تعویض جای پنل</value>
+  </data>
+  <data name="SwapPaneDownText" xml:space="preserve">
+    <value>تعویض جا با پنل پایین</value>
+  </data>
+  <data name="SwapPaneRightText" xml:space="preserve">
+    <value>تعویض جا با پنل سمت راست</value>
+  </data>
+  <data name="SwapPaneUpText" xml:space="preserve">
+    <value>تعویض جا با پنل بالا</value>
+  </data>
+  <data name="SwapPaneLeftText" xml:space="preserve">
+    <value>تعویض جا با پنل سمت چپ</value>
+  </data>
+  <data name="TogglePaneZoomText" xml:space="preserve">
+    <value>تغییر وضعیت بزرگ‌نمایی پنل</value>
+  </data>
+  <data name="CloseOtherPanesText" xml:space="preserve">
+    <value>بستن پنل‌های دیگر</value>
+  </data>
+  <data name="SearchWebText" xml:space="preserve">
+    <value>جستجو در وب</value>
+  </data>
   <data name="TabColorChoose"><value>تغییر رنگ زبانه</value></data>
+  <data name="TabColorCustomButton.Content" xml:space="preserve">
+    <value>سفارشی</value>
+  </data>
+  <data name="TabColorClearButton.Content" xml:space="preserve">
+    <value>بازنشانی</value>
+  </data>
   <data name="RenameTabText"><value>تغییر نام زبانه</value></data>
   <data name="DuplicateTabText"><value>تکثیر زبانه</value></data>
+  <data name="PaneClose" xml:space="preserve">
+    <value>بستن پنل</value>
+  </data>
   <data name="SplitTabText"><value>تقسیم زبانه</value></data>
   <data name="TabMoveSubMenu"><value>جابجایی زبانه</value></data>
+  <data name="NotificationIconWindowSubmenu" xml:space="preserve">
+    <value>پنجره‌ها</value>
+    <comment>This is displayed as a label for the context menu item that holds the submenu of available windows.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivity" xml:space="preserve">
+    <value>فعالیت در زبانهٔ "{0}"</value>
+    <comment>{0} is the tab title. Shown as the body of a desktop notification when tab activity is detected.
+In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
+  </data>
+  <data name="NotificationMessage_TabActivityInWindow" xml:space="preserve">
+    <value>فعالیت در زبانهٔ "{0}" (پنجرهٔ "{1}")</value>
+    <comment>{0} is the tab title, {1} is the window name. Shown as the body of a desktop notification when tab activity is detected and the window has a name.</comment>
+  </data>
+  <data name="DropPathTabRun.Text" xml:space="preserve">
+    <value>باز کردن زبانهٔ جدید در پوشهٔ شروع مشخص‌شده</value>
+  </data>
+  <data name="DropPathTabNewWindow.Text" xml:space="preserve">
+    <value>باز کردن پنجرهٔ جدید با پوشهٔ شروع مشخص‌شده</value>
+  </data>
+  <data name="DropPathTabSplit.Text" xml:space="preserve">
+    <value>تقسیم پنجره و شروع در پوشهٔ مشخص‌شده</value>
+  </data>
   <data name="ExportTabText"><value>صدور متن</value></data>
   <data name="FindText"><value>جستجو</value></data>
+  <data name="MoveTabToNewWindowToolTip" xml:space="preserve">
+    <value>انتقال زبانه به پنجرهٔ جدید </value>
+  </data>
+  <data name="RunAsAdminFlyout.Text" xml:space="preserve">
+    <value>اجرا با دسترسی سرپرست</value>
+    <comment>This text is displayed on context menu for profile entries in add new tab button.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingTab" xml:space="preserve">
+    <value>پنل فعال به زبانهٔ "{0}" منتقل شد</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the tab to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Default" xml:space="preserve">
+    <value>زبانهٔ "{0}" به پنجرهٔ "{1}" منتقل شد</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the name of the window to which the tab was moved.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>زبانهٔ "{0}" به پنجرهٔ جدید منتقل شد</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab.</comment>
+  </data>
+  <data name="TerminalPage_TabMovedAnnouncement_Direction" xml:space="preserve">
+    <value>زبانهٔ "{0}" به موقعیت "{1}" منتقل شد</value>
+    <comment>{Locked="{0}"}{Locked="{1}"}This text is read out by screen readers upon a successful tab movement. {0} is the name of the tab. {1} is the new tab index in the tab row.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_ExistingWindow2" xml:space="preserve">
+    <value>پنل فعال به پنجرهٔ "{0}" منتقل شد</value>
+    <comment>{Locked="{0}"}This text is read out by screen readers upon a successful pane movement. {0} is the name of the window to which the pane was moved.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewWindow" xml:space="preserve">
+    <value>پنل فعال به پنجرهٔ جدید منتقل شد</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new window.</comment>
+  </data>
+  <data name="TerminalPage_PaneMovedAnnouncement_NewTab" xml:space="preserve">
+    <value>پنل فعال به زبانهٔ جدید منتقل شد</value>
+    <comment>This text is read out by screen readers upon a successful pane movement to a new tab within the existing window.</comment>
+  </data>
+  <data name="CmdAppendCommandLineDesc" xml:space="preserve">
+    <value>اگر فعال باشد، فرمان به فرمان پیش‌فرض نمایه افزوده می‌شود و جایگزین آن نمی‌شود.</value>
+  </data>
   <data name="RestartConnectionText"><value>راه‌اندازی مجدد نشست</value></data>
+  <data name="InitialJsonParseErrorText" xml:space="preserve">
+    <value>بارگیری تنظیمات از پرونده ممکن نشد. خطاهای نحوی، از جمله ویرگول‌های اضافی در انتها را بررسی کنید.</value>
+  </data>
+  <data name="MissingDefaultProfileText" xml:space="preserve">
+    <value>نمایهٔ پیش‌فرض در فهرست نمایه‌های شما پیدا نشد؛ از نخستین نمایه استفاده می‌شود. مطمئن شوید که "defaultProfile" با GUID یکی از نمایه‌های شما مطابقت دارد.</value>
+    <comment>{Locked="\"defaultProfile\""}</comment>
+  </data>
+  <data name="DuplicateProfileText" xml:space="preserve">
+    <value>چند نمایه با GUID یکسان در پروندهٔ تنظیمات پیدا شد؛ موارد تکراری نادیده گرفته می‌شوند. مطمئن شوید که GUID هر نمایه یکتا است.</value>
+  </data>
+  <data name="UnknownColorSchemeText" xml:space="preserve">
+    <value>نمایه‌ای با "colorScheme" نامعتبر پیدا شد. از رنگ‌های پیش‌فرض برای این نمایه استفاده می‌شود. هنگام تنظیم "colorScheme"، مطمئن شوید که مقدار آن با "name" یک طرح رنگ در فهرست "schemes" مطابقت دارد.</value>
+    <comment>{Locked="\"colorScheme\"","\"name\"","\"schemes\""}</comment>
+  </data>
+  <data name="NoProfilesText" xml:space="preserve">
+    <value>هیچ نمایه‌ای در تنظیمات شما پیدا نشد.</value>
+  </data>
+  <data name="AllProfilesHiddenText" xml:space="preserve">
+    <value>همهٔ نمایه‌ها در تنظیمات شما پنهان شده‌اند. باید دست‌کم یک نمایهٔ غیرپنهان داشته باشید.</value>
+  </data>
+  <data name="ReloadJsonParseErrorText" xml:space="preserve">
+    <value>بارگیری دوبارهٔ تنظیمات از پرونده ممکن نشد. خطاهای نحوی، از جمله ویرگول‌های اضافی در انتها را بررسی کنید.</value>
+  </data>
+  <data name="UsingDefaultSettingsText" xml:space="preserve">
+    <value>به‌طور موقت از تنظیمات پیش‌فرض Windows Terminal استفاده می‌شود.</value>
+  </data>
+  <data name="InitialJsonParseErrorTitle" xml:space="preserve">
+    <value>بارگیری تنظیمات ناموفق بود</value>
+  </data>
+  <data name="SettingsValidateErrorTitle" xml:space="preserve">
+    <value>هنگام بارگیری تنظیمات کاربر خطاهایی رخ داد</value>
+  </data>
+  <data name="KeyboardServiceWarningText" xml:space="preserve">
+    <value>سرویس "{0}" روی دستگاه شما اجرا نمی‌شود. این وضعیت ممکن است مانع دریافت ورودی صفحه‌کلید توسط پایانه شود.</value>
+    <comment>{0} will be replaced with the OS-localized name of the TabletInputService</comment>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>تأیید</value>
+  </data>
+  <data name="ReloadJsonParseErrorTitle" xml:space="preserve">
+    <value>بارگیری دوبارهٔ تنظیمات ناموفق بود</value>
+  </data>
+  <data name="AboutMenuItem" xml:space="preserve">
+    <value>درباره</value>
+  </data>
+  <data name="SettingsMenuItem" xml:space="preserve">
+    <value>تنظیمات</value>
+  </data>
+  <data name="MultiplePanes" xml:space="preserve">
+    <value>چند پنل</value>
+  </data>
   <data name="TabToolTipPaneCount"><value>{0} پنل</value><comment>Pane count shown after the shell or tab title on the first line of a tooltip. Only used when a tab contains more than one pane. {0} is the number of panes.</comment></data>
   <data name="TabCloseSubMenu"><value>بستن</value></data>
   <data name="TabClose"><value>بستن زبانه</value></data>
+  <data name="ClosePaneToolTip" xml:space="preserve">
+    <value>بستن پنل فعال در صورت وجود چند پنل</value>
+  </data>
+  <data name="TabColorClearButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.FullDescription" xml:space="preserve">
+    <value>بازنشانی رنگ زبانه</value>
+    <comment>Text used to identify the reset button</comment>
+  </data>
   <data name="MoveTabToNewWindowText"><value>انتقال زبانه به پنجره جدید</value></data>
+  <data name="RestartConnectionToolTip" xml:space="preserve">
+    <value>راه‌اندازی مجدد جلسه در پنل فعال</value>
+  </data>
+  <data name="SnippetPaneTitle.Text" xml:space="preserve">
+    <value>قطعه‌فرمان‌ها</value>
+    <comment>Header for a page that includes small "snippets" of text for the user to enter</comment>
+  </data>
+  <data name="SnippetsFilterBox.PlaceholderText" xml:space="preserve">
+    <value>پالایش قطعه‌فرمان‌ها...</value>
+    <comment>Placeholder text for a text box to filter snippets (on the same page as the 'SnippetPaneTitle')</comment>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>وارد کردن این فرمان</value>
+  </data>
+  <data name="SnippetPlayButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>وارد کردن این فرمان</value>
+  </data>
+  <data name="SnippetsPaneNoneFoundHeader.Text" xml:space="preserve">
+    <value>هیچ قطعه‌فرمانی در تنظیمات شما پیدا نشد.</value>
+    <comment>Text shown to user when no snippets are found in their settings</comment>
+  </data>
+  <data name="SnippetsPaneNoneFoundDetails.Text" xml:space="preserve">
+    <value>چند کنش «ارسال ورودی» به تنظیمات خود اضافه کنید تا در اینجا نمایش داده شوند.</value>
+    <comment>Additional information presented to the user to let them know they can add a "Send input" action in their setting to populate the snippets pane</comment>
+  </data>
+  <data name="ActionSavedToast.Title" xml:space="preserve">
+    <value>کنش ذخیره شد</value>
+  </data>
+  <data name="ActionSaveFailedToast.Title" xml:space="preserve">
+    <value>ذخیرهٔ کنش ناموفق بود</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>بستن پنل</value>
+  </data>
+  <data name="CloseSnippetsPaneButton.[using:Windows.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>بستن پنل</value>
+  </data>
   <data name="TabMoveLeft"><value>جابجایی به چپ</value></data>
   <data name="TabMoveRight"><value>جابجایی به راست</value></data>
   <data name="TabMoveUp"><value>جابجایی به بالا</value><comment>Command in a tab context menu that moves the selected tab earlier in a vertical tab list.</comment></data>
   <data name="TabMoveDown"><value>جابجایی به پایین</value><comment>Command in a tab context menu that moves the selected tab later in a vertical tab list.</comment></data>
   <data name="TabCloseAfter"><value>بستن زبانه‌های سمت راست</value></data>
   <data name="TabCloseOther"><value>بستن زبانه‌های دیگر</value></data>
+  <data name="TabCloseOtherToolTip" xml:space="preserve">
+    <value>بستن همهٔ زبانه‌ها به‌جز این زبانه</value>
+  </data>
+  <data name="TabCloseToolTip" xml:space="preserve">
+    <value>بستن این زبانه</value>
+  </data>
+  <data name="NewTabMenuFolderEmpty" xml:space="preserve">
+    <value>خالی</value>
+  </data>
   <data name="ClosePaneText"><value>بستن پنل</value></data>
   <data name="VerticalTabsSwitchToAgents" xml:space="preserve">
     <value>رفتن به عامل‌ها</value>
@@ -820,5 +1727,24 @@
   <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
     <value>برای دیدن فعالیت عامل‌های خود در یک نگاه، به زبانه‌های عمودی بروید. روی یک زبانه راست‌کلیک کنید و {0} را انتخاب کنید.</value>
     <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
+  </data>
+  <data name="ProgramStatusCompleted" xml:space="preserve">
+    <value>تکمیل شد</value>
+    <comment>Program status: a terminal program has completed work. This is not process exit or connection closure.</comment>
+  </data>
+  <data name="ProgramStatusPreviousResult" xml:space="preserve">
+    <value>نتیجهٔ قبلی</value>
+    <comment>Task-detail label for a retained completed or failed report after the task has changed state again. Distinguishes that past result from the program's current state.</comment>
+  </data>
+  <data name="ProgramStatusPermissionRequested" xml:space="preserve">
+    <value>مجوز درخواست شده است</value>
+    <comment>Compact agent-status label for a program reporting that permission is required. Descriptive only; it does not create an actionable permission request. Reuses the localized WTA permission-card description.</comment>
+  </data>
+  <data name="ProgramStatusWaitingAuthentication" xml:space="preserve">
+    <value>در انتظار مجوز...</value>
+    <comment>Compact agent-status label for a program blocked on authentication. Reuses the localized WTA authorization status without its spinner.</comment>
+  </data>
+  <data name="SidebarPanePosition" xml:space="preserve">
+    <value>پنل {0} از {1}</value>
   </data>
 </root>
