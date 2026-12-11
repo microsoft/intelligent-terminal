@@ -1104,6 +1104,7 @@ namespace winrt::TerminalApp::implementation
         std::optional<_RichTabAgentInfo> _ManagedProfileLaunchInfoForControl(const Microsoft::Terminal::Control::TermControl& control);
         std::optional<_RichTabAgentInfo> _RichTabAgentInfoForControl(const Microsoft::Terminal::Control::TermControl& control);
         void _UpdateAgentCompletions();
+        bool _CanAcknowledgePaneActivity(const Tab& tab, const Microsoft::Terminal::Control::TermControl& control) const;
         void _ReadFocusedPaneAgentActivity(Tab& tab);
         bool _HasUnreadAgentActivity(const Microsoft::Terminal::Control::TermControl& control, bool* needsAttention = nullptr);
         void _RefreshTabUnreadActivity(Tab& tab);
