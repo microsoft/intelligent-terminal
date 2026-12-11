@@ -1,12 +1,14 @@
 """Markdown boundary and compiled-graph regression tests, not model evaluation."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 
 import yaml
 
@@ -18,6 +20,87 @@ handoff = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(handoff)
 CHANGED = {"src/cascadia/TerminalApp/Test.xaml", "src/cascadia/TerminalApp/en-GB.resw"}
 SUMMARY = "## Outcome\nActual review.\n\n## Results\nNo findings.\n\n## Human action and limits\nRuntime gaps remain.\n"
+
+
+class ReviewContextTests(unittest.TestCase):
+    def test_existing_context_preserves_reply_disposition_and_immutable_source(self):
+        comments = [{"id": 2, "in_reply_to_id": 1, "body": "Fixed in exact-sha.",
+                     "commit_id": "b" * 40, "path": "TabStrip.cpp",
+                     "html_url": "https://example.invalid/reply", "user": {"login": "maintainer"}}]
+        with patch.object(handoff.subprocess, "check_output",
+                          return_value=json.dumps(comments).encode()) as fetch:
+            context = handoff.prior_reviews("microsoft/intelligent-terminal", 1365)
+        self.assertEqual("available", context["coverage"])
+        self.assertEqual(1, context["comments"][0]["in_reply_to_id"])
+        self.assertEqual(comments[0]["body"], context["comments"][0]["body"])
+        self.assertEqual(comments[0]["html_url"], context["comments"][0]["html_url"])
+        self.assertEqual("https://github.com/microsoft/intelligent-terminal/commit/" + "b" * 40,
+                         context["comments"][0]["source_commit_url"])
+        self.assertIn("per_page=20&sort=updated&direction=desc", fetch.call_args.args[0][-1])
+
+    def test_missing_malformed_and_clipped_context_never_establishes_novelty(self):
+        for error in (subprocess.TimeoutExpired("gh", 30), OSError("unavailable"), ValueError("JSON")):
+            with self.subTest(error=type(error).__name__), patch.object(
+                    handoff.subprocess, "check_output", side_effect=error):
+                result = handoff.prior_reviews("owner/repo", 1)
+                self.assertEqual("unavailable", result["coverage"])
+                self.assertIn("unknown", result["reason"])
+        for response in ({}, [None], [{"body": 1}], [{"user": None}]):
+            with self.subTest(response=response), patch.object(
+                    handoff.subprocess, "check_output", return_value=json.dumps(response).encode()):
+                self.assertEqual("unavailable", handoff.prior_reviews("owner/repo", 1)["coverage"])
+        for response in ([{}] * 21, [{"body": "x" * 3000}]):
+            with patch.object(handoff.subprocess, "check_output", return_value=json.dumps(response).encode()):
+                result = handoff.prior_reviews("owner/repo", 1)
+                self.assertEqual("limited", result["coverage"])
+                self.assertLessEqual(len(result["comments"]), 20)
+                self.assertTrue(all(len(item["body"]) <= 2000 for item in result["comments"]))
+        for repository, number in (("bad/repo/path", 1), ("owner/repo", 0)):
+            with self.assertRaises(ValueError):
+                handoff.prior_reviews(repository, number)
+
+    def test_context_is_consumed_and_uploaded_by_current_deep_producer(self):
+        source = (ROOT / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
+        self.assertIn("fromJSON(github.event.inputs.pull_request).number", source)
+        self.assertIn("accessibility_handoff.py context", source)
+        self.assertIn("known/repeated", source)
+        self.assertIn("do not suppress a still-present", source)
+        self.assertIn("coverage limits into the agent-written summary", source)
+        workflow = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(
+            encoding="utf-8"))
+        upload = next(s for s in workflow["jobs"]["agent"]["steps"]
+                      if s.get("name") == "Upload deep review evidence even when incomplete")
+        self.assertIn("/prior-reviews.json", upload["with"]["path"])
+
+    def test_actual_native_receipt_retains_failed_and_skipped_current_ci_stages(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/native-accessibility.yml").read_text())
+        steps = workflow["jobs"]["native-smoke"]["steps"]
+        record = next(s for s in steps if s.get("name") == "Record native discovery outcomes")
+        self.assertEqual("always()", record["if"])
+        self.assertLess(steps.index(record), next(i for i, s in enumerate(steps)
+                        if s.get("name") == "Upload native accessibility evidence"))
+        defaults = {f"{name}_OUTCOME": "success" for name in
+                    ("PAYLOAD", "AXE", "DEPENDENCIES", "FRE", "AGENTS", "FRE_SETTINGS", "SIDEBAR")}
+        cases = [({}, "scan-results-available"),
+                 ({key: "failure" if key == "PAYLOAD_OUTCOME" else "skipped" for key in defaults}, "incomplete")]
+        cases += [({key: value}, "incomplete") for key in defaults
+                  for value in ("failure", "skipped", "cancelled", "")]
+        for overrides, expected in cases:
+            with self.subTest(overrides=overrides), tempfile.TemporaryDirectory(dir=ROOT) as directory:
+                result = subprocess.run(
+                    ["pwsh", "-NoProfile", "-NonInteractive", "-Command", record["run"]],
+                    capture_output=True, text=True, timeout=30,
+                    env={**os.environ, **defaults, **overrides, "ACCESSIBILITY_RESULTS": directory,
+                         "SOURCE_SHA": "a" * 40, "TRUSTED_SHA": "b" * 40,
+                         "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2"})
+                self.assertEqual(0, result.returncode, result.stderr)
+                receipt = json.loads((Path(directory) / "native-outcome.json").read_text(encoding="utf-8-sig"))
+                self.assertEqual(expected, receipt["status"])
+                self.assertEqual(["fre", "agents", "fre-settings", "sidebar"], receipt["selected_surfaces"])
+                self.assertEqual("a" * 40, receipt["source_sha"])
+                for key, value in overrides.items():
+                    stage = key.removesuffix("_OUTCOME").lower().replace("_", "-")
+                    self.assertEqual(value, {**receipt["stages"], **receipt["scans"]}[stage])
 
 
 class MarkdownHandoffTests(unittest.TestCase):
