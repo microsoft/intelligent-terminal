@@ -14546,7 +14546,8 @@ namespace winrt::TerminalApp::implementation
         {
             if (const auto tab = _GetTabImpl(runtimeTab))
             {
-                const auto focusedControl = tab->IsFocused() ? tab->GetActiveTerminalControl() : nullptr;
+                const auto activeControl = tab->GetActiveTerminalControl();
+                const auto focusedControl = _CanAcknowledgePaneActivity(*tab, activeControl) ? activeControl : nullptr;
                 if (const auto root = tab->GetRootPane())
                 {
                     root->WalkTree([&](const auto& pane) {
@@ -14626,26 +14627,31 @@ namespace winrt::TerminalApp::implementation
         tab.SetUnreadAgentActivity(unread, needsAttention);
     }
 
+    bool TerminalPage::_CanAcknowledgePaneActivity(const Tab& tab, const TermControl& control) const
+    {
+        return tab.Content() && tab.IsFocused() &&
+               _selectedTabItem() == tab.TabViewItem() &&
+               control && control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned &&
+               tab.GetActiveTerminalControl() == control;
+    }
+
     void TerminalPage::_ReadFocusedPaneAgentActivity(Tab& tab)
     {
-        if (_GetTabIndex(tab) && tab.Content() && tab.IsFocused())
+        if (const auto control = tab.GetActiveTerminalControl();
+            _GetTabIndex(tab) && _CanAcknowledgePaneActivity(tab, control))
         {
-            if (const auto control = tab.GetActiveTerminalControl();
-                control && control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned)
+            if constexpr (Feature_ProgramStatusProtocol::IsEnabled())
             {
-                if constexpr (Feature_ProgramStatusProtocol::IsEnabled())
+                if (control.Connection())
                 {
-                    if (control.Connection())
+                    const auto snapshot = _ReadProgramStatus(control);
+                    if (snapshot["revision"].isUInt64())
                     {
-                        const auto snapshot = _ReadProgramStatus(control);
-                        if (snapshot["revision"].isUInt64())
-                        {
-                            control.AcknowledgeProgramStatus(snapshot["revision"].asUInt64());
-                        }
+                        control.AcknowledgeProgramStatus(snapshot["revision"].asUInt64());
                     }
                 }
-                winrt::get_self<ContentManager>(_manager)->MarkAgentCompletionRead(control.ContentId());
             }
+            winrt::get_self<ContentManager>(_manager)->MarkAgentCompletionRead(control.ContentId());
         }
     }
 
@@ -15582,10 +15588,7 @@ namespace winrt::TerminalApp::implementation
                                     break;
                                 }
                             }
-                            if (ownerTab &&
-                                ownerTab->IsFocused() &&
-                                control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned &&
-                                ownerTab->GetActiveTerminalControl() == control)
+                            if (ownerTab && page->_CanAcknowledgePaneActivity(*ownerTab, control))
                             {
                                 const auto snapshot = _ReadProgramStatus(control);
                                 if (snapshot["revision"].isUInt64() &&

@@ -967,6 +967,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(ClosingAgentPaneSuppressesPrewarm);
         TEST_METHOD(HiddenAgentPrewarmPreservesFullSize);
         TEST_METHOD(StashingAgentPanePreservesTabFocus);
+        TEST_METHOD(StashingAgentPaneRestoresFocusWithoutStealingIt);
         TEST_METHOD(VisibleRootSplitKeepsEntranceAnimation);
         TEST_METHOD(ClosingLastNormalPaneWithAgentSkipsAnimation);
         TEST_METHOD(ClosingNormalPanePreservesSurvivingPaneAnimation);
@@ -13705,6 +13706,10 @@ namespace TerminalAppLocalTests
             VERIFY_ARE_EQUAL(std::string{ "Complete" }, report("completion-session", 4000, "Idle"));
 
             owner->Focus(FocusState::Programmatic);
+            VERIFY_IS_TRUE(owner->IsFocused());
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() != owner);
+            VERIFY_ARE_EQUAL(std::string{ "Complete" }, report("completion-session", 4001, "Idle"));
+            VERIFY_IS_TRUE(page->_SelectTab(0));
             VERIFY_ARE_EQUAL(std::string{ "Idle" }, page->_BuildRichTabFirstPartyFields(control).at("agentStatusId"));
             VERIFY_IS_FALSE(owner->_tabStatus.BellIndicator());
             VERIFY_ARE_EQUAL(std::string{ "Idle" }, report("completion-session", 5000, "Idle"));
@@ -14068,7 +14073,7 @@ namespace TerminalAppLocalTests
             VERIFY_ARE_EQUAL(std::string{ "Working" }, complete("Idle", true));
             VERIFY_ARE_EQUAL(std::string{ "Complete" }, complete("Idle"));
             VERIFY_ARE_EQUAL(std::string{ "Complete" }, complete("Idle"));
-            owner->Focus(FocusState::Programmatic);
+            VERIFY_IS_TRUE(page->_SelectTab(0));
             VERIFY_ARE_EQUAL(std::string{ "Idle" }, complete("Idle"));
             VERIFY_ARE_EQUAL(std::string{ "Idle" }, complete("Idle"));
             VERIFY_ARE_EQUAL(std::string{ "Idle" }, page->_richTabAgentStatusBySessionId.at("snapshot-completion").status);
@@ -14082,11 +14087,14 @@ namespace TerminalAppLocalTests
             winrt::guid{ L"64a11111-2222-3333-4444-555555555555" }, State::Connected);
         const auto second = winrt::make_self<TestConnection>(
             winrt::guid{ L"64b11111-2222-3333-4444-555555555555" }, State::Connected);
-        auto page = _commonSetup(*first, nullptr, std::nullopt, true);
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        auto page = _commonSetup(*first, host, std::nullopt, true);
         winrt::com_ptr<winrt::TerminalApp::implementation::Tab> owner;
         winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
         const auto cleanup = wil::scope_exit([&]() {
             RunOnUIThread([&]() {
+                host.Children().Clear();
                 control = nullptr;
                 owner = nullptr;
                 page = nullptr;
@@ -14158,7 +14166,7 @@ namespace TerminalAppLocalTests
         TestOnUIThread([&]() {
             const auto manager = winrt::get_self<winrt::TerminalApp::implementation::ContentManager>(page->_manager);
             VERIFY_IS_FALSE(manager->HasUnreadAgentCompletion(first->SessionId(), "osc-native-completion", "copilot"));
-            owner->Focus(FocusState::Programmatic);
+            VERIFY_IS_TRUE(page->_SelectTab(0));
         });
         _waitForContentTransferReviewUI([&]() {
             return !owner->_headerControl.Presentation().HasUnreadActivity();
@@ -14173,11 +14181,14 @@ namespace TerminalAppLocalTests
             winrt::guid{ L"64c11111-2222-3333-4444-555555555555" }, State::Connected);
         const auto second = winrt::make_self<TestConnection>(
             winrt::guid{ L"64d11111-2222-3333-4444-555555555555" }, State::Connected);
-        auto page = _commonSetup(*first, nullptr, std::nullopt, true);
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        auto page = _commonSetup(*first, host, std::nullopt, true);
         winrt::com_ptr<winrt::TerminalApp::implementation::Tab> owner;
         winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
         const auto cleanup = wil::scope_exit([&]() {
             RunOnUIThread([&]() {
+                host.Children().Clear();
                 control = nullptr;
                 owner = nullptr;
                 page = nullptr;
@@ -14191,6 +14202,9 @@ namespace TerminalAppLocalTests
             VERIFY_IS_NOT_NULL(other);
             page->_GetTabImpl(other)->SuppressAgentPrewarm();
             VERIFY_IS_FALSE(owner->IsFocused());
+            owner->Focus(FocusState::Programmatic);
+            VERIFY_IS_TRUE(owner->IsFocused());
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() != owner);
 
             const auto manager = winrt::get_self<winrt::TerminalApp::implementation::ContentManager>(page->_manager);
             VERIFY_IS_FALSE(manager->HasReportedAgentStatus(control.ContentId()));
@@ -14226,7 +14240,7 @@ namespace TerminalAppLocalTests
                 return pane.ContentId() == control.ContentId() && pane.HasUnreadActivity();
             }));
 
-            owner->Focus(FocusState::Programmatic);
+            VERIFY_IS_TRUE(page->_SelectTab(0));
         });
         _waitForContentTransferReviewUI([&]() {
             return !owner->_headerControl.Presentation().HasUnreadActivity();
@@ -14245,11 +14259,14 @@ namespace TerminalAppLocalTests
         using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
         const auto connection = winrt::make_self<TestConnection>(
             winrt::guid{ L"64e11111-2222-3333-4444-555555555555" }, State::Connected);
-        auto page = _commonSetup(*connection, nullptr, std::nullopt, true);
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        auto page = _commonSetup(*connection, host, std::nullopt, true);
         winrt::com_ptr<winrt::TerminalApp::implementation::Tab> owner;
         winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
         const auto cleanup = wil::scope_exit([&]() {
             RunOnUIThread([&]() {
+                host.Children().Clear();
                 control = nullptr;
                 owner = nullptr;
                 page = nullptr;
@@ -14445,11 +14462,14 @@ namespace TerminalAppLocalTests
             winrt::guid{ L"64f11111-2222-3333-4444-555555555555" }, State::Connected);
         const auto second = winrt::make_self<TestConnection>(
             winrt::guid{ L"65011111-2222-3333-4444-555555555555" }, State::Connected);
-        auto page = _commonSetup(*first, nullptr, std::nullopt, true);
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        auto page = _commonSetup(*first, host, std::nullopt, true);
         winrt::com_ptr<winrt::TerminalApp::implementation::Tab> owner;
         winrt::Microsoft::Terminal::Control::TermControl firstControl{ nullptr };
         const auto cleanup = wil::scope_exit([&]() {
             RunOnUIThread([&]() {
+                host.Children().Clear();
                 firstControl = nullptr;
                 owner = nullptr;
                 page = nullptr;
@@ -31728,6 +31748,76 @@ namespace TerminalAppLocalTests
                 VERIFY_IS_TRUE(tab->GetRootPane()->GetActivePane() == visible);
             }
         });
+    }
+
+    void TabTests::StashingAgentPaneRestoresFocusWithoutStealingIt()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        for (const bool helperWasActive : { false, true })
+        {
+            for (const bool moveFocusAway : { false, true })
+            {
+                Grid host{ nullptr };
+                TextBox otherInput{ nullptr };
+                TestOnUIThread([&]() { host = Grid{}; });
+                const auto connection = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+                auto page = _commonSetup(*connection, host);
+                winrt::com_ptr<winrt::TerminalApp::implementation::Tab> tab;
+                winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
+                const auto cleanup = wil::scope_exit([&]() {
+                    LOG_IF_FAILED(RunOnUIThread([&]() {
+                        host.Children().Clear();
+                        otherInput = nullptr;
+                        control = nullptr;
+                        tab = nullptr;
+                        page = nullptr;
+                        host = nullptr;
+                    }));
+                });
+                const auto processed = std::make_shared<::details::Event>();
+                TestOnUIThread([&]() {
+                    tab = page->_GetFocusedTabImpl();
+                    control = tab->GetActiveTerminalControl();
+                    otherInput = TextBox{};
+                    otherInput.Visibility(Visibility::Collapsed);
+                    otherInput.VerticalAlignment(VerticalAlignment::Top);
+                    host.Children().Append(otherInput);
+                    const auto agent = std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>());
+                    agent->IsAgentPane(true);
+                    tab->SplitPaneAtRoot(SplitDirection::Down, agent, 0.5f, false);
+                    page->UpdateLayout();
+                    VERIFY_IS_TRUE(control.Focus(FocusState::Programmatic));
+                    if (helperWasActive)
+                    {
+                        VERIFY_IS_TRUE(tab->FocusPane(agent->Id().value()));
+                    }
+                    VERIFY_IS_TRUE(tab->IsFocused());
+                    tab->StashAgentPane();
+                    page->UpdateLayout();
+                    if (moveFocusAway)
+                    {
+                        otherInput.Visibility(Visibility::Visible);
+                        page->UpdateLayout();
+                        VERIFY_IS_TRUE(otherInput.Focus(FocusState::Programmatic));
+                        VERIFY_IS_TRUE(otherInput.FocusState() != FocusState::Unfocused);
+                    }
+                    VERIFY_IS_TRUE(DispatcherQueue::GetForCurrentThread().TryEnqueue(
+                        DispatcherQueuePriority::Low, [processed]() { processed->Set(); }));
+                });
+                VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(processed->m_handle, 10000));
+                TestOnUIThread([&]() {
+                    VERIFY_IS_TRUE(tab->HasStashedAgentPane());
+                    VERIFY_IS_TRUE(tab->GetActiveTerminalControl() == control);
+                    if (!moveFocusAway)
+                    {
+                        VERIFY_IS_TRUE(tab->IsFocused());
+                    }
+                    VERIFY_IS_TRUE(moveFocusAway ?
+                                       otherInput.FocusState() != FocusState::Unfocused :
+                                       control.FocusState() != FocusState::Unfocused);
+                });
+            }
+        }
     }
 
     void TabTests::VisibleRootSplitKeepsEntranceAnimation()
