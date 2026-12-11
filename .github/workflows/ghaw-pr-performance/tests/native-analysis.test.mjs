@@ -8,6 +8,13 @@ import test from 'node:test';
 const script = fileURLToPath(new URL('../scripts/Invoke-NativePerformanceAnalysis.ps1', import.meta.url));
 const workflow = fs.readFileSync(new URL('../../../workflows/ghaw-pr-performance.md', import.meta.url), 'utf8');
 
+function retainEvidence(source, destination) {
+    fs.mkdirSync(destination, { recursive: true });
+    for (const name of fs.readdirSync(source).filter(name => /\.(json|log|jsonl)$/.test(name))) {
+        fs.copyFileSync(path.join(source, name), path.join(destination, name));
+    }
+}
+
 function fixture(t) {
     const parent = process.env.PERFORMANCE_NATIVE_FIXTURE_ROOT ?? path.join(process.cwd(), 'Generated Files');
     fs.mkdirSync(parent, { recursive: true });
@@ -184,10 +191,8 @@ test('real Windows Clang-Tidy and Clippy analyze both immutable fixture revision
         const { result, metadata, output } = f.run({ identity: { baseSha, headSha },
             nativeAnalysis: { enabled: true, cpp: [cpp], rust: true } });
         const evidence = path.join(process.cwd(), 'Generated Files', 'native-performance-validation');
-        fs.mkdirSync(evidence, { recursive: true });
-        for (const name of fs.readdirSync(output).filter(name => /\.(json|log|jsonl)$/.test(name))) {
-            fs.copyFileSync(path.join(output, name), path.join(evidence, name));
-        }
+        retainEvidence(output, evidence);
+        retainEvidence(output, path.join(evidence, 'success'));
         assert.equal(result.status, 0, JSON.stringify(metadata) + result.stderr);
         assert.equal(metadata.status, 'completed');
         assert.ok(metadata.phases.every(phase => phase.exitCode === 0));
@@ -216,4 +221,5 @@ test('real Windows Clang-Tidy and Clippy analyze both immutable fixture revision
         assert.equal(invalid.metadata.status, 'incomplete');
         assert.ok(invalid.metadata.phases.some(item => item.log === 'head-cpp-1.log' && item.exitCode !== 0));
         fs.copyFileSync(path.join(invalid.output, 'native-results.json'), path.join(evidence, 'invalid-source-native-results.json'));
+        retainEvidence(invalid.output, path.join(evidence, 'failure'));
     });

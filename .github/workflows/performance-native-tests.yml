@@ -1,6 +1,7 @@
 name: Native performance analysis contracts
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - '.github/workflows/ghaw-pr-performance.md'
@@ -16,7 +17,7 @@ permissions:
 
 jobs:
   native-contracts:
-    if: github.event.pull_request.head.repo.id == github.repository_id
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.id == github.repository_id
     runs-on: windows-2025-vs2026
     timeout-minutes: 15
     steps:
@@ -43,4 +44,87 @@ jobs:
           overwrite: true
           path: Generated Files/native-performance-validation/*
           if-no-files-found: warn
+          retention-days: 7
+
+  native-handoff:
+    needs: native-contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [success, failure]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download actual Windows success and compiler-failure artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: native-performance-contracts-${{ github.run_id }}
+          path: ${{ runner.temp }}/native-handoff
+      - name: Execute production Linux handoff and summary collection
+        id: consume
+        env:
+          PERFORMANCE_HOSTED_PHASE: consume
+          PERFORMANCE_HOSTED_SCENARIO: ${{ matrix.scenario }}
+          PERFORMANCE_HOSTED_INPUT: ${{ runner.temp }}/native-handoff
+          PERFORMANCE_HOSTED_OUTPUT: ${{ github.workspace }}/Generated Files/performance-hosted-handoff
+        run: node --test .github/workflows/ghaw-pr-performance/tests/hosted-handoff.test.mjs
+      - name: Upload unchanged fixture summary using the production artifact contract
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: performance-summary-1367-${{ steps.consume.outputs.head_sha }}
+          path: |
+            Generated Files/performance-hosted-handoff/summary/.performance-summary.md
+            Generated Files/performance-hosted-handoff/summary/review-head.txt
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain Linux consumer proof
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: performance-consumer-${{ github.run_id }}-${{ matrix.scenario }}
+          path: Generated Files/performance-hosted-handoff/*-proof.json
+          if-no-files-found: error
+          retention-days: 7
+
+  native-report:
+    needs: native-handoff
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [success, failure]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: native-performance-contracts-${{ github.run_id }}
+          path: ${{ runner.temp }}/native-handoff
+      - name: Execute actual report download and publisher with local API sinks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PERFORMANCE_HOSTED_PHASE: publish
+          PERFORMANCE_HOSTED_SCENARIO: ${{ matrix.scenario }}
+          PERFORMANCE_HOSTED_INPUT: ${{ runner.temp }}/native-handoff
+          PERFORMANCE_HOSTED_OUTPUT: ${{ github.workspace }}/Generated Files/performance-hosted-report
+        run: node --test .github/workflows/ghaw-pr-performance/tests/hosted-handoff.test.mjs
+      - name: Retain report transport proof
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: performance-report-${{ github.run_id }}-${{ matrix.scenario }}
+          path: Generated Files/performance-hosted-report/*-proof.json
+          if-no-files-found: error
           retention-days: 7
