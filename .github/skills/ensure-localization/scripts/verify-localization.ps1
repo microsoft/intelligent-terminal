@@ -69,7 +69,7 @@ $directSource = '^src/cascadia/.+/Resources/[^/]+\.resw$'
 $target = '^(?:(?<dir>src/cascadia/.+/Resources)/(?<locale>[^/]+)/(?<name>[^/]+\.resw)|(?<dir>tools/wta/locales)/(?<locale>[^/]+)(?<name>\.yml))$'
 
 try {
-    git worktree add --quiet --detach $tree $ExpectedHead
+    git -c "core.hooksPath=$root/hooks-disabled" worktree add --quiet --detach $tree $ExpectedHead
     Push-Location $tree
     try {
         $repairs = @()

@@ -219,6 +219,7 @@ post-steps:
   - name: Require complete localization outcome before publication
     shell: bash
     env:
+      GIT_NO_REPLACE_OBJECTS: '1'
       WORKFLOW_SHA: ${{ github.workflow_sha }}
       EXPECTED_HEAD_SHA: ${{ github.event.inputs.expected_head_sha }}
       COMPARISON_BASE_SHA: ${{ github.event.inputs.comparison_base_sha }}

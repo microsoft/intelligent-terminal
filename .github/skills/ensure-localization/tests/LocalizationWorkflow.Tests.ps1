@@ -157,7 +157,7 @@ run(github, context, { warning: () => {} }).then(() => {
         $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
         $gate = [regex]::Match($controller, 'step\.name === "([^"]+)"\s*&&').Groups[1].Value
         $gate | Should -Not -BeNullOrEmpty
-        ($lock -match "(?s)Ingest agent output.*name: $([regex]::Escape($gate)).*?git archive.*?verify-localization\.ps1.*?Reject stale worker output before publication") |
+        ($lock -match "(?s)Ingest agent output.*GIT_NO_REPLACE_OBJECTS: ['""]1['""].*?name: $([regex]::Escape($gate)).*?git archive.*?verify-localization\.ps1.*?Reject stale worker output before publication") |
             Should -BeTrue
         $lock | Should -Match '(?s)  safe_outputs:.*?needs\.agent\.result == ''success'''
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
