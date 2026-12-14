@@ -215,21 +215,36 @@ safe-outputs:
 
 
 post-steps:
+  - name: Allocate an isolated verification checkout
+    id: verification-path
+    shell: pwsh
+    run: |
+      $ErrorActionPreference = 'Stop'
+      $path = ".localization-verify-$([guid]::NewGuid())"
+      New-Item -ItemType Directory -Path (Join-Path $env:GITHUB_WORKSPACE $path) | Out-Null
+      Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "path=$path"
+  - name: Check out trusted localization verification
+    uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    with:
+      ref: ${{ github.workflow_sha }}
+      fetch-depth: 0
+      persist-credentials: false
+      path: ${{ steps.verification-path.outputs.path }}
   # The controller checks this step by name on the detached worker.
   - name: Require complete localization outcome before publication
     shell: bash
     env:
       GIT_NO_REPLACE_OBJECTS: '1'
-      WORKFLOW_SHA: ${{ github.workflow_sha }}
+      GIT_CONFIG_GLOBAL: /dev/null
+      GIT_CONFIG_NOSYSTEM: '1'
+      VERIFICATION_PATH: ${{ steps.verification-path.outputs.path }}
       EXPECTED_HEAD_SHA: ${{ github.event.inputs.expected_head_sha }}
       COMPARISON_BASE_SHA: ${{ github.event.inputs.comparison_base_sha }}
     run: |
       set -euo pipefail
-      scratch=$(mktemp -d)
-      trap 'rm -rf "$scratch"' EXIT
+      cd "$GITHUB_WORKSPACE/$VERIFICATION_PATH"
       scripts=.github/skills/ensure-localization/scripts
-      git archive "$WORKFLOW_SHA" -- "$scripts/localization_checks.ps1" "$scripts/verify-localization.ps1" | tar -x -C "$scratch"
-      pwsh -NoProfile -NonInteractive -File "$scratch/$scripts/verify-localization.ps1" \
+      pwsh -NoProfile -NonInteractive -File "$scripts/verify-localization.ps1" \
         -ComparisonBase "$COMPARISON_BASE_SHA" -ExpectedHead "$EXPECTED_HEAD_SHA" -OutputDirectory /tmp/gh-aw
   - name: Reject stale worker output before publication
     shell: pwsh
