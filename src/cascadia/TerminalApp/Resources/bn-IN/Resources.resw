@@ -214,6 +214,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ত্রুটি শনাক্ত করুন</value>
     <comment>Dropdown option that detects shell errors without automatically sending failed commands to the selected AI agent.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Terminal পুনরায় চালু করার পরে আপনার এজেন্টদের কাজ আবার শুরু করুন</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Terminal চালু হলে আপনার আগের উইন্ডো বিন্যাস এবং এজেন্ট সেশনগুলি পুনরুদ্ধার করুন।</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>সেশন</value>
   </data>

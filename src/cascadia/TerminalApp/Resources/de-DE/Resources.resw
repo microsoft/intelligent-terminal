@@ -1287,6 +1287,8 @@
     <value>Fehler erkennen</value>
     <comment>Dropdown option that detects shell errors without automatically sending failed commands to the selected AI agent.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Die Arbeit Ihrer Agenten nach einem Neustart von Terminal fortsetzen</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Stellen Sie beim Start von Terminal Ihr vorheriges Fensterlayout und Ihre Agentensitzungen wieder her.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Sitzungen</value>
   </data>

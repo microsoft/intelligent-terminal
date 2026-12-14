@@ -1322,6 +1322,8 @@
   <data name="FreOverlay_ErrorDetectionAutoFixOption.Content" xml:space="preserve"><value>Виявляти й виправляти помилки</value><comment>Dropdown option that detects shell errors and automatically sends failed commands to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
   <data name="FreOverlay_ErrorDetectionOffOption.Content" xml:space="preserve"><value>Вимкнено</value><comment>Dropdown option that disables automatic shell error detection.</comment></data>
   <data name="FreOverlay_ErrorDetectionAutoFixPolicyLocked" xml:space="preserve"><value>Параметр автоматичного виправлення керується вашою організацією.</value><comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment></data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Відновлювати роботу агентів після перезапуску Terminal</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Відновлюйте попереднє розташування вікон і сеанси агентів під час запуску Terminal.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Сеанси</value>
   </data>

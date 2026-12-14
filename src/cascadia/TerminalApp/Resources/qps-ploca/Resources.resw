@@ -1282,6 +1282,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
    <value>The automatic fix option is managed by your organization.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
  </data>
+ <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>[!!_Ŕéśúḿé ýöúŕ åğéñţś åƒţéŕ ŕéśţåŕţîñğ Terminal_!!]</value><comment>{Locked="Terminal"}</comment></data>
+ <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>[!!_Ŕéśţöŕé ýöúŕ þŕéṽîöúś ŵîñðöŵ ļåýöúţ åñð åğéñţ śéśśîöñś ŵĥéñ Terminal śţåŕţś._!!]</value><comment>{Locked="Terminal"}</comment></data>
  <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
    <value>Sessions</value>
  </data>
