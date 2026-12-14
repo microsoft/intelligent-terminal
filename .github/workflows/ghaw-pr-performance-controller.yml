@@ -16,7 +16,7 @@ jobs:
   performance-review:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.event.repository.id
     runs-on: ubuntu-latest
-    timeout-minutes: 175
+    timeout-minutes: 220
     concurrency:
       group: ghaw-pr-performance-review-${{ github.repository }}-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
       cancel-in-progress: true
@@ -187,7 +187,7 @@ jobs:
             core.setOutput("run_id", String(run.id));
             core.setOutput("run_url", run.html_url ||
               `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${context.repo.owner}/${context.repo.repo}/actions/runs/${run.id}`);
-            const deadline = Date.now() + 150 * 60 * 1000;
+            const deadline = Date.now() + 195 * 60 * 1000;
             const phaseTimeoutMinutes = { activation: 5, conclusion: 3 };
             let completedReads = 0;
             const cancelWorker = async () => {
@@ -261,7 +261,7 @@ jobs:
               await new Promise(resolve => setTimeout(resolve, 15000));
             }
             await cancelWorker();
-            throw new Error(`${worker} run ${run.id} exceeded 150 minutes.`);
+            throw new Error(`${worker} run ${run.id} exceeded 195 minutes.`);
 
   publish-report:
     needs: performance-review
