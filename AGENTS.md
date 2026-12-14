@@ -1,97 +1,146 @@
 # Intelligent Terminal
 
-This Windows Terminal fork combines a native Windows app with the Rust WTA
-orchestrator. Start in the component that owns the behavior. Use the
-[architecture map](ARCHITECTURE.md) for related components, not as a reading list.
-
-## Ownership and invariants
-
-- **UI** (`src/cascadia/TerminalApp`): `TabManagement.cpp` pre-warms one
-  stashed helper per eligible tab. Skip unavailable WTA, policy blocking all
-  agents, no active terminal or an existing dragged-in agent pane. `Tab.cpp`
-  stashes/restores without losing the helper, session or chat. Preserve both
-  window and tab identity when routing events, including after a drag.
-- **WTA**: read [its local rules](tools/wta/AGENTS.md) for `tools/wta/`.
-  `SharedWta.cpp` starts the master, which pools agent CLIs. Each agent pane
-  hosts a helper via ConPTY. Helpers speak Agent Client Protocol (ACP) to the
-  master over a pipe; the master speaks ACP to CLIs over stdio. C++ does not.
-  Autofix detection and hints must not wait for ACP. The subscribed helper
-  queues fixes while connecting; it cannot replay events it missed.
-- **Terminal actions**: session MCP routes requests to the owning helper;
-  it never executes them. Keep terminal mutations behind confirmation.
-  Agent-owned shell tools are separate. `wtcli.exe` calls COM `IProtocolServer`; follow
-  `TerminalProtocol.idl` through `TerminalProtocolComServer.cpp` to
-  `TerminalPage.Protocol.cpp`.
-- **Settings** (`src/cascadia`): check `TerminalSettingsModel/MTSMSettings.h`
-  for defaults, `inc/AgentRegistry.h` for providers and `inc/AcpModelUtils.h`
-  for commands. Extend the X-macros, `INHERITABLE_SETTING` and `JsonUtils.h`
-  patterns to preserve inheritance and JSON round trips. Check `src/features.xml`
-  for [feature flag](doc/feature_flags.md) branding and branch overrides.
+This Windows Terminal fork builds the native app with MSBuild and the Rust
+agent orchestrator (WTA) with Cargo. Run the examples from the repository
+root in PowerShell on Windows x64. Use `dev/<alias>/<description>` branches.
+Put task logs, screenshots and scratch reports under `.\Generated Files\`;
+leave build outputs in their normal locations.
 
 ## Build and validation
 
-Run from the repository root. Keep generated task artifacts in `Generated Files`,
-not beside sources. Use `dev/<alias>/<description>` for feature branches.
+| Change | Build and verify |
+| --- | --- |
+| First build or mixed Rust/native | Build WTA first, then Terminal. Test both affected areas. |
+| WTA only | Run Cargo tests; build `wta.exe` for live use. No full redeployment for a binary-only change. |
+| Native only | Reuse current WTA. Build the affected solution target and run focused TAEF tests. Deploy for app changes. |
+| Product UI, resources, packaging or static assets such as `wt-agent-hooks` | Build and deploy the package; verify the changed behavior in the installed app. |
+| Documentation only | Check changed commands, links and instruction scopes. No app build. |
 
 ### WTA
 
-Use the explicit target matching the package architecture (x64 below).
-`CascadiaPackage.wapproj` prefers it over host output, even if stale. Run
-focused tests while iterating and the full suite for WTA behavior changes;
-building alone skips `#[cfg(test)]`.
+Use the active Rust toolchain from the repo root, not `tools/wta/`.
+Never mix host and explicit targets: packaging prefers explicit output even
+if stale. Use `aarch64-pc-windows-msvc` for ARM64 packages and `--release`
+for Release builds.
 
 ```powershell
 cargo build --target x86_64-pc-windows-msvc --manifest-path tools/wta/Cargo.toml
 cargo test --target x86_64-pc-windows-msvc --manifest-path tools/wta/Cargo.toml
 ```
 
-Build WTA before packaging if `wta.exe` changed. Do not redeploy the full
-package for a binary-only WTA change. Static assets such as `wt-agent-hooks`
-require packaging.
+Append a test-name filter while iterating; run unfiltered for behavior changes.
+Build alone skips `#[cfg(test)]`. Check formatting with
+`cargo fmt --manifest-path tools/wta/Cargo.toml --check`. Debug output:
+`tools\wta\target\x86_64-pc-windows-msvc\debug\wta.exe`. For WTA edits
+follow [crate rules](tools/wta/AGENTS.md), including dependency notices.
 
 ### Terminal
 
-Use [the build guide](doc/building.md) for Visual Studio setup. Use MSBuild
-with `OpenConsole.slnx` support and keep razzle and the build in one CMD
-process. Incremental Debug (replace `dbg` with `rel` for Release):
+Use Visual Studio (prefer 2026) with [the repo workloads](.vsconfig) and
+MSBuild with `.slnx` support. Keep `razzle.cmd` and the
+build in **one CMD process**. Choose one incremental build:
 
-```cmd
-cmd.exe /c "tools\razzle.cmd && bcz dbg no_clean"
+```powershell
+# Full solution. Replace dbg with rel for Release. Bare bcz cleans first.
+cmd.exe /d /c "tools\razzle.cmd && bcz dbg no_clean"
+
+# One solution target with dependencies, here the Debug package recipe.
+cmd.exe /d /c "tools\razzle.cmd && msbuild OpenConsole.slnx /m /p:Configuration=Debug /p:Platform=x64 /p:GenerateAppxPackageOnBuild=false /p:AppxBundle=Never /t:Terminal\CascadiaPackage"
 ```
 
-- For a single project, `cd` to it in that environment and use `bx dbg`.
-  For TerminalApp, LocalTests or packaging, follow the
-  [incremental UI build rules](.github/instructions/incremental-terminal-ui-build.instructions.md)
-  for dependencies, generated files and payload freshness.
-- Use TAEF, not VSTest: `runut.cmd /name:*ClassName::TestName*`, `runft.cmd`
-  or `runuia.cmd` in razzle. Run `TerminalApp.LocalTests` from **TestHostApp**
-  output. For live integration tests see [ItE2E](test/e2e/README.md).
-- Match local headers and style. Use WIL lifetime and error helpers; prefer
-  `[[nodiscard]] HRESULT` and `noexcept` for fallible status APIs. Keep
-  exceptions out of legacy callers. Check WinRT lifetimes and thread affinity
-  across awaits. Format C++ with `.clang-format` and XAML with `XamlStyler.json`.
+Replace the `/t:` value with `Terminal\TerminalApp` for the app DLL,
+`Terminal\Tests\TestHostApp` for LocalTests and their host, or
+`Terminal\Tests\SettingsModel_UnitTests` for SettingsModel. Prefer solution
+targets on a cold checkout: direct project builds can miss generated headers
+and WinRT metadata. In a razzle CMD, `bx dbg` builds the current project's
+solution target. For warm UI builds follow the
+[incremental build rules](.github/instructions/incremental-terminal-ui-build.instructions.md).
+
+### Native tests
+
+Use TAEF, not VSTest. After building the relevant target, replace the example
+filter with the regression under test. Append `/list` to check discovery
+without running; zero matches are not a pass. If only TestHost was built
+and `..\TE.exe` is absent, use `%TAEF%` in a razzle CMD.
+
+```powershell
+# TerminalApp.LocalTests runs from TestHostApp, not LocalTests_TerminalApp.
+cmd.exe /d /c "cd bin\x64\Debug\TestHostApp && ..\TE.exe TerminalApp.LocalTests.dll /name:*TabTests::EnsureTestsActivate*"
+
+# SettingsModel needs its own TE.exe beside resources.pri.
+cmd.exe /d /c "cd bin\x64\Debug\UnitTests_SettingsModel && .\TE.exe SettingsModel.Unit.Tests.dll /name:*ColorSchemeTests::ParseSimpleColorScheme*"
+
+# Entire unit suite after a full Debug build, in a fresh shell.
+cmd.exe /d /c 'tools\razzle.cmd && set "_LAST_BUILD_CONF=Debug" && runut.cmd'
+```
+
+`razzle.cmd` alone does not set `_LAST_BUILD_CONF`. Use the same wrapper
+with `runft.cmd` for console feature tests or `runuia.cmd` for Debug console
+UI automation (starts WinAppDriver). Neither validates the packaged Terminal UI.
 
 ### Deployment and isolation
 
 Never stop the current CLI host or kill processes by name. For a locked
-binary, verify the PID and exact executable path before stopping it.
+binary, stop only a PID whose executable path exactly matches the output.
 
-For native, XAML, IDL, resource, packaging or mixed Debug changes, build
-`CascadiaPackage` (the Visual Studio startup project) and deploy this worktree's
-recipe, not a standalone `WindowsTerminal.exe`. Check existing installations
-with `Get-AppxPackage -Name IntelligentTerminal` and confirm replacement with
-the user first. Preview affected processes with `-WhatIf` if needed.
-Never uninstall Dev, bypass a layout/version refusal or overwrite user settings.
+For native, XAML, IDL, resource, packaging or mixed Debug changes, deploy this
+worktree's `CascadiaPackage` recipe, not a standalone `WindowsTerminal.exe`.
+Check `Get-AppxPackage -Name IntelligentTerminal` and confirm replacement with
+the user first. Preview process closures with `-WhatIf`. Never uninstall Dev,
+bypass a layout/version refusal or overwrite settings.
 
 ```powershell
 .\build\scripts\Invoke-IntelligentTerminalDebugDeployment.ps1 `
     -AppxRecipePath src\cascadia\CascadiaPackage\bin\x64\Debug\CascadiaPackage.build.appxrecipe
 ```
 
+Verify changed binary hashes against the registered layout before live tests.
 For another worktree, use an [isolated package](doc/dev-worktree-package.md).
 Keep identity, COM, single-instance and E2E overrides uncommitted. Reuse
 installed hooks without changing global hooks or marketplace registrations.
 Foreground keyboard and mouse tests still share the desktop.
+
+### Live validation
+
+Check prerequisites with `pwsh -File test\e2e\bootstrap.ps1 -Check`.
+Read the selected [ItE2E suite](test/e2e/README.md#prerequisites) for required
+hashes, receipts and isolation. Set `$env:ITE2E_PACKAGE` to the exact test
+package family name, or `Dev`/`Store` only where appropriate. No `Auto`.
+Dev preflight can close existing windows; run from a different host against a
+disposable test instance. Replace `<suite>` with the name before `.Tests.ps1`:
+
+```powershell
+pwsh -File test\e2e\Invoke-ItE2EReport.ps1 -Path 'test\e2e\tests\<suite>.Tests.ps1' -OutDir '.\Generated Files\ItE2E' -RequireNoSkips
+```
+
+## Project conventions
+
+- Match local headers and style (`.clang-format`, `XamlStyler.json`). Use WIL
+  lifetime/error helpers and `[[nodiscard]] HRESULT` with `noexcept` for
+  fallible status APIs. Keep exceptions out of legacy callers. Check WinRT
+  lifetimes and thread affinity across awaits.
+- Under `src/cascadia/`, check `TerminalSettingsModel/MTSMSettings.h` for
+  defaults, `inc/AgentRegistry.h` for providers and `inc/AcpModelUtils.h` for
+  commands. Preserve `INHERITABLE_SETTING` and JSON round trips. Check
+  `src/features.xml` for [feature flag](doc/feature_flags.md) overrides.
+
+## Ownership and invariants
+
+See the [component map](ARCHITECTURE.md) for entry points.
+
+```text
+TerminalApp -> ConPTY helper per eligible tab -> ACP pipe -> master -> ACP stdio -> pooled agent CLIs
+Session MCP -> owning helper -> confirmation -> wtcli.exe -> COM IProtocolServer -> TerminalApp
+```
+
+- Pre-warm one stashed helper unless WTA is unavailable, policy blocks all
+  agents, there is no active terminal or a dragged-in pane already exists.
+  Toggle by stashing/restoring, not destroying the session or chat. Route
+  events by window and tab, including after a drag.
+- C++ does not speak ACP. Autofix hints must not wait for ACP: a subscribed
+  helper queues fixes while connecting but cannot replay missed events.
+- Session MCP routes requests; it never executes terminal actions. Keep
+  mutations confirmation-gated. Agent-owned shell tools are separate.
 
 ## Runtime data and diagnostics
 

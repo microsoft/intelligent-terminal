@@ -30,9 +30,12 @@ applyTo: 'tools/wta/**/*.rs'
 - Use a descriptive heading and imperative rules. Name the expected outcome,
   the constraint and, where non-obvious, why it matters. Prefer one real
   example to generic advice or exhaustive procedures.
-- Link to the source of truth for commands and changing defaults. Avoid
-  duplicating other instructions, product documentation or model-specific
-  tool lists. Preserve safety constraints when shortening text.
+- Keep common build, test and validation commands directly usable in the
+  shared guide. Include the working directory, prerequisites and non-obvious
+  project preferences. Check examples against scripts when workflows change.
+  Link to that guide instead of repeating commands in scoped rules.
+- Point to code for changing defaults. Remove generic advice before removing
+  repository-specific constraints or safety checks.
 - Check links and examples against the checkout. Inspect discovery with
   `copilot instruction list --json` and check a matching and a nonmatching
   path. Discovery alone does not prove activation. For task triggers, check

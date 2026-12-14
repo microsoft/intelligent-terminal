@@ -1,20 +1,14 @@
 # Copilot for Intelligent Terminal
 
-Use [AGENTS.md](../AGENTS.md) for the shared architecture, build, test and
-deployment rules. Read it if it is not already in context. Apply the nested
-`AGENTS.md` and file-specific instructions for the paths you change.
+Use [AGENTS.md](../AGENTS.md#build-and-validation) for ready-to-run commands
+and project conventions. Read it if not already loaded. Apply the nested
+`AGENTS.md` and file-specific rules for the paths you change.
 
-## Working in this checkout
-
-- Start with the requested behavior, its owner and the nearest relevant test.
-  Check local changes before editing. Use the checkout, not a remote branch,
-  to verify symbols, defaults and build outputs.
-- Batch independent lookups. Follow a single call path directly; split work
-  only when the parts are independent. Never race builds, deployments or UI
-  tests that share outputs or desktop state.
-- Keep changes scoped. Run the smallest check that exercises the change,
-  then the required checks for that area. Report blockers and distinguish
-  compiled, tested and observed behavior. Do not build the app for prose edits.
+- Keep razzle and MSBuild in one CMD process. Use TAEF, not VSTest.
+  Never kill processes by name, stop the current host or uninstall Dev.
+- Run focused checks first, then the required checks for that area.
+  Distinguish build, test and deployed behavior. Do not run concurrent
+  builds or UI tests that share outputs or desktop state.
 
 ## Task-specific instructions
 
