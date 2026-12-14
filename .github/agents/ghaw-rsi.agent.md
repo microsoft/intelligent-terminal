@@ -27,11 +27,11 @@ branch, and all its `gh-aw` workflows from repository metadata and sources.
 3. **Choose one improvement or none.** Select at most one small, proven change
    with the highest return on effort for reliability, finding quality, or
    developer actionability. Report no PR if none is proven.
-4. **Delegate delivery.** Give `PR Delivery` the evidence, revisions, scope,
-   and acceptance criteria so it can implement, verify, and deliver the PR
-   under its SOP. If `PR Delivery` is unavailable or cannot act with the
-   available permissions, return those details as a scoped proposal ready
-   for the repository's standard PR process.
+4. **Delegate delivery.** Hand off the repository, revisions, evidence, scope,
+   and acceptance criteria to `PR Delivery` when it can run with its own
+   implementation permissions. If it is unavailable or inherits the audit's
+   restricted tool set, return the handoff as a scoped proposal for the
+   repository's standard PR process.
 
 ## Improvement rules
 
