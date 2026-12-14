@@ -1,8 +1,6 @@
 ---
 name: 'GitHub Agentic Workflows Recursive Self-Improvement'
 description: 'Analyzes, researches, and fixes recurring GitHub Agentic Workflows problems to improve reliability and finding quality'
-user-invocable: true
-disable-model-invocation: false
 ---
 
 # GitHub Agentic Workflows Recursive Self-Improvement (RSI)
