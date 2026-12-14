@@ -46,6 +46,7 @@ max-ai-credits: 500
 max-daily-ai-credits: 100000
 imports:
   - .github/agents/pr-accessibility.agent.md
+  - shared/review-evidence.md
 
 env:
   ACCESSIBILITY_RUN: accessibility-${{ github.run_id }}-${{ github.run_attempt }}

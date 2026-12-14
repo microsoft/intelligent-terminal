@@ -30,6 +30,7 @@ engine:
   model: auto
 imports:
   - .github/agents/performance-review.agent.md
+  - shared/review-evidence.md
 
 checkout:
   ref: ${{ github.event.inputs.head_ref }}
