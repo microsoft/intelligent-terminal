@@ -24,8 +24,10 @@ function Get-DiffPaths([string[]]$Revisions) {
 }
 
 function Get-ChangedKeys($before, $after) {
-    foreach ($key in @($before.Keys) + @($after.Keys) | Sort-Object -Unique -CaseSensitive) {
-        if (($before[$key] | ConvertTo-Json -Compress) -cne ($after[$key] | ConvertTo-Json -Compress)) {
+    foreach ($key in Get-ScopeKeys $before $after) {
+        $previousEntry = $before[$key] | ConvertTo-Json -Compress
+        $currentEntry = $after[$key] | ConvertTo-Json -Compress
+        if (-not [string]::Equals($previousEntry, $currentEntry, [StringComparison]::Ordinal)) {
             $key
         }
     }
@@ -78,11 +80,12 @@ try {
                 throw 'The native patch must change localized targets only.'
             }
         }
-        $paths = @(@(Get-DiffPaths @($ComparisonBase)) + $repairs |
-            Where-Object { $_ -cmatch $resource } | Sort-Object -CaseSensitive -Unique)
-        if (-not $paths) { throw 'No changed localization files were available for verification.' }
+        $resourcePaths = [string[]]@(@(Get-DiffPaths @($ComparisonBase)) + $repairs |
+            Where-Object { $_ -cmatch $resource })
+        if (-not $resourcePaths) { throw 'No changed localization files were available for verification.' }
+        $paths = [Collections.Generic.SortedSet[string]]::new($resourcePaths, [StringComparer]::Ordinal)
 
-        $sources = @{}
+        $sources = [Collections.Generic.Dictionary[string, hashtable]]::new([StringComparer]::Ordinal)
         foreach ($path in $paths) {
             if ($path -cmatch $target) {
                 if ($Matches.locale -ieq 'en-US') { continue }
@@ -95,8 +98,9 @@ try {
                 throw "Unsupported resource layout: $path."
             }
         }
-        $snapshotPaths = @($paths + @($sources.Values | ForEach-Object { $_.Path; $_.Direct }))
-        $existing = @(git --literal-pathspecs ls-tree -r --name-only $ComparisonBase -- @snapshotPaths)
+        $snapshotPaths = @(@($paths) + @($sources.Values | ForEach-Object { $_.Path; $_.Direct }))
+        $existing = ((git --literal-pathspecs ls-tree -r --name-only -z $ComparisonBase -- @snapshotPaths) -join "`n").Split(
+            [char]0, [StringSplitOptions]::RemoveEmptyEntries)
         if ($existing) {
             git --literal-pathspecs archive --format=zip "--output=$archive" $ComparisonBase -- @existing
             Expand-Archive -LiteralPath $archive -DestinationPath $baseline
@@ -105,9 +109,9 @@ try {
         foreach ($path in $paths) {
             $original = Join-Path $baseline $path
             $candidatePath = Join-Path $tree $path
-            $file = Get-Item -LiteralPath $candidatePath -ErrorAction SilentlyContinue
-            if ($file -and ($file.LinkType -or $file.PSIsContainer)) { throw "Not a regular resource: $path" }
-            if ($file) {
+            $resourceInfo = Get-Item -LiteralPath $candidatePath -ErrorAction SilentlyContinue
+            if ($resourceInfo -and ($resourceInfo.LinkType -or $resourceInfo.PSIsContainer)) { throw "Not a regular resource: $path" }
+            if ($resourceInfo) {
                 Assert-Pass (Test-ResourceSyntax -File $candidatePath)
                 $encoding = @{ File = $candidatePath }
                 if (Test-Path -LiteralPath $original -PathType Leaf) { $encoding.OriginalFile = $original }
@@ -128,17 +132,17 @@ try {
                 if (-not (Test-Path -LiteralPath $oldSource)) { $oldSource = Join-Path $baseline $pair.Direct }
             }
             if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
-                if (-not $file -and (Test-Path -LiteralPath $oldSource -PathType Leaf)) { continue }
+                if (-not $resourceInfo -and (Test-Path -LiteralPath $oldSource -PathType Leaf)) { continue }
                 throw "Missing source authority for $path."
             }
-            if (-not $file) { throw "Missing localized target: $path." }
+            if (-not $resourceInfo) { throw "Missing localized target: $path." }
 
             $sourceEntries = (Read-LocalizationFile $source).Entries
             $targetEntries = (Read-LocalizationFile $candidatePath).Entries
             $oldSourceEntries = if (Test-Path -LiteralPath $oldSource) { (Read-LocalizationFile $oldSource).Entries } else { @{} }
             $oldTargetEntries = if (Test-Path -LiteralPath $original) { (Read-LocalizationFile $original).Entries } else { @{} }
-            $keys = @(Get-ChangedKeys $oldSourceEntries $sourceEntries; Get-ChangedKeys $oldTargetEntries $targetEntries)
-            $keys = @($keys | Sort-Object -CaseSensitive -Unique)
+            $changedKeys = [string[]]@(Get-ChangedKeys $oldSourceEntries $sourceEntries; Get-ChangedKeys $oldTargetEntries $targetEntries)
+            $keys = [Collections.Generic.SortedSet[string]]::new($changedKeys, [StringComparer]::Ordinal)
             foreach ($key in $keys) {
                 if (-not $sourceEntries.ContainsKey($key) -and $targetEntries.ContainsKey($key)) {
                     throw "Stale localized key '$key' in $path."

@@ -59,6 +59,26 @@ Describe 'Native localization publication verification' -Tag 'Unit' {
         $result.Log | Should -Match 'Test-PlaceholderParity did not pass'
     }
 
+    It 'checks canonically equivalent spellings as distinct resource IDs and lock tokens' {
+        $composed = [string][char]0xE9
+        $decomposed = "e$([char]0x301)"
+        $sourceDir = 'src/cascadia/Test/Resources/en-US'
+        $targetDir = 'src/cascadia/Test/Resources/fr-FR'
+        $null = New-Item -ItemType Directory -Path $sourceDir, $targetDir
+        $xml = '<root><data name="{0}"><value>{1}</value></data><data name="{2}"><value>{3}</value><comment>{{Locked="{4}"}}</comment></data></root>'
+        $xml -f $composed, 'One', $decomposed, "Two $composed", $composed |
+            Set-Content "$sourceDir/$composed.resw" -Encoding utf8BOM
+        $xml -f $composed, 'Un', $decomposed, "Deux $composed", $composed |
+            Set-Content "$targetDir/$composed.resw" -Encoding utf8BOM
+        $base = Save-Commit 'Distinct resource IDs and original token'
+        $xml -f $composed, 'Premier', $decomposed, "Deux $decomposed", $composed |
+            Set-Content "$targetDir/$composed.resw" -Encoding utf8BOM
+        $head = Save-Commit 'Change the literal spelling of the locked token'
+        $result = Invoke-Verification
+        $result.ExitCode | Should -Not -Be 0
+        $result.Log | Should -Match 'Test-LockedContent did not pass'
+    }
+
     It 'validates the native patch rather than current workspace or just original PR files' {
         'Label: "New {0}"', 'Debt: "Unchanged {0}"', 'New: "New {1}"' | Set-Content $source
         $head = Save-Commit 'Source added a key'
