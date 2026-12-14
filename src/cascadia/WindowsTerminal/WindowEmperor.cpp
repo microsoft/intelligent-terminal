@@ -1479,10 +1479,13 @@ LRESULT WindowEmperor::_messageHandler(HWND window, UINT const message, WPARAM c
             RegisterApplicationRestart(nullptr, RESTART_NO_CRASH | RESTART_NO_HANG);
             return TRUE;
         case WM_ENDSESSION:
-            LOG_IF_FAILED(TerminalProtocolComServer::s_StopHookListening());
-            _finalizeSessionPersistence();
-            _skipPersistence = true;
-            PostQuitMessage(0);
+            if (wParam)
+            {
+                LOG_IF_FAILED(TerminalProtocolComServer::s_StopHookListening());
+                _finalizeSessionPersistence();
+                _skipPersistence = true;
+                PostQuitMessage(0);
+            }
             return 0;
         default:
             // We'll want to receive this message when explorer.exe restarts

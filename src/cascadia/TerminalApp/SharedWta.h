@@ -396,6 +396,7 @@ namespace winrt::TerminalApp::implementation
                                   std::span<const std::wstring> extraArgs,
                                   std::span<const std::pair<std::wstring, std::wstring>> environment,
                                   bool explicitRetry = false);
+        bool _IsShuttingDownLocked() const noexcept;
         void _StopLocked() noexcept;
         bool _SpawnLocked(const std::wstring_view wtaPath,
                           std::span<const std::wstring> extraArgs,
@@ -429,6 +430,8 @@ namespace winrt::TerminalApp::implementation
         bool _serviceRequested{ false };
         bool _serviceEnabled{ true };
         bool _shuttingDown{ false };
+        decltype(&GetSystemMetrics) _getSystemMetrics{ GetSystemMetrics };
+        decltype(&CreateProcessW) _createProcess{ CreateProcessW };
         // Generated lazily on first service start; reused across
         // master respawns within the same Terminal process so any
         // helpers spawned with stale cmdline can still find the
