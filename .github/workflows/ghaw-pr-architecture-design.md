@@ -27,6 +27,7 @@ engine:
 
 imports:
   - .github/agents/architecture-design-reviewer.agent.md
+  - shared/review-evidence.md
 skills:
   - .github/skills/architecture-design-review
 
