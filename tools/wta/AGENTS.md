@@ -8,10 +8,11 @@ for Cargo commands, packaging and process safety.
 
 WTA is a Rust binary with three launch modes:
 
-- **Master** (`--master <pipe>`, `src/master/mod.rs`): multiplexes helper
-  connections over pooled CLI processes keyed by agent identity, execution
-  source and command. Installed, policy-allowed native
-  host agents other than Gemini and Antigravity initialize in the background at
+- **Master** (`--master <pipe>`, `src/master/mod.rs`): multiplexes helpers
+  over pooled CLI processes. Use [agent_key](src/agent_lifecycle.rs) to
+  preserve agent identity, execution source, command, provider binding and
+  model lifecycle. Installed, policy-allowed native host agents other than
+  Gemini and Antigravity initialize in the background at
   startup and remain resident. Gemini and Antigravity are excluded from automatic
   sidebar discovery; explicit selections initialize on demand.
 - **Helper** (`--connect-master <pipe>`, `src/helper/mod.rs`, `src/app.rs`):

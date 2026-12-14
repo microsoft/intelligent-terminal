@@ -37,18 +37,28 @@ follow [crate rules](tools/wta/AGENTS.md), including dependency notices.
 ### Terminal
 
 Use Visual Studio (prefer 2026) with [the repo workloads](.vsconfig) and
-MSBuild with `.slnx` support. Keep `razzle.cmd` and the
-build in **one CMD process**. Choose one incremental build:
+MSBuild with `.slnx` support. Keep `razzle.cmd` and the build in one CMD
+process. In a native ARM64 shell, razzle defaults to x86. To build **x64
+on ARM64**, put x64 MSBuild first on PATH before razzle, then use the
+explicit `/p:Platform=x64` command below. The platform alone can still
+select an x86 librarian and fail with `LNK1112`.
 
 ```powershell
-# Full solution. Replace dbg with rel for Release. Bare bcz cleans first.
+$msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -prerelease -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\amd64\MSBuild.exe' | Select-Object -First 1
+if (!$msbuild) { throw 'x64 MSBuild not found' }
+$env:PATH = "$(Split-Path $msbuild);$env:PATH"
+```
+
+```powershell
+# Full solution in an x64 shell. Use rel for Release. Bare bcz cleans first.
 cmd.exe /d /c "tools\razzle.cmd && bcz dbg no_clean"
 
 # One solution target with dependencies, here the Debug package recipe.
 cmd.exe /d /c "tools\razzle.cmd && msbuild OpenConsole.slnx /m /p:Configuration=Debug /p:Platform=x64 /p:GenerateAppxPackageOnBuild=false /p:AppxBundle=Never /t:Terminal\CascadiaPackage"
 ```
 
-Replace the `/t:` value with `Terminal\TerminalApp` for the app DLL,
+Replace the `/t:` value with `Build` for the full solution,
+`Terminal\TerminalApp` for the app DLL,
 `Terminal\Tests\TestHostApp` for LocalTests and their host, or
 `Terminal\Tests\SettingsModel_UnitTests` for SettingsModel. Prefer solution
 targets on a cold checkout: direct project builds can miss generated headers
@@ -61,7 +71,7 @@ solution target. For warm UI builds follow the
 Use TAEF, not VSTest. After building the relevant target, replace the example
 filter with the regression under test. Append `/list` to check discovery
 without running; zero matches are not a pass. If only TestHost was built
-and `..\TE.exe` is absent, use `%TAEF%` in a razzle CMD.
+and `..\TE.exe` is absent, use `%TAEF%` in an x64 razzle CMD.
 
 ```powershell
 # TerminalApp.LocalTests runs from TestHostApp, not LocalTests_TerminalApp.
@@ -70,7 +80,7 @@ cmd.exe /d /c "cd bin\x64\Debug\TestHostApp && ..\TE.exe TerminalApp.LocalTests.
 # SettingsModel needs its own TE.exe beside resources.pri.
 cmd.exe /d /c "cd bin\x64\Debug\UnitTests_SettingsModel && .\TE.exe SettingsModel.Unit.Tests.dll /name:*ColorSchemeTests::ParseSimpleColorScheme*"
 
-# Entire unit suite after a full Debug build, in a fresh shell.
+# Entire unit suite after a full Debug build, in a fresh x64 shell.
 cmd.exe /d /c 'tools\razzle.cmd && set "_LAST_BUILD_CONF=Debug" && runut.cmd'
 ```
 
@@ -85,9 +95,12 @@ binary, stop only a PID whose executable path exactly matches the output.
 
 For native, XAML, IDL, resource, packaging or mixed Debug changes, deploy this
 worktree's `CascadiaPackage` recipe, not a standalone `WindowsTerminal.exe`.
-Check `Get-AppxPackage -Name IntelligentTerminal` and confirm replacement with
-the user first. Preview process closures with `-WhatIf`. Never uninstall Dev,
-bypass a layout/version refusal or overwrite settings.
+Check `Get-AppxPackage -Name IntelligentTerminal` **before** deployment. Stop
+if a same-name package has a different family or belongs to another layout.
+The script checks only `IntelligentTerminal_rd9vj3e6a2mbr`; even `-WhatIf`
+can report "not currently installed" for a different publisher. Preview
+process closures and confirm replacement with the user first. Never uninstall
+Dev, bypass a layout/version refusal or overwrite settings.
 
 ```powershell
 .\build\scripts\Invoke-IntelligentTerminalDebugDeployment.ps1 `
@@ -100,18 +113,21 @@ Keep identity, COM, single-instance and E2E overrides uncommitted. Reuse
 installed hooks without changing global hooks or marketplace registrations.
 Foreground keyboard and mouse tests still share the desktop.
 
-### Live validation
+### Integration tests
 
+Exercise the report driver without launching Terminal:
+
+```powershell
+pwsh -File test\e2e\Invoke-ItE2EReport.ps1 -Path 'test\e2e\selftests\DebugDeployment.Unit.Tests.ps1' -OutDir '.\Generated Files\ItE2E' -RequireNoSkips
+```
+
+For **live** tests, replace `-Path` with the selected file under `test\e2e\tests`.
 Check prerequisites with `pwsh -File test\e2e\bootstrap.ps1 -Check`.
 Read the selected [ItE2E suite](test/e2e/README.md#prerequisites) for required
 hashes, receipts and isolation. Set `$env:ITE2E_PACKAGE` to the exact test
 package family name, or `Dev`/`Store` only where appropriate. No `Auto`.
 Dev preflight can close existing windows; run from a different host against a
-disposable test instance. Replace `<suite>` with the name before `.Tests.ps1`:
-
-```powershell
-pwsh -File test\e2e\Invoke-ItE2EReport.ps1 -Path 'test\e2e\tests\<suite>.Tests.ps1' -OutDir '.\Generated Files\ItE2E' -RequireNoSkips
-```
+disposable test instance. Use a fresh `-OutDir` to preserve earlier reports.
 
 ## Project conventions
 
@@ -133,10 +149,10 @@ TerminalApp -> ConPTY helper per eligible tab -> ACP pipe -> master -> ACP stdio
 Session MCP -> owning helper -> confirmation -> wtcli.exe -> COM IProtocolServer -> TerminalApp
 ```
 
-- Pre-warm one stashed helper unless WTA is unavailable, policy blocks all
-  agents, there is no active terminal or a dragged-in pane already exists.
-  Toggle by stashing/restoring, not destroying the session or chat. Route
-  events by window and tab, including after a drag.
+- Pre-warm one stashed helper per eligible tab. Wait for startup replay;
+  skip suppressed tabs, existing agent panes, missing terminals, unavailable
+  WTA or policy blocking all agents. Toggle by stashing/restoring, not
+  destroying the session or chat. Route by window and tab, including after a drag.
 - C++ does not speak ACP. Autofix hints must not wait for ACP: a subscribed
   helper queues fixes while connecting but cannot replay missed events.
 - Session MCP routes requests; it never executes terminal actions. Keep

@@ -46,9 +46,8 @@ wta --master \\.\pipe\wta-master-<GUID>
 
 Spawned **once** by the C++ `SharedWta` singleton (`WindowEmperor` side). It:
 
-1. Spawns the agent CLI subprocess (copilot / claude / gemini / codex) and wraps
-   its stdio in an `acp::ClientSideConnection` — master is the *client* of the
-   agent CLI.
+1. Manages the agent CLI pool. Master is the ACP *client* on each CLI's
+   stdio connection.
 2. Listens on the named pipe; accepts one `wta-helper` per connect.
 3. For each helper, runs an `acp::AgentSideConnection` (master plays the *agent*
    role), forwards helper requests to the agent CLI, and routes inbound
