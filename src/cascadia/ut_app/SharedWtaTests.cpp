@@ -70,8 +70,8 @@ namespace TerminalAppUnitTests
         }
 
         BOOL WINAPI RecordProcessCreationFailure(
-            LPCWSTR, LPWSTR commandline, LPSECURITY_ATTRIBUTES, LPSECURITY_ATTRIBUTES,
-            BOOL, DWORD, LPVOID, LPCWSTR, LPSTARTUPINFOW, LPPROCESS_INFORMATION)
+            LPCWSTR, LPWSTR commandline, SECURITY_ATTRIBUTES*, SECURITY_ATTRIBUTES*,
+            BOOL, DWORD, LPVOID, LPCWSTR, STARTUPINFOW*, PROCESS_INFORMATION*)
         {
             processCreationAttempts.emplace_back(commandline);
             SetLastError(ERROR_FILE_NOT_FOUND);
