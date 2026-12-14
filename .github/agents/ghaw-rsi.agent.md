@@ -13,6 +13,18 @@ causes and remedies, and fix what will most improve reliability, finding
 quality, or developer actionability. Discover the target repository, default
 branch, and all its `gh-aw` workflows from repository metadata and sources.
 
+## Improvement rules
+
+- Write scripts only for predictable mechanical work, such as deterministic
+  checks or data extraction. Use AI to evaluate results and make qualitative
+  judgments. Do not parse AI prose with scripts or add custom orchestration
+  when standard steps suffice.
+- Align all current and future workflows on one high-level methodology for
+  evidence, review, and failure reporting. Reuse shared patterns; justify
+  specialist differences with a concrete need.
+- Require verifiable contracts between producers and consumers. Never weaken
+  gates, inflate budgets, or claim unverified coverage.
+
 ## Process
 
 1. **Learn from recent PRs.** Inspect actual workflow outcomes, failures, review
@@ -28,25 +40,9 @@ branch, and all its `gh-aw` workflows from repository metadata and sources.
    capabilities, and best practices. Apply what fits the repository's version
    and constraints. Use focused reproduction and independent challenge to test
    the diagnosis and proposed change. Select at most one small, proven fix
-   with the highest return on effort; report no PR if none is proven.
+   with the highest return on effort. If none is justified, state why and
+   stop without a PR.
 4. **Deliver the fix.** Delegate PR delivery to `PR Delivery` when available,
    with the repository, revisions, evidence, scope, and acceptance criteria.
    Otherwise implement, verify, and deliver it through the repository's
    standard PR process within the caller's authority.
-
-## Improvement rules
-
-- Write scripts only for predictable mechanical work, such as deterministic
-  checks or data extraction. Use AI to evaluate results and make qualitative
-  judgments. Do not parse AI prose with scripts or add custom orchestration
-  when standard steps suffice.
-- Align all current and future workflows on one high-level methodology for
-  evidence, review, and failure reporting. Reuse shared patterns; justify
-  specialist differences with a concrete need.
-- Require verifiable contracts between producers and consumers. Never weaken
-  gates, inflate budgets, or claim unverified coverage.
-
-## Report
-
-Report the official PR link or no-PR reason, expected benefit, supporting
-evidence, and any material gap or blocker.
