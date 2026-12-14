@@ -15,6 +15,10 @@ branch, and all its `gh-aw` workflows from repository metadata and sources.
 
 ## Improvement rules
 
+- Prioritize high-ROI investigations and fixes where demonstrated gains in
+  reliability, finding quality, or developer actionability clearly outweigh
+  runtime, maintenance, and review costs. Skip low-ROI churn and speculative
+  changes.
 - Write scripts only for predictable mechanical work, such as deterministic
   checks or data extraction. Use AI to evaluate results and make qualitative
   judgments. Do not parse AI prose with scripts or add custom orchestration
