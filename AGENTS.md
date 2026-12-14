@@ -1,202 +1,104 @@
 # Intelligent Terminal
 
-Intelligent Terminal is a Windows Terminal fork that adds first-class AI agent
-workflows. The inherited Windows Terminal build, architecture, and C++ conventions
-are documented in `.github/copilot-instructions.md`; this file contains only the
-fork-specific context.
+This Windows Terminal fork combines a native Windows app with the Rust WTA
+orchestrator. Start in the component that owns the behavior. Use the
+[architecture map](ARCHITECTURE.md) for related components, not as a reading list.
 
-## Architecture
+## Ownership and invariants
 
-```
-WindowsTerminal.exe
-  |-- TerminalProtocolComServer (COM, discovered through WT_COM_CLSID)
-  |-- SharedWta --> wta-master --> agent CLI pool (ACP over stdio)
-  +-- one wta-helper pane per tab
-                       |
-                       +-- helper/master ACP over a named pipe
-                       +-- session-scoped MCP tools
-
-Agent or human CLI --> wta/wtcli --> COM IProtocolServer --> Windows Terminal
-```
-
-- **WTA** (`tools/wta/`) is the Rust orchestrator.
-- **ACP** means Agent Client Protocol. `wta-master` owns a pool of agent
-  CLI processes keyed by agent identity, execution source, and command; helpers
-  using the same key share one process and multiplex sessions through it.
-  Installed, policy-allowed native host agents other than Gemini and Antigravity
-  initialize in the background at master startup and remain resident. Gemini and
-  Antigravity are excluded from automatic sidebar discovery; explicit selections
-  initialize on demand.
-- **WT Protocol** is the terminal-control boundary. `wtcli.exe` activates
-  `IProtocolServer` through the package COM registration.
-- **Session MCP** exposes `run_command_in_current_shell`, `create_workspace`,
-  `delegate_task_in_new_workspace`, and `request_user_input`.
-  It routes requests to the owning helper and never executes terminal actions
-  itself.
-- Agent panes are ordinary `ConptyConnection` panes hosting `wta-helper`; C++
-  does not speak ACP.
-
-See `doc/specs/Multi-window-agent-pane.md` for the detailed lifecycle and
-`tools/wta/AGENTS.md` for WTA-specific implementation rules.
-
-## Supported agents and settings
-
-Built-in ACP and delegation providers are Copilot, Claude, Codex, Gemini,
-OpenCode, and Antigravity. Custom providers use a `custom:<name>` ID plus the
-matching custom command setting.
-
-```jsonc
-{
-    "acpAgent": "copilot",
-    "acpModel": "",
-    "acpCustomCommand": "",
-    "delegateAgent": "copilot",
-    "delegateModel": "",
-    "delegateCustomCommand": "",
-    "agentPanePosition": "bottom",
-    "autoErrorDetectionEnabled": true,
-    "autoFixEnabled": false,
-    "aiIntegration.coordinator.enabled": false,
-    "aiIntegration.coordinator.commandline": "wta",
-    "aiIntegration.coordinator.profile": "{fd19208a-412b-4857-8a2d-9ca592b4b16e}",
-    "aiIntegration.confirmation.readOperations": "auto",
-    "aiIntegration.confirmation.createOperations": "auto",
-    "aiIntegration.confirmation.inputOperations": "auto"
-}
-```
-
-The settings model is authoritative; check
-`src/cascadia/TerminalSettingsModel/MTSMSettings.h` and
-`src/cascadia/inc/AgentRegistry.h` before documenting defaults or providers.
-
-## User-facing behavior
-
-| Trigger | Behavior |
-| --- | --- |
-| `>Toggle AI assistant` | Stash or restore the current tab's agent pane |
-| `?<prompt>` | Delegate a prompt through WTA |
-| `?` | No-op |
-| `&<prompt>` | Reserved background-task entry point; currently a no-op |
-
-Important invariants:
-
-- Each eligible tab pre-warms one stashed helper. Skip pre-warm when WTA is
-  unavailable, policy blocks all agents, the tab has no active terminal, or a
-  dragged-in agent pane already exists.
-- Toggling an agent pane stashes/restores it; it does not destroy the helper,
-  ACP session, or chat history.
-- Per-tab events carry tab and window identity. Route responses to the owning
-  tab instead of broadcasting across panes or windows.
-- Autofix detection and its actionable hint do not wait for ACP readiness.
-  The running helper captures failures and queues fix requests until connected;
-  events missed before the helper subscribed are not recovered.
-- Terminal mutation requested by an agent goes through the confirmation-gated
-  session MCP action path. Agent-owned shell tools are a separate execution
-  path.
-
-## Key files
-
-| Area | Path |
-| --- | --- |
-| Terminal integration | `src/cascadia/TerminalApp/TerminalPage.cpp` |
-| Protocol bridge | `src/cascadia/TerminalApp/TerminalPage.Protocol.cpp` |
-| Tab lifecycle and pre-warm | `src/cascadia/TerminalApp/TabManagement.cpp` |
-| Agent pane chrome | `src/cascadia/TerminalApp/AgentPaneContent.cpp` |
-| Stash/restore | `src/cascadia/TerminalApp/Tab.cpp` |
-| Shared WTA process | `src/cascadia/TerminalApp/SharedWta.cpp` |
-| COM server | `src/cascadia/WindowsTerminal/TerminalProtocolComServer.cpp` |
-| Protocol IDL | `src/cascadia/TerminalProtocol/TerminalProtocol.idl` |
-| Agent registry | `src/cascadia/inc/AgentRegistry.h` |
-| Settings | `src/cascadia/TerminalSettingsModel/MTSMSettings.h` |
-| WTA master/helper | `tools/wta/src/master/mod.rs`, `tools/wta/src/helper/mod.rs` |
-| Runtime agent prompt | `tools/wta/prompts/terminal-agent.md` |
+- **UI** (`src/cascadia/TerminalApp`): `TabManagement.cpp` pre-warms one
+  stashed helper per eligible tab. Skip unavailable WTA, policy blocking all
+  agents, no active terminal or an existing dragged-in agent pane. `Tab.cpp`
+  stashes/restores without losing the helper, session or chat. Preserve both
+  window and tab identity when routing events, including after a drag.
+- **WTA**: read [its local rules](tools/wta/AGENTS.md) for `tools/wta/`.
+  `SharedWta.cpp` starts the master, which pools agent CLIs. Each agent pane
+  hosts a helper via ConPTY. Helpers speak Agent Client Protocol (ACP) to the
+  master over a pipe; the master speaks ACP to CLIs over stdio. C++ does not.
+  Autofix detection and hints must not wait for ACP. The subscribed helper
+  queues fixes while connecting; it cannot replay events it missed.
+- **Terminal actions**: session MCP routes requests to the owning helper;
+  it never executes them. Keep terminal mutations behind confirmation.
+  Agent-owned shell tools are separate. `wtcli.exe` calls COM `IProtocolServer`; follow
+  `TerminalProtocol.idl` through `TerminalProtocolComServer.cpp` to
+  `TerminalPage.Protocol.cpp`.
+- **Settings** (`src/cascadia`): check `TerminalSettingsModel/MTSMSettings.h`
+  for defaults, `inc/AgentRegistry.h` for providers and `inc/AcpModelUtils.h`
+  for commands. Extend the X-macros, `INHERITABLE_SETTING` and `JsonUtils.h`
+  patterns to preserve inheritance and JSON round trips. Check `src/features.xml`
+  for [feature flag](doc/feature_flags.md) branding and branch overrides.
 
 ## Build and validation
 
-WTA and Terminal use separate build systems. Build WTA before packaging changes
-that need a refreshed `wta.exe`.
+Run from the repository root. Keep generated task artifacts in `Generated Files`,
+not beside sources. Use `dev/<alias>/<description>` for feature branches.
 
 ### WTA
 
-Always use the explicit Windows target. `CascadiaPackage.wapproj` prefers this
-output over the host-target fallback, so mixing target layouts can silently
-deploy a stale binary.
+Use the explicit target matching the package architecture (x64 below).
+`CascadiaPackage.wapproj` prefers it over host output, even if stale. Run
+focused tests while iterating and the full suite for WTA behavior changes;
+building alone skips `#[cfg(test)]`.
 
 ```powershell
 cargo build --target x86_64-pc-windows-msvc --manifest-path tools/wta/Cargo.toml
 cargo test --target x86_64-pc-windows-msvc --manifest-path tools/wta/Cargo.toml
 ```
 
-Output: `tools/wta/target/x86_64-pc-windows-msvc/debug/wta.exe`.
-
-A live WTA process may lock the output. Stop only processes whose executable
-path exactly matches the binary being rebuilt; never terminate every `wta.exe`
-or `WindowsTerminal.exe` by name.
+Build WTA before packaging if `wta.exe` changed. Do not redeploy the full
+package for a binary-only WTA change. Static assets such as `wt-agent-hooks`
+require packaging.
 
 ### Terminal
 
+Use [the build guide](doc/building.md) for Visual Studio setup. Use MSBuild
+with `OpenConsole.slnx` support and keep razzle and the build in one CMD
+process. Incremental Debug (replace `dbg` with `rel` for Release):
+
 ```cmd
-cmd.exe /c "tools\razzle.cmd && bcz no_clean"
+cmd.exe /c "tools\razzle.cmd && bcz dbg no_clean"
 ```
 
-For Release use `bcz rel no_clean`. For a project-local incremental build, enter
-the project directory in the same razzle CMD session and use `bx`.
+- For a single project, `cd` to it in that environment and use `bx dbg`.
+  For TerminalApp, LocalTests or packaging, follow the
+  [incremental UI build rules](.github/instructions/incremental-terminal-ui-build.instructions.md)
+  for dependencies, generated files and payload freshness.
+- Use TAEF, not VSTest: `runut.cmd /name:*ClassName::TestName*`, `runft.cmd`
+  or `runuia.cmd` in razzle. Run `TerminalApp.LocalTests` from **TestHostApp**
+  output. For live integration tests see [ItE2E](test/e2e/README.md).
+- Match local headers and style. Use WIL lifetime and error helpers; prefer
+  `[[nodiscard]] HRESULT` and `noexcept` for fallible status APIs. Keep
+  exceptions out of legacy callers. Check WinRT lifetimes and thread affinity
+  across awaits. Format C++ with `.clang-format` and XAML with `XamlStyler.json`.
 
-After C++, XAML, IDL, packaging, resource, or mixed Debug changes, deploy with:
+### Deployment and isolation
+
+Never stop the current CLI host or kill processes by name. For a locked
+binary, verify the PID and exact executable path before stopping it.
+
+For native, XAML, IDL, resource, packaging or mixed Debug changes, build
+`CascadiaPackage` (the Visual Studio startup project) and deploy this worktree's
+recipe, not a standalone `WindowsTerminal.exe`. Check existing installations
+with `Get-AppxPackage -Name IntelligentTerminal` and confirm replacement with
+the user first. Preview affected processes with `-WhatIf` if needed.
+Never uninstall Dev, bypass a layout/version refusal or overwrite user settings.
 
 ```powershell
 .\build\scripts\Invoke-IntelligentTerminalDebugDeployment.ps1 `
     -AppxRecipePath src\cascadia\CascadiaPackage\bin\x64\Debug\CascadiaPackage.build.appxrecipe
 ```
 
-Do not perform a full package deployment for a `wta.exe`-only change. Static
-assets such as `wt-agent-hooks` do require packaging.
-
-When parallel worktrees need their own Dev deployments, follow
-[`doc/dev-worktree-package.md`](doc/dev-worktree-package.md) and the separate
-worktree manifest template. Use temporary, uncommitted identity, single-instance,
-COM and E2E overrides; never replace another worktree's registered
-Dev layout. Ordinary Dev builds remain unchanged. Package isolation does not
-make foreground keyboard/mouse or other desktop-global tests parallel-safe.
+For another worktree, use an [isolated package](doc/dev-worktree-package.md).
+Keep identity, COM, single-instance and E2E overrides uncommitted. Reuse
+installed hooks without changing global hooks or marketplace registrations.
+Foreground keyboard and mouse tests still share the desktop.
 
 ## Runtime data and diagnostics
 
-Packaged state and cache data are package-private:
-
-- State: `Packages\<PFN>\LocalState\IntelligentTerminal`
-- Cache/logs: `Packages\<PFN>\LocalCache\Local\IntelligentTerminal`
-- Logs: `logs\<package-version>\`
-
-Unpackaged development falls back to
-`%LOCALAPPDATA%\IntelligentTerminal`. Resolve paths through the shared runtime
-path helpers; do not hard-code `%TEMP%` or a bare LocalAppData path.
-
-Primary logs are:
-
-- `wta-main_master.<UTC-date>.log`
-- `wta-main_helper-{pid}.<UTC-date>.log`
-- `wta-cli.<UTC-date>.log`
-- `wta-delegate.<UTC-date>.log`
-- `wta-probe.<UTC-date>.log`
-- `wta-install-hooks.<UTC-date>.log`
-- `wta-panic.<UTC-date>.log`
-- `wta-ensure-host.log`
-- `wta-acp-debug.log`
-- `terminal-agent-pane.log`
-
-Rust WTA streams with dated names rotate daily and retain up to three matching
-files. If a daily writer cannot initialize, that stream uses the fixed
-`wta-<stream>.log` name in the same directory. Per-PID helper logs are also
-reclaimed after three days.
-
-Use `WTA_LOG=debug` or `WTA_LOG=trace` for additional Rust tracing. See
-`tools/wta/README.md` for current diagnostics and CLI usage.
-
-## Focused design references
-
-- Multi-window helper/master lifecycle:
-  `doc/specs/Multi-window-agent-pane.md`
-- Session tracking: `doc/specs/hybrid-agent-session-tracking.md`
-- Security boundaries: `doc/security-model.md`
-- Installer: `doc/building-installer.md`
-- WTA customization: `tools/wta/CUSTOMIZATION.md`
+Use shared runtime path helpers. Packaged state and cache live under
+`Packages\<PFN>\LocalState\IntelligentTerminal` and
+`Packages\<PFN>\LocalCache\Local\IntelligentTerminal` respectively.
+Unpackaged builds fall back to `%LOCALAPPDATA%\IntelligentTerminal`.
+In the cache's `logs\<package-version>\`, correlate `terminal-agent-pane.log`
+with the master and relevant helper PID. See [WTA debug logs](tools/wta/README.md#debug-logs)
+for filenames, rotation and `WTA_LOG`.
