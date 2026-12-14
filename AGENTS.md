@@ -107,11 +107,30 @@ Dev, bypass a layout/version refusal or overwrite settings.
     -AppxRecipePath src\cascadia\CascadiaPackage\bin\x64\Debug\CascadiaPackage.build.appxrecipe
 ```
 
-Verify changed binary hashes against the registered layout before live tests.
-For another worktree, use an [isolated package](doc/dev-worktree-package.md).
-Keep identity, COM, single-instance and E2E overrides uncommitted. Reuse
-installed hooks without changing global hooks or marketplace registrations.
-Foreground keyboard and mouse tests still share the desktop.
+For another worktree, use an [isolated package](doc/dev-worktree-package.md)
+instead. Its extraction step needs an MSIX, so change the package command
+to `/p:GenerateAppxPackageOnBuild=true`. Keep identity, COM, single-instance
+and E2E overrides uncommitted. Reuse installed hooks without changing global
+hooks or marketplace registrations. Foreground input still shares the desktop.
+
+### Launch and verify
+
+- **WTA only:** Terminal prefers `wta.exe` beside `WindowsTerminal.exe`.
+  A Cargo build does not update a running master. For live checks, refresh
+  only that binary in this checkout's inactive, writable loose Dev layout.
+  Never patch Store or an immutable test layout. Verify the hash against the
+  Cargo output and start a fresh master/helper before claiming a live result.
+- **Manual UI check:** deployment restarts the app only if it was running
+  and `-NoRestart` was not set. Otherwise set `$pfn` to the verified test
+  package family name and launch it by identity, not a global alias:
+
+```powershell
+Start-Process explorer.exe -ArgumentList "shell:AppsFolder\${pfn}!App"
+```
+
+Verify the window's owning PID and executable path against the selected
+package's `InstallLocation` and compare changed binary hashes with this build.
+Reproduce the original scenario and check the expected result.
 
 ### Integration tests
 
@@ -121,7 +140,8 @@ Exercise the report driver without launching Terminal:
 pwsh -File test\e2e\Invoke-ItE2EReport.ps1 -Path 'test\e2e\selftests\DebugDeployment.Unit.Tests.ps1' -OutDir '.\Generated Files\ItE2E' -RequireNoSkips
 ```
 
-For **live** tests, replace `-Path` with the selected file under `test\e2e\tests`.
+For **live** tests, let the suite launch and close the app; do not open it
+manually first. Replace `-Path` with the selected file under `test\e2e\tests`.
 Check prerequisites with `pwsh -File test\e2e\bootstrap.ps1 -Check`.
 Read the selected [ItE2E suite](test/e2e/README.md#prerequisites) for required
 hashes, receipts and isolation. Set `$env:ITE2E_PACKAGE` to the exact test
