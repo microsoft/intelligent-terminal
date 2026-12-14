@@ -53,6 +53,31 @@ namespace TerminalAppUnitTests
 
         thread_local ProcessRetirementCallState* processRetirementCallState{ nullptr };
 
+        thread_local int systemShutdownMetric{ 0 };
+        thread_local size_t systemShutdownQueries{ 0 };
+        thread_local std::vector<std::wstring> processCreationAttempts;
+
+        int WINAPI ReadSystemShutdownMetric(const int metric)
+        {
+            VERIFY_ARE_EQUAL(SM_SHUTTINGDOWN, metric);
+            return systemShutdownMetric;
+        }
+
+        int WINAPI BeginShutdownAfterFirstMetric(const int metric)
+        {
+            VERIFY_ARE_EQUAL(SM_SHUTTINGDOWN, metric);
+            return systemShutdownQueries++ == 0 ? 0 : 1;
+        }
+
+        BOOL WINAPI RecordProcessCreationFailure(
+            LPCWSTR, LPWSTR commandline, LPSECURITY_ATTRIBUTES, LPSECURITY_ATTRIBUTES,
+            BOOL, DWORD, LPVOID, LPCWSTR, LPSTARTUPINFOW, LPPROCESS_INFORMATION)
+        {
+            processCreationAttempts.emplace_back(commandline);
+            SetLastError(ERROR_FILE_NOT_FOUND);
+            return FALSE;
+        }
+
         DWORD WINAPI ResumeThreadFailure(const HANDLE thread)
         {
             suspendedProcessCallState->resumedThread = thread;
@@ -135,6 +160,11 @@ namespace TerminalAppUnitTests
         TEST_METHOD(StatusPollingCannotRestartExhaustedService);
         TEST_METHOD(PolicyDisableSignalsAndStopsService);
         TEST_METHOD(ProcessShutdownCannotBeReenabled);
+        TEST_METHOD(SystemShutdownBlocksServiceLaunches);
+        TEST_METHOD(SystemShutdownDuringLaunchPreparationDoesNotCreateProcess);
+        TEST_METHOD(CanceledSystemShutdownAllowsServiceReuse);
+        TEST_METHOD(SystemShutdownSuppressesUnexpectedExitRecovery);
+        TEST_METHOD(NormalUnexpectedExitAttemptsRecovery);
         TEST_METHOD(ShutdownEnvironmentCannotBeOverridden);
         TEST_METHOD(LeaseMovePreservesActiveOwnership);
         TEST_METHOD(RepeatedResetCannotReleaseSiblingLease);
@@ -331,6 +361,113 @@ namespace TerminalAppUnitTests
         VERIFY_IS_FALSE(owner.Restart(L"unused-wta.exe", {}));
         pane.Reset();
         VERIFY_ARE_EQUAL(size_t{ 0 }, owner._refCount);
+    }
+
+    void SharedWtaTests::SystemShutdownBlocksServiceLaunches()
+    {
+        SharedWta owner;
+        owner._getSystemMetrics = ReadSystemShutdownMetric;
+        owner._createProcess = RecordProcessCreationFailure;
+        processCreationAttempts.clear();
+        systemShutdownMetric = 1;
+        VERIFY_IS_FALSE(owner.CanStart());
+        VERIFY_IS_FALSE(owner.EnsureStarted(L"unused-wta.exe"));
+        VERIFY_IS_FALSE(static_cast<bool>(owner.AcquirePane(L"unused-wta.exe")));
+        VERIFY_IS_FALSE(owner.Restart(L"unused-wta.exe", {}));
+        owner._cachedWtaPath = L"cached-wta.exe";
+        VERIFY_IS_FALSE(owner.Restart());
+        // Cover the final boundary independently of public entry-point guards.
+        VERIFY_IS_FALSE(owner._SpawnLocked(L"unused-wta.exe", {}, {}));
+        VERIFY_IS_TRUE(owner._masterPipeName.empty());
+        VERIFY_IS_FALSE(owner._serviceRequested);
+        VERIFY_IS_FALSE(owner._shuttingDown);
+        VERIFY_ARE_EQUAL(size_t{ 0 }, owner._refCount);
+        VERIFY_ARE_EQUAL(details::ProcessWaitGenerationTracker::Generation{ 0 }, owner._waitGeneration.Current());
+        VERIFY_IS_TRUE(processCreationAttempts.empty());
+    }
+
+    void SharedWtaTests::SystemShutdownDuringLaunchPreparationDoesNotCreateProcess()
+    {
+        SharedWta owner;
+        owner._getSystemMetrics = BeginShutdownAfterFirstMetric;
+        owner._createProcess = RecordProcessCreationFailure;
+        systemShutdownQueries = 0;
+        processCreationAttempts.clear();
+        owner._serviceRequested = true;
+        VERIFY_IS_FALSE(owner._SpawnLocked(L"unused-wta.exe", {}, {}));
+        VERIFY_IS_TRUE(systemShutdownQueries >= 2);
+        VERIFY_IS_TRUE(processCreationAttempts.empty());
+        VERIFY_IS_FALSE(owner._serviceRequested);
+        VERIFY_IS_FALSE(owner.IsRunning());
+    }
+
+    void SharedWtaTests::CanceledSystemShutdownAllowsServiceReuse()
+    {
+        SharedWta owner;
+        owner._getSystemMetrics = ReadSystemShutdownMetric;
+        systemShutdownMetric = 1;
+        VERIFY_IS_FALSE(owner.EnsureStarted(L"unused-wta.exe"));
+        systemShutdownMetric = 0;
+        VERIFY_IS_TRUE(owner.CanStart());
+        VERIFY_IS_FALSE(owner._shuttingDown);
+        // Reuse a stand-in process: no agent, COM activation, or real shutdown.
+        owner._process.reset(CreateEventW(nullptr, TRUE, TRUE, nullptr));
+        VERIFY_IS_TRUE(owner.EnsureStarted(L"unused-wta.exe"));
+        auto pane = owner.AcquirePane(L"unused-wta.exe");
+        VERIFY_IS_TRUE(static_cast<bool>(pane));
+        VERIFY_IS_TRUE(owner.IsRunning());
+        VERIFY_IS_TRUE(owner._serviceRequested);
+        pane.Reset();
+    }
+
+    void SharedWtaTests::SystemShutdownSuppressesUnexpectedExitRecovery()
+    {
+        SharedWta owner;
+        owner._getSystemMetrics = ReadSystemShutdownMetric;
+        owner._createProcess = RecordProcessCreationFailure;
+        processCreationAttempts.clear();
+        systemShutdownMetric = 1;
+        owner._process.reset(CreateEventW(nullptr, TRUE, TRUE, nullptr));
+        owner._serviceRequested = true;
+        owner._cachedWtaPath = L"unused-wta.exe";
+        const auto generation = owner._waitGeneration.Register(123);
+        owner._unexpectedExitRecovery.Arm(generation);
+        owner._OnProcessExited(generation);
+        VERIFY_IS_FALSE(owner.IsRunning());
+        VERIFY_IS_TRUE(processCreationAttempts.empty());
+        VERIFY_IS_TRUE(owner._masterPipeName.empty());
+        VERIFY_ARE_EQUAL(details::ProcessWaitGenerationTracker::Generation{ 0 }, owner._waitGeneration.Current());
+        VERIFY_IS_FALSE(owner._unexpectedExitRecovery.ShouldRespawn(generation, true, false, true));
+
+        // A canceled shutdown must not strand ordinary session listing/history
+        // requests behind the exhausted-recovery gate.
+        systemShutdownMetric = 0;
+        VERIFY_IS_TRUE(owner.CanStart());
+        VERIFY_IS_FALSE(owner.EnsureStarted(L"unused-wta.exe"));
+        VERIFY_ARE_EQUAL(size_t{ 1 }, processCreationAttempts.size());
+        VERIFY_IS_TRUE(processCreationAttempts.front().find(L"--master") != std::wstring::npos);
+    }
+
+    void SharedWtaTests::NormalUnexpectedExitAttemptsRecovery()
+    {
+        SharedWta owner;
+        owner._getSystemMetrics = ReadSystemShutdownMetric;
+        owner._createProcess = RecordProcessCreationFailure;
+        systemShutdownMetric = 0;
+        processCreationAttempts.clear();
+        owner._process.reset(CreateEventW(nullptr, TRUE, TRUE, nullptr));
+        owner._serviceRequested = true;
+        owner._cachedWtaPath = L"unused-wta.exe";
+        const auto generation = owner._waitGeneration.Register(123);
+        owner._unexpectedExitRecovery.Arm(generation);
+        owner._OnProcessExited(generation);
+        // Positive control: the same callback reaches CreateProcess outside
+        // shutdown. The stub fails the launch, so no child or agent is created.
+        VERIFY_ARE_EQUAL(size_t{ 1 }, processCreationAttempts.size());
+        VERIFY_IS_TRUE(processCreationAttempts.front().find(L"--master") != std::wstring::npos);
+        VERIFY_IS_FALSE(owner.CanStart());
+        VERIFY_IS_FALSE(owner.EnsureStarted(L"unused-wta.exe"));
+        VERIFY_ARE_EQUAL(size_t{ 1 }, processCreationAttempts.size());
     }
 
     void SharedWtaTests::ShutdownEnvironmentCannotBeOverridden()
