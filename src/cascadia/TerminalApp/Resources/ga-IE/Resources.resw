@@ -113,6 +113,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Tá an rogha deisiúcháin uathoibríoch á bainistiú ag d'eagraíocht.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Lean ar aghaidh le do ghníomhairí tar éis Terminal a atosú</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Athchóirigh leagan amach na bhfuinneog agus seisiúin na ngníomhairí a bhí agat roimhe seo nuair a thosaíonn Terminal.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Seisiúin</value>
   </data>

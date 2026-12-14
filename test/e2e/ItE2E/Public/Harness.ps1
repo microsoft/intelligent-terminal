@@ -558,8 +558,10 @@ function Start-ItCreatedDevTerminal {
                 native_code = $(if ($native -is [ComponentModel.Win32Exception]) { $native.NativeErrorCode } else { $null })
                 freshly_has_exited = $exitedCreator
             }
+            # The retained creator can exit during the query, yielding access denied
+            # or general failure. Neither error is tolerable for a live creator.
             if ($native -isnot [ComponentModel.Win32Exception] -or
-                $native.NativeErrorCode -ne 31 -or -not $exitedCreator) { throw $failure }
+                $native.NativeErrorCode -notin @(5, 31) -or -not $exitedCreator) { throw $failure }
         }
     }
     if ($launcherImage -ceq $terminalPath) { return $launcher }

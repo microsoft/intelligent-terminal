@@ -113,6 +113,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ავტომატური გასწორების ვარიანტს თქვენი ორგანიზაცია მართავს.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>განაახლეთ თქვენი აგენტების მუშაობა Terminal-ის გადატვირთვის შემდეგ</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>აღადგინეთ ფანჯრების წინა განლაგება და აგენტების სესიები Terminal-ის გაშვებისას.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>სესიები</value>
   </data>
