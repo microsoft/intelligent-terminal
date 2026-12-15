@@ -232,6 +232,58 @@ mod tests {
     }
 
     #[test]
+    fn selected_text_filters_hidden_controls_between_visible_graphemes() {
+        let document = control_text_document();
+        let area = Rect::new(0, 0, 20, 1);
+        for (start, end) in [((0, 0), (2, 0)), ((2, 0), (0, 0))] {
+            let mut selection =
+                Selection::new(document.clone(), area, 0, start.0, start.1).unwrap();
+            selection.select_cells(start, end);
+            assert_eq!(
+                selection.selected_text().as_deref(),
+                Some("a\t\u{e9}\u{1f600}")
+            );
+        }
+    }
+
+    #[test]
+    fn selected_text_filters_hidden_controls_across_blocks_without_losing_whitespace_or_unicode() {
+        let blocks = [
+            "START\t\u{7}\u{1b}[31m\u{7f}\r\nline e\u{301}",
+            "next\u{0}\u{9b} \u{1f469}\u{200d}\u{1f4bb}\nEND",
+        ]
+        .into_iter()
+        .map(|text| {
+            Arc::new(
+                Block::prefixed(
+                    text,
+                    "",
+                    Style::default(),
+                    Style::default(),
+                    60,
+                    false,
+                    true,
+                )
+                .unwrap(),
+            )
+        })
+        .collect();
+        let document = Arc::new(Document::new(blocks));
+        let area = Rect::new(0, 0, 60, document.height() as u16);
+        let first = (0, 0);
+        let last = (2, area.height - 1);
+        for (start, end) in [(first, last), (last, first)] {
+            let mut selection =
+                Selection::new(document.clone(), area, 0, start.0, start.1).unwrap();
+            selection.select_cells(start, end);
+            assert_eq!(
+                selection.selected_text().as_deref(),
+                Some("START\t[31m\r\nline e\u{301}\r\nnext \u{1f469}\u{200d}\u{1f4bb}\r\nEND")
+            );
+        }
+    }
+
+    #[test]
     fn review_control_graphemes_keep_original_offsets_when_copying() {
         let document = control_text_document();
         let area = Rect::new(0, 0, 20, 1);
@@ -1782,6 +1834,7 @@ impl Selection {
             };
             text.push_str(&block.text[from..to]);
         }
+        text.retain(|character| !character.is_control() || character.is_whitespace());
         Some(text.replace("\r\n", "\n").replace('\n', "\r\n"))
     }
 
