@@ -80,7 +80,10 @@ fixed wrapper has no verdict, check its findings section instead. Count linked
 inline threads only once. Carry each Conversation-only item through steps 3, 4
 and 8 by report link and finding ID (or location and issue if there is no ID).
 At step 8, the parent posts the disposition in Conversation citing that
-reference; do not call the thread script for these items.
+reference, the verified report version (run attempt and comment edit time
+when available) and publication head; do not call the thread script for these
+items. Re-triage when the report version or publication head changes, even if
+its link and finding ID stay the same.
 
 At steps 3 and 9, verify a report against the live PR head using trusted run
 and publication evidence. When a controller publishes after repair commits,
@@ -92,6 +95,9 @@ to triage if a current finding lacks a disposition. Check prerequisites, run
 and report delivery for applicable workflows. A pending prerequisite or run
 is pending; a failed run or missing required report is unavailable. Neither
 counts as a clean review. Do not wait for workflows that did not apply.
+Recheck pending runs within the step 9 budget. If a required report is still
+pending or unavailable, hand off with its status and any run link; do not declare
+convergence or run step 10.
 
 ## Notes
 
