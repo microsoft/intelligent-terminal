@@ -1043,7 +1043,7 @@ namespace TerminalAppLocalTests
             const winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage>& source,
             std::optional<bool> sidebarCollapsed = std::nullopt,
             bool settingsStartupActions = false);
-        std::unique_ptr<ContentTransferFixture> _createContentTransferFixture(bool agentFirst, bool hidden, bool freshReceiver = false, bool twoLeaves = false, std::optional<int32_t> historySize = std::nullopt);
+        std::unique_ptr<ContentTransferFixture> _createContentTransferFixture(bool agentFirst, bool hidden, bool freshReceiver = false, bool twoLeaves = false, std::optional<int32_t> historySize = std::nullopt, std::optional<bool> verticalLayout = std::nullopt);
         VerticalProgressProjectionFixture _createVerticalProgressProjectionFixture(const winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage>& page,
                                                                                   const winrt::com_ptr<TestConnection>& first,
                                                                                   const winrt::com_ptr<TestConnection>& second,
@@ -36255,7 +36255,7 @@ namespace TerminalAppLocalTests
         return snapshot;
     }
 
-    std::unique_ptr<ContentTransferFixture> TabTests::_createContentTransferFixture(bool agentFirst, bool hidden, bool freshReceiver, bool twoLeaves, std::optional<int32_t> historySize)
+    std::unique_ptr<ContentTransferFixture> TabTests::_createContentTransferFixture(bool agentFirst, bool hidden, bool freshReceiver, bool twoLeaves, std::optional<int32_t> historySize, std::optional<bool> verticalLayout)
     {
         auto fixture = std::make_unique<ContentTransferFixture>();
         auto cleanup = wil::scope_exit([&]() {
@@ -36266,7 +36266,7 @@ namespace TerminalAppLocalTests
             fixture->host.RowDefinitions().Append(RowDefinition{});
             fixture->host.RowDefinitions().Append(RowDefinition{});
         });
-        fixture->source = _commonSetup(nullptr, fixture->host, historySize);
+        fixture->source = _commonSetup(nullptr, fixture->host, historySize, verticalLayout);
         fixture->hidden = hidden;
         std::vector<std::shared_ptr<::details::Event>> initialized;
         const auto trackLayout = [&](const winrt::Microsoft::Terminal::Control::TermControl& control) {
@@ -36650,7 +36650,7 @@ namespace TerminalAppLocalTests
     void TabTests::_verifyContentTransferCompletions(bool rollback, bool focused, bool activePaneAlreadyRead)
     {
         using TransferState = winrt::Microsoft::Terminal::Control::ContentTransferState;
-        auto fixture = _createContentTransferFixture(false, true, false, true);
+        auto fixture = _createContentTransferFixture(false, true, false, true, std::nullopt, false);
         const auto cleanup = wil::scope_exit([&]() {
             RunOnUIThread([&]() {
                 _closeContentTransferFixture(*fixture, false);
@@ -36660,12 +36660,8 @@ namespace TerminalAppLocalTests
         TestOnUIThread([&]() {
             const auto sourceTab = fixture->original.tab;
             const auto manager = winrt::get_self<winrt::TerminalApp::implementation::ContentManager>(fixture->source->_manager);
-            for (const auto& page : { fixture->source, fixture->destination })
-            {
-                VERIFY_IS_TRUE(page->_ApplyTabLayout(TabLayout::Horizontal));
-                page->_CompleteTabLayoutChange(page->_tabLayoutGeneration);
-                VERIFY_IS_FALSE(page->_isVerticalLayout);
-            }
+            VERIFY_IS_FALSE(fixture->source->_isVerticalLayout);
+            VERIFY_IS_FALSE(fixture->destination->_isVerticalLayout);
             sourceTab->Focus(FocusState::Unfocused);
             const auto completionSession = [](const auto& leaf) {
                 return "transfer-completion-" + std::to_string(leaf.contentId);
