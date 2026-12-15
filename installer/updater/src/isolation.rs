@@ -81,7 +81,7 @@ fn private_descriptor() -> Result<Descriptor> {
                 .Label
                 .Sid,
         )?;
-        // Set these at CREATE, never inherit an attacker-precreated cache root.
+        // Set these at CREATE, never inherit a cache root created by an attacker.
         // Owner/System only; child files inherit the caller's no-write-up label.
         let sddl = wide(format!(
             "O:{user}D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;{user})S:(ML;OICI;NW;;;{integrity})"

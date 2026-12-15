@@ -124,7 +124,7 @@ cargo test --locked --target x86_64-pc-windows-msvc --manifest-path installer\up
 
 The second, separately run control creates only a **restricted lower-integrity
 copy** of its own token. On the verified Medium host, the actual Low child can
-write a precreated permissive/Low root but cannot plant a file in the new
+write an existing permissive/Low root but cannot plant a file in the new
 Medium stage (`true false LW`). It requests no elevation, UAC, certificate trust
 or privilege adjustment. High-parent behavior is derived from the same
 token-relative descriptor policy, not claimed as an elevated runtime proof.

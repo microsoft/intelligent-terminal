@@ -221,9 +221,9 @@ fn u5_preloader_ignores_planted_import_and_blocks_unsigned_images() {
 }
 
 #[test]
-fn u6_stage_descriptor_is_protected_even_below_precreated_low_integrity_root() {
+fn u6_stage_descriptor_is_protected_even_below_existing_low_integrity_root() {
     let root = root("acl");
-    let untrusted = root.join("precreated");
+    let untrusted = root.join("existing-root");
     // SAFETY: security descriptors are local allocations; the intentionally
     // permissive/low label applies solely to this empty isolated fixture root.
     unsafe {
@@ -313,7 +313,7 @@ fn low_integrity_probe() {
 #[ignore = "optional restricted-low-token process support; never elevates"]
 fn u6_actual_low_integrity_child_cannot_inject_into_current_integrity_stage() {
     let root = root("low-token");
-    let untrusted = root.join("precreated");
+    let untrusted = root.join("existing-root");
     // SAFETY: this fixture creates only a lower-integrity restricted copy of its
     // own token, never requests/changes privileges or invokes UAC.
     unsafe {

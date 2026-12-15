@@ -1,0 +1,2 @@
+# The loader test matches a literal newline before the Boolean probe result.
+(?<=ends_with\(")\\n(?=(?:false|true)"\))

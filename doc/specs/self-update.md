@@ -83,7 +83,7 @@ not the presence of files or
 [`SignatureKind`](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.package.signaturekind)
 as a claim about acquisition. Read-only inspection of the actual GitHub bundle
 returned a valid timestamped Microsoft signature, issuer Microsoft Marketplace
-CA G 026, with Code Signing and Microsoft Store (`1.3.6.1.4.1.311.76.3.1`) EKUs.
+CA G 026, with the Code Signing and Microsoft Store (`1.3.6.1.4.1.311.76.3.1`) extended key usages.
 Excluding all Store-origin packages could therefore exclude the requested users.
 The [documented update model](https://learn.microsoft.com/en-us/windows/msix/app-package-updates)
 uses the same family (name + publisher), requires newer versions by default,

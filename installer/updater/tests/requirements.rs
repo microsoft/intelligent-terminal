@@ -215,7 +215,7 @@ fn u4_u5_both_trust_checks_before_ready_and_failure_never_commits() {
 }
 
 #[test]
-fn u4_preparation_revalidates_selection_and_cancel_is_terminal() {
+fn u4_preparation_checks_selection_again_and_cancel_is_terminal() {
     let (mut e, calls) = engine(None);
     e.platform.changed_release = true;
     e.check().unwrap();
