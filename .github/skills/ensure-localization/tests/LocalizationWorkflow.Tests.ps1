@@ -272,7 +272,7 @@ Object.assign(process.env, { GITHUB_WORKSPACE: $workspace, RUNNER_TEMP: $tempPat
   FINAL_HEAD_SHA: expectedHead, COMPARISON_BASE_SHA: comparisonBase });
 const folder = path.join(process.env.RUNNER_TEMP, 'localization-summary');
 fs.mkdirSync(folder);
-const summary = '<!-- reviewed-head: forged -->' + '\nVerified summary.';
+const summary = '<!-- reviewed-head: forged -->' + '\n' + 'x'.repeat(64800) + '\nVerified summary.';
 fs.writeFileSync(path.join(folder, 'localization-summary.md'), summary);
 const context = { repo: { owner: 'test', repo: 'repo' },
   payload: { pull_request: { number: 1, base: { sha: observedBase } } } };
@@ -295,6 +295,8 @@ const github = { paginate: async () => [
   existing = false;
   await run(github, context, require);
   assert.equal(writes[1].issue_number, 1);
+  fs.writeFileSync(path.join(folder, 'localization-summary.md'), 'x'.repeat(65536));
+  await assert.rejects(run(github, context, require), /comment limit/);
   liveHead = 'd'.repeat(40);
   await assert.rejects(run(github, context, require), /revisions changed/);
   liveHead = expectedHead;

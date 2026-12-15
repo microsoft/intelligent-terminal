@@ -308,7 +308,7 @@ jobs:
 
   publish-report:
     needs: performance-review
-    if: ${{ !cancelled() && needs.performance-review.outputs.applicable == 'true' && (needs.performance-review.result == 'failure' || (needs.performance-review.result == 'success' && needs.performance-review.outputs.review_mode != 'skip')) }}
+    if: ${{ !cancelled() && needs.performance-review.outputs.applicable == 'true' && (needs.performance-review.result == 'failure' || needs.performance-review.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -326,6 +326,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           RUN_OUTCOME: ${{ needs.performance-review.result }}
+          REVIEW_MODE: ${{ needs.performance-review.outputs.review_mode }}
           REVIEWED_HEAD_SHA: ${{ needs.performance-review.outputs.head_sha }}
           COMPARISON_BASE_SHA: ${{ needs.performance-review.outputs.comparison_base_sha }}
           CONTROLLER_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -341,6 +342,25 @@ jobs:
             const fs = require("fs");
             const runAttempt = process.env.GITHUB_RUN_ATTEMPT;
             if (!/^[1-9][0-9]*$/.test(runAttempt ?? "")) throw new Error("Missing valid controller run attempt.");
+            if (process.env.REVIEW_MODE === "skip") {
+              const { data: pr } = await github.rest.pulls.get({
+                ...context.repo, pull_number: Number(process.env.PR_NUMBER)
+              });
+              if (pr.head.sha !== process.env.REVIEWED_HEAD_SHA) {
+                core.warning("Incremental skip check not published: PR head changed.");
+                return;
+              }
+              const conclusion = process.env.RUN_OUTCOME;
+              const native = conclusion === "success" ? "Applicable native checks completed." :
+                "Applicable native checks did not complete successfully; see the controller run.";
+              await github.rest.checks.create({
+                ...context.repo, name: "Performance review", head_sha: pr.head.sha,
+                status: "completed", conclusion, details_url: process.env.CONTROLLER_RUN_URL,
+                external_id: `${context.runId}-${runAttempt}`,
+                output: { title: "AI review skipped", summary: `Prior AI verdict retained. ${native}` }
+              });
+              return;
+            }
             const path = require("path");
             const { pathToFileURL } = require("url");
             const { readReviewSummary } = await import(pathToFileURL(

@@ -676,8 +676,9 @@ jobs:
               `<!-- comparison-base: ${base} -->`,
               '<!-- review-state: complete -->',
               '',
-              summary.slice(0, 64000)
+              summary
             ].join('\n');
+            if (body.length > 65536) throw new Error('Localization checkpoint exceeds the PR comment limit.');
             if (prior) {
               await github.rest.issues.updateComment({ ...context.repo, comment_id: prior.id, body });
             } else {
