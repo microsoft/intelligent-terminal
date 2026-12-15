@@ -1161,16 +1161,9 @@ namespace winrt::TerminalApp::implementation
     // - colorPicker: The color picker that we should attach to ourselves
     // Return Value:
     // - <none>
-    void Tab::AttachColorPicker(TerminalApp::ColorPickupFlyout& colorPicker)
+    void Tab::AttachColorPicker(TerminalApp::ColorPickupFlyout& colorPicker, const FrameworkElement& anchor)
     {
         ASSERT_UI_THREAD();
-
-        const auto header = _HeaderControl(true);
-        if (!header)
-        {
-            LOG_HR(E_UNEXPECTED);
-            return;
-        }
         auto weakThis{ get_weak() };
 
         _tabColorPickup = colorPicker;
@@ -1199,7 +1192,7 @@ namespace winrt::TerminalApp::implementation
             }
         });
 
-        _tabColorPickup.ShowAt(header);
+        _tabColorPickup.ShowAt(anchor);
     }
 
     // Method Description:

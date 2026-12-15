@@ -843,20 +843,33 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_HandleOpenTabColorPicker(const IInspectable& sender,
                                                  const ActionEventArgs& args)
     {
-        if (const auto activeTab{ _senderOrFocusedTab(sender) })
+        const auto activeTab = _senderOrFocusedTab(sender);
+        uint32_t index{};
+        if (!activeTab || !_tabs.IndexOf(activeTab.as<TerminalApp::Tab>(), index))
         {
-            if (_IsTabListProjectionActive() && !_IsTabVisibleInProjection(activeTab))
-            {
-                args.Handled(false);
-                return;
-            }
-            if (!_tabColorPicker)
-            {
-                _tabColorPicker = winrt::make<ColorPickupFlyout>();
-            }
-
-            activeTab->AttachColorPicker(_tabColorPicker);
+            args.Handled(false);
+            return;
         }
+        if (_IsTabListProjectionActive() && !_IsTabVisibleInProjection(activeTab))
+        {
+            args.Handled(false);
+            return;
+        }
+        const auto anchor = _isVerticalLayout ?
+                                winrt::get_self<TabStrip>(_tabStrip)->ColorPickerAnchorForTab(activeTab->TabViewItem()) :
+                                activeTab->TabViewItem().Header().try_as<FrameworkElement>();
+        if (!anchor || !anchor.IsLoaded() || !anchor.XamlRoot() ||
+            anchor.ActualWidth() <= 0 || anchor.ActualHeight() <= 0)
+        {
+            LOG_HR(E_UNEXPECTED);
+            args.Handled(false);
+            return;
+        }
+        if (!_tabColorPicker)
+        {
+            _tabColorPicker = winrt::make<ColorPickupFlyout>();
+        }
+        activeTab->AttachColorPicker(_tabColorPicker, anchor);
         args.Handled(true);
     }
 
