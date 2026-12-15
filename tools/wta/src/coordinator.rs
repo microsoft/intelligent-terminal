@@ -1556,8 +1556,20 @@ fn build_delegate_startup_prompt_commandline(
         args.push(flag);
     }
     if use_cmd {
+        // A batch path or fixed argument can contain an ampersand without spaces.
+        let launcher = args
+            .iter()
+            .map(|arg| {
+                if arg.contains('&') {
+                    always_quote_windows_arg(arg)
+                } else {
+                    quote_windows_commandline_arg(arg)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
         let prompt = always_quote_windows_arg(&normalize_cmd_delegate_prompt(input));
-        return Ok(format!("{} {prompt}", join_windows_commandline(&args)));
+        return Ok(format!("{launcher} {prompt}"));
     }
     args.push(input);
     Ok(join_windows_commandline(&args))
@@ -3001,38 +3013,47 @@ mod tests {
     #[test]
     fn delegate_text_batch_forwards_one_literal_argument() {
         let dir = std::env::temp_dir().join(format!("delegate text {}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&dir).unwrap();
-        let shim = dir.join("custom.cmd");
+        let batch_dir = dir.join("R&D");
+        std::fs::create_dir_all(&batch_dir).unwrap();
+        let shim = batch_dir.join("custom.cmd");
         std::fs::write(
             &shim,
             "@powershell.exe -NoProfile -File \"%~dp0record.ps1\" %*\r\n",
         )
         .unwrap();
         std::fs::write(
-            dir.join("record.ps1"),
+            batch_dir.join("record.ps1"),
             "[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'args.json'), (ConvertTo-Json -InputObject @($args) -Compress))",
         )
         .unwrap();
-        let runtime = base64_runtime(&format!("\"{}\"", shim.display()));
-        for (prompt, expected) in [
-            (r"C:\资料\R&D(v1)\", r"C:\资料\R&D(v1)\"),
+        let absolute = format!("\"{}\"", shim.display());
+        for (launcher, prompt, expected) in [
             (
+                r".\R&D\custom.cmd",
+                r"C:\资料\R&D(v1)\",
+                r"C:\资料\R&D(v1)\",
+            ),
+            (
+                absolute.as_str(),
                 "Check \"draft\" 50%!\r\nRelease_1-2",
                 "Check 'draft' 50'''Release_1-2",
             ),
         ] {
+            let runtime = base64_runtime(&format!("{launcher} --team R&D"));
             let launch =
                 build_delegate_launch_commandline_with_session(&runtime, Some(prompt), None)
                     .unwrap();
             let output = std::process::Command::new("cmd.exe")
+                .current_dir(&dir)
                 .arg("/d")
                 .raw_arg(launch.strip_prefix("cmd ").unwrap())
                 .output()
                 .unwrap();
             assert!(output.status.success(), "{output:?}");
             let args: Vec<String> =
-                serde_json::from_slice(&std::fs::read(dir.join("args.json")).unwrap()).unwrap();
-            assert_eq!(args, ["-i", expected]);
+                serde_json::from_slice(&std::fs::read(batch_dir.join("args.json")).unwrap())
+                    .unwrap();
+            assert_eq!(args, ["--team", "R&D", "-i", expected]);
         }
         std::fs::remove_dir_all(dir).unwrap();
     }

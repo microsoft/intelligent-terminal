@@ -324,7 +324,18 @@ fn spawn_host_agent_process(
     environment_policy: ChildEnvironmentPolicy,
     provider_selection: SharedProviderSelection<'_>,
 ) -> Result<AgentSpawn> {
-    let parts: Vec<&str> = agent_cmd.split_whitespace().collect();
+    let profile = resolve_spawn_profile(agent_cmd, agent_id);
+    // Host selection can supply a quoted, resolved built-in executable.
+    // Keep the existing tokenization for custom commands and bare names.
+    let quoted;
+    let parts: Vec<&str> = if crate::agent_registry::is_known_id(profile.id)
+        && agent_cmd.trim_start().starts_with('"')
+    {
+        quoted = crate::coordinator::split_windows_commandline(agent_cmd);
+        quoted.iter().map(String::as_str).collect()
+    } else {
+        agent_cmd.split_whitespace().collect()
+    };
     let raw_program = parts
         .first()
         .copied()
@@ -337,7 +348,7 @@ fn spawn_host_agent_process(
         std::env::current_dir().context("failed to capture agent resolution directory")?;
     let (mut cmd, resolved_program) = host_agent_command(
         raw_program,
-        resolve_spawn_profile(agent_cmd, agent_id),
+        profile,
         base_path.as_deref().unwrap_or_default(),
         &resolution_cwd,
     )?;
@@ -476,9 +487,12 @@ fn host_agent_command(
     } else {
         crate::agent_registry::resolve_bare_agent_name(raw_program)
     };
-    // Rust's Windows batch launcher quotes a pinned .cmd path and its argv.
-    // Do not feed an already-tokenized full path to a command-line parser.
-    let command = if !pinned_opencode && crate::coordinator::needs_shell_launch(&resolved_program) {
+    // Let Rust's Windows batch launcher quote resolved built-in paths and argv.
+    // Bare names still need the existing shell lookup on the child's PATH.
+    let pinned = pinned_opencode
+        || (crate::agent_registry::is_known_id(profile.id)
+            && Path::new(&resolved_program).is_absolute());
+    let command = if !pinned && crate::coordinator::needs_shell_launch(&resolved_program) {
         let mut command = tokio::process::Command::new("cmd");
         command.arg("/c").arg(&resolved_program);
         command
@@ -920,6 +934,67 @@ mod tests {
             command.as_std().get_program(),
             std::ffi::OsStr::new(&resolved)
         );
+    }
+
+    #[test]
+    fn host_agent_command_keeps_native_custom_and_bare_launch_modes() {
+        let cwd = Path::new(r"C:\Terminal");
+        for (program, provider, expected) in [
+            (r"C:\R&D\copilot.exe", "copilot", r"C:\R&D\copilot.exe"),
+            (r"C:\R&D\copilot.cmd", "custom:local", "cmd"),
+            ("copilot.cmd", "copilot", "cmd"),
+        ] {
+            let (command, resolved) = host_agent_command(
+                program,
+                resolve_spawn_profile(program, Some(provider)),
+                std::ffi::OsStr::new(""),
+                cwd,
+            )
+            .unwrap();
+            assert_eq!(resolved, program);
+            assert_eq!(
+                command.as_std().get_program(),
+                std::ffi::OsStr::new(expected)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn host_agent_command_preserves_builtin_batch_path_options_and_cwd() {
+        use tokio::io::AsyncReadExt;
+        let root = std::env::temp_dir().join(format!("wta-{}", uuid::Uuid::new_v4()));
+        let cwd = root.join("work");
+        std::fs::create_dir_all(&cwd).unwrap();
+        std::fs::write(cwd.join("cwd-marker.txt"), "").unwrap();
+        for directory in ["R&D", "Research & Development"] {
+            let dir = root.join(directory);
+            std::fs::create_dir(&dir).unwrap();
+            let shim = dir.join("copilot.cmd");
+            std::fs::write(
+                &shim,
+                "@echo off\r\nif not exist cwd-marker.txt exit /b 1\r\necho %~1 %~2 %~3 %~4\r\n",
+            )
+            .unwrap();
+            let program = shim.to_str().unwrap();
+            let command = crate::coordinator::join_windows_commandline(&[
+                program, "--acp", "--stdio", "--model", "sample",
+            ]);
+            let mut spawned = spawn_agent_process_with_provider(
+                &command,
+                Some(&cwd),
+                Some("copilot"),
+                ChildEnvironmentPolicy::CleanCloudDiscovery,
+                SharedProviderSelection::Inherit,
+            )
+            .unwrap();
+            assert_eq!(spawned.resolved_program, program);
+            let mut stdout = spawned.child.take_stdout().await.unwrap();
+            let mut text = String::new();
+            stdout.read_to_string(&mut text).await.unwrap();
+            assert!(spawned.child.wait().await.unwrap().success());
+            assert_eq!(text.trim(), "--acp --stdio --model sample");
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
