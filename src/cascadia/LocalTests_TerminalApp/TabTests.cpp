@@ -1091,7 +1091,7 @@ namespace TerminalAppLocalTests
             winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection connection = nullptr,
             Grid layoutHost = nullptr,
             std::optional<int32_t> historySize = std::nullopt,
-            bool verticalLayout = false);
+            std::optional<bool> verticalLayout = std::nullopt);
         winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage> _keepRunningSetup(
             winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection connection);
         void _splitKeepRunningPane(
@@ -34400,7 +34400,7 @@ namespace TerminalAppLocalTests
         winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection connection,
         Grid layoutHost,
         std::optional<int32_t> historySize,
-        const bool verticalLayout)
+        const std::optional<bool> verticalLayout)
     {
         static constexpr std::wstring_view settingsJson0{ LR"(
         {
@@ -34511,7 +34511,10 @@ namespace TerminalAppLocalTests
         CascadiaSettings settings0{ settingsJson0, {} };
         VERIFY_IS_NOT_NULL(settings0);
 
-        settings0.GlobalSettings().TabLayout(verticalLayout ? TabLayout::Vertical : TabLayout::Horizontal);
+        if (verticalLayout)
+        {
+            settings0.GlobalSettings().TabLayout(*verticalLayout ? TabLayout::Vertical : TabLayout::Horizontal);
+        }
 
         if (historySize)
         {
