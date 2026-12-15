@@ -80,10 +80,10 @@ fixed wrapper has no verdict, check its findings section instead. Count linked
 inline threads only once. Carry each Conversation-only item through steps 3, 4
 and 8 by report link and finding ID (or location and issue if there is no ID).
 At step 8, the parent posts the disposition in Conversation citing that
-reference, the verified report version (run attempt and comment edit time
-when available) and publication head; do not call the thread script for these
-items. Re-triage when the report version or publication head changes, even if
-its link and finding ID stay the same.
+reference, the verified report version (run ID and attempt, plus comment edit
+time when available) and publication head. Do not call the thread script for
+these items. Re-triage if the report version cannot be verified or if it or
+the publication head changes, even if the link and finding ID stay the same.
 
 At steps 3 and 9, verify a report against the live PR head using trusted run
 and publication evidence. When a controller publishes after repair commits,
