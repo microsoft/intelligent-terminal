@@ -101,6 +101,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Detecta els errors</value>
     <comment>Dropdown option that detects shell errors without automatically sending failed commands to the selected AI agent.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Repreneu els agents després de reiniciar el Terminal</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Restaureu la disposició de finestres anterior i les sessions dels agents quan s'iniciï el Terminal.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Sessions</value>
   </data>

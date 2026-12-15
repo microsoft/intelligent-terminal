@@ -113,6 +113,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Kei te whakahaeretia te kōwhiringa whakatika aunoa e tō whakahaere.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Haere tonu me ō kaitiaki i muri i te tīmata anō i a Terminal</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Whakaora i tō whakatakotoranga matapihi o mua me ngā wātū kaitiaki ina tīmata a Terminal.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Ngā wātū</value>
   </data>

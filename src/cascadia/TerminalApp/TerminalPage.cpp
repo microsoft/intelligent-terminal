@@ -18146,7 +18146,14 @@ namespace winrt::TerminalApp::implementation
             return false;
         }
 
-        _UnZoomIfNeeded();
+        if (activeTab->IsZoomed())
+        {
+            if (activeTab == _GetFocusedTabImpl())
+            {
+                _tabContent.Children().Clear();
+            }
+            activeTab->ExitZoom();
+        }
         if (_receivingContentTransfer)
         {
             const auto control = newPane->GetTerminalControl();

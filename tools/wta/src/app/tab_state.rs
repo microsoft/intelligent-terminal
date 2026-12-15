@@ -182,7 +182,7 @@ impl ChatMessage {
 pub struct CompletedTurn {
     pub prompt: String,
     #[serde(default)]
-    pub details: Vec<ChatMessage>,
+    pub details: crate::transcript_entities::Entities<ChatMessage>,
     /// Whether the turn's `details` are visible in the UI. Tab to select +
     /// Enter to toggle. Default false (collapsed) so history stays compact.
     #[serde(default)]
@@ -404,11 +404,22 @@ pub(crate) struct ChatReadingPosition {
     pub thought_source: Option<(ThoughtId, usize)>,
 }
 
+type SelectionBlocks = (
+    Vec<std::sync::Arc<crate::transcript_selection::Block>>,
+    Vec<Option<usize>>,
+);
+
+type ActiveSelectionBlock = (
+    (u64, usize, bool, usize),
+    std::sync::Arc<crate::transcript_selection::Block>,
+);
+
 #[derive(Debug, Default)]
 pub(crate) struct CompletedTurnLayoutState {
     height_cache: RefCell<CompletedTurnHeightCache>,
     visible_anchors: Vec<CompletedTurnViewportAnchor>,
     viewport_anchor: Option<CompletedTurnViewportAnchor>,
+    selection_blocks: RefCell<std::collections::HashMap<usize, (usize, u64, SelectionBlocks)>>,
 }
 
 impl CompletedTurnHeightCache {
@@ -601,8 +612,20 @@ pub struct TabSession {
     pub usage_staleness: crate::usage::UsageStaleness,
 
     // Conversation history
-    pub messages: Vec<ChatMessage>,
-    pub completed_turns: Vec<CompletedTurn>,
+    pub messages: crate::transcript_entities::Entities<ChatMessage>,
+    pub completed_turns: crate::transcript_entities::Entities<CompletedTurn>,
+    pub(crate) transcript_epoch: u64,
+    pub(crate) selected_raw_messages: HashSet<crate::transcript_entities::EntityId>,
+    pub(crate) selected_markdown_messages: std::collections::HashMap<
+        crate::transcript_entities::EntityId,
+        (u64, std::sync::Arc<crate::transcript_selection::Block>),
+    >,
+    pub(crate) active_selection_blocks: RefCell<
+        std::collections::HashMap<crate::transcript_entities::EntityId, ActiveSelectionBlock>,
+    >,
+    pub(crate) recommendation_entity: crate::transcript_entities::EntityId,
+    pub(crate) welcome_entity: crate::transcript_entities::EntityId,
+    pub(super) promoted_prompt: Option<crate::transcript_entities::EntityId>,
     pub(crate) agent_markdown: std::cell::RefCell<super::agent_markdown::AgentMarkdownCache>,
     pub(super) last_raw_active_presentation: Option<RawActivePresentation>,
     pub(super) markdown_selection_hold: Option<MarkdownSelectionHold>,
@@ -868,9 +891,85 @@ impl TabSession {
 
     pub(crate) fn invalidate_completed_turn_height(&self, index: usize) {
         self.completed_turn_layout
+            .selection_blocks
+            .borrow_mut()
+            .remove(&index);
+        self.completed_turn_layout
             .height_cache
             .borrow_mut()
             .invalidate(index);
+    }
+
+    pub(crate) fn cached_active_selection_block(
+        &self,
+        index: usize,
+        width: usize,
+        streaming: bool,
+        source_bytes: usize,
+    ) -> Option<std::sync::Arc<crate::transcript_selection::Block>> {
+        let revision = self.messages.revision(index)?;
+        self.active_selection_blocks
+            .borrow()
+            .get(&revision.id)
+            .filter(|(key, _)| *key == (revision.version, width, streaming, source_bytes))
+            .map(|(_, block)| block.clone())
+    }
+
+    pub(crate) fn cached_selection_blocks(
+        &self,
+        index: usize,
+        width: usize,
+    ) -> Option<SelectionBlocks> {
+        self.completed_turn_layout
+            .selection_blocks
+            .borrow()
+            .get(&index)
+            .filter(|(cached_width, version, _)| {
+                *cached_width == width
+                    && self
+                        .completed_turns
+                        .revision(index)
+                        .is_some_and(|revision| revision.version == *version)
+            })
+            .map(|(_, _, blocks)| blocks.clone())
+    }
+
+    pub(crate) fn cache_selection_blocks(
+        &self,
+        index: usize,
+        width: usize,
+        blocks: Vec<std::sync::Arc<crate::transcript_selection::Block>>,
+        origins: Vec<Option<usize>>,
+    ) {
+        self.completed_turn_layout
+            .selection_blocks
+            .borrow_mut()
+            .insert(
+                index,
+                (
+                    width,
+                    self.completed_turns
+                        .revision(index)
+                        .map_or(0, |revision| revision.version),
+                    (blocks, origins),
+                ),
+            );
+    }
+
+    pub(crate) fn held_completed_turn(&self) -> Option<usize> {
+        self.markdown_selection_hold
+            .as_ref()
+            .and_then(|held| held.completed_turn)
+    }
+
+    pub(crate) fn pin_transcript_reading_position(&mut self, position: ChatReadingPosition) {
+        if let Some(held) = &mut self.markdown_selection_hold {
+            held.was_following = false;
+            held.reading_position = Some(position);
+        }
+        self.chat_scroll.offset = position.scroll_offset;
+        self.chat_scroll.max = self.chat_scroll.max.max(position.scroll_offset);
+        self.chat_reading_position = Some(position);
     }
 
     pub(crate) fn estimated_completed_turn_height(&self, wrap_width: usize) -> usize {
@@ -893,6 +992,12 @@ impl TabSession {
     }
 
     pub(crate) fn clear_completed_turns(&mut self) {
+        self.transcript_epoch = self
+            .transcript_epoch
+            .checked_add(1)
+            .expect("transcript epoch exhausted");
+        self.selected_raw_messages.clear();
+        self.selected_markdown_messages.clear();
         self.completed_turns.clear();
         self.agent_markdown.get_mut().clear();
         self.last_raw_active_presentation = None;
@@ -910,6 +1015,10 @@ impl TabSession {
             .set_enabled(enabled, allow_publication)
         {
             self.completed_turn_layout.height_cache.get_mut().clear();
+            self.completed_turn_layout
+                .selection_blocks
+                .get_mut()
+                .clear();
         }
         self.agent_markdown.get_mut().begin_frame();
         for index in self.agent_markdown.get_mut().poll(allow_publication) {
@@ -917,8 +1026,8 @@ impl TabSession {
         }
     }
 
-    pub(crate) fn sync_markdown_selection(&mut self, enabled: bool, selecting: bool) {
-        if selecting && (enabled || self.markdown_selection_hold.is_some()) {
+    pub(crate) fn sync_markdown_selection(&mut self, _enabled: bool, selecting: bool) {
+        if selecting {
             if self.markdown_selection_hold.is_none() {
                 self.markdown_selection_hold = Some(MarkdownSelectionHold {
                     active: self.last_raw_active_presentation,
@@ -930,13 +1039,6 @@ impl TabSession {
         } else if let Some(held) = self.markdown_selection_hold.take() {
             if let Some(index) = held.completed_turn {
                 self.invalidate_completed_turn_height(index);
-            }
-            if held.was_following
-                && self
-                    .chat_reading_position
-                    .is_some_and(|position| position.scroll_offset == self.chat_scroll.offset)
-            {
-                self.chat_scroll.offset = 0;
             }
         }
     }
@@ -988,13 +1090,23 @@ impl TabSession {
         };
         let mut cache = self.agent_markdown.borrow_mut();
         if turn.expanded {
-            cache.request(
-                index,
+            cache.request_versioned(
+                Some(index),
                 width,
                 turn.details.iter().filter_map(|message| match message {
                     ChatMessage::Agent(text) => Some(text.as_str()),
                     _ => None,
                 }),
+                turn.details
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, message)| matches!(message, ChatMessage::Agent(_)))
+                    .filter_map(|(index, _)| {
+                        turn.details
+                            .revision(index)
+                            .map(|revision| (revision.id, revision.version))
+                    })
+                    .collect(),
             );
         } else {
             cache.touch(index);
@@ -1007,22 +1119,85 @@ impl TabSession {
         segment: usize,
         width: usize,
     ) -> Option<Vec<ratatui::text::Line<'static>>> {
+        let messages = &self.completed_turns.get(index)?.details;
+        let message = messages
+            .iter()
+            .enumerate()
+            .filter(|(_, message)| matches!(message, ChatMessage::Agent(_)))
+            .nth(segment)
+            .map(|(index, _)| index)?;
+        if let Some(block) = messages
+            .revision(message)
+            .and_then(|revision| self.selected_markdown_block(revision))
+        {
+            return Some(block.display_body_rows());
+        }
+        if messages
+            .revision(message)
+            .is_some_and(|revision| self.selected_raw_messages.contains(&revision.id))
+        {
+            return None;
+        }
+        if !self.markdown_source_matches(Some(index)) {
+            return None;
+        }
         self.agent_markdown
             .borrow()
             .rows(index, segment, width)
             .map(<[_]>::to_vec)
     }
 
+    pub(crate) fn has_completed_markdown(
+        &self,
+        index: usize,
+        segment: usize,
+        width: usize,
+    ) -> bool {
+        let Some(messages) = self.completed_turns.get(index).map(|turn| &turn.details) else {
+            return false;
+        };
+        let Some(revision) = messages
+            .iter()
+            .enumerate()
+            .filter(|(_, message)| matches!(message, ChatMessage::Agent(_)))
+            .nth(segment)
+            .and_then(|(message, _)| messages.revision(message))
+        else {
+            return false;
+        };
+        if self.selected_markdown_block(revision).is_some() {
+            return true;
+        }
+        !self.selected_raw_messages.contains(&revision.id)
+            && self.markdown_source_matches(Some(index))
+            && self
+                .agent_markdown
+                .borrow()
+                .rows(index, segment, width)
+                .is_some()
+    }
+
     pub(crate) fn prepare_current_markdown(&self, width: usize) {
         if self.loading_session || !self.turn.accepts_new_prompt() {
             return;
         }
-        self.agent_markdown.borrow_mut().request_current(
+        self.agent_markdown.borrow_mut().request_versioned(
+            None,
             width,
             self.messages.iter().filter_map(|message| match message {
                 ChatMessage::Agent(text) => Some(text.as_str()),
                 _ => None,
             }),
+            self.messages
+                .iter()
+                .enumerate()
+                .filter(|(_, message)| matches!(message, ChatMessage::Agent(_)))
+                .filter_map(|(index, _)| {
+                    self.messages
+                        .revision(index)
+                        .map(|revision| (revision.id, revision.version))
+                })
+                .collect(),
         );
     }
 
@@ -1031,17 +1206,106 @@ impl TabSession {
         message_index: usize,
         width: usize,
     ) -> Option<Vec<ratatui::text::Line<'static>>> {
-        if self.loading_session || !self.turn.accepts_new_prompt() {
+        if let Some(block) = self
+            .messages
+            .revision(message_index)
+            .and_then(|revision| self.selected_markdown_block(revision))
+        {
+            return Some(block.display_body_rows());
+        }
+        if self.loading_session
+            || !self.turn.accepts_new_prompt()
+            || self
+                .messages
+                .revision(message_index)
+                .is_some_and(|revision| self.selected_raw_messages.contains(&revision.id))
+        {
             return None;
         }
         let segment = self.messages[..message_index]
             .iter()
             .filter(|message| matches!(message, ChatMessage::Agent(_)))
             .count();
+        if !self.markdown_source_matches(None) {
+            return None;
+        }
         self.agent_markdown
             .borrow()
             .current_rows(segment, width)
             .map(<[_]>::to_vec)
+    }
+
+    pub(crate) fn refresh_selected_markdown(
+        &self,
+        held: &mut std::collections::HashMap<
+            crate::transcript_entities::EntityId,
+            (u64, std::sync::Arc<crate::transcript_selection::Block>),
+        >,
+        width: usize,
+    ) -> Result<(), super::agent_markdown::ProjectionLimit> {
+        if held.is_empty() {
+            return Ok(());
+        }
+        for messages in std::iter::once(&self.messages)
+            .chain(self.completed_turns.iter().map(|turn| &turn.details))
+        {
+            for (index, message) in messages.iter().enumerate() {
+                let Some(revision) = messages.revision(index) else {
+                    continue;
+                };
+                let Some((version, block)) = held.get_mut(&revision.id) else {
+                    continue;
+                };
+                if *version == revision.version {
+                    continue;
+                }
+                let ChatMessage::Agent(source) = message else {
+                    continue;
+                };
+                // Changed published text must be reconciled before returning to
+                // the event loop, not briefly replaced by its raw Markdown.
+                *block = if let Some(cached) = self.selected_markdown_block(revision) {
+                    cached
+                } else {
+                    super::agent_markdown::project_selected_source(source, width)?
+                };
+                *version = revision.version;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn selected_markdown_block(
+        &self,
+        revision: crate::transcript_entities::Revision,
+    ) -> Option<std::sync::Arc<crate::transcript_selection::Block>> {
+        self.selected_markdown_messages
+            .get(&revision.id)
+            .filter(|(version, _)| *version == revision.version)
+            .map(|(_, block)| block.clone())
+    }
+
+    pub(crate) fn markdown_source_matches(&self, turn: Option<usize>) -> bool {
+        let messages = if let Some(turn) = turn {
+            let Some(turn) = self.completed_turns.get(turn) else {
+                return false;
+            };
+            &turn.details
+        } else {
+            &self.messages
+        };
+        self.agent_markdown.borrow().source_matches(
+            turn,
+            messages
+                .iter()
+                .enumerate()
+                .filter(|(_, message)| matches!(message, ChatMessage::Agent(_)))
+                .filter_map(|(index, _)| {
+                    messages
+                        .revision(index)
+                        .map(|revision| (revision.id, revision.version))
+                }),
+        )
     }
 
     pub(crate) fn completed_tool_call_expanded(&self, id: &str) -> bool {
@@ -1148,6 +1412,10 @@ impl TabSession {
             self.expanded_completed_tool_calls.clear();
         }
         self.completed_turn_layout.height_cache.get_mut().clear();
+        self.completed_turn_layout
+            .selection_blocks
+            .get_mut()
+            .clear();
         true
     }
 
@@ -1260,6 +1528,13 @@ impl TabSession {
     }
 
     pub fn clear_chat_history(&mut self) {
+        self.transcript_epoch = self
+            .transcript_epoch
+            .checked_add(1)
+            .expect("transcript epoch exhausted");
+        self.selected_raw_messages.clear();
+        self.selected_markdown_messages.clear();
+        self.active_selection_blocks.get_mut().clear();
         let cancellation_barrier = match &self.turn {
             TurnState::Submitted(prompt)
             | TurnState::Streaming { prompt }
@@ -1326,7 +1601,7 @@ impl TabSession {
         if !text.is_empty() {
             self.agent_markdown.get_mut().invalidate_current();
         }
-        match self.messages.last_mut() {
+        match self.messages.append_to_last() {
             Some(ChatMessage::Agent(current)) => current.push_str(text),
             _ => {
                 self.messages.push(ChatMessage::Agent(text.to_string()));
@@ -1383,6 +1658,7 @@ impl TabSession {
                     }
                 }
             }
+            self.messages.trim_head_bytes(index, cut_at);
         }
     }
 
@@ -1523,7 +1799,15 @@ impl TabSession {
             .join("")
     }
 
-    pub fn take_current_turn_details(&mut self) -> Vec<ChatMessage> {
+    pub fn take_current_turn_details(
+        &mut self,
+    ) -> crate::transcript_entities::Entities<ChatMessage> {
+        self.promoted_prompt = self
+            .messages
+            .iter()
+            .position(|message| matches!(message, ChatMessage::User(_)))
+            .and_then(|index| self.messages.revision(index))
+            .map(|revision| revision.id);
         self.finish_thought();
         self.agent_markdown.get_mut().invalidate_current();
         let prompt_id = self.turn.prompt_id();
@@ -1569,10 +1853,17 @@ impl TabSession {
                 remap(position);
             }
         }
-        std::mem::take(&mut self.messages)
-            .into_iter()
-            .filter(|message| !matches!(message, ChatMessage::User(_)))
-            .collect()
+        let mut details = std::mem::take(&mut self.messages);
+        details.retain(|message| !matches!(message, ChatMessage::User(_)));
+        details
+    }
+
+    pub(crate) fn push_completed_turn(&mut self, turn: CompletedTurn) {
+        if let Some(id) = self.promoted_prompt.take() {
+            self.completed_turns.push_with_id(turn, id);
+        } else {
+            self.completed_turns.push(turn);
+        }
     }
 
     pub(crate) fn hide_tool_call(&mut self, id: &str) {
@@ -1656,7 +1947,7 @@ impl TabSession {
         if self.messages.is_empty() {
             return;
         }
-        let drained: Vec<ChatMessage> = std::mem::take(&mut self.messages);
+        let drained = std::mem::take(&mut self.messages);
         let mut kept: Vec<ChatMessage> = Vec::new();
         let mut current: Option<(String, Vec<ChatMessage>)> = None;
         for message in drained {
@@ -1665,7 +1956,7 @@ impl TabSession {
                     if let Some((prompt, details)) = current.take() {
                         self.completed_turns.push(CompletedTurn {
                             prompt,
-                            details,
+                            details: details.into(),
                             expanded: true,
                             trailing_marker: None,
                         });
@@ -1708,12 +1999,12 @@ impl TabSession {
         if let Some((prompt, details)) = current.take() {
             self.completed_turns.push(CompletedTurn {
                 prompt,
-                details,
+                details: details.into(),
                 expanded: true,
                 trailing_marker: None,
             });
         }
-        self.messages = kept;
+        self.messages = kept.into();
         self.agent_markdown.get_mut().invalidate_current();
     }
 

@@ -1449,6 +1449,14 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>The automatic fix option is managed by your organization.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve">
+    <value>Resume your agents after restarting Terminal</value>
+    <comment>First-run startup preference heading. Agents are AI coding agents, not people. Terminal is the application name. This controls persisted window restoration, not session tracking or keeping processes alive. {Locked="Terminal"}</comment>
+  </data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve">
+    <value>Restore your previous window layout and agent sessions when Terminal starts.</value>
+    <comment>Help text for the first-run startup preference. Supported, tracked agent conversations in unelevated windows can resume from their saved session identity. This does not promise to keep shell processes running or resume elevated sessions. {Locked="Terminal"}</comment>
+  </data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Sessions</value>
   </data>

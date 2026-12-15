@@ -101,6 +101,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ስህተቶችን ፈልግ</value>
     <comment>Dropdown option that detects shell errors without automatically sending failed commands to the selected AI agent.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Terminal እንደገና ከተጀመረ በኋላ ኤጀንቶችዎን ይቀጥሉ</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Terminal ሲጀምር የቀድሞውን የመስኮት አቀማመጥዎን እና የኤጀንት ክፍለ ጊዜዎችዎን ወደነበሩበት ይመልሱ።</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>ክፍለ ጊዜዎች</value>
   </data>

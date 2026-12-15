@@ -80,6 +80,7 @@ engine:
 imports:
   - .github/agents/ghaw-pr-security.agent.md
   - shared/ghaw-pr-security-tools.md
+  - shared/review-evidence.md
 
 skills:
   - .github/skills/ghaw-pr-security

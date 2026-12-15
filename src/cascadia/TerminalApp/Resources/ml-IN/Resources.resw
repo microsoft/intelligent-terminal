@@ -226,6 +226,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>സ്വയമേവ പരിഹരിക്കുന്നതിനുള്ള ഓപ്ഷൻ നിങ്ങളുടെ സ്ഥാപനമാണ് നിയന്ത്രിക്കുന്നത്.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Terminal പുനരാരംഭിച്ച ശേഷം നിങ്ങളുടെ ഏജന്റുകളുടെ പ്രവർത്തനം തുടരുക</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Terminal ആരംഭിക്കുമ്പോൾ നിങ്ങളുടെ മുമ്പത്തെ വിൻഡോ വിന്യാസവും ഏജന്റ് സെഷനുകളും പുനഃസ്ഥാപിക്കുക.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>സെഷനുകൾ</value>
   </data>

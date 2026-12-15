@@ -649,7 +649,7 @@ pub fn mcp_action_input_schema(tool: McpActionTool) -> serde_json::Value {
                     "minLength": 1,
                     "pattern": r"\S",
                     "maxLength": MAX_INPUT_CHARS,
-                    "description": "Self-contained task for the configured delegate agent, including the goal, relevant context, constraints, and completion criteria."
+                    "description": "Self-contained task for the configured delegate agent, including the goal, relevant context, constraints, and completion criteria. Write `task` on one line without `\"`, `%`, or `!`."
                 }),
             );
             properties.extend(mcp_workspace_properties());

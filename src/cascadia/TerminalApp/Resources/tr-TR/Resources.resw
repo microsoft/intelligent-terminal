@@ -205,6 +205,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
   </data>
   <data name="FreOverlay_PolicyLocked" xml:space="preserve"><value>Bu ayar kuruluşunuz tarafından yönetiliyor.</value><comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment></data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Terminal yeniden başlatıldıktan sonra aracılarınızın çalışmasına devam edin</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Terminal başlatıldığında önceki pencere düzeninizi ve aracı oturumlarınızı geri yükleyin.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Oturumlar</value>
   </data>

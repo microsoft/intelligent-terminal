@@ -1,6 +1,33 @@
 BeforeDiscovery {
     if (-not (Get-Module ItE2E)) { Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force }
 }
+Describe 'Retained creator image query exit race' -Tag Unit {
+    BeforeAll {
+        $ast = [Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PSScriptRoot '..\ItE2E\Public\Harness.ps1'), [ref]$null, [ref]$null)
+        $guard = @($ast.FindAll({
+            param($node)
+            $node -is [Management.Automation.Language.IfStatementAst] -and
+                $node.Clauses[0].Item1.Extent.Text -match '\$native\.NativeErrorCode'
+        }, $true))
+        $guard | Should -HaveCount 1
+        $script:imageFailureGuard = [scriptblock]::Create($guard[0].Clauses[0].Item1.Extent.Text)
+    }
+
+    It '<Scenario>' -ForEach @(
+        @{ Scenario = 'accepts access denied only after the retained creator exits'; Code = 5; Exited = $true; Reject = $false }
+        @{ Scenario = 'rejects access denied for a live creator'; Code = 5; Exited = $false; Reject = $true }
+        @{ Scenario = 'retains the exited general-failure exception'; Code = 31; Exited = $true; Reject = $false }
+        @{ Scenario = 'rejects general failure for a live creator'; Code = 31; Exited = $false; Reject = $true }
+        @{ Scenario = 'rejects another error even after creator exit'; Code = 87; Exited = $true; Reject = $true }
+        @{ Scenario = 'rejects a non-native exception even after creator exit'; Code = $null; Exited = $true; Reject = $true }
+    ) {
+        $native = if ($null -eq $Code) { [InvalidOperationException]::new('unknown query failure') }
+                  else { [ComponentModel.Win32Exception]::new($Code) }
+        $exitedCreator = $Exited
+        (& $script:imageFailureGuard) | Should -Be $Reject
+    }
+}
 Describe 'Package membership never establishes launch or cleanup ownership' -Tag Unit {
     InModuleScope ItE2E {
         BeforeEach {

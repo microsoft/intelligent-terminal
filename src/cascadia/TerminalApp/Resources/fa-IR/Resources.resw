@@ -215,6 +215,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>تشخیص خطاها</value>
     <comment>Dropdown option that detects shell errors without automatically sending failed commands to the selected AI agent.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>پس از راه‌اندازی مجدد Terminal، کار عامل‌هایتان را از سر بگیرید</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>هنگام شروع Terminal، چیدمان قبلی پنجره‌ها و جلسه‌های عامل‌ها را بازیابی کنید.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>جلسه‌ها</value>
   </data>

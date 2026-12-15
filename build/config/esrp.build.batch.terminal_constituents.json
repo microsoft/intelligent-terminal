@@ -18,6 +18,9 @@
 
             // The rest
             "PackageContents/wt.exe",
+            "PackageContents/wta.exe",
+            "PackageContents/wtai.exe",
+            "PackageContents/wtcli.exe",
             "PackageContents/WindowsTerminal.exe",
             "PackageContents/terminal_update.dll",
             "PackageContents/TerminalUpdater.exe",

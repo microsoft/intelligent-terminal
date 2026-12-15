@@ -407,32 +407,11 @@ extern "C" HRESULT __stdcall InitializeSidebarVisualFixture(wchar_t* errorMessag
             }
         });
         toolbar.Children().Append(width);
-        chromeImpl->RailCollapseRequested([weakStrip = make_weak(strip), weakChrome = make_weak(chrome), weakWidth = make_weak(width), updateState](const auto&, const auto&) {
-            if (const auto sidebar = weakStrip.get())
-            {
-                if (const auto row = weakChrome.get())
-                {
-                    if (const auto slider = weakWidth.get())
-                    {
-                        const auto collapsed = !sidebar.IsRailCollapsed();
-                        const auto effectiveWidth = collapsed ? 40.0 : slider.Value();
-                        sidebar.IsRailCollapsed(collapsed);
-                        sidebar.Width(effectiveWidth);
-                        get_self<winrt::TerminalApp::implementation::TabRowControl>(row)->SetVerticalRailState(true, collapsed, effectiveWidth);
-                        const auto notice = get_self<winrt::TerminalApp::implementation::TabStrip>(sidebar)->SelfUpdateNotice();
-                        const auto showUpdate = !collapsed &&
-                                                updateState->Get() == ::TerminalApp::SelfUpdateNoticeState::State::Available;
-                        notice.IsOpen(showUpdate);
-                        notice.Visibility(showUpdate ? Visibility::Visible : Visibility::Collapsed);
-                    }
-                }
-            }
-        });
-
         std::vector<com_ptr<winrt::TerminalApp::implementation::Tab>> ownedTabs;
         const auto addTab = [&](const wchar_t* title, const wchar_t* metadata, const wchar_t* icon) {
             const auto content = make<VisualFixturePaneContent>(title);
             const auto owner = make_self<winrt::TerminalApp::implementation::Tab>(std::make_shared<Pane>(content));
+            owner->SetVerticalTabLayout(true);
             const auto tab = owner->TabViewItem();
             const auto header = tab.Header().as<winrt::TerminalApp::TabHeaderControl>();
             header.Title(title);
@@ -474,6 +453,31 @@ extern "C" HRESULT __stdcall InitializeSidebarVisualFixture(wchar_t* errorMessag
         stripImpl->DisplayItemForTab(group).IsExpanded(true);
         strip.SelectedItem(shell);
         strip.HistoryActive(true);
+        chromeImpl->RailCollapseRequested([weakStrip = make_weak(strip), weakChrome = make_weak(chrome), weakWidth = make_weak(width), ownedTabs, updateState](const auto&, const auto&) {
+            if (const auto sidebar = weakStrip.get())
+            {
+                if (const auto row = weakChrome.get())
+                {
+                    if (const auto slider = weakWidth.get())
+                    {
+                        const auto collapsed = !sidebar.IsRailCollapsed();
+                        const auto effectiveWidth = collapsed ? 40.0 : slider.Value();
+                        for (const auto& owner : ownedTabs)
+                        {
+                            owner->SetTabPointerInteractionRestricted(collapsed);
+                        }
+                        sidebar.IsRailCollapsed(collapsed);
+                        sidebar.Width(effectiveWidth);
+                        get_self<winrt::TerminalApp::implementation::TabRowControl>(row)->SetVerticalRailState(true, collapsed, effectiveWidth);
+                        const auto notice = get_self<winrt::TerminalApp::implementation::TabStrip>(sidebar)->SelfUpdateNotice();
+                        const auto showUpdate = !collapsed &&
+                                                updateState->Get() == ::TerminalApp::SelfUpdateNoticeState::State::Available;
+                        notice.IsOpen(showUpdate);
+                        notice.Visibility(showUpdate ? Visibility::Visible : Visibility::Collapsed);
+                    }
+                }
+            }
+        });
 
         stage = L"populating history";
         const auto history = make<winrt::TerminalApp::implementation::TabStripHistoryItem>();

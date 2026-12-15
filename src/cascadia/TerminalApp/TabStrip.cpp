@@ -1299,6 +1299,44 @@ namespace winrt::TerminalApp::implementation
         return nullptr;
     }
 
+    FrameworkElement TabStrip::ColorPickerAnchorForTab(IInspectable const& item)
+    {
+        if (!_isRailCollapsed)
+        {
+            return HeaderForTab(item, true).try_as<FrameworkElement>();
+        }
+        if (const auto display = DisplayItemForTab(item))
+        {
+            if (const auto container = ItemsList().ContainerFromItem(display).try_as<ListViewItem>();
+                container && ItemsList().ItemFromContainer(container) == display)
+            {
+                if (const auto root = container.ContentTemplateRoot().try_as<FrameworkElement>())
+                {
+                    const auto anchor = _findNamedElement(root, L"TabHeaderGrid");
+                    if (!anchor || !anchor.IsLoaded() || !anchor.XamlRoot() ||
+                        anchor.ActualWidth() <= 0 || anchor.ActualHeight() <= 0)
+                    {
+                        return nullptr;
+                    }
+                    for (DependencyObject current = anchor; current; current = WUX::Media::VisualTreeHelper::GetParent(current))
+                    {
+                        if (const auto visual = current.try_as<UIElement>(); visual && visual.Visibility() != Visibility::Visible)
+                        {
+                            return nullptr;
+                        }
+                    }
+                    const auto bounds = anchor.TransformToVisual(ItemsList()).TransformBounds(Rect{ 0, 0, static_cast<float>(anchor.ActualWidth()), static_cast<float>(anchor.ActualHeight()) });
+                    if (bounds.X < ItemsList().ActualWidth() && bounds.X + bounds.Width > 0 &&
+                        bounds.Y < ItemsList().ActualHeight() && bounds.Y + bounds.Height > 0)
+                    {
+                        return anchor;
+                    }
+                }
+            }
+        }
+        return nullptr;
+    }
+
     void TabStrip::BringTabHeaderIntoView(IInspectable const& item)
     {
         if (_isRailCollapsed || !_isVerticalPresentation)
@@ -4984,6 +5022,10 @@ namespace winrt::TerminalApp::implementation
         {
             _pressedHeaderTab = {};
             _pressedHeaderWasSelected = false;
+            if (_isRailCollapsed && properties.IsRightButtonPressed())
+            {
+                e.Handled(true);
+            }
         }
     }
 
