@@ -32322,7 +32322,6 @@ namespace TerminalAppLocalTests
                 winrt::com_ptr<winrt::TerminalApp::implementation::Tab> tab;
                 winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
                 winrt::Microsoft::Terminal::Control::TermControl helperControl{ nullptr };
-                uint32_t helperPaneId{};
                 const auto cleanup = wil::scope_exit([&]() {
                     LOG_IF_FAILED(RunOnUIThread([&]() {
                         host.Children().Clear();
@@ -32340,7 +32339,6 @@ namespace TerminalAppLocalTests
                     tab = page->_GetFocusedTabImpl();
                     control = tab->GetActiveTerminalControl();
                     otherInput = TextBox{};
-                    otherInput.Visibility(Visibility::Collapsed);
                     otherInput.VerticalAlignment(VerticalAlignment::Top);
                     host.Children().Append(otherInput);
                     const auto agent = page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *helperConnection);
@@ -32348,15 +32346,26 @@ namespace TerminalAppLocalTests
                     helperControl = agent->GetTerminalControl();
                     helperControl.Initialized([helperInitialized](auto&&, auto&&) { helperInitialized->Set(); });
                     tab->SplitPaneAtRoot(SplitDirection::Down, agent, 0.5f, false);
-                    helperPaneId = agent->Id().value();
                     page->UpdateLayout();
                 });
                 VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(helperInitialized->m_handle, 10000));
                 TestOnUIThread([&]() {
-                    VERIFY_IS_TRUE(control.Focus(FocusState::Programmatic));
+                    VERIFY_IS_TRUE(otherInput.Focus(FocusState::Programmatic));
+                });
+                _waitForContentTransferReviewUI([&]() {
+                    return !tab->IsFocused() && otherInput.FocusState() != FocusState::Unfocused;
+                });
+                const auto& focusOwner = helperWasActive ? helperControl : control;
+                TestOnUIThread([&]() {
+                    VERIFY_IS_TRUE(focusOwner.Focus(FocusState::Programmatic));
+                });
+                _waitForContentTransferReviewUI([&]() {
+                    return tab->IsFocused() && tab->GetActiveTerminalControl() == focusOwner &&
+                           focusOwner.FocusState() != FocusState::Unfocused;
+                });
+                TestOnUIThread([&]() {
                     if (helperWasActive)
                     {
-                        VERIFY_IS_TRUE(tab->FocusPane(helperPaneId));
                         VERIFY_IS_TRUE(helperControl.FocusState() != FocusState::Unfocused);
                         VERIFY_ARE_EQUAL(FocusState::Unfocused, control.FocusState());
                     }
@@ -32369,8 +32378,6 @@ namespace TerminalAppLocalTests
                     page->UpdateLayout();
                     if (moveFocusAway)
                     {
-                        otherInput.Visibility(Visibility::Visible);
-                        page->UpdateLayout();
                         VERIFY_IS_TRUE(otherInput.Focus(FocusState::Programmatic));
                         VERIFY_IS_TRUE(otherInput.FocusState() != FocusState::Unfocused);
                     }
