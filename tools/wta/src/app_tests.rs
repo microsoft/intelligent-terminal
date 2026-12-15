@@ -30403,6 +30403,7 @@ fn stage_surfaced_recommendation(
         submitted_at_unix_s: 0.0,
         context: TurnContext {
             target_pane_id: target_pane_id.map(str::to_string),
+            ..TurnContext::default()
         },
         autofix: target_pane_id.map(|_| AutofixContext { generation: 0 }),
     };
@@ -31729,6 +31730,94 @@ mod five_file_projection_requirements {
             .await
             .unwrap()
         }
+        let task = format!(
+            "HEAD \"50%!\r\n{} MIDDLE {} TAIL",
+            "abc ".repeat(300),
+            "xyz ".repeat(300)
+        );
+        for (exe, replacement) in [
+            ("copilot.cmd", "copilot.exe"),
+            ("copilot.exe", "copilot.cmd"),
+        ] {
+            let mut app = test_app();
+            app.state = ConnectionState::Connected;
+            app.current_tab_mut().pane_open = true;
+            app.delegate_agents = Some(Arc::new(std::sync::Mutex::new(
+                crate::coordinator::default_delegate_agent_runtimes(Some(exe), None, None),
+            )));
+            stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+            submit_proposal_prompt(&mut app, DEFAULT_TAB_ID);
+            let manager = Arc::new(ProposalChannelManager::new());
+            app.set_proposal_channels(Arc::clone(&manager));
+            manager
+                .issue(DEFAULT_TAB_ID.into(), 99, Some("pane-9".into()), false)
+                .unwrap();
+            if exe == "copilot.cmd" {
+                let long_path = format!(r"C:\{}\copilot.cmd", "folder".repeat(34));
+                app.apply_delegate_config(&long_path, "", Some("copilot"));
+                let too_long = dispatch(
+                    &mut app,
+                    &manager,
+                    "delegate_task_in_new_workspace",
+                    json!({"summary":"Check", "task":format!("Check\n{}", "a".repeat(7994)), "placement":"new_tab"}),
+                )
+                .await;
+                assert_eq!(too_long["result"]["structuredContent"]["retryable"], true);
+                assert!(too_long["result"]["content"][0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("8191"));
+                assert!(app.current_tab().turn.recommendations().is_none());
+                app.apply_delegate_config(exe, "", Some("copilot"));
+            }
+            let response = dispatch(
+                &mut app,
+                &manager,
+                "delegate_task_in_new_workspace",
+                json!({"summary":"Investigate", "task":task, "placement":"new_tab"}),
+            )
+            .await;
+            assert_eq!(
+                response["result"]["structuredContent"]["status"],
+                "accepted"
+            );
+            let (head, expected) = if exe == "copilot.cmd" {
+                ("HEAD '50'''", task.replace("\"50%!\r\n", "'50'''"))
+            } else {
+                ("HEAD \"50%!", task.clone())
+            };
+            app.apply_delegate_config(replacement, "", Some("copilot"));
+            let mut visible = String::new();
+            for code in [KeyCode::PageUp, KeyCode::PageDown] {
+                for _ in 0..30 {
+                    visible.push_str(&chat_only(&mut app, 64, 10));
+                    key(&mut app, code);
+                }
+            }
+            for marker in [head, "MIDDLE", "TAIL"] {
+                assert!(visible.contains(marker), "{exe}: {marker}");
+            }
+            assert!(app
+                .test_recommendation_rx
+                .as_mut()
+                .unwrap()
+                .try_recv()
+                .is_err());
+            key(&mut app, KeyCode::Enter);
+            let execution = app
+                .test_recommendation_rx
+                .as_mut()
+                .unwrap()
+                .try_recv()
+                .unwrap();
+            assert_eq!(
+                execution.context.delegate.as_ref().unwrap().commandline,
+                exe
+            );
+            assert!(matches!(&execution.choice.actions[0],
+                crate::coordinator::RecommendedAction::OpenAndSend { input, .. } if input == &expected));
+        }
+
         let line_break_expected = "Terminal action request rejected: malformed payload: This command contains a line break. Provide a single-line command, or, if the task needs multiple steps and the tool is available, propose delegating it with `delegate_task_in_new_workspace`.";
         let control_expected = "Terminal action request rejected: malformed payload: shell commands must not contain ASCII control characters (U+0000–U+001F or U+007F)";
         let separators = ["\r", "\n", "\r\n"].into_iter().map(str::to_string).chain(
@@ -31818,7 +31907,7 @@ mod five_file_projection_requirements {
     }
 
     #[test]
-    fn visual_wrap_and_multiline_delegation_remain_valid() {
+    fn visual_wrap_and_unicode_delegate_text_remain_valid() {
         let _locale = crate::test_support::lock_locale();
         rust_i18n::set_locale("en-US");
         let mut app = test_app();
@@ -31855,7 +31944,7 @@ mod five_file_projection_requirements {
         assert!(matches!(&execution.choice.actions[0],
             crate::coordinator::RecommendedAction::Send { input, .. } if input == &command));
 
-        let task = "Investigate λ\r\nKeep **markdown**\nReturn findings";
+        let task = "检查 (版本２) & cafe\u{301} Ⅲ. What's next? 🙂\nC:\\src\\release_1-file.rs";
         let wire = crate::agent_tools::action_proposal::schema::parse_mcp_action_payload(
             McpActionTool::DelegateTaskInNewWorkspace,
             json!({"summary":"Investigate", "task":task, "placement":"new_tab"})

@@ -363,6 +363,11 @@ mod tests {
                 USER_INPUT_TOOL_NAME
             ]
         );
+        let task = response
+            .pointer("/result/tools/2/inputSchema/properties/task/description")
+            .and_then(Value::as_str)
+            .expect("delegate task guidance in tools/list");
+        assert!(task.contains("one line") && ['"', '%', '!'].iter().all(|&ch| task.contains(ch)));
         // The superseded single-tool name is neither advertised nor accepted;
         // `tools/call` returns "unknown tool" for it. Spelled out here rather
         // than kept as a production constant, since nothing else refers to it
