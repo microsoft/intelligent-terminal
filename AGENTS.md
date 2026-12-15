@@ -62,8 +62,12 @@ Replace the `/t:` value with `Build` for the full solution,
 `Terminal\Tests\TestHostApp` for LocalTests and their host, or
 `Terminal\Tests\SettingsModel_UnitTests` for SettingsModel. Prefer solution
 targets on a cold checkout: direct project builds can miss generated headers
-and WinRT metadata. In a razzle CMD, `bx dbg` builds the current project's
-solution target. For warm UI builds follow the
+and WinRT metadata.
+
+In a razzle CMD, `bz dbg` is short for `bcz dbg no_clean`. In a project
+directory, `bx dbg` builds its solution target and `bcx dbg` rebuilds it.
+Use `audit` instead of `dbg` for [AuditMode static analysis](doc/building.md#configuration-types).
+For warm UI builds follow the
 [incremental build rules](.github/instructions/incremental-terminal-ui-build.instructions.md).
 
 ### Native tests
@@ -83,6 +87,9 @@ cmd.exe /d /c "cd bin\x64\Debug\UnitTests_SettingsModel && .\TE.exe SettingsMode
 # Entire unit suite after a full Debug build, in a fresh x64 shell.
 cmd.exe /d /c 'tools\razzle.cmd && set "_LAST_BUILD_CONF=Debug" && runut.cmd'
 ```
+
+To [debug one test](doc/TAEF.md#debugging-tests), append `/waitForDebugger`
+after its `/name:` filter and attach to the PID TAEF prints. Omit `/list`.
 
 `razzle.cmd` alone does not set `_LAST_BUILD_CONF`. Use the same wrapper
 with `runft.cmd` for console feature tests or `runuia.cmd` for Debug console
@@ -115,13 +122,20 @@ hooks or marketplace registrations. Foreground input still shares the desktop.
 
 ### Launch and verify
 
+- **Console host:** run `.\bin\x64\Debug\OpenConsole.exe` for x64 Debug.
+  After a full `bz dbg` build, `opencon.cmd` in the same razzle CMD
+  launches a temporary copy using `ARCH` and `_LAST_BUILD_CONF`.
+- **Visual Studio:** F5 can deploy, so apply the deployment checks above
+  first. Set `CascadiaPackage` as the startup project and both application
+  and background task processes to **Native Only** in [Debug properties](doc/building.md#running--debugging).
+  To avoid redeploying, attach to the verified running app PID instead.
 - **WTA only:** Terminal prefers `wta.exe` beside `WindowsTerminal.exe`.
   A Cargo build does not update a running master. For live checks, refresh
   only that binary in this checkout's inactive, writable loose Dev layout.
   Never patch Store or an immutable test layout. Verify the hash against the
   Cargo output and start a fresh master/helper before claiming a live result.
 - **Manual UI check:** deployment restarts the app only if it was running
-  and `-NoRestart` was not set. Otherwise set `$pfn` to the verified test
+  and `-NoRestart` was not set. For a cold start, set `$pfn` to the verified test
   package family name and launch it by identity, not a global alias:
 
 ```powershell
@@ -151,14 +165,20 @@ disposable test instance. Use a fresh `-OutDir` to preserve earlier reports.
 
 ## Project conventions
 
-- Match local headers and style (`.clang-format`, `XamlStyler.json`). Use WIL
-  lifetime/error helpers and `[[nodiscard]] HRESULT` with `noexcept` for
-  fallible status APIs. Keep exceptions out of legacy callers. Check WinRT
-  lifetimes and thread affinity across awaits.
-- Under `src/cascadia/`, check `TerminalSettingsModel/MTSMSettings.h` for
-  defaults, `inc/AgentRegistry.h` for providers and `inc/AcpModelUtils.h` for
-  commands. Preserve `INHERITABLE_SETTING` and JSON round trips. Check
-  `src/features.xml` for [feature flag](doc/feature_flags.md) overrides.
+- Match nearby Microsoft copyright and MIT license headers. Follow the
+  [C++ Core Guidelines and local style](doc/STYLE.md) for new code. Use WIL
+  lifetime/error helpers. Prefer `HRESULT` over `NTSTATUS`; mark status APIs
+  `[[nodiscard]]` and `noexcept`. Return no status if success is guaranteed.
+  Keep exceptions out of legacy callers. Check WinRT lifetimes and thread
+  affinity across awaits.
+- Format changed files with `.clang-format` or `XamlStyler.json`. Reserve
+  `runformat` in a razzle CMD for repository-wide C++ and XAML formatting.
+- For settings, add an X-macro entry to the appropriate list in
+  `src/cascadia/TerminalSettingsModel/MTSMSettings.h`, e.g.
+  `X(bool, CopyOnSelect, "copyOnSelect", false)`. Preserve parent inheritance
+  (`INHERITABLE_SETTING` in `IInheritable.h`) and JSON round trips (`JsonUtils.h`).
+- Check `src/cascadia/inc/AgentRegistry.h` for providers, `AcpModelUtils.h`
+  for commands and `src/features.xml` for [feature flag](doc/feature_flags.md) overrides.
 
 ## Ownership and invariants
 
@@ -180,7 +200,8 @@ Session MCP -> owning helper -> confirmation -> wtcli.exe -> COM IProtocolServer
 
 ## Runtime data and diagnostics
 
-Use shared runtime path helpers. Packaged state and cache live under
+Use shared runtime path helpers for state, cache and logs. Never hard-code
+`%TEMP%` or a bare `%LOCALAPPDATA%` path. Packaged state and cache live under
 `Packages\<PFN>\LocalState\IntelligentTerminal` and
 `Packages\<PFN>\LocalCache\Local\IntelligentTerminal` respectively.
 Unpackaged builds fall back to `%LOCALAPPDATA%\IntelligentTerminal`.
