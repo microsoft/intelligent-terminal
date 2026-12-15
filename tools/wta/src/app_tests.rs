@@ -14185,6 +14185,144 @@ mod transcript_drag_regressions {
         app.current_tab_mut().reveal_chars = usize::MAX;
     }
 
+    fn wheel(app: &mut App, kind: MouseEventKind, modifiers: KeyModifiers) {
+        app.handle_event(AppEvent::Mouse(MouseEvent {
+            kind,
+            column: 0,
+            row: 0,
+            modifiers,
+        }));
+    }
+
+    #[test]
+    fn wheel_preserves_released_selection_offscreen_and_restores_its_highlight() {
+        let text = (1..=80)
+            .map(|index| format!("reply-{index:02}: selected text"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for markdown in [false, true] {
+            for (modifiers, lines) in [(KeyModifiers::NONE, 3), (KeyModifiers::ALT, 1)] {
+                let source = if markdown {
+                    format!("```text\n{text}\n```")
+                } else {
+                    text.clone()
+                };
+                let mut app = streaming_reply(&source);
+                app.render_agent_markdown = markdown;
+                if markdown {
+                    app.handle_event(AppEvent::AgentMessageEnd {
+                        session_id: DEFAULT_TAB_ID.into(),
+                    });
+                    app.current_tab_mut().completed_turns[0].expanded = true;
+                }
+                let before = render_to_text(&mut app, 60, 16);
+                let start = position(&before, "reply-79");
+                let end = (start.0 + 7, start.1);
+                mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+                mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+                mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+                let selected = app.text_selection.selected_text();
+                assert_eq!(selected.as_deref(), Some("reply-79"));
+                let top = app.text_selection.transcript.as_ref().unwrap().top;
+                for step in 1..=20 {
+                    wheel(&mut app, MouseEventKind::ScrollUp, modifiers);
+                    let frame = render_to_text(&mut app, 60, 16);
+                    assert_eq!(app.text_selection.selected_text(), selected);
+                    assert_eq!(
+                        app.text_selection.transcript.as_ref().unwrap().top,
+                        top.saturating_sub(step * lines),
+                        "wheel must move the viewport, not just retain a stationary selection"
+                    );
+                    if step == 20 {
+                        assert!(!frame.contains("reply-79"));
+                    }
+                }
+                for _ in 0..20 {
+                    wheel(&mut app, MouseEventKind::ScrollDown, modifiers);
+                    render_to_text(&mut app, 60, 16);
+                    assert_eq!(app.text_selection.selected_text(), selected);
+                }
+                let after = render_to_buffer(&mut app, 60, 16);
+                assert_eq!(buffer_to_text(&after), before);
+                for column in start.0..=end.0 {
+                    assert!(after[(column, start.1)]
+                        .modifier
+                        .contains(ratatui::style::Modifier::REVERSED));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn wheel_selection_survives_live_append_and_clears_at_the_scrolled_position() {
+        let text = (1..=80)
+            .map(|index| format!("reply-{index:02}: selected text"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut app = streaming_reply(&text);
+        let before = render_to_text(&mut app, 60, 16);
+        let start = position(&before, "reply-79");
+        let end = (start.0 + 7, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        wheel(&mut app, MouseEventKind::ScrollUp, KeyModifiers::NONE);
+        let scrolled = render_to_text(&mut app, 60, 16);
+        assert_ne!(scrolled, before);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("reply-79")
+        );
+        append_live(&mut app, "\nNEW_OUTPUT");
+        assert_eq!(
+            reading_rows(&render_to_text(&mut app, 60, 16), "reply-"),
+            reading_rows(&scrolled, "reply-")
+        );
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("reply-79")
+        );
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+        )));
+        assert!(app.text_selection.selected_text().is_none());
+        assert_eq!(
+            reading_rows(&render_to_text(&mut app, 60, 16), "reply-"),
+            reading_rows(&scrolled, "reply-")
+        );
+    }
+
+    #[test]
+    fn wheel_during_drag_moves_focus_and_clamps_at_document_edges() {
+        let mut app = reply();
+        let before = render_to_text(&mut app, 60, 16);
+        let start = position(&before, "reply-79");
+        let end = (start.0 + 7, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        wheel(&mut app, MouseEventKind::ScrollUp, KeyModifiers::NONE);
+        render_to_text(&mut app, 60, 16);
+        let selected = app.text_selection.selected_text();
+        assert_eq!(
+            selected.as_deref(),
+            Some("6: selected text\r\nreply-77: selected text\r\nreply-78: selected text\r\nr")
+        );
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        for _ in 0..100 {
+            wheel(&mut app, MouseEventKind::ScrollUp, KeyModifiers::NONE);
+        }
+        assert!(render_to_text(&mut app, 60, 16).contains("reply-01"));
+        assert_eq!(app.text_selection.transcript.as_ref().unwrap().top, 0);
+        assert_eq!(app.text_selection.selected_text(), selected);
+        for _ in 0..100 {
+            wheel(&mut app, MouseEventKind::ScrollDown, KeyModifiers::NONE);
+        }
+        assert!(render_to_text(&mut app, 60, 16).contains("reply-80"));
+        assert_eq!(app.current_tab().chat_scroll.offset, 0);
+        assert_eq!(app.text_selection.selected_text(), selected);
+    }
+
     #[test]
     fn round2_first_prose_chunk_preserves_the_painted_thought_for_mouse_down() {
         let mut app = streaming_reply("EARLIER_UNRELATED_TEXT");

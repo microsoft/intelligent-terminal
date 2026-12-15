@@ -307,6 +307,20 @@ impl TextSelection {
         }
     }
 
+    pub(crate) fn scroll_transcript(&mut self, delta: isize) -> Option<usize> {
+        let selection = self.transcript.as_mut()?;
+        let offset = selection.scroll(delta);
+        if selection.is_dragging() {
+            self.copied = false;
+        }
+        self.selection = None;
+        self.click_buffer = None;
+        self.last_click = None;
+        self.transcript_click = None;
+        self.transcript_click_released_at = None;
+        Some(offset)
+    }
+
     pub(crate) fn advance_transcript(&mut self) {
         if self.transcript_click_expired() {
             self.clear();

@@ -1736,6 +1736,28 @@ impl Selection {
         }
     }
 
+    pub(crate) fn scroll(&mut self, delta: isize) -> usize {
+        let max = self
+            .document
+            .height()
+            .saturating_sub(self.area.height.into());
+        let previous = self.top;
+        self.top = if delta >= 0 {
+            self.top.saturating_sub(delta as usize)
+        } else {
+            self.top.saturating_add(delta.unsigned_abs())
+        }
+        .min(max);
+        self.pending_tail = false;
+        self.last_tick = tokio::time::Instant::now();
+        self.remainder = 0.0;
+        if self.top != previous && self.dragging && !self.atomic {
+            self.update_focus_from_pointer();
+            self.moved = true;
+        }
+        max.saturating_sub(self.top)
+    }
+
     fn update_focus_from_pointer(&mut self) {
         let (column, row) = self.pointer;
         let local_row = row

@@ -717,20 +717,22 @@ impl App {
                         && self.current_tab().current_view == View::Chat =>
                 {
                     self.cancel_completed_turn_click();
-                    self.clear_text_selection();
                     let lines = if mouse.modifiers.contains(KeyModifiers::ALT) {
                         1
                     } else {
                         3
                     };
-                    match mouse.kind {
-                        crossterm::event::MouseEventKind::ScrollUp => {
-                            self.current_tab_mut().chat_scroll.by(lines);
-                        }
-                        crossterm::event::MouseEventKind::ScrollDown => {
-                            self.current_tab_mut().chat_scroll.by(-lines);
-                        }
-                        _ => {}
+                    let delta = if matches!(mouse.kind, crossterm::event::MouseEventKind::ScrollUp)
+                    {
+                        lines
+                    } else {
+                        -lines
+                    };
+                    if let Some(offset) = self.text_selection.scroll_transcript(delta) {
+                        self.current_tab_mut().chat_scroll.offset = offset;
+                    } else {
+                        self.clear_text_selection();
+                        self.current_tab_mut().chat_scroll.by(delta);
                     }
                 }
                 crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Right) => {
