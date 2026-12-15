@@ -4,6 +4,7 @@
 use crate::{
     engine::{Artifact, Platform},
     helper_trust::Signature,
+    isolation::{reclaim_attempts, STAGED_FILES},
     network, package,
     policy::{self, Installation, Origin, Update, Version},
     windows_adapter::{
@@ -186,12 +187,7 @@ impl Drop for CacheCleanup {
             return;
         }
         if let Ok(guards) = pin_ancestors(&self.directory) {
-            for name in [
-                "TerminalUpdater.exe",
-                "update.msixbundle",
-                "handoff.json",
-                "result.log",
-            ] {
+            for name in STAGED_FILES {
                 let _ = fs::remove_file(self.directory.join(name));
             }
             drop(guards);
@@ -234,18 +230,7 @@ impl Platform for WindowsPlatform {
         let root = package::cache()?;
         fs::create_dir_all(&root).map_err(|e| e.to_string())?;
         let root_guards = pin_ancestors(&root)?;
-        // Only completed attempts have a result marker. Active/locked files
-        // cannot be removed, and unknown contents are never recursively deleted.
-        if let Ok(entries) = fs::read_dir(&root) {
-            for entry in entries.flatten().take(32) {
-                if entry.path().join("result.log").is_file() {
-                    drop(CacheCleanup {
-                        directory: entry.path(),
-                        armed: true,
-                    });
-                }
-            }
-        }
+        reclaim_attempts(&root);
         // SAFETY: CoCreateGuid returns a new GUID without retained pointers.
         let id = unsafe { CoCreateGuid().map_err(|e| e.to_string())? };
         let directory = root.join(format!("{id:?}"));
@@ -253,7 +238,7 @@ impl Platform for WindowsPlatform {
             directory: directory.clone(),
             armed: false,
         };
-        let directory_guards = crate::isolation::create_private_directory(&directory)?;
+        let mut directory_guards = crate::isolation::create_private_directory(&directory)?;
         cleanup.armed = true;
         let helper_path = directory.join("TerminalUpdater.exe");
         let bundle_path = directory.join("update.msixbundle");
@@ -292,7 +277,14 @@ impl Platform for WindowsPlatform {
             target.sync_all().map_err(|e| e.to_string())?;
             (expected, caller_signature)
         };
-        let helper = LockedArtifact::open(&helper_path)?;
+        let mut helper = LockedArtifact::open(&helper_path)?;
+        // Keep the staging directory guard until the staged files are released,
+        // including through the helper's inherited guard list after handoff.
+        helper.guards.push(
+            directory_guards
+                .pop()
+                .ok_or("missing staging directory guard")?,
+        );
         if digest(&helper.file)? != source_digest {
             return Err("copied updater differs from installed source".into());
         }

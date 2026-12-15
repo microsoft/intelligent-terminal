@@ -6,16 +6,17 @@ use crate::{
     Result,
 };
 use std::{
-    fs::{File, OpenOptions},
+    fs::{self, File, OpenOptions},
     mem::size_of,
     os::windows::{
-        fs::OpenOptionsExt,
+        fs::{MetadataExt, OpenOptionsExt},
         io::{AsRawHandle, FromRawHandle, OwnedHandle},
     },
     path::Path,
+    time::{Duration, SystemTime},
 };
 use windows::{
-    core::{BOOL, PCWSTR, PWSTR},
+    core::{BOOL, GUID, PCWSTR, PWSTR},
     Win32::{
         Foundation::*,
         Security::{Authorization::*, *},
@@ -173,12 +174,13 @@ pub fn create_private_directory(path: &Path) -> Result<Vec<File>> {
         CreateDirectoryW(PCWSTR(wide(path).as_ptr()), Some(&attrs)).map_err(|e| e.to_string())?;
     }
     let directory = OpenOptions::new()
-        .access_mode(FILE_READ_ATTRIBUTES.0 | 0x00020000 /* READ_CONTROL */)
+        .access_mode(
+            FILE_LIST_DIRECTORY.0 | FILE_READ_ATTRIBUTES.0 | 0x00020000, /* READ_CONTROL */
+        )
         .share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0 | FILE_FLAG_OPEN_REPARSE_POINT.0)
         .open(path)
         .map_err(|e| e.to_string())?;
-    use std::os::windows::fs::MetadataExt;
     let attributes = directory
         .metadata()
         .map_err(|e| e.to_string())?
@@ -193,4 +195,241 @@ pub fn create_private_directory(path: &Path) -> Result<Vec<File>> {
     verify_descriptor(&directory, &descriptor)?;
     guards.push(directory);
     Ok(guards)
+}
+
+pub(crate) const STAGED_FILES: [&str; 4] = [
+    "TerminalUpdater.exe",
+    "update.msixbundle",
+    "handoff.json",
+    "result.log",
+];
+const STALE_ATTEMPT_AGE: Duration = Duration::from_secs(60 * 60);
+const MAX_ATTEMPTS_TO_SCAN: usize = 32;
+
+pub(crate) fn reclaim_attempts(root: &Path) {
+    let Ok(_root_guards) = pin_ancestors(root) else {
+        return;
+    };
+    // Attribute-only handles validate path components but do not participate
+    // in the Windows sharing check. Pin the enumerated root with list access.
+    let Ok(root_directory) = OpenOptions::new()
+        .access_mode(FILE_LIST_DIRECTORY.0 | FILE_READ_ATTRIBUTES.0)
+        .share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0 | FILE_FLAG_OPEN_REPARSE_POINT.0)
+        .open(root)
+    else {
+        return;
+    };
+    if !root_directory.metadata().is_ok_and(|info| {
+        info.is_dir() && info.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0
+    }) {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    let now = SystemTime::now();
+    for entry in entries.take(MAX_ATTEMPTS_TO_SCAN).flatten() {
+        let _ = reclaim_attempt(&entry.path(), now);
+    }
+}
+
+fn reclaim_attempt(path: &Path, now: SystemTime) -> Result<()> {
+    if !path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| GUID::try_from(name).is_ok())
+    {
+        return Ok(());
+    }
+
+    // The pinned root cannot move. DELETE access is incompatible with the
+    // non-delete-sharing directory guards held throughout staging and handoff.
+    // Holding this handle also prevents another sweep or a rename of the target.
+    let directory = OpenOptions::new()
+        .access_mode(
+            DELETE.0 | FILE_READ_ATTRIBUTES.0 | 0x00020000, /* READ_CONTROL */
+        )
+        .share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0 | FILE_FLAG_OPEN_REPARSE_POINT.0)
+        .open(path)
+        .map_err(|e| e.to_string())?;
+    let info = directory.metadata().map_err(|e| e.to_string())?;
+    if !info.is_dir() || info.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+        return Ok(());
+    }
+    verify_descriptor(&directory, &private_descriptor()?)?;
+
+    let mut paths = Vec::new();
+    let mut marked = false;
+    for entry in fs::read_dir(path)
+        .map_err(|e| e.to_string())?
+        .take(STAGED_FILES.len() + 1)
+    {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name();
+        let child = fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
+        if !STAGED_FILES.iter().any(|known| name == *known)
+            || !child.is_file()
+            || child.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0
+        {
+            return Ok(());
+        }
+        marked |= name == "result.log";
+        paths.push(entry.path());
+    }
+    // Completed attempts can be reclaimed immediately. An interrupted attempt
+    // without a helper receipt gets a grace period before any files are removed.
+    if !marked
+        && !info
+            .created()
+            .ok()
+            .and_then(|created| now.duration_since(created).ok())
+            .is_some_and(|age| age >= STALE_ATTEMPT_AGE)
+    {
+        return Ok(());
+    }
+    // Reserve all children before deleting any. This also protects live file
+    // handles from versions that did not retain the directory guard.
+    let mut files = Vec::new();
+    for path in paths {
+        let file = OpenOptions::new()
+            .access_mode(DELETE.0 | FILE_READ_DATA.0 | FILE_READ_ATTRIBUTES.0)
+            .share_mode(FILE_SHARE_READ.0)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        let info = file.metadata().map_err(|e| e.to_string())?;
+        if !info.is_file() || info.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+            return Ok(());
+        }
+        files.push(file);
+    }
+    for file in files {
+        delete_by_handle(&file)?;
+    }
+    delete_by_handle(&directory)
+}
+
+fn delete_by_handle(file: &File) -> Result<()> {
+    let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+    // SAFETY: the checked, live non-reparse handle and the disposition buffer
+    // remain valid throughout the synchronous call.
+    unsafe {
+        SetFileInformationByHandle(
+            HANDLE(file.as_raw_handle()),
+            FileDispositionInfo,
+            &disposition as *const _ as _,
+            size_of::<FILE_DISPOSITION_INFO>() as u32,
+        )
+        .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use windows::Win32::System::Com::CoCreateGuid;
+
+    fn new_name() -> String {
+        // SAFETY: CoCreateGuid returns a new GUID without retained pointers.
+        format!("{:?}", unsafe { CoCreateGuid().unwrap() })
+    }
+
+    struct Fixture(PathBuf);
+    impl Fixture {
+        fn new() -> Self {
+            let path = std::env::temp_dir()
+                .canonicalize()
+                .unwrap()
+                .join(format!("terminal-cache-test-{}", new_name()));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+
+        fn attempt(&self, marked: bool) -> (PathBuf, Vec<File>) {
+            let path = self.0.join(new_name());
+            let guards = create_private_directory(&path).unwrap();
+            fs::write(path.join("update.msixbundle"), b"small fixture").unwrap();
+            if marked {
+                fs::write(path.join("result.log"), b"finished").unwrap();
+            }
+            (path, guards)
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn unmarked_cache_attempt_needs_age_and_exclusive_access() {
+        let fixture = Fixture::new();
+        let (attempt, guards) = fixture.attempt(false);
+        let old = SystemTime::now() + STALE_ATTEMPT_AGE;
+        assert!(reclaim_attempt(&attempt, old).is_err());
+        assert!(attempt.join("update.msixbundle").is_file());
+        drop(guards);
+
+        reclaim_attempt(&attempt, SystemTime::now()).unwrap();
+        assert!(attempt.join("update.msixbundle").is_file());
+        reclaim_attempt(&attempt, old).unwrap();
+        assert!(!attempt.exists());
+    }
+
+    #[test]
+    fn cache_sweep_leaves_unknown_names_and_contents_alone() {
+        let fixture = Fixture::new();
+        let (finished, guards) = fixture.attempt(true);
+        drop(guards);
+        let (unexpected, guards) = fixture.attempt(true);
+        drop(guards);
+        fs::write(unexpected.join("keep.txt"), b"unrelated").unwrap();
+        let unrelated = fixture.0.join("not-an-attempt");
+        fs::create_dir(&unrelated).unwrap();
+        fs::write(unrelated.join("result.log"), b"unrelated").unwrap();
+        let unrelated_guid = fixture.0.join(new_name());
+        fs::create_dir(&unrelated_guid).unwrap();
+        fs::write(unrelated_guid.join("result.log"), b"unrelated").unwrap();
+
+        reclaim_attempts(&fixture.0);
+        assert!(!finished.exists());
+        assert!(unexpected.join("update.msixbundle").is_file());
+        assert!(unexpected.join("keep.txt").is_file());
+        assert!(unrelated.join("result.log").is_file());
+        assert!(unrelated_guid.join("result.log").is_file());
+    }
+
+    #[test]
+    fn cache_sweep_leaves_every_file_if_one_is_still_open() {
+        let fixture = Fixture::new();
+        let (attempt, guards) = fixture.attempt(true);
+        drop(guards);
+        let held = OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ.0)
+            .open(attempt.join("update.msixbundle"))
+            .unwrap();
+        reclaim_attempts(&fixture.0);
+        assert!(attempt.join("result.log").is_file());
+        assert!(attempt.join("update.msixbundle").is_file());
+        drop(held);
+        reclaim_attempts(&fixture.0);
+        assert!(!attempt.exists());
+    }
+
+    #[test]
+    fn cache_sweep_bounds_each_pass() {
+        let fixture = Fixture::new();
+        for _ in 0..=MAX_ATTEMPTS_TO_SCAN {
+            let (_, guards) = fixture.attempt(true);
+            drop(guards);
+        }
+        reclaim_attempts(&fixture.0);
+        assert_eq!(fs::read_dir(&fixture.0).unwrap().count(), 1);
+        reclaim_attempts(&fixture.0);
+        assert_eq!(fs::read_dir(&fixture.0).unwrap().count(), 0);
+    }
 }

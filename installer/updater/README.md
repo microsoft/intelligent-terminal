@@ -74,8 +74,10 @@ Normal package deployment uses `DeploymentOptions::None`; another process,
 missing dependency, Windows policy, or license can still prevent installation.
 No uninstall, downgrade/force flag, feed change, certificate installation,
 process-name termination or automatic relaunch is used. Outcome diagnostics
-remain in the unique package-private cache staging directory. Completed
-attempts are cleaned best-effort on a later preparation.
+remain in the unique package-private cache staging directory. A later
+preparation checks up to 32 entries for completed attempts or interrupted
+attempts at least one hour old. It only removes known files from private
+attempt directories that it can lock, and never sweeps active attempts.
 
 Jobs that allow breakaway are escaped when needed. A restrictive host-owned job
 may remain inherited; exact-parent-exit survival is tested, but the updater
