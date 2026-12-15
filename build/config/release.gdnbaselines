@@ -318,6 +318,60 @@
       "createdDate": "2026-11-05 03:37:53Z",
       "expirationDate": "2027-04-24 04:48:06Z",
       "justification": "This error is baselined with an expiration date of 180 days from 2026-11-05 04:48:06Z"
+    },
+    "01a6efddb591446e2955f81459ad053d0fd82e741d9f0aec48534753cfccc5e2": {
+      "signature": "01a6efddb591446e2955f81459ad053d0fd82e741d9f0aec48534753cfccc5e2",
+      "alternativeSignatures": [
+        "f029cafb19f32ceae8296acb0c5274ae119c0f378fab7d1b73958726fe1d2358",
+        "3f8f0cc321e192064afbe595f56521140a6af768d3903c1e5db77484773a91b8",
+        "9cadb7170c5e8534f7285885581f2aa3d1cf7b90f46b39f93bbfa9da90d4cb01"
+      ],
+      "target": "bin/x64/Release/PackageContents/wtcli.exe",
+      "uriBaseId": "file:///C:/a/_work/1/s/",
+      "memberOf": [
+        "default"
+      ],
+      "tool": "binskim",
+      "ruleId": "BA2007",
+      "createdDate": "2026-12-15 05:13:16Z",
+      "expirationDate": "2027-06-03 05:43:39Z",
+      "justification": "This error is baselined with an expiration date of 180 days from 2026-12-15 05:43:39Z"
+    },
+    "19a4287440a16f89c50b1cc2e28288d7468bdd9b0d7587e04d834ccc989369ff": {
+      "signature": "19a4287440a16f89c50b1cc2e28288d7468bdd9b0d7587e04d834ccc989369ff",
+      "alternativeSignatures": [
+        "6ec91d61347c65640c6b6e048736075adc0f54d2ad4065428779012d509f83fb",
+        "34c821a7e6d41c268ffae658caa199d728fdc58ba7a643cdc094b12e49594912",
+        "63c77d23327b64ddc653ad97f7fa8bd812540eae90f966895e2f704cf0ad7522"
+      ],
+      "target": "bin/arm64/Release/PackageContents/wtcli.exe",
+      "uriBaseId": "file:///C:/a/_work/1/s/",
+      "memberOf": [
+        "default"
+      ],
+      "tool": "binskim",
+      "ruleId": "BA2007",
+      "createdDate": "2026-12-15 04:20:13Z",
+      "expirationDate": "2027-06-03 05:43:39Z",
+      "justification": "This error is baselined with an expiration date of 180 days from 2026-12-15 05:43:39Z"
+    },
+    "54e389fd2aafd3f7e0565d4b237ab1ff63429319b29078a2e75d478b8f999596": {
+      "signature": "54e389fd2aafd3f7e0565d4b237ab1ff63429319b29078a2e75d478b8f999596",
+      "alternativeSignatures": [
+        "5a9d04912f81b281f6d6abf2a44c5c7c72ec6d4d62d8e59ca01c8b850c721e8e",
+        "db166d7cef2b2b98a0194f103ce38c157431579265e7db5375893ab295ab0bee",
+        "bd1bb7b58a37474c9e9c4f67f2dfce40de8add12fcbdbefd62f40ce06a3d09fe"
+      ],
+      "target": "bin/Win32/Release/PackageContents/wtcli.exe",
+      "uriBaseId": "file:///C:/a/_work/1/s/",
+      "memberOf": [
+        "default"
+      ],
+      "tool": "binskim",
+      "ruleId": "BA2007",
+      "createdDate": "2026-12-15 04:20:56Z",
+      "expirationDate": "2027-06-03 05:43:39Z",
+      "justification": "This error is baselined with an expiration date of 180 days from 2026-12-15 05:43:39Z"
     }
   }
 }
