@@ -5,6 +5,7 @@
 #include "TerminalWindow.h"
 
 #include "AppLogic.h"
+#include "FreLayoutMetrics.h"
 
 #include <til/env.h>
 
@@ -151,6 +152,8 @@ namespace winrt::TerminalApp::implementation
     {
         // Now that we know we can do XAML, build our page.
         _root = winrt::make_self<TerminalPage>(*_WindowProperties, _manager);
+        _root->SetStartupTransfer(_initialTransferId);
+        _root->SetStartupKeptGroups(_startupKeptGroups);
 
         // Pass in information about the initial state of the window.
         // * If we were supposed to start from serialized "content", do that,
@@ -158,7 +161,11 @@ namespace winrt::TerminalApp::implementation
         //   instead.
         // * if we have commandline arguments, Pass commandline args into the
         //   TerminalPage.
-        if (_startupConnection)
+        if (!_startupKeptGroups.empty())
+        {
+            // Live content restore must not create a default shell or replay snapshots.
+        }
+        else if (_startupConnection)
         {
             _root->SetStartupConnection(std::move(_startupConnection));
         }
@@ -171,6 +178,11 @@ namespace winrt::TerminalApp::implementation
             // layout will only ever be non-null if there were >0 tabs persisted in
             // .TabLayout(). We can re-evaluate that as a part of TODO: GH#12633
             _root->SetStartupActions(wil::to_vector(layout.TabLayout()));
+            const auto collapsed = layout.SidebarCollapsed();
+            if (collapsed)
+            {
+                _root->SetStartupSidebarCollapsed(collapsed.Value());
+            }
         }
         else if (_appArgs)
         {
@@ -200,6 +212,7 @@ namespace winrt::TerminalApp::implementation
         // Obviously, don't use the `startupActions` from the settings in the
         // case of a tear-out / reattach. GH#16050
         if (!_hasCommandLineArguments &&
+            _startupKeptGroups.empty() &&
             _initialContentArgs.empty() &&
             _gotSettingsStartupActions)
         {
@@ -233,11 +246,11 @@ namespace winrt::TerminalApp::implementation
 
     void TerminalWindow::_pageInitialized(const IInspectable&, const IInspectable&)
     {
+        const auto launchMode = this->GetLaunchMode();
         // GH#288 - When we finish initialization, if the user wanted us
         // launched _fullscreen_, toggle fullscreen mode. This will make sure
         // that the window size is _first_ set up as something sensible, so
         // leaving fullscreen returns to a reasonable size.
-        const auto launchMode = this->GetLaunchMode();
         if (_WindowProperties->IsQuakeWindow() || WI_IsFlagSet(launchMode, LaunchMode::FocusMode))
         {
             _root->SetFocusMode(true);
@@ -273,6 +286,11 @@ namespace winrt::TerminalApp::implementation
         {
             _root->PersistState();
         }
+    }
+
+    WindowLayout TerminalWindow::GetStartupRestoreLayout() const
+    {
+        return _root ? _root->GetStartupRestoreLayout() : nullptr;
     }
 
     winrt::Windows::UI::Xaml::ElementTheme TerminalWindow::GetRequestedTheme()
@@ -420,6 +438,14 @@ namespace winrt::TerminalApp::implementation
         if (s_activeDialog)
         {
             s_activeDialog.Hide();
+        }
+    }
+
+    void TerminalWindow::WindowMoved()
+    {
+        if (_root)
+        {
+            _root->WindowMoved();
         }
     }
 
@@ -606,7 +632,9 @@ namespace winrt::TerminalApp::implementation
     // - a point containing the requested dimensions in pixels.
     winrt::Windows::Foundation::Size TerminalWindow::GetLaunchDimensions(uint32_t dpi)
     {
+        _shouldConstrainFreLaunchToWorkArea = false;
         winrt::Windows::Foundation::Size proposedSize{};
+        bool hasPersistedSize{ false };
 
         // In focus mode, we don't want to include our own tab row in the size
         // of the window that we hand back. So we account for passing
@@ -616,6 +644,7 @@ namespace winrt::TerminalApp::implementation
         bool focusMode = _appArgs && _appArgs->ParsedArgs().GetLaunchMode().value_or(_settings.GlobalSettings().LaunchMode()) == LaunchMode::FocusMode;
 
         const auto scale = static_cast<float>(dpi) / static_cast<float>(USER_DEFAULT_SCREEN_DPI);
+        winrt::Windows::Foundation::Size persistedPageSize{};
         if (const auto layout = LoadPersistedLayout())
         {
             if (layout.LaunchMode())
@@ -623,8 +652,14 @@ namespace winrt::TerminalApp::implementation
                 focusMode = layout.LaunchMode().Value() == LaunchMode::FocusMode;
             }
 
+            if (const auto pageSize = layout.InitialPageSize())
+            {
+                persistedPageSize = pageSize.Value();
+            }
+
             if (layout.InitialSize())
             {
+                hasPersistedSize = true;
                 proposedSize = layout.InitialSize().Value();
                 // The size is saved as a non-scaled real pixel size,
                 // so we need to scale it appropriately.
@@ -633,7 +668,35 @@ namespace winrt::TerminalApp::implementation
             }
         }
 
-        if ((_appArgs && _appArgs->ParsedArgs().GetSize().has_value()) || (proposedSize.Width == 0 && proposedSize.Height == 0))
+        const bool hasExplicitSize = _appArgs && _appArgs->ParsedArgs().GetSize().has_value();
+        const bool hasStartupKeptSize = _startupKeptSize.Width > 0 && _startupKeptSize.Height > 0;
+        const bool hasContentBounds = static_cast<bool>(_contentBounds);
+        const bool usePersistedPageSize = !hasExplicitSize && !hasContentBounds && persistedPageSize.Width > 0 && persistedPageSize.Height > 0;
+        if (hasStartupKeptSize || usePersistedPageSize)
+        {
+            // The saved page includes in-page tabs and the bottom toolbar,
+            // but not the titlebar hosted above it in the native window.
+            // After Initialize, native non-client sizing includes that titlebar.
+            const auto pageSize = hasStartupKeptSize ? _startupKeptSize : persistedPageSize;
+            const auto hostedTitlebar = !_root &&
+                                        _settings.GlobalSettings().ShowTabsInTitlebar() &&
+                                        !WI_IsFlagSet(GetLaunchMode(), LaunchMode::FocusMode);
+            const auto titlebarHeight = hostedTitlebar ? 40.0f : 0.0f;
+            return { pageSize.Width * scale, (pageSize.Height + titlebarHeight) * scale };
+        }
+
+        if (hasContentBounds)
+        {
+            // If we've been created as a torn-out window, then we'll need to
+            // use that size instead. _contentBounds is in DIPs. Scale
+            // accordingly to the new pixel size.
+            return {
+                _contentBounds.Value().Width * scale,
+                _contentBounds.Value().Height * scale
+            };
+        }
+
+        if (hasExplicitSize || (proposedSize.Width == 0 && proposedSize.Height == 0))
         {
             // Use the default profile to determine how big of a window we need.
             const auto settings{ Settings::TerminalSettings::CreateWithNewTerminalArgs(_settings, nullptr) };
@@ -646,14 +709,21 @@ namespace winrt::TerminalApp::implementation
                                                               commandlineSize.height);
         }
 
-        if (_contentBounds)
+        const bool freRequired = IsFreRequired();
+        const bool isDefaultLaunchMode = GetLaunchMode() == LaunchMode::DefaultMode;
+        if (ShouldUseFreDefaultWindowSize(freRequired,
+                                          hasExplicitSize,
+                                          hasPersistedSize,
+                                          hasStartupKeptSize,
+                                          hasContentBounds,
+                                          isDefaultLaunchMode))
         {
-            // If we've been created as a torn-out window, then we'll need to
-            // use that size instead. _contentBounds is in DIPs. Scale
-            // accordingly to the new pixel size.
+            _shouldConstrainFreLaunchToWorkArea = true;
+            const auto includeHostedTitlebar = _settings.GlobalSettings().ShowTabsInTitlebar() && !focusMode;
+            const auto freSize = ResolveFreDefaultWindowSize(scale, includeHostedTitlebar);
             return {
-                _contentBounds.Value().Width * scale,
-                _contentBounds.Value().Height * scale
+                static_cast<float>(freSize.width),
+                static_cast<float>(freSize.height),
             };
         }
 
@@ -691,6 +761,11 @@ namespace winrt::TerminalApp::implementation
         }
 
         return proposedSize;
+    }
+
+    bool TerminalWindow::IsFreRequired() const noexcept
+    {
+        return !ApplicationState::SharedInstance().AgentFreCompleted();
     }
 
     // Method Description:
@@ -737,6 +812,11 @@ namespace winrt::TerminalApp::implementation
     // - a point containing the requested initial position in pixels.
     TerminalApp::InitialPosition TerminalWindow::GetInitialPosition(int64_t defaultInitialX, int64_t defaultInitialY)
     {
+        if (_startupKeptPosition)
+        {
+            const auto position = _startupKeptPosition.Value();
+            return { position.X.Value(), position.Y.Value() };
+        }
         auto initialPosition{ _settings.GlobalSettings().InitialPosition() };
 
         if (const auto layout = LoadPersistedLayout())
@@ -783,7 +863,8 @@ namespace winrt::TerminalApp::implementation
             hadPersistedPosition = (bool)layout.InitialPosition();
         }
 
-        return !_contentBounds &&
+        return !_startupKeptPosition &&
+               !_contentBounds &&
                !hadPersistedPosition &&
                _settings.GlobalSettings().CenterOnLaunch() &&
                (_appArgs && !_appArgs->ParsedArgs().GetPosition().has_value());
@@ -1104,9 +1185,11 @@ namespace winrt::TerminalApp::implementation
     }
 
     void TerminalWindow::SetStartupContent(const winrt::hstring& content,
-                                           const Windows::Foundation::IReference<Windows::Foundation::Rect>& bounds)
+                                           const Windows::Foundation::IReference<Windows::Foundation::Rect>& bounds,
+                                           uint64_t transferId)
     {
         _contentBounds = bounds;
+        _initialTransferId = transferId;
 
         const auto args = _contentStringToActions(content, true);
         _initialContentArgs = wil::to_vector(args);
@@ -1119,6 +1202,21 @@ namespace winrt::TerminalApp::implementation
     void TerminalWindow::SetStartupActions(const IVector<ActionAndArgs>& actions)
     {
         _initialContentArgs = wil::to_vector(actions);
+    }
+
+    void TerminalWindow::SetStartupKeptGroups(const IVectorView<winrt::guid>& groups,
+                                              const Windows::Foundation::IReference<Windows::Foundation::Rect>& bounds,
+                                              const Windows::Foundation::IReference<LaunchPosition>& position)
+    {
+        THROW_HR_IF(E_INVALIDARG, !groups || groups.Size() == 0);
+        THROW_HR_IF(E_INVALIDARG, position && (!position.Value().X || !position.Value().Y));
+        _startupKeptGroups = wil::to_vector(groups);
+        _startupKeptPosition = position;
+        _startupKeptSize = {};
+        if (bounds && bounds.Value().Width > 0 && bounds.Value().Height > 0)
+        {
+            _startupKeptSize = { bounds.Value().Width, bounds.Value().Height };
+        }
     }
 
     void TerminalWindow::SetPersistedLayout(const winrt::Microsoft::Terminal::Settings::Model::WindowLayout& layout)
@@ -1313,7 +1411,7 @@ namespace winrt::TerminalApp::implementation
         return nullptr;
     }
 
-    void TerminalWindow::AttachContent(winrt::hstring content, uint32_t tabIndex)
+    bool TerminalWindow::AttachContent(winrt::hstring content, uint32_t tabIndex, uint64_t transferId)
     {
         if (_root)
         {
@@ -1329,14 +1427,23 @@ namespace winrt::TerminalApp::implementation
 
             auto args = _contentStringToActions(content, replaceFirstWithNewTab);
 
-            _root->AttachContent(std::move(args), tabIndex);
+            return _root->AttachContent(std::move(args), tabIndex, transferId);
         }
+        return false;
     }
     void TerminalWindow::SendContentToOther(winrt::TerminalApp::RequestReceiveContentArgs args)
     {
         if (_root)
         {
             _root->SendContentToOther(args);
+        }
+    }
+
+    void TerminalWindow::ContentTransferReceiverReady()
+    {
+        if (_root)
+        {
+            _root->ContentTransferReceiverReady();
         }
     }
 

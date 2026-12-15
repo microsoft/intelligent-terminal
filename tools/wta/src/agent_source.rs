@@ -8,6 +8,14 @@
 use std::fmt;
 use std::time::Duration;
 
+pub(crate) fn is_safe_wsl_distro_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 256
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b'+'))
+}
+
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -27,18 +35,20 @@ impl AgentSource {
 
     /// Parse the source fields carried on the helper command line or `_meta.wta`.
     ///
-    /// Invalid/incomplete values fail closed to `Host`; callers log malformed
-    /// WSL requests before using this compatibility fallback.
-    pub fn from_wire(kind: Option<&str>, distro: Option<&str>) -> Self {
+    /// Absent or legacy source kinds retain the host default. Explicit WSL
+    /// requests must name a valid distro and never fall back to a host agent.
+    pub fn from_wire(kind: Option<&str>, distro: Option<&str>) -> anyhow::Result<Self> {
         match kind.map(str::trim) {
-            Some(kind) if kind.eq_ignore_ascii_case(Self::WSL_KIND) => distro
-                .map(str::trim)
-                .filter(|distro| !distro.is_empty())
-                .map(|distro| Self::Wsl {
+            Some(kind) if kind.eq_ignore_ascii_case(Self::WSL_KIND) => {
+                let distro = distro
+                    .map(str::trim)
+                    .filter(|name| is_safe_wsl_distro_name(name))
+                    .ok_or_else(|| anyhow::anyhow!("Invalid or missing WSL distribution name"))?;
+                Ok(Self::Wsl {
                     distro: distro.to_string(),
                 })
-                .unwrap_or(Self::Host),
-            _ => Self::Host,
+            }
+            _ => Ok(Self::Host),
         }
     }
 
@@ -94,15 +104,15 @@ pub fn active_pane_wsl_distro(active: Option<&serde_json::Value>) -> Option<&str
 
 /// Resolve the cwd sent to an ACP agent running in `source`.
 ///
-/// Host agents preserve the pre-WSL-backend behavior and use WTA's own cwd.
-/// WSL agents require an absolute POSIX path, so translate the common WT
-/// forms and resolve `~`/relative paths against the distro's real `$HOME`.
+/// Host agents use the working directory reported by Terminal. WSL agents
+/// require an absolute POSIX path, so translate the common WT forms and
+/// resolve `~`/relative paths against the distro's real `$HOME`.
 pub async fn resolve_source_cwd(source: &AgentSource, reported: Option<&str>) -> Option<String> {
+    let reported = reported.map(str::trim).filter(|cwd| !cwd.is_empty());
     let AgentSource::Wsl { distro } = source else {
-        return None;
+        return reported.map(str::to_string);
     };
 
-    let reported = reported.map(str::trim).filter(|cwd| !cwd.is_empty());
     if let Some(cwd) = reported.and_then(|cwd| normalize_wsl_cwd(distro, cwd)) {
         return Some(cwd);
     }
@@ -115,11 +125,17 @@ pub async fn resolve_source_cwd(source: &AgentSource, reported: Option<&str>) ->
         Some(relative) if relative.starts_with("~/") => {
             Some(format!("{}/{}", home.trim_end_matches('/'), &relative[2..]))
         }
-        Some(relative) if !relative.contains(':') && !relative.starts_with('\\') => {
-            Some(format!("{}/{}", home.trim_end_matches('/'), relative))
-        }
+        Some(relative) if !relative.contains(':') && !relative.starts_with('\\') => Some(format!(
+            "{}/{}",
+            home.trim_end_matches('/'),
+            normalize_wsl_relative_cwd(relative)
+        )),
         _ => Some(home),
     }
+}
+
+fn normalize_wsl_relative_cwd(cwd: &str) -> String {
+    cwd.replace('\\', "/").trim_start_matches("./").to_string()
 }
 
 fn normalize_wsl_cwd(distro: &str, cwd: &str) -> Option<String> {
@@ -184,20 +200,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn wire_source_does_not_accept_unsafe_wsl_metadata() {
+        for distro in [
+            "Ubuntu&echo-marker",
+            "Ubuntu;echo-marker",
+            "Ubuntu extra",
+            "../Ubuntu",
+            "Ubuntu\"",
+            "Ubuntu\nextra",
+        ] {
+            assert!(
+                AgentSource::from_wire(Some("wsl"), Some(distro)).is_err(),
+                "An unsafe wire distro must be rejected, not routed to WSL or a host agent."
+            );
+        }
+        let too_long = "x".repeat(257);
+        assert!(AgentSource::from_wire(Some("wsl"), Some(&too_long)).is_err());
+        assert!(AgentSource::from_wire(Some("wsl"), None).is_err());
+    }
+
+    #[test]
     fn wire_source_requires_a_nonempty_wsl_distro() {
         assert_eq!(
-            AgentSource::from_wire(Some("wsl"), Some("Ubuntu")),
+            AgentSource::from_wire(Some("wsl"), Some("Ubuntu")).unwrap(),
             AgentSource::Wsl {
                 distro: "Ubuntu".to_string()
             }
         );
+        assert!(AgentSource::from_wire(Some("wsl"), Some(" ")).is_err());
         assert_eq!(
-            AgentSource::from_wire(Some("wsl"), Some(" ")),
+            AgentSource::from_wire(Some("unknown"), Some("Ubuntu")).unwrap(),
             AgentSource::Host
         );
         assert_eq!(
-            AgentSource::from_wire(Some("unknown"), Some("Ubuntu")),
+            AgentSource::from_wire(None, None).unwrap(),
             AgentSource::Host
+        );
+        assert_eq!(
+            AgentSource::from_wire(Some("host"), None).unwrap(),
+            AgentSource::Host
+        );
+        assert_eq!(
+            AgentSource::from_wire(Some(" WSL "), Some(" Ubuntu-24.04+dev ")).unwrap(),
+            AgentSource::Wsl {
+                distro: "Ubuntu-24.04+dev".into(),
+            }
         );
     }
 
@@ -207,6 +254,18 @@ mod tests {
         assert_eq!(active_pane_wsl_distro(Some(&pane)), Some("Ubuntu"));
         assert_eq!(
             active_pane_wsl_distro(Some(&serde_json::json!({ "shell": "pwsh.exe" }))),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn host_source_preserves_reported_cwd() {
+        assert_eq!(
+            resolve_source_cwd(&AgentSource::Host, Some(r"C:\work\project")).await,
+            Some(r"C:\work\project".to_string())
+        );
+        assert_eq!(
+            resolve_source_cwd(&AgentSource::Host, Some("  ")).await,
             None
         );
     }
@@ -247,5 +306,13 @@ mod tests {
         ] {
             assert_eq!(normalize_wsl_cwd("Ubuntu", cwd).as_deref(), Some("/"));
         }
+    }
+
+    #[test]
+    fn wsl_relative_cwd_uses_posix_separators() {
+        assert_eq!(normalize_wsl_relative_cwd(r"foo\bar"), "foo/bar");
+        assert_eq!(normalize_wsl_relative_cwd(r".\foo"), "foo");
+        assert_eq!(normalize_wsl_relative_cwd("./foo"), "foo");
+        assert_eq!(normalize_wsl_relative_cwd("../foo"), "../foo");
     }
 }

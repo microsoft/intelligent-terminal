@@ -40,14 +40,17 @@ struct WrappedInput {
 
 pub fn render(frame: &mut Frame, app: &App, area: Rect) {
     let tab = app.current_tab();
+    let border_style = if app.pane_focused {
+        theme::INPUT_BORDER_FOCUSED
+    } else {
+        theme::INPUT_BORDER
+    };
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(theme::INPUT_BORDER)
+        .border_style(border_style)
         .style(Style::new().bg(theme::INPUT_BG))
         .padding(Padding::new(INPUT_LEFT_PAD, 0, 0, 0));
-    let text_width = area
-        .width
-        .saturating_sub(INPUT_LEFT_PAD + 2 + INPUT_PROMPT_WIDTH);
+    let text_width = input_text_width(area.width);
     let viewport = input_viewport_with_max_rows(
         &tab.input,
         tab.cursor_pos,
@@ -55,6 +58,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
         area.height.saturating_sub(2) as usize,
     );
     let attachment_ranges = tab.attachments.token_ranges().collect::<Vec<_>>();
+    let prepared_command_range = app.prepared_command_range();
     let ghost_suffix = app.command_ghost_suffix();
 
     // The caret is painted as a buffer cell (not the OS cursor) in every
@@ -119,13 +123,27 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
                 // cursor sits on. This replaces the OS block cursor so there
                 // is nothing for WT to blink or tear, and lets `draw_frame`
                 // keep the OS cursor hidden in every state.
-                if input_active && i == viewport.cursor_row {
+                if input_active && tab.input_all_selected {
+                    let mut spans = vec![prefix];
+                    push_styled_input(
+                        &mut spans,
+                        line,
+                        viewport.visible_line_starts[i],
+                        &attachment_ranges,
+                        prepared_command_range.as_ref(),
+                    );
+                    for span in spans.iter_mut().skip(1) {
+                        span.style = span.style.add_modifier(Modifier::REVERSED);
+                    }
+                    Line::from(spans)
+                } else if input_active && i == viewport.cursor_row {
                     let mut spans = vec![prefix];
                     push_caret_spans(
                         &mut spans,
                         line,
                         viewport.visible_line_starts[i],
                         &attachment_ranges,
+                        prepared_command_range.as_ref(),
                         viewport.cursor_col,
                         ghost_suffix,
                     );
@@ -137,6 +155,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
                         line,
                         viewport.visible_line_starts[i],
                         &attachment_ranges,
+                        prepared_command_range.as_ref(),
                     );
                     if i == viewport.cursor_row {
                         if let Some(suffix) = ghost_suffix {
@@ -154,11 +173,7 @@ pub fn render(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 pub(crate) fn input_height(input: &str, cursor_pos: usize, total_width: u16) -> u16 {
-    let viewport = input_viewport(
-        input,
-        cursor_pos,
-        total_width.saturating_sub(INPUT_LEFT_PAD + 2 + INPUT_PROMPT_WIDTH),
-    );
+    let viewport = input_viewport(input, cursor_pos, input_text_width(total_width));
     (viewport.visible_lines.len() as u16 + 2).clamp(INPUT_MIN_HEIGHT, INPUT_MAX_HEIGHT)
 }
 
@@ -172,6 +187,7 @@ fn push_caret_spans(
     line: &str,
     line_start: usize,
     attachment_ranges: &[std::ops::Range<usize>],
+    prepared_command_range: Option<&std::ops::Range<usize>>,
     caret_col: usize,
     ghost_suffix: Option<&str>,
 ) {
@@ -199,7 +215,13 @@ fn push_caret_spans(
         .map(|c| c.to_string())
         .unwrap_or_else(|| " ".to_string());
 
-    push_styled_input(spans, &before, line_start, attachment_ranges);
+    push_styled_input(
+        spans,
+        &before,
+        line_start,
+        attachment_ranges,
+        prepared_command_range,
+    );
     // Reverse video so the caret block uses the scheme's own fg/bg and stays
     // visible on light schemes too (a hardcoded white block vanished on a
     // light background once the pane follows the scheme — #234).
@@ -212,10 +234,15 @@ fn push_caret_spans(
         },
     ));
     if !after.is_empty() {
-        let after_start = line_start
-            + before.len()
-            + caret_ch.map(|ch| ch.len_utf8()).unwrap_or_default();
-        push_styled_input(spans, &after, after_start, attachment_ranges);
+        let after_start =
+            line_start + before.len() + caret_ch.map(|ch| ch.len_utf8()).unwrap_or_default();
+        push_styled_input(
+            spans,
+            &after,
+            after_start,
+            attachment_ranges,
+            prepared_command_range,
+        );
     }
 
     let ghost_rest: String = ghost_chars.collect();
@@ -229,44 +256,134 @@ fn push_styled_input(
     text: &str,
     source_start: usize,
     attachment_ranges: &[std::ops::Range<usize>],
+    prepared_command_range: Option<&std::ops::Range<usize>>,
 ) {
     if text.is_empty() {
         return;
     }
 
     let mut run = String::new();
-    let mut run_is_attachment = None;
+    let mut run_style = None;
     for (offset, ch) in text.char_indices() {
         let source_pos = source_start + offset;
-        let is_attachment = attachment_ranges
+        let style = if attachment_ranges
             .iter()
-            .any(|range| range.contains(&source_pos));
-        if run_is_attachment.is_some_and(|current| current != is_attachment) {
-            let style = if run_is_attachment == Some(true) {
-                theme::ATTACHMENT_TOKEN
-            } else {
-                theme::INPUT_TEXT
-            };
-            spans.push(Span::styled(std::mem::take(&mut run), style));
+            .any(|range| range.contains(&source_pos))
+        {
+            theme::ATTACHMENT_TOKEN
+        } else if prepared_command_range.is_some_and(|range| range.contains(&source_pos)) {
+            theme::COMMAND_TOKEN
+        } else {
+            theme::INPUT_TEXT
+        };
+        if run_style.is_some_and(|current| current != style) {
+            spans.push(Span::styled(
+                std::mem::take(&mut run),
+                run_style.unwrap_or(theme::INPUT_TEXT),
+            ));
         }
-        run_is_attachment = Some(is_attachment);
+        run_style = Some(style);
         run.push(ch);
     }
-    let style = if run_is_attachment == Some(true) {
-        theme::ATTACHMENT_TOKEN
-    } else {
-        theme::INPUT_TEXT
-    };
-    spans.push(Span::styled(run, style));
+    spans.push(Span::styled(run, run_style.unwrap_or(theme::INPUT_TEXT)));
 }
 
 pub(crate) fn input_viewport(input: &str, cursor_pos: usize, total_width: u16) -> InputViewport {
-    input_viewport_with_max_rows(
+    input_viewport_with_max_rows(input, cursor_pos, total_width, INPUT_MAX_INNER_ROWS)
+}
+
+fn input_text_width(total_width: u16) -> u16 {
+    total_width
+        .saturating_sub(INPUT_LEFT_PAD + 2 + INPUT_PROMPT_WIDTH)
+        .max(1)
+}
+
+pub(crate) fn input_cursor_at(
+    input: &str,
+    cursor_pos: usize,
+    area: Rect,
+    column: u16,
+    row: u16,
+) -> Option<usize> {
+    let text_start = area
+        .x
+        .saturating_add(1 + INPUT_LEFT_PAD + INPUT_PROMPT_WIDTH);
+    if column < text_start
+        || column >= area.right().saturating_sub(1)
+        || row <= area.y
+        || row >= area.bottom().saturating_sub(1)
+    {
+        return None;
+    }
+    let viewport = input_viewport_with_max_rows(
         input,
         cursor_pos,
-        total_width,
-        INPUT_MAX_INNER_ROWS,
-    )
+        input_text_width(area.width),
+        area.height.saturating_sub(2) as usize,
+    );
+    let visible_row = usize::from(row - area.y - 1);
+    let line = viewport.visible_lines.get(visible_row)?;
+    let start = viewport.visible_line_starts[visible_row];
+    let target_column = usize::from(column - text_start);
+    let mut display_column = 0;
+    for (offset, ch) in line.char_indices() {
+        display_column += char_display_width(ch);
+        if target_column < display_column {
+            return Some(start + offset);
+        }
+    }
+    Some(start + line.len())
+}
+
+pub(crate) fn adjacent_input_cursor(
+    input: &str,
+    cursor_pos: usize,
+    total_width: u16,
+    upward: bool,
+    preferred_column: Option<usize>,
+) -> Option<(usize, usize)> {
+    let width = usize::from(input_text_width(total_width));
+    let cursor_pos = clamp_cursor_to_boundary(input, cursor_pos);
+    // Keep a trailing caret row reachable during an established vertical sequence,
+    // without inventing an initial Down target for a full-width single visible row.
+    let layout_cursor = if preferred_column.is_some() {
+        input.len()
+    } else {
+        cursor_pos
+    };
+    let wrapped = wrap_input(input, layout_cursor, width);
+    let row = wrapped
+        .line_starts
+        .partition_point(|start| *start <= cursor_pos)
+        .saturating_sub(1);
+    let in_line = cursor_pos
+        .saturating_sub(wrapped.line_starts[row])
+        .min(wrapped.lines[row].len());
+    let column = preferred_column.unwrap_or_else(|| {
+        wrapped.lines[row][..in_line]
+            .chars()
+            .map(char_display_width)
+            .sum()
+    });
+    let target_row = if upward {
+        row.checked_sub(1)?
+    } else {
+        row.checked_add(1)?
+    };
+    let line = wrapped.lines.get(target_row)?;
+    let start = wrapped.line_starts[target_row];
+    let mut position = start;
+    let mut display_column = 0;
+    for (offset, ch) in line.char_indices() {
+        let next_column = display_column + char_display_width(ch);
+        // A full-row end would put the caret on the next row or behind the border.
+        if next_column > column || next_column >= width {
+            break;
+        }
+        position = start + offset + ch.len_utf8();
+        display_column = next_column;
+    }
+    Some((position, column))
 }
 
 fn input_viewport_with_max_rows(
@@ -288,8 +405,7 @@ fn input_viewport_with_max_rows(
         0
     };
     let visible_lines = wrapped.lines[scroll_row..scroll_row + visible_rows].to_vec();
-    let visible_line_starts =
-        wrapped.line_starts[scroll_row..scroll_row + visible_rows].to_vec();
+    let visible_line_starts = wrapped.line_starts[scroll_row..scroll_row + visible_rows].to_vec();
 
     InputViewport {
         visible_lines,
@@ -337,6 +453,9 @@ fn wrap_input(input: &str, cursor_pos: usize, max_width: usize) -> WrappedInput 
             lines.push(String::new());
             line_starts.push(idx);
             col = 0;
+            if idx == cursor_pos {
+                cursor = Some((row, col));
+            }
         }
 
         lines[row].push(ch);
@@ -455,6 +574,12 @@ mod tests {
     }
 
     #[test]
+    fn input_vertical_soft_wrap_boundary_uses_the_next_row() {
+        let viewport = input_viewport("alpha bravo delta echo", 12, 6);
+        assert_eq!((viewport.cursor_row, viewport.cursor_col), (2, 0));
+    }
+
+    #[test]
     fn caret_mid_text_at_wrap_boundary_does_not_jump_to_next_line() {
         // Caret just before a hard '\n' that lands on the wrap boundary is
         // mid-text, not end-of-input, so it must stay on its own line instead
@@ -467,7 +592,7 @@ mod tests {
     fn caret_past_end_of_short_line_uses_blank_cell() {
         // Short line: the caret sits in the blank cell right after the text.
         let mut spans = Vec::new();
-        push_caret_spans(&mut spans, "ab", 0, &[], 2, None);
+        push_caret_spans(&mut spans, "ab", 0, &[], None, 2, None);
 
         assert_eq!(spans.len(), 2);
         assert_eq!(spans[0].content.as_ref(), "ab");
@@ -477,7 +602,7 @@ mod tests {
     #[test]
     fn caret_in_middle_splits_before_glyph_after() {
         let mut spans = Vec::new();
-        push_caret_spans(&mut spans, "abcd", 0, &[], 1, None);
+        push_caret_spans(&mut spans, "abcd", 0, &[], None, 1, None);
 
         assert_eq!(spans.len(), 3);
         assert_eq!(spans[0].content.as_ref(), "a");
@@ -488,7 +613,7 @@ mod tests {
     #[test]
     fn ghost_suffix_starts_under_end_caret() {
         let mut spans = Vec::new();
-        push_caret_spans(&mut spans, "/agent co", 0, &[], 9, Some("pilot"));
+        push_caret_spans(&mut spans, "/agent co", 0, &[], None, 9, Some("pilot"));
 
         assert_eq!(spans.len(), 3);
         assert_eq!(spans[0].content.as_ref(), "/agent co");
@@ -502,12 +627,25 @@ mod tests {
         let text = format!("a{token}b");
         let mut spans = Vec::new();
 
-        push_styled_input(&mut spans, &text, 0, &[1..1 + token.len()]);
+        push_styled_input(&mut spans, &text, 0, &[1..1 + token.len()], None);
 
         assert_eq!(spans.len(), 3);
         assert_eq!(spans[0].content.as_ref(), "a");
         assert_eq!(spans[1].content.as_ref(), token);
         assert_eq!(spans[1].style, theme::ATTACHMENT_TOKEN);
         assert_eq!(spans[2].content.as_ref(), "b");
+    }
+
+    #[test]
+    fn prepared_command_range_renders_as_a_distinct_token() {
+        let mut spans = Vec::new();
+
+        push_styled_input(&mut spans, "/intent describe it", 0, &[], Some(&(0..7)));
+
+        assert_eq!(spans.len(), 2);
+        assert_eq!(spans[0].content.as_ref(), "/intent");
+        assert_eq!(spans[0].style, theme::COMMAND_TOKEN);
+        assert_eq!(spans[1].content.as_ref(), " describe it");
+        assert_eq!(spans[1].style, theme::INPUT_TEXT);
     }
 }

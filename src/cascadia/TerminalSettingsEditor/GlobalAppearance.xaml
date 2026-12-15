@@ -106,7 +106,7 @@
                       Style="{StaticResource ComboBoxSettingStyle}" />
         </local:SettingContainer>
 
-        <!--  Tab Layout (horizontal vs vertical)  -->
+        <!--  Tab Layout  -->
         <local:SettingContainer x:Name="TabLayout"
                                 x:Uid="Globals_TabLayout">
             <ComboBox AutomationProperties.AccessibilityView="Content"

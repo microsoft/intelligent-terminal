@@ -7,6 +7,7 @@
 #include "MockControlSettings.h"
 #include "MockConnection.h"
 #include "../../inc/TestUtils.h"
+#include <winrt/Windows.Data.Json.h>
 
 using namespace Microsoft::Console;
 using namespace WEX::Logging;
@@ -18,6 +19,39 @@ using namespace winrt::Microsoft::Terminal;
 
 namespace ControlUnitTests
 {
+    namespace Json = winrt::Windows::Data::Json;
+
+    class ProgramStatusConnection : public winrt::implements<ProgramStatusConnection, TerminalConnection::ITerminalConnection>
+    {
+    public:
+        void Initialize(const winrt::Windows::Foundation::Collections::ValueSet&) {}
+        void Start() {}
+        void Resize(uint32_t, uint32_t) {}
+        void Close() {}
+        winrt::guid SessionId() const { return {}; }
+        TerminalConnection::ConnectionState State() const { return _state; }
+        void WriteInput(const winrt::array_view<const char16_t> data)
+        {
+            input.append(reinterpret_cast<const wchar_t*>(data.data()), data.size());
+        }
+        void Emit(const std::wstring_view data)
+        {
+            TerminalOutput.raise(winrt_wstring_to_array_view(data));
+        }
+        void Exit(const bool failed = false)
+        {
+            _state = failed ? TerminalConnection::ConnectionState::Failed : TerminalConnection::ConnectionState::Closed;
+            StateChanged.raise(*this, nullptr);
+        }
+
+        std::wstring input;
+        til::event<TerminalConnection::TerminalOutputHandler> TerminalOutput;
+        til::typed_event<TerminalConnection::ITerminalConnection, IInspectable> StateChanged;
+
+    private:
+        TerminalConnection::ConnectionState _state{ TerminalConnection::ConnectionState::Connected };
+    };
+
     class ControlCoreTests
     {
         BEGIN_TEST_CLASS(ControlCoreTests)
@@ -37,6 +71,12 @@ namespace ControlUnitTests
         TEST_METHOD(TestClearScreen);
         TEST_METHOD(TestClearAll);
         TEST_METHOD(TestReadEntireBuffer);
+        TEST_METHOD(TestReadBufferTail);
+        TEST_METHOD(TestReadLastPromptBoundedNoOutput);
+        TEST_METHOD(TestReadLastPromptBoundedSkipsUnfinished);
+        TEST_METHOD(TestReadLastPromptBoundedWrapAndLimits);
+        TEST_METHOD(TestReadLastPromptBoundedUnicode);
+        TEST_METHOD(TestReadLastPromptBoundedInvalidLimits);
 
         TEST_METHOD(TestSelectCommandSimple);
         TEST_METHOD(TestSelectOutputSimple);
@@ -47,6 +87,13 @@ namespace ControlUnitTests
         TEST_METHOD(TestSelectOutputExactWrap);
 
         TEST_METHOD(TestSimpleClickSelection);
+        TEST_METHOD(ProgramStatusJsonAndTaskbar);
+        TEST_METHOD(ProgramStatusFreshnessDoesNotDependOnRepresentative);
+        TEST_METHOD(ProgramStatusResultsAndAcknowledgment);
+        TEST_METHOD(ProgramStatusConnectionLifecycle);
+        TEST_METHOD(ProgramStatusCoalescesInvalidations);
+        TEST_METHOD(ProgramStatusCallbackDoesNotWaitForDispatcherSetup);
+        TEST_METHOD(ProgramStatusInheritedAppLifecycle);
 
         TEST_CLASS_SETUP(ModuleSetup)
         {
@@ -96,6 +143,279 @@ namespace ControlUnitTests
         }
     };
 
+    void ControlCoreTests::ProgramStatusJsonAndTaskbar()
+    {
+        const auto settings = winrt::make_self<MockControlSettings>();
+        const auto conn = winrt::make_self<ProgramStatusConnection>();
+        const auto core = createCore(*settings, *conn);
+        _standardInit(core);
+        core->_terminal->SetProgramStatusEnabled(true);
+        conn->Emit(L"\x1b]9;4;1;17\x7");
+        VERIFY_ARE_EQUAL(1u, core->TaskbarState());
+
+        conn->Emit(L"\x1b]7501;state=done:app=test\x7"
+                   L"\x1b]7501;id=job:state=working:progress=42:title=SGk=:msg=b2s=\x7");
+        auto json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_IS_TRUE(json.GetNamedBoolean(L"observed"));
+        VERIFY_IS_TRUE(json.HasKey(L"native_lease_active"));
+        VERIFY_IS_TRUE(json.GetNamedBoolean(L"native_lease_active"));
+        VERIFY_ARE_EQUAL(L"working", json.GetNamedString(L"state"));
+        VERIFY_ARE_EQUAL(42.0, json.GetNamedNumber(L"progress"));
+        VERIFY_ARE_EQUAL(L"ok", json.GetNamedString(L"message"));
+        VERIFY_ARE_EQUAL(L"job", json.GetNamedString(L"task_id"));
+        VERIFY_ARE_EQUAL(L"Hi", json.GetNamedString(L"title"));
+        VERIFY_ARE_EQUAL(1.0, json.GetNamedNumber(L"working"));
+        VERIFY_ARE_EQUAL(1.0, json.GetNamedNumber(L"done"));
+        const auto records = json.GetNamedArray(L"records");
+        VERIFY_ARE_EQUAL(2u, records.Size());
+        bool found = false;
+        for (const auto& value : records)
+        {
+            const auto record = value.GetObject();
+            if (record.GetNamedString(L"id") == L"job")
+            {
+                found = true;
+                VERIFY_ARE_EQUAL(L"test", record.GetNamedString(L"app"));
+                VERIFY_ARE_EQUAL(L"Hi", record.GetNamedString(L"title"));
+                VERIFY_ARE_EQUAL(L"ok", record.GetNamedString(L"message"));
+                VERIFY_IS_FALSE(record.GetNamedBoolean(L"unread"));
+            }
+        }
+        VERIFY_IS_TRUE(found);
+        VERIFY_ARE_EQUAL(1u, core->TaskbarState());
+        VERIFY_ARE_EQUAL(42u, core->TaskbarProgress());
+
+        conn->Emit(L"\x1b]7501;id=other:state=working:progress=65\x7");
+        json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_ARE_EQUAL(Json::JsonValueType::Null, json.GetNamedValue(L"progress").ValueType());
+        VERIFY_ARE_EQUAL(3u, core->TaskbarState());
+        conn->Emit(L"\x1b]7501;id=approval:state=blocked:kind=permission\x7");
+        json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_ARE_EQUAL(L"blocked", json.GetNamedString(L"state"));
+        VERIFY_ARE_EQUAL(L"permission", json.GetNamedString(L"kind"));
+        VERIFY_ARE_EQUAL(4u, core->TaskbarState());
+
+        conn->Emit(L"\x1b]133;A\x7");
+        json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_IS_FALSE(json.GetNamedBoolean(L"native_lease_active"));
+        VERIFY_ARE_EQUAL(1u, json.GetNamedArray(L"records").Size());
+        VERIFY_ARE_EQUAL(1.0, json.GetNamedNumber(L"done"));
+        VERIFY_ARE_EQUAL(0.0, json.GetNamedNumber(L"working"));
+        VERIFY_ARE_EQUAL(0.0, json.GetNamedNumber(L"blocked"));
+        VERIFY_ARE_EQUAL(0u, core->TaskbarState());
+        VERIFY_ARE_EQUAL(0u, core->TaskbarProgress());
+
+        conn->Emit(L"\x1b]9;4;1;99\x7");
+        VERIFY_ARE_EQUAL(1u, core->TaskbarState());
+        VERIFY_ARE_EQUAL(99u, core->TaskbarProgress());
+        json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_IS_TRUE(json.GetNamedBoolean(L"observed"));
+        VERIFY_IS_FALSE(json.GetNamedBoolean(L"native_lease_active"));
+    }
+
+    void ControlCoreTests::ProgramStatusFreshnessDoesNotDependOnRepresentative()
+    {
+        const auto settings = winrt::make_self<MockControlSettings>();
+        const auto conn = winrt::make_self<ProgramStatusConnection>();
+        const auto core = createCore(*settings, *conn);
+        _standardInit(core);
+        core->_terminal->SetProgramStatusEnabled(true);
+        conn->Emit(L"\x1b]7501;id=approval:state=blocked:kind=permission\x7");
+        auto json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        for (const auto* report : { L"\x1b]7501;id=job:state=working\x7", L"\x1b]7501;id=job:state=working\x7" })
+        {
+            const auto baseline = json.GetNamedNumber(L"revision");
+            conn->Emit(report);
+            json = Json::JsonObject::Parse(core->ProgramStatusJson());
+            VERIFY_ARE_EQUAL(L"approval", json.GetNamedString(L"task_id"));
+            VERIFY_IS_TRUE(json.GetNamedNumber(L"report_revision") > baseline);
+        }
+
+        conn->Emit(L"\x1b]7501;id=finished:state=done\x7");
+        json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        const auto reportRevision = json.GetNamedNumber(L"report_revision");
+        core->AcknowledgeProgramStatusForUserInput();
+        json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_ARE_EQUAL(0.0, json.GetNamedNumber(L"unseen_done"));
+        VERIFY_ARE_EQUAL(reportRevision, json.GetNamedNumber(L"report_revision"));
+        conn->Emit(L"\x1b]7501;?\x7");
+        VERIFY_ARE_EQUAL(reportRevision, Json::JsonObject::Parse(core->ProgramStatusJson()).GetNamedNumber(L"report_revision"));
+        conn->Emit(L"\x1b" L"c");
+        VERIFY_ARE_EQUAL(0.0, Json::JsonObject::Parse(core->ProgramStatusJson()).GetNamedNumber(L"report_revision"));
+    }
+
+    void ControlCoreTests::ProgramStatusResultsAndAcknowledgment()
+    {
+        const auto settings = winrt::make_self<MockControlSettings>();
+        const auto conn = winrt::make_self<ProgramStatusConnection>();
+        const auto core = createCore(*settings, *conn);
+        _standardInit(core);
+        core->_terminal->SetProgramStatusEnabled(true);
+        conn->Emit(L"\x1b]7501;state=done\x7");
+        const auto firstRevision = core->_terminal->GetProgramStatusSnapshot().revision;
+        conn->Emit(L"\x1b]7501;id=job:state=done:msg=ZmluaXNoZWQ=\x7\x1b]7501;id=job:state=idle\x7");
+        auto json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_ARE_EQUAL(2.0, json.GetNamedNumber(L"unseen_done"));
+        VERIFY_ARE_EQUAL(0u, core->TaskbarState());
+        bool retainedResult = false;
+        for (const auto& value : json.GetNamedArray(L"results"))
+        {
+            const auto result = value.GetObject();
+            if (result.GetNamedString(L"id") == L"job")
+            {
+                retainedResult = true;
+                VERIFY_ARE_EQUAL(hstring{ L"done" }, result.GetNamedString(L"state"));
+                VERIFY_ARE_EQUAL(hstring{ L"finished" }, result.GetNamedString(L"message"));
+                VERIFY_IS_TRUE(result.GetNamedBoolean(L"unread"));
+            }
+        }
+        VERIFY_IS_TRUE(retainedResult);
+
+        conn->Emit(L"\x1b]7501;?\x1b\\");
+        VERIFY_IS_FALSE(conn->input.empty());
+        core->SendInput(L"programmatic");
+        json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_ARE_EQUAL(2.0, json.GetNamedNumber(L"unseen_done"));
+        core->AcknowledgeProgramStatus(firstRevision);
+        json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_ARE_EQUAL(1.0, json.GetNamedNumber(L"unseen_done"));
+        const auto observedRevision = core->_terminal->GetProgramStatusSnapshot().revision;
+        conn->Emit(L"\x1b]7501;id=job:state=error\x7");
+        core->AcknowledgeProgramStatus(observedRevision);
+        json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_ARE_EQUAL(1.0, json.GetNamedNumber(L"unseen_error"));
+        VERIFY_ARE_EQUAL(2u, core->TaskbarState());
+        core->AcknowledgeProgramStatus(core->_terminal->GetProgramStatusSnapshot().revision);
+        VERIFY_ARE_EQUAL(0u, core->TaskbarState());
+        conn->Emit(L"\x1b]7501;id=job:state=error:msg=Zmlyc3Q=\x7");
+        core->ProgramStatusJson();
+        conn->Emit(L"\x1b]7501;id=job:state=error:msg=bGF0ZXI=\x7");
+        core->AcknowledgeProgramStatusForUserInput();
+        VERIFY_ARE_EQUAL(1.0, Json::JsonObject::Parse(core->ProgramStatusJson()).GetNamedNumber(L"unseen_error"));
+        core->AcknowledgeProgramStatusForUserInput();
+        VERIFY_ARE_EQUAL(0u, core->TaskbarState());
+    }
+
+    void ControlCoreTests::ProgramStatusConnectionLifecycle()
+    {
+        const auto settings = winrt::make_self<MockControlSettings>();
+        const auto conn = winrt::make_self<ProgramStatusConnection>();
+        const auto core = createCore(*settings, *conn);
+        _standardInit(core);
+        core->_terminal->SetProgramStatusEnabled(true);
+        conn->Emit(L"\x1b]7501;id=live:state=working\x7\x1b]7501;id=final:state=done\x7");
+        core->Detach();
+        core->AttachToNewControl();
+        VERIFY_ARE_EQUAL(2u, core->_terminal->GetProgramStatusSnapshot().records.size());
+        conn->Exit();
+        auto json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_ARE_EQUAL(0.0, json.GetNamedNumber(L"working"));
+        VERIFY_ARE_EQUAL(1.0, json.GetNamedNumber(L"done"));
+        VERIFY_ARE_EQUAL(1.0, json.GetNamedNumber(L"unseen_done"));
+        VERIFY_IS_FALSE(json.GetNamedBoolean(L"native_lease_active"));
+        conn->Emit(L"\x1b]9;4;1;64\x7");
+        VERIFY_ARE_EQUAL(1u, core->TaskbarState());
+        VERIFY_ARE_EQUAL(64u, core->TaskbarProgress());
+        conn->Emit(L"\x1b]7501;id=late-live:state=working\x7\x1b]7501;id=late-result:state=done\x7");
+        json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_ARE_EQUAL(0.0, json.GetNamedNumber(L"working"));
+        VERIFY_ARE_EQUAL(2.0, json.GetNamedNumber(L"unseen_done"));
+        const auto oldRevision = core->_terminal->GetProgramStatusSnapshot().revision;
+
+        const auto replacement = winrt::make_self<ProgramStatusConnection>();
+        core->Connection(*replacement);
+        json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_IS_FALSE(json.GetNamedBoolean(L"observed"));
+        VERIFY_ARE_EQUAL(0u, json.GetNamedArray(L"records").Size());
+        replacement->Emit(L"\x1b]7501;state=done\x7");
+        core->AcknowledgeProgramStatus(oldRevision);
+        VERIFY_ARE_EQUAL(1.0, Json::JsonObject::Parse(core->ProgramStatusJson()).GetNamedNumber(L"unseen_done"));
+        replacement->Emit(L"\x1b]7501;state=working\x7");
+        replacement->Exit(true);
+        core->AcknowledgeProgramStatus(core->_terminal->GetProgramStatusSnapshot().revision);
+        VERIFY_ARE_EQUAL(2u, core->TaskbarState());
+        core->Close();
+        json = Json::JsonObject::Parse(core->ProgramStatusJson());
+        VERIFY_IS_FALSE(json.GetNamedBoolean(L"observed"));
+        VERIFY_ARE_EQUAL(0u, json.GetNamedArray(L"records").Size());
+        VERIFY_ARE_EQUAL(0.0, json.GetNamedNumber(L"unseen_done"));
+    }
+
+    void ControlCoreTests::ProgramStatusCoalescesInvalidations()
+    {
+        const auto settings = winrt::make_self<MockControlSettings>();
+        const auto conn = winrt::make_self<ProgramStatusConnection>();
+        const auto core = createCore(*settings, *conn);
+        _standardInit(core);
+        core->_terminal->SetProgramStatusEnabled(true);
+        wil::unique_event changed;
+        changed.create();
+        std::atomic<uint32_t> count{ 0 };
+        const auto revoker = core.as<Control::ControlCore>().ProgramStatusChanged(winrt::auto_revoke, [&](const auto&, const auto&) {
+            ++count;
+            changed.SetEvent();
+        });
+        conn->Emit(L"\x1b]7501;id=job:state=working\x7\x1b]7501;id=job:state=done\x7\x1b]7501;id=job:state=idle\x7");
+        VERIFY_IS_TRUE(changed.wait(3000));
+        VERIFY_ARE_EQUAL(1u, count.load());
+        VERIFY_ARE_EQUAL(1.0, Json::JsonObject::Parse(core->ProgramStatusJson()).GetNamedNumber(L"unseen_done"));
+    }
+
+    void ControlCoreTests::ProgramStatusCallbackDoesNotWaitForDispatcherSetup()
+    {
+        const auto settings = winrt::make_self<MockControlSettings>();
+        const auto conn = winrt::make_self<ProgramStatusConnection>();
+        const auto core = createCore(*settings, *conn);
+        _standardInit(core);
+        core->_terminal->SetProgramStatusEnabled(true);
+        {
+            const auto setupLock = core->_shared.lock();
+            const auto streamLock = core->_terminal->LockForWriting();
+            core->_terminal->ApplyProgramStatus(*::Microsoft::Console::VirtualTerminal::ProgramStatus::Parse(L"state=done"));
+        }
+        VERIFY_ARE_EQUAL(1u, core->_terminal->GetProgramStatusSnapshot().results.size());
+    }
+
+    void ControlCoreTests::ProgramStatusInheritedAppLifecycle()
+    {
+        const auto findApp = [](const Json::JsonArray& values, const hstring& id) {
+            for (const auto& value : values)
+            {
+                const auto item = value.GetObject();
+                if (item.GetNamedString(L"id") == id)
+                {
+                    const auto app = item.GetNamedValue(L"app");
+                    return app.ValueType() == Json::JsonValueType::String ? app.GetString() : hstring{};
+                }
+            }
+            return hstring{};
+        };
+
+        const auto settings = winrt::make_self<MockControlSettings>();
+        const auto promptConnection = winrt::make_self<ProgramStatusConnection>();
+        const auto promptCore = createCore(*settings, *promptConnection);
+        _standardInit(promptCore);
+        promptCore->_terminal->SetProgramStatusEnabled(true);
+        promptConnection->Emit(L"\x1b]7501;state=working:app=copilot\x7"
+                               L"\x1b]7501;state=done:id=task\x7"
+                               L"\x1b]7501;state=working:app=builder\x7"
+                               L"\x1b]133;A\x7");
+        auto json = Json::JsonObject::Parse(promptCore->ProgramStatusJson());
+        VERIFY_ARE_EQUAL(hstring{ L"builder" }, findApp(json.GetNamedArray(L"records"), L"task"));
+        VERIFY_ARE_EQUAL(hstring{ L"copilot" }, findApp(json.GetNamedArray(L"results"), L"task"));
+
+        const auto exitConnection = winrt::make_self<ProgramStatusConnection>();
+        const auto exitCore = createCore(*settings, *exitConnection);
+        _standardInit(exitCore);
+        exitCore->_terminal->SetProgramStatusEnabled(true);
+        exitConnection->Emit(L"\x1b]7501;state=working:app=claude\x7"
+                             L"\x1b]7501;state=error:id=task\x7");
+        exitConnection->Exit();
+        json = Json::JsonObject::Parse(exitCore->ProgramStatusJson());
+        VERIFY_ARE_EQUAL(hstring{ L"claude" }, findApp(json.GetNamedArray(L"records"), L"task"));
+        VERIFY_ARE_EQUAL(hstring{ L"claude" }, findApp(json.GetNamedArray(L"results"), L"task"));
+    }
+
     void ControlCoreTests::ComPtrSettings()
     {
         Log::Comment(L"Just make sure we can instantiate a settings obj in a com_ptr");
@@ -129,6 +449,14 @@ namespace ControlUnitTests
 #endif
         VERIFY_IS_TRUE(core->_initializedTerminal);
         VERIFY_ARE_EQUAL(30, core->_terminal->GetViewport().Width());
+        const auto state = core.as<Control::ICoreState>();
+        VERIFY_ARE_EQUAL(30, state.ViewWidth());
+        VERIFY_ARE_EQUAL(20, state.ViewHeight());
+
+        core->SizeChanged(450, 380);
+        VERIFY_ARE_EQUAL(50, core->_terminal->GetViewport().Width());
+        VERIFY_ARE_EQUAL(50, state.ViewWidth());
+        VERIFY_ARE_EQUAL(20, state.ViewHeight());
     }
 
     void ControlCoreTests::TestAdjustAcrylic()
@@ -369,9 +697,44 @@ namespace ControlUnitTests
                          core->ReadEntireBuffer());
     }
 
-    static void _writePrompt(const winrt::com_ptr<MockConnection>& conn, const std::wstring_view& path)
+    void ControlCoreTests::TestReadBufferTail()
     {
-        conn->WriteInput(winrt_wstring_to_array_view(L"\x1b]133;D\x7"));
+        auto [settings, conn] = _createSettingsAndConnection();
+        auto core = createCore(*settings, *conn);
+        VERIFY_IS_NOT_NULL(core);
+        _standardInit(core);
+
+        for (auto i = 0; i < 200; ++i)
+        {
+            conn->WriteInput(winrt_wstring_to_array_view(fmt::format(L"line-{:03}\r\n", i)));
+        }
+
+        VERIFY_ARE_EQUAL(L"line-199\r\n", core->ReadBufferTail(1, 100));
+        VERIFY_ARE_EQUAL(
+            L"line-197\r\nline-198\r\nline-199\r\n",
+            core->ReadBufferTail(3, 100));
+        VERIFY_ARE_EQUAL(L"-199\r\n", core->ReadBufferTail(10, 6));
+
+        VERIFY_THROWS_SPECIFIC(
+            core->ReadBufferTail(0, 100),
+            wil::ResultException,
+            [](const wil::ResultException& e) { return e.GetErrorCode() == E_INVALIDARG; });
+        VERIFY_THROWS_SPECIFIC(
+            core->ReadBufferTail(1, 0),
+            wil::ResultException,
+            [](const wil::ResultException& e) { return e.GetErrorCode() == E_INVALIDARG; });
+
+        auto [unicodeSettings, unicodeConn] = _createSettingsAndConnection();
+        auto unicodeCore = createCore(*unicodeSettings, *unicodeConn);
+        VERIFY_IS_NOT_NULL(unicodeCore);
+        _standardInit(unicodeCore);
+        unicodeConn->WriteInput(winrt_wstring_to_array_view(L"A\U0001F366B\r\n"));
+        VERIFY_ARE_EQUAL(L"\U0001F366B\r\n", unicodeCore->ReadBufferTail(1, 4));
+    }
+
+    static void _writePrompt(const winrt::com_ptr<MockConnection>& conn, const std::wstring_view& path, const std::optional<int32_t> exitCode = std::nullopt)
+    {
+        conn->WriteInput(winrt_wstring_to_array_view(exitCode ? fmt::format(L"\x1b]133;D;{}\x7", *exitCode) : L"\x1b]133;D\x7"));
         conn->WriteInput(winrt_wstring_to_array_view(L"\x1b]133;A\x7"));
         conn->WriteInput(winrt_wstring_to_array_view(L"\x1b]9;9;"));
         conn->WriteInput(winrt_wstring_to_array_view(path));
@@ -380,6 +743,129 @@ namespace ControlUnitTests
         conn->WriteInput(winrt_wstring_to_array_view(path));
         conn->WriteInput(winrt_wstring_to_array_view(L"> "));
         conn->WriteInput(winrt_wstring_to_array_view(L"\x1b]133;B\x7"));
+    }
+
+    void ControlCoreTests::TestReadLastPromptBoundedNoOutput()
+    {
+        auto [settings, conn] = _createSettingsAndConnection();
+        auto core = createCore(*settings, *conn);
+        _standardInit(core);
+
+        VERIFY_IS_TRUE(core->ReadLastPromptBounded(10, 100).empty());
+        _writePrompt(conn, L"");
+        conn->WriteInput(winrt_wstring_to_array_view(L"cd\x1b]133;C\x7"));
+        VERIFY_IS_TRUE(core->ReadLastPromptBounded(10, 100).empty());
+        conn->WriteInput(winrt_wstring_to_array_view(L"\x1b]133;D;0\x7"));
+
+        const auto marks = core->_terminal->GetMarkExtents();
+        VERIFY_ARE_EQUAL(size_t{ 1 }, marks.size());
+        VERIFY_IS_TRUE(marks.back().HasCommand());
+        VERIFY_IS_FALSE(marks.back().outputEnd.has_value());
+        VERIFY_IS_TRUE(marks.back().data.exitCode.has_value());
+        VERIFY_ARE_EQUAL(L"cd", core->ReadLastPromptBounded(10, 100));
+        VERIFY_ARE_EQUAL(L"c", core->ReadLastPromptBounded(1, 1));
+        VERIFY_ARE_EQUAL(L"cd", core->ReadLastPromptBounded(1, 2));
+    }
+
+    void ControlCoreTests::TestReadLastPromptBoundedSkipsUnfinished()
+    {
+        auto [settings, conn] = _createSettingsAndConnection();
+        auto core = createCore(*settings, *conn);
+        _standardInit(core);
+
+        _writePrompt(conn, L"");
+        conn->WriteInput(winrt_wstring_to_array_view(L"cd\x1b]133;C\x7\x1b]133;D;0\x7\r\n"));
+        _writePrompt(conn, L"", 0);
+        conn->WriteInput(winrt_wstring_to_array_view(L"sleep\x1b]133;C\x7 streaming"));
+
+        const auto marks = core->_terminal->GetMarkExtents();
+        VERIFY_ARE_EQUAL(size_t{ 2 }, marks.size());
+        VERIFY_IS_TRUE(marks.back().HasCommand());
+        VERIFY_IS_TRUE(marks.back().HasOutput());
+        VERIFY_IS_FALSE(marks.back().data.exitCode.has_value());
+        VERIFY_IS_TRUE(marks.front().data.exitCode.has_value());
+        VERIFY_ARE_EQUAL(std::wstring{ L"cd" }, std::wstring{ core->ReadLastPromptBounded(10, 100) });
+
+        conn->WriteInput(winrt_wstring_to_array_view(L"\x1b]133;D;7\x7"));
+        VERIFY_ARE_EQUAL(L"sleep streaming", core->ReadLastPromptBounded(10, 100));
+    }
+
+    void ControlCoreTests::TestReadLastPromptBoundedWrapAndLimits()
+    {
+        auto [settings, conn] = _createSettingsAndConnection();
+        auto core = createCore(*settings, *conn);
+        _standardInit(core);
+
+        _writePrompt(conn, L"");
+        const std::wstring command(25, L'C');
+        conn->WriteInput(winrt_wstring_to_array_view(command));
+        conn->WriteInput(winrt_wstring_to_array_view(L"\x1b]133;C\x7\r\nout\r\nend\x1b]133;D;0\x7"));
+
+        const auto& buffer = core->_terminal->GetTextBuffer();
+        VERIFY_IS_TRUE(buffer.GetRowByOffset(0).WasWrapForced());
+        VERIFY_IS_FALSE(buffer.GetRowByOffset(1).WasWrapForced());
+        VERIFY_IS_FALSE(buffer.GetRowByOffset(2).WasWrapForced());
+
+        // The seven-column prompt leaves 23 command cells on row 0.
+        // Non-final hard-break rows retain their unused cells in this reader.
+        const auto firstLine = command + std::wstring(28, L' ');
+        const auto secondLine = L"out" + std::wstring(27, L' ');
+        VERIFY_ARE_EQUAL(hstring{ firstLine }, core->ReadLastPromptBounded(1, 1000));
+        VERIFY_ARE_EQUAL(hstring{ firstLine + L"\n" + secondLine }, core->ReadLastPromptBounded(2, 1000));
+        VERIFY_ARE_EQUAL(hstring{ firstLine + L"\n" + secondLine + L"\n" L"end" }, core->ReadLastPromptBounded(3, 1000));
+
+        VERIFY_ARE_EQUAL(hstring{ std::wstring(23, L'C') }, core->ReadLastPromptBounded(3, 23));
+        VERIFY_ARE_EQUAL(hstring{ std::wstring(24, L'C') }, core->ReadLastPromptBounded(3, 24));
+        const auto firstLineLength = static_cast<int32_t>(firstLine.size());
+        VERIFY_ARE_EQUAL(hstring{ firstLine }, core->ReadLastPromptBounded(2, firstLineLength));
+        VERIFY_ARE_EQUAL(hstring{ firstLine + L"\n" }, core->ReadLastPromptBounded(2, firstLineLength + 1));
+        VERIFY_ARE_EQUAL(hstring{ firstLine + L"\no" }, core->ReadLastPromptBounded(2, firstLineLength + 2));
+        VERIFY_ARE_EQUAL(hstring{ firstLine }, core->ReadLastPromptBounded(1, firstLineLength + 1));
+    }
+
+    void ControlCoreTests::TestReadLastPromptBoundedUnicode()
+    {
+        auto [settings, conn] = _createSettingsAndConnection();
+        auto core = createCore(*settings, *conn);
+        _standardInit(core);
+
+        _writePrompt(conn, L"");
+        conn->WriteInput(winrt_wstring_to_array_view(L"A\U0001F366B\x1b]133;C\x7\x1b]133;D;0\x7"));
+        VERIFY_ARE_EQUAL(L"A", core->ReadLastPromptBounded(1, 1));
+        VERIFY_ARE_EQUAL(L"A\U0001F366", core->ReadLastPromptBounded(1, 2));
+        VERIFY_ARE_EQUAL(L"A\U0001F366B", core->ReadLastPromptBounded(1, 3));
+        VERIFY_ARE_EQUAL(L"A\U0001F366B", core->ReadLastPromptBounded(1, 4));
+
+        conn->WriteInput(winrt_wstring_to_array_view(L"\r\n"));
+        _writePrompt(conn, L"");
+        const std::wstring prefix(22, L'A');
+        conn->WriteInput(winrt_wstring_to_array_view(prefix + L"\U0001F366B\x1b]133;C\x7\x1b]133;D;0\x7"));
+
+        const auto& row = core->_terminal->GetTextBuffer().GetRowByOffset(1);
+        VERIFY_IS_TRUE(row.WasWrapForced());
+        VERIFY_IS_TRUE(row.WasDoubleBytePadded());
+        VERIFY_ARE_EQUAL(hstring{ prefix }, core->ReadLastPromptBounded(1, 22));
+        VERIFY_ARE_EQUAL(hstring{ prefix + L"\U0001F366" }, core->ReadLastPromptBounded(1, 23));
+        VERIFY_ARE_EQUAL(hstring{ prefix + L"\U0001F366B" }, core->ReadLastPromptBounded(1, 24));
+    }
+
+    void ControlCoreTests::TestReadLastPromptBoundedInvalidLimits()
+    {
+        auto [settings, conn] = _createSettingsAndConnection();
+        auto core = createCore(*settings, *conn);
+        _standardInit(core);
+
+        for (const auto limit : { 0, -1 })
+        {
+            VERIFY_THROWS_SPECIFIC(
+                core->ReadLastPromptBounded(limit, 100),
+                wil::ResultException,
+                [](const wil::ResultException& e) { return e.GetErrorCode() == E_INVALIDARG; });
+            VERIFY_THROWS_SPECIFIC(
+                core->ReadLastPromptBounded(10, limit),
+                wil::ResultException,
+                [](const wil::ResultException& e) { return e.GetErrorCode() == E_INVALIDARG; });
+        }
     }
 
     void ControlCoreTests::TestSelectCommandSimple()

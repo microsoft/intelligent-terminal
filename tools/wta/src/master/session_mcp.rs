@@ -11,7 +11,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use super::{AgentInstanceId, HelperId, MasterStateInner};
+use super::{begin_interaction, finish_interaction, AgentInstanceId, HelperId, MasterStateInner};
 use crate::agent_source::AgentSource;
 use crate::agent_tools::action_proposal::pipe::ProposalValidationResponse;
 use crate::agent_tools::session_mcp::{
@@ -19,7 +19,7 @@ use crate::agent_tools::session_mcp::{
     SERVER_NAME_PREFIX,
 };
 use crate::agent_tools::user_input::{UserInputRequest, UserInputResponse};
-use crate::protocol::acp::conn;
+use crate::protocol::acp::{conn, spawn::AgentStderrLog};
 
 const ENDPOINT_PATH: &str = "/mcp";
 const MAX_HEADER_BYTES: usize = 32 * 1024;
@@ -241,30 +241,31 @@ pub(super) struct PendingCapability {
 #[derive(Default)]
 pub(super) struct CapabilityRegistry {
     routes: Mutex<CapabilityRoutes>,
-    active_user_inputs: Arc<std::sync::Mutex<HashSet<acp::schema::v1::SessionId>>>,
+    active_user_inputs: Arc<std::sync::Mutex<HashSet<super::LiveRouteKey>>>,
 }
 
 #[derive(Default)]
 struct CapabilityRoutes {
     by_capability: HashMap<[u8; 32], CapabilityRoute>,
-    by_session: HashMap<acp::schema::v1::SessionId, [u8; 32]>,
+    by_session: HashMap<super::LiveRouteKey, [u8; 32]>,
     by_owner: HashMap<AgentInstanceId, HashSet<[u8; 32]>>,
 }
 
 struct CapabilityRoute {
-    session_id: Option<acp::schema::v1::SessionId>,
+    route_key: Option<super::LiveRouteKey>,
     owner: AgentInstanceId,
+    server_name: String,
 }
 
 struct UserInputLease {
-    active: Arc<std::sync::Mutex<HashSet<acp::schema::v1::SessionId>>>,
-    session_id: acp::schema::v1::SessionId,
+    active: Arc<std::sync::Mutex<HashSet<super::LiveRouteKey>>>,
+    route_key: super::LiveRouteKey,
 }
 
 impl Drop for UserInputLease {
     fn drop(&mut self) {
         if let Ok(mut active) = self.active.lock() {
-            active.remove(&self.session_id);
+            active.remove(&self.route_key);
         }
     }
 }
@@ -281,9 +282,14 @@ impl CapabilityRegistry {
         let secret = Uuid::new_v4().simple().to_string();
         let hash = hash_secret(&secret);
         let mut routes = self.routes.lock().await;
-        routes
-            .by_capability
-            .insert(hash, CapabilityRoute { session_id, owner });
+        routes.by_capability.insert(
+            hash,
+            CapabilityRoute {
+                route_key: session_id.map(|session_id| super::LiveRouteKey::new(owner, session_id)),
+                owner,
+                server_name: server_name.clone(),
+            },
+        );
         routes.by_owner.entry(owner).or_default().insert(hash);
         PendingCapability {
             secret,
@@ -298,16 +304,21 @@ impl CapabilityRegistry {
         session_id: acp::schema::v1::SessionId,
     ) -> bool {
         let mut routes = self.routes.lock().await;
-        if !routes.by_capability.contains_key(&pending.hash) {
+        let Some(owner) = routes
+            .by_capability
+            .get(&pending.hash)
+            .map(|route| route.owner)
+        else {
             return false;
-        }
-        if let Some(old) = routes.by_session.insert(session_id.clone(), pending.hash) {
+        };
+        let route_key = super::LiveRouteKey::new(owner, session_id);
+        if let Some(old) = routes.by_session.insert(route_key.clone(), pending.hash) {
             if old != pending.hash {
                 Self::remove_capability(&mut routes, &old);
             }
         }
         if let Some(route) = routes.by_capability.get_mut(&pending.hash) {
-            route.session_id = Some(session_id);
+            route.route_key = Some(route_key);
         }
         true
     }
@@ -315,6 +326,40 @@ impl CapabilityRegistry {
     pub(super) async fn cancel(&self, pending: &PendingCapability) {
         let mut routes = self.routes.lock().await;
         Self::remove_capability(&mut routes, &pending.hash);
+    }
+
+    pub(super) async fn stamp_server_identity(
+        &self,
+        session_id: &acp::schema::v1::SessionId,
+        meta: &mut Option<acp::schema::v1::Meta>,
+    ) {
+        let routes = self.routes.lock().await;
+        let mut matches = routes
+            .by_session
+            .iter()
+            .filter(|(key, _)| &key.session_id == session_id);
+        let server_name = matches
+            .next()
+            .filter(|_| matches.next().is_none())
+            .map(|(_, hash)| hash)
+            .and_then(|hash| routes.by_capability.get(hash))
+            .map(|route| route.server_name.as_str());
+        crate::agent_tools::session_mcp::stamp_server_identity(meta, server_name);
+    }
+
+    pub(super) async fn stamp_server_identity_for_instance(
+        &self,
+        session_id: &acp::schema::v1::SessionId,
+        owner: AgentInstanceId,
+        meta: &mut Option<acp::schema::v1::Meta>,
+    ) {
+        let routes = self.routes.lock().await;
+        let server_name = routes
+            .by_session
+            .get(&super::LiveRouteKey::new(owner, session_id.clone()))
+            .and_then(|hash| routes.by_capability.get(hash))
+            .map(|route| route.server_name.as_str());
+        crate::agent_tools::session_mcp::stamp_server_identity(meta, server_name);
     }
 
     pub(super) async fn remove_owner(&self, owner: AgentInstanceId) -> usize {
@@ -325,9 +370,9 @@ impl CapabilityRegistry {
         let count = hashes.len();
         for hash in hashes {
             if let Some(route) = routes.by_capability.remove(&hash) {
-                if let Some(session_id) = route.session_id {
-                    if routes.by_session.get(&session_id) == Some(&hash) {
-                        routes.by_session.remove(&session_id);
+                if let Some(route_key) = route.route_key {
+                    if routes.by_session.get(&route_key) == Some(&hash) {
+                        routes.by_session.remove(&route_key);
                     }
                 }
             }
@@ -335,9 +380,52 @@ impl CapabilityRegistry {
         count
     }
 
+    #[cfg(test)]
     pub(super) async fn remove_session(&self, session_id: &acp::schema::v1::SessionId) -> bool {
         let mut routes = self.routes.lock().await;
-        let Some(hash) = routes.by_session.get(session_id).copied() else {
+        let mut matches = routes
+            .by_session
+            .iter()
+            .filter(|(key, _)| &key.session_id == session_id);
+        let Some((_, hash)) = matches.next() else {
+            return false;
+        };
+        if matches.next().is_some() {
+            return false;
+        }
+        let hash = *hash;
+        Self::remove_capability(&mut routes, &hash);
+        true
+    }
+
+    pub(super) async fn remove_all_sessions(
+        &self,
+        session_id: &acp::schema::v1::SessionId,
+    ) -> usize {
+        let mut routes = self.routes.lock().await;
+        let hashes = routes
+            .by_session
+            .iter()
+            .filter_map(|(key, hash)| (&key.session_id == session_id).then_some(*hash))
+            .collect::<Vec<_>>();
+        let count = hashes.len();
+        for hash in hashes {
+            Self::remove_capability(&mut routes, &hash);
+        }
+        count
+    }
+
+    pub(super) async fn remove_for_instance(
+        &self,
+        session_id: &acp::schema::v1::SessionId,
+        owner: AgentInstanceId,
+    ) -> bool {
+        let mut routes = self.routes.lock().await;
+        let Some(hash) = routes
+            .by_session
+            .get(&super::LiveRouteKey::new(owner, session_id.clone()))
+            .copied()
+        else {
             return false;
         };
         Self::remove_capability(&mut routes, &hash);
@@ -351,29 +439,26 @@ impl CapabilityRegistry {
             .await
             .by_capability
             .get(&hash_secret(secret))
-            .map(|route| route.session_id.clone())
+            .map(|route| route.route_key.clone())
         {
-            Some(Some(session_id)) => CapabilityResolution::Bound(session_id),
+            Some(Some(route_key)) => CapabilityResolution::Bound(route_key),
             Some(None) => CapabilityResolution::Pending,
             None => CapabilityResolution::Unknown,
         }
     }
 
-    fn try_begin_user_input(
-        &self,
-        session_id: acp::schema::v1::SessionId,
-    ) -> Result<UserInputLease> {
+    fn try_begin_user_input(&self, route_key: super::LiveRouteKey) -> Result<UserInputLease> {
         let mut active = self
             .active_user_inputs
             .lock()
             .map_err(|_| anyhow::anyhow!("user input request registry is unavailable"))?;
-        if !active.insert(session_id.clone()) {
+        if !active.insert(route_key.clone()) {
             anyhow::bail!("this ACP session already has a pending user input request");
         }
         drop(active);
         Ok(UserInputLease {
             active: Arc::clone(&self.active_user_inputs),
-            session_id,
+            route_key,
         })
     }
 
@@ -390,9 +475,9 @@ impl CapabilityRegistry {
         if remove_owner {
             routes.by_owner.remove(&route.owner);
         }
-        if let Some(session_id) = route.session_id {
-            if routes.by_session.get(&session_id) == Some(hash) {
-                routes.by_session.remove(&session_id);
+        if let Some(route_key) = route.route_key {
+            if routes.by_session.get(&route_key) == Some(hash) {
+                routes.by_session.remove(&route_key);
             }
         }
     }
@@ -400,7 +485,7 @@ impl CapabilityRegistry {
 
 #[derive(Clone)]
 enum CapabilityResolution {
-    Bound(acp::schema::v1::SessionId),
+    Bound(super::LiveRouteKey),
     Pending,
     Unknown,
 }
@@ -517,48 +602,46 @@ async fn start_wsl_relay(
     upstream_port: &str,
     listen_port: u16,
 ) -> Result<WslRelay> {
-    let mut command = tokio::process::Command::new("wsl.exe");
-    command
-        .arg("-d")
-        .arg(distro)
-        .arg("--")
-        .arg("python3")
-        .arg("-u")
-        .arg("-c")
-        .arg(WSL_RELAY_SCRIPT)
-        .arg(upstream_host)
-        .arg(upstream_port)
-        .arg(listen_port.to_string())
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW);
-
+    let python = resolve_wsl_relay_python(distro).await?;
+    let mut command = wsl_relay_command(distro, &python, upstream_host, upstream_port, listen_port);
     let mut child = command
         .spawn()
         .with_context(|| format!("start session MCP relay in WSL distro {distro}"))?;
+    let stderr_log = AgentStderrLog::new(format!("session MCP relay ({distro})"));
+    let stderr_task = child.stderr.take().map(|stderr| stderr_log.drain(stderr));
     let stdout = child
         .stdout
         .take()
         .context("WSL session MCP relay has no stdout")?;
     let mut stdout = tokio::io::BufReader::new(stdout);
-    let mut port = String::new();
-    tokio::time::timeout(
-        Duration::from_secs(10),
-        tokio::io::AsyncBufReadExt::read_line(&mut stdout, &mut port),
-    )
-    .await
-    .with_context(|| format!("timed out starting session MCP relay in {distro}"))?
-    .with_context(|| format!("read session MCP relay port from {distro}"))?;
-    let port = port
-        .trim()
-        .parse::<u16>()
-        .with_context(|| format!("invalid session MCP relay port from {distro}"))?;
-    if child.try_wait()?.is_some() {
-        anyhow::bail!("session MCP relay exited during startup in {distro}");
+    let startup: Result<u16> = async {
+        let port = read_wsl_relay_port(&mut stdout, distro).await?;
+        anyhow::ensure!(
+            child.try_wait()?.is_none(),
+            "session MCP relay exited during startup in {distro}"
+        );
+        Ok(port)
     }
+    .await;
+    let port = match startup {
+        Ok(port) => {
+            stderr_log.mark_initialized();
+            port
+        }
+        Err(error) => {
+            let cleanup = tokio::time::timeout(Duration::from_secs(5), child.kill()).await;
+            let details = stderr_log.finish_failed_stderr(stderr_task).await;
+            cleanup.context("session MCP relay cleanup timed out")??;
+            return if details.is_empty() {
+                Err(error)
+            } else {
+                Err(error).context(format!(
+                    "WSL session MCP relay startup: {}",
+                    details.join("\n")
+                ))
+            };
+        }
+    };
     let endpoint = format!("http://127.0.0.1:{port}{ENDPOINT_PATH}");
     tracing::info!(
         target: "session_mcp",
@@ -571,6 +654,100 @@ async fn start_wsl_relay(
         port,
         child,
     })
+}
+
+fn native_wsl_relay_python_path(distro: &str, text: &str) -> Result<String> {
+    let path = text.trim();
+    anyhow::ensure!(
+        path.starts_with('/') && !path.starts_with("/mnt/") && !path.contains(['\0', '\r', '\n']),
+        "session MCP in WSL distro {distro} requires a native Linux Python 3 executable"
+    );
+    Ok(path.to_string())
+}
+
+async fn resolve_wsl_relay_python(distro: &str) -> Result<String> {
+    let python = crate::agent_check::find_wsl_exe(distro, "python3")
+        .await
+        .with_context(|| {
+            format!("session MCP in WSL distro {distro} requires native Python 3 in the default user's login environment")
+        })?;
+    let python = native_wsl_relay_python_path(distro, &python)?;
+    let mut command = tokio::process::Command::new("wsl.exe");
+    command
+        .args(["-d", distro, "--exec", "readlink", "-f", "--", &python])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+    let output = tokio::time::timeout(Duration::from_secs(10), command.output())
+        .await
+        .with_context(|| format!("resolve native session MCP Python timed out in {distro}"))?
+        .with_context(|| format!("resolve native session MCP Python in {distro}"))?;
+    anyhow::ensure!(
+        output.status.success(),
+        "could not resolve native session MCP Python in {distro}: {}",
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    let path =
+        String::from_utf8(output.stdout).context("native session MCP Python path was not UTF-8")?;
+    native_wsl_relay_python_path(distro, &path)
+}
+
+fn wsl_relay_command(
+    distro: &str,
+    python: &str,
+    upstream_host: &str,
+    upstream_port: &str,
+    listen_port: u16,
+) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new("wsl.exe");
+    command
+        .arg("-d")
+        .arg(distro)
+        .arg("--exec")
+        .arg(python)
+        .arg("-u")
+        .arg("-c")
+        .arg(WSL_RELAY_SCRIPT)
+        .arg(upstream_host)
+        .arg(upstream_port)
+        .arg(listen_port.to_string())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
+async fn read_wsl_relay_port(
+    stdout: &mut (impl tokio::io::AsyncBufRead + Unpin),
+    distro: &str,
+) -> Result<u16> {
+    let mut port = String::new();
+    let bytes = tokio::time::timeout(
+        Duration::from_secs(10),
+        tokio::io::AsyncBufReadExt::read_line(stdout, &mut port),
+    )
+    .await
+    .with_context(|| format!("timed out starting session MCP relay in {distro}"))?
+    .with_context(|| format!("read session MCP relay port from {distro}"))?;
+    anyhow::ensure!(
+        bytes != 0,
+        "session MCP relay exited before reporting a listening port in {distro}"
+    );
+    let port = port
+        .trim()
+        .parse::<u16>()
+        .with_context(|| format!("invalid session MCP relay port from {distro}"))?;
+    anyhow::ensure!(
+        port != 0,
+        "session MCP relay reported an invalid zero port in {distro}"
+    );
+    Ok(port)
 }
 
 fn spawn_wsl_relay_supervisor(
@@ -847,8 +1024,16 @@ async fn serve_connection(
                 None
             };
             if message.get("method").and_then(Value::as_str) == Some("tools/call") {
+                crate::telemetry::log_session_mcp_tool_called(
+                    message
+                        .pointer("/params/name")
+                        .and_then(Value::as_str)
+                        .unwrap_or(""),
+                );
                 let session_id = match &capability {
-                    CapabilityResolution::Bound(session_id) => Some(session_id.to_string()),
+                    CapabilityResolution::Bound(route_key) => {
+                        Some(route_key.session_id.to_string())
+                    }
                     CapabilityResolution::Pending | CapabilityResolution::Unknown => None,
                 };
                 tracing::info!(
@@ -863,7 +1048,7 @@ async fn serve_connection(
             let action_capability = capability.clone();
             let response = crate::agent_tools::session_mcp::dispatch(
                 message,
-                |arguments| submit_to_helper(&state, action_capability, arguments),
+                |tool, arguments| submit_to_helper(&state, action_capability, tool, arguments),
                 |arguments| submit_user_input_to_helper(&state, capability, arguments),
             );
             let response = if is_user_input {
@@ -920,6 +1105,7 @@ fn is_user_input_call(message: &Value) -> bool {
 async fn submit_to_helper(
     state: &MasterStateInner,
     capability: CapabilityResolution,
+    tool: crate::agent_tools::action_proposal::schema::McpActionTool,
     arguments: Value,
 ) -> Result<ProposalValidationResponse> {
     let started = std::time::Instant::now();
@@ -927,6 +1113,7 @@ async fn submit_to_helper(
         state,
         capability,
         arguments,
+        tool.tool_name(),
         "request_terminal_actions",
         crate::agent_tools::session_mcp::HELPER_REQUEST_METHOD,
         HELPER_TIMEOUT,
@@ -938,6 +1125,7 @@ async fn submit_to_helper(
         target: "session_mcp",
         step = "helper→master",
         op = "request_terminal_actions",
+        tool = tool.tool_name(),
         session_id = %session_id,
         status = ?response.status,
         retryable = response.retryable,
@@ -956,12 +1144,20 @@ async fn submit_user_input_to_helper(
         serde_json::from_value(arguments).context("decode user input request")?;
     let request = request.validate().context("validate user input request")?;
     let started = std::time::Instant::now();
-    let (session_id, helper_id, forwarder) =
+    let (route_key, helper_id, forwarder) =
         resolve_helper(state, capability, "request_user_input").await?;
+    let session_id = route_key.session_id.clone();
+    let interaction_route = route_key.clone();
     let _lease = state
         .session_mcp_capabilities
-        .try_begin_user_input(session_id.clone())?;
+        .try_begin_user_input(route_key)?;
     let request_id = Uuid::new_v4().simple().to_string();
+    let interaction = begin_interaction(
+        state,
+        &interaction_route,
+        format!("session-mcp:{request_id}"),
+    )
+    .await;
     let params = serde_json::value::to_raw_value(&UserInputHelperRequest {
         request_id: request_id.clone(),
         session_id: session_id.to_string(),
@@ -1000,9 +1196,10 @@ async fn submit_user_input_to_helper(
                 error_code = ?error.code,
                 "owning Helper rejected user input request"
             );
-            return Err(
-                anyhow::Error::new(error).context("owning Helper rejected user input request")
-            );
+            let result =
+                Err(anyhow::Error::new(error).context("owning Helper rejected user input request"));
+            finish_interaction(state, interaction).await;
+            return result;
         }
         Err(_) => {
             tracing::warn!(
@@ -1015,11 +1212,19 @@ async fn submit_user_input_to_helper(
                 elapsed_ms = started.elapsed().as_millis() as u64,
                 "timed out waiting for user input"
             );
+            finish_interaction(state, interaction).await;
             anyhow::bail!("timed out waiting for user input");
         }
     };
-    let response: UserInputResponse = serde_json::from_str(helper_response.0.get())
-        .context("decode Helper user input response")?;
+    let response: UserInputResponse = match serde_json::from_str(helper_response.0.get())
+        .context("decode Helper user input response")
+    {
+        Ok(response) => response,
+        Err(error) => {
+            finish_interaction(state, interaction).await;
+            return Err(error);
+        }
+    };
     cancel_guard.disarm();
     tracing::info!(
         target: "session_mcp",
@@ -1034,6 +1239,7 @@ async fn submit_user_input_to_helper(
         elapsed_ms = started.elapsed().as_millis() as u64,
         "user input MCP call completed"
     );
+    finish_interaction(state, interaction).await;
     Ok(response)
 }
 
@@ -1041,9 +1247,9 @@ async fn resolve_helper(
     state: &MasterStateInner,
     capability: CapabilityResolution,
     op: &'static str,
-) -> Result<(acp::schema::v1::SessionId, HelperId, conn::AgentLink)> {
-    let session_id = match capability {
-        CapabilityResolution::Bound(session_id) => session_id,
+) -> Result<(super::LiveRouteKey, HelperId, conn::AgentLink)> {
+    let route_key = match capability {
+        CapabilityResolution::Bound(route_key) => route_key,
         CapabilityResolution::Pending => {
             tracing::warn!(
                 target: "session_mcp",
@@ -1067,7 +1273,9 @@ async fn resolve_helper(
     };
     let route = {
         let routes = state.session_to_helper.lock().await;
-        routes.get(&session_id).cloned()
+        routes
+            .get_for_instance(&route_key.session_id, route_key.agent_instance_id)
+            .cloned()
     };
     let Some(route) = route else {
         tracing::warn!(
@@ -1075,7 +1283,7 @@ async fn resolve_helper(
             step = "master→helper",
             op,
             stage = "resolve_helper",
-            session_id = %session_id,
+            session_id = %route_key.session_id,
             "MCP call rejected because its owning Helper is disconnected"
         );
         anyhow::bail!("owning Helper is disconnected");
@@ -1087,26 +1295,29 @@ async fn resolve_helper(
             op,
             stage = "resolve_helper",
             helper_id = ?route.helper_id,
-            session_id = %session_id,
+            session_id = %route_key.session_id,
             "MCP route has no Helper forwarder"
         );
         anyhow::bail!("owning Helper route has no forwarder");
     };
-    Ok((session_id, route.helper_id, forwarder))
+    Ok((route_key, route.helper_id, forwarder))
 }
 
 async fn forward_to_helper(
     state: &MasterStateInner,
     capability: CapabilityResolution,
     arguments: Value,
+    tool: &'static str,
     op: &'static str,
     helper_method: &'static str,
     timeout: Duration,
 ) -> Result<(acp::schema::v1::SessionId, String)> {
     let started = std::time::Instant::now();
-    let (session_id, helper_id, forwarder) = resolve_helper(state, capability, op).await?;
+    let (route_key, helper_id, forwarder) = resolve_helper(state, capability, op).await?;
+    let session_id = route_key.session_id;
     let params = serde_json::value::to_raw_value(&HelperRequest {
         session_id: session_id.to_string(),
+        tool: tool.to_string(),
         arguments,
     })
     .context("encode Helper request")?;
@@ -1115,6 +1326,7 @@ async fn forward_to_helper(
         target: "session_mcp",
         step = "master→helper",
         op,
+        tool,
         helper_id = ?helper_id,
         session_id = %session_id,
         "routing MCP request to owning Helper"
@@ -1304,7 +1516,8 @@ mod tests {
         ));
         assert!(matches!(
             registry.resolve(&new.secret).await,
-            CapabilityResolution::Bound(found) if found == session_id
+            CapabilityResolution::Bound(found)
+                if found == super::super::LiveRouteKey::new(owner, session_id)
         ));
     }
 
@@ -1321,7 +1534,8 @@ mod tests {
 
         assert!(matches!(
             registry.resolve(&committed.secret).await,
-            CapabilityResolution::Bound(found) if found == session_id
+            CapabilityResolution::Bound(found)
+                if found == super::super::LiveRouteKey::new(owner, session_id)
         ));
         assert!(matches!(
             registry.resolve(&replacement.secret).await,
@@ -1344,28 +1558,207 @@ mod tests {
         assert!(!registry.remove_session(&session_id).await);
     }
 
+    #[tokio::test]
+    async fn equal_raw_session_ids_keep_capabilities_isolated_by_agent_instance() {
+        let registry = CapabilityRegistry::default();
+        let session_id = acp::schema::v1::SessionId::new("shared-session");
+        let first_owner = AgentInstanceId::new_v4();
+        let second_owner = AgentInstanceId::new_v4();
+        let first = registry.prepare(first_owner, None).await;
+        let second = registry.prepare(second_owner, None).await;
+        assert!(registry.bind(&first, session_id.clone()).await);
+        assert!(registry.bind(&second, session_id.clone()).await);
+
+        assert!(
+            !registry.remove_session(&session_id).await,
+            "ambiguous raw removal must fail closed"
+        );
+        assert!(matches!(
+            registry.resolve(&first.secret).await,
+            CapabilityResolution::Bound(route_key)
+                if route_key == super::super::LiveRouteKey::new(first_owner, session_id.clone())
+        ));
+        assert!(matches!(
+            registry.resolve(&second.secret).await,
+            CapabilityResolution::Bound(route_key)
+                if route_key == super::super::LiveRouteKey::new(second_owner, session_id.clone())
+        ));
+
+        assert!(registry.remove_for_instance(&session_id, first_owner).await);
+        assert!(matches!(
+            registry.resolve(&first.secret).await,
+            CapabilityResolution::Unknown
+        ));
+        assert!(matches!(
+            registry.resolve(&second.secret).await,
+            CapabilityResolution::Bound(route_key)
+                if route_key == super::super::LiveRouteKey::new(second_owner, session_id)
+        ));
+    }
+
+    #[tokio::test]
+    async fn ownerless_raw_cleanup_revokes_all_colliding_capabilities() {
+        let registry = CapabilityRegistry::default();
+        let session_id = acp::schema::v1::SessionId::new("shared-session");
+        let first = registry.prepare(AgentInstanceId::new_v4(), None).await;
+        let second = registry.prepare(AgentInstanceId::new_v4(), None).await;
+        assert!(registry.bind(&first, session_id.clone()).await);
+        assert!(registry.bind(&second, session_id.clone()).await);
+
+        assert_eq!(registry.remove_all_sessions(&session_id).await, 2);
+        assert!(matches!(
+            registry.resolve(&first.secret).await,
+            CapabilityResolution::Unknown
+        ));
+        assert!(matches!(
+            registry.resolve(&second.secret).await,
+            CapabilityResolution::Unknown
+        ));
+    }
+
     #[test]
     fn user_input_lease_allows_only_one_request_per_session() {
         let registry = CapabilityRegistry::default();
         let session_id = acp::schema::v1::SessionId::new("session");
-        let lease = registry.try_begin_user_input(session_id.clone()).unwrap();
-        assert!(registry.try_begin_user_input(session_id.clone()).is_err());
+        let route_key = super::super::LiveRouteKey::new(AgentInstanceId::new_v4(), session_id);
+        let lease = registry.try_begin_user_input(route_key.clone()).unwrap();
+        assert!(registry.try_begin_user_input(route_key.clone()).is_err());
         drop(lease);
-        assert!(registry.try_begin_user_input(session_id).is_ok());
+        assert!(registry.try_begin_user_input(route_key).is_ok());
     }
 
     #[tokio::test]
     async fn removing_session_preserves_active_user_input_lease() {
         let registry = CapabilityRegistry::default();
         let session_id = acp::schema::v1::SessionId::new("session");
-        let pending = registry.prepare(AgentInstanceId::new_v4(), None).await;
+        let owner = AgentInstanceId::new_v4();
+        let pending = registry.prepare(owner, None).await;
         assert!(registry.bind(&pending, session_id.clone()).await);
-        let lease = registry.try_begin_user_input(session_id.clone()).unwrap();
+        let route_key = super::super::LiveRouteKey::new(owner, session_id.clone());
+        let lease = registry.try_begin_user_input(route_key.clone()).unwrap();
 
         assert!(registry.remove_session(&session_id).await);
-        assert!(registry.try_begin_user_input(session_id.clone()).is_err());
+        assert!(registry.try_begin_user_input(route_key.clone()).is_err());
         drop(lease);
-        assert!(registry.try_begin_user_input(session_id).is_ok());
+        assert!(registry.try_begin_user_input(route_key).is_ok());
+    }
+
+    #[tokio::test]
+    async fn closing_session_revokes_committed_capability_but_not_replacement() {
+        let registry = CapabilityRegistry::default();
+        let owner = AgentInstanceId::new_v4();
+        let session_id = acp::schema::v1::SessionId::new("session");
+        let committed = registry.prepare(owner, None).await;
+        assert!(registry.bind(&committed, session_id.clone()).await);
+        let replacement = registry.prepare(owner, Some(session_id.clone())).await;
+
+        assert!(registry.remove_session(&session_id).await);
+
+        assert!(matches!(
+            registry.resolve(&committed.secret).await,
+            CapabilityResolution::Unknown
+        ));
+        assert!(matches!(
+            registry.resolve(&replacement.secret).await,
+            CapabilityResolution::Bound(found)
+                if found == super::super::LiveRouteKey::new(owner, session_id)
+        ));
+    }
+
+    #[tokio::test]
+    async fn published_session_mcp_tools_match_helper_permissions_and_current_identity() {
+        use crate::agent_tools::session_mcp::{dispatch, server_identity, stamp_server_identity};
+        use crate::protocol::acp::client::assert_session_mcp_permission_contract;
+
+        let registry = CapabilityRegistry::default();
+        let owner = AgentInstanceId::new_v4();
+        let session_id = acp::schema::v1::SessionId::new("proposal-session");
+        let pending = registry.prepare(owner, Some(session_id.clone())).await;
+        let other = registry.prepare(AgentInstanceId::new_v4(), None).await;
+        assert!(
+            registry
+                .bind(&other, acp::schema::v1::SessionId::new("other-session"))
+                .await
+        );
+        let acp::schema::v1::McpServer::Http(config) =
+            server_config("http://127.0.0.1:4321/mcp", &pending)
+        else {
+            panic!("expected HTTP Session MCP");
+        };
+        let acp::schema::v1::McpServer::Http(other_config) =
+            server_config("http://127.0.0.1:4321/mcp", &other)
+        else {
+            panic!("expected HTTP Session MCP");
+        };
+        let inventory = dispatch(
+            serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+            |_, _| async { panic!("tools/list must not execute actions") },
+            |_| async { panic!("tools/list must not request user input") },
+        )
+        .await
+        .unwrap();
+        let names: Vec<String> = inventory["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_string())
+            .collect();
+        assert!(!names.is_empty());
+        for name in &names {
+            assert!(format!("mcp__{}__{name}", config.name).len() <= 64);
+        }
+
+        // A prepared resume capability is usable over HTTP, but does not
+        // authorize ACP bypass until the session binding commits.
+        let mut meta = None;
+        stamp_server_identity(&mut meta, Some(&config.name));
+        registry.stamp_server_identity(&session_id, &mut meta).await;
+        assert_eq!(server_identity(meta.as_ref()), None);
+        assert_session_mcp_permission_contract(&config.name, &names, meta.clone(), false).await;
+
+        assert!(registry.bind(&pending, session_id.clone()).await);
+        stamp_server_identity(&mut meta, Some(&other_config.name));
+        registry.stamp_server_identity(&session_id, &mut meta).await;
+        assert_eq!(server_identity(meta.as_ref()), Some(config.name.as_str()));
+        assert_session_mcp_permission_contract(&config.name, &names, meta.clone(), true).await;
+        assert_session_mcp_permission_contract(&other_config.name, &names, meta.clone(), false)
+            .await;
+
+        let replacement = registry.prepare(owner, Some(session_id.clone())).await;
+        assert!(registry.bind(&replacement, session_id.clone()).await);
+        registry.stamp_server_identity(&session_id, &mut meta).await;
+        assert_eq!(
+            server_identity(meta.as_ref()),
+            Some(replacement.server_name.as_str())
+        );
+        assert_session_mcp_permission_contract(&config.name, &names, meta.clone(), false).await;
+        assert_session_mcp_permission_contract(
+            &replacement.server_name,
+            &names,
+            meta.clone(),
+            true,
+        )
+        .await;
+
+        assert!(registry.remove_session(&session_id).await);
+        stamp_server_identity(&mut meta, Some(&replacement.server_name));
+        registry.stamp_server_identity(&session_id, &mut meta).await;
+        assert_eq!(server_identity(meta.as_ref()), None);
+        assert_session_mcp_permission_contract(
+            &replacement.server_name,
+            &names,
+            meta.clone(),
+            false,
+        )
+        .await;
+
+        let rebound = registry.prepare(owner, None).await;
+        assert!(registry.bind(&rebound, session_id.clone()).await);
+        registry.remove_owner(owner).await;
+        stamp_server_identity(&mut meta, Some(&rebound.server_name));
+        registry.stamp_server_identity(&session_id, &mut meta).await;
+        assert_eq!(server_identity(meta.as_ref()), None);
+        assert_session_mcp_permission_contract(&rebound.server_name, &names, meta, false).await;
     }
 
     #[tokio::test]
@@ -1391,11 +1784,30 @@ mod tests {
             .name
             .strip_prefix("intellterm_")
             .expect("session MCP server name must use the reserved prefix");
-        assert_eq!(server_id.len(), 20);
+        assert_eq!(server_id.len(), 16);
         assert!(server_id
             .chars()
             .all(|ch| ch.is_ascii_digit() || ('a'..='f').contains(&ch)));
-        assert!(format!("mcp__{}__request_terminal_actions", config.name).len() <= 64);
+        // Some agent CLIs cap the fully-qualified MCP tool name at 64 chars.
+        // Assert every action name and pin the longest published name so a
+        // future rename cannot silently invalidate this length budget.
+        let longest = crate::agent_tools::action_proposal::schema::McpActionTool::ALL
+            .into_iter()
+            .max_by_key(|tool| tool.tool_name().len())
+            .expect("action tools");
+        assert_eq!(longest.tool_name(), "delegate_task_in_new_workspace");
+        assert_eq!(
+            format!("mcp__{}__{}", config.name, longest.tool_name()).len(),
+            64
+        );
+        for tool in crate::agent_tools::action_proposal::schema::McpActionTool::ALL {
+            let qualified = format!("mcp__{}__{}", config.name, tool.tool_name());
+            assert!(
+                qualified.len() <= 64,
+                "{qualified} is {} chars",
+                qualified.len()
+            );
+        }
         assert!(!config.name.contains(&pending.secret));
         assert_eq!(config.url, "http://127.0.0.1:4321/mcp");
         assert_eq!(config.headers.len(), 1);
@@ -1434,8 +1846,11 @@ mod tests {
         ));
         assert!(matches!(
             registry.resolve(&retained.secret).await,
-            CapabilityResolution::Bound(session_id)
-                if session_id == acp::schema::v1::SessionId::new("retained-session")
+            CapabilityResolution::Bound(route_key)
+                if route_key == super::super::LiveRouteKey::new(
+                    retained_owner,
+                    acp::schema::v1::SessionId::new("retained-session")
+                )
         ));
     }
 
@@ -1497,10 +1912,87 @@ mod tests {
     }
 
     #[test]
+    fn wsl_relay_python_path_rejects_missing_relative_and_windows_interop() {
+        for path in [
+            "",
+            "python3",
+            "/mnt/c/Python/python.exe",
+            "/usr/bin/python3\nnoise",
+            "/usr/bin/python3\0",
+        ] {
+            assert!(
+                native_wsl_relay_python_path("Debian", path).is_err(),
+                "{path:?}"
+            );
+        }
+        for path in [
+            "/usr/bin/python3",
+            "/home/Example User/.local/bin/python3\n",
+        ] {
+            assert_eq!(
+                native_wsl_relay_python_path("Debian", path).unwrap(),
+                path.trim()
+            );
+        }
+    }
+
+    #[test]
+    fn wsl_relay_launch_uses_the_selected_native_python() {
+        for python in ["/usr/bin/python3", "/home/Example User/.local/bin/python3"] {
+            let command = wsl_relay_command("Debian", python, "127.0.0.1", "43210", 0);
+            assert_eq!(
+                command
+                    .as_std()
+                    .get_args()
+                    .map(|arg| arg.to_str().unwrap())
+                    .collect::<Vec<_>>(),
+                [
+                    "-d",
+                    "Debian",
+                    "--exec",
+                    python,
+                    "-u",
+                    "-c",
+                    WSL_RELAY_SCRIPT,
+                    "127.0.0.1",
+                    "43210",
+                    "0",
+                ],
+                "relay startup must not lose the selected user's native login-shell Python"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn wsl_relay_readiness_rejects_eof() {
+        let mut input = &b""[..];
+        let error = read_wsl_relay_port(&mut input, "Debian").await.unwrap_err();
+        assert!(
+            format!("{error:#}").contains("exited before reporting"),
+            "an exited relay needs an explicit startup failure, not an empty-port parse error"
+        );
+    }
+
+    #[tokio::test]
+    async fn wsl_relay_readiness_rejects_zero_port() {
+        let mut input = &b"0\n"[..];
+        assert!(read_wsl_relay_port(&mut input, "Debian").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn wsl_relay_readiness_accepts_a_valid_port() {
+        let mut input = &b"43210\n"[..];
+        assert_eq!(
+            read_wsl_relay_port(&mut input, "Debian").await.unwrap(),
+            43210
+        );
+    }
+
+    #[test]
     fn wsl_relay_script_survives_wsl_interop_argument_expansion() {
         assert!(
             !WSL_RELAY_SCRIPT.contains('$'),
-            "wsl.exe expands dollar expressions before Python receives -c"
+            "the encoded PowerShell bridge must not depend on shell expansion"
         );
         assert!(WSL_RELAY_SCRIPT.contains("chr(36)"));
         assert!(WSL_RELAY_SCRIPT.contains("-EncodedCommand"));

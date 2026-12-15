@@ -10,6 +10,10 @@
 
 #include "pch.h"
 #include "TerminalPage.h"
+#include "ContentManager.h"
+#include "../inc/AgentRegistry.h"
+#include "../inc/AgentPaneRestore.h"
+#include "../inc/AgentProfileUtils.h"
 #include "Utils.h"
 #include "../../types/inc/utils.hpp"
 #include "../../inc/til/string.h"
@@ -18,14 +22,18 @@
 
 #include "AgentPaneContent.h"
 #include "AgentPaneLog.h"
+#include "ShellIntegrationSweep.h"
 #include "SharedWta.h"
 #include "TabRowControl.h"
+#include "AgentIconUtils.h"
+#include "TabStrip.h"
 #include "DebugTapConnection.h"
 #include "DesktopNotification.h"
 #include "..\TerminalSettingsModel\FileUtils.h"
 #include "../TerminalSettingsAppAdapterLib/TerminalSettings.h"
 
 #include <shlobj.h>
+#include <sddl.h>
 
 using namespace winrt;
 using namespace winrt::Windows::Foundation::Collections;
@@ -54,6 +62,36 @@ namespace winrt
 
 namespace winrt::TerminalApp::implementation
 {
+    winrt::hstring TerminalPage::_AgentIconForControl(const TermControl& control,
+                                                      const winrt::hstring& profileIcon,
+                                                      const winrt::Microsoft::Terminal::Settings::Model::Profile& profile)
+    {
+        if (control)
+        {
+            auto providerId = winrt::get_self<ContentManager>(_manager)->NativeAgentProviderId(control.ContentId());
+            if (const auto agentInfo = _RichTabAgentInfoForControl(control);
+                agentInfo && !agentInfo->providerId.empty() &&
+                (agentInfo->status == "Idle" || agentInfo->status == "Working" ||
+                 agentInfo->status == "Attention" || agentInfo->status == "Error"))
+            {
+                providerId = winrt::to_hstring(agentInfo->providerId);
+            }
+            if (!providerId.empty())
+            {
+                if (profile && ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(profile.AgentProfileId(), providerId))
+                {
+                    return profile.Icon().Resolved();
+                }
+                if (const auto generatedProfile = _FindNativeAgentProfile(providerId, {}))
+                {
+                    return generatedProfile.Icon().Resolved();
+                }
+                return L"ms-appx:///AgentIcons/generic.svg";
+            }
+        }
+        return profileIcon;
+    }
+
     // Method Description:
     // - Open a new tab. This will create the TerminalControl hosting the
     //   terminal, and add a new Tab to our list of tabs. The method can
@@ -81,7 +119,7 @@ namespace winrt::TerminalApp::implementation
             const auto settings{ Settings::TerminalSettings::CreateWithNewTerminalArgs(_settings, newTerminalArgs) };
 
             // Try to handle auto-elevation
-            if (_maybeElevate(newTerminalArgs, settings, profile))
+            if (!newTerminalArgs.ContentId() && _maybeElevate(newTerminalArgs.Copy().as<NewTerminalArgs>(), settings, profile))
             {
                 return S_OK;
             }
@@ -92,8 +130,7 @@ namespace winrt::TerminalApp::implementation
 
         // This call to _MakePane won't return nullptr, we already checked that
         // case above with the _maybeElevate call.
-        _CreateNewTabFromPane(_MakePane(newContentArgs, nullptr), -1, openInBackground);
-        return S_OK;
+        return _CreateNewTabFromPane(_MakePane(newContentArgs, nullptr), -1, openInBackground) ? S_OK : S_FALSE;
     }
     CATCH_RETURN();
 
@@ -105,6 +142,24 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_InitializeTab(winrt::com_ptr<Tab> newTabImpl, uint32_t insertPosition, bool openInBackground)
     {
         newTabImpl->Initialize();
+
+        if (_pendingNewTabLoadSession)
+        {
+            auto pending = std::move(*_pendingNewTabLoadSession);
+            _pendingNewTabLoadSession.reset();
+            newTabImpl->SuppressAgentPrewarm();
+            if (!pending.agentId.empty())
+            {
+                newTabImpl->SetAgentOverride(
+                    pending.agentId,
+                    pending.agentModel,
+                    {},
+                    pending.agentSource,
+                    pending.agentWslDistro,
+                    Tab::AgentOverrideOrigin::Restore);
+            }
+            _pendingLoadSessions[newTabImpl->StableId()] = std::move(pending);
+        }
 
         // If insert position is not passed, calculate it
         if (insertPosition == -1)
@@ -119,13 +174,16 @@ namespace winrt::TerminalApp::implementation
                 }
             }
         }
+        insertPosition = std::clamp(insertPosition, _PinnedTabCount(), _tabs.Size());
 
         // Add the new tab to the list of our tabs.
         _tabs.InsertAt(insertPosition, *newTabImpl);
         _mruTabs.Append(*newTabImpl);
+        _NotifyRestoredSessionBindings(newTabImpl);
 
         newTabImpl->SetDispatch(*_actionDispatch);
         newTabImpl->SetActionMap(_settings.ActionMap());
+        newTabImpl->SetVerticalTabLayout(_isVerticalLayout);
 
         // Give the tab its index in the _tabs vector so it can manage its own SwitchToTab command.
         _UpdateTabIndices();
@@ -136,11 +194,63 @@ namespace winrt::TerminalApp::implementation
         // Don't capture a strong ref to the tab. If the tab is removed as this
         // is called, we don't really care anymore about handling the event.
         auto weakTab = make_weak(newTabImpl);
+        newTabImpl->SetHeaderResolver([weakTab, weakThis = get_weak()](const bool realize) -> TerminalApp::TabHeaderControl {
+            const auto page = weakThis.get();
+            const auto tab = weakTab.get();
+            return page && tab ?
+                       winrt::get_self<implementation::TabStrip>(page->_tabStrip)->HeaderForTab(tab->TabViewItem(), realize).try_as<TerminalApp::TabHeaderControl>() :
+                       nullptr;
+        });
 
         // When the tab's active pane changes, we'll want to lookup a new icon
         // for it. The Title change will be propagated upwards through the tab's
         // PropertyChanged event handler.
         newTabImpl->ActivePaneChanged({ get_weak(), &TerminalPage::_activePaneChanged });
+        newTabImpl->Focused([weakTab, weakThis{ get_weak() }]() {
+            if (const auto page = weakThis.get())
+            {
+                if (const auto tab = weakTab.get())
+                {
+                    page->_ReadFocusedPaneAgentActivity(*tab);
+                }
+            }
+        });
+        newTabImpl->PaneProjectionChanged([weakTab, weakThis{ get_weak() }]() {
+            const auto page = weakThis.get();
+            const auto tab = weakTab.get();
+            if (page && tab)
+            {
+                page->_RefreshTabUnreadActivity(*tab);
+                tab->RefreshToolTip();
+                page->_ApplyTabListProjection(*tab);
+                if (tab->KeepRunning())
+                {
+                    winrt::get_self<implementation::ContentManager>(page->_manager)->UpdateKeepRunningTab(*tab);
+                }
+            }
+        });
+        newTabImpl->TabColorChanged([weakTab, weakThis{ get_weak() }]() {
+            const auto page = weakThis.get();
+            const auto tab = weakTab.get();
+            if (page && tab && page->_isVerticalLayout)
+            {
+                if (page->_DeferSidebarUpdates())
+                {
+                    return;
+                }
+                winrt::get_self<implementation::TabStrip>(page->_tabStrip)->RefreshTabColor(tab->TabViewItem());
+                page->_UpdateSidebarHistoryCurrentSession();
+            }
+        });
+        newTabImpl->PinRequested([weakTab, weakThis{ get_weak() }](bool pinned) {
+            if (const auto page = weakThis.get())
+            {
+                if (const auto tab = weakTab.get())
+                {
+                    page->_RequestPinTab(tab, pinned);
+                }
+            }
+        });
 
         // The RaiseVisualBell event has been bubbled up to here from the pane,
         // the next part of the chain is bubbling up to app logic, which will
@@ -168,10 +278,19 @@ namespace winrt::TerminalApp::implementation
         });
 
         auto tabViewItem = newTabImpl->TabViewItem();
-        _tabItems().InsertAt(insertPosition, tabViewItem);
 
-        // Set this tab's icon to the icon from the content
+        // Initialize the icon before the item enters the visual collection so
+        // the tab header does not render a text-only first frame.
         _UpdateTabIcon(*newTabImpl);
+
+        // Prepare vertical chrome before the item enters the visual collection
+        // so its first rendered frame already has the final shape.
+        if (_isVerticalLayout)
+        {
+            winrt::get_self<implementation::TabStrip>(_tabStrip)->PrepareTabItem(tabViewItem);
+        }
+
+        _tabItems().InsertAt(insertPosition, tabViewItem);
 
         tabViewItem.PointerPressed({ this, &TerminalPage::_OnTabPointerPressed });
 
@@ -202,7 +321,26 @@ namespace winrt::TerminalApp::implementation
         newTabImpl->RequestFocusActiveControl([weakThis{ get_weak() }]() {
             if (const auto page{ weakThis.get() })
             {
-                page->_FocusCurrentTab(false);
+                if (!page->_suppressTabFocusRequests)
+                {
+                    page->_FocusCurrentTab(false);
+                }
+            }
+        });
+
+        newTabImpl->TabLayoutChangeRequested([weakThis{ get_weak() }](auto&&, const TabLayout target) {
+            if (const auto page{ weakThis.get() })
+            {
+                page->_RequestTabLayoutChange(target);
+            }
+        });
+
+        newTabImpl->KeepRunningEnabledByUser([weakTab, weakThis{ get_weak() }]() {
+            const auto page = weakThis.get();
+            const auto tab = weakTab.get();
+            if (page && tab && page->_GetTabIndex(*tab))
+            {
+                page->_LogKeepRunningMarked(tab);
             }
         });
 
@@ -233,39 +371,28 @@ namespace winrt::TerminalApp::implementation
         // once" silently broke autofix on every fresh tab. With pre-warm,
         // autofix works on every tab from the moment the tab opens.
         //
-        // The actual spawn is deferred to the same low-priority dispatcher
-        // tick as the cross-window drag rename walk below — that way
-        // (a) drag-in tabs that arrive with their own agent pane skip the
-        // pre-warm (see the `agentLeavesSeen == 0` guard there), and
-        // (b) tab initialization isn't blocked on conpty + helper spawn.
-
-        // Cross-window agent-pane drag — finalize the rename and re-wire
-        // bottom-bar events for any agent pane that arrived via the drag-in
-        // path. `_MakeTerminalPane` re-wraps the ContentId-reattached pane
-        // into AgentPaneContent and stashes the source StableId.
-        //
-        // CRITICAL: the agent pane is added to the Tab via a SUBSEQUENT
-        // SplitPane action (cross-window drag serializes as NewTab + one
-        // SplitPane per extra pane). At the moment _InitializeTab runs, the
-        // Tab contains only the first pane — the agent pane SplitPane hasn't
-        // executed yet. A synchronous walk here would miss the agent pane
-        // entirely, `tab_renamed` would never fire, and the helper would keep
-        // owning the old (now-gone) tab id; C++ would then immediately stash
-        // the just-arrived agent pane based on the helper's stale
-        // pane_open=false state, and the user sees "agent pane gone after
-        // drag".
-        //
-        // Defer the walk to a low-priority dispatcher tick so subsequent
-        // SplitPane actions land first. Idempotent: a regular new tab (no
-        // agent pane) just no-ops here.
+        // Defer the spawn so tab initialization is not blocked on conpty and
+        // helper startup.
         if (auto dispatcher = winrt::Windows::System::DispatcherQueue::GetForCurrentThread())
         {
             auto weakSelf = get_weak();
             auto weakTab = make_weak(newTabImpl);
-            dispatcher.TryEnqueue(winrt::Windows::System::DispatcherQueuePriority::Low, [weakSelf, weakTab]() {
+            // Read now, not in the callback: by the time the low-priority tick
+            // runs, the replay may have finished even though this tab's own
+            // agent pane is still queued behind it.
+            const auto deferPrewarm =
+                _startupActionReplayDepth > 0 || _pendingFreEnsureAgentPaneVisible;
+            if (deferPrewarm)
+            {
+                // Queue synchronously. The low-priority callback below runs
+                // after `_PrewarmAgentPanesAfterStartup` for the last tabs of a
+                // batch, so recording there would miss them entirely.
+                _tabsAwaitingPrewarm.emplace_back(make_weak(newTabImpl));
+            }
+            auto initializeDeferred = [weakSelf, weakTab, deferPrewarm]() {
                 const auto self = weakSelf.get();
                 const auto tabImplCom = weakTab.get();
-                if (!self || !tabImplCom)
+                if (!self || !tabImplCom || !self->_GetTabIndex(*tabImplCom))
                 {
                     return;
                 }
@@ -276,15 +403,10 @@ namespace winrt::TerminalApp::implementation
                 }
                 const auto newTabId = tabImplCom->StableId();
                 int agentLeavesSeen = 0;
-                int isAgentPaneLeaves = 0;
-                rootPane->WalkTree([self, &tabImplCom, &newTabId, &agentLeavesSeen, &isAgentPaneLeaves](const std::shared_ptr<Pane>& p) -> void {
+                rootPane->WalkTree([self, &tabImplCom, &newTabId, &agentLeavesSeen](const std::shared_ptr<Pane>& p) -> void {
                     if (!p)
                     {
                         return;
-                    }
-                    if (p->IsAgentPane())
-                    {
-                        ++isAgentPaneLeaves;
                     }
                     if (p->GetContent() && p->GetContent().try_as<winrt::TerminalApp::AgentPaneContent>())
                     {
@@ -299,75 +421,55 @@ namespace winrt::TerminalApp::implementation
                     {
                         return;
                     }
-                    const auto impl = winrt::get_self<winrt::TerminalApp::implementation::AgentPaneContent>(content);
-                    if (!impl)
-                    {
-                        return;
-                    }
                     self->_WireAgentPaneEvents(content, tabImplCom);
 
+                    const auto impl = winrt::get_self<winrt::TerminalApp::implementation::AgentPaneContent>(content);
+                    if (tabImplCom->GetLeafPaneCount() > 1 && impl->TakeHiddenAfterTransfer())
+                    {
+                        tabImplCom->StashAgentPane();
+                    }
                     if (const auto sourceProfileGuid = impl->TakePendingAgentSourceProfileGuid())
                     {
                         tabImplCom->AgentSourceProfileGuid(*sourceProfileGuid);
                     }
+
                     const auto oldTabId = impl->TakePendingRenameFromTabId();
                     if (oldTabId.empty() || oldTabId == newTabId)
                     {
-                        _agentPaneLog(
-                            std::string{ "_InitializeTab(deferred): agent pane found but skipping tab_renamed (oldEmpty=" } +
-                            (oldTabId.empty() ? "true" : "false") + " sameAsNew=" +
-                            (oldTabId == newTabId ? "true" : "false") + " new=" +
-                            winrt::to_string(newTabId) + ")");
                         return;
                     }
 
-                    Json::Value evt;
-                    evt["type"] = "event";
-                    evt["method"] = "tab_renamed";
                     Json::Value params;
                     params["old_tab_id"] = winrt::to_string(oldTabId);
                     params["new_tab_id"] = winrt::to_string(newTabId);
-                    // Dest window id — helper updates stale self.window_id
-                    // when rekeying (see app.rs tab_renamed handler).
                     params["window_id"] = std::to_string(self->_WindowProperties.WindowId());
-                    evt["params"] = params;
-                    Json::StreamWriterBuilder wb;
-                    wb["indentation"] = "";
-                    const auto payload = winrt::to_hstring(Json::writeString(wb, evt));
                     _agentPaneLog(
                         std::string{ "_InitializeTab(deferred): emitting tab_renamed old=" } +
                         winrt::to_string(oldTabId) + " new=" + winrt::to_string(newTabId));
-                    self->ProtocolVtSequenceReceived.raise(*self, payload);
+                    self->_RaiseProtocolEvent("tab_renamed", params);
                 });
-                _agentPaneLog(
-                    std::string{ "_InitializeTab(deferred): post-walk summary new=" } +
-                    winrt::to_string(newTabId) +
-                    " isAgentPaneLeaves=" + std::to_string(isAgentPaneLeaves) +
-                    " agentLeavesSeen=" + std::to_string(agentLeavesSeen));
+
+                // CLI tracking is a background consumer even if this tab
+                // suppresses assistant pre-warm or restores only shell panes.
+                if (self->_settings.GlobalSettings().EffectiveAgentSessionManagementEnabled())
+                {
+                    self->_EnsureSharedWtaService();
+                }
 
                 // Pre-warm a stashed agent pane on this tab so the helper is
-                // running from the start (autofix needs it). Skipped if the
-                // tab already arrived with an agent pane via cross-window
-                // drag-in that landed before this deferred tick fired
-                // (`agentLeavesSeen > 0`). `_AutoCreateHiddenAgentPaneShared`
-                // itself short-circuits if wta isn't available or policy
-                // blocks all agents, and the early-return on
-                // `GetActiveTerminalControl() == null` skips the settings tab.
-                //
-                // NOTE on the race with cross-window drag-in: pre-warm fires
-                // here unconditionally (when `agentLeavesSeen == 0`), even
-                // though a drag-in's SplitPane action might land AFTER this
-                // tick and add a second AgentPaneContent on the same tab.
-                // The de-duplication happens on the drag-in side instead:
-                // `_MakeTerminalPane`'s re-wrap path closes any existing
-                // agent pane on the destination tab before installing its
-                // own. That's a per-tab decision (we know FOR SURE the drag
-                // is targeting this specific tab because the focused tab is
-                // its destination), so it doesn't suffer the false-positive
-                // problem a global "is any drag in flight?" check would
-                // have (window-A-drag would erroneously block window-B's
-                // unrelated new-tab pre-warm).
-                if (agentLeavesSeen == 0)
+                // running from the start (autofix needs it). A transferred
+                // pane keeps its existing helper and skips this path, and a
+                // tab created while a startup batch is replaying skips it so a
+                // blank pre-warm cannot race the agent pane that batch is
+                // about to restore — `_PrewarmAgentPanesAfterStartup` covers
+                // whatever the replay left without one.
+                if (deferPrewarm)
+                {
+                    _agentPaneLog(
+                        std::string{ "_InitializeTab(deferred): startup replay owns the agent pane for tab " } +
+                        winrt::to_string(newTabId));
+                }
+                else if (agentLeavesSeen == 0 && !tabImplCom->AgentPrewarmSuppressed())
                 {
                     _agentPaneLog(
                         std::string{ "_InitializeTab(deferred): pre-warming stashed agent pane on tab " } +
@@ -376,14 +478,17 @@ namespace winrt::TerminalApp::implementation
                 }
                 else
                 {
-                    // Cross-window drag-in path: an agent pane arrived from
-                    // another window and we just wired `_WireAgentPaneEvents`
-                    // on it (via the walk above). Refresh the bottom bar
-                    // explicitly so it picks up the autofix-state cache the
-                    // helper already populated on this AgentPaneContent.
                     self->_UpdateBottomBarState();
                 }
-            });
+            };
+            if (_receivingContentTransfer)
+            {
+                _receivingContentTransfer->afterCommit.emplace_back(std::move(initializeDeferred));
+            }
+            else
+            {
+                dispatcher.TryEnqueue(winrt::Windows::System::DispatcherQueuePriority::Low, std::move(initializeDeferred));
+            }
         }
     }
 
@@ -396,28 +501,55 @@ namespace winrt::TerminalApp::implementation
     {
         if (pane)
         {
-            auto newTabImpl = winrt::make_self<Tab>(pane);
+            auto closeOnFailure = wil::scope_exit([&]() noexcept {
+                if (pane->IsAgentPane())
+                {
+                    try
+                    {
+                        pane->Shutdown();
+                    }
+                    CATCH_LOG()
+                }
+            });
+            ShellIntegrationSweep::QueueNewTabWslInstallWork<winrt::TerminalApp::TerminalPaneContent>(
+                _settings.GlobalSettings(),
+                pane,
+                get_strong(),
+                _shellIntegrationDesiredEnabled,
+                _shellIntegrationReconcileMutex);
+            auto newTabImpl = winrt::make_self<Tab>(
+                pane, _receivingContentTransfer && _receivingContentTransfer->restoringKeptTab ? _receivingContentTransfer->sourceTab->StableId() : winrt::hstring{});
+            if (_receivingContentTransfer)
+            {
+                _receivingContentTransfer->tabs.push_back(newTabImpl);
+                _CheckpointContentTransfer(ContentTransferStage::BeforeFirstPaneInsertion, _receivingContentTransfer->firstContentId);
+            }
             _InitializeTab(newTabImpl, insertPosition, openInBackground);
+            closeOnFailure.release();
             return *newTabImpl;
         }
         return nullptr;
     }
 
     // Method Description:
-    // - Get the icon of the currently focused terminal control, and set its
-    //   tab's icon to that icon.
+    // - Set the tab icon from its source terminal, or its active content when
+    //   the tab has no terminal pane.
     // Arguments:
-    // - tab: the Tab to update the title for.
+    // - tab: the Tab to update the icon for.
     void TerminalPage::_UpdateTabIcon(Tab& tab)
     {
-        // Don't change the icon when an agent pane has focus — same as title.
-        if (const auto activePane = tab.GetActivePane(); activePane && activePane->IsAgentPane())
+        auto sourcePane = _SourceTerminalPaneForTab(tab.get_strong());
+        if (!sourcePane)
+        {
+            sourcePane = tab.GetActivePane();
+        }
+        if (!sourcePane)
         {
             return;
         }
-        if (const auto content{ tab.GetActiveContent() })
+        if (const auto content{ sourcePane->GetContent() })
         {
-            const auto& icon{ content.Icon() };
+            const auto icon = _AgentIconForControl(sourcePane->GetTerminalControl(), content.Icon(), sourcePane->GetProfile());
             const auto theme = _settings.GlobalSettings().CurrentTheme();
             const auto iconStyle = (theme && theme.Tab()) ? theme.Tab().IconStyle() : IconStyle::Default;
 
@@ -436,13 +568,32 @@ namespace winrt::TerminalApp::implementation
     // - Handle changes in tab layout.
     void TerminalPage::_UpdateTabView()
     {
+        if (!_freChromeVisible)
+        {
+            _tabRow.Visibility(Visibility::Collapsed);
+            _tabStrip.Visibility(Visibility::Collapsed);
+            return;
+        }
+
+        if (_isVerticalLayout)
+        {
+            const auto railVisible = !_isInFocusMode &&
+                                     (!_isFullscreen || _showTabsFullscreen);
+            const auto tabsVisible = railVisible &&
+                                     ((_tabs.Size() > 1) ||
+                                      _settings.GlobalSettings().AlwaysShowTabs());
+            _tabStrip.TabsVisible(tabsVisible);
+            _SetVerticalRailVisibility(railVisible);
+            return;
+        }
+
         // The tab row should only be visible if:
         // - we're not in focus mode
         // - we're not in full screen, or the user has enabled fullscreen tabs
         // - there is more than one tab, or the user has chosen to always show tabs
         const auto isVisible = !_isInFocusMode &&
                                (!_isFullscreen || _showTabsFullscreen) &&
-                               (_settings.GlobalSettings().ShowTabsInTitlebar() ||
+                               (_hasTitlebarHost ||
                                 (_tabs.Size() > 1) ||
                                 _settings.GlobalSettings().AlwaysShowTabs());
 
@@ -453,6 +604,7 @@ namespace winrt::TerminalApp::implementation
         }
         if (_tabRow)
         {
+            _tabRow.Visibility(Visibility::Visible);
             // collapse/show the row that the tabs are in.
             // NaN is the special value XAML uses for "Auto" sizing.
             _tabRow.Height(isVisible ? NAN : 0);
@@ -592,10 +744,144 @@ namespace winrt::TerminalApp::implementation
         _previouslyClosedPanesAndTabs.emplace_back(args);
     }
 
-    // Method Description:
-    // - If this window has a name, persist its current workspace layout to
-    //   ApplicationState. Intended to be called from the close-pane / close-tab
-    //   paths while tab/pane content is still alive (before it gets torn down).
+    // Re-read the agent pane's identity from the tab, which is the single
+    // source of truth for it: `/agent` switches the running agent through
+    // `OnAgentSwitchRequested`, which updates the tab's override. Without this
+    // a save would persist whichever agent the pane was created with.
+    void TerminalPage::_RefreshAgentRestoreIdentity(Tab* const tab)
+    {
+        if (!tab)
+        {
+            return;
+        }
+
+        const auto agentContent = tab->FindAgentPaneContent();
+        if (!agentContent)
+        {
+            return;
+        }
+
+        winrt::get_self<implementation::AgentPaneContent>(agentContent)
+            ->SetAgentRestoreIdentity(_GetAgentPaneIdentity(tab), _GetAgentPaneCustomCommand(tab));
+    }
+
+    // Rewrites each shell pane that is running an agent CLI so its persisted
+    // command line resumes that conversation.
+    //
+    // This is the only agent metadata a save has to add. The agent pane needs
+    // none: it is an ordinary pane in the tree, so `BuildStartupActions`
+    // already emitted it with its split geometry, and
+    // `AgentPaneContent::GetNewTerminalArgs` already replaced its live helper
+    // command line with the stable resume form.
+    void TerminalPage::_StampAgentResumeCommandlines(std::vector<ActionAndArgs>& actions)
+    {
+        const auto getTerminalArgs = [](const ActionAndArgs& action) -> NewTerminalArgs {
+            INewContentArgs contentArgs{ nullptr };
+            if (const auto args = action.Args().try_as<NewTabArgs>())
+            {
+                contentArgs = args.ContentArgs();
+            }
+            else if (const auto args = action.Args().try_as<SplitPaneArgs>())
+            {
+                contentArgs = args.ContentArgs();
+            }
+
+            return contentArgs.try_as<NewTerminalArgs>();
+        };
+
+        for (const auto& action : actions)
+        {
+            const auto terminalArgs = getTerminalArgs(action);
+            if (!terminalArgs)
+            {
+                continue;
+            }
+
+            // The agent pane hosts a helper whose ACP session also shows up as
+            // that pane's binding. It already carries its own resume command
+            // line, so leaving it to be rewritten here would relaunch the same
+            // conversation a second time as a plain shell.
+            if (::Microsoft::Terminal::AgentPaneRestore::IsPaneType(terminalArgs.Type()))
+            {
+                continue;
+            }
+
+            const auto binding = _paneAgentSessions.find(terminalArgs.SessionId());
+            if (binding == _paneAgentSessions.end())
+            {
+                continue;
+            }
+
+            // These args were emitted by the running pane with its profile GUID.
+            // Inspect without launch-time validation: a deleted profile is still
+            // saveable, but must fail explicitly if the saved action is restored.
+            const auto profile = terminalArgs.Profile().empty() ? Profile{ nullptr } :
+                                                                  _settings.FindProfile(Utils::GuidFromString(terminalArgs.Profile().c_str()));
+            const auto provider = profile ? profile.AgentProfileId() :
+                                            (terminalArgs.Commandline().empty() ? terminalArgs.NativeAgentProviderId() : winrt::hstring{});
+            const auto profileResume = !provider.empty() &&
+                                       ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(provider, binding->second.agent) &&
+                                       (binding->second.backend.empty() || std::wstring_view{ binding->second.backend }.starts_with(L"host:"));
+            if (profileResume)
+            {
+                // Keep the existing profile GUID and conversation ID, not a frozen
+                // command. Recompute from effective settings at the next launch.
+                terminalArgs.NativeAgentSessionId(binding->second.sessionId);
+                terminalArgs.Commandline(L"");
+            }
+
+            // Prefer rebuilding from the agent id: it is validated, while a
+            // command line handed to us by a hook is not. Fall back to the
+            // recorded one when we cannot spell the resume ourselves — an
+            // agent absent from `ResumeInvocations`, or a session id that
+            // fails validation — rather than dropping the binding entirely.
+            namespace Restore = ::Microsoft::Terminal::AgentPaneRestore;
+            auto resume = profileResume || binding->second.agent.empty() ?
+                              winrt::hstring{} :
+                              winrt::hstring{ Restore::BuildResumeCommandline(
+                                  binding->second.backend.empty() ? binding->second.agent : binding->second.backend,
+                                  binding->second.sessionId,
+                                  binding->second.cwd) };
+            if (!profileResume && resume.empty())
+            {
+                resume = binding->second.resumeCommandline;
+            }
+            if (profileResume || !resume.empty())
+            {
+                const auto backend = ::Microsoft::Terminal::Settings::Model::AgentPaneBackend::Parse(
+                    std::wstring_view{ binding->second.backend });
+                if ((binding->second.backend.empty() ||
+                     (backend && backend->source == ::Microsoft::Terminal::Settings::Model::AgentPaneBackendSource::Host)) &&
+                    !binding->second.cwd.empty())
+                {
+                    bool hasReportedCwd = false;
+                    for (const auto& runtimeTab : _RuntimeTabs())
+                    {
+                        const auto tab = _GetTabImpl(runtimeTab);
+                        const auto pane = tab && tab->GetRootPane() ?
+                                              tab->GetRootPane()->FindPaneBySessionId(terminalArgs.SessionId()) :
+                                              nullptr;
+                        if (pane)
+                        {
+                            const auto control = pane->GetTerminalControl();
+                            hasReportedCwd = control && control.WorkingDirectoryReportedByShell() &&
+                                             Utils::IsUsableStartingDirectory(control.Settings().Commandline(), control.WorkingDirectory());
+                            break;
+                        }
+                    }
+                    if (!hasReportedCwd)
+                    {
+                        terminalArgs.StartingDirectory(binding->second.cwd);
+                    }
+                }
+                if (!profileResume)
+                {
+                    terminalArgs.Commandline(resume);
+                }
+            }
+        }
+    }
+
     void TerminalPage::_SaveWorkspaceIfNeeded()
     {
         const auto& windowName = _WindowProperties.WindowName();
@@ -653,38 +939,262 @@ namespace winrt::TerminalApp::implementation
 
         auto t = winrt::get_self<implementation::Tab>(tab);
         auto actions = t->BuildStartupActions(BuildStartupKind::None);
-        _AddPreviouslyClosedPaneOrTab(std::move(actions));
-
-        // Per-tab model: each tab owns its own agent pane. Closing a tab
-        // takes its agent pane with it — no rescue needed.
 
         // If this is the last tab in a named window, persist the workspace
-        // layout now while tab content is still alive. After tab.Close()
-        // the pane content will be torn down by the time _RemoveTab runs.
+        // layout while tab content is still alive. After tab.Close() the pane
+        // content will be torn down by the time _RemoveTab runs.
         if (_tabs.Size() == 1)
         {
-            _SaveWorkspaceIfNeeded();
+            try
+            {
+                _SaveWorkspaceIfNeeded();
+            }
+            CATCH_LOG()
         }
 
+        if (_KeepTabRunning(_GetTabImpl(tab)))
+        {
+            co_return;
+        }
+        if (!actions.empty())
+        {
+            _AddPreviouslyClosedPaneOrTab(std::move(actions));
+        }
         tab.Close();
+    }
+
+    std::vector<winrt::TerminalApp::Tab> TerminalPage::_RuntimeTabs() const
+    {
+        std::vector<winrt::TerminalApp::Tab> result{ _tabs.begin(), _tabs.end() };
+        for (const auto& tab : _manager.KeptTabs(*this))
+        {
+            if (std::ranges::find(result, tab) == result.end())
+            {
+                result.emplace_back(tab);
+            }
+        }
+        return result;
+    }
+
+    bool TerminalPage::CanKeepTabRunning(const winrt::guid& tabId)
+    {
+        const auto tab = _FindTabByStableId(winrt::hstring{ ::Microsoft::Console::Utils::GuidToString(tabId) });
+        return tab && _GetTabIndex(*tab) && tab->CanKeepRunning();
+    }
+
+    bool TerminalPage::IsTabKeepRunning(const winrt::guid& tabId)
+    {
+        const auto tab = _FindTabByStableId(winrt::hstring{ ::Microsoft::Console::Utils::GuidToString(tabId) });
+        return tab && tab->KeepRunning();
+    }
+
+    void TerminalPage::SetTabKeepRunning(const winrt::guid& tabId, const bool enabled)
+    {
+        const auto tab = _FindTabByStableId(winrt::hstring{ ::Microsoft::Console::Utils::GuidToString(tabId) });
+        THROW_HR_IF(E_INVALIDARG, !tab || !_GetTabIndex(*tab));
+        THROW_HR_IF(E_ILLEGAL_METHOD_CALL, enabled && !CanKeepTabRunning(tabId));
+        const auto wasEnabled = tab->KeepRunning();
+        tab->KeepRunning(enabled);
+        if (enabled && !wasEnabled)
+        {
+            _LogKeepRunningMarked(tab);
+        }
+    }
+
+    std::pair<uint32_t, uint32_t> TerminalPage::_KeepRunningTabCounts() const
+    {
+        uint32_t totalTabCount = 0;
+        uint32_t keepRunningTabCount = 0;
+        for (const auto& candidate : _tabs)
+        {
+            if (const auto tab = _GetTabImpl(candidate); tab && tab->CanKeepRunning())
+            {
+                ++totalTabCount;
+                if (tab->KeepRunning())
+                {
+                    ++keepRunningTabCount;
+                }
+            }
+        }
+        return { totalTabCount, keepRunningTabCount };
+    }
+
+    void TerminalPage::_LogKeepRunningMarked(const winrt::com_ptr<Tab>& tab)
+    {
+        const auto [totalTabCount, keepRunningTabCount] = _KeepRunningTabCounts();
+        const auto agentPane = tab->FindAgentPaneContent();
+        const auto sessionId = agentPane ? winrt::get_self<AgentPaneContent>(agentPane)->TelemetrySessionId() : winrt::hstring{};
+        TraceLoggingWrite(
+            g_hTerminalAppProvider,
+            "KeepRunningMarked",
+            TraceLoggingWideString(tab->KeepRunningTelemetryId().c_str(), "KeepId"),
+            TraceLoggingBool(!!tab->FindAgentPaneContent(), "HasAgentPane"),
+            TraceLoggingWideString(sessionId.c_str(), "TelemetrySessionId"),
+            TraceLoggingUInt32(totalTabCount, "TotalTabCount"),
+            TraceLoggingUInt32(keepRunningTabCount, "KeepRunningTabCount"),
+            TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
+            TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
+    }
+
+    bool TerminalPage::_KeepTabRunning(const winrt::com_ptr<Tab>& tab, const KeptWindowGeometry* geometry)
+    {
+        if (!tab || !tab->KeepRunning() || !_GetTabIndex(*tab))
+        {
+            return false;
+        }
+        winrt::get_self<ContentManager>(_manager)->KeepTab(*this, *tab, geometry);
+        auto rollback = wil::scope_exit([&]() noexcept {
+            if (_GetTabIndex(*tab))
+            {
+                try
+                {
+                    const winrt::guid id{ tab->StableId() };
+                    _manager.BeginReattachKeptGroup(id);
+                    _manager.CompleteKeptGroupReattach(id, true);
+                    tab->GetRootPane()->WalkTree([&](const auto& pane) {
+                        if (const auto control = pane->GetTerminalControl())
+                        {
+                            control.WindowVisibilityChanged(_visible);
+                            control.OwningHwnd(_hostingHwnd ? reinterpret_cast<uint64_t>(*_hostingHwnd) : 0);
+                        }
+                    });
+                }
+                CATCH_LOG()
+            }
+        });
+        tab->Focus(FocusState::Unfocused);
+        tab->GetRootPane()->WalkTree([](const auto& pane) {
+            if (const auto control = pane->GetTerminalControl())
+            {
+                control.WindowVisibilityChanged(false);
+                control.OwningHwnd(0);
+            }
+        });
+        _RemoveTab(*tab, true, true);
+        rollback.release();
+        TraceLoggingWrite(
+            g_hTerminalAppProvider,
+            "KeepRunningDetached",
+            TraceLoggingWideString(tab->KeepRunningTelemetryId().c_str(), "KeepId"),
+            TraceLoggingBool(!!tab->FindAgentPaneContent(), "HasAgentPane"),
+            TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
+            TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
+        return true;
+    }
+
+    bool TerminalPage::RestoreKeptGroup(const winrt::guid& groupId)
+    {
+        const auto keepAlive = get_strong();
+        const auto attemptId = ::Microsoft::Console::Utils::GuidToString(::Microsoft::Console::Utils::CreateGuid());
+        winrt::hstring keepId;
+        bool hasAgentPane = false;
+        bool hasAgentSession = false;
+        bool restored = false;
+        bool targetGone = false;
+        TraceLoggingWrite(
+            g_hTerminalAppProvider,
+            "KeepRunningReattachStarted",
+            TraceLoggingWideString(attemptId.c_str(), "AttemptId"),
+            TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
+            TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
+        const auto logResult = wil::scope_exit([&]() noexcept {
+            TraceLoggingWrite(
+                g_hTerminalAppProvider,
+                "KeepRunningReattached",
+                TraceLoggingWideString(attemptId.c_str(), "AttemptId"),
+                TraceLoggingWideString(keepId.c_str(), "KeepId"),
+                TraceLoggingString(restored ? "live" : (targetGone ? "gone" : "failed"), "Outcome"),
+                TraceLoggingBool(hasAgentPane, "HasAgentPane"),
+                TraceLoggingBool(hasAgentSession, "HasAgentSession"),
+                TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
+                TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
+        });
+        const auto owner = _manager.KeptGroupOwner(groupId);
+        targetGone = !owner;
+        THROW_HR_IF(E_INVALIDARG, !owner);
+        const auto sourceTab = _GetTabImpl(_manager.BeginReattachKeptGroup(groupId));
+        auto rollback = wil::scope_exit([&]() noexcept {
+            try
+            {
+                _manager.CompleteKeptGroupReattach(groupId, false);
+            }
+            CATCH_LOG()
+        });
+        keepId = sourceTab->KeepRunningTelemetryId();
+        const auto agentPane = sourceTab->FindAgentPaneContent();
+        hasAgentPane = !!agentPane;
+        hasAgentSession = agentPane && !agentPane.AgentSessionId().empty();
+        bool attached = false;
+        try
+        {
+            auto actions = winrt::single_threaded_vector(sourceTab->BuildStartupActions(BuildStartupKind::Content));
+            attached = _AttachTransferredContent(*winrt::get_self<TerminalPage>(owner), sourceTab, sourceTab->GetRootPane(), actions, -1);
+        }
+        catch (...)
+        {
+            rollback.reset();
+            throw;
+        }
+        if (!attached)
+        {
+            rollback.reset();
+            return false;
+        }
+        _manager.CompleteKeptGroupReattach(groupId, true);
+        rollback.release();
+        restored = true;
+        const auto restoredTab = _GetFocusedTabImpl();
+        if (hasAgentPane)
+        {
+            try
+            {
+                Json::Value params;
+                params["tab_id"] = winrt::to_string(restoredTab->StableId());
+                params["window_id"] = std::to_string(_WindowProperties.WindowId());
+                params["keep_id"] = winrt::to_string(keepId);
+                params["attempt_id"] = winrt::to_string(winrt::hstring{ attemptId });
+                _RaiseProtocolEvent("keep_running_reattached", params);
+            }
+            CATCH_LOG()
+        }
+        _GetFocusedTabImpl()->GetRootPane()->WalkTree([&](const auto& pane) {
+            const auto control = pane->GetTerminalControl();
+            const auto binding = control ? _manager.AgentSessionEvent(control.ContentId()) : winrt::hstring{};
+            if (!binding.empty())
+            {
+                OnPaneAgentSessionChanged(binding);
+            }
+        });
+        return true;
     }
 
     // Removes the tab (both TerminalControl and XAML).
     // NOTE: Don't call this directly, but rather `tab.Close()`.
     // - movingAway: true when this _RemoveTab is the tail of a cross-window
-    //   move (the tab's content is being reattached in another window via
-    //   ContentId). In that case we MUST NOT fire `tab_closed` to wta —
-    //   doing so would drop the helper's TabSession (messages + ACP session
-    //   id) before the target window has a chance to emit `tab_renamed`,
-    //   leaving the dragged agent pane with a fresh session and no history.
-    //   The target window's `_InitializeTab` will broadcast `tab_renamed`,
-    //   which rekeys the helper-side state under the new StableId.
-    void TerminalPage::_RemoveTab(const winrt::TerminalApp::Tab& tab, bool movingAway)
+    //   move (the tab's terminal content is being reattached in another
+    //   window via ContentId).
+    void TerminalPage::_RemoveTab(const winrt::TerminalApp::Tab& tab, bool movingAway, bool keepAlive)
     {
+        if (const auto impl = _GetTabImpl(tab))
+        {
+            _pendingSidebarResumeTelemetry.erase(impl->StableId());
+        }
         uint32_t tabIndex{};
         if (!_tabs.IndexOf(tab, tabIndex))
         {
-            // The tab is already removed
+            const auto impl = _GetTabImpl(tab);
+            if (impl && _manager.KeptGroupOwner(winrt::guid{ impl->StableId() }) == *this)
+            {
+                if (movingAway)
+                {
+                    tab.Shutdown();
+                    winrt::get_self<implementation::ContentManager>(_manager)->UpdateKeepRunningTab(tab);
+                }
+                else
+                {
+                    _manager.DiscardKeptGroup(winrt::guid{ impl->StableId() });
+                }
+            }
             return;
         }
 
@@ -699,25 +1209,12 @@ namespace winrt::TerminalApp::implementation
         // to drop the matching TabSession so a future tab that reuses any
         // index slot starts with a clean conversation.
         winrt::hstring closedTabStableId{};
-        size_t agentPanesOnTab = 0;
         std::shared_ptr<Pane> rootPaneForClose{};
         if (const auto tabImpl = _GetTabImpl(tab))
         {
             closedTabStableId = tabImpl->StableId();
 
-            // Count agent panes on this tab BEFORE `tab.Shutdown()` runs.
-            // We need this for the `SharedWta::ReleasePane` decrement
-            // below — see the long comment after `tab.Shutdown()`.
-            if (const auto rootPane = tabImpl->GetRootPane())
-            {
-                rootPaneForClose = rootPane;
-                rootPane->WalkTree([&agentPanesOnTab](const std::shared_ptr<Pane>& p) -> void {
-                    if (p && p->IsAgentPane())
-                    {
-                        ++agentPanesOnTab;
-                    }
-                });
-            }
+            rootPaneForClose = tabImpl->GetRootPane();
         }
 
         // Notify wta of every terminal pane in this tab BEFORE
@@ -746,6 +1243,7 @@ namespace winrt::TerminalApp::implementation
         {
             _NotifyPanesClosing(rootPaneForClose);
         }
+        _ReleaseRichTabAttachments(rootPaneForClose);
 
         // NOTE: Workspace persistence for named windows used to live here,
         // but by the time _RemoveTab runs the pane content may already be
@@ -754,34 +1252,30 @@ namespace winrt::TerminalApp::implementation
         //  - Close-pane (last pane): in _HandleClosePaneRequested
         //  - Close-tab: in _HandleCloseTabRequested
 
-        // Removing the tab from the collection should destroy its control and disconnect its connection,
-        // but it doesn't always do so. The UI tree may still be holding the control and preventing its destruction.
-        tab.Shutdown();
-
         if (!movingAway)
         {
+            // Notify WTA while the agent helper is still alive. Shutdown tears down the
+            // helper's ConPTY process, so emitting this afterwards races session/close
+            // against process termination and leaves the ACP session orphaned.
             _NotifyAgentTabClosed(closedTabStableId);
+        }
 
-            // Preexisting latent leak (made worse by pre-warm): tab close
-            // goes through `Tab::Shutdown` → `Pane::Shutdown`, which only
-            // calls `_setPaneContent(nullptr)` on each leaf — it does NOT
-            // raise `Pane::Closed`. The agent pane's `Pane::Closed` handler
-            // registered in `_AutoCreateHiddenAgentPaneShared` calls
-            // `SharedWta::ReleasePane()`, so without that event firing the
-            // refcount never drops on tab close. With pre-warm every new
-            // tab adds 1 to the refcount; closing tabs never decrements,
-            // so the master process is kept alive past its last live pane
-            // (only `~SharedWta` at process exit truly cleans it up).
-            // Compensate by manually releasing once per agent pane that
-            // was on the tab — equivalent to what the missed `Closed`
-            // events would have done. Skipped for `movingAway` because
-            // the helper survives a cross-window drag (the target window's
-            // re-wrapped pane is the new owner), so decrementing here
-            // would prematurely zero the refcount and tear down the
-            // master that the dragged pane still depends on.
-            for (size_t i = 0; i < agentPanesOnTab; ++i)
+        // Removing the tab from the collection should destroy its control and disconnect its connection,
+        // but it doesn't always do so. The UI tree may still be holding the control and preventing its destruction.
+        if (!keepAlive)
+        {
+            tab.Shutdown();
+            if (const auto impl = _GetTabImpl(tab); impl && impl->KeepRunning())
             {
-                winrt::TerminalApp::implementation::SharedWta::Instance().ReleasePane();
+                winrt::get_self<implementation::ContentManager>(_manager)->UpdateKeepRunningTab(tab);
+            }
+        }
+        else
+        {
+            uint32_t contentIndex{};
+            if (_tabContent.Children().IndexOf(tab.Content(), contentIndex))
+            {
+                _tabContent.Children().RemoveAt(contentIndex);
             }
         }
 
@@ -802,7 +1296,11 @@ namespace winrt::TerminalApp::implementation
         }
 
         _tabs.RemoveAt(tabIndex);
-        _tabItems().RemoveAt(tabIndex);
+        uint32_t itemIndex{};
+        if (_tabItems().IndexOf(tab.TabViewItem(), itemIndex))
+        {
+            _tabItems().RemoveAt(itemIndex);
+        }
         _UpdateTabIndices();
 
         // To close the window here, we need to close the hosting window.
@@ -812,7 +1310,10 @@ namespace winrt::TerminalApp::implementation
             // if the user manually closed all tabs.
             // Do this only if we are the last window; the monarch will notice
             // we are missing and remove us that way otherwise.
-            CloseWindowRequested.raise(*this, nullptr);
+            if (!_windowCloseAccepted && !_restoringStartupKeptGroups)
+            {
+                CloseWindowRequested.raise(*this, nullptr);
+            }
         }
         else if (focusedTabIndex.has_value() && focusedTabIndex.value() == gsl::narrow_cast<uint32_t>(tabIndex))
         {
@@ -828,7 +1329,7 @@ namespace winrt::TerminalApp::implementation
             // Flush any deferred agent settings rebuild now that a
             // terminal tab is active. Per-tab model — no shared pane
             // reconciliation needed.
-            _FlushPendingAgentRebuild();
+            _FlushPendingAgentSettingsReconciliation();
         }
 
         // GH#5559 - If we were in the middle of a drag/drop, end it by clearing
@@ -838,8 +1339,11 @@ namespace winrt::TerminalApp::implementation
             _rearranging = false;
             _rearrangeFrom = std::nullopt;
             _rearrangeTo = std::nullopt;
+            _tabDragReorderAuthorized = false;
+            _tabDragSelectedItem = nullptr;
+            winrt::get_self<implementation::TabStrip>(_tabStrip)->ProjectionControlsEnabled(true);
+            _ApplyTabListProjection();
         }
-
     }
 
     // Method Description:
@@ -869,6 +1373,37 @@ namespace winrt::TerminalApp::implementation
             p.Visibility(Visibility::Visible);
             p.SelectNextItem(bMoveRight);
         }
+    }
+
+    bool TerminalPage::_SelectAdjacentSidebarTab(const bool forward)
+    {
+        if (!_isVerticalLayout)
+        {
+            return false;
+        }
+        if (_rearranging || _mutatingTabCollections || _changingTabLayout)
+        {
+            return true;
+        }
+        const auto focused = _GetFocusedTabImpl();
+        const auto owners = _BuildTabListSnapshot();
+        const auto target = ::TerminalApp::TabListViewModel{ owners, _ReadTabListCriteria() }.CycleDisplayedTarget(focused.get(), forward);
+        if (target && target->canonicalIndex < _tabs.Size() &&
+            _GetTabImpl(_tabs.GetAt(target->canonicalIndex)).get() == target->identity)
+        {
+            const auto tabItem = _tabs.GetAt(target->canonicalIndex).TabViewItem();
+            _SelectTab(target->canonicalIndex);
+            if (focused && focused.get() == target->identity)
+            {
+                // Re-enter the only displayed tab through the existing row-activation path.
+                focused->RequestFocusActiveControl.raise();
+            }
+            else if (!_IsCollapsedVerticalRail())
+            {
+                winrt::get_self<implementation::TabStrip>(_tabStrip)->BringTabHeaderIntoView(tabItem);
+            }
+        }
+        return true;
     }
 
     // Method Description:
@@ -936,9 +1471,29 @@ namespace winrt::TerminalApp::implementation
         return _tabView.TabItems();
     }
 
+    bool TerminalPage::_IsActiveTabControl(const IInspectable& sender) const noexcept
+    {
+        if (!sender)
+        {
+            return false;
+        }
+
+        return _isVerticalLayout ?
+                   winrt::get_abi(sender) == winrt::get_abi(_tabStrip) :
+                   winrt::get_abi(sender) == winrt::get_abi(_tabView);
+    }
+
     IInspectable TerminalPage::_selectedTabItem() const
     {
-        return _isVerticalLayout ? _tabStrip.SelectedItem() : _tabView.SelectedItem();
+        if (_changingTabLayout && _tabLayoutTransitionSelectedItem)
+        {
+            return _tabLayoutTransitionSelectedItem;
+        }
+        if (_isVerticalLayout)
+        {
+            return _tabStrip.SelectedItem();
+        }
+        return _tabView.SelectedItem().try_as<MUX::Controls::TabViewItem>();
     }
 
     void TerminalPage::_selectedTabItem(const IInspectable& item)
@@ -960,6 +1515,18 @@ namespace winrt::TerminalApp::implementation
     // - the index of the currently focused tab if there is one, else nullopt
     std::optional<uint32_t> TerminalPage::_GetFocusedTabIndex() const noexcept
     {
+        if (_changingTabLayout && _tabLayoutTransitionSelectedItem)
+        {
+            for (uint32_t index = 0; index < _tabs.Size(); ++index)
+            {
+                if (winrt::get_abi(_tabs.GetAt(index).TabViewItem()) == winrt::get_abi(_tabLayoutTransitionSelectedItem))
+                {
+                    return index;
+                }
+            }
+            return std::nullopt;
+        }
+
         // GH#1117: This is a workaround because _tabView.SelectedIndex()
         //          sometimes return incorrect result after removing some tabs
         uint32_t focusedIndex;
@@ -1115,28 +1682,54 @@ namespace winrt::TerminalApp::implementation
         }
         _AddPreviouslyClosedPaneOrTab(std::move(state.args));
 
+        winrt::com_ptr<Tab> owningTab;
+        for (const auto& tab : _RuntimeTabs())
+        {
+            const auto tabImpl = _GetTabImpl(tab);
+            if (!tabImpl)
+            {
+                continue;
+            }
+
+            if (const auto rootPane = tabImpl->GetRootPane())
+            {
+                rootPane->WalkTree([&](const std::shared_ptr<Pane>& candidate) {
+                    if (candidate == pane)
+                    {
+                        owningTab = tabImpl;
+                    }
+                });
+            }
+            if (owningTab)
+            {
+                break;
+            }
+        }
+
+        const auto isLastPane = owningTab && owningTab->GetLeafPaneCount() == 1;
+        if (owningTab && pane->IsAgentPane())
+        {
+            owningTab->SuppressAgentPrewarm();
+        }
+
+        // If this is the last pane on the last tab of a named window, persist
+        // the workspace while the pane content is still alive.
+        if (isLastPane && _tabs.Size() == 1)
+        {
+            try
+            {
+                _SaveWorkspaceIfNeeded();
+            }
+            CATCH_LOG()
+        }
+
         // Notify wta of pane closure BEFORE destruction (see
         // `_NotifyPanesClosing` for the revoker-race rationale). Must
         // happen before `pane->Close()` since Close destroys the
         // TermControl and the SessionId becomes unresolvable.
         _NotifyPanesClosing(pane);
+        _ReleaseRichTabAttachments(pane);
 
-        // If this is the last pane on the last tab of a named window, persist
-        // the workspace layout now while the pane content is still alive.
-        // We can't wait until _RemoveTab, because pane->Close() below will
-        // destroy the content before _RemoveTab is reached.
-        if (_tabs.Size() == 1)
-        {
-            if (const auto activeTab{ _GetFocusedTabImpl() })
-            {
-                if (activeTab->GetLeafPaneCount() == 1)
-                {
-                    _SaveWorkspaceIfNeeded();
-                }
-            }
-        }
-
-        // If specified, detach before closing to directly update the pane structure
         pane->Close();
     }
 
@@ -1171,6 +1764,7 @@ namespace winrt::TerminalApp::implementation
                     {
                         co_return;
                     }
+
                 }
 
                 if (co_await _PaneConfirmCloseReadOnly(pane))
@@ -1180,6 +1774,115 @@ namespace winrt::TerminalApp::implementation
                         _HandleClosePaneRequested(pane);
                     }
                 }
+            }
+        }
+    }
+
+    safe_void_coroutine TerminalPage::_ClosePaneFromTabStrip(TerminalApp::TabStripPaneEventArgs args)
+    {
+        const auto weakThis = get_weak();
+        if (!args || _changingTabLayout)
+        {
+            co_return;
+        }
+
+        const auto projectedTab = _GetTabByTabViewItem(args.Tab());
+        const auto originalTab = projectedTab ? _GetTabImpl(projectedTab) : nullptr;
+        if (!originalTab)
+        {
+            co_return;
+        }
+
+        const auto stableId = originalTab->StableId();
+        const auto contentId = args.ContentId();
+        const auto pendingKey = std::wstring{ stableId } + L":" + std::to_wstring(contentId);
+        if (!_pendingTabStripPaneCloses.emplace(pendingKey).second)
+        {
+            co_return;
+        }
+        auto clearPending = wil::scope_exit([weakThis, pendingKey]() {
+            if (const auto page = weakThis.get())
+            {
+                page->_pendingTabStripPaneCloses.erase(pendingKey);
+            }
+        });
+
+        const auto resolveTab = [stableId](const auto& page) -> winrt::com_ptr<Tab> {
+            for (const auto& candidate : page->_tabs)
+            {
+                if (const auto tab = page->_GetTabImpl(candidate); tab && tab->StableId() == stableId)
+                {
+                    return tab;
+                }
+            }
+            return nullptr;
+        };
+
+        auto tab = resolveTab(this);
+        auto closeScope = tab ? tab->GetPaneCloseScope(contentId) : std::vector<std::shared_ptr<Pane>>{};
+        if (closeScope.empty())
+        {
+            co_return;
+        }
+
+        if (_settings.GlobalSettings().ConfirmOnClose() == ConfirmOnClose::Always)
+        {
+            const auto closesWholeTab = closeScope.size() >= gsl::narrow_cast<size_t>(tab->GetLeafPaneCount());
+            const auto warningResult = co_await _ShowConfirmCloseDialog(closesWholeTab ? ConfirmCloseDialogKind::Tab : ConfirmCloseDialogKind::Pane);
+            const auto strong = weakThis.get();
+            if (!strong || warningResult != ContentDialogResult::Primary)
+            {
+                co_return;
+            }
+            tab = resolveTab(strong);
+            closeScope = tab ? tab->GetPaneCloseScope(contentId) : std::vector<std::shared_ptr<Pane>>{};
+            if (closeScope.empty())
+            {
+                co_return;
+            }
+        }
+
+        const auto containsReadOnly = std::ranges::any_of(closeScope, [](const auto& pane) {
+            return pane->ContainsReadOnly();
+        });
+        if (containsReadOnly)
+        {
+            auto strongBeforeDialog = weakThis.get();
+            if (!strongBeforeDialog)
+            {
+                co_return;
+            }
+            const auto warningOperation = strongBeforeDialog->_ShowCloseReadOnlyDialog();
+            strongBeforeDialog = nullptr;
+            const auto warningResult = co_await warningOperation;
+            const auto strong = weakThis.get();
+            if (!strong || warningResult != ContentDialogResult::Primary)
+            {
+                co_return;
+            }
+            tab = resolveTab(strong);
+            closeScope = tab ? tab->GetPaneCloseScope(contentId) : std::vector<std::shared_ptr<Pane>>{};
+            if (closeScope.empty())
+            {
+                co_return;
+            }
+            for (const auto& scopePane : closeScope)
+            {
+                scopePane->WalkTree([](const auto& pane) {
+                    if (const auto control = pane->GetTerminalControl(); control && control.ReadOnly())
+                    {
+                        control.ToggleReadOnly();
+                    }
+                });
+            }
+        }
+
+        const auto strong = weakThis.get();
+        if (strong && tab && tab->GetRootPane())
+        {
+            if (const auto target = tab->GetRootPane()->FindPaneByContentId(contentId))
+            {
+                strong->_HandleClosePaneRequested(target);
             }
         }
     }
@@ -1309,8 +2012,13 @@ namespace winrt::TerminalApp::implementation
     // Arguments:
     // - sender: the control that originated this event
     // - eventArgs: the event's constituent arguments
-    void TerminalPage::_OnTabItemsChanged(const IInspectable& /*sender*/, const Windows::Foundation::Collections::IVectorChangedEventArgs& eventArgs)
+    void TerminalPage::_OnTabItemsChanged(const IInspectable& sender, const Windows::Foundation::Collections::IVectorChangedEventArgs& eventArgs)
     {
+        if (_changingTabLayout || !_IsActiveTabControl(sender))
+        {
+            return;
+        }
+
         if (_rearranging)
         {
             if (eventArgs.CollectionChange() == Windows::Foundation::Collections::CollectionChange::ItemRemoved)
@@ -1324,16 +2032,42 @@ namespace winrt::TerminalApp::implementation
             }
         }
 
+        if (_mutatingTabCollections)
+        {
+            return;
+        }
+
         if (const auto p = CommandPaletteElement())
         {
             p.Visibility(Visibility::Collapsed);
         }
         _UpdateTabView();
+        if (!_rearranging &&
+            eventArgs.CollectionChange() == Windows::Foundation::Collections::CollectionChange::ItemInserted &&
+            eventArgs.Index() < _tabs.Size())
+        {
+            _ApplyTabListProjection(_tabs.GetAt(eventArgs.Index()));
+        }
+        else
+        {
+            _ApplyTabListProjection();
+        }
     }
 
     void TerminalPage::_OnTabPointerPressed(const IInspectable& sender, const Windows::UI::Xaml::Input::PointerRoutedEventArgs& e)
     {
-        if (!_tabItemMiddleClickHookEnabled || !e.GetCurrentPoint(nullptr).Properties().IsMiddleButtonPressed())
+        const auto point = e.GetCurrentPoint(nullptr);
+        if (_IsCollapsedVerticalRail() &&
+            e.Pointer().PointerDeviceType() == Windows::Devices::Input::PointerDeviceType::Mouse &&
+            !point.Properties().IsLeftButtonPressed())
+        {
+            e.Handled(true);
+            return;
+        }
+
+        if (_changingTabLayout ||
+            ((!_isVerticalLayout && !_tabItemMiddleClickHookEnabled) ||
+             !point.Properties().IsMiddleButtonPressed()))
         {
             return;
         }
@@ -1367,7 +2101,7 @@ namespace winrt::TerminalApp::implementation
 
             if (!_tabItemMiddleClickExited && !e.GetCurrentPoint(nullptr).Properties().IsMiddleButtonPressed())
             {
-                _OnTabPointerReleasedCloseTab(std::move(sender));
+                _OnTabPointerReleasedCloseTab(std::move(sender), _tabLayoutGeneration);
             }
 
             e.Handled(true);
@@ -1375,7 +2109,7 @@ namespace winrt::TerminalApp::implementation
         e.Handled(true);
     }
 
-    safe_void_coroutine TerminalPage::_OnTabPointerReleasedCloseTab(IInspectable sender)
+    safe_void_coroutine TerminalPage::_OnTabPointerReleasedCloseTab(IInspectable sender, const uint64_t layoutGeneration)
     {
         // WinUI asynchronously updates its tab view items, so it may happen that we're given a
         // `TabViewItem` that still contains a `Tab` which has actually already been removed.
@@ -1384,6 +2118,12 @@ namespace winrt::TerminalApp::implementation
         co_await wil::resume_foreground(Dispatcher());
         const auto strong = weak.get();
         if (!strong)
+        {
+            co_return;
+        }
+        if (strong->_changingTabLayout ||
+            strong->_tabLayoutGeneration != layoutGeneration ||
+            strong->_IsCollapsedVerticalRail())
         {
             co_return;
         }
@@ -1440,7 +2180,15 @@ namespace winrt::TerminalApp::implementation
             // Raise an event that our title changed
             TitleChanged.raise(*this, nullptr);
 
-            _updateThemeColors();
+            {
+                // Keep per-tab color notifications synchronous, but refresh history
+                // only once below, after every tab has its final selection colors.
+                const auto wasDeferred = std::exchange(_deferSidebarHistoryCurrentSessionRefresh, true);
+                const auto restoreHistoryRefresh = wil::scope_exit([&]() noexcept {
+                    _deferSidebarHistoryCurrentSessionRefresh = wasDeferred;
+                });
+                _updateThemeColors();
+            }
 
             auto tabImpl = _GetTabImpl(tab);
             if (tabImpl)
@@ -1467,6 +2215,7 @@ namespace winrt::TerminalApp::implementation
             // `OnAgentStateChanged` callback own that refresh keeps
             // the bar's agent UI authoritative.
             _UpdateBottomBarVisibility();
+            _UpdateSidebarHistoryCurrentSession();
 
             // Bottom-bar refresh is now driven by wta — fire `tab_changed`
             // so wta re-projects this tab's authoritative agent-pane state
@@ -1499,22 +2248,493 @@ namespace winrt::TerminalApp::implementation
     // Arguments:
     // - sender: the control that originated this event
     // - eventArgs: the event's constituent arguments
-    void TerminalPage::_OnTabSelectionChanged(const IInspectable& /*sender*/, const WUX::Controls::SelectionChangedEventArgs& /*eventArgs*/)
+    void TerminalPage::_OnTabSelectionChanged(const IInspectable& sender, const WUX::Controls::SelectionChangedEventArgs& /*eventArgs*/)
     {
+        if (_changingTabLayout || !_IsActiveTabControl(sender))
+        {
+            return;
+        }
         _OnSelectionChangedCore();
+    }
+
+    TerminalPage::SidebarUpdateBatch::SidebarUpdateBatch(TerminalPage& page, const bool enabled) noexcept :
+        _page{ enabled ? &page : nullptr }
+    {
+        if (_page)
+        {
+            ++_page->_sidebarUpdateBatchDepth;
+        }
+    }
+
+    TerminalPage::SidebarUpdateBatch::~SidebarUpdateBatch() noexcept
+    {
+        if (_page)
+        {
+            --_page->_sidebarUpdateBatchDepth;
+            _page->_QueueSidebarUpdateFlush();
+        }
+    }
+
+    void TerminalPage::SidebarUpdateBatch::Commit()
+    {
+        if (const auto page = std::exchange(_page, nullptr))
+        {
+            --page->_sidebarUpdateBatchDepth;
+            page->_FlushSidebarUpdates();
+        }
+    }
+
+    bool TerminalPage::_DeferSidebarUpdates()
+    {
+        if (_sidebarUpdateBatchDepth || _flushingSidebarUpdates)
+        {
+            _pendingSidebarUpdates = true;
+            return true;
+        }
+        if (_pendingSidebarUpdates)
+        {
+            _FlushSidebarUpdates();
+        }
+        return false;
+    }
+
+    void TerminalPage::_QueueSidebarUpdateFlush() noexcept
+    {
+        if (_sidebarUpdateBatchDepth || !_pendingSidebarUpdates || _sidebarUpdateFlushQueued)
+        {
+            return;
+        }
+        try
+        {
+            _sidebarUpdateFlushQueued = true;
+            auto resetQueued = wil::scope_exit([&]() noexcept {
+                _sidebarUpdateFlushQueued = false;
+            });
+            const auto dispatcher = DispatcherQueue::GetForCurrentThread();
+            THROW_HR_IF(E_UNEXPECTED, !dispatcher);
+            THROW_HR_IF(E_ABORT, !dispatcher.TryEnqueue(DispatcherQueuePriority::Low, [weakThis = get_weak()]() {
+                if (const auto page = weakThis.get())
+                {
+                    // Release this callback's ownership before a failed flush queues a retry.
+                    page->_sidebarUpdateFlushQueued = false;
+                    try
+                    {
+                        page->_FlushSidebarUpdates();
+                    }
+                    CATCH_LOG()
+                }
+            }));
+            resetQueued.release();
+        }
+        CATCH_LOG()
+    }
+
+    void TerminalPage::_FlushSidebarUpdates()
+    {
+        if (_sidebarUpdateBatchDepth || _flushingSidebarUpdates || !_pendingSidebarUpdates)
+        {
+            return;
+        }
+        _flushingSidebarUpdates = true;
+        auto resetFlushing = wil::scope_exit([&]() noexcept {
+            _flushingSidebarUpdates = false;
+        });
+        while (std::exchange(_pendingSidebarUpdates, false))
+        {
+            auto retryOnFailure = wil::scope_exit([&]() noexcept {
+                _pendingSidebarUpdates = true;
+                _QueueSidebarUpdateFlush();
+            });
+            // A full projection subsumes every deferred request, including
+            // pane-row, presentation and color updates for other tabs.
+            _ApplyTabListProjectionCore(nullptr, true, false);
+            _UpdateSidebarHistoryCurrentSessionCore();
+            retryOnFailure.release();
+        }
+    }
+
+    void TerminalPage::_ApplyTabListProjection(
+        const TerminalApp::Tab& changedTab,
+        const bool refreshPaneItems,
+        const bool updateBookkeeping)
+    {
+        if (!_DeferSidebarUpdates())
+        {
+            _ApplyTabListProjectionCore(changedTab, refreshPaneItems, updateBookkeeping);
+        }
+    }
+
+    void TerminalPage::_ApplyTabListProjectionCore(
+        const TerminalApp::Tab& changedTab,
+        const bool refreshPaneItems,
+        const bool updateBookkeeping)
+    {
+        if (!_tabStrip)
+        {
+            return;
+        }
+
+        if (_rearranging || _mutatingTabCollections)
+        {
+            _pendingTabProjectionRefresh = true;
+            return;
+        }
+
+        const auto refreshAll = _pendingTabProjectionRefresh || !changedTab;
+        _pendingTabProjectionRefresh = false;
+        const auto criteria = _ReadTabListCriteria();
+        const auto policy = ::TerminalApp::TabListViewModel{ std::span<const ::TerminalApp::TabListViewModel::OwnerEntry>{}, criteria }.Policy();
+        const bool positionOperationsBlocked = policy.positionOperationsBlocked;
+        const auto highlightQuery = policy.searchEffective ? winrt::hstring{ criteria.query } : winrt::hstring{};
+        const auto tabStrip = _isVerticalLayout ?
+                                  winrt::get_self<implementation::TabStrip>(_tabStrip) :
+                                  nullptr;
+
+        const auto prepare = [&](const TerminalApp::Tab& tab, const TerminalApp::TabStripDisplayItem& projectedDisplay) {
+            const auto item = tab.TabViewItem();
+            const auto display = projectedDisplay ? projectedDisplay :
+                                                    (tabStrip ? tabStrip->DisplayItemForTab(item) : nullptr);
+            const auto header = item.Header().try_as<TerminalApp::TabHeaderControl>();
+            if (display)
+            {
+                display.SearchText(highlightQuery);
+                display.Presentation().SearchText(highlightQuery);
+                for (const auto& pane : display.PaneItems())
+                {
+                    pane.HighlightQuery(highlightQuery);
+                }
+            }
+            if (header)
+            {
+                header.SearchText(highlightQuery);
+            }
+            const auto tabImpl = _GetTabImpl(tab);
+            if (tabImpl && _isVerticalLayout && refreshPaneItems)
+            {
+                _RefreshTabStripPaneItemsCore(tabImpl, display);
+            }
+        };
+        if (!refreshAll)
+        {
+            prepare(changedTab, nullptr);
+        }
+        else
+        {
+            for (uint32_t index = 0; index < _tabs.Size(); ++index)
+            {
+                prepare(_tabs.GetAt(index), tabStrip ? tabStrip->DisplayItemAt(index) : nullptr);
+            }
+        }
+        const auto owners = _BuildTabListSnapshot();
+        const ::TerminalApp::TabListViewModel list{ owners, criteria };
+        std::vector<::TerminalApp::TabListViewModel::BindingCandidate> hints;
+        if (tabStrip)
+        {
+            for (const auto& binding : _settings.ActionMap().KeyBindings())
+            {
+                const auto command = _settings.ActionMap().GetActionByKeyChord(binding.Key());
+                if (command && command.ActionAndArgs().Action() == ShortcutAction::SwitchToTab)
+                {
+                    if (const auto args = command.ActionAndArgs().Args().try_as<SwitchToTabArgs>())
+                    {
+                        const auto text = KeyChordSerialization::ToString(binding.Key());
+                        hints.push_back({ std::wstring{ text.c_str(), text.size() }, args.TabIndex(), _IsPresentedTabSwitchChord(binding.Key(), args.TabIndex()) });
+                    }
+                }
+            }
+        }
+        for (const auto& owner : owners)
+        {
+            if (_rearranging || _mutatingTabCollections || owner.canonicalIndex >= _tabs.Size() ||
+                _GetTabImpl(_tabs.GetAt(owner.canonicalIndex)).get() != owner.identity)
+            {
+                _pendingTabProjectionRefresh = true;
+                return;
+            }
+            const auto state = list.StateFor(owner.identity).value();
+            const auto visible = state.displayed;
+            const auto tab = _GetTabImpl(_tabs.GetAt(owner.canonicalIndex));
+            const auto item = tab->TabViewItem();
+            const auto display = tabStrip ? tabStrip->DisplayItemAt(owner.canonicalIndex) : nullptr;
+            tab->SetVisibleMoveTargets(policy.navigationAgentScopeEffective ?
+                                           std::optional{ std::pair{ state.canMovePrevious, state.canMoveNext } } :
+                                           std::nullopt);
+            tab->SetTabListPositionOperationsRestricted(positionOperationsBlocked, policy.searchEffective);
+            tab->SetTabPointerInteractionRestricted(_IsCollapsedVerticalRail());
+            if (display)
+            {
+                const auto canonicalHint = Automation::AutomationProperties::GetAcceleratorKey(item);
+                const auto chosen = list.ChooseHint(owner.identity, std::wstring_view{ canonicalHint.c_str(), canonicalHint.size() }, hints);
+                const auto chord = chosen ? winrt::hstring{ hints[*chosen].text } : winrt::hstring{};
+                winrt::get_self<TabStripDisplayItem>(display)->SetSidebarHints(
+                    std::pair{ chord, tab->ToolTipTextForKeyChord(chord) },
+                    tab->ToolTipBody(),
+                    tabStrip->IsVerticalPresentation());
+                tabStrip->SetTabItemVisibility(display, visible);
+            }
+            else
+            {
+                _tabStrip.SetTabItemVisibility(item, visible);
+            }
+            if (_rearranging || _mutatingTabCollections || _tabs.Size() != owners.size() ||
+                owner.canonicalIndex >= _tabs.Size() ||
+                _GetTabImpl(_tabs.GetAt(owner.canonicalIndex)).get() != owner.identity)
+            {
+                _pendingTabProjectionRefresh = true;
+                return;
+            }
+        }
+
+        if (tabStrip)
+        {
+            std::vector<implementation::TabStrip::RepresentedHistorySession> representedSessions;
+            for (const auto& tab : _tabs)
+            {
+                if (const auto impl = _GetTabImpl(tab); impl && impl->GetRootPane())
+                {
+                    impl->GetRootPane()->WalkTree([&](const auto& pane) {
+                        if (const auto control = pane->GetTerminalControl())
+                        {
+                            const auto canonical = _RichTabAgentInfoForControl(control);
+                            const auto connection = control.Connection();
+                            if (canonical && connection && !canonical->sessionId.empty() && !canonical->providerId.empty() &&
+                                canonical->paneSessionId == connection.SessionId() &&
+                                canonical->paneSessionId == pane->GetSessionId())
+                            {
+                                representedSessions.push_back({ winrt::to_hstring(canonical->sessionId),
+                                                                winrt::to_hstring(canonical->providerId),
+                                                                winrt::hstring{ ::Microsoft::Console::Utils::GuidToPlainString(connection.SessionId()) } });
+                                return;
+                            }
+                            if (canonical && connection && canonical->sessionId.empty() &&
+                                canonical->paneSessionId == connection.SessionId() &&
+                                canonical->paneSessionId == pane->GetSessionId() &&
+                                canonical->inferredHistoryKey.isObject())
+                            {
+                                const auto& key = canonical->inferredHistoryKey;
+                                const auto& location = key["location"];
+                                const auto host = location.isString() && location.asString() == "Host";
+                                representedSessions.push_back({ winrt::to_hstring(key["session_id"].asString()),
+                                                                winrt::to_hstring(key["provider_id"].asString()),
+                                                                winrt::hstring{ ::Microsoft::Console::Utils::GuidToPlainString(connection.SessionId()) },
+                                                                host ? L"host" : L"wsl",
+                                                                host ? winrt::hstring{} : winrt::to_hstring(location["Wsl"]["distro"].asString()),
+                                                                winrt::to_hstring(key.get("session_universe", "").asString()) });
+                                return;
+                            }
+                        }
+                        if (const auto binding = _paneAgentSessions.find(pane->GetSessionId());
+                            binding != _paneAgentSessions.end() && !binding->second.sessionId.empty())
+                        {
+                            representedSessions.push_back({ binding->second.sessionId,
+                                                            binding->second.agent,
+                                                            winrt::hstring{ ::Microsoft::Console::Utils::GuidToPlainString(pane->GetSessionId()) } });
+                        }
+                    });
+                }
+            }
+            tabStrip->SetRepresentedHistorySessions(std::move(representedSessions));
+        }
+
+        const auto canDragDrop = CanDragDrop() &&
+                                 !positionOperationsBlocked &&
+                                 !_IsCollapsedVerticalRail();
+        _tabStrip.CanReorderTabs(canDragDrop);
+        _tabStrip.CanDragTabs(canDragDrop);
+        if (updateBookkeeping)
+        {
+            _UpdateSidebarHistoryCurrentSession();
+        }
+    }
+
+    std::vector<::TerminalApp::TabListViewModel::OwnerEntry> TerminalPage::_BuildTabListSnapshot() const
+    {
+        std::vector<::TerminalApp::TabListViewModel::OwnerEntry> owners;
+        owners.reserve(_tabs.Size());
+        const auto strip = _isVerticalLayout && _tabStrip ?
+                               winrt::get_self<implementation::TabStrip>(_tabStrip) :
+                               nullptr;
+        for (uint32_t index = 0; index < _tabs.Size(); ++index)
+        {
+            const auto tab = _GetTabImpl(_tabs.GetAt(index));
+            const auto display = strip ? strip->DisplayItemAt(index) : nullptr;
+            owners.push_back(_ReadTabListOwner(*tab, index, display));
+        }
+        return owners;
+    }
+
+    bool TerminalPage::_IsPresentedTabSwitchChord(const KeyChord& chord, uint32_t index)
+    {
+        const auto vkey = chord.Vkey();
+        return chord.Modifiers() == (Windows::System::VirtualKeyModifiers::Control | Windows::System::VirtualKeyModifiers::Menu) &&
+               vkey >= '1' && vkey <= '9' &&
+               index == (vkey == '9' ? UINT32_MAX : vkey - '1');
+    }
+
+    std::optional<::TerminalApp::TabListViewModel::Target> TerminalPage::_EvaluateTabSwitchTarget(const KeyChord& chord, const ::TerminalApp::TabListViewModel* preparedList) const
+    {
+        if (_rearranging || _mutatingTabCollections || !_settings.ActionMap())
+        {
+            return std::nullopt;
+        }
+        const auto command = _settings.ActionMap().GetActionByKeyChord(chord);
+        if (!command || command.ActionAndArgs().Action() != ShortcutAction::SwitchToTab)
+        {
+            return std::nullopt;
+        }
+        const auto args = command.ActionAndArgs().Args().try_as<SwitchToTabArgs>();
+        if (!args || _tabs.Size() == 0)
+        {
+            return std::nullopt;
+        }
+        const auto index = args.TabIndex();
+        const auto useFilterNavigation = _IsPresentedTabSwitchChord(chord, index);
+        if (preparedList)
+        {
+            const auto result = preparedList->SwitchTarget(index, useFilterNavigation);
+            return result ? std::optional{ result->target } : std::nullopt;
+        }
+        const auto criteria = _ReadTabListCriteria();
+        const auto owners = _BuildTabListSnapshot();
+        const auto result = ::TerminalApp::TabListViewModel{ owners, criteria }.SwitchTarget(index, useFilterNavigation);
+        return result ? std::optional{ result->target } : std::nullopt;
+    }
+
+    bool TerminalPage::_MatchesTabScope(const winrt::com_ptr<Tab>& tab) const
+    {
+        return _TabListStateFor(tab.get()).agentScopeMatched;
+    }
+
+    ::TerminalApp::TabListViewModel::Criteria TerminalPage::_ReadTabListCriteria() const
+    {
+        return { _isVerticalLayout, _isVerticalRailVisible, _isVerticalRailCollapsed, _tabFilterMode != TerminalApp::TabStripFilterMode::AllTabs, _tabSearchActive, std::wstring{ _tabSearchQuery.c_str(), _tabSearchQuery.size() } };
+    }
+
+    ::TerminalApp::TabListViewModel::OwnerEntry TerminalPage::_ReadTabListOwner(const Tab& tab, uint32_t index, const TerminalApp::TabStripDisplayItem& projectedDisplay) const
+    {
+        ::TerminalApp::TabListViewModel::OwnerEntry owner{};
+        owner.identity = &tab;
+        owner.canonicalIndex = index;
+        owner.isPinned = tab.IsPinned();
+        owner.isAgent = tab.IsAgentTab() || _TabHasCliAgent(tab);
+        const auto title = tab.Title();
+        owner.title.assign(title.c_str(), title.size());
+        const auto tabStrip = _isVerticalLayout && _tabStrip ?
+                                  winrt::get_self<implementation::TabStrip>(_tabStrip) :
+                                  nullptr;
+        const auto display = projectedDisplay ? projectedDisplay :
+                                                (tabStrip ? tabStrip->DisplayItemForTab(tab.TabViewItem()) : nullptr);
+        const auto header = tab.TabViewItem().Header().try_as<TerminalApp::TabHeaderControl>();
+        owner.headerMetadataVisible = display ? display.IsMetadataVisible() : header && header.IsMetadataVisible();
+        if (owner.headerMetadataVisible)
+        {
+            const auto metadata = display ? display.Presentation().MetadataText() : header.MetadataText();
+            owner.headerMetadataText.assign(metadata.c_str(), metadata.size());
+        }
+        owner.childrenVisible = display && display.ChildrenVisibility() == Visibility::Visible;
+        if (owner.childrenVisible)
+        {
+            for (const auto& pane : display.PaneItems())
+            {
+                const auto paneTitle = pane.Title();
+                const auto metadata = pane.MetadataText();
+                owner.children.push_back({ std::wstring{ paneTitle.c_str(), paneTitle.size() },
+                                           std::wstring{ metadata.c_str(), metadata.size() },
+                                           pane.MetadataVisibility() == Visibility::Visible });
+            }
+        }
+        return owner;
+    }
+
+    ::TerminalApp::TabListViewModel::OwnerState TerminalPage::_TabListStateFor(const Tab* tab, const TerminalApp::TabStripDisplayItem& display) const
+    {
+        const auto criteria = _ReadTabListCriteria();
+        if (!tab)
+        {
+            return ::TerminalApp::TabListViewModel{ std::span<const ::TerminalApp::TabListViewModel::OwnerEntry>{}, criteria }.StateFor(nullptr).value();
+        }
+        const auto owner = _ReadTabListOwner(*tab, 0, display);
+        return ::TerminalApp::TabListViewModel{ std::span{ &owner, size_t{ 1 } }, criteria }.StateFor(tab).value();
+    }
+
+    bool TerminalPage::_MatchesTabSearch(const Tab& tab, const TerminalApp::TabStripDisplayItem& display) const
+    {
+        return _TabListStateFor(&tab, display).searchMatched;
+    }
+
+    bool TerminalPage::_IsTabVisibleInProjection(const winrt::com_ptr<Tab>& tab, const TerminalApp::TabStripDisplayItem& display) const
+    {
+        return _TabListStateFor(tab.get(), display).displayed;
+    }
+
+    bool TerminalPage::_IsKnownAgentCliTitle(const std::wstring_view title) noexcept
+    {
+        for (const auto& agent : ::Microsoft::Terminal::Settings::Model::AgentRegistry::BuiltinDelegateAgents)
+        {
+            if (::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(title, agent.displayName))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool TerminalPage::_TabHasCliAgent(const winrt::com_ptr<Tab>& tab) const
+    {
+        return tab && _TabHasCliAgent(*tab);
+    }
+
+    bool TerminalPage::_TabHasCliAgent(const Tab& tab) const
+    {
+        // Agent CLIs set a stable, known terminal title before their first
+        // session event. Ignore user-renamed tabs so an arbitrary custom title
+        // cannot opt a normal shell into the Agent filter.
+        if (tab.GetTabText().empty() && _IsKnownAgentCliTitle(tab.Title()))
+        {
+            return true;
+        }
+
+        const auto rootPane = tab.GetRootPane();
+        return rootPane && rootPane->WalkTree([&](const auto& pane) {
+            const auto sessionId = pane->GetSessionId();
+            return sessionId != winrt::guid{} &&
+                   (!winrt::get_self<ContentManager>(_manager)->NativeAgentProviderIdForPane(sessionId).empty() ||
+                    _activeCliAgentPanes.contains(sessionId) ||
+                    _paneAgentSessions.contains(sessionId));
+        });
+    }
+
+    bool TerminalPage::_MatchesPaneAgentScope(const Tab::VisiblePaneSnapshot& pane) const
+    {
+        return pane.IsAgentPane ||
+               !winrt::get_self<ContentManager>(_manager)->NativeAgentProviderIdForPane(pane.SessionId).empty() ||
+               _IsKnownAgentCliTitle(std::wstring_view{ pane.Title }) ||
+               (pane.SessionId != winrt::guid{} &&
+                (_activeCliAgentPanes.contains(pane.SessionId) ||
+                 _paneAgentSessions.contains(pane.SessionId)));
+    }
+
+    bool TerminalPage::_IsPaneRowProjectionEligible(const Tab::VisiblePaneSnapshot& pane) const
+    {
+        return !pane.IsAgentPane &&
+               (!_IsAgentScopeEffective() || _MatchesPaneAgentScope(pane));
     }
 
     // Spec A §4.2: TabStrip's SelectionChanged uses custom args (TabStripSelectionChangedEventArgs),
     // so it needs its own wrapper. Both wrappers dispatch to the same core method,
     // which uses the routing helpers instead of asking sender for its selection.
-    void TerminalPage::_OnTabStripSelectionChanged(const IInspectable& /*sender*/, const TerminalApp::TabStripSelectionChangedEventArgs& /*eventArgs*/)
+    void TerminalPage::_OnTabStripSelectionChanged(const IInspectable& sender, const TerminalApp::TabStripSelectionChangedEventArgs& /*eventArgs*/)
     {
+        if (_changingTabLayout || !_IsActiveTabControl(sender))
+        {
+            return;
+        }
         _OnSelectionChangedCore();
     }
 
     void TerminalPage::_OnSelectionChangedCore()
     {
-        if (!_rearranging && !_removing)
+        if (!_changingTabLayout && !_rearranging && !_removing && !_mutatingTabCollections)
         {
             // Look up selection via the router — works for both TabView and
             // TabStrip because _selectedTabItem and _tabItems both branch on
@@ -1524,13 +2744,18 @@ namespace winrt::TerminalApp::implementation
                 uint32_t selectedIndex{};
                 if (_tabItems().IndexOf(selectedItem, selectedIndex) && selectedIndex < _tabs.Size())
                 {
-                    _UpdatedSelectedTab(_tabs.GetAt(selectedIndex));
+                    const auto selectedTab = _tabs.GetAt(selectedIndex);
+                    _UpdatedSelectedTab(selectedTab);
+                    if (const auto tab = _GetTabImpl(selectedTab))
+                    {
+                        _RefreshRichTabForTab(*tab, true);
+                    }
                 }
             }
             // Flush any deferred agent-stack rebuild now that a real
             // terminal tab is active. Per-tab model — no shared pane
             // reconciliation needed.
-            _FlushPendingAgentRebuild();
+            _FlushPendingAgentSettingsReconciliation();
         }
     }
 
@@ -1543,11 +2768,112 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_UpdateTabIndices()
     {
         const auto size = _tabs.Size();
+        const auto pinnedCount = _PinnedTabCount();
         for (uint32_t i = 0; i < size; ++i)
         {
             auto tab{ _tabs.GetAt(i) };
             auto tabImpl{ winrt::get_self<Tab>(tab) };
-            tabImpl->UpdateTabViewIndex(i, size);
+            tabImpl->UpdateTabViewIndex(i, size, pinnedCount);
+        }
+    }
+
+    uint32_t TerminalPage::_PinnedTabCount() const
+    {
+        uint32_t count = 0;
+        for (const auto& tab : _tabs)
+        {
+            if (!_GetTabImpl(tab)->IsPinned())
+            {
+                break;
+            }
+            ++count;
+        }
+        return count;
+    }
+
+    void TerminalPage::_RequestPinTab(const winrt::com_ptr<Tab>& tab, bool pinned)
+    {
+        if (!tab || !_GetTabIndex(*tab) || !tab->CanKeepRunning() || (pinned && !_isVerticalLayout) || _IsTabListPositionOperationBlocked())
+        {
+            return;
+        }
+        if (_rearranging || _changingTabLayout)
+        {
+            _pendingPinTab = tab->get_weak();
+            _pendingPinValue = pinned;
+            return;
+        }
+        const auto wasPinned = tab->IsPinned();
+        _SetTabPinned(tab, pinned);
+        if (tab->IsPinned() != wasPinned)
+        {
+            TraceLoggingWrite(
+                g_hTerminalAppProvider,
+                "TabPinChanged",
+                TraceLoggingBool(tab->IsPinned(), "Pinned"),
+                TraceLoggingUInt32(_PinnedTabCount(), "PinnedCount"),
+                TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
+                TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
+        }
+    }
+
+    void TerminalPage::_ApplyPendingPinRequest()
+    {
+        if (!_rearranging && !_changingTabLayout)
+        {
+            const auto tab = _pendingPinTab.get();
+            _pendingPinTab = {};
+            if (tab)
+            {
+                _RequestPinTab(tab, _pendingPinValue);
+            }
+        }
+    }
+
+    void TerminalPage::_SetTabPinned(const winrt::com_ptr<Tab>& tab, bool pinned)
+    {
+        if (!tab || tab->IsPinned() == pinned || !tab->CanKeepRunning() || (pinned && !_isVerticalLayout))
+        {
+            return;
+        }
+        const auto index = _GetTabIndex(*tab);
+        if (!index)
+        {
+            return;
+        }
+        const auto boundary = _PinnedTabCount();
+        const auto destination = pinned ? boundary : boundary - 1;
+        tab->IsPinned(pinned);
+        _MoveTabToIndex(*index, destination, false);
+        if (*index == destination)
+        {
+            _UpdateTabIndices();
+        }
+        if (_isVerticalLayout)
+        {
+            winrt::get_self<implementation::TabStrip>(_tabStrip)->SetTabPinned(tab->TabViewItem(), pinned);
+        }
+        _ApplyTabListProjection(nullptr, false);
+    }
+
+    void TerminalPage::_UnpinAllTabs()
+    {
+        bool changed = false;
+        const auto tabStrip = winrt::get_self<implementation::TabStrip>(_tabStrip);
+        for (const auto& tab : _tabs)
+        {
+            const auto tabImpl = _GetTabImpl(tab);
+            if (tabImpl->IsPinned())
+            {
+                tabImpl->IsPinned(false);
+                tabStrip->SetTabPinned(tabImpl->TabViewItem(), false);
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            _UpdateTabIndices();
         }
     }
 
@@ -1580,45 +2906,122 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_TryMoveTab(const uint32_t currentTabIndex,
                                    const int32_t suggestedNewTabIndex)
     {
-        auto newTabIndex = gsl::narrow_cast<uint32_t>(std::clamp<int32_t>(suggestedNewTabIndex, 0, _tabs.Size() - 1));
+        if (_tabs.Size() == 0 || currentTabIndex >= _tabs.Size())
+        {
+            return;
+        }
+        const auto boundary = _PinnedTabCount();
+        const auto pinned = _GetTabImpl(_tabs.GetAt(currentTabIndex))->IsPinned();
+        const auto first = pinned ? 0 : boundary;
+        const auto last = pinned ? boundary - 1 : _tabs.Size() - 1;
+        const auto newTabIndex = gsl::narrow_cast<uint32_t>(std::clamp<int32_t>(suggestedNewTabIndex,
+                                                                              gsl::narrow_cast<int32_t>(first),
+                                                                              gsl::narrow_cast<int32_t>(last)));
+        _MoveTabToIndex(currentTabIndex, newTabIndex, true);
+    }
+
+    void TerminalPage::_MoveTabToIndex(uint32_t currentTabIndex, uint32_t newTabIndex, bool selectMoved)
+    {
         if (currentTabIndex != newTabIndex)
         {
+            const auto previouslySelected = _selectedTabItem();
+            _mutatingTabCollections = true;
+            auto endMutation = wil::scope_exit([&]() noexcept {
+                _mutatingTabCollections = false;
+            });
+
             auto tab = _tabs.GetAt(currentTabIndex);
             auto tabViewItem = tab.TabViewItem();
             _tabs.RemoveAt(currentTabIndex);
             _tabs.InsertAt(newTabIndex, tab);
             _UpdateTabIndices();
 
-            _tabItems().RemoveAt(currentTabIndex);
-            _tabItems().InsertAt(newTabIndex, tabViewItem);
-            _selectedTabItem(tabViewItem);
-
-            if (auto autoPeer = Automation::Peers::FrameworkElementAutomationPeer::FromElement(*this))
+            if (_isVerticalLayout)
             {
-                const auto tabTitle = tab.Title();
-                autoPeer.RaiseNotificationEvent(Automation::Peers::AutomationNotificationKind::ActionCompleted,
-                                                Automation::Peers::AutomationNotificationProcessing::ImportantMostRecent,
-                                                RS_fmt(L"TerminalPage_TabMovedAnnouncement_Direction", tabTitle, newTabIndex + 1),
-                                                L"TerminalPageMoveTabWithDirection" /* unique name for this notification category */);
+                winrt::get_self<implementation::TabStrip>(_tabStrip)->MoveTabItem(currentTabIndex, newTabIndex);
+            }
+            else
+            {
+                _tabItems().RemoveAt(currentTabIndex);
+                _tabItems().InsertAt(newTabIndex, tabViewItem);
+            }
+            _selectedTabItem(selectMoved ? tabViewItem : previouslySelected);
+
+            _mutatingTabCollections = false;
+            endMutation.release();
+            // Selection events were suppressed during mutation; complete a real tab switch now.
+            // Reordering the selected tab or pinning must not repeat selection side effects.
+            if (selectMoved && previouslySelected != tabViewItem)
+            {
+                _OnSelectionChangedCore();
+            }
+            _UpdateTabView();
+            _ApplyTabListProjection(tab);
+
+            if (selectMoved)
+            {
+                if (auto autoPeer = Automation::Peers::FrameworkElementAutomationPeer::FromElement(*this))
+                {
+                    const auto tabTitle = tab.Title();
+                    autoPeer.RaiseNotificationEvent(Automation::Peers::AutomationNotificationKind::ActionCompleted,
+                                                    Automation::Peers::AutomationNotificationProcessing::ImportantMostRecent,
+                                                    RS_fmt(L"TerminalPage_TabMovedAnnouncement_Direction", tabTitle, newTabIndex + 1),
+                                                    L"TerminalPageMoveTabWithDirection" /* unique name for this notification category */);
+                }
             }
         }
     }
 
-    void TerminalPage::_TabDragStarted(const IInspectable& /*sender*/,
+    void TerminalPage::_TabDragStarted(const IInspectable& sender,
                                        const IInspectable& /*eventArgs*/)
     {
+        if (_changingTabLayout ||
+            !_IsActiveTabControl(sender) ||
+            _IsCollapsedVerticalRail() ||
+            _IsTabListPositionOperationBlocked())
+        {
+            return;
+        }
         _rearranging = true;
+        _tabDragReorderAuthorized = true;
+        _tabDragSelectedItem = _selectedTabItem();
         _rearrangeFrom = std::nullopt;
         _rearrangeTo = std::nullopt;
+        winrt::get_self<implementation::TabStrip>(_tabStrip)->ProjectionControlsEnabled(false);
     }
 
-    void TerminalPage::_TabDragCompleted(const IInspectable& /*sender*/,
+    void TerminalPage::_TabDragCompleted(const IInspectable& sender,
                                          const IInspectable& /*eventArgs*/)
     {
+        if (_changingTabLayout || !_IsActiveTabControl(sender))
+        {
+            return;
+        }
+
+        if (!_rearranging)
+        {
+            winrt::get_self<implementation::TabStrip>(_tabStrip)->ProjectionControlsEnabled(true);
+            if (_pendingTabProjectionRefresh)
+            {
+                _ApplyTabListProjection();
+            }
+            return;
+        }
+
         auto& from{ _rearrangeFrom };
         auto& to{ _rearrangeTo };
 
-        if (from.has_value() && to.has_value() && to != from)
+        const auto validIndices = from.has_value() && to.has_value() &&
+                                  *from >= 0 && *to >= 0 &&
+                                  *from < gsl::narrow_cast<int32_t>(_tabs.Size()) &&
+                                  *to < gsl::narrow_cast<int32_t>(_tabs.Size());
+        const auto collectionChanged = _isVerticalLayout &&
+                                       winrt::get_self<implementation::TabStrip>(_tabStrip)->DraggedTabCollectionChanged();
+        const auto canCommitReorder = _tabDragReorderAuthorized && !collectionChanged && validIndices &&
+                                      _GetTabImpl(_tabs.GetAt(*from))->IsPinned() ==
+                                          _GetTabImpl(_tabs.GetAt(*to))->IsPinned();
+
+        if (canCommitReorder && from.has_value() && to.has_value() && to != from)
         {
             try
             {
@@ -1630,18 +3033,61 @@ namespace winrt::TerminalApp::implementation
             }
             CATCH_LOG();
         }
+        else if (from.has_value() && to.has_value() && to != from)
+        {
+            _mutatingTabCollections = true;
+            auto endMutation = wil::scope_exit([&]() noexcept {
+                _mutatingTabCollections = false;
+            });
+            std::vector<IInspectable> canonicalItems;
+            canonicalItems.reserve(_tabs.Size());
+            for (const auto& tab : _tabs)
+            {
+                canonicalItems.emplace_back(tab.TabViewItem());
+            }
+            if (_isVerticalLayout)
+            {
+                winrt::get_self<implementation::TabStrip>(_tabStrip)->RestoreTabOrder(canonicalItems);
+            }
+            else
+            {
+                _tabItems().ReplaceAll(canonicalItems);
+            }
+            if (_tabDragSelectedItem)
+            {
+                _selectedTabItem(_tabDragSelectedItem);
+            }
+            _mutatingTabCollections = false;
+            endMutation.release();
+        }
 
         _rearranging = false;
 
-        if (to.has_value() &&
-            *to < gsl::narrow_cast<int32_t>(TabRow().TabView().TabItems().Size()))
+        if (canCommitReorder &&
+            to.has_value() &&
+            *to >= 0 &&
+            *to < gsl::narrow_cast<int32_t>(_tabs.Size()))
         {
-            // Selecting the dropped tab
-            TabRow().TabView().SelectedIndex(to.value());
+            _selectedTabItem(_tabs.GetAt(gsl::narrow_cast<uint32_t>(*to)).TabViewItem());
         }
 
         from = std::nullopt;
         to = std::nullopt;
+        _tabDragReorderAuthorized = false;
+        _tabDragSelectedItem = nullptr;
+        winrt::get_self<implementation::TabStrip>(_tabStrip)->ProjectionControlsEnabled(true);
+        _ApplyTabListProjection();
+        _ApplyPendingPinRequest();
+
+        if (_pendingTabLayout)
+        {
+            Dispatcher().RunAsync(CoreDispatcherPriority::Low, [weakThis{ get_weak() }]() {
+                if (const auto page = weakThis.get())
+                {
+                    page->_ApplyPendingTabLayout();
+                }
+            });
+        }
     }
 
     void TerminalPage::_DismissTabContextMenus()

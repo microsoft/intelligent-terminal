@@ -8,8 +8,13 @@ setup.title.sign_in: "साइन इन आवश्यक"
 # %{agent} रनटायमाक एजेंटाचें डिस्प्ले नांव घालतात.
 setup.subtitle.copilot_missing: "तुमचो एजेंट \"%{agent}\" इन्स्टॉल जावंक ना. ताका इन्स्टॉल करपाक सकयल दिल्ल्या पावलांक अनुसरण करात. एजेंट बदलपाक इंटेलिजंट टर्मिनल Settings > Agent कडेन वचात."
 setup.subtitle.agent_missing: "तुमचो एजेंट \"%{agent}\" इन्स्टॉल जावंक ना. उपकार करून ताका हातान परतून इन्स्टॉल करात, मागीर परतून यत्न करात. एजेंट बदलपाक इंटेलिजंट टर्मिनल Settings > Agent कडेन वचात."
-setup.subtitle.copilot_auth: "तुमच्या एजेंट \"%{agent}\" क प्रमाणीकरण जाय. साइन इन करपाक सकयल दिल्ल्या पावलांक अनुसरण करात. एजेंट बदलपाक इंटेलिजंट टर्मिनल Settings > Agent कडेन वचात."
-setup.subtitle.agent_auth: "तुमच्या एजंट \"%{agent}\" खातीर प्रमाणीकरण जाय. उपकार करून एजंट वरवीं सायन इन करात, मागीर सकल \"म्हणें सायन इन केलां\" वेंचात. एजंट बदलपाक इंटेलिजंट टर्मिनल Settings > Agent कडेन वचात."
+setup.subtitle.authentication_required: "तुमच्या एजेंट \"%{agent}\" खातीर प्रमाणीकरण जाय."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "साइन इन करपाक सकयल दिल्ल्या पावलांक अनुसरण करात."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "उपकार करून एजेंट वरवीं साइन इन करात, मागीर सकल \"म्हणें सायन इन केलां\" वेंचात."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "हांगा फुडें वचपाक साइन इन करपाची पद्दत वेंचात."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "एजेंट बदलपाक इंटेलिजंट टर्मिनल Settings > Agent कडेन वचात."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "%{agent} सुरू करपाक आमकां जमलें ना."
+setup.subtitle.acp_missing: "%{agent} खातीर ACP सर्व्हर इन्स्टॉल जावंक ना. तो आपशींच इन्स्टॉल जातलो."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(आपशींच इन्स्टॉल जा�
 setup.option.signin: "%{agent} ंत साइन इन करात"
 setup.option.retry_detection: "परत यत्न करात"
 setup.option.retry_auth: "म्हणें सायन इन केलां — परत जोडपाक यत्न करात"
+setup.option.retry_connection: "परत जोडपाक यत्न करात"
 setup.status.installing: "इन्स्टॉल जाता..."
+setup.status.installing_copilot_cli: "GitHub Copilot CLI इन्स्टॉल जाता"
+setup.status.installing_acp: "%{agent} खातीर ACP इन्स्टॉल जाता"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "%{agent} कडेन जोडटा"
 setup.status.install_failed: "इन्स्टॉल अपेशी: "
 setup.status.installing_winget: " winget वरवीं इन्स्टॉल जाता..."
+setup.error.install_start_failed: "इन्स्टॉलर सुरू करपाक जमलें ना. परत यत्न करपाक \"परत यत्न करात\" वेंचात."
+setup.error.install_timed_out: "इन्स्टॉलेशनाची वेळ सोंपली. दुसरें इन्स्टॉलेशन सुरू करचे पयलीं \"परत यत्न करात\" वेंचात."
+setup.error.install_detection_timed_out: "इन्स्टॉलेशन पुराय जालें, पूण Copilot अजून दिसना. परत तपासपाक \"परत यत्न करात\" वेंचात."
 
 # ── प्रमाणीकरण प्रवाह (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - संक्षिप्त रूप, Microsoft स्थानिकीकरणांत सामान्य वापर
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Enterprise डोमेन: "
 auth.enterprise_hint_footer: "  सायन इन करपाक Enter · github.com खातीर Esc"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  परत यत्न करपाक Enter दामात, वा github.com खातीर Esc. सामान्य कारणां: चुकीन टायप केल्लो वा पोचूंक न येवपी डोमेन, मुदत सोंपिल्लो कोड, वा त्या होस्टार Copilot प्रवेश नासप."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  परत यत्न करपाक Enter दामात, वा फाटीं वचपाक Esc."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "तुमच्या ब्राउझरांत साइन इन पुराय करात. वाट पळोवप रद्द करपाक Esc दामात."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "ब्राउझर उगडलो ना? साइन इन करपाखातीर ही लिंक वापरात. O: उगडात · Y: प्रत काडात."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "ब्राउझर उगडपाक शक्य जालें ना. साइन इन करपाची लिंक तुमीच उगडात."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "साइन इन करपाच्या लिंकाची प्रत काडपाक शक्य जालें ना. ती वेंचून तुमीच प्रत काडात."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "साइन इन वेळार पुराय जालें ना. तुमी तयार जातकच परत यत्न करात."  # Sign-in wait timeout; the user can retry later.
 
 # ── चॅट दृश्य (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "विचार करता…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "इंटेलिजंट टर्मिनल ंत आपलें स्वागत!"
-chat.welcome_disclaimer: "इंटेलिजंट टर्मिनल AI वापरता. चुकांची तपासणी करात."
+chat.welcome_disclaimer: "इंटेलिजंट टर्मिनल AI वापरता."
 chat.plan_header: "योजना:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "अद्ल्या आदेश अपयशाचें स्वयं-निदान केलें"
 chat.turn_canceled: "(रद्द केल्लें)"
 chat.turn_executed: "→ निश्पादीत: %{title}"
+# स्थिती चिन्हा उपरांत आनी विशया आदीं दाखोवपी कायम साधन-वर्ग लेबलां.
+chat.tool_kind.run: "चलयात"
+chat.tool_kind.insert: "घालात"
+chat.tool_kind.read: "वाचात"
+chat.tool_kind.search: "सोदात"
+chat.tool_kind.edit: "संपादन करात"
+chat.tool_kind.delete: "काडून उडयात"
+chat.tool_kind.move: "हालोवयात"
+chat.tool_kind.fetch: "मेळयात"
+chat.tool_kind.think: "विचार करात"
+chat.tool_kind.mode: "मोड"
+chat.tool_kind.other: "साधन"
 
 # ── इनपुट प्लेसहोल्डर (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "कितेंय विचारात, / कमांडां खातीर.."  # {Locked="/"}
@@ -110,23 +139,73 @@ agent.install.launch_failed: "winget सुरू करपाक अपेश�
 agent.install.winget_exited: "winget अनपेक्षित रितीन बंद जालें: %{error}"
 agent.install.winget_failed_code: "winget इन्स्टॉल अपेशी (एक्झिट कोड %{code})"
 agent.install.unsupported: "%{agent} खातीर आपशीं इन्स्टॉल समर्थित ना"
+agent.install.acp_failed: "%{agent} खातीर ACP सर्व्हर इन्स्टॉल करपाक जमलें ना: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "%{name} इन्स्टॉल आसा आनी तुमच्या PATH चेर आसा हें खात्री करात."  # {Locked="PATH"}
 
 # ── एजेंट दृश्य (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "लोड जाता..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - की संयोजन, अणकार करूं नाका
 agents.footer_hint: "(↑ ↓ नेव्हिगेट करात • Enter सत्र सुरू करात • Esc भायर वचात • F5 रिफ्रेश करात • / सोदात)"
-agents.status.active: "सक्रिय"
+agents.status.active: "काम करता"
 agents.status.waiting_for_input: "इनपुटाची वाट"
 agents.status.error: "चूक"
 agents.status.idle: "निश्क्रिय"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "पुराय जालें"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "वापरांत"
 
 # ── लेआउट स्वागत संकेत (src/ui/layout.rs) ──────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. एजेंट पेन दाखयात/लिपयात • Ctrl+Shift+/ एजेंट सत्र दाखयात/लिपयात)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "रांगेंतले संदेश: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "रांगेंतले संदेश: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "रांग भरल्या. तुमचो इनपुट सांबाळून दवरला."
+queue.enqueued: "संदेश रांगेंत घातला."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "रांगेंतले %{count} संदेश रद्द केले. तुमी नवो संदेश धाडूंक शकतात."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "रांगेंतले संदेश ह्या संभाशणाचे आसात. सत्र वा संरचना बदलचे पयलीं ते धाडात वा काडून उडयात."
+queue.paused_header: "तात्पुरतें थांबयलां: %{count} प्रतीक्षेंत; आपशीं धाडच्यो नात"  # Pinned heading: automatic sending is stopped
+queue.recall: "निमाणी विनंती परत हाडात"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "उरिल्ल्यो धाडात"  # Button: resume sending pending requests
+queue.discard: "उरिल्ल्यो काडून उडयात"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "रांगेंतली विनंती परत हाडचे पयलीं सद्याचो मसुदो सादर करात वा पुसात."
+queue.enqueued_paused: "थांबयल्ल्या रांगेंत जोडला. सुरू करपाक उरिल्ल्यो धाडात निवडात."
+queue.resubmit: "परत सादर करप गरजेचें"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "प्रतीक्षेंतल्यो विनंत्यो अजून धाडूंक मेळनात. जोडणेची अडचण सोडयात वा चालू संवाद पुराय करात; मुदत सोंपिल्ल्यो दुरुस्ती विनंत्यो परत हाडून परत सादर करात."
+queue.stopped: "आपशीं धाडप थांबयलां. वापरप्याच्यो प्रतीक्षेंतल्यो विनंत्यो सांबाळून दवरल्यात."
+queue.capture_failed: "चुकीचो संदर्भ सांबाळूंक शकले ना: %{error}"
+queue.auto: "आपशीं दुरुस्ती"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "आपशीं दुरुस्ती खातीर निदानाची म्हायती एकठांय करपाक स्रोत पेन स्पश्टपणान नमूद करप गरजेचें आसा."
+queue.snapshot_source_unavailable: "आपशीं दुरुस्तीचो स्रोत पेन %{pane} उपलब्ध ना."
+queue.snapshot_shell_unavailable: "आपशीं दुरुस्तीच्या स्रोत पेन %{pane} क शेल संदर्भ ना."
+queue.snapshot_cwd_unavailable: "आपशीं दुरुस्तीच्या स्रोत पेन %{pane} क कार्य निर्देशिका ना."
+queue.snapshot_output_unavailable: "आपशीं दुरुस्तीच्या स्रोत पेन %{pane} त वाचपाक येवपी आउटपुट ना."
+queue.snapshot_context_changed: "स्रोत पेन %{pane} तलो आदेश ताचो त्रुटी संदर्भ जतन करपापयलींच बदललो."
+
 # ── कनेक्शन स्थिती ────────────────────────────────────────────────────────
-connection.starting: "एजेंट सुरू जाता..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "एजेंटाक जोडपाची तयारी करता..."
 connection.reconnecting: "परतून जोडता..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "एजेंट परत सुरू करता..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "थळाव्या समन्वयकाक जोडता..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "एजेंटा कडेन जोडणी सुरू करता..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "एजेंटा कडेन वापरप्याची वळख प्रमाणीत करता..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "सत्रांची वळेरी वाचता..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "एजेंटाचें सत्र तयार करता..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "सत्राचें मॉडेल सेट करता: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (%{session_id} फुडें चालू करता)"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "एजेंटाक जोडटा…"
 connection.lost: "एजेंटाशी जोडणी तुटली. परतून जोडपाक /restart टायप करात."  # {Locked="/restart"}
 
@@ -147,8 +226,8 @@ system.resuming_session: "सत्र %{session_id} परत सुरू ज�
 system.unknown_command: "अज्ञात कमांड \"%{command}\" — प्रॉम्प्ट म्हूण धाडली. वळेरी खातीर /help टायप करात."  # {Locked="/help"}
 system.busy_use_stop: "सद्याचो प्रॉम्प्ट सोंप मेरेन रावात, वा पयलीं /stop वापरात."  # {Locked="/stop"}
 system.cannot_focus_session: "सत्र %{session_id} चेर फोकस करूंक शकना: तें live दिसता पूण अजून कसलेच पेन GUID बांदिलें ना. थोड्या वेळान परत प्रयत्न करात."
-system.cannot_resume_no_load_session: "एजंट पेनांत परत सुरू करूंक शकना: %{agent} नें ACP `loadSession` क्षमता जाहीर करूंक ना. त्याऐवजी नव्या टर्मिनल पेनांत परत सुरू करपाक Enter (Shift शिवाय) दामात."  # {Locked="ACP","loadSession","Enter","Shift"}
-system.cannot_resume_no_resume_flag: "%{agent} सत्र परत सुरू करूंक शकना: ह्या एजंटाक `--resume` सारको फ्लॅग ना. त्याऐवजी ACP वरवीं एजंट पेनांत परत सुरू करपाचो प्रयत्न करपाक Shift+Enter दामात."  # {Locked="--resume","Shift","Enter","ACP"}
+system.cannot_resume_no_load_session: "एजंट पेनांत परत सुरू करूंक शकना: %{agent} नें ACP `loadSession` क्षमता जाहीर करूंक ना."  # {Locked="ACP","loadSession"}
+system.cannot_resume_no_resume_flag: "%{agent} सत्र परत सुरू करूंक शकना: ह्या एजंटाक `--resume` सारको फ्लॅग ना."  # {Locked="--resume"}
 system.cannot_resume_unknown_agent: "सत्र %{session_id} परत सुरू करूंक शकना: ताचो स्रोत एजंट ह्या WTA बिल्डाक खबर ना."
 system.cannot_resume_phantom_via_flag: "%{agent} सत्र %{session_id} परत सुरू करूंक शकना: तें सुरू जालें पूण कसलोच संवाद जमा जालो ना, देखून %{agent} स्वतः resume नाकारतलो. ओळ काडटा."
 system.cannot_resume_phantom_via_load: "%{agent} सत्र %{session_id} परत सुरू करूंक शकना: तें सुरू जालें पूण कसलोच संवाद जमा जालो ना, देखून %{agent} load नाकारतलो. ओळ काडटा."
@@ -190,7 +269,7 @@ hooks.marketplace_path_stale: "⚠ मार्केटप्लेस पथ �
 hooks.installed_but_disabled: "⚠ इन्स्टॉल आसा पूण निश्क्रिय"
 hooks.not_installed: "✗ इन्स्टॉल ना"
 hooks.uninstall_skipped: "सोडलें (CLI PATH चेर ना)"
-hooks.install_attempted: "wt-agent-hooks इन्स्टॉल यत्न केलो (आइडेम्पोटेंट). निकाल तपासपाक `wta hooks status` चलयात. ट्रेस लॉग: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks %{clis} खातीर इन्स्टॉल आसा"
 
 # ── Relative time and date formatting ─────────────────────────────────────
 time.just_now: "आतांच"
@@ -229,4 +308,8 @@ config_picker.title: "सत्र संफिग्रेशन (↑ ↓ • E
 system.no_config_options: "जोडिल्ल्या एजंटान कसलेच संफिग्रेशन करपासारखे सत्र पर्याय सांगले नानात."
 # {option} is an Agent-provided option name; {error} is the ACP error.
 system.config_update_failed: "%{option} अद्ययावत करपाक अपेस आले: %{error}"
+system.yolo_disable_pending: "एजंट प्रदात्यान विशेषाधिकार मोड बंद आशिल्ली गरजेची सत्र स्थिती अजून मान्य केल्ली ना"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: तुमच्या संघटनेच्या धोरणान स्वयंचलित मान्यताय बंद केल्या आसात."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "अज्ञात मॉडेल %{model} — उपलब्ध वळेरी पळोवपाक /model टायप करात."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "%{distro} च्या लॉगिन वातावरणांत \"%{agent}\" मेळ्ळो ना. ह्या Linux वापरप्याचें इन्स्टॉलेशन, PATH आनी शेल प्रोफायल तपासात, मागीर परत यत्न करात."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

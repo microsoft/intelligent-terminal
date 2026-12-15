@@ -30,17 +30,33 @@ impl App {
     /// `prompt_received`. Caller is responsible for actually dispatching the
     /// prompt over ACP (so this method stays free of async / channel
     /// concerns).
+    #[cfg(test)]
     pub fn turn_submit_prompt(&mut self, session_id: &str, prompt: SubmittedPrompt) {
-        let tab_key = self.tab_for_session(session_id);
-        self.turn_submit_prompt_for_tab(&tab_key, prompt);
+        self.turn_submit_prompt_with_cancellation(
+            session_id,
+            prompt,
+            tokio_util::sync::CancellationToken::new(),
+        );
     }
 
-    /// Identical to `turn_submit_prompt` but takes the target tab's id
-    /// directly, bypassing the `session_id → tab_id` lookup. Used by the
-    /// autofix path so a failure in a background tab installs the turn on
-    /// that tab even when its ACP session hasn't been created yet (the ACP
-    /// layer lazy-creates one when the prompt is dispatched).
-    pub fn turn_submit_prompt_for_tab(&mut self, tab_id: &str, prompt: SubmittedPrompt) {
+    pub fn turn_submit_prompt_with_cancellation(
+        &mut self,
+        session_id: &str,
+        prompt: SubmittedPrompt,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) {
+        let tab_key = self.tab_for_session(session_id);
+        self.turn_submit_prompt_for_tab_with_cancellation(&tab_key, prompt, cancellation);
+    }
+
+    /// Install a prompt on a specific tab with the same cancellation token
+    /// carried by the queued [`PromptSubmission`].
+    pub fn turn_submit_prompt_for_tab_with_cancellation(
+        &mut self,
+        tab_id: &str,
+        prompt: SubmittedPrompt,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) {
         prompt_timing_log(
             prompt.id,
             prompt.submitted_at_unix_s,
@@ -54,10 +70,25 @@ impl App {
         let is_autofix = prompt.autofix.is_some();
         let user_text = prompt.text.clone();
         let tab = self.tab_mut(tab_id);
+        tab.autofix.admitted_diagnostic = (is_autofix
+            && tab.autofix.detected_request_id == Some(prompt.id))
+        .then(|| {
+            prompt.context.target_pane_id().map(|pane| {
+                (
+                    prompt.id,
+                    pane.to_owned(),
+                    prompt.text.clone(),
+                    tab.autofix.detected_offer.as_ref().map(|(_, id)| *id),
+                )
+            })
+        })
+        .flatten();
         // Per Decision #3, every Idle→Submitted transition explicitly clears
         // these orthogonal fields rather than relying on side effects from a
         // grab-bag helper.
         tab.messages.clear();
+        tab.agent_markdown.get_mut().invalidate_current();
+        tab.streaming_thought = None;
         // Dropping any in-flight responders signals Cancelled back to
         // the agent — appropriate when the user starts a new turn.
         tab.permission.clear();
@@ -71,6 +102,13 @@ impl App {
         tab.recommendation_focus = RecommendationFocus::Button;
         tab.rec_scroll.reset();
         tab.pending_terminal_action_proposal = None;
+        tab.autofix.offer = is_autofix.then(|| super::autofix::ErrorFixOffer {
+            id: uuid::Uuid::new_v4(),
+            source: "Manual",
+            prompt_id: prompt.id,
+            offered: false,
+            accepted: false,
+        });
         tab.active_direct_proposal_id = None;
         // Autofix prompts are synthesized by the system; they don't render
         // as a User bubble (the user already sees the error line in the
@@ -81,7 +119,17 @@ impl App {
         tab.scroll_to_bottom();
         tab.activity_frame = 0;
         tab.timing_note = None;
+        tab.set_prompt_cancellation(prompt.id, cancellation);
         tab.turn = TurnState::Submitted(prompt);
+        // NOTE: `has_meaningful_conversation` is deliberately NOT set here.
+        // It gates `resumable_session_id`, i.e. the session id Terminal writes
+        // into the saved layout, and a prompt that has only been submitted is
+        // not yet proof that the agent has taken it — the caller still has to
+        // dispatch it over ACP. A save landing in that window would record a
+        // freshly created `session/new` id the agent never wrote to disk, and
+        // the restore would fail with "Resource not found". The flag is set
+        // instead on the first sign of agent activity for the turn
+        // (`turn_observe_chunk` / `turn_close`).
 
         // Submitting a new prompt dismisses any prior leftover card (the
         // `selected_recommendation = 0` + turn reset above). If the helper
@@ -92,6 +140,7 @@ impl App {
         // `turn_surface_*` callback once recommendations arrive.
         let owned_tab = tab_id.to_string();
         self.recompute_chip_override(&owned_tab);
+        self.project_tab_state(&owned_tab);
     }
 
     /// Observe a streamed chunk. Lifecycle state records only whether output
@@ -99,7 +148,9 @@ impl App {
     pub fn turn_observe_chunk(&mut self, session_id: &str, kind: ChunkKind, text: &str) -> bool {
         // Stale-autofix check: if the chunk belongs to an autofix turn whose
         // generation no longer matches the tab's counter, drop it.
-        let tab = self.session_tab_mut(session_id);
+        let Some(tab) = self.session_tab_mut_if_current(session_id) else {
+            return false;
+        };
         let current_gen = tab.autofix.generation;
         if let Some(gen) = tab.turn.autofix_generation() {
             if gen != current_gen {
@@ -113,7 +164,7 @@ impl App {
             }
         }
 
-        match (&tab.turn, kind) {
+        let accepted = match (&tab.turn, kind) {
             (TurnState::Submitted(_), _) => {
                 let TurnState::Submitted(prompt) =
                     std::mem::replace(&mut tab.turn, TurnState::Idle)
@@ -126,14 +177,21 @@ impl App {
                     tab.append_agent_chunk(text);
                     true
                 } else {
-                    false
+                    tab.append_thought_chunk(text);
+                    !text.is_empty()
                 }
             }
             (TurnState::Streaming { .. }, ChunkKind::Message) => {
+                if tab.streaming_thought_text().is_some() {
+                    tab.finish_thought();
+                }
                 tab.append_agent_chunk(text);
                 true
             }
-            (TurnState::Streaming { .. }, ChunkKind::Thought) => false,
+            (TurnState::Streaming { .. }, ChunkKind::Thought) => {
+                tab.append_thought_chunk(text);
+                !text.is_empty()
+            }
             // A direct proposal may complete before the agent emits its final
             // message chunks. Keep those chunks visible alongside the card.
             (TurnState::Surfaced { .. }, ChunkKind::Message)
@@ -154,9 +212,15 @@ impl App {
                 true
             }
             (TurnState::Surfaced { .. }, _) => false,
-            // Chunks while Idle: shouldn't happen; defensive drop.
-            (TurnState::Idle, _) => false,
+            // Chunks while Idle or while cancellation is draining are stale.
+            (TurnState::Idle | TurnState::Cancelling { .. }, _) => false,
+        };
+        if accepted {
+            // Rejected late chunks must not make a replacement session
+            // resumable.
+            tab.has_meaningful_conversation = true;
         }
+        accepted
     }
 
     fn validate_and_stage_terminal_action_proposal(
@@ -169,7 +233,8 @@ impl App {
         source: crate::agent_tools::action_proposal::pipe::ProposalPayloadSource,
     ) -> DirectProposalEvaluation {
         use crate::agent_tools::action_proposal::schema::{
-            build_recommendation_set, parse_mcp_proposal_payload, parse_proposal_payload,
+            build_recommendation_set, parse_mcp_action_payload, parse_proposal_payload,
+            ProposalError,
         };
 
         if !self.session_to_tab.contains_key(session_id) {
@@ -183,12 +248,12 @@ impl App {
                 return DirectProposalEvaluation::Duplicate(
                     "a card is already showing for this turn".to_string(),
                 );
-                }
-            TurnState::Idle => {
+            }
+            TurnState::Idle | TurnState::Cancelling { .. } => {
                 return DirectProposalEvaluation::Stale(
                     "no turn is in flight for this session".to_string(),
-                    );
-                }
+                );
+            }
             TurnState::Submitted(_) | TurnState::Streaming { .. } => {}
         }
 
@@ -217,29 +282,46 @@ impl App {
             crate::agent_tools::action_proposal::pipe::ProposalPayloadSource::Cli => {
                 parse_proposal_payload(payload.as_bytes())
             }
-            crate::agent_tools::action_proposal::pipe::ProposalPayloadSource::Mcp => {
-                parse_mcp_proposal_payload(payload.as_bytes(), is_autofix)
+            crate::agent_tools::action_proposal::pipe::ProposalPayloadSource::Mcp(tool) => {
+                parse_mcp_action_payload(tool, payload.as_bytes(), is_autofix)
             }
         };
         let wire = match wire {
             Ok(wire) => wire,
             Err(error) => return DirectProposalEvaluation::Rejected(error),
         };
-        let configured_delegate_id = self
+        let configured_delegate = self
             .delegate_agents
             .as_ref()
             .and_then(|shared| shared.lock().ok())
-            .and_then(|guard| guard.first().map(|runtime| runtime.id.clone()));
-        let recommendations = match build_recommendation_set(
+            .and_then(|guard| guard.first().cloned());
+        let mut recommendations = match build_recommendation_set(
             &wire,
             is_autofix,
-            configured_delegate_id.as_deref(),
+            configured_delegate
+                .as_ref()
+                .map(|runtime| runtime.id.as_str()),
             active_target,
             self.pane_id.as_deref(),
         ) {
             Ok(set) => set,
             Err(error) => return DirectProposalEvaluation::Rejected(error),
         };
+
+        let delegate = match crate::coordinator::prepare_delegate_prompts(
+            &mut recommendations,
+            configured_delegate,
+        ) {
+            Ok(delegate) => delegate,
+            Err(error) => {
+                return DirectProposalEvaluation::Rejected(ProposalError::Malformed(
+                    error.to_string(),
+                ))
+            }
+        };
+        if let Some(prompt) = self.session_tab_mut(session_id).turn.prompt_mut() {
+            prompt.context.delegate = delegate.map(Box::new);
+        }
 
         self.session_tab_mut(session_id)
             .pending_terminal_action_proposal = Some(PendingTerminalActionProposal {
@@ -311,7 +393,7 @@ impl App {
                     retryable: false,
                 }
             }
-            }
+        }
     }
 
     pub(super) fn commit_terminal_action_proposal(&mut self, proposal_id: &str) -> bool {
@@ -339,12 +421,12 @@ impl App {
                 "direct_proposal_fix",
             );
         } else {
-                self.turn_surface_recommendation(
+            self.turn_surface_recommendation(
                 &pending.session_id,
                 pending.recommendations,
                 "direct_proposal",
-                );
-            }
+            );
+        }
         self.session_tab_mut(&pending.session_id)
             .active_direct_proposal_id = Some(proposal_id.to_string());
         true
@@ -375,7 +457,75 @@ impl App {
     /// 2. A direct proposal already surfaced — release the UI gate.
     /// 3. `Submitted` with no chunks — model returned nothing.
     /// 4. `Streaming` with a buffer — commit it as assistant text.
+    pub(super) fn turn_close_terminal_event(&mut self, session_id: &str) {
+        let Some((target_tab, session_is_current)) =
+            self.terminal_event_tab_for_session(session_id)
+        else {
+            tracing::debug!(
+                target: "acp",
+                session_id,
+                "ignoring turn end for an unbound session"
+            );
+            return;
+        };
+
+        let cancelling_prompt_id =
+            self.tab_sessions
+                .get(&target_tab)
+                .and_then(|tab| match &tab.turn {
+                    TurnState::Cancelling { prompt_id } => Some(*prompt_id),
+                    _ => None,
+                });
+        if let Some(prompt_id) = cancelling_prompt_id {
+            let tab = self.tab_mut(&target_tab);
+            if !tab.active_prompt_matches_session(prompt_id, session_id) {
+                tracing::debug!(
+                    target: "acp",
+                    session_id,
+                    prompt_id,
+                    "ignoring turn end that does not own the cancellation barrier"
+                );
+                return;
+            }
+            // AgentMessageEnd proves that this exact prompt reached a terminal
+            // producer boundary. Only the still-current session may make the
+            // tab resumable; an old retired session may release the barrier
+            // but cannot bless its replacement.
+            if session_is_current {
+                tab.has_meaningful_conversation = true;
+            }
+            tab.finish_active_prompt(prompt_id);
+            tab.turn = TurnState::Idle;
+            self.project_tab_state(&target_tab);
+            return;
+        }
+
+        if !session_is_current {
+            return;
+        }
+        if let Some(summary) = self.session_completion_latency_summary(session_id) {
+            self.push_execution_info(summary);
+        }
+        self.turn_close(session_id);
+        if self
+            .tab_sessions
+            .get(&target_tab)
+            .and_then(TabSession::resumable_session_id)
+            == Some(session_id)
+        {
+            self.project_tab_state(&target_tab);
+        }
+    }
+
     pub fn turn_close(&mut self, session_id: &str) {
+        if self.session_tab(session_id).turn.is_cancelling() {
+            // Cancellation barriers require exact terminal-session routing.
+            // Production AgentMessageEnd events enter through
+            // turn_close_terminal_event, which can distinguish a current
+            // binding from a retired session.
+            return;
+        }
+
         // (1) Stale-autofix discard.
         let current_gen = self.session_tab(session_id).autofix.generation;
         if let Some(gen) = self.session_tab(session_id).turn.autofix_generation() {
@@ -388,10 +538,25 @@ impl App {
                 );
                 self.turn_clear_agent_activity(session_id);
                 let tab = self.session_tab_mut(session_id);
-                tab.messages.clear();
+                if let Some(prompt_id) = tab.turn.prompt_id() {
+                    tab.finish_active_prompt(prompt_id);
+                }
+                tab.retain_current_messages(|_| false);
                 tab.reveal_chars = 0;
                 tab.turn = TurnState::Idle;
                 return;
+            }
+        }
+
+        // Reaching a turn boundary means the agent processed the prompt, so
+        // its session is on disk even if the turn produced no visible chunks
+        // (a tool-only turn, say). See `turn_submit_prompt_for_tab`. Gated on
+        // there actually being a turn: a stray end-of-turn against an idle tab
+        // is no evidence of a conversation.
+        {
+            let tab = self.session_tab_mut(session_id);
+            if !matches!(tab.turn, TurnState::Idle) {
+                tab.has_meaningful_conversation = true;
             }
         }
 
@@ -400,27 +565,15 @@ impl App {
         // target the same ordered source of truth.
         let surfaced_commit = match &self.session_tab(session_id).turn {
             TurnState::Surfaced {
-                outcome: TurnOutcome::Recommendation(recommendations),
+                outcome: TurnOutcome::Recommendation(_),
                 end_pending: true,
                 ..
-            } => Some((
-                format_recommendations_for_chat(recommendations),
-                None,
-                true,
-            )),
+            } => Some((None, None, true)),
             TurnState::Surfaced {
-                outcome:
-                    TurnOutcome::ResolvedRecommendation {
-                        summary,
-                        trailing_marker,
-                    },
+                outcome: TurnOutcome::ResolvedRecommendation { summary },
                 end_pending: true,
                 ..
-            } => Some((
-                summary.clone(),
-                Some(trailing_marker.clone()),
-                false,
-            )),
+            } => Some((Some(summary.clone()), None, false)),
             TurnState::Surfaced {
                 end_pending: true, ..
             } => {
@@ -495,7 +648,12 @@ impl App {
     }
 
     fn turn_close_finalize_autofix_text(&mut self, session_id: &str) {
-        if !self.session_tab(session_id).active_agent_text().trim().is_empty() {
+        if !self
+            .session_tab(session_id)
+            .active_agent_text()
+            .trim()
+            .is_empty()
+        {
             self.turn_surface_explain(session_id, "autofix_text");
             self.turn_release_end_pending(session_id);
             return;
@@ -513,14 +671,14 @@ impl App {
         let prompt = tab.turn.prompt().cloned().expect("prompt set");
         let details = tab.take_current_turn_details();
         if !details.is_empty() {
-            tab.completed_turns.push(CompletedTurn {
+            tab.push_completed_turn(CompletedTurn {
                 prompt: t!("chat.autofix_prompt_label").into_owned(),
                 details,
                 expanded: true,
                 trailing_marker: None,
             });
         }
-        tab.scroll_to_bottom();
+        tab.finish_active_prompt(prompt.id);
         tab.turn = TurnState::Surfaced {
             prompt,
             outcome: TurnOutcome::Empty,
@@ -529,7 +687,11 @@ impl App {
     }
 
     fn turn_close_finalize_chat(&mut self, session_id: &str) {
-        let response_chars = self.session_tab(session_id).active_agent_text().chars().count();
+        let response_chars = self
+            .session_tab(session_id)
+            .active_agent_text()
+            .chars()
+            .count();
         self.log_selection_phase_for(
             session_id,
             "assistant_text",
@@ -538,13 +700,12 @@ impl App {
         let tab = self.session_tab_mut(session_id);
         let prompt = tab.turn.prompt().cloned().expect("prompt set");
         let details = tab.take_current_turn_details();
-        tab.completed_turns.push(CompletedTurn {
+        tab.push_completed_turn(CompletedTurn {
             prompt: prompt.text.clone(),
             details,
             expanded: true,
             trailing_marker: None,
         });
-        tab.scroll_to_bottom();
         tab.turn = TurnState::Surfaced {
             prompt,
             outcome: TurnOutcome::ChatTurn,
@@ -556,7 +717,7 @@ impl App {
     fn turn_commit_recommendation_history(
         &mut self,
         session_id: &str,
-        summary: String,
+        summary: Option<String>,
         trailing_marker: Option<String>,
     ) {
         let tab = self.session_tab_mut(session_id);
@@ -567,14 +728,16 @@ impl App {
             prompt.text
         };
         let mut details = tab.take_current_turn_details();
-        details.push(ChatMessage::Agent(summary));
-        tab.completed_turns.push(CompletedTurn {
+        // Unresolved choices remain transient; history records only resolution.
+        if let Some(summary) = summary {
+            details.push(ChatMessage::Agent(summary));
+        }
+        tab.push_completed_turn(CompletedTurn {
             prompt: prompt_label,
             details,
             expanded: true,
             trailing_marker,
         });
-        tab.scroll_to_bottom();
     }
 
     /// Variant of `turn_release_end_pending` with a custom `via=` log tag
@@ -583,6 +746,7 @@ impl App {
     /// distinguish.
     fn turn_release_end_pending_logged(&mut self, session_id: &str, via: &str) {
         let tab = self.session_tab_mut(session_id);
+        let mut completed_prompt_id = None;
         if let TurnState::Surfaced {
             end_pending,
             prompt,
@@ -594,7 +758,11 @@ impl App {
                 let prompt_id = prompt.id;
                 let submitted_at = prompt.submitted_at_unix_s;
                 prompt_timing_log(prompt_id, submitted_at, "prompt_complete", via);
+                completed_prompt_id = Some(prompt_id);
             }
+        }
+        if let Some(prompt_id) = completed_prompt_id {
+            tab.finish_active_prompt(prompt_id);
         }
     }
 
@@ -603,6 +771,7 @@ impl App {
     fn turn_clear_agent_activity(&mut self, session_id: &str) {
         let tab = self.session_tab_mut(session_id);
         tab.activity_frame = 0;
+        tab.finish_thought();
     }
 
     /// User pressed Enter while a card was visible — dispatch the selected
@@ -614,23 +783,26 @@ impl App {
         };
         let tab = self.session_tab(session_id);
         let TurnState::Surfaced {
-            outcome: TurnOutcome::Recommendation(recommendations),
+            outcome: TurnOutcome::Recommendation(_),
+            prompt,
             ..
         } = &tab.turn
         else {
             return;
         };
-        let summary = format_recommendations_for_chat(recommendations);
-        // Snapshot the title before `choice` is moved into ChoiceExecution,
-        // so we can stamp the chat history with an "executed" marker after
-        // dispatch.
-        let executed_title = choice.title.clone();
+        let prompt_id = prompt.id;
         let direct_proposal_id = self
             .session_tab(session_id)
             .active_direct_proposal_id
             .clone();
         let insert_only =
             self.session_tab(session_id).selected_button == 1 && self.is_send_choice(&choice);
+        let command_label = if insert_only {
+            t!("chat.tool_kind.insert")
+        } else {
+            t!("chat.tool_kind.run")
+        };
+        let executed_summary = format_recommendation_choice_for_chat(&choice, Some(&command_label));
         let target_tab = self.tab_for_session(session_id);
         let context = self
             .session_tab(session_id)
@@ -647,14 +819,29 @@ impl App {
         } else {
             None
         };
+        self.session_tab_mut(session_id).pending_queue_action = Some(prompt_id);
+        let run = if insert_only {
+            None
+        } else {
+            self.error_fix_run_identity(session_id)
+        };
         let dispatched = self
             .recommendation_tx
             .send(crate::coordinator::ChoiceExecution {
+                run,
                 choice,
                 insert_only,
                 context,
+                completion: Some((target_tab.clone(), prompt_id)),
             })
             .is_ok();
+        if !dispatched {
+            let tab = self.session_tab_mut(session_id);
+            tab.pending_queue_action = None;
+            tab.pause_pending_prompts();
+            tab.messages
+                .push(ChatMessage::Error(t!("connection.lost").into_owned()));
+        }
         if let Some(claim) = confirmation_claim {
             let status = if dispatched {
                 crate::agent_tools::action_proposal::channel::ProposalFinalStatus::Confirmed
@@ -662,10 +849,10 @@ impl App {
                 crate::agent_tools::action_proposal::channel::ProposalFinalStatus::Unavailable
             };
             self.proposal_channels.finalize_confirmation(claim, status);
-            if !dispatched {
-                self.turn_cancel(session_id);
-                return;
-            }
+        }
+        if !dispatched {
+            self.teardown_turn_for_tab(&target_tab, false);
+            return;
         }
         if self
             .session_tab(session_id)
@@ -674,6 +861,11 @@ impl App {
             .and_then(|p| p.autofix.as_ref())
             .is_some()
         {
+            if dispatched && run.is_some() {
+                if let Some(offer) = self.session_tab_mut(session_id).autofix.offer.as_mut() {
+                    offer.accepted = true;
+                }
+            }
             self.emit_autofix_state_cleared(&target_tab);
         }
         let autofix = &mut self.session_tab_mut(session_id).autofix;
@@ -693,17 +885,18 @@ impl App {
         tab.recommendation_focus = RecommendationFocus::Button;
         tab.active_direct_proposal_id = None;
         tab.rec_scroll.reset();
-        let marker = t!("chat.turn_executed", title = &executed_title).into_owned();
         let outcome = if end_pending {
             TurnOutcome::ResolvedRecommendation {
-                summary,
-                trailing_marker: marker,
+                summary: executed_summary,
             }
         } else {
-            // AgentMessageEnd already committed this turn while the card was
-            // visible, so only annotate that existing history entry.
+            // AgentMessageEnd committed prose/tools, not unresolved choices.
+            let index = tab.completed_turns.len().saturating_sub(1);
             if let Some(last) = tab.completed_turns.last_mut() {
-                last.trailing_marker = Some(marker);
+                last.details.push(ChatMessage::Agent(executed_summary));
+                tab.agent_markdown.borrow_mut().invalidate(index);
+                last.trailing_marker = None;
+                tab.invalidate_completed_turn_height(index);
             }
             TurnOutcome::Empty
         };
@@ -719,17 +912,81 @@ impl App {
         self.recompute_chip_override(&target_tab);
     }
 
-    /// User pressed Esc — cancel the in-flight turn. Bumps
-    /// `autofix_generation` so any chunks that arrive after this point are
-    /// dropped by the stale-check in `turn_observe_chunk`.
+    /// Cancel the in-flight turn for a session and request cancellation from
+    /// the ACP client.
     pub fn turn_cancel(&mut self, session_id: &str) {
-        let direct_proposal_id = self
-            .session_tab(session_id)
-            .active_direct_proposal_id
-            .clone();
         let target_tab = self.tab_for_session(session_id);
+        self.request_turn_cancel_for_tab(&target_tab);
+    }
+
+    pub(super) fn request_turn_cancel_for_tab(&mut self, target_tab: &str) {
+        let diagnostic = self.tab_sessions.get(target_tab).and_then(|tab| {
+            tab.autofix
+                .admitted_diagnostic
+                .clone()
+                .filter(|(id, _, _, _)| {
+                    tab.turn.prompt_id() == Some(*id)
+                        && tab.autofix.detected_request_id == Some(*id)
+                        && tab.turn.is_autofix()
+                })
+        });
+        if let Some(tab) = self.tab_sessions.get_mut(target_tab) {
+            tab.pause_pending_prompts();
+        }
+        self.request_background_turn_cancel_for_tab(target_tab);
+        if let Some((_, pane, summary, detection_id)) = diagnostic {
+            self.emit_autofix_state_detected(target_tab, &pane, &summary);
+            let tab = self.tab_mut(target_tab);
+            tab.autofix.detected_request_id = None;
+            tab.autofix.detected_offer = detection_id.map(|id| (pane, id));
+        }
+    }
+
+    pub(super) fn request_background_turn_cancel_for_tab(&mut self, target_tab: &str) {
+        self.turn_cancel_for_tab(target_tab);
+    }
+
+    /// Cancel the in-flight turn owned by a tab. Pane lifecycle cleanup uses
+    /// this before a lazily-created ACP session necessarily has an ID.
+    pub(super) fn turn_cancel_for_tab(&mut self, target_tab: &str) {
+        self.teardown_turn_for_tab(target_tab, true);
+    }
+
+    fn teardown_turn_for_tab(&mut self, target_tab: &str, user_cancelled: bool) {
+        let Some(tab) = self.tab_sessions.get(target_tab) else {
+            return;
+        };
+        if let TurnState::Cancelling { prompt_id } = &tab.turn {
+            tab.cancel_active_prompt(*prompt_id);
+        }
+        if self
+            .tab_sessions
+            .get(target_tab)
+            .is_some_and(|tab| tab.turn.is_cancelling())
+        {
+            let tab = self.tab_mut(target_tab);
+            tab.permission.clear();
+            tab.user_input.clear();
+            return;
+        }
+        let cancelled_prompt_id = self.tab_sessions.get(target_tab).and_then(|tab| {
+            if tab.turn.is_in_flight() {
+                tab.turn.prompt().map(|prompt| prompt.id)
+            } else {
+                None
+            }
+        });
+        if let Some(prompt_id) = cancelled_prompt_id {
+            if let Some(tab) = self.tab_sessions.get(target_tab) {
+                tab.cancel_active_prompt(prompt_id);
+            }
+        }
+        let direct_proposal_id = self
+            .tab_sessions
+            .get(target_tab)
+            .and_then(|tab| tab.active_direct_proposal_id.clone());
         let pane_id = {
-            let tab = self.session_tab_mut(session_id);
+            let tab = self.tab_mut(target_tab);
             tab.autofix.generation = tab.autofix.generation.wrapping_add(1);
             tab.turn
                 .prompt()
@@ -741,33 +998,42 @@ impl App {
                 })
                 .or_else(|| tab.autofix.pane_id.clone())
         };
-        if pane_id.is_some() {
-            self.emit_autofix_state_cleared(&target_tab);
+        let newer_diagnostic = self.tab_sessions.get(target_tab).is_some_and(|tab| {
+            matches!(
+                tab.autofix.bar_snapshot,
+                AutofixBarSnapshot::Detected { .. }
+            ) || tab
+                .autofix
+                .detected_request_id
+                .is_some_and(|id| tab.turn.prompt_id() != Some(id))
+        });
+        if pane_id.is_some() && !newer_diagnostic {
+            self.emit_autofix_state_cleared(target_tab);
         }
-        let tab = self.session_tab_mut(session_id);
+        let tab = self.tab_mut(target_tab);
         tab.autofix.armed_at = None;
         let canceled_marker = t!("chat.turn_canceled").into_owned();
         // Three paths into cancel:
         //   - Submitted / Streaming → commit a fresh completed_turn (prompt +
         //     whatever streamed + canceled marker) so the user always sees
         //     that this turn happened and that they cancelled it.
-        //   - Surfaced{Recommendation}: commit now if AgentMessageEnd is still
-        //     pending; otherwise annotate the history committed at turn end.
+        //   - Surfaced{Recommendation}: mark each proposed action as cancelled,
+        //     rather than marking the conversation title.
         //   - Other states (Idle / Surfaced{Empty / ChatTurn}) → no-op.
-        let new_turn_data: Option<(String, Option<String>, String)> = match &tab.turn {
+        let new_turn_data: Option<(String, Option<String>, Option<String>)> = match &tab.turn {
             TurnState::Submitted(prompt) => {
                 let label = match prompt.autofix.as_ref() {
                     Some(_) => t!("chat.autofix_prompt_label").into_owned(),
                     None => prompt.text.clone(),
                 };
-                Some((label, None, canceled_marker.clone()))
+                Some((label, None, user_cancelled.then(|| canceled_marker.clone())))
             }
             TurnState::Streaming { prompt } => {
                 let label = match prompt.autofix.as_ref() {
                     Some(_) => t!("chat.autofix_prompt_label").into_owned(),
                     None => prompt.text.clone(),
                 };
-                Some((label, None, canceled_marker.clone()))
+                Some((label, None, user_cancelled.then(|| canceled_marker.clone())))
             }
             TurnState::Surfaced {
                 prompt,
@@ -780,54 +1046,55 @@ impl App {
                 };
                 Some((
                     label,
-                    Some(format_recommendations_for_chat(recommendations)),
-                    canceled_marker.clone(),
+                    Some(format_recommendations_for_chat(
+                        recommendations,
+                        user_cancelled.then_some(canceled_marker.as_str()),
+                    )),
+                    None,
                 ))
             }
             TurnState::Surfaced {
                 prompt,
-                outcome:
-                    TurnOutcome::ResolvedRecommendation {
-                        summary,
-                        trailing_marker,
-                    },
+                outcome: TurnOutcome::ResolvedRecommendation { summary },
                 end_pending: true,
             } => {
                 let label = match prompt.autofix.as_ref() {
                     Some(_) => t!("chat.autofix_prompt_label").into_owned(),
                     None => prompt.text.clone(),
                 };
-                Some((
-                    label,
-                    Some(summary.clone()),
-                    trailing_marker.clone(),
-                ))
+                Some((label, Some(summary.clone()), None))
             }
             _ => None,
         };
-        let annotate_card = matches!(
-            &tab.turn,
+        let canceled_card_summary = match &tab.turn {
             TurnState::Surfaced {
-                outcome: TurnOutcome::Recommendation(_),
+                outcome: TurnOutcome::Recommendation(recommendations),
                 end_pending: false,
                 ..
-            }
-        );
+            } => Some(format_recommendations_for_chat(
+                recommendations,
+                user_cancelled.then_some(canceled_marker.as_str()),
+            )),
+            _ => None,
+        };
         if let Some((prompt_label, summary, trailing_marker)) = new_turn_data {
             let mut details = tab.take_current_turn_details();
             if let Some(summary) = summary {
                 details.push(ChatMessage::Agent(summary));
             }
-            tab.completed_turns.push(CompletedTurn {
+            tab.push_completed_turn(CompletedTurn {
                 prompt: prompt_label,
                 details,
                 expanded: true,
-                trailing_marker: Some(trailing_marker),
+                trailing_marker,
             });
-            tab.scroll_to_bottom();
-        } else if annotate_card {
+        } else if let Some(canceled_summary) = canceled_card_summary {
+            let index = tab.completed_turns.len().saturating_sub(1);
             if let Some(last) = tab.completed_turns.last_mut() {
-                last.trailing_marker = Some(canceled_marker);
+                last.details.push(ChatMessage::Agent(canceled_summary));
+                tab.agent_markdown.borrow_mut().invalidate(index);
+                last.trailing_marker = None;
+                tab.invalidate_completed_turn_height(index);
             }
         }
         tab.autofix.pane_id = None;
@@ -836,21 +1103,94 @@ impl App {
         tab.recommendation_focus = RecommendationFocus::Button;
         tab.rec_scroll.reset();
         tab.activity_frame = 0;
+        tab.finish_thought();
+        // Cancel pending session-MCP clarification responders. The user's
+        // next prompt draft lives in `input` and is intentionally preserved.
+        tab.permission.clear();
         tab.user_input.clear();
-        tab.turn = TurnState::Idle;
+        tab.turn = if let Some(prompt_id) = cancelled_prompt_id {
+            TurnState::Cancelling { prompt_id }
+        } else {
+            tab.active_prompt_cancellation = None;
+            TurnState::Idle
+        };
         tab.pending_terminal_action_proposal = None;
         tab.active_direct_proposal_id = None;
         if let Some(proposal_id) = direct_proposal_id.as_deref() {
             self.proposal_channels.resolve_final(
                 proposal_id,
-                crate::agent_tools::action_proposal::channel::ProposalFinalStatus::Cancelled,
+                if user_cancelled {
+                    crate::agent_tools::action_proposal::channel::ProposalFinalStatus::Cancelled
+                } else {
+                    crate::agent_tools::action_proposal::channel::ProposalFinalStatus::Unavailable
+                },
             );
         }
 
         // Esc on a Send card or in-flight autofix exits the chip-override
         // state; release whatever the helper had pinned. C++ falls back to
         // source-of-agent driven rendering.
-        self.recompute_chip_override(&target_tab);
+        self.recompute_chip_override(target_tab);
+    }
+
+    pub(super) fn settle_prompt_cancellation(&mut self, prompt_id: u64, started: bool) {
+        let target_tab = self.tab_sessions.iter().find_map(|(tab_id, tab)| {
+            matches!(
+                tab.turn,
+                TurnState::Cancelling {
+                    prompt_id: cancelling_prompt_id
+                } if cancelling_prompt_id == prompt_id
+            )
+            .then(|| tab_id.clone())
+        });
+        let Some(target_tab) = target_tab else {
+            return;
+        };
+        {
+            let tab = self.tab_mut(&target_tab);
+            let started_on_current_session = started
+                && tab
+                    .active_prompt_cancellation
+                    .as_ref()
+                    .and_then(|active| active.session_id.as_deref())
+                    .is_some_and(|prompt_session_id| {
+                        tab.session_id.as_deref() == Some(prompt_session_id)
+                    });
+            if started_on_current_session {
+                tab.has_meaningful_conversation = true;
+            }
+            tab.finish_active_prompt(prompt_id);
+            tab.turn = TurnState::Idle;
+        }
+        self.project_tab_state(&target_tab);
+    }
+
+    pub(super) fn settle_retired_transport_prompts(&mut self) {
+        let tab_ids = self.tab_sessions.keys().cloned().collect::<Vec<_>>();
+        for tab_id in &tab_ids {
+            if self
+                .tab_sessions
+                .get(tab_id)
+                .is_some_and(|tab| tab.turn.is_in_flight())
+            {
+                self.turn_cancel_for_tab(tab_id);
+            }
+        }
+        for tab_id in &tab_ids {
+            let prompt_id = self
+                .tab_sessions
+                .get(tab_id)
+                .and_then(|tab| match &tab.turn {
+                    TurnState::Cancelling { prompt_id } => Some(*prompt_id),
+                    _ => None,
+                });
+            if let Some(prompt_id) = prompt_id {
+                let tab = self.tab_mut(tab_id);
+                tab.finish_active_prompt(prompt_id);
+                tab.turn = TurnState::Idle;
+            }
+            self.project_tab_state(tab_id);
+        }
     }
 
     // ── Internal surface helpers (shared between eager and end-of-turn). ──
@@ -875,7 +1215,6 @@ impl App {
         );
         let tab = self.session_tab_mut(session_id);
         let prompt = tab.turn.prompt().cloned().expect("prompt set");
-        tab.scroll_to_bottom();
         tab.selected_recommendation = rec_idx;
         tab.selected_button = 0;
         tab.recommendation_focus = RecommendationFocus::Button;
@@ -883,6 +1222,7 @@ impl App {
         tab.selection_visible_pending = true;
         tab.clear_completed_turn_selection();
         tab.activity_frame = 0;
+        tab.finish_thought();
         tab.turn = TurnState::Surfaced {
             prompt,
             outcome: TurnOutcome::Recommendation(recommendations),
@@ -940,12 +1280,12 @@ impl App {
         let rec_idx = recommended_choice_index(&recommendations);
         let tab = self.session_tab_mut(session_id);
         let prompt = tab.turn.prompt().cloned().expect("prompt set");
-        tab.scroll_to_bottom();
         tab.selected_recommendation = rec_idx;
         tab.selected_button = 0;
         tab.recommendation_focus = RecommendationFocus::Button;
         tab.selection_visible_pending = true;
         tab.activity_frame = 0;
+        tab.finish_thought();
         tab.turn = TurnState::Surfaced {
             prompt,
             outcome: TurnOutcome::Recommendation(recommendations),
@@ -960,11 +1300,7 @@ impl App {
 
     /// Surface an autofix Explain answer as a chat turn + bottom-bar
     /// Suggested indicator.
-    fn turn_surface_explain(
-        &mut self,
-        session_id: &str,
-        phase_name: &str,
-    ) {
+    fn turn_surface_explain(&mut self, session_id: &str, phase_name: &str) {
         // Defensive: only autofix turns surface an explain answer here.
         let prompt = self.session_tab(session_id).turn.prompt();
         let Some(prompt) = prompt.filter(|prompt| prompt.autofix.is_some()) else {
@@ -974,13 +1310,15 @@ impl App {
         // explanation, but skip the bottom-bar /
         // suggested-pane side effects below.
         let bar_pane = prompt.context.target_pane_id().map(str::to_string);
-        let response_chars = self.session_tab(session_id).active_agent_text().chars().count();
+        let response_chars = self
+            .session_tab(session_id)
+            .active_agent_text()
+            .chars()
+            .count();
         self.log_selection_phase_for(
             session_id,
             phase_name,
-            &format!(
-                "pane={bar_pane:?} chars={response_chars}"
-            ),
+            &format!("pane={bar_pane:?} chars={response_chars}"),
         );
 
         let turn_prompt_label = t!("chat.autofix_prompt_label").into_owned();
@@ -991,13 +1329,12 @@ impl App {
             // clicks the Suggested pill they came here specifically to
             // read the explanation, so showing the collapsed preview
             // would force a second click.
-            tab.completed_turns.push(CompletedTurn {
+            tab.push_completed_turn(CompletedTurn {
                 prompt: turn_prompt_label,
                 details,
                 expanded: true,
                 trailing_marker: None,
             });
-            tab.scroll_to_bottom();
         }
 
         let target_tab = self.tab_for_session(session_id);
@@ -1021,6 +1358,7 @@ impl App {
         tab.recommendation_focus = RecommendationFocus::Button;
         tab.rec_scroll.reset();
         tab.activity_frame = 0;
+        tab.finish_thought();
         tab.turn = TurnState::Surfaced {
             prompt,
             outcome: TurnOutcome::ChatTurn,
@@ -1032,6 +1370,7 @@ impl App {
     /// `prompt_complete` log used by the eager path.
     fn turn_release_end_pending(&mut self, session_id: &str) {
         let tab = self.session_tab_mut(session_id);
+        let mut completed_prompt_id = None;
         if let TurnState::Surfaced {
             end_pending,
             prompt,
@@ -1043,7 +1382,11 @@ impl App {
                 let prompt_id = prompt.id;
                 let submitted_at = prompt.submitted_at_unix_s;
                 prompt_timing_log(prompt_id, submitted_at, "prompt_complete", "via=end_only");
+                completed_prompt_id = Some(prompt_id);
             }
+        }
+        if let Some(prompt_id) = completed_prompt_id {
+            tab.finish_active_prompt(prompt_id);
         }
     }
 }

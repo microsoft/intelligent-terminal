@@ -8,8 +8,13 @@ setup.title.sign_in: "Απαιτείται σύνδεση"
 # %{agent} is replaced with the agent display name at runtime.
 setup.subtitle.copilot_missing: "Ο παράγοντάς σας \"%{agent}\" δεν είναι εγκατεστημένος. Ακολουθήστε τα παρακάτω βήματα για να τον εγκαταστήσετε. Για αλλαγή παράγοντα, μεταβείτε στο Έξυπνο Τερματικό Settings > Agent."
 setup.subtitle.agent_missing: "Ο παράγοντάς σας \"%{agent}\" δεν είναι εγκατεστημένος. Εγκαταστήστε τον ξανά χειροκίνητα και δοκιμάστε ξανά. Για αλλαγή παράγοντα, μεταβείτε στο Έξυπνο Τερματικό Settings > Agent."
-setup.subtitle.copilot_auth: "Ο παράγοντάς σας \"%{agent}\" απαιτεί έλεγχο ταυτότητας. Ακολουθήστε τα παρακάτω βήματα για να συνδεθείτε. Για αλλαγή παράγοντα, μεταβείτε στο Έξυπνο Τερματικό Settings > Agent."
-setup.subtitle.agent_auth: "Ο παράγοντάς σας \"%{agent}\" απαιτεί έλεγχο ταυτότητας. Συνδεθείτε μέσω του παράγοντα και επιλέξτε \"Έχω συνδεθεί\" παρακάτω. Για αλλαγή παράγοντα, μεταβείτε στο Έξυπνο Τερματικό Settings > Agent."
+setup.subtitle.authentication_required: "Ο πράκτοράς σας \"%{agent}\" απαιτεί έλεγχο ταυτότητας."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "Ακολουθήστε τα παρακάτω βήματα για να συνδεθείτε."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "Συνδεθείτε μέσω του πράκτορα και επιλέξτε \"Έχω συνδεθεί\" παρακάτω."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "Επιλέξτε μια μέθοδο σύνδεσης για να συνεχίσετε εδώ."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "Για αλλαγή παράγοντα, μεταβείτε στο Έξυπνο Τερματικό Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "Δεν ήταν δυνατή η εκκίνηση του %{agent}."
+setup.subtitle.acp_missing: "Ο διακομιστής ACP για τον παράγοντα %{agent} δεν είναι εγκατεστημένος. Θα εγκατασταθεί αυτόματα."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(Θα εγκατασταθεί αυτόματα)"
 setup.option.signin: "Σύνδεση στο %{agent}"
 setup.option.retry_detection: "Δοκιμάστε ξανά"
 setup.option.retry_auth: "Έχω συνδεθεί — δοκιμάστε ξανά τη σύνδεση"
+setup.option.retry_connection: "Δοκιμάστε να συνδεθείτε ξανά"
 setup.status.installing: "Εγκατάσταση..."
+setup.status.installing_copilot_cli: "Εγκατάσταση του GitHub Copilot CLI"
+setup.status.installing_acp: "Εγκατάσταση του ACP για τον παράγοντα %{agent}"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "Σύνδεση με %{agent}"
 setup.status.install_failed: "Η εγκατάσταση απέτυχε: "
 setup.status.installing_winget: " Εγκατάσταση μέσω winget..."
+setup.error.install_start_failed: "Δεν ήταν δυνατή η εκκίνηση του προγράμματος εγκατάστασης. Επιλέξτε \"Δοκιμάστε ξανά\" για να προσπαθήσετε ξανά."
+setup.error.install_timed_out: "Η εγκατάσταση έληξε λόγω λήξης χρονικού ορίου. Επιλέξτε \"Δοκιμάστε ξανά\" πριν ξεκινήσετε άλλη εγκατάσταση."
+setup.error.install_detection_timed_out: "Η εγκατάσταση ολοκληρώθηκε, αλλά το Copilot δεν είναι ακόμα ορατό. Επιλέξτε \"Δοκιμάστε ξανά\" για να ελέγξετε ξανά."
 
 # ── Auth flow (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - acronym, common usage across Microsoft localizations
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Τομέας Enterprise: "
 auth.enterprise_hint_footer: "  Enter = είσοδος · Esc = github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Πατήστε Enter για να δοκιμάσετε ξανά ή Esc για github.com. Συνήθεις αιτίες: λανθασμένος ή μη προσβάσιμος τομέας, ληγμένος κωδικός ή απουσία πρόσβασης Copilot σε αυτόν τον κεντρικό υπολογιστή."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Πατήστε Enter για να δοκιμάσετε ξανά ή Esc για επιστροφή."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "Ολοκληρώστε τη σύνδεση στο πρόγραμμα περιήγησής σας. Πατήστε Esc για να ακυρώσετε την αναμονή."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "Δεν άνοιξε το πρόγραμμα περιήγησης; Χρησιμοποιήστε αυτόν τον σύνδεσμο σύνδεσης. O: άνοιγμα · Y: αντιγραφή."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "Δεν ήταν δυνατό το άνοιγμα του προγράμματος περιήγησης. Ανοίξτε τον σύνδεσμο σύνδεσης με μη αυτόματο τρόπο."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "Δεν ήταν δυνατή η αντιγραφή του συνδέσμου σύνδεσης. Επιλέξτε και αντιγράψτε τον με μη αυτόματο τρόπο."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "Η σύνδεση δεν ολοκληρώθηκε εγκαίρως. Δοκιμάστε ξανά όταν είστε έτοιμοι."  # Sign-in wait timeout; the user can retry later.
 
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Σκέφτομαι…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "Καλώς ήρθατε στο Έξυπνο Τερματικό!"
-chat.welcome_disclaimer: "Το Έξυπνο Τερματικό χρησιμοποιεί AI. Ελέγξτε για σφάλματα."
+chat.welcome_disclaimer: "Το Έξυπνο Τερματικό χρησιμοποιεί AI."
 chat.plan_header: "Σχέδιο:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "Αυτόματη διάγνωση πρόσφατης αποτυχίας εντολής"
 chat.turn_canceled: "(ακυρώθηκε)"
 chat.turn_executed: "→ εκτελέστηκε: %{title}"
+# Persistent tool-category labels shown after a status marker and before a subject.
+chat.tool_kind.run: "Εκτέλεση"
+chat.tool_kind.insert: "Εισαγωγή"
+chat.tool_kind.read: "Ανάγνωση"
+chat.tool_kind.search: "Αναζήτηση"
+chat.tool_kind.edit: "Επεξεργασία"
+chat.tool_kind.delete: "Διαγραφή"
+chat.tool_kind.move: "Μετακίνηση"
+chat.tool_kind.fetch: "Ανάκτηση"
+chat.tool_kind.think: "Σκέψη"
+chat.tool_kind.mode: "Λειτουργία"
+chat.tool_kind.other: "Εργαλείο"
 
 # ── Input placeholders (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "Ρωτήστε οτιδήποτε, / για εντολές.."  # {Locked="/"}
@@ -98,23 +127,73 @@ agent.install.launch_failed: "Αποτυχία εκκίνησης winget: %{erro
 agent.install.winget_exited: "Το winget τερματίστηκε απροσδόκητα: %{error}"
 agent.install.winget_failed_code: "Η εγκατάσταση winget απέτυχε (κωδικός εξόδου %{code})"
 agent.install.unsupported: "Η αυτόματη εγκατάσταση δεν υποστηρίζεται για %{agent}"
+agent.install.acp_failed: "Δεν ήταν δυνατή η εγκατάσταση του διακομιστή ACP για τον παράγοντα %{agent}: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "Βεβαιωθείτε ότι το %{name} είναι εγκατεστημένο και βρίσκεται στο PATH."  # {Locked="PATH"}
 
 # ── Agents view (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "Φόρτωση..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - key combinations, do not translate
 agents.footer_hint: "(↑ ↓ για πλοήγηση • Enter για έναρξη συνεδρίας • Esc για έξοδο • F5 για ανανέωση • / για αναζήτηση)"
-agents.status.active: "Ενεργός"
+agents.status.active: "Εργάζεται"
 agents.status.waiting_for_input: "Αναμονή εισόδου"
 agents.status.error: "Σφάλμα"
 agents.status.idle: "Αδρανής"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "Ολοκληρώθηκε"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "Σε χρήση"
 
 # ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. για εμφάνιση/απόκρυψη πλαισίου παράγοντα • Ctrl+Shift+/ για εμφάνιση/απόκρυψη συνεδρίας παράγοντα)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "Μηνύματα στην ουρά: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "Μηνύματα στην ουρά: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "Η ουρά είναι πλήρης. Το κείμενό σας διατηρήθηκε."
+queue.enqueued: "Το μήνυμα προστέθηκε στην ουρά."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "Ακυρώθηκαν %{count} μηνύματα στην ουρά. Μπορείτε να στείλετε νέο μήνυμα."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "Τα μηνύματα στην ουρά ανήκουν σε αυτή τη συνομιλία. Στείλτε ή απορρίψτε τα πριν αλλάξετε περίοδο λειτουργίας ή ρυθμίσεις."
+queue.paused_header: "Σε παύση: %{count} σε αναμονή· δεν αποστέλλονται αυτόματα"  # Pinned heading: automatic sending is stopped
+queue.recall: "Επαναφορά τελευταίου"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "Αποστολή υπολοίπων"  # Button: resume sending pending requests
+queue.discard: "Απόρριψη υπολοίπων"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "Υποβάλετε ή διαγράψτε το τρέχον πρόχειρο πριν επαναφέρετε ένα αίτημα από την ουρά."
+queue.enqueued_paused: "Προστέθηκε στην ουρά που έχει διακοπεί. Επιλέξτε Αποστολή υπολοίπων για να την ξεκινήσετε."
+queue.resubmit: "Απαιτείται επανυποβολή"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "Τα αιτήματα σε αναμονή δεν μπορούν να σταλούν ακόμη. Επιλύστε το πρόβλημα σύνδεσης ή ολοκληρώστε την ενεργή αλληλεπίδραση· επαναφέρετε και υποβάλετε ξανά τυχόν ληγμένα αιτήματα διόρθωσης."
+queue.stopped: "Η αυτόματη αποστολή διακόπηκε. Τα εκκρεμή αιτήματα του χρήστη διατηρήθηκαν."
+queue.capture_failed: "Δεν ήταν δυνατή η διατήρηση του πλαισίου του σφάλματος: %{error}"
+queue.auto: "Αυτόματη διόρθωση"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "Η συλλογή του πλαισίου του σφάλματος για αυτόματη διόρθωση απαιτεί τον ρητό καθορισμό ενός πλαισίου προέλευσης."
+queue.snapshot_source_unavailable: "Το πλαίσιο προέλευσης %{pane} για αυτόματη διόρθωση δεν είναι διαθέσιμο."
+queue.snapshot_shell_unavailable: "Το πλαίσιο προέλευσης %{pane} για αυτόματη διόρθωση δεν διαθέτει περιβάλλον κελύφους."
+queue.snapshot_cwd_unavailable: "Το πλαίσιο προέλευσης %{pane} για αυτόματη διόρθωση δεν διαθέτει κατάλογο εργασίας."
+queue.snapshot_output_unavailable: "Το πλαίσιο προέλευσης %{pane} για αυτόματη διόρθωση δεν διαθέτει αναγνώσιμη έξοδο."
+queue.snapshot_context_changed: "Η εντολή στο πλαίσιο προέλευσης %{pane} άλλαξε πριν μπορέσει να αποθηκευτεί το πλαίσιο του σφάλματός της."
+
 # ── Connection state ────────────────────────────────────────────────────────
-connection.starting: "Εκκίνηση παράγοντα..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "Προετοιμασία σύνδεσης με τον πράκτορα τεχνητής νοημοσύνης..."
 connection.reconnecting: "Επανασύνδεση..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "Επανεκκίνηση του πράκτορα τεχνητής νοημοσύνης..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "Σύνδεση με τον τοπικό συντονιστή..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "Αρχικοποίηση σύνδεσης με τον πράκτορα τεχνητής νοημοσύνης..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "Έλεγχος ταυτότητας χρήστη στον πράκτορα τεχνητής νοημοσύνης..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "Ανάγνωση της λίστας συνεδριών..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "Δημιουργία συνεδρίας του πράκτορα τεχνητής νοημοσύνης..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "Ορισμός μοντέλου συνεδρίας: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (συνέχιση %{session_id})"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "Σύνδεση με τον παράγοντα…"
 connection.lost: "Η σύνδεση με τον παράγοντα χάθηκε. Πληκτρολογήστε /restart για επανασύνδεση."  # {Locked="/restart"}
 
@@ -136,8 +215,8 @@ system.resuming_session: "Συνέχιση της περιόδου λειτου�
 system.unknown_command: "Άγνωστη εντολή \"%{command}\" — στάλθηκε ως προτροπή. Πληκτρολογήστε /help για τη λίστα."  # {Locked="/help"} — slash-command name.
 system.busy_use_stop: "Περιμένετε να ολοκληρωθεί η τρέχουσα προτροπή ή χρησιμοποιήστε πρώτα /stop."  # {Locked="/stop"} — slash-command name.
 system.cannot_focus_session: "Δεν είναι δυνατή η εστίαση στην περίοδο λειτουργίας %{session_id}: φαίνεται ενεργή, αλλά δεν έχει συνδεθεί ακόμα GUID τμήματος παραθύρου. Δοκιμάστε ξανά σε λίγο."
-system.cannot_resume_no_load_session: "Δεν είναι δυνατή η συνέχιση στο τμήμα παραθύρου agent: ο %{agent} δεν δήλωσε τη δυνατότητα ACP `loadSession`. Πατήστε Enter (χωρίς Shift) για συνέχιση σε νέο τμήμα παραθύρου τερματικού αντ' αυτού."  # {Locked="ACP","loadSession","Enter","Shift"} — protocol/UI terms.
-system.cannot_resume_no_resume_flag: "Δεν είναι δυνατή η συνέχιση της περιόδου λειτουργίας %{agent}: αυτός ο agent δεν έχει σημαία τύπου `--resume`. Πατήστε Shift+Enter για να δοκιμάσετε συνέχιση μέσα στο τμήμα παραθύρου agent μέσω ACP αντ' αυτού."  # {Locked="--resume","Shift","Enter","ACP"} — flag and UI terms.
+system.cannot_resume_no_load_session: "Δεν είναι δυνατή η συνέχιση στο τμήμα παραθύρου agent: ο %{agent} δεν δήλωσε τη δυνατότητα ACP `loadSession`."  # {Locked="ACP","loadSession"} — protocol/UI terms.
+system.cannot_resume_no_resume_flag: "Δεν είναι δυνατή η συνέχιση της περιόδου λειτουργίας %{agent}: αυτός ο agent δεν έχει σημαία τύπου `--resume`."  # {Locked="--resume"} — flag and UI terms.
 system.cannot_resume_unknown_agent: "Δεν είναι δυνατή η συνέχιση της περιόδου λειτουργίας %{session_id}: ο agent προέλευσης είναι άγνωστος σε αυτήν την έκδοση του WTA."
 system.cannot_resume_phantom_via_flag: "Δεν είναι δυνατή η συνέχιση της περιόδου λειτουργίας %{agent} %{session_id}: ξεκίνησε αλλά δεν συγκέντρωσε ποτέ καμία συνομιλία, επομένως ο ίδιος ο %{agent} θα απέρριπτε τη συνέχιση. Κατάργηση της γραμμής."
 system.cannot_resume_phantom_via_load: "Δεν είναι δυνατή η συνέχιση της περιόδου λειτουργίας %{agent} %{session_id}: ξεκίνησε αλλά δεν συγκέντρωσε ποτέ καμία συνομιλία, επομένως ο %{agent} θα απέρριπτε τη φόρτωση. Κατάργηση της γραμμής."
@@ -179,7 +258,7 @@ hooks.marketplace_path_stale: "⚠ η διαδρομή marketplace είναι π
 hooks.installed_but_disabled: "⚠ εγκατεστημένο αλλά απενεργοποιημένο"
 hooks.not_installed: "✗ δεν έχει εγκατασταθεί"
 hooks.uninstall_skipped: "παραλείφθηκε (το CLI δεν βρίσκεται στο PATH)"
-hooks.install_attempted: "Δοκιμάστηκε η εγκατάσταση wt-agent-hooks (idempotent). Εκτελέστε `wta hooks status` για έλεγχο αποτελεσμάτων. Αρχείο καταγραφής: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ Το wt-agent-hooks είναι εγκατεστημένο για %{clis}"
 # ── Relative time + date formatting (src/ui/agents_view.rs) ─────────────────
 time.just_now: "μόλις τώρα"
 time.minute_singular: "πριν από %{count} λεπτό"
@@ -229,4 +308,8 @@ config_picker.title: "Διαμόρφωση περιόδου λειτουργία
 system.no_config_options: "Ο συνδεδεμένος παράγοντας δεν διαφήμισε καμία διαμορφώσιμη επιλογή περιόδου λειτουργίας."
 # {option} is an Agent-provided option name; {error} is the ACP error.
 system.config_update_failed: "Αποτυχία ενημέρωσης του %{option}: %{error}"
+system.yolo_disable_pending: "ο πάροχος του πράκτορα τεχνητής νοημοσύνης δεν έχει επιβεβαιώσει ότι η συνεδρία βρίσκεται στην απαιτούμενη κατάσταση χωρίς προνόμια"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: Η αυτόματη έγκριση είναι απενεργοποιημένη από την πολιτική του οργανισμού σας."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "Άγνωστο μοντέλο %{model} — πληκτρολογήστε /model για να δείτε τη διαθέσιμη λίστα."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "Δεν μπορέσαμε να βρούμε το \"%{agent}\" στο περιβάλλον σύνδεσης του %{distro}. Ελέγξτε την εγκατάσταση, το PATH και το προφίλ κελύφους αυτού του χρήστη Linux και δοκιμάστε ξανά."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

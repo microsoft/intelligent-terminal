@@ -8,8 +8,13 @@ setup.title.sign_in: "Saioa hastea beharrezkoa da"
 # %{agent} exekuzio-unean agentearen bistaratze-izenarekin ordezkatzen da.
 setup.subtitle.copilot_missing: "Zure agentea \"%{agent}\" ez dago instalatuta. Jarraitu beheko urratsak instalatzeko. Agenteak aldatzeko, joan Terminal Adimenduna Settings > Agent atalera."
 setup.subtitle.agent_missing: "Zure agentea \"%{agent}\" ez dago instalatuta. Birinstalatu eskuz, eta saiatu berriro. Agenteak aldatzeko, joan Terminal Adimenduna Settings > Agent atalera."
-setup.subtitle.copilot_auth: "Zure agenteak \"%{agent}\" autentifikazioa behar du. Jarraitu beheko urratsak saioa hasteko. Agenteak aldatzeko, joan Terminal Adimenduna Settings > Agent atalera."
-setup.subtitle.agent_auth: "Zure agenteak \"%{agent}\" autentifikazioa behar du. Hasi saioa agentearen bidez, eta hautatu \"Saioa hasi dut\" behean. Agenteak aldatzeko, joan Terminal Adimenduna Settings > Agent atalera."
+setup.subtitle.authentication_required: "Zure agenteak \"%{agent}\" autentifikazioa behar du."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "Jarraitu beheko urratsak saioa hasteko."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "Hasi saioa agentearen bidez, eta hautatu \"Saioa hasi dut\" behean."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "Hautatu saioa hasteko metodo bat hemen jarraitzeko."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "Agenteak aldatzeko, joan Terminal Adimenduna Settings > Agent atalera."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "Ezin izan dugu %{agent} abiarazi."
+setup.subtitle.acp_missing: "%{agent} agentearen ACP zerbitzaria ez dago instalatuta. Automatikoki instalatuko da."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}, {Locked="Settings"}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(Automatikoki instalatuko da)"
 setup.option.signin: "Hasi saioa %{agent}(e)n"
 setup.option.retry_detection: "Saiatu berriro"
 setup.option.retry_auth: "Saioa hasi dut — saiatu konektatzen berriro"
+setup.option.retry_connection: "Saiatu berriro konektatzen"
 setup.status.installing: "Instalatzen..."
+setup.status.installing_copilot_cli: "GitHub Copilot CLI instalatzen"
+setup.status.installing_acp: "%{agent} agentearen ACP instalatzen"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "%{agent}(e)ra konektatzen"
 setup.status.install_failed: "Instalazioak huts egin du: "
 setup.status.installing_winget: " winget bidez instalatzen..."
+setup.error.install_start_failed: "Ezin izan da instalatzailea abiarazi. Hautatu \"Saiatu berriro\" berriro saiatzeko."
+setup.error.install_timed_out: "Instalazioaren denbora-muga gainditu da. Hautatu \"Saiatu berriro\" beste instalazio bat hasi aurretik."
+setup.error.install_detection_timed_out: "Instalazioa amaitu da, baina Copilot ez dago ikusgai oraindik. Hautatu \"Saiatu berriro\" berriro egiaztatzeko."
 
 # ── Autentifikazio-fluxua (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - laburdura, Microsoften lokalizazioetan ohiko erabilera
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Enterprise domeinua: "
 auth.enterprise_hint_footer: "  Enter saioa hasteko · Esc github.com erabiltzeko"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Sakatu Enter berriro saiatzeko, edo Esc github.com erabiltzeko. Ohiko arrazoiak: domeinua gaizki idatzita edo eskuraezin egotea, kodea iraungita egotea, edo host horretan Copilot sarbiderik ez izatea."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Sakatu Enter berriro saiatzeko, edo Esc atzera egiteko."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "Osatu saio-hasiera zure arakatzailean. Sakatu Esc itxarotea bertan behera uzteko."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "Arakatzailea ez da ireki? Erabili saioa hasteko esteka hau. O: ireki · Y: kopiatu."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "Ezin izan da arakatzailea ireki. Ireki eskuz saioa hasteko esteka."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "Ezin izan da saioa hasteko esteka kopiatu. Hautatu eta kopiatu eskuz."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "Saio-hasiera ez da garaiz osatu. Saiatu berriro prest zaudenean."  # Sign-in wait timeout; the user can retry later.
 
 # ── Txat-ikuspegia (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Pentsatzen…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "Ongi etorri Terminal Adimenduna-era!"
-chat.welcome_disclaimer: "Terminal Adimenduna-ek AI erabiltzen du. Egiaztatu akatsak."
+chat.welcome_disclaimer: "Terminal Adimenduna-ek AI erabiltzen du."
 chat.plan_header: "Plana:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "Azken komando-hutsegite bat automatikoki diagnostikatua"
 chat.turn_canceled: "(bertan behera utzita)"
 chat.turn_executed: "→ exekutatuta: %{title}"
+# Persistent tool-category labels shown after a status marker and before a subject.
+chat.tool_kind.run: "Exekutatu"
+chat.tool_kind.insert: "Txertatu"
+chat.tool_kind.read: "Irakurri"
+chat.tool_kind.search: "Bilatu"
+chat.tool_kind.edit: "Editatu"
+chat.tool_kind.delete: "Ezabatu"
+chat.tool_kind.move: "Mugitu"
+chat.tool_kind.fetch: "Eskuratu"
+chat.tool_kind.think: "Pentsatu"
+chat.tool_kind.mode: "Modua"
+chat.tool_kind.other: "Tresna"
 
 # ── Sarrera-leku-markak (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "Galdetu edozer, / komandoetarako.."  # {Locked="/"}
@@ -97,23 +126,73 @@ agent.install.launch_failed: "winget abiarazi ezin izan da: %{error}"
 agent.install.winget_exited: "winget ustekabean irten da: %{error}"
 agent.install.winget_failed_code: "winget instalazioak huts egin du (irteera-kodea %{code})"
 agent.install.unsupported: "Instalazio automatikoa ez da onartzen %{agent}(e)rako"
+agent.install.acp_failed: "Ezin izan da %{agent} agentearen ACP zerbitzaria instalatu: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "Ziurtatu %{name} instalatuta dagoela eta zure PATH-ean dagoela."  # {Locked="PATH"}
 
 # ── Agenteen ikuspegia (src/ui/agents_view.rs) ─────────────────────────────────
 agents.loading: "Kargatzen..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - tekla-konbinazioak, ez itzuli
 agents.footer_hint: "(↑ ↓ nabigatzeko • Enter saioa abiarazteko • Esc irteteko • F5 freskatzeko • / bilatzeko)"
-agents.status.active: "Aktiboa"
+agents.status.active: "Lanean"
 agents.status.waiting_for_input: "Sarreraren zain"
 agents.status.error: "Errorea"
 agents.status.idle: "Inaktibo"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "Osatuta"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "Erabiltzen ari da"
 
 # ── Diseinu-ongietorri argibidea (src/ui/layout.rs) ──────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. agente-panela erakusteko/ezkutatzeko • Ctrl+Shift+/ agente-saioa erakusteko/ezkutatzeko)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "Ilarako mezuak: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "Ilarako mezuak: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "Ilara beteta dago. Zure sarrera gorde da."
+queue.enqueued: "Mezua ilaran jarri da."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "Ilarako %{count} mezu bertan behera utzi dira. Mezu berri bat bidal dezakezu."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "Ilarako mezuak elkarrizketa honetakoak dira. Bidali edo baztertu mezuak saioa edo konfigurazioa aldatu aurretik."
+queue.paused_header: "Pausatuta: %{count} zain; ez dira automatikoki bidaltzen"  # Pinned heading: automatic sending is stopped
+queue.recall: "Berreskuratu azkena"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "Bidali gainerakoak"  # Button: resume sending pending requests
+queue.discard: "Baztertu gainerakoak"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "Bidali edo garbitu uneko zirriborroa ilarako eskaera bat berreskuratu aurretik."
+queue.enqueued_paused: "Gelditutako ilarara gehitu da. Hautatu Bidali gainerakoak abiarazteko."
+queue.resubmit: "Berriro bidali behar da"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "Zain dauden eskaerak ezin dira bidali oraindik. Konpondu konexio-arazoa edo amaitu interakzio aktiboa; berreskuratu iraungitako zuzenketa-eskaerak eta bidali berriro."
+queue.stopped: "Bidalketa automatikoa gelditu da. Zain zeuden erabiltzaile-eskaerak gorde dira."
+queue.capture_failed: "Ezin izan da errorearen testuingurua gorde: %{error}"
+queue.auto: "Zuzenketa automatikoa"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "Zuzenketa automatikorako testuingurua jasotzeko, jatorri-panela esplizituki zehaztu behar da."
+queue.snapshot_source_unavailable: "Zuzenketa automatikorako %{pane} jatorri-panela ez dago erabilgarri."
+queue.snapshot_shell_unavailable: "Zuzenketa automatikorako %{pane} jatorri-panelak ez du shell-testuingururik."
+queue.snapshot_cwd_unavailable: "Zuzenketa automatikorako %{pane} jatorri-panelak ez du lan-direktoriorik."
+queue.snapshot_output_unavailable: "Zuzenketa automatikorako %{pane} jatorri-panelak ez du irakurtzeko moduko irteerarik."
+queue.snapshot_context_changed: "%{pane} jatorri-paneleko komandoa aldatu da haren errore-testuingurua gorde ahal izan baino lehen."
+
 # ── Konexio-egoera ────────────────────────────────────────────────────────
-connection.starting: "Agentea abiarazten..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "Agentearekiko konexioa prestatzen..."
 connection.reconnecting: "Birkonektatzen..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "Agentea berrabiarazten..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "Koordinatzaile lokalera konektatzen..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "Agentearekiko konexioa hasieratzen..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "Erabiltzailea agentearekin autentifikatzen..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "Saioen zerrenda irakurtzen..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "Agentearen saioa sortzen..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "Saioaren modeloa ezartzen: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (%{session_id} berrekitzen)"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "Agentearekin konektatzen…"
 connection.lost: "Agentearekiko konexioa galdu da. Idatzi /restart berriro konektatzeko."  # {Locked="/restart"}
 
@@ -134,8 +213,8 @@ system.resuming_session: "%{session_id} saioa berrekiten..."
 system.unknown_command: "Komando ezezaguna \"%{command}\" — gonbita gisa bidali da. Idatzi /help zerrenda ikusteko."
 system.busy_use_stop: "Itxaron uneko gonbita amaitu arte, edo erabili /stop lehenik."
 system.cannot_focus_session: "Ezin da %{session_id} saioa fokuratu: aktibo dagoela dirudi, baina oraindik ez dago panelaren GUIDik lotuta. Saiatu berriro une batean."
-system.cannot_resume_no_load_session: "Ezin da agente-panelean berrekin: %{agent} agenteak ez du ACP `loadSession` gaitasuna iragarri. Sakatu Enter (Shift gabe) terminal-panel berri batean berrekiteko."
-system.cannot_resume_no_resume_flag: "Ezin da %{agent} saioa berrekin: agente honek ez du `--resume` estiloko banderarik. Sakatu Shift+Enter ACP bidez agente-panelaren barruan berrekiten saiatzeko."
+system.cannot_resume_no_load_session: "Ezin da agente-panelean berrekin: %{agent} agenteak ez du ACP `loadSession` gaitasuna iragarri."
+system.cannot_resume_no_resume_flag: "Ezin da %{agent} saioa berrekin: agente honek ez du `--resume` estiloko banderarik."
 system.cannot_resume_unknown_agent: "Ezin da %{session_id} saioa berrekin: bere jatorrizko agentea ezezaguna da eraikuntza honentzat."
 system.cannot_resume_phantom_via_flag: "Ezin da %{agent} saioa %{session_id} berrekin: hasi zen, baina ez zuen inoiz elkarrizketarik metatu; beraz, %{agent} agenteak berak berrekitea baztertuko luke. Errenkada kentzen."
 system.cannot_resume_phantom_via_load: "Ezin da %{agent} saioa %{session_id} berrekin: hasi zen, baina ez zuen inoiz elkarrizketarik metatu; beraz, %{agent} agenteak karga baztertuko luke. Errenkada kentzen."
@@ -177,7 +256,7 @@ hooks.marketplace_path_stale: "⚠ merkatu-bidea zaharkitua"
 hooks.installed_but_disabled: "⚠ instalatuta baina desgaituta"
 hooks.not_installed: "✗ instalatu gabe"
 hooks.uninstall_skipped: "saltatu da (CLI ez dago PATH-ean)"
-hooks.install_attempted: "wt-agent-hooks instalatzea saiatu da (idempotentea). Exekutatu `wta hooks status` emaitza ikusteko. Aztarna-loga: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks instalatuta %{clis}(r)entzat"
 
 # ── Relative time + date formatting (src/ui/agents_view.rs) ─────────────────
 time.just_now: "oraintxe"
@@ -228,4 +307,8 @@ config_picker.title: "Saioaren konfigurazioa (↑ ↓ • Enter • Esc)"
 system.no_config_options: "Konektatutako agenteak ez du saio-aukera konfiguragarririk iragarri."
 # {option} is an Agent-provided option name; {error} is the ACP error.
 system.config_update_failed: "Ezin izan da %{option} eguneratu: %{error}"
+system.yolo_disable_pending: "hornitzaileak ez du berretsi saioa pribilegiorik gabeko beharrezko egoeran dagoela"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: Onarpen automatikoa desgaituta dago zure erakundearen politikagatik."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "%{model} modelo ezezaguna — idatzi /model erabilgarri dagoen zerrenda ikusteko."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "Ezin izan dugu \"%{agent}\" aurkitu %{distro} saioa hasteko ingurunean. Egiaztatu Linux erabiltzaile honen instalazioa, PATH eta shell-profila, eta saiatu berriro."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

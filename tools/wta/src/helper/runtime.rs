@@ -1,6 +1,6 @@
 //! Per-pane helper runtime bootstrap and orchestration.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use crossterm::{
     cursor::{SetCursorStyle, Show},
     event::{DisableMouseCapture, EnableMouseCapture},
@@ -14,11 +14,97 @@ use std::sync::Arc;
 
 use crate::shell::wt_channel::{CliChannel, WtChannel};
 use crate::shell::ShellManager;
-use crate::{
-    agent_check, agent_hooks_installer, agent_registry, app, event, logging, protocol, shell,
-};
+use crate::{agent_registry, app, event, logging, protocol, shell};
 
 use super::config::{HelperConfig, InitialView};
+
+fn seed_initial_tab_state(
+    tab: &mut app::TabSession,
+    start_stashed: bool,
+    initial_pane_position: Option<&str>,
+) {
+    tab.pane_open = !start_stashed;
+    tab.agent_pane_position = match initial_pane_position {
+        Some("left") => Some("left"),
+        Some("right") => Some("right"),
+        Some("top" | "up") => Some("up"),
+        Some("bottom") => Some("bottom"),
+        _ => None,
+    };
+}
+
+#[cfg(windows)]
+fn install_descendant_job() -> Result<()> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return Err(io::Error::last_os_error())
+                .context("failed to create helper descendant job");
+        }
+        let job = OwnedHandle::from_raw_handle(job);
+
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if SetInformationJobObject(
+            job.as_raw_handle(),
+            JobObjectExtendedLimitInformation,
+            std::ptr::addr_of!(limits).cast(),
+            std::mem::size_of_val(&limits) as u32,
+        ) == 0
+        {
+            let error = io::Error::last_os_error();
+            drop(job);
+            return Err(error).context("failed to configure helper descendant job");
+        }
+
+        if AssignProcessToJobObject(job.as_raw_handle(), GetCurrentProcess()) == 0 {
+            let error = io::Error::last_os_error();
+            drop(job);
+            return Err(error).context("failed to assign helper to descendant job");
+        }
+
+        // This process must retain the only job handle for its entire lifetime.
+        // Windows closes it on every exit path, including TerminateProcess, and
+        // KILL_ON_JOB_CLOSE then reclaims wtcli and other helper descendants.
+        std::mem::forget(job);
+        tracing::info!(
+            target: "helper",
+            helper_pid = std::process::id(),
+            "helper descendant job installed"
+        );
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+fn install_descendant_job() -> Result<()> {
+    Ok(())
+}
+
+fn log_wt_event_received(event_json: &serde_json::Value) -> String {
+    let method = event_json
+        .get("method")
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .to_string();
+    #[cfg(debug_assertions)]
+    tracing::debug!(
+        method = %method,
+        event = %event_json,
+        "wt_event_rx: received event"
+    );
+    #[cfg(not(debug_assertions))]
+    tracing::info!(method = %method, "wt_event_rx: received event");
+    method
+}
 
 /// Drive the standard ACP TUI but use `pipe_name` as the ACP transport
 /// (helper mode). The helper attaches to wta-master over the supplied
@@ -27,11 +113,12 @@ pub(super) async fn run_default_tui_over_pipe(
     mut config: HelperConfig,
     pipe_name: String,
 ) -> Result<()> {
+    install_descendant_job()?;
     tracing::info!(target: "helper", pipe = %pipe_name, "=== wta-helper starting (TUI) ===");
     let agent_source = crate::agent_source::AgentSource::from_wire(
         config.agent_source.as_deref(),
         config.agent_wsl_distro.as_deref(),
-    );
+    )?;
     config.agent_source_cwd =
         crate::agent_source::resolve_source_cwd(&agent_source, config.agent_source_cwd.as_deref())
             .await;
@@ -59,12 +146,6 @@ pub(super) async fn run_default_tui_over_pipe(
     };
     let shell_mgr = Arc::new(shell_mgr);
 
-    let pane_identity = if wt_connected {
-        discover_pane_identity(&shell_mgr).await
-    } else {
-        None
-    };
-
     // Connection failures to wta-master (pipe connect give-up, ACP initialize
     // timeout/failure) are logged at their source (target=helper) and again in
     // `run_acp_tui_mode`'s exit branch, which `process::exit`s rather than
@@ -74,7 +155,6 @@ pub(super) async fn run_default_tui_over_pipe(
         shell_mgr,
         wt_connected,
         debug_rx,
-        pane_identity,
         wt_event_rx,
         wt_protocol_channel,
         pipe_name,
@@ -82,55 +162,93 @@ pub(super) async fn run_default_tui_over_pipe(
     .await
 }
 
-/// Discover our own pane identity by matching our PID against WT's pane list.
-async fn discover_pane_identity(shell_mgr: &ShellManager) -> Option<(String, String, String)> {
-    let our_pid = std::process::id();
+async fn resolve_app_source_cwd(
+    source: &crate::agent_source::AgentSource,
+    normalized_supplied_cwd: Option<String>,
+    legacy_environment_cwd: Option<String>,
+) -> Option<String> {
+    if let Some(cwd) = normalized_supplied_cwd.filter(|cwd| !cwd.is_empty()) {
+        return Some(cwd);
+    }
+    crate::agent_source::resolve_source_cwd(source, legacy_environment_cwd.as_deref()).await
+}
 
-    // WT IDs may arrive as JSON strings or numbers (COM returns numeric) — accept both.
-    fn id_str(v: Option<&serde_json::Value>) -> Option<String> {
-        match v {
-            Some(serde_json::Value::String(s)) => Some(s.clone()),
-            Some(serde_json::Value::Number(n)) => Some(n.to_string()),
-            _ => None,
-        }
+fn normalize_spawn_identity(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
+#[cfg(test)]
+mod cwd_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn normalized_host_cwd_wins_over_legacy_environment_cwd() {
+        let source = crate::agent_source::AgentSource::Host;
+
+        assert_eq!(
+            resolve_app_source_cwd(
+                &source,
+                Some(r"C:\work\project".to_string()),
+                Some(r"C:\Windows\System32".to_string()),
+            )
+            .await
+            .as_deref(),
+            Some(r"C:\work\project")
+        );
     }
 
-    let windows = shell_mgr.wt_list_windows().await.ok()?;
-    let windows_arr = windows.get("windows")?.as_array()?;
+    #[tokio::test]
+    async fn legacy_environment_cwd_is_only_a_normalized_fallback() {
+        let source = crate::agent_source::AgentSource::Host;
 
-    for win in windows_arr {
-        let window_id = match id_str(win.get("window_id")) {
-            Some(w) => w,
-            None => continue,
-        };
-        let tabs = shell_mgr.wt_list_tabs(&window_id).await.ok()?;
-        let tabs_arr = tabs.get("tabs")?.as_array()?;
-
-        for tab in tabs_arr {
-            let tab_id_str = match id_str(tab.get("tab_id")) {
-                Some(t) => t,
-                None => continue,
-            };
-            let panes = shell_mgr
-                .wt_list_panes(&tab_id_str, Some(&window_id))
+        assert_eq!(
+            resolve_app_source_cwd(&source, None, Some(r" C:\legacy\workspace ".to_string()),)
                 .await
-                .ok()?;
-            let panes_arr = panes.get("panes")?.as_array()?;
-
-            for pane in panes_arr {
-                if let Some(pid) = pane.get("pid").and_then(|v| v.as_u64()) {
-                    if pid == our_pid as u64 {
-                        let pane_id = match id_str(pane.get("session_id")) {
-                            Some(p) => p,
-                            None => continue,
-                        };
-                        return Some((pane_id, tab_id_str.clone(), window_id.to_string()));
-                    }
-                }
-            }
-        }
+                .as_deref(),
+            Some(r"C:\legacy\workspace")
+        );
     }
-    None
+
+    #[tokio::test]
+    async fn normalized_wsl_cwd_wins_over_legacy_windows_environment_cwd() {
+        let source = crate::agent_source::AgentSource::Wsl {
+            distro: "Ubuntu".to_string(),
+        };
+
+        assert_eq!(
+            resolve_app_source_cwd(
+                &source,
+                Some("/home/user/project".to_string()),
+                Some(r"C:\Windows\System32".to_string()),
+            )
+            .await
+            .as_deref(),
+            Some("/home/user/project")
+        );
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::normalize_spawn_identity;
+
+    #[test]
+    fn spawn_identity_trims_valid_values() {
+        assert_eq!(
+            normalize_spawn_identity(Some("  {pane-session-id}  ")).as_deref(),
+            Some("{pane-session-id}")
+        );
+    }
+
+    #[test]
+    fn spawn_identity_rejects_missing_or_empty_values() {
+        assert_eq!(normalize_spawn_identity(None), None);
+        assert_eq!(normalize_spawn_identity(Some("")), None);
+        assert_eq!(normalize_spawn_identity(Some(" \t\r\n ")), None);
+    }
 }
 
 struct TuiRestoreGuard {
@@ -170,7 +288,6 @@ async fn run_acp_tui_mode(
     shell_mgr: Arc<ShellManager>,
     wt_connected: bool,
     debug_rx: tokio::sync::mpsc::UnboundedReceiver<app::DebugMessage>,
-    pane_identity: Option<(String, String, String)>,
     wt_event_rx: Option<tokio::sync::mpsc::UnboundedReceiver<serde_json::Value>>,
     wt_protocol_channel: Option<Arc<CliChannel>>,
     connect_master_pipe: String,
@@ -197,7 +314,6 @@ async fn run_acp_tui_mode(
         shell_mgr,
         wt_connected,
         debug_rx,
-        pane_identity,
         wt_event_rx,
         wt_protocol_channel,
         connect_master_pipe,
@@ -219,7 +335,8 @@ async fn run_acp_tui_mode(
         // failures to wta-master propagate up to here). `process::exit` below
         // bypasses both `main()`'s catch-all and any caller's wrapper, so log
         // it here before exiting — it lands in this process's log file
-        // (wta-main_helper-{pid}.log in helper mode).
+        // (`wta-main_helper-{pid}.<UTC-date>.log`, or its fixed-name fallback,
+        // in helper mode).
         tracing::error!(error = ?e, "wta TUI exiting with error");
         eprintln!("Error: {e:?}");
         // Flush the file appender — process::exit skips the guard drop.
@@ -237,22 +354,28 @@ async fn connect_to_wt_protocol(
     Ok(channel.with_debug_sender(debug_tx))
 }
 
-fn spawn_restart_agent_stack_forwarder(
-    mut restart_rx: tokio::sync::mpsc::UnboundedReceiver<protocol::acp::client::RestartRequest>,
+fn spawn_agent_lifecycle_forwarder(
+    mut restart_rx: tokio::sync::mpsc::UnboundedReceiver<
+        protocol::acp::client::AgentLifecycleRequest,
+    >,
+    event_tx: tokio::sync::mpsc::UnboundedSender<app::AppEvent>,
 ) {
     tokio::task::spawn_local(async move {
         while let Some(req) = restart_rx.recv().await {
-            tracing::info!(
-                target: "helper",
-                new_agent = ?req.agent_cmd,
-                "restart requested before ACP task is running; asking WT to force-restart the agent stack"
-            );
-            let evt = serde_json::json!({
-                "type": "event",
-                "method": "restart_agent_stack",
-                "params": {},
-            });
-            crate::wt_protocol_events::send(evt.to_string());
+            match req {
+                protocol::acp::client::AgentLifecycleRequest::RestartMaster => {
+                    tracing::info!(
+                        target: "helper",
+                        "restart requested before ACP task is running; asking WT to replace the shared master"
+                    );
+                    crate::wt_protocol_events::send(
+                        crate::wt_protocol_events::restart_agent_stack_event(),
+                    );
+                }
+                protocol::acp::client::AgentLifecycleRequest::RebindAgent(request) => {
+                    let _ = event_tx.send(app::AppEvent::AgentReconnectReady(request));
+                }
+            }
         }
     });
 }
@@ -263,7 +386,6 @@ async fn run_acp_app(
     shell_mgr: Arc<ShellManager>,
     wt_connected: bool,
     mut debug_rx: tokio::sync::mpsc::UnboundedReceiver<app::DebugMessage>,
-    pane_identity: Option<(String, String, String)>,
     wt_event_rx: Option<tokio::sync::mpsc::UnboundedReceiver<serde_json::Value>>,
     wt_protocol_channel: Option<Arc<CliChannel>>,
     connect_master_pipe: String,
@@ -272,8 +394,15 @@ async fn run_acp_app(
     let agent_source = crate::agent_source::AgentSource::from_wire(
         config.agent_source.as_deref(),
         config.agent_wsl_distro.as_deref(),
-    );
+    )?;
     let agent_source_cwd = config.agent_source_cwd.clone();
+    // One helper-owned policy state is shared by the App reducer and every
+    // ACP client connection so settings and policy hot reloads take effect
+    // without process-global state or a helper restart.
+    let yolo_state = Arc::new(std::sync::Mutex::new(crate::app_contracts::YoloState::new(
+        config.yolo_mode,
+        config.yolo_policy_blocked,
+    )));
 
     let local_set = tokio::task::LocalSet::new();
     local_set
@@ -350,13 +479,23 @@ async fn run_acp_app(
                 }
             });
 
-            // Start the background protocol reader and trigger lazy event registration.
-            // start_reader() claims stdout/stderr streams and must complete before any requests.
+            // Start the protocol listener without gating helper/ACP startup on
+            // its readiness. If COM is temporarily unavailable, chat and
+            // Autofix still work; the reader retries in the background and
+            // only helper-local pane/session status may lag.
             // get_capabilities triggers _ensurePageEventsRegistered() on the WT server.
             if let Some(ref protocol_ch) = wt_protocol_channel {
                 tracing::info!("start_reader: starting...");
-                protocol_ch.start_reader().await;
-                tracing::info!("start_reader: done, sending get_capabilities...");
+                let reader = Arc::clone(protocol_ch);
+                tokio::spawn(async move {
+                    if !reader.start_reader().await {
+                        tracing::warn!(
+                            target: "wtcli",
+                            "helper WT event listener is still reconnecting; local session status may be stale"
+                        );
+                    }
+                });
+                tracing::info!("start_reader: launched, sending get_capabilities...");
                 match protocol_ch
                     .request("get_capabilities", serde_json::json!({}))
                     .await
@@ -374,39 +513,7 @@ async fn run_acp_app(
                 let wt_event_tx = event_tx.clone();
                 tokio::task::spawn_local(async move {
                     while let Some(event_json) = wt_rx.recv().await {
-                        let method = event_json
-                            .get("method")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_string();
-                        // The full event envelope carries `vt_sequence` (raw
-                        // terminal output/scrollback) — keep it out of debug;
-                        // log only the method there, full JSON at trace.
-                        tracing::debug!(method = %method, "wt_event_rx: received event");
-                        if method == "agent_paste_text" {
-                            let mut redacted = event_json.clone();
-                            let paste_len = redacted
-                                .get("params")
-                                .and_then(|p| p.get("text"))
-                                .and_then(|v| v.as_str())
-                                .map(str::len);
-                            if let Some(paste_len) = paste_len {
-                                if let Some(params) =
-                                    redacted.get_mut("params").and_then(|v| v.as_object_mut())
-                                {
-                                    params.insert(
-                                        "text".to_string(),
-                                        serde_json::json!(format!(
-                                            "<redacted {} bytes>",
-                                            paste_len
-                                        )),
-                                    );
-                                }
-                            }
-                            tracing::trace!(target: "wt_event.content", event = %redacted, "wt_event_rx: full event");
-                        } else {
-                            tracing::trace!(target: "wt_event.content", event = %event_json, "wt_event_rx: full event");
-                        }
+                        let method = log_wt_event_received(&event_json);
 
                         let params = event_json
                             .get("params")
@@ -455,9 +562,6 @@ async fn run_acp_app(
 
             let shell_mgr_for_recs = Arc::clone(&shell_mgr);
 
-            // Cancel channel for Ctrl+C handling: App produces, ACP client
-            // task consumes (one listener task inside the ACP client loop).
-            let (cancel_tx, cancel_rx) = tokio::sync::mpsc::unbounded_channel();
             // /new channel: App emits a NewSessionForTab, the ACP client
             // drops the cached SessionId for that tab and re-issues
             // new_session(). The resulting SessionAttached event flows
@@ -465,7 +569,7 @@ async fn run_acp_app(
             let (new_session_tx, new_session_rx) = tokio::sync::mpsc::unbounded_channel();
             // load_session channel: App emits a LoadSessionForTab in
             // response to WT's `load_session` event (the back-half of
-            // the session management view's Shift+Enter -> "resume in
+            // the session management view's Enter -> "resume in
             // new tab's agent pane" flow). The ACP client calls
             // `conn.load_session` and binds the rehydrated session to
             // the tab via SessionAttached.
@@ -479,15 +583,15 @@ async fn run_acp_app(
             // its standard runtime arm — no race vs. a separate VT
             // `load_session` broadcast.
             let initial_load_tx = load_session_tx.clone();
-            // /restart channel: App emits a RestartRequest, the ACP client
-            // kills the agent child process, drops the connection, and
-            // respawns from scratch. State is cleaned up on both sides.
+            // Lifecycle channel: App either asks WT to replace the shared
+            // master or retires this helper's ACP transport for an Agent
+            // rebind. The helper process itself stays alive.
             let (restart_tx, restart_rx) = tokio::sync::mpsc::unbounded_channel();
             // reset_tab_session channel: App emits a DropSessionRequest when
             // WT tells us to release a tab's binding (Ctrl+C×2 hide path).
             // ACP client removes the SessionId from tab_to_session and
-            // cancels any in-flight prompt for it; the next prompt on that
-            // tab lazily creates a fresh session.
+            // asks master to close it; App has already cancelled any active
+            // prompt through the prompt-scoped token.
             let (drop_session_tx, drop_session_rx) = tokio::sync::mpsc::unbounded_channel();
             // tab-drag rename channel: App emits a RenameSessionRequest when
             // WT mints a new stable tab id for an existing tab (cross-window
@@ -503,8 +607,7 @@ async fn run_acp_app(
 
             // Seed the process-wide owner tab StableId so `inject_wta_pane_meta`
             // stamps `_meta.wta.owner_tab_id` on every session/new + session/load.
-            // Master needs it to address `restart_agent_pane` crash-recovery
-            // events by the same StableId C++ routes per-tab events with.
+            // Master uses it to resolve close-by-tab ownership.
             protocol::acp::client::set_helper_owner_tab_id(config.owner_tab_id.as_deref());
 
             let explicit_agent_id = config
@@ -534,14 +637,6 @@ async fn run_acp_app(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
             {
-                Some(requested) if config.assume_master_down => {
-                    tracing::warn!(
-                        target: "initial_auth",
-                        requested_agent = %requested,
-                        "--initial-auth-agent ignored because --assume-master-down is active"
-                    );
-                    None
-                }
                 Some(requested) if config.start_stashed => {
                     tracing::warn!(
                         target: "initial_auth",
@@ -616,47 +711,10 @@ async fn run_acp_app(
 
             // Spawn the ACP client. In helper mode (`--connect-master <pipe>`)
             // master owns the agent lifecycle, so normal panes spawn the
-            // pipe-attached variant immediately. FRE-installed Copilot is the
-            // exception: `--initial-auth-agent copilot` starts on Auth and lets
+            // pipe-attached variant immediately. An explicit legacy
+            // `--initial-auth-agent copilot` request starts on Auth and lets
             // `LoginComplete` spawn the first pipe client after sign-in.
-            if config.assume_master_down {
-                // Degraded open: master is known down, so don't even try the
-                // (dead) pipe — go straight to the disconnected view that an
-                // orphaned pane shows, where /restart is the one available
-                // command. /restart routes via wtcli→COM (not the dead pipe),
-                // so it recovers the whole stack from right here.
-                tracing::info!(
-                    target: "helper",
-                    "assume-master-down: starting in disconnected state (master is degraded)"
-                );
-                let _ = event_tx.send(app::AppEvent::AgentError {
-                    session_id: None,
-                    failure: protocol::acp::failure::AgentFailure::TransportLost,
-                    message: t!("connection.lost").into_owned(),
-                });
-                // Keep the /restart path alive even with no master: /restart
-                // doesn't talk to master, it asks the C++ side (via wtcli->COM)
-                // to force-restart the whole agent stack — which respawns
-                // master and reconnects EVERY pane. So we must keep consuming
-                // `restart_rx` and forward it as a `restart_agent_stack` event.
-                // The other receivers (prompt/new_session/…) genuinely have no
-                // master to reach, so they're dropped; they're re-created when
-                // /restart reopens this pane fresh.
-                spawn_restart_agent_stack_forwarder(restart_rx);
-                // The remaining receivers have no master to forward to. They
-                // get re-created when /restart respawns the stack and reopens
-                // this pane fresh.
-                drop((
-                    prompt_rx,
-                    cancel_rx,
-                    new_session_rx,
-                    load_session_rx,
-                    drop_session_rx,
-                    rename_session_rx,
-                    session_hook_rx,
-                    master_ext_rx,
-                ));
-            } else if start_in_initial_auth {
+            if start_in_initial_auth {
                 tracing::info!(
                     target: "initial_auth",
                     agent_id = %canonical_agent_id,
@@ -673,10 +731,9 @@ async fn run_acp_app(
                 // running yet. The boot App holds the sole restart sender; when
                 // LoginComplete calls `try_start_acp`, it replaces that sender
                 // with a fresh channel and this forwarder exits.
-                spawn_restart_agent_stack_forwarder(restart_rx);
+                spawn_agent_lifecycle_forwarder(restart_rx, event_tx.clone());
                 drop((
                     prompt_rx,
-                    cancel_rx,
                     new_session_rx,
                     load_session_rx,
                     drop_session_rx,
@@ -689,6 +746,7 @@ async fn run_acp_app(
                 let event_tx_for_pipe = event_tx.clone();
                 let shell_mgr_for_pipe = Arc::clone(&shell_mgr);
                 let acp_model = config.acp_model.clone();
+                let custom_model_selection = config.custom_model_selection.clone();
                 let cloud_models_for_client = cloud_models.clone();
                 // Pass per-tab agent identity through the initialize handshake.
                 let agent_id = config.agent_id.clone();
@@ -696,20 +754,22 @@ async fn run_acp_app(
                 let source_cwd = agent_source_cwd.clone();
                 let owner_tab = config.owner_tab_id.clone();
                 let initial_load_sid = config.initial_load_session_id.clone();
+                let yolo_state_for_client = Arc::clone(&yolo_state);
                 let proposal_channels_for_pipe = Arc::clone(&proposal_channels);
                 tokio::task::spawn_local(async move {
-                    if let Err(e) = protocol::acp::client::run_acp_client_over_pipe(
+                    match protocol::acp::client::run_acp_client_over_pipe(
                         pipe_name,
                         acp_model,
+                        custom_model_selection,
                         cloud_models_for_client,
                         agent_id,
                         agent_source_for_client,
                         source_cwd,
                         owner_tab,
                         initial_load_sid,
+                        yolo_state_for_client,
                         event_tx_for_pipe.clone(),
                         prompt_rx,
-                        cancel_rx,
                         new_session_rx,
                         load_session_rx,
                         drop_session_rx,
@@ -719,38 +779,55 @@ async fn run_acp_app(
                         master_ext_rx,
                         shell_mgr_for_pipe,
                         wt_connected,
-                        false, // post_login_reconnect: first connection, no authenticate needed
+                        false, // first connection; first-login authentication is an explicit UI action
+                        false, // initial startup never resets the retry budget
+                        None,
                         proposal_channels_for_pipe,
                     )
                     .await
                     {
-                        tracing::error!(
-                            target: "helper",
-                            error = %e,
-                            "run_acp_client_over_pipe failed"
-                        );
-                        // Recover the typed classification: an auth error
-                        // attached at the handshake `new_session` site survives
-                        // the `?`-collapse into `anyhow` via downcast, so it
-                        // still routes to the sign-in screen; other handshake
-                        // failures fall back to `HandshakeFailed`. The raw
-                        // `{e:#}` is also in the log above for diagnosis.
-                        let failure = protocol::acp::failure::classify_anyhow(
-                            &e,
-                            protocol::acp::failure::HandshakeStage::Initialize,
-                        );
-                        let message = match &failure {
-                            protocol::acp::failure::AgentFailure::HandshakeFailed {
-                                detail,
-                                ..
-                            } => detail.clone(),
-                            _ => format!("helper ACP transport failed: {e:#}"),
-                        };
-                        let _ = event_tx_for_pipe.send(app::AppEvent::AgentError {
-                            session_id: None,
-                            failure,
-                            message,
-                        });
+                        Ok(protocol::acp::client::AcpClientExit::RebindAgent(request)) => {
+                            let _ = event_tx_for_pipe
+                                .send(app::AppEvent::AgentReconnectReady(request));
+                        }
+                        Ok(protocol::acp::client::AcpClientExit::ChannelsClosed) => {}
+                        Err(e) => {
+                            tracing::error!(
+                                target: "helper",
+                                error = %e,
+                                "run_acp_client_over_pipe failed"
+                            );
+                            // Recover the typed classification: an auth error
+                            // attached at the handshake `new_session` site survives
+                            // the `?`-collapse into `anyhow` via downcast, so it
+                            // still routes to the sign-in screen; other handshake
+                            // failures fall back to `HandshakeFailed`. The raw
+                            // `{e:#}` is also in the log above for diagnosis.
+                            let failure = protocol::acp::failure::classify_anyhow(
+                                &e,
+                                protocol::acp::failure::HandshakeStage::Initialize,
+                            );
+                            let message = match &failure {
+                                protocol::acp::failure::AgentFailure::HandshakeFailed {
+                                    detail,
+                                    ..
+                                } => detail.clone(),
+                                _ => format!("helper ACP transport failed: {e:#}"),
+                            };
+                            if failure.is_auth() {
+                                let _ =
+                                    event_tx_for_pipe.send(app::AppEvent::AgentClientFailed);
+                                let _ = event_tx_for_pipe.send(app::AppEvent::AgentError {
+                                    session_id: None,
+                                    failure,
+                                    message,
+                                });
+                            } else {
+                                let _ = event_tx_for_pipe.send(
+                                    app::AppEvent::InitialAgentStartupFailed { failure, message },
+                                );
+                            }
+                        }
                     }
                 });
             }
@@ -768,11 +845,9 @@ async fn run_acp_app(
             // in App::handle_event) without restarting the agent pane. The
             // executor snapshots it per choice; the App rebuilds it on change.
             let delegate_agents = Arc::new(std::sync::Mutex::new(
-                crate::coordinator::default_delegate_agent_runtimes(
-                    config.delegate_agent.as_deref(),
-                    Some(config.agent.as_str()),
-                    config.delegate_model.as_deref(),
-                ),
+                vec![config
+                    .resolve_delegate_runtime()
+                    .context("failed to resolve configured delegate provider")?],
             ));
             tokio::spawn(crate::coordinator::run_recommendation_executor(
                 recommendation_rx,
@@ -782,9 +857,15 @@ async fn run_acp_app(
             ));
 
             let autofix_enabled = !config.no_autofix;
-            let mut app_state = app::App::new(prompt_tx, recommendation_tx, permission_tx, cancel_tx, new_session_tx, load_session_tx, drop_session_tx, rename_session_tx, restart_tx, master_ext_tx, debug_capture_enabled, wt_connected, autofix_enabled, Arc::clone(&shell_mgr));
+            let mut app_state = app::App::new(prompt_tx, recommendation_tx, permission_tx, new_session_tx, load_session_tx, drop_session_tx, rename_session_tx, restart_tx, master_ext_tx, debug_capture_enabled, wt_connected, autofix_enabled, Arc::clone(&shell_mgr), Arc::clone(&yolo_state));
+            app_state.autofix_policy_state = config.autofix_policy_state;
+            app_state.render_agent_markdown = !config.no_agent_markdown;
             app_state.set_proposal_channels(Arc::clone(&proposal_channels));
             app_state.set_allowed_agent_ids(config.allowed_agent_ids.clone());
+            app_state.set_initial_yolo_control_owner(
+                config.initial_load_session_id.as_deref(),
+                config.initial_yolo_control_owner,
+            );
             // Seed the hot-updatable runtime agent config: the shared
             // delegate runtime table, the helper's own agent_cmd (needed to
             // re-derive the delegate commandline when only the delegate
@@ -849,7 +930,9 @@ async fn run_acp_app(
             app_state.set_master_pipe_acp_params(
                 connect_master_pipe.clone(),
                 agent_cmd.clone(),
+                config.agent_id.clone(),
                 config.acp_model.clone(),
+                config.custom_model_selection.clone(),
                 agent_source.clone(),
                 agent_source_cwd.clone(),
                 config.owner_tab_id.clone(),
@@ -878,31 +961,7 @@ async fn run_acp_app(
             if config.setup.is_none() && !start_in_initial_auth {
                 let agent_id = canonical_agent_id.as_str();
                 let preflight_result =
-                    if agent_id.starts_with("custom:") || !agent_registry::is_known_id(agent_id) {
-                        // Custom/unknown agents: command is opaque (`.cmd`, `node script.js`,
-                        // shell function, …); a PATH probe would lie. The real spawn produces
-                        // the authoritative error via `ConnectionFailed`, so skip preflight.
-                        app::PreflightResult::passed_for_custom_agent(&canonical_agent_id)
-                    } else {
-                        let status =
-                            agent_check::check_agent_in_source(agent_id, &agent_source).await;
-                        app::PreflightResult {
-                            agent_id: canonical_agent_id.clone(),
-                            display_name: status.display_name.clone(),
-                            cli_status: if status.cli_found {
-                                app::CheckStatus::Passed
-                            } else {
-                                app::CheckStatus::Failed("Not found on PATH".to_string())
-                            },
-                            cli_path: status.cli_path.clone(),
-                            // Authentication is checked by the ACP handshake rather
-                            // than by a local credential-store preflight.
-                            auth_status: app::CheckStatus::Skipped,
-                            install_hint: status.install_hint.clone(),
-                            install_url: String::new(),
-                            auth_hint: status.auth_hint.clone(),
-                        }
-                    };
+                    app::preflight_agent_in_source(agent_id, &agent_source).await;
                 tracing::info!(
                     target: "preflight",
                     agent_id = %preflight_result.agent_id,
@@ -912,25 +971,6 @@ async fn run_acp_app(
                 );
                 let _ = event_tx.send(app::AppEvent::PreflightComplete(preflight_result));
             }
-
-            // ── install-hooks request channel ─────────────────────────────
-            // The Settings UI / in-TUI install button signals via this
-            // channel; main.rs runs `agent_hooks_installer::ensure_installed`
-            // off the UI thread so the TUI stays responsive.
-            let (install_req_tx, mut install_req_rx) =
-                tokio::sync::mpsc::unbounded_channel::<()>();
-            tokio::task::spawn_local(async move {
-                while let Some(()) = install_req_rx.recv().await {
-                    tracing::info!(target: "install_hooks", "received install request");
-                    // Run the (potentially slow, IO-bound) installer on the
-                    // blocking pool so we don't park the LocalSet.
-                    let _ = tokio::task::spawn_blocking(|| {
-                        agent_hooks_installer::ensure_installed();
-                    })
-                    .await;
-                }
-            });
-            app_state.set_install_request_tx(install_req_tx);
 
             // Wire the agent_event channel so dispatch_resume's split-pane
             // background callback can post AgentSessionEvent (specifically
@@ -962,7 +1002,11 @@ async fn run_acp_app(
                         .tab_sessions
                         .entry(owner_tab_id.clone())
                         .or_default();
-                    tab.pane_open = !config.start_stashed;
+                    seed_initial_tab_state(
+                        tab,
+                        config.start_stashed,
+                        config.initial_pane_position.as_deref(),
+                    );
                     app_state.tab_id = Some(owner_tab_id.clone());
                     app_state.owner_tab_id = Some(owner_tab_id.clone());
                 }
@@ -1127,6 +1171,7 @@ async fn run_acp_app(
                     selected_index: 0,
                     preflight: app::PreflightResult {
                         agent_id: String::new(),
+                        acp_bootstrap_available: false,
                         display_name: String::new(),
                         cli_status: app::CheckStatus::Skipped,
                         cli_path: None,
@@ -1135,9 +1180,7 @@ async fn run_acp_app(
                         install_url: String::new(),
                         auth_hint: String::new(),
                     },
-                    install_in_progress: false,
-                    install_log: Vec::new(),
-                    install_error: None,
+                    phase: app::SetupPhase::Ready,
                     options,
                     title,
                     subtitle,
@@ -1151,18 +1194,21 @@ async fn run_acp_app(
             // its `session/list` snapshot. See
             // doc/specs/per-cli-history-filtering.md.
 
-            if let Some((pane_id, _tab_id, window_id)) = pane_identity {
+            // ConptyConnection supplies the helper's pane identity directly.
+            // Window and stable tab identity come from the owner arguments
+            // below, so no Terminal-wide pane enumeration is required.
+            let wt_session = std::env::var("WT_SESSION").ok();
+            if let Some(pane_id) = normalize_spawn_identity(wt_session.as_deref()) {
+                tracing::info!(
+                    target: "tab_session",
+                    pane_id = %pane_id,
+                    "seeded app_state.pane_id from WT_SESSION"
+                );
                 app_state.pane_id = Some(pane_id);
-                // discover_pane_identity returns the legacy unstable tab
-                // index, not the GUID — ignore it. The stable owner-tab GUID
-                // is passed by WT via --owner-tab-id (see below) and seeded
-                // directly into app_state.tab_id.
-                app_state.window_id = Some(window_id);
             }
 
             // WT knows the owning window authoritatively when it creates the
-            // helper. Prefer that seed over best-effort PID discovery so
-            // outbound per-window events work from the first render.
+            // helper, so outbound per-window events work from the first render.
             if let Some(owner_window_id) = config
                 .owner_window_id
                 .as_deref()
@@ -1209,7 +1255,11 @@ async fn run_acp_app(
                     // pane_open=true. The exception is `--start-stashed`
                     // (pre-warm path) where C++ has already stashed the
                     // pane — see comment on the earlier seed block.
-                    tab.pane_open = !config.start_stashed;
+                    seed_initial_tab_state(
+                        tab,
+                        config.start_stashed,
+                        config.initial_pane_position.as_deref(),
+                    );
                     app_state.tab_id = Some(owner_tab_id.clone());
 
                     // Publish an initial chip-target state for this tab so
@@ -1230,10 +1280,15 @@ async fn run_acp_app(
             app_state.source_session_id = std::env::var("WTA_SOURCE_SESSION_ID")
                 .ok()
                 .filter(|s| !s.is_empty());
-            app_state.source_cwd = std::env::var("WTA_SOURCE_CWD")
+            let legacy_source_cwd = std::env::var("WTA_SOURCE_CWD")
                 .ok()
-                .filter(|s| !s.is_empty())
-                .or_else(|| agent_source_cwd.clone());
+                .filter(|s| !s.is_empty());
+            app_state.source_cwd = resolve_app_source_cwd(
+                &agent_source,
+                agent_source_cwd.clone(),
+                legacy_source_cwd,
+            )
+            .await;
 
             // ── env-gated raw agent_event chat logging (diagnostics) ──────
             app_state.log_agent_events = std::env::var("WTA_LOG_AGENT_EVENT")
@@ -1251,4 +1306,92 @@ async fn run_acp_app(
             app_state.run(terminal, event_rx, ui_event_rx).await
         })
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::sync::Mutex;
+
+    #[test]
+    fn initial_tab_state_seeds_restored_pane_position() {
+        let mut tab = app::TabSession::default();
+
+        seed_initial_tab_state(&mut tab, true, Some("top"));
+        assert!(!tab.pane_open);
+        assert_eq!(tab.agent_pane_position, Some("up"));
+
+        seed_initial_tab_state(&mut tab, false, Some("right"));
+        assert!(tab.pane_open);
+        assert_eq!(tab.agent_pane_position, Some("right"));
+    }
+
+    #[derive(Clone)]
+    struct SharedLogWriter(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for SharedLogWriter {
+        fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buffer);
+            Ok(buffer.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn wt_event_debug_log_includes_event_content_in_debug_builds() {
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let writer = captured.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::DEBUG)
+            .with_writer(move || SharedLogWriter(writer.clone()))
+            .finish();
+        let event = serde_json::json!({
+            "method": "future_event",
+            "params": { "sequence": "SECRET_EVENT_CONTENT" }
+        });
+
+        let method =
+            tracing::subscriber::with_default(subscriber, || log_wt_event_received(&event));
+        let logs = String::from_utf8(captured.lock().unwrap().clone()).unwrap();
+
+        assert_eq!(method, "future_event");
+        assert!(logs.contains("DEBUG"));
+        assert!(logs.contains("method=future_event"));
+        assert!(logs.contains("SECRET_EVENT_CONTENT"));
+        assert_eq!(logs.matches("wt_event_rx: received event").count(), 1);
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn wt_event_info_log_excludes_event_content_in_release_builds() {
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let writer = captured.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(move || SharedLogWriter(writer.clone()))
+            .finish();
+        let event = serde_json::json!({
+            "method": "future_event",
+            "params": { "sequence": "SECRET_EVENT_CONTENT" }
+        });
+
+        let method =
+            tracing::subscriber::with_default(subscriber, || log_wt_event_received(&event));
+        let logs = String::from_utf8(captured.lock().unwrap().clone()).unwrap();
+
+        assert_eq!(method, "future_event");
+        assert!(logs.contains("INFO"));
+        assert!(logs.contains("method=future_event"));
+        assert!(!logs.contains("SECRET_EVENT_CONTENT"));
+        assert_eq!(logs.matches("wt_event_rx: received event").count(), 1);
+    }
 }

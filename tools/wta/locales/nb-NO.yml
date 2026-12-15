@@ -8,8 +8,13 @@ setup.title.sign_in: "Pålogging kreves"
 # %{agent} is replaced with the agent display name at runtime.
 setup.subtitle.copilot_missing: "Agenten din \"%{agent}\" er ikke installert. Følg trinnene nedenfor for å installere den. For å bytte agent, gå til Intelligent Terminal Settings > Agent."
 setup.subtitle.agent_missing: "Agenten din \"%{agent}\" er ikke installert. Installer den på nytt manuelt, og prøv deretter igjen. For å bytte agent, gå til Intelligent Terminal Settings > Agent."
-setup.subtitle.copilot_auth: "Agenten din \"%{agent}\" krever autentisering. Følg trinnene nedenfor for å logge inn. For å bytte agent, gå til Intelligent Terminal Settings > Agent."
-setup.subtitle.agent_auth: "Agenten din \"%{agent}\" krever autentisering. Logg inn via agenten, og velg deretter \"Jeg har logget inn\" nedenfor. For å bytte agent, gå til Intelligent Terminal Settings > Agent."
+setup.subtitle.authentication_required: "Agenten din \"%{agent}\" krever autentisering."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "Følg trinnene nedenfor for å logge inn."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "Logg inn via agenten, og velg deretter \"Jeg har logget inn\" nedenfor."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "Velg en påloggingsmetode for å fortsette her."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "For å bytte agent, gå til Intelligent Terminal Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "Vi kunne ikke starte %{agent}."
+setup.subtitle.acp_missing: "ACP-serveren for %{agent} er ikke installert. Den blir installert automatisk."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked="Intelligent Terminal"}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(Installeres automatisk)"
 setup.option.signin: "Logg inn på %{agent}"
 setup.option.retry_detection: "Prøv igjen"
 setup.option.retry_auth: "Jeg har logget inn — prøv å koble til igjen"
+setup.option.retry_connection: "Prøv å koble til igjen"
 setup.status.installing: "Installerer..."
+setup.status.installing_copilot_cli: "Installerer GitHub Copilot CLI"
+setup.status.installing_acp: "Installerer ACP for %{agent}"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "Kobler til %{agent}"
 setup.status.install_failed: "Installasjonen mislyktes: "
 setup.status.installing_winget: " Installerer via winget..."
+setup.error.install_start_failed: "Installasjonsprogrammet kunne ikke startes. Velg \"Prøv igjen\" for å prøve på nytt."
+setup.error.install_timed_out: "Tidsavbrudd under installasjonen. Velg \"Prøv igjen\" før du starter en ny installasjon."
+setup.error.install_detection_timed_out: "Installasjonen er fullført, men Copilot er ikke synlig ennå. Velg \"Prøv igjen\" for å kontrollere på nytt."
 
 # ── Auth flow (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - acronym, common usage across Microsoft localizations
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Enterprise-domene: "
 auth.enterprise_hint_footer: "  Enter for å logge på · Esc for github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Trykk Enter for å prøve på nytt, eller Esc for github.com. Vanlige årsaker: et feilskrevet eller utilgjengelig domene, en utløpt kode eller ingen Copilot-tilgang på den verten."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Trykk Enter for å prøve på nytt, eller Esc for å gå tilbake."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "Fullfør påloggingen i nettleseren din. Trykk på Esc for å avbryte ventingen."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "Åpnet ikke nettleseren seg? Bruk denne påloggingslenken. O: åpne · Y: kopier."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "Kunne ikke åpne nettleseren. Åpne påloggingslenken manuelt."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "Kunne ikke kopiere påloggingslenken. Merk og kopier den manuelt."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "Påloggingen ble ikke fullført i tide. Prøv igjen når du er klar."  # Sign-in wait timeout; the user can retry later.
 
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Tenker..."
 # {Locked="Intelligent Terminal"} - product name, do not translate
 chat.welcome_title: "Velkommen til Intelligent Terminal!"
-chat.welcome_disclaimer: "Intelligent Terminal bruker AI. Se etter feil."
+chat.welcome_disclaimer: "Intelligent Terminal bruker AI."
 chat.plan_header: "Plan:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "Nylig kommandofeil diagnostisert automatisk"
 chat.turn_canceled: "(avbrutt)"
 chat.turn_executed: "→ utført: %{title}"
+# Persistent tool-category labels shown after a status marker and before a subject.
+chat.tool_kind.run: "Kjør"
+chat.tool_kind.insert: "Sett inn"
+chat.tool_kind.read: "Les"
+chat.tool_kind.search: "Søk"
+chat.tool_kind.edit: "Rediger"
+chat.tool_kind.delete: "Slett"
+chat.tool_kind.move: "Flytt"
+chat.tool_kind.fetch: "Hent"
+chat.tool_kind.think: "Tenk"
+chat.tool_kind.mode: "Modus"
+chat.tool_kind.other: "Verktøy"
 
 # ── Input placeholders (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "Spør om hva som helst, / for kommandoer.."  # {Locked="/"}
@@ -97,23 +126,73 @@ agent.install.launch_failed: "Failed to launch winget: %{error}"
 agent.install.winget_exited: "winget exited unexpectedly: %{error}"
 agent.install.winget_failed_code: "winget install failed (exit code %{code})"
 agent.install.unsupported: "Automatic install not supported for %{agent}"
+agent.install.acp_failed: "Kunne ikke installere ACP-serveren for %{agent}: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "Kontroller at %{name} er installert og på din PATH."  # {Locked="PATH"}
 
 # ── Agents view (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "Laster..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - key combinations, do not translate
 agents.footer_hint: "(↑ ↓ for å navigere • Enter for å starte økt • Esc for å avslutte • F5 for å oppdatere • / for å søke)"
-agents.status.active: "Aktiv"
+agents.status.active: "Arbeider"
 agents.status.waiting_for_input: "Venter på inndata"
 agents.status.error: "Feil"
 agents.status.idle: "Inaktiv"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "Fullført"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "I bruk"
 
 # ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. for å vise/skjule agentpanelet • Ctrl+Shift+/ for å vise/skjule agentøkten)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "Meldinger i kø: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "Meldinger i kø: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "Køen er full. Inndataene dine er beholdt."
+queue.enqueued: "Meldingen er lagt i kø."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "Avbrøt %{count} meldinger i køen. Du kan sende en ny melding."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "Meldinger i køen tilhører denne samtalen. Send eller forkast dem før du bytter økt eller konfigurasjon."
+queue.paused_header: "Satt på pause: %{count} venter; sendes ikke automatisk"  # Pinned heading: automatic sending is stopped
+queue.recall: "Hent tilbake siste"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "Send resten"  # Button: resume sending pending requests
+queue.discard: "Forkast resten"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "Send eller tøm det gjeldende utkastet før du henter tilbake en forespørsel fra køen."
+queue.enqueued_paused: "Lagt til i den stoppede køen. Velg Send resten for å starte den."
+queue.resubmit: "Må sendes på nytt"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "Ventende forespørsler kan ikke sendes ennå. Løs tilkoblingsproblemet eller fullfør den aktive samhandlingen; hent tilbake utløpte rettingsforespørsler og send dem på nytt."
+queue.stopped: "Automatisk sending stoppet. Ventende brukerforespørsler er beholdt."
+queue.capture_failed: "Kunne ikke ta vare på feilkonteksten: %{error}"
+queue.auto: "Automatisk retting"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "Innsamling av data for automatisk retting krever et eksplisitt angitt kildepanel."
+queue.snapshot_source_unavailable: "Kildepanelet %{pane} for automatisk retting er utilgjengelig."
+queue.snapshot_shell_unavailable: "Kildepanelet %{pane} for automatisk retting har ingen skallkontekst."
+queue.snapshot_cwd_unavailable: "Kildepanelet %{pane} for automatisk retting har ingen arbeidsmappe."
+queue.snapshot_output_unavailable: "Kildepanelet %{pane} for automatisk retting har ingen lesbare utdata."
+queue.snapshot_context_changed: "Kommandoen i kildepanelet %{pane} ble endret før feilkonteksten kunne tas vare på."
+
 # ── Connection state ────────────────────────────────────────────────────────
-connection.starting: "Starter agenten..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "Forbereder tilkobling til agenten..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "Starter agenten på nytt..."
 connection.reconnecting: "Kobler til på nytt..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "Kobler til den lokale koordinatoren..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "Initialiserer tilkoblingen til agenten..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "Autentiserer brukeren hos agenten..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "Leser øktlisten..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "Oppretter agentøkt..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "Angir øktmodell: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (gjenopptar %{session_id})"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "Kobler til agenten…"
 connection.lost: "Tilkoblingen til agenten gikk tapt. Skriv /restart for å koble til på nytt."  # {Locked="/restart"}
 
@@ -134,8 +213,8 @@ system.resuming_session: "Fortsetter økten %{session_id}..."
 system.unknown_command: "Ukjent kommando \"%{command}\" — sendt som ledetekst. Skriv /help for listen."
 system.busy_use_stop: "Vent til gjeldende ledetekst er ferdig, eller bruk /stop først."
 system.cannot_focus_session: "Kan ikke fokusere økten %{session_id}: den ser ut til å være aktiv, men ingen rute-GUID er bundet ennå. Prøv igjen om et øyeblikk."
-system.cannot_resume_no_load_session: "Kan ikke fortsette i agentruten: %{agent} annonserte ikke ACP `loadSession`-funksjonen. Trykk Enter (uten Shift) for å fortsette i en ny terminalrute i stedet."
-system.cannot_resume_no_resume_flag: "Kan ikke fortsette %{agent}-økten: denne agenten har ikke noe `--resume`-lignende flagg. Trykk Shift+Enter for å prøve å fortsette inne i agentruten via ACP i stedet."
+system.cannot_resume_no_load_session: "Kan ikke fortsette i agentruten: %{agent} annonserte ikke ACP `loadSession`-funksjonen."
+system.cannot_resume_no_resume_flag: "Kan ikke fortsette %{agent}-økten: denne agenten har ikke noe `--resume`-lignende flagg."
 system.cannot_resume_unknown_agent: "Kan ikke fortsette økten %{session_id}: kildeagenten er ukjent for denne byggen."
 system.cannot_resume_phantom_via_flag: "Kan ikke fortsette %{agent}-økten %{session_id}: den ble startet, men samlet aldri opp noen samtale, så %{agent} ville selv avvise fortsettelsen. Fjerner raden."
 system.cannot_resume_phantom_via_load: "Kan ikke fortsette %{agent}-økten %{session_id}: den ble startet, men samlet aldri opp noen samtale, så %{agent} ville avvise innlastingen. Fjerner raden."
@@ -177,7 +256,7 @@ hooks.marketplace_path_stale: "⚠ marketplace path stale"
 hooks.installed_but_disabled: "⚠ installed but disabled"
 hooks.not_installed: "✗ not installed"
 hooks.uninstall_skipped: "skipped (CLI not on PATH)"
-hooks.install_attempted: "wt-agent-hooks install attempted (idempotent). Run `wta hooks status` to inspect the result. Trace log: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks installert for %{clis}"
 
 # ── Relative time and date formatting (src/ui/agents_view.rs) ───────────────
 time.just_now: "akkurat nå"
@@ -228,4 +307,8 @@ config_picker.title: "Sesjonskonfigurasjon (↑ ↓ • Enter • Esc)"
 system.no_config_options: "Den tilkoblede agenten annonserte ingen konfigurerbare sesjonsalternativer."
 # {option} is an Agent-provided option name; {error} is the ACP error.
 system.config_update_failed: "Klarte ikke å oppdatere %{option}: %{error}"
+system.yolo_disable_pending: "AI-agentleverandøren har ikke bekreftet at økten er i den påkrevde ikke-privilegerte tilstanden"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: Automatisk godkjenning er deaktivert av organisasjonens policy."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "Ukjent modell %{model} — skriv /model for å se den tilgjengelige listen."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "Vi fant ikke \"%{agent}\" i påloggingsmiljøet til %{distro}. Kontroller denne Linux-brukerens installasjon, PATH og skallprofil, og prøv deretter igjen."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

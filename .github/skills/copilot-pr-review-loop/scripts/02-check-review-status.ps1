@@ -20,7 +20,11 @@
                             review", not "never reviewed")
       - ReviewAtHead       : true iff latest Copilot review's commit.oid == HeadOid
       - NoNewComments      : true iff the latest review body matches
-                             "generated no new comments" / "generated 0 comments"
+                             a legacy zero-comment summary or current
+                             "Findings: None" / "Comments generated: 0 new",
+                             with every present structured summary zero
+                             and no remaining actionable finding; an explicit
+                             "0 open findings" permits only known resolved sections
       - OpenThreadCount    : number of unresolved review threads (from all
                              reviewers); informational — convergence does
                              NOT require this to be zero
@@ -40,7 +44,7 @@
       - Converged          : true iff the agent has done its job.
                              - When a Copilot review is at HEAD:
                                ReviewAtHead && NoNewComments &&
-                               OpenThreadsAwaitingReply == 0.
+                               OpenThreadsAwaitingReply == 0 && !CopilotPending.
                              - When no Copilot review has been observed
                                on this PR (LatestCopilotReview is null
                                AND CopilotPending is false): just
@@ -123,6 +127,61 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Test-CopilotReviewHasNoNewFindings {
+    param([AllowEmptyString()][string]$Body)
+
+    $fenceCharacter = $null
+    $fenceLength = 0
+    $summaryLines = foreach ($line in ($Body -split '\r?\n')) {
+        if ($fenceCharacter) {
+            if ($line -match ('^\s*' + [regex]::Escape($fenceCharacter) + '{' + $fenceLength + ',}\s*$')) {
+                $fenceCharacter = $null
+            }
+            continue
+        }
+        if ($line -match '^\s*>') { continue }
+        if ($line -match '^\s*(`{3,}|~{3,})') {
+            $fenceCharacter = $Matches[1].Substring(0, 1)
+            $fenceLength = $Matches[1].Length
+            continue
+        }
+        $line
+    }
+    $summary = ($summaryLines -join "`n") -replace '\*\*', ''
+    $fields = [regex]::Matches($summary, '(?im)^[ \t]*(?:[-+*][ \t]+)?(?:Findings:[ \t]*(?<count>None|\d+)\b|Comments generated:[ \t]*(?<count>\d+)[ \t]+new\b|(?<openCount>\d+)[ \t]+open[ \t]+findings?\b|(?<noIssues>No open issues)\b)(?<tail>[^\r\n]*)$')
+    # Every explicit summary constrains the result; none can override another.
+    foreach ($field in $fields) {
+        if ($field.Groups['noIssues'].Success) {
+            # The v2 field reports code findings, not acceptance of runtime-validation warnings.
+            if ($summary -notmatch '(?m)^<!-- ccr-overview-v2 -->[ \t]*$' -or
+                $field.Groups['tail'].Value.Trim() -notmatch '^(?:\uD83C\uDF89)?$' -or
+                $summary -match '(?im)\b[1-9]\d*[ \t]+(?:open|new|unresolved)[ \t]+(?:issues?|actions?)\b|^[ \t]*(?:#{1,6}[ \t]+|[-+*][ \t]+)?(?:Actions? required|Required actions?|Open actions?|Unresolved actions?|Changes requested|Must fix)[ \t]*(?::|$)') { return $false }
+            continue
+        }
+        $count = if ($field.Groups['openCount'].Success) { $field.Groups['openCount'].Value } else { $field.Groups['count'].Value }
+        if ($count -notmatch '^(?:None|0+)$' -or $field.Groups['tail'].Value.Trim()) { return $false }
+    }
+    # Only a known, non-nested resolved section may hide historical finding links.
+    $findingPattern = '(?i)\b[1-9]\d*\s+(?:open|new|unresolved)\s+findings?\b|Previously missed\s*\(0*[1-9]\d*\)|\b(?:critical|high|medium|low)(?: severity)?(?:\s+|:\s*)(?:unresolved|open)\b|\b(?:unresolved|open)(?:\s+|:\s*)(?:critical|high|medium|low)\b'
+    $withoutResolved = $summary
+    $resolvedSections = [regex]::Matches($summary,
+        '(?is)<details\b[^>]*>\s*<summary>\s*<strong>\d+ resolved since last review</strong>\s*</summary>(?:(?!</?details\b).)*</details\s*>')
+    foreach ($section in $resolvedSections) {
+        $sectionText = [regex]::Replace($section.Value, '<[^>]+>', ' ')
+        if ($sectionText -notmatch $findingPattern) {
+            $withoutResolved = $withoutResolved.Replace($section.Value, '')
+        }
+    }
+    $summaryText = [regex]::Replace($withoutResolved, '<[^>]+>', ' ')
+    if ($withoutResolved -match '(?i)alt=["''](?:critical|high|medium|low) severity["'']|#discussion_r\d+' -or
+        $summaryText -match $findingPattern) { return $false }
+    if (@($fields | Where-Object { $_.Groups['openCount'].Success }).Count -gt 0 -and
+        $withoutResolved -match '(?i)<(?:details|summary)\b') { return $false }
+    if ($fields.Count -gt 0) { return $true }
+    return $summary -match '(?i)generated no new comments|generated\s+0\s+comments'
+}
+
 . "$PSScriptRoot/_lib.ps1"
 
 $coords = Resolve-RepoCoords -Owner $Owner -Repo $Repo
@@ -225,7 +284,7 @@ if ($latest) {
         $reviewAtHead = ($latestCommitOid -eq $pr.headRefOid)
     }
     $bodyText = if ($latest.body) { $latest.body } else { '' }
-    $noNewComments = ($bodyText -match '(?i)generated no new comments|generated\s+0\s+comments|reviewed\s+\d+\s+out\s+of\s+\d+\s+changed\s+files\s+in\s+this\s+pull\s+request\s+and\s+generated\s+no\s+new\s+comments')
+    $noNewComments = Test-CopilotReviewHasNoNewFindings -Body $bodyText
     $bodyHead = if ($bodyText.Length -gt 300) { $bodyText.Substring(0, 300) } else { $bodyText }
 }
 
@@ -302,13 +361,16 @@ $result = [ordered]@{
     #   trigger intentionally skipped): just OpenThreadsAwaitingReply
     #   == 0. Ignores ReviewAtHead / NoNewComments because those will
     #   never advance without a new Copilot review.
-    # - Copilot review exists or pending: ReviewAtHead &&
+    # - Pending review: never converge on the prior review.
+    # - Copilot review exists: ReviewAtHead &&
     #   NoNewComments && OpenThreadsAwaitingReply == 0.
     # - No Copilot review has ever been observed: just
     #   OpenThreadsAwaitingReply == 0 (also fires for brand-new PRs
     #   with zero findings; agent should still trigger via
     #   01-request-review.ps1 if Copilot is enabled).
-    Converged = if ($SingleIteration) {
+    Converged = if ($copilotPending) {
+        $false
+    } elseif ($SingleIteration) {
         $awaitingCount -eq 0
     } elseif ($latest -or $copilotPending) {
         $reviewAtHead -and $noNewComments -and $awaitingCount -eq 0

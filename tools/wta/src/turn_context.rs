@@ -2,6 +2,8 @@
 pub struct TurnContext {
     /// Host-resolved pane whose terminal context was used for this turn.
     pub target_pane_id: Option<String>,
+    /// Keep a displayed proposal on the delegate used to prepare its text.
+    pub delegate: Option<Box<crate::coordinator::DelegateAgentRuntime>>,
 }
 
 impl TurnContext {
@@ -9,6 +11,7 @@ impl TurnContext {
         let target_pane_id = target_pane_id.into();
         Self {
             target_pane_id: (!target_pane_id.trim().is_empty()).then_some(target_pane_id),
+            ..Self::default()
         }
     }
 
@@ -30,6 +33,7 @@ mod tests {
         assert_eq!(
             TurnContext {
                 target_pane_id: Some("  ".into()),
+                ..TurnContext::default()
             }
             .target_pane_id(),
             None

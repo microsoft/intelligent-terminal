@@ -8,8 +8,13 @@ setup.title.sign_in: "كىرىش تەلەپ قىلىنىدۇ"
 # %{agent} is replaced with the agent display name at runtime.
 setup.subtitle.copilot_missing: "سىزنىڭ AI ئاگېنتىڭىز \"%{agent}\" ئورنىتىلمىغان. ئورنىتىش ئۈچۈن تۆۋەندىكى قەدەملەرنى بېسىڭ. AI ئاگېنتىنى الماشتۇرۇش ئۈچۈن ئەقلىي تېرمىنال Settings > Agent قا كىرىڭ."
 setup.subtitle.agent_missing: "سىزنىڭ AI ئاگېنتىڭىز \"%{agent}\" ئورنىتىلمىغان. قولدا قايتا ئورنىتىپ سىناڭ. AI ئاگېنتىنى الماشتۇرۇش ئۈچۈن ئەقلىي تېرمىنال Settings > Agent قا كىرىڭ."
-setup.subtitle.copilot_auth: "سىزنىڭ AI ئاگېنتىڭىز \"%{agent}\" تونۇقتۇرۇش تەلەپ قىلىدۇ. كىرىش ئۈچۈن تۆۋەندىكى قەدەملەرنى بېسىڭ. AI ئاگېنتىنى الماشتۇرۇش ئۈچۈن ئەقلىي تېرمىنال Settings > Agent قا كىرىڭ."
-setup.subtitle.agent_auth: "سىزنىڭ AI ئاگېنتىڭىز \"%{agent}\" تونۇقتۇرۇش تەلەپ قىلىدۇ. AI ئاگېنتى ئارقىلىق كىرىپ تۆۋەندە \"كىردىم\" نى تاللاڭ. AI ئاگېنتىنى الماشتۇرۇش ئۈچۈن ئەقلىي تېرمىنال Settings > Agent قا كىرىڭ."
+setup.subtitle.authentication_required: "سىزنىڭ AI ۋەكىلىڭىز \"%{agent}\" تونۇقتۇرۇش تەلەپ قىلىدۇ."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "كىرىش ئۈچۈن تۆۋەندىكى قەدەملەرنى بېسىڭ."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "AI ۋەكىلى ئارقىلىق كىرىپ تۆۋەندە \"كىردىم\" نى تاللاڭ."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "بۇ يەردە داۋاملاشتۇرۇش ئۈچۈن كىرىش ئۇسۇلىنى تاللاڭ."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "AI ئاگېنتىنى الماشتۇرۇش ئۈچۈن ئەقلىي تېرمىنال Settings > Agent قا كىرىڭ."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "%{agent} نى قوزغىتالمىدۇق."
+setup.subtitle.acp_missing: "%{agent} ئۈچۈن ACP مۇلازىمېتىرى ئورنىتىلمىغان. ئۇ ئاپتوماتىك ئورنىتىلىدۇ."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,16 +23,23 @@ setup.option.install_hint: "(ئاپتوماتىك ئورنىتىلىدۇ)"
 setup.option.signin: "%{agent} غا كىرىش"
 setup.option.retry_detection: "قايتا سىناڭ"
 setup.option.retry_auth: "كىردىم — قايتا ئۇلاشنى سىناڭ"
+setup.option.retry_connection: "قايتا باغلاشنى سىناڭ"
 setup.status.installing: "ئورنىتىلىۋاتىدۇ..."
+setup.status.installing_copilot_cli: "GitHub Copilot CLI ئورنىتىلىۋاتىدۇ"
+setup.status.installing_acp: "%{agent} ئۈچۈن ACP ئورنىتىلىۋاتىدۇ"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "%{agent} غا باغلىنىۋاتىدۇ"
 setup.status.install_failed: "ئورنىتىش مەغلۇب بولدى: "
 setup.status.installing_winget: " winget ئارقىلىق ئورنىتىلىۋاتىدۇ..."
+setup.error.install_start_failed: "ئورناتقۇچنى قوزغاتقىلى بولمىدى. قايتا سىناش ئۈچۈن \"قايتا سىناڭ\" نى تاللاڭ."
+setup.error.install_timed_out: "ئورنىتىش ۋاقتى ئۆتۈپ كەتتى. باشقا ئورنىتىشنى باشلاشتىن بۇرۇن \"قايتا سىناڭ\" نى تاللاڭ."
+setup.error.install_detection_timed_out: "ئورنىتىش تاماملاندى، ئەمما Copilot تېخى كۆرۈنمىدى. قايتا تەكشۈرۈش ئۈچۈن \"قايتا سىناڭ\" نى تاللاڭ."
 
 # ── Auth flow (src/ui/auth.rs) ────────────────────────────────────────────────────────────────────────
 # {Locked="CLI"} - acronym, common usage across Microsoft localizations
 auth.agent_selected: "AI ئاگېنتى %{name} تاللاندى"
 auth.agent_selected_with_status: "AI ئاگېنتى %{name} — "
 auth.checking_authentication: "  %{spinner} تونۇقتۇرۇش تەكشۈرۈلۈۋاتىدۇ..."
-auth.waiting_for_authorization: "  %{spinner} ئىكرامىيەت كۈتۈلۈۋاتىدۇ..."
+auth.waiting_for_authorization: "  %{spinner} ھوقۇق بېرىلىشى كۈتۈلۈۋاتىدۇ..."
 auth.code_copied_hint: "  كود چاپلىغەن — توركۆرۈڭۈزگە چاپلاڭ."
 auth.device_code_prompt: "%{url} نى زىيارەت قىلىپ، كودنى كىرگۈزۈڭ: %{code}"  # Copilot device-flow sign-in progress; %{url} is the verification URL, %{code} is the device code
 auth.card_connect: "  AI ئاگېنتى ئىقتىدارلىرىنى ئاچىش ئۈچۈن %{name} نى باغلاڭ"
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Enterprise دائىرىسى: "
 auth.enterprise_hint_footer: "  كىرىش ئۈچۈن Enter · github.com ئۈچۈن Esc"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  قايتا سىناش ئۈچۈن Enter نى بېسىڭ ياكى github.com ئۈچۈن Esc. كۆپ ئۇچرايدىغان سەۋەبلەر: خاتا يېزىلغان ياكى يەتكىلى بولمايدىغان دائىرە، ۋاقتى ئۆتكەن كود، ياكى ئۇ مۇلازىمېتىردا Copilot زىيارەت ھوقۇقى يوق."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  قايتا سىناش ئۈچۈن Enter نى بېسىڭ ياكى قايتىش ئۈچۈن Esc."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "توركۆرگۈڭىزدە كىرىشنى تاماملاڭ. ساقلاشنى بىكار قىلىش ئۈچۈن Esc نى بېسىڭ."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "توركۆرگۈ ئېچىلمىدىمۇ؟ بۇ كىرىش ئۇلانمىسىنى ئىشلىتىڭ. O: ئېچىش · Y: كۆچۈرۈش."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "توركۆرگۈنى ئاچالمىدۇق. كىرىش ئۇلانمىسىنى قولدا ئېچىڭ."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "كىرىش ئۇلانمىسىنى كۆچۈرەلمىدۇق. ئۇنى قولدا تاللاپ كۆچۈرۈڭ."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "كىرىش بەلگىلەنگەن ۋاقىتتا تاماملانمىدى. تەييار بولغاندا قايتا سىناڭ."  # Sign-in wait timeout; the user can retry later.
 
 # ── Chat view (src/ui/chat.rs) ────────────────────────────────────────────────────────────────────────
 chat.activity_thinking: "ئويلىنىۋاتىدۇ…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "ئەقلىي تېرمىنال ھە خوش كەلدىڭىز!"
-chat.welcome_disclaimer: "ئەقلىي تېرمىنال AI ئىشلىتىدۇ. خاتالىقلارنى تەكشۈرۈڭ."
+chat.welcome_disclaimer: "ئەقلىي تېرمىنال AI ئىشلىتىدۇ."
 chat.plan_header: "پىلان:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "يېقىنقى بۇيرۇق مەغلۇبىيىتى ئاپتوماتىك دىئاگنوز قىلىندى"
 chat.turn_canceled: "(ئەمەلدىن قالدۇرۇلدى)"
 chat.turn_executed: "→ ئىجرا قىلىندى: %{title}"
+# ھالەت بەلگىسىدىن كېيىن ۋە تېمىدىن بۇرۇن كۆرسىتىلىدىغان دائىملىق قورال تۈرى بەلگىلىرى.
+chat.tool_kind.run: "ئىجرا"
+chat.tool_kind.insert: "قىستۇرۇش"
+chat.tool_kind.read: "ئوقۇش"
+chat.tool_kind.search: "ئىزدەش"
+chat.tool_kind.edit: "تەھرىرلەش"
+chat.tool_kind.delete: "ئۆچۈرۈش"
+chat.tool_kind.move: "يۆتكەش"
+chat.tool_kind.fetch: "ئېلىش"
+chat.tool_kind.think: "ئويلاش"
+chat.tool_kind.mode: "ھالەت"
+chat.tool_kind.other: "قورال"
 
 # ── Input placeholders (src/ui/input.rs) ────────────────────────────────────────────────────────────────────
 input.placeholder.connected: "ئىختىيارچە سوراڭ، / بۇيرۇقلار ئۈچۈن.."  # {Locked="/"}
@@ -115,27 +144,76 @@ agent.install.launch_failed: "winget نى ئىشقا چۈشۈرۈش مەغلۇب
 agent.install.winget_exited: "winget كۈتۈلمىگەن چىقىپ كەتتى: %{error}"
 agent.install.winget_failed_code: "winget ئورنىتىش مەغلۇب بولدى (چىقىش كودى %{code})"
 agent.install.unsupported: "%{agent} ئۈچۈن ئاپتوماتىك ئورنىتىش قوللىمايدۇ"
+agent.install.acp_failed: "%{agent} ئۈچۈن ACP مۇلازىمېتىرىنى ئورنىتالمىدۇق: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "%{name} نىڭ ئورنىتىلغانلىقى ۋە PATH دا بارلىقىنى تەكشۈرۈڭ."  # {Locked="PATH"}
 
 # ── Agents view (src/ui/agents_view.rs) ─────────────────────────────────────────────────────────────────
 agents.loading: "يۈكلەنۋاتىدۇ..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - key combinations, do not translate
 agents.footer_hint: "(↑ ↓ يۆتكەش • Enter ئوتتۇرا ئېچىش • Esc چىقىش • F5 يېڭىلاش • / ئىزدەش)"
-agents.status.active: "ئاكتىۋ"
+agents.status.active: "ئىشلەۋاتىدۇ"
 agents.status.waiting_for_input: "كىرگۈزۈش كۈتۈلۈۋاتىدۇ"
 # Status badge when agent session encountered an error
 agents.status.error: "خاتالىق"
 # Status badge when agent session has no active work
 agents.status.idle: "بوش"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "تاماملاندى"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "ئىشلىتىلىۋاتىدۇ"
 
 # ── Layout welcome hint (src/ui/layout.rs) ────────────────────────────────────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. AI ئاگېنتى تاختىسىنى كۆرسەت/يوشۇرۇش • Ctrl+Shift+/ AI ئاگېنتى ئوتتۇرىسىنى كۆرسەت/يوشۇرۇش)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "ئۆچرەتتىكى ئۇچۇرلار: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "ئۆچرەتتىكى ئۇچۇرلار: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "ئۆچرەت توشتى. كىرگۈزگەن مەزمۇنىڭىز ساقلاپ قېلىندى."
+queue.enqueued: "ئۇچۇر ئۆچرەتكە قوشۇلدى."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "ئۆچرەتتىكى %{count} ئۇچۇر بىكار قىلىندى. يېڭى ئۇچۇر ئەۋەتسىڭىز بولىدۇ."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "ئۆچرەتتىكى ئۇچۇرلار بۇ سۆھبەتكە تەۋە. سۆھبەت ياكى سەپلىمىنى ئۆزگەرتىشتىن بۇرۇن ئۇلارنى ئەۋەتىڭ ياكى ئۆچۈرۈڭ."
+queue.paused_header: "ۋاقىتلىق توختىتىلدى: %{count} كۈتۈۋاتىدۇ؛ ئاپتوماتىك ئەۋەتىلمەيدۇ"  # Pinned heading: automatic sending is stopped
+queue.recall: "ئاخىرقىسىنى قايتۇرۇڭ"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "قالغانلىرىنى ئەۋەتىڭ"  # Button: resume sending pending requests
+queue.discard: "قالغانلىرىنى ئۆچۈرۈڭ"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "ئۆچرەتتىكى تەلەپنى قايتۇرۇشتىن بۇرۇن نۆۋەتتىكى دەسلەپكى نۇسخىنى يوللاڭ ياكى تازىلاڭ."
+queue.enqueued_paused: "توختىتىلغان ئۆچرەتكە قوشۇلدى. باشلاش ئۈچۈن قالغانلىرىنى ئەۋەتىڭ نى تاللاڭ."
+queue.resubmit: "قايتا يوللاش كېرەك"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "كۈتۈۋاتقان تەلەپلەرنى تېخى ئەۋەتكىلى بولمايدۇ. ئۇلىنىش مەسىلىسىنى ھەل قىلىڭ ياكى ئاكتىپ ئۆزئارا تەسىرلىشىشنى تاماملاڭ؛ ۋاقتى ئۆتكەن تۈزىتىش تەلەپلىرىنى قايتۇرۇپ قايتا يوللاڭ."
+queue.stopped: "ئاپتوماتىك ئەۋەتىش توختىتىلدى. كۈتۈۋاتقان ئىشلەتكۈچى تەلەپلىرى ساقلاپ قېلىندى."
+queue.capture_failed: "خاتالىق مەزمۇنىنى ساقلىغىلى بولمىدى: %{error}"
+queue.auto: "ئاپتوماتىك تۈزىتىش"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "ئاپتوماتىك تۈزىتىش ئۈچۈن ئۇچۇر توپلاشتا مەنبە تاختىسى ئېنىق كۆرسىتىلىشى كېرەك."
+queue.snapshot_source_unavailable: "ئاپتوماتىك تۈزىتىشنىڭ %{pane} مەنبە تاختىسىنى ئىشلەتكىلى بولمايدۇ."
+queue.snapshot_shell_unavailable: "ئاپتوماتىك تۈزىتىشنىڭ %{pane} مەنبە تاختىسىدا shell مۇھىتى يوق."
+queue.snapshot_cwd_unavailable: "ئاپتوماتىك تۈزىتىشنىڭ %{pane} مەنبە تاختىسىدا خىزمەت مۇندەرىجىسى يوق."
+queue.snapshot_output_unavailable: "ئاپتوماتىك تۈزىتىشنىڭ %{pane} مەنبە تاختىسىدا ئوقۇغىلى بولىدىغان چىقىرىش يوق."
+queue.snapshot_context_changed: "%{pane} مەنبە تاختىسىدىكى بۇيرۇق ئۇنىڭ خاتالىق مەزمۇنىنى ساقلاشتىن بۇرۇن ئۆزگىرىپ كەتتى."
+
 # ── Connection state ────────────────────────────────────────────────────────────────────────
-# Status text shown while launching the agent process
-connection.starting: "AI ئاگېنتى ئىشقا چۈشۈرۈلۈۋاتىدۇ..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "AI ئاگېنتىغا ئۇلىنىش تەييارلىنىۋاتىدۇ..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "AI ئاگېنتى قايتا قوزغىتىلىۋاتىدۇ..."
 # Status text shown while re-establishing agent connection
 connection.reconnecting: "قايتا باغلىنىۋاتىدۇ..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "يەرلىك ماسلاشتۇرغۇچىغا ئۇلىنىۋاتىدۇ..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "AI ئاگېنتىغا ئۇلىنىش دەسلەپلەشتۈرۈلۈۋاتىدۇ..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "AI ئاگېنتىغا كىرگەن ئىشلەتكۈچىنىڭ سالاھىيىتى دەلىللىنىۋاتىدۇ..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "ئولتۇرۇش تىزىملىكى ئوقۇلۇۋاتىدۇ..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "AI ئاگېنتى ئولتۇرۇشى قۇرۇلۇۋاتىدۇ..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "ئولتۇرۇش مودېلى تەڭشىلىۋاتىدۇ: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (%{session_id} داۋاملاشتۇرۇلۇۋاتىدۇ)"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "AI ئاگېنتىغا باغلىنىۋاتىدۇ…"
 connection.lost: "AI ئاگېنتى بىلەن بولغان باغلىنىش ئۈزۈلدى. قايتا باغلىنىش ئۈچۈن /restart دەپ كىرگۈزۈڭ."  # {Locked="/restart"}
 
@@ -156,8 +234,8 @@ system.resuming_session: "سۆزلىشىش %{session_id} داۋاملاشتۇر�
 system.unknown_command: "نامەلۇم بۇيرۇق \"%{command}\" — prompt سۈپىتىدە يوللاندى. تىزىملىك ئۈچۈن /help نى كىرگۈزۈڭ."  # {Locked="/help"} — slash-command name.
 system.busy_use_stop: "ھازىرقى prompt تاماملانغۇچە كۈتۈڭ، ياكى ئالدى بىلەن /stop قىلىڭ."  # {Locked="/stop"} — slash-command name.
 system.cannot_focus_session: "سۆزلىشىش %{session_id} غا فوكۇسلىغىلى بولمايدۇ: ئۇ live كۆرۈنىدۇ، ئەمما تېخى ھېچقانداق pane GUID باغلانمىغان. بىر ئازدىن كېيىن قايتا سىناڭ."
-system.cannot_resume_no_load_session: "agent pane دا داۋاملاشتۇرغىلى بولمايدۇ: %{agent} ACP `loadSession` ئىقتىدارىنى ئېلان قىلمىغان. ئۇنىڭ ئورنىغا يېڭى terminal pane دا داۋاملاشتۇرۇش ئۈچۈن Enter (Shift يوق) بېسىڭ."  # {Locked="ACP","loadSession","Enter","Shift"} — protocol/UI terms.
-system.cannot_resume_no_resume_flag: "%{agent} سۆزلىشىشىنى داۋاملاشتۇرغىلى بولمايدۇ: بۇ agent دا `--resume` شەكلىدىكى flag يوق. ئۇنىڭ ئورنىغا ACP ئارقىلىق agent pane ئىچىدە داۋاملاشتۇرۇشنى سىناش ئۈچۈن Shift+Enter بېسىڭ."  # {Locked="--resume","Shift","Enter","ACP"} — flag and UI terms.
+system.cannot_resume_no_load_session: "agent pane دا داۋاملاشتۇرغىلى بولمايدۇ: %{agent} ACP `loadSession` ئىقتىدارىنى ئېلان قىلمىغان."  # {Locked="ACP","loadSession"} — protocol/UI terms.
+system.cannot_resume_no_resume_flag: "%{agent} سۆزلىشىشىنى داۋاملاشتۇرغىلى بولمايدۇ: بۇ agent دا `--resume` شەكلىدىكى flag يوق."  # {Locked="--resume"} — flag and UI terms.
 system.cannot_resume_unknown_agent: "سۆزلىشىش %{session_id} نى داۋاملاشتۇرغىلى بولمايدۇ: ئۇنىڭ مەنبە agent ى بۇ WTA build ئۈچۈن نامەلۇم."
 system.cannot_resume_phantom_via_flag: "%{agent} سۆزلىشىشى %{session_id} نى داۋاملاشتۇرغىلى بولمايدۇ: ئۇ باشلانغان، ئەمما ھېچقانداق سۆھبەت توپلانمىغان، شۇڭا %{agent} ئۆزى resume نى رەت قىلىدۇ. قۇر ئۆچۈرۈلۈۋاتىدۇ."
 system.cannot_resume_phantom_via_load: "%{agent} سۆزلىشىشى %{session_id} نى داۋاملاشتۇرغىلى بولمايدۇ: ئۇ باشلانغان، ئەمما ھېچقانداق سۆھبەت توپلانمىغان، شۇڭا %{agent} load نى رەت قىلىدۇ. قۇر ئۆچۈرۈلۈۋاتىدۇ."
@@ -199,7 +277,7 @@ hooks.marketplace_path_stale: "⚠ marketplace يولى ئەسكىردى"
 hooks.installed_but_disabled: "⚠ ئورنىتىلدى بىراق چەكلەنگەن"
 hooks.not_installed: "✗ ئورنىتىلمىغان"
 hooks.uninstall_skipped: "ئاتلىدى (CLI PATH دا ئەمەس)"
-hooks.install_attempted: "wt-agent-hooks ئورنىتىش سىنالدى (idempotent). نەتىجىنى تەكشۈرۈش ئۈچۈن `wta hooks status` نى ئىجرا قىلىڭ. ئىز خاتىرىسى: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks %{clis} ئۈچۈن ئورنىتىلدى"
 # ── Relative time and date formatting ───────────────────────────────────────
 time.just_now: "ھازىرلا"
 time.minute_singular: "%{count} مىنۇت بۇرۇن"
@@ -237,4 +315,8 @@ config_picker.title: "ئەڭگىمە سەپلىمىسى (↑ ↓ • Enter • E
 system.no_config_options: "أۇلانغان ۋاكالەتچى ھېچقانداق سەپلىگىلى بولىدىغان ئەڭگىمە تاللانمىلىرىنى ئېلان قىلمىدى."
 # {option} is an Agent-provided option name; {error} is the ACP error.
 system.config_update_failed: "%{option} نى يېڭىلاش مەغلۇپ بولدى: %{error}"
+system.yolo_disable_pending: "AI ئاگېنتى تەمىنلىگۈچىسى تەلەپ قىلىنغان ئىمتىيازسىز ئولتۇرۇش ھالىتىنى جەزملەشتۈرمىدى"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: ئاپتوماتىك تەستىقلاش تەشكىلاتىڭىزنىڭ سىياسىتى بىلەن چەكلەنگەن."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "نامەلۇم مودېل %{model} — ئىشلەتكىلى بولىدىغان تىزىملىكنى كۆرۈش ئۈچۈن /model نى كىرگۈزۈڭ."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "%{distro} كىرىش مۇھىتىدا \"%{agent}\" نى تاپالمىدۇق. بۇ Linux ئىشلەتكۈچىسىنىڭ قاچىلاش ھالىتىنى، PATH ۋە shell ئارخىپىنى تەكشۈرۈپ، ئاندىن قايتا سىناڭ."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

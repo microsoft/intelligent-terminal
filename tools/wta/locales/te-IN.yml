@@ -8,8 +8,13 @@ setup.title.sign_in: "సైన్ ఇన్ అవసరం"
 # %{agent} రన్‌టైమ్‌లో ఏజెంట్ ప్రదర్శన పేరుతో భర్తీ చేయబడుతుంది.
 setup.subtitle.copilot_missing: "మీ ఏజెంట్ \"%{agent}\" ఇన్‌స్టాల్ చేయబడలేదు. ఇన్‌స్టాల్ చేయడానికి దిగువ దశలను అనుసరించండి. ఏజెంట్‌ను మార్చడానికి ఇంటెలిజెంట్ టెర్మినల్ Settings > Agent కు వెళ్ళండి."
 setup.subtitle.agent_missing: "మీ ఏజెంట్ \"%{agent}\" ఇన్‌స్టాల్ చేయబడలేదు. దయచేసి మాన్యువల్‌గా మళ్ళీ ఇన్‌స్టాల్ చేసి, మళ్ళీ ప్రయత్నించండి. ఏజెంట్‌ను మార్చడానికి ఇంటెలిజెంట్ టెర్మినల్ Settings > Agent కు వెళ్ళండి."
-setup.subtitle.copilot_auth: "మీ ఏజెంట్ \"%{agent}\" కు ప్రమాణీకరణ అవసరం. సైన్ ఇన్ చేయడానికి దిగువ దశలను అనుసరించండి. ఏజెంట్‌ను మార్చడానికి ఇంటెలిజెంట్ టెర్మినల్ Settings > Agent కు వెళ్ళండి."
-setup.subtitle.agent_auth: "మీ ఏజెంట్ \"%{agent}\" కు ప్రామాణీకరణ అవసరం. దయచేసి ఏజెంట్ ద్వారా సైన్ ఇన్ చేసి, క్రింద \"నేను సైన్ ఇన్ చేసాను\" ఎంచుకోండి. ఏజెంట్‌లను మార్చడానికి Settings కు వెళ్లండి."
+setup.subtitle.authentication_required: "మీ ఏజెంట్ \"%{agent}\" కు ప్రామాణీకరణ అవసరం."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "సైన్ ఇన్ చేయడానికి దిగువ దశలను అనుసరించండి."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "దయచేసి ఏజెంట్ ద్వారా సైన్ ఇన్ చేసి, క్రింద \"నేను సైన్ ఇన్ చేసాను\" ఎంచుకోండి."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "ఇక్కడ కొనసాగించడానికి సైన్ ఇన్ పద్ధతిని ఎంచుకోండి."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "ఏజెంట్‌ను మార్చడానికి ఇంటెలిజెంట్ టెర్మినల్ Settings > Agent కు వెళ్ళండి."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "మేము %{agent}ను ప్రారంభించలేకపోయాము."
+setup.subtitle.acp_missing: "%{agent} కోసం ACP సర్వర్ ఇన్‌స్టాల్ చేయబడలేదు. ఇది ఆటోమేటిక్‌గా ఇన్‌స్టాల్ చేయబడుతుంది."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(ఆటోమేటిక్‌గా ఇన్‌�
 setup.option.signin: "%{agent} లో సైన్ ఇన్ చేయండి"
 setup.option.retry_detection: "మళ్లీ ప్రయత్నించండి"
 setup.option.retry_auth: "నేను సైన్ ఇన్ చేసాను — మళ్లీ కనెక్ట్ చేయడానికి ప్రయత్నించండి"
+setup.option.retry_connection: "మళ్లీ కనెక్ట్ చేయడానికి ప్రయత్నించండి"
 setup.status.installing: "ఇన్‌స్టాల్ అవుతోంది..."
+setup.status.installing_copilot_cli: "GitHub Copilot CLI ఇన్‌స్టాల్ అవుతోంది"
+setup.status.installing_acp: "%{agent} కోసం ACP ఇన్‌స్టాల్ అవుతోంది"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "%{agent}తో కనెక్ట్ అవుతోంది"
 setup.status.install_failed: "ఇన్‌స్టాల్ విఫలమైంది: "
 setup.status.installing_winget: " winget ద్వారా ఇన్‌స్టాల్ అవుతోంది..."
+setup.error.install_start_failed: "ఇన్‌స్టాలర్‌ను ప్రారంభించలేకపోయాము. మళ్లీ ప్రయత్నించడానికి \"మళ్లీ ప్రయత్నించండి\" ఎంచుకోండి."
+setup.error.install_timed_out: "ఇన్‌స్టాలేషన్ సమయం ముగిసింది. మరొక ఇన్‌స్టాలేషన్‌ను ప్రారంభించే ముందు \"మళ్లీ ప్రయత్నించండి\" ఎంచుకోండి."
+setup.error.install_detection_timed_out: "ఇన్‌స్టాలేషన్ పూర్తయింది, కానీ Copilot ఇంకా కనిపించడం లేదు. మళ్లీ తనిఖీ చేయడానికి \"మళ్లీ ప్రయత్నించండి\" ఎంచుకోండి."
 
 # ── ప్రమాణీకరణ ప్రవాహం (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - సంక్షిప్తం, Microsoft స్థానీయీకరణల్లో సాధారణ వాడుక
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Enterprise డొమైన్: "
 auth.enterprise_hint_footer: "  సైన్ ఇన్ చేయడానికి Enter · github.com కోసం Esc"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  మళ్లీ ప్రయత్నించడానికి Enter నొక్కండి, లేదా github.com కోసం Esc. సాధారణ కారణాలు: తప్పుగా టైప్ చేసిన లేదా అందుబాటులో లేని డొమైన్, గడువు ముగిసిన కోడ్, లేదా ఆ హోస్ట్‌లో Copilot యాక్సెస్ లేకపోవడం."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  మళ్లీ ప్రయత్నించడానికి Enter నొక్కండి, లేదా వెనక్కి వెళ్లడానికి Esc."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "మీ బ్రౌజర్‌లో సైన్ ఇన్ పూర్తి చేయండి. వేచి ఉండటాన్ని రద్దు చేయడానికి Esc నొక్కండి."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "బ్రౌజర్ తెరుచుకోలేదా? సైన్ ఇన్ కోసం ఈ లింక్‌ను ఉపయోగించండి. O: తెరవండి · Y: కాపీ చేయండి."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "బ్రౌజర్‌ను తెరవడం సాధ్యం కాలేదు. సైన్ ఇన్ లింక్‌ను మీరే తెరవండి."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "సైన్ ఇన్ లింక్‌ను కాపీ చేయడం సాధ్యం కాలేదు. దాన్ని ఎంచుకుని మీరే కాపీ చేయండి."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "సైన్ ఇన్ సమయానికి పూర్తి కాలేదు. మీరు సిద్ధంగా ఉన్నప్పుడు మళ్లీ ప్రయత్నించండి."  # Sign-in wait timeout; the user can retry later.
 
 # ── చాట్ వ్యూ (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "ఆలోచిస్తోంది…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "ఇంటెలిజెంట్ టెర్మినల్-కు స్వాగతం!"
-chat.welcome_disclaimer: "ఇంటెలిజెంట్ టెర్మినల్ AI ఉపయోగిస్తుంది. తప్పులు ఉన్నాయా తనిఖీ చేయండి."
+chat.welcome_disclaimer: "ఇంటెలిజెంట్ టెర్మినల్ AI ఉపయోగిస్తుంది."
 chat.plan_header: "ప్లాన్:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "ఇటీవలి కమాండ్ వైఫల్యం స్వయంచాలకంగా నిర్ధారించబడింది"
 chat.turn_canceled: "(రద్దు చేయబడింది)"
 chat.turn_executed: "→ అమలు చేయబడింది: %{title}"
+# స్థితి గుర్తు తర్వాత, విషయానికి ముందు చూపే శాశ్వత సాధన-వర్గ లేబుళ్లు.
+chat.tool_kind.run: "అమలు"
+chat.tool_kind.insert: "చొప్పించండి"
+chat.tool_kind.read: "చదవడం"
+chat.tool_kind.search: "శోధన"
+chat.tool_kind.edit: "సవరణ"
+chat.tool_kind.delete: "తొలగింపు"
+chat.tool_kind.move: "తరలింపు"
+chat.tool_kind.fetch: "పొందడం"
+chat.tool_kind.think: "ఆలోచన"
+chat.tool_kind.mode: "మోడ్"
+chat.tool_kind.other: "సాధనం"
 
 # ── ఇన్‌పుట్ ప్లేస్‌హోల్డర్‌లు (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "ఏదైనా అడగండి, / కమాండ్‌ల కోసం.."  # {Locked="/"}
@@ -110,23 +139,73 @@ agent.install.launch_failed: "winget ప్రారంభించడం వి
 agent.install.winget_exited: "winget అనుకోకుండా నిలిచిపోయింది: %{error}"
 agent.install.winget_failed_code: "winget ఇన్‌స్టాల్ విఫలమైంది (ఎగ్జిట్ కోడ్ %{code})"
 agent.install.unsupported: "%{agent} కోసం ఆటోమేటిక్ ఇన్‌స్టాల్ మద్దతు లేదు"
+agent.install.acp_failed: "%{agent} కోసం ACP సర్వర్‌ను ఇన్‌స్టాల్ చేయలేకపోయాము: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "%{name} ఇన్‌స్టాల్ చేయబడిందని మరియు మీ PATH లో ఉందని నిర్ధారించుకోండి."  # {Locked="PATH"}
 
 # ── ఏజెంట్‌ల వ్యూ (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "లోడ్ అవుతోంది..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - కీ కాంబినేషన్‌లు, అనువదించవద్దు
 agents.footer_hint: "(↑ ↓ నావిగేట్ చేయండి • Enter సెషన్ ప్రారంభించండి • Esc నిష్క్రమించండి • F5 రిఫ్రెష్ చేయండి • / వెతకండి)"
-agents.status.active: "సక్రియం"
+agents.status.active: "పని చేస్తోంది"
 agents.status.waiting_for_input: "ఇన్‌పుట్ కోసం వేచి ఉంది"
 agents.status.error: "ఎర్రర్"
 agents.status.idle: "నిష్క్రియం"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "పూర్తయింది"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "వినియోగంలో"
 
 # ── లేఔట్ స్వాగత సూచన (src/ui/layout.rs) ──────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. ఏజెంట్ పేన్ చూపించు/దాచు • Ctrl+Shift+/ ఏజెంట్ సెషన్ చూపించు/దాచు)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "క్యూలోని సందేశాలు: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "క్యూలోని సందేశాలు: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "క్యూ నిండిపోయింది. మీ ఇన్‌పుట్ భద్రపరచబడింది."
+queue.enqueued: "సందేశం క్యూలో చేర్చబడింది."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "క్యూలోని %{count} సందేశాలు రద్దు చేయబడ్డాయి. మీరు కొత్త సందేశాన్ని పంపవచ్చు."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "క్యూలోని సందేశాలు ఈ సంభాషణకు చెందినవి. సెషన్‌లు లేదా కాన్ఫిగరేషన్‌ను మార్చే ముందు వాటిని పంపండి లేదా తీసివేయండి."
+queue.paused_header: "తాత్కాలికంగా ఆపివేయబడింది: %{count} పెండింగ్‌లో; స్వయంచాలకంగా పంపబడవు"  # Pinned heading: automatic sending is stopped
+queue.recall: "చివరిదాన్ని తిరిగి తీసుకురా"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "మిగిలినవి పంపు"  # Button: resume sending pending requests
+queue.discard: "మిగిలినవి తీసివేయి"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "క్యూలోని అభ్యర్థనను తిరిగి తీసుకురావడానికి ముందు ప్రస్తుత చిత్తుప్రతిని సమర్పించండి లేదా క్లియర్ చేయండి."
+queue.enqueued_paused: "ఆపివేసిన క్యూకు జోడించబడింది. ప్రారంభించడానికి మిగిలినవి పంపు ఎంచుకోండి."
+queue.resubmit: "మళ్లీ సమర్పించాలి"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "వేచి ఉన్న అభ్యర్థనలను ఇంకా పంపలేము. కనెక్షన్ సమస్యను పరిష్కరించండి లేదా క్రియాశీల పరస్పర చర్యను పూర్తి చేయండి; గడువు ముగిసిన పరిష్కార అభ్యర్థనలను తిరిగి తీసుకువచ్చి మళ్లీ సమర్పించండి."
+queue.stopped: "స్వయంచాలకంగా పంపడం ఆపివేయబడింది. వినియోగదారు పెండింగ్ అభ్యర్థనలు భద్రపరచబడ్డాయి."
+queue.capture_failed: "లోపం సందర్భాన్ని భద్రపరచలేకపోయింది: %{error}"
+queue.auto: "స్వయంచాలక పరిష్కారం"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "స్వయంచాలక పరిష్కారం కోసం డేటాను సేకరించడానికి మూల పేన్‌ను స్పష్టంగా పేర్కొనాలి."
+queue.snapshot_source_unavailable: "స్వయంచాలక పరిష్కారం కోసం మూల పేన్ %{pane} అందుబాటులో లేదు."
+queue.snapshot_shell_unavailable: "స్వయంచాలక పరిష్కారం కోసం మూల పేన్ %{pane}లో షెల్ సందర్భం లేదు."
+queue.snapshot_cwd_unavailable: "స్వయంచాలక పరిష్కారం కోసం మూల పేన్ %{pane}లో పని డైరెక్టరీ లేదు."
+queue.snapshot_output_unavailable: "స్వయంచాలక పరిష్కారం కోసం మూల పేన్ %{pane}లో చదవగల అవుట్‌పుట్ లేదు."
+queue.snapshot_context_changed: "మూల పేన్ %{pane}లోని ఆదేశం దాని లోపం సందర్భాన్ని భద్రపరచడానికి ముందే మారిపోయింది."
+
 # ── కనెక్షన్ స్థితి ────────────────────────────────────────────────────────
-connection.starting: "ఏజెంట్ ప్రారంభమవుతోంది..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "ఏజెంట్ కనెక్షన్‌ను సిద్ధం చేస్తోంది..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "ఏజెంట్‌ను పునఃప్రారంభిస్తోంది..."
 connection.reconnecting: "మళ్ళీ కనెక్ట్ అవుతోంది..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "స్థానిక సమన్వయకర్తకు కనెక్ట్ అవుతోంది..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "ఏజెంట్ కనెక్షన్‌ను ప్రారంభీకరిస్తోంది..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "ఏజెంట్‌తో వినియోగదారు లాగిన్‌ను ప్రామాణీకరిస్తోంది..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "సెషన్‌ల జాబితాను చదువుతోంది..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "ఏజెంట్ సెషన్‌ను సృష్టిస్తోంది..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "సెషన్ మోడల్‌ను సెట్ చేస్తోంది: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (%{session_id} కొనసాగిస్తోంది)"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "ఏజెంట్‌కు కనెక్ట్ అవుతోంది…"
 connection.lost: "ఏజెంట్‌తో కనెక్షన్ కోల్పోయింది. మళ్లీ కనెక్ట్ చేయడానికి /restart అని టైప్ చేయండి."  # {Locked="/restart"}
 
@@ -147,8 +226,8 @@ system.resuming_session: "సెషన్ %{session_id} మళ్లీ ప్�
 system.unknown_command: "తెలియని ఆదేశం \"%{command}\" — ప్రాంప్ట్‌గా పంపబడింది. జాబితా కోసం /help టైప్ చేయండి."  # {Locked="/help"} — slash-command name.
 system.busy_use_stop: "ప్రస్తుత ప్రాంప్ట్ పూర్తయ్యే వరకు వేచి ఉండండి, లేదా ముందుగా /stop చేయండి."  # {Locked="/stop"} — slash-command name.
 system.cannot_focus_session: "సెషన్ %{session_id} పై ఫోకస్ చేయలేరు: అది live గా కనిపిస్తోంది కానీ ఇంకా ఏ pane GUID బైండ్ కాలేదు. కొద్దిసేపట్లో మళ్లీ ప్రయత్నించండి."
-system.cannot_resume_no_load_session: "agent pane లో మళ్లీ ప్రారంభించలేరు: %{agent} ACP `loadSession` సామర్థ్యాన్ని ప్రకటించలేదు. బదులుగా కొత్త terminal pane లో మళ్లీ ప్రారంభించడానికి Enter (Shift లేకుండా) నొక్కండి."  # {Locked="ACP","loadSession","Enter","Shift"} — protocol/UI terms.
-system.cannot_resume_no_resume_flag: "%{agent} సెషన్‌ను మళ్లీ ప్రారంభించలేరు: ఈ agent కు `--resume` శైలి flag లేదు. బదులుగా ACP ద్వారా agent pane లోపల మళ్లీ ప్రారంభించడానికి Shift+Enter నొక్కి ప్రయత్నించండి."  # {Locked="--resume","Shift","Enter","ACP"} — flag and UI terms.
+system.cannot_resume_no_load_session: "agent pane లో మళ్లీ ప్రారంభించలేరు: %{agent} ACP `loadSession` సామర్థ్యాన్ని ప్రకటించలేదు."  # {Locked="ACP","loadSession"} — protocol/UI terms.
+system.cannot_resume_no_resume_flag: "%{agent} సెషన్‌ను మళ్లీ ప్రారంభించలేరు: ఈ agent కు `--resume` శైలి flag లేదు."  # {Locked="--resume"} — flag and UI terms.
 system.cannot_resume_unknown_agent: "సెషన్ %{session_id} మళ్లీ ప్రారంభించలేరు: దాని మూల agent ఈ WTA build కు తెలియదు."
 system.cannot_resume_phantom_via_flag: "%{agent} సెషన్ %{session_id} మళ్లీ ప్రారంభించలేరు: అది ప్రారంభమైంది కానీ ఏ సంభాషణను కూడగట్టలేదు, కాబట్టి %{agent} స్వయంగా resume ను తిరస్కరిస్తుంది. వరుసను తీసివేస్తోంది."
 system.cannot_resume_phantom_via_load: "%{agent} సెషన్ %{session_id} మళ్లీ ప్రారంభించలేరు: అది ప్రారంభమైంది కానీ ఏ సంభాషణను కూడగట్టలేదు, కాబట్టి %{agent} load ను తిరస్కరిస్తుంది. వరుసను తీసివేస్తోంది."
@@ -190,7 +269,7 @@ hooks.marketplace_path_stale: "⚠ మార్కెట్‌ప్లేస్
 hooks.installed_but_disabled: "⚠ ఇన్‌స్టాల్ చేయబడింది కానీ డిజేబుల్ చేయబడింది"
 hooks.not_installed: "✗ ఇన్‌స్టాల్ చేయబడలేదు"
 hooks.uninstall_skipped: "దాటవేయబడింది (CLI PATH లో లేదు)"
-hooks.install_attempted: "wt-agent-hooks ఇన్‌స్టాల్ ప్రయత్నించబడింది (ఐడెంపోటెంట్). ఫలితాన్ని తనిఖీ చేయడానికి `wta hooks status` అమలు చేయండి. ట్రేస్ లాగ్: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks %{clis} కోసం ఇన్‌స్టాల్ చేయబడింది"
 
 # ── Relative time and date formatting ─────────────────────────────────────
 time.just_now: "ఇప్పుడే"
@@ -229,4 +308,8 @@ config_picker.title: "సెషన్ కాన్ఫిగరేషన్ (↑ 
 system.no_config_options: "కనెక్ట్ చేయబడిన ఏజెంట్ కాన్ఫిగర్ చేయదగిన సెషన్ ఎంపికలను ప్రచారం చేయలేదు."
 # {option} is an Agent-provided option name; {error} is the ACP error.
 system.config_update_failed: "%{option}ను నవీకరించడం విఫలమైంది: %{error}"
+system.yolo_disable_pending: "ప్రత్యేకాధికార మోడ్ నిలిపివేయబడి ఉండాల్సిన సెషన్ స్థితిని ఏజెంట్ ప్రదాత ఇంకా నిర్ధారించలేదు"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: మీ సంస్థ విధానం వల్ల ఆటోమేటిక్ ఆమోదం నిలిపివేయబడింది."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "తెలియని మోడల్ %{model} — అందుబాటులో ఉన్న జాబితాను చూడటానికి /model టైప్ చేయండి."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "%{distro} లాగిన్ వాతావరణంలో \"%{agent}\" కనుగొనబడలేదు. ఈ Linux వినియోగదారు ఇన్‌స్టాలేషన్, PATH మరియు షెల్ ప్రొఫైల్‌ను తనిఖీ చేసి, మళ్లీ ప్రయత్నించండి."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

@@ -8,8 +8,13 @@ setup.title.sign_in: "Feumaidh tu clàradh a-steach"
 # Thèid %{agent} a chur an àite ainm-taisbeanaidh an àidseant aig àm ruith.
 setup.subtitle.copilot_missing: "Chan eil an àidseant agad \"%{agent}\" air a stàladh. Lean na ceumannan gu h-ìosal gus a stàladh. Airson àidseant atharrachadh, rach gu Tèirmineal Glic Settings > Agent."
 setup.subtitle.agent_missing: "Chan eil an àidseant agad \"%{agent}\" air a stàladh. Ath-stàlaich e le làimh, an uair sin feuch a-rithist. Airson àidseant atharrachadh, rach gu Tèirmineal Glic Settings > Agent."
-setup.subtitle.copilot_auth: "Feumaidh an àidseant agad \"%{agent}\" dearbhadh. Lean na ceumannan gu h-ìosal gus clàradh a-steach. Airson àidseant atharrachadh, rach gu Tèirmineal Glic Settings > Agent."
-setup.subtitle.agent_auth: "Feumaidh an àidseant agad \"%{agent}\" dearbhadh. Clàraich a-steach tron àidseant, an uair sin tagh \"Chlàraich mi a-steach\" gu h-ìosal. Airson àidseant atharrachadh, rach gu Tèirmineal Glic Settings > Agent."
+setup.subtitle.authentication_required: "Feumaidh an neach-gnìomha agad \"%{agent}\" dearbhadh."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "Lean na ceumannan gu h-ìosal gus clàradh a-steach."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "Clàraich a-steach tron neach-gnìomha, an uair sin tagh \"Chlàraich mi a-steach\" gu h-ìosal."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "Tagh dòigh clàraidh a-steach gus leantainn air adhart an seo."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "Airson àidseant atharrachadh, rach gu Tèirmineal Glic Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "Cha b' urrainn dhuinn %{agent} a thòiseachadh."
+setup.subtitle.acp_missing: "Chan eil am frithealaiche ACP airson %{agent} air a stàladh. Thèid a stàladh gu fèin-obrachail."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}, {Locked="Settings"}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(Thèid a stàladh gu fèin-obrachail)"
 setup.option.signin: "Clàraich a-steach gu %{agent}"
 setup.option.retry_detection: "Feuch a-rithist"
 setup.option.retry_auth: "Chlàraich mi a-steach — feuch ceangal a-rithist"
+setup.option.retry_connection: "Feuch ri ceangal a-rithist"
 setup.status.installing: "Ga stàladh..."
+setup.status.installing_copilot_cli: "A' stàladh GitHub Copilot CLI"
+setup.status.installing_acp: "A' stàladh ACP airson %{agent}"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "A' ceangal ri %{agent}"
 setup.status.install_failed: "Dh'fhàillig an stàladh: "
 setup.status.installing_winget: " Ga stàladh tro winget..."
+setup.error.install_start_failed: "Cha b' urrainn dhuinn an stàlaichear a thòiseachadh. Tagh \"Feuch a-rithist\" gus feuchainn a-rithist."
+setup.error.install_timed_out: "Dh'fhalbh an ùine air an stàladh. Tagh \"Feuch a-rithist\" mus tòisich thu stàladh eile."
+setup.error.install_detection_timed_out: "Tha an stàladh deiseil, ach chan eil Copilot ri fhaicinn fhathast. Tagh \"Feuch a-rithist\" gus dearbhadh a-rithist."
 
 # ── Sruth dearbhaidh (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - giorrachadh, cleachdadh cumanta tarsainn ionadaileachaidhean Microsoft
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Àrainn Enterprise: "
 auth.enterprise_hint_footer: "  Enter = clàraich a-steach · Esc = github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Brùth Enter airson feuchainn ris a-rithist, no Esc airson github.com. Adhbharan cumanta: àrainn air a sgrìobhadh ceàrr no nach gabh ruigsinn, còd a dh'fhalbh, no gun inntrigeadh Copilot air an òstair sin."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Brùth Enter airson feuchainn ris a-rithist, no Esc airson a dhol air ais."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "Cuir crìoch air a' chlàradh a-steach sa bhrobhsair agad. Brùth Esc gus sgur dhen fheitheamh."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "Nach do dh'fhosgail am brabhsair? Cleachd an ceangal clàraidh a-steach seo. O: fosgail · Y: dèan lethbhreac."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "Cha b' urrainn dhuinn am brabhsair fhosgladh. Fosgail an ceangal clàraidh a-steach a làimh."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "Cha b' urrainn dhuinn lethbhreac dhen cheangal clàraidh a-steach a dhèanamh. Tagh e agus dèan lethbhreac dheth a làimh."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "Cha deach an clàradh a-steach a chrìochnachadh ann an àm. Feuch ris a-rithist nuair a bhios tu deiseil."  # Sign-in wait timeout; the user can retry later.
 
 # ── Sealladh còmhraidh (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "A' smaoineachadh…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "Fàilte gu Tèirmineal Glic!"
-chat.welcome_disclaimer: "Bidh Tèirmineal Glic a' cleachdadh AI. Thoir sùil airson mearachdan."
+chat.welcome_disclaimer: "Bidh Tèirmineal Glic a' cleachdadh AI."
 chat.plan_header: "Plana:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "Air breithneachadh gu fèin-obrachail air fàilligeadh àithne o chionn ghoirid"
 chat.turn_canceled: "(air a sgur)"
 chat.turn_executed: "→ air a chur an gnìomh: %{title}"
+# Leubailean maireannach roinn-seòrsa inneil a chithear às dèidh comharra inbhe agus ron chuspair.
+chat.tool_kind.run: "Ruith"
+chat.tool_kind.insert: "Cuir a-steach"
+chat.tool_kind.read: "Leugh"
+chat.tool_kind.search: "Lorg"
+chat.tool_kind.edit: "Deasaich"
+chat.tool_kind.delete: "Sguab às"
+chat.tool_kind.move: "Gluais"
+chat.tool_kind.fetch: "Faigh"
+chat.tool_kind.think: "Smaoinich"
+chat.tool_kind.mode: "Modh"
+chat.tool_kind.other: "Inneal"
 
 # ── Àiteachan-suidhe ion-chuir (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "Faighnich rud sam bith, / airson òrdughan.."  # {Locked="/"}
@@ -97,23 +126,73 @@ agent.install.launch_failed: "Dh'fhàillig winget a chur air bhog: %{error}"
 agent.install.winget_exited: "Dh'fhàg winget gun dùil: %{error}"
 agent.install.winget_failed_code: "Dh'fhàillig stàladh winget (còd fàgail %{code})"
 agent.install.unsupported: "Chan eil stàladh fèin-obrachail ga thaic airson %{agent}"
+agent.install.acp_failed: "Cha b' urrainn dhuinn am frithealaiche ACP airson %{agent} a stàladh: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "Dèan cinnteach gu bheil %{name} air a stàladh agus air do PATH."  # {Locked="PATH"}
 
 # ── Sealladh àidseant (src/ui/agents_view.rs) ─────────────────────────────────
 agents.loading: "Ga luchdadh..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - co-mheasgaidhean iuchraichean, na eadar-theangaich
 agents.footer_hint: "(↑ ↓ gus seòladh • Enter gus seisean a chur air bhog • Esc gus fàgail • F5 gus ùrachadh • / gus lorg)"
-agents.status.active: "Gnìomhach"
+agents.status.active: "Ag obair"
 agents.status.waiting_for_input: "A' feitheamh ri ion-chur"
 agents.status.error: "Mearachd"
 agents.status.idle: "Na thàmh"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "Deiseil"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "Ga chleachdadh"
 
 # ── Sanas fàilte cruth (src/ui/layout.rs) ──────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. gus panail àidseant a shealltainn/fhalach • Ctrl+Shift+/ gus seisean àidseant a shealltainn/fhalach)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "Teachdaireachdan sa chiudha: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "Teachdaireachdan sa chiudha: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "Tha an ciudha làn. Chaidh an t-ion-chur agad a ghleidheadh."
+queue.enqueued: "Chaidh an teachdaireachd a chur sa chiudha."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "Chaidh %{count} teachdaireachd sa chiudha a chur dheth. Faodaidh tu teachdaireachd ùr a chur."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "Buinidh na teachdaireachdan sa chiudha dhan chòmhradh seo. Cuir air falbh no sguab às iad mus atharraich thu seisean no rèiteachadh."
+queue.paused_header: "Air stad sealach: %{count} a' feitheamh; cha tèid an cur air falbh gu fèin-obrachail"  # Pinned heading: automatic sending is stopped
+queue.recall: "Faigh am fear mu dheireadh air ais"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "Cuir an còrr air falbh"  # Button: resume sending pending requests
+queue.discard: "Sguab às an còrr"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "Cuir a-steach no falamhaich an dreachd làithreach mus faigh thu iarrtas bhon chiudha air ais."
+queue.enqueued_paused: "Chaidh a chur ris a' chiudha a tha air stad. Tagh Cuir an còrr air falbh gus a thòiseachadh."
+queue.resubmit: "Feumar a chur a-steach a-rithist"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "Chan urrainnear iarrtasan a tha a' feitheamh a chur air falbh fhathast. Càraich an ceangal no cuir crìoch air an eadar-obrachadh ghnìomhach; faigh iarrtasan càraidh a dh'fhalbh an ùine orra air ais agus cuir a-steach a-rithist iad."
+queue.stopped: "Chaidh cur air falbh fèin-obrachail a stad. Chaidh iarrtasan cleachdaiche a tha a' feitheamh a ghleidheadh."
+queue.capture_failed: "Cha b' urrainn dhuinn co-theacs na mearachd a ghleidheadh: %{error}"
+queue.auto: "Càradh fèin-obrachail"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "Feumar panail thùsail a shònrachadh gu soilleir gus co-theacs a chruinneachadh airson càradh fèin-obrachail."
+queue.snapshot_source_unavailable: "Chan eil a' phanail thùsail %{pane} airson càradh fèin-obrachail ri fhaighinn."
+queue.snapshot_shell_unavailable: "Chan eil co-theacs shell aig a' phanail thùsail %{pane} airson càradh fèin-obrachail."
+queue.snapshot_cwd_unavailable: "Chan eil eòlaire obrach aig a' phanail thùsail %{pane} airson càradh fèin-obrachail."
+queue.snapshot_output_unavailable: "Chan eil às-chur a ghabhas leughadh aig a' phanail thùsail %{pane} airson càradh fèin-obrachail."
+queue.snapshot_context_changed: "Dh'atharraich an àithne sa phanail thùsail %{pane} mus gabhadh co-theacs na mearachd aice a ghlèidheadh."
+
 # ── Staid ceangail ────────────────────────────────────────────────────────
-connection.starting: "A' tòiseachadh an àidseant..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "Ag ullachadh a' cheangail ris an neach-gnìomha..."
 connection.reconnecting: "Ag ath-cheangal..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "Ag ath-thòiseachadh an neach-gnìomha..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "A' ceangal ris a' cho-òrdanaiche ionadail..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "A' tòiseachadh a' cheangail ris an neach-gnìomha..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "A' dearbhadh an cleachdaiche leis an neach-gnìomha..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "A' leughadh liosta nan seiseanan..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "A' cruthachadh seisean an neach-gnìomha..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "A' suidheachadh modail an t-seisein: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (a' leantainn air %{session_id})"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "A' ceangal ris an àidseant…"
 connection.lost: "Chaidh an ceangal ris an àidseant a chall. Sgrìobh /restart gus ath-cheangal."  # {Locked="/restart"}
 
@@ -134,8 +213,8 @@ system.resuming_session: "Ag ath-thòiseachadh seisean %{session_id}..."
 system.unknown_command: "Àithne neo-aithnichte \"%{command}\" — air a cur mar bhrosnachadh. Taidhp /help airson an liosta."
 system.busy_use_stop: "Fuirich gus an crìochnaich am brosnachadh làithreach, no cleachd /stop an toiseach."
 system.cannot_focus_session: "Cha ghabh fòcas a chur air seisean %{session_id}: tha e a’ coimhead beò ach chan eil GUID pana ceangailte fhathast. Feuch ris a-rithist an ceann tiota."
-system.cannot_resume_no_load_session: "Cha ghabh ath-thòiseachadh ann am pana àidseint: cha do dh’ainmich %{agent} comas ACP `loadSession`. Brùth Enter (gun Shift) gus ath-thòiseachadh ann am pana teirmineil ùr na àite."
-system.cannot_resume_no_resume_flag: "Cha ghabh seisean %{agent} ath-thòiseachadh: chan eil bratach stoidhle `--resume` aig an àidseant seo. Brùth Shift+Enter gus feuchainn ri ath-thòiseachadh taobh a-staigh pana an àidseint tro ACP na àite."
+system.cannot_resume_no_load_session: "Cha ghabh ath-thòiseachadh ann am pana àidseint: cha do dh’ainmich %{agent} comas ACP `loadSession`."
+system.cannot_resume_no_resume_flag: "Cha ghabh seisean %{agent} ath-thòiseachadh: chan eil bratach stoidhle `--resume` aig an àidseant seo."
 system.cannot_resume_unknown_agent: "Cha ghabh seisean %{session_id} ath-thòiseachadh: chan eil an t-àidseant tùsail aithnichte dhan togail seo."
 system.cannot_resume_phantom_via_flag: "Cha ghabh seisean %{agent} %{session_id} ath-thòiseachadh: chaidh a thòiseachadh ach cha do chruinnich e còmhradh sam bith, mar sin dhiùltadh %{agent} fhèin an ath-thòiseachadh. A’ toirt air falbh an ràigh."
 system.cannot_resume_phantom_via_load: "Cha ghabh seisean %{agent} %{session_id} ath-thòiseachadh: chaidh a thòiseachadh ach cha do chruinnich e còmhradh sam bith, mar sin dhiùltadh %{agent} an luchdadh. A’ toirt air falbh an ràigh."
@@ -177,7 +256,7 @@ hooks.marketplace_path_stale: "⚠ slighe margaidh seann-fhasanta"
 hooks.installed_but_disabled: "⚠ air a stàladh ach air a chur à comas"
 hooks.not_installed: "✗ gun stàladh"
 hooks.uninstall_skipped: "air a leum seachad (CLI chan eil air PATH)"
-hooks.install_attempted: "Chaidh feuchainn ri wt-agent-hooks a stàladh (idempotent). Ruith `wta hooks status` gus an toradh a sgrùdadh. Loga lorg: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ Chaidh wt-agent-hooks a stàladh airson %{clis}"
 # ── Relative time + date formatting (src/ui/agents_view.rs) ─────────────────
 time.just_now: "an-dràsta fhèin"
 time.minute_singular: "%{count} mhionaid air ais"
@@ -227,4 +306,8 @@ config_picker.title: "Rèiteachadh seisein (↑ ↓ • Enter • Esc)"
 system.no_config_options: "Cha do chuir an t-àidhent ceangailte roghainn seisein sam bith a ghabhas rèiteachadh an cèill."
 # {option} is an Agent-provided option name; {error} is the ACP error.
 system.config_update_failed: "Dh’fhàillig ùrachadh %{option}: %{error}"
+system.yolo_disable_pending: "cha do dhearbh solaraiche an neach-gnìomha staid neo-phribhleideach riatanach an t-seisein"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: Tha cead fèin-ghluasadach à comas le poileasaidh na buidhne agad."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "Modail neo-aithnichte %{model} — sgrìobh /model gus an liosta a tha ri làimh fhaicinn."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "Cha b' urrainn dhuinn \"%{agent}\" a lorg ann an àrainneachd clàraidh a-steach %{distro}. Thoir sùil air stàladh, PATH agus pròifil na slige aig a' chleachdaiche Linux seo, agus feuch ris a-rithist."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

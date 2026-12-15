@@ -1,34 +1,30 @@
 use crate::clipboard_image::PastedImage;
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 /// Per-tab attachments queued for the next user prompt.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct PendingAttachments {
     images: Vec<PendingImage>,
     next_image_id: usize,
 }
 
+#[derive(Clone)]
 struct PendingImage {
-    image: PastedImage,
+    image: Arc<PastedImage>,
     token_range: Range<usize>,
 }
 
 impl PendingAttachments {
     #[cfg(test)]
     pub fn images(&self) -> impl Iterator<Item = &PastedImage> {
-        self.images.iter().map(|pending| &pending.image)
+        self.images.iter().map(|pending| pending.image.as_ref())
     }
 
     pub fn is_empty(&self) -> bool {
         self.images.is_empty()
     }
 
-    pub fn insert_image(
-        &mut self,
-        input: &mut String,
-        cursor_pos: &mut usize,
-        image: PastedImage,
-    ) {
+    pub fn insert_image(&mut self, input: &mut String, cursor_pos: &mut usize, image: PastedImage) {
         self.next_image_id += 1;
         let token = format!(
             "[image: {}]",
@@ -38,7 +34,10 @@ impl PendingAttachments {
         input.insert_str(*cursor_pos, &token);
         let token_range = *cursor_pos..*cursor_pos + token.len();
         *cursor_pos = token_range.end;
-        self.images.push(PendingImage { image, token_range });
+        self.images.push(PendingImage {
+            image: Arc::new(image),
+            token_range,
+        });
         self.images.sort_by_key(|pending| pending.token_range.start);
     }
 
@@ -46,35 +45,6 @@ impl PendingAttachments {
         self.images
             .iter()
             .map(|pending| pending.token_range.clone())
-    }
-
-    pub fn remove_before_cursor(&mut self, input: &mut String, cursor_pos: &mut usize) -> bool {
-        let Some(index) = self
-            .images
-            .iter()
-            .position(|pending| pending.token_range.end == *cursor_pos)
-        else {
-            return false;
-        };
-        let range = self.images[index].token_range.clone();
-        input.replace_range(range.clone(), "");
-        self.on_text_deleted(range.clone());
-        *cursor_pos = range.start;
-        true
-    }
-
-    pub fn remove_at_cursor(&mut self, input: &mut String, cursor_pos: usize) -> bool {
-        let Some(index) = self
-            .images
-            .iter()
-            .position(|pending| pending.token_range.start == cursor_pos)
-        else {
-            return false;
-        };
-        let range = self.images[index].token_range.clone();
-        input.replace_range(range.clone(), "");
-        self.on_text_deleted(range);
-        true
     }
 
     pub fn cursor_left(&self, cursor_pos: usize) -> Option<usize> {
@@ -156,17 +126,34 @@ impl PendingAttachments {
         self.images.clear();
     }
 
-    pub fn take_for_submission(&mut self, mut input: String) -> (String, Vec<PastedImage>) {
+    pub fn payload_bytes(&self) -> usize {
+        self.images
+            .iter()
+            .map(|pending| {
+                let image = &pending.image;
+                image.data_base64.len() + image.label.len() + image.mime_type.len()
+            })
+            .sum()
+    }
+
+    pub fn submission_text(&self, mut input: String) -> String {
         for pending in self.images.iter().rev() {
             input.replace_range(pending.token_range.clone(), "");
         }
-        let images = std::mem::take(&mut self.images)
-            .into_iter()
-            .map(|pending| pending.image)
-            .collect();
-        (input, images)
+        input
     }
 
+    pub fn take_images(&mut self) -> Vec<PastedImage> {
+        std::mem::take(&mut self.images)
+            .into_iter()
+            .map(|pending| Arc::unwrap_or_clone(pending.image))
+            .collect()
+    }
+
+    #[cfg(test)]
+    pub fn take_for_submission(&mut self, input: String) -> (String, Vec<PastedImage>) {
+        (self.submission_text(input), self.take_images())
+    }
 }
 
 fn image_display_name(image: &PastedImage, image_id: usize) -> String {
@@ -180,9 +167,7 @@ fn image_display_name(image: &PastedImage, image_id: usize) -> String {
         "image/bmp" => "bmp",
         _ => "png",
     };
-    if image.label.eq_ignore_ascii_case("image")
-        || image.label.eq_ignore_ascii_case("screenshot")
-    {
+    if image.label.eq_ignore_ascii_case("image") || image.label.eq_ignore_ascii_case("screenshot") {
         return format!("image-{image_id}.{extension}");
     }
     format!("{}.{}", image.label, extension)

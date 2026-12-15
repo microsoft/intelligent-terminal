@@ -1,12 +1,10 @@
 //! Explicit per-tab turn lifecycle.
 //!
-//! Source of truth for "is the agent doing something for us right now, and
-//! if so what?". Replaces the ~10 scattered boolean / Option fields that
-//! previously encoded the same state implicitly. See
+//! Tracks active work independently of queued input. See
 //! `doc/specs/turn-state-refactor.md`.
 //!
 //! This module is pure data + small pure helpers. All transitions and side
-//! effects live on `App` methods in `app.rs`.
+//! effects live on `App` methods in `app_turn.rs`.
 
 use crate::coordinator::RecommendationSet;
 use crate::turn_context::TurnContext;
@@ -14,7 +12,7 @@ use crate::turn_context::TurnContext;
 /// Per-tab turn state.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TurnState {
-    /// No turn in flight. Input box accepts new prompts.
+    /// No turn in flight. A queued request may start.
     Idle,
     /// Prompt sent over ACP; awaiting first chunk.
     Submitted(SubmittedPrompt),
@@ -29,6 +27,11 @@ pub enum TurnState {
         outcome: TurnOutcome,
         end_pending: bool,
     },
+    /// The user requested cancellation, but the ACP prompt has not reached
+    /// its terminal boundary yet. New ACP turns remain blocked and all
+    /// turn-scoped updates are discarded until the correlated cancellation
+    /// settlement arrives.
+    Cancelling { prompt_id: u64 },
 }
 
 impl Default for TurnState {
@@ -50,7 +53,7 @@ pub struct SubmittedPrompt {
 /// Extra context attached to autofix-initiated turns.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AutofixContext {
-    /// `App.autofix_generation` at submit time. Compared against current
+    /// The tab's autofix generation at dispatch time. Compared against current
     /// generation on every chunk / end event; mismatch means a newer autofix
     /// (or an Esc cancel) has invalidated this turn — drop the response.
     pub generation: u64,
@@ -65,10 +68,7 @@ pub enum TurnOutcome {
     /// The user acted on a recommendation before the Agent finished. The
     /// card is hidden, but its history summary is retained until the active
     /// transcript can be committed at the real turn boundary.
-    ResolvedRecommendation {
-        summary: String,
-        trailing_marker: String,
-    },
+    ResolvedRecommendation { summary: String },
     /// Prose / explain text has been committed to `completed_turns`.
     ChatTurn,
     /// No visible response (cancelled, or model returned nothing parseable).
@@ -100,7 +100,9 @@ impl TurnState {
         match self {
             TurnState::Idle => true,
             TurnState::Surfaced { end_pending, .. } => !*end_pending,
-            _ => false,
+            TurnState::Submitted(_)
+            | TurnState::Streaming { .. }
+            | TurnState::Cancelling { .. } => false,
         }
     }
 
@@ -111,8 +113,28 @@ impl TurnState {
     pub fn is_in_flight(&self) -> bool {
         match self {
             TurnState::Submitted(_) | TurnState::Streaming { .. } => true,
-            TurnState::Surfaced { end_pending: true, .. } => true,
-            _ => false,
+            TurnState::Surfaced {
+                end_pending: true, ..
+            } => true,
+            TurnState::Idle
+            | TurnState::Surfaced {
+                end_pending: false, ..
+            }
+            | TurnState::Cancelling { .. } => false,
+        }
+    }
+
+    pub fn is_cancelling(&self) -> bool {
+        matches!(self, TurnState::Cancelling { .. })
+    }
+
+    pub fn prompt_id(&self) -> Option<u64> {
+        match self {
+            TurnState::Idle => None,
+            TurnState::Submitted(prompt)
+            | TurnState::Streaming { prompt }
+            | TurnState::Surfaced { prompt, .. } => Some(prompt.id),
+            TurnState::Cancelling { prompt_id } => Some(*prompt_id),
         }
     }
 
@@ -123,7 +145,7 @@ impl TurnState {
     /// request itself proves the Agent is still waiting; only `Idle` means
     /// there is no turn left to service.
     pub fn can_service_agent_request(&self) -> bool {
-        !matches!(self, TurnState::Idle)
+        !matches!(self, TurnState::Idle | TurnState::Cancelling { .. })
     }
 
     /// The surfaced recommendation set, if the outcome is a card.
@@ -140,7 +162,7 @@ impl TurnState {
     /// Prompt info for the in-flight or just-surfaced turn.
     pub fn prompt(&self) -> Option<&SubmittedPrompt> {
         match self {
-            TurnState::Idle => None,
+            TurnState::Idle | TurnState::Cancelling { .. } => None,
             TurnState::Submitted(p) => Some(p),
             TurnState::Streaming { prompt } => Some(prompt),
             TurnState::Surfaced { prompt, .. } => Some(prompt),
@@ -152,7 +174,7 @@ impl TurnState {
     /// `App::apply_prompt_target_resolved`).
     pub fn prompt_mut(&mut self) -> Option<&mut SubmittedPrompt> {
         match self {
-            TurnState::Idle => None,
+            TurnState::Idle | TurnState::Cancelling { .. } => None,
             TurnState::Submitted(p) => Some(p),
             TurnState::Streaming { prompt } => Some(prompt),
             TurnState::Surfaced { prompt, .. } => Some(prompt),
@@ -168,11 +190,8 @@ impl TurnState {
 
     /// Whether the current turn is an autofix turn.
     pub fn is_autofix(&self) -> bool {
-        self.prompt()
-            .map(|p| p.autofix.is_some())
-            .unwrap_or(false)
+        self.prompt().map(|p| p.autofix.is_some()).unwrap_or(false)
     }
-
 }
 
 #[cfg(test)]
@@ -238,9 +257,7 @@ mod tests {
 
     #[test]
     fn streaming_state_predicates() {
-        let s = TurnState::Streaming {
-            prompt: prompt(),
-        };
+        let s = TurnState::Streaming { prompt: prompt() };
         assert!(!s.is_idle());
         assert!(s.is_streaming());
         assert!(!s.accepts_new_prompt());
@@ -292,6 +309,17 @@ mod tests {
             end_pending: true,
         };
         assert!(s.recommendations().is_some());
+    }
+
+    #[test]
+    fn cancelling_blocks_new_prompts_and_drops_turn_updates() {
+        let s = TurnState::Cancelling { prompt_id: 1 };
+        assert!(!s.is_idle());
+        assert!(!s.accepts_new_prompt());
+        assert!(!s.is_in_flight());
+        assert!(s.is_cancelling());
+        assert!(!s.can_service_agent_request());
+        assert!(s.prompt().is_none());
     }
 
     #[test]

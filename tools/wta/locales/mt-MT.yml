@@ -8,8 +8,13 @@ setup.title.sign_in: "Hemm bżonn li tidħol"
 # %{agent} jiġi sostitwit bl-isem tal-aġent waqt l-eżekuzzjoni.
 setup.subtitle.copilot_missing: "L-aġent tiegħek \"%{agent}\" mhuwiex installat. Segwi l-passi t'hawn taħt biex tinstallaw. Biex tibdel l-aġenti, mur għal Terminal Intelliġenti Settings > Agent."
 setup.subtitle.agent_missing: "L-aġent tiegħek \"%{agent}\" mhuwiex installat. Erġa' installah manwalment, imbagħad erġa' pprova. Biex tibdel l-aġenti, mur għal Terminal Intelliġenti Settings > Agent."
-setup.subtitle.copilot_auth: "L-aġent tiegħek \"%{agent}\" jeħtieġ awtentikazzjoni. Segwi l-passi t'hawn taħt biex tidħol. Biex tibdel l-aġenti, mur għal Terminal Intelliġenti Settings > Agent."
-setup.subtitle.agent_auth: "L-aġent tiegħek \"%{agent}\" jeħtieġ awtentikazzjoni. Idħol permezz tal-aġent, imbagħad agħżel \"Dħalt\" hawn taħt. Biex tibdel l-aġenti, mur għal Terminal Intelliġenti Settings > Agent."
+setup.subtitle.authentication_required: "L-aġent tiegħek \"%{agent}\" jeħtieġ awtentikazzjoni."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "Segwi l-passi t'hawn taħt biex tidħol."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "Idħol permezz tal-aġent, imbagħad agħżel \"Dħalt\" hawn taħt."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "Agħżel metodu ta' dħul biex tkompli hawn."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "Biex tibdel l-aġenti, mur għal Terminal Intelliġenti Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "Ma stajniex nibdew %{agent}."
+setup.subtitle.acp_missing: "Is-server ACP għal %{agent} mhuwiex installat. Se jiġi installat awtomatikament."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}, {Locked="Settings"}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(Se jiġi installat awtomatikament)"
 setup.option.signin: "Idħol f'%{agent}"
 setup.option.retry_detection: "Erġa' pprova"
 setup.option.retry_auth: "Dħalt — erġa' pprova tikkonnettja"
+setup.option.retry_connection: "Erġa' pprova qabbad"
 setup.status.installing: "Qed jiġi installat..."
+setup.status.installing_copilot_cli: "Qed jiġi installat GitHub Copilot CLI"
+setup.status.installing_acp: "Qed jiġi installat ACP għal %{agent}"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "Qed issir konnessjoni ma' %{agent}"
 setup.status.install_failed: "L-installazzjoni falliet: "
 setup.status.installing_winget: " Qed jiġi installat permezz ta' winget..."
+setup.error.install_start_failed: "L-installatur ma setax jinbeda. Agħżel \"Erġa' pprova\" biex terġa' tipprova."
+setup.error.install_timed_out: "L-installazzjoni qabżet il-ħin permess. Agħżel \"Erġa' pprova\" qabel tibda installazzjoni oħra."
+setup.error.install_detection_timed_out: "L-installazzjoni tlestiet, iżda Copilot għadu mhux viżibbli. Agħżel \"Erġa' pprova\" biex terġa' tiċċekkja."
 
 # ── Fluss tal-awtentikazzjoni (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - akronimu, użu komuni fil-lokalizzazzjonijiet ta' Microsoft
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Dominju Enterprise: "
 auth.enterprise_hint_footer: "  Enter = idħol · Esc = github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Agħfas Enter biex terġa' tipprova, jew Esc għal github.com. Kawżi komuni: dominju miktub ħażin jew mhux aċċessibbli, kodiċi skadut, jew l-ebda aċċess Copilot fuq dak l-ospitant."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Agħfas Enter biex terġa' tipprova, jew Esc biex tmur lura."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "Imla d-dħul fil-browser tiegħek. Agħfas Esc biex tikkanċella l-istennija."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "Il-browser ma nfetaħx? Uża din il-link tad-dħul. O: iftaħ · Y: ikkopja."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "Ma setax jinfetaħ il-browser. Iftaħ il-link tad-dħul manwalment."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "Ma setgħetx tiġi kkupjata l-link tad-dħul. Agħżilha u kkopjaha manwalment."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "Id-dħul ma tlestiex fil-ħin. Erġa' pprova meta tkun lest."  # Sign-in wait timeout; the user can retry later.
 
 # ── Vista taċ-ċatt (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Qed jaħseb…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "Merħba fl-Terminal Intelliġenti!"
-chat.welcome_disclaimer: "Terminal Intelliġenti juża l-AI. Iċċekkja għall-iżbalji."
+chat.welcome_disclaimer: "Terminal Intelliġenti juża l-AI."
 chat.plan_header: "Pjan:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "Falliment riċenti ta' kmand iddijanjostikat awtomatikament"
 chat.turn_canceled: "(ikkanċellat)"
 chat.turn_executed: "→ ġie eżegwit: %{title}"
+# Persistent tool-category labels shown after a status marker and before a subject.
+chat.tool_kind.run: "Ħaddem"
+chat.tool_kind.insert: "Daħħal"
+chat.tool_kind.read: "Aqra"
+chat.tool_kind.search: "Fittex"
+chat.tool_kind.edit: "Editja"
+chat.tool_kind.delete: "Ħassar"
+chat.tool_kind.move: "Mexxi"
+chat.tool_kind.fetch: "Ġib"
+chat.tool_kind.think: "Aħseb"
+chat.tool_kind.mode: "Modalità"
+chat.tool_kind.other: "Għodda"
 
 # ── Placeholders tal-input (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "Staqsi kull ħaġa, / għall-kmandat.."  # {Locked="/"}
@@ -97,23 +126,73 @@ agent.install.launch_failed: "Ma setgħax jitnieda winget: %{error}"
 agent.install.winget_exited: "winget ħareġ b'mod mhux mistenni: %{error}"
 agent.install.winget_failed_code: "L-installazzjoni ta' winget falliet (kodiċi tal-ħruġ %{code})"
 agent.install.unsupported: "L-installazzjoni awtomatika mhix sostnuta għal %{agent}"
+agent.install.acp_failed: "Ma setax jiġi installat is-server ACP għal %{agent}: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "Kun żgur li %{name} huwa installat u fuq il-PATH tiegħek."  # {Locked="PATH"}
 
 # ── Vista tal-aġenti (src/ui/agents_view.rs) ─────────────────────────────────
 agents.loading: "Qed jitgħabba..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - kombinazzjonijiet taċ-ċwievet, tittradux
 agents.footer_hint: "(↑ ↓ biex tinnaviga • Enter biex tniedi sessjoni • Esc biex toħroġ • F5 biex taġġorna • / biex tfittex)"
-agents.status.active: "Attiv"
+agents.status.active: "Qed jaħdem"
 agents.status.waiting_for_input: "Qed jistenna input"
 agents.status.error: "Żball"
 agents.status.idle: "Inattiv"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "Tlesta"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "Fl-użu"
 
 # ── Suġġeriment tal-merħba tad-disinn (src/ui/layout.rs) ──────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. biex turi/taħbi l-pannell tal-aġent • Ctrl+Shift+/ biex turi/taħbi s-sessjoni tal-aġent)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "Messaġġi fil-kju: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "Messaġġi fil-kju: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "Il-kju mimli. L-input tiegħek inżamm."
+queue.enqueued: "Il-messaġġ żdied mal-kju."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "Ġew ikkanċellati %{count} messaġġi fil-kju. Tista' tibgħat messaġġ ġdid."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "Il-messaġġi fil-kju jappartjenu għal din il-konverżazzjoni. Ibgħathom jew armihom qabel tibdel is-sessjoni jew il-konfigurazzjoni."
+queue.paused_header: "Sospiż: %{count} pendenti; ma jintbagħtux awtomatikament"  # Pinned heading: automatic sending is stopped
+queue.recall: "Irkupra l-aħħar waħda"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "Ibgħat il-bqija"  # Button: resume sending pending requests
+queue.discard: "Armi l-bqija"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "Ibgħat jew ħassar l-abbozz attwali qabel tirkupra talba mill-kju."
+queue.enqueued_paused: "Miżjud mal-kju mwaqqaf. Agħżel Ibgħat il-bqija biex tibdieh."
+queue.resubmit: "Jeħtieġ li terġa' tintbagħat"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "It-talbiet li qed jistennew għadhom ma jistgħux jintbagħtu. Solvi l-problema tal-konnessjoni jew temm l-interazzjoni attiva; irkupra u erġa' ibgħat kwalunkwe talba għal tiswija li skadiet."
+queue.stopped: "Il-bgħit awtomatiku twaqqaf. It-talbiet pendenti tal-utent inżammu."
+queue.capture_failed: "Ma setax jinżamm il-kuntest tal-iżball: %{error}"
+queue.auto: "Tiswija awtomatika"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "Il-ġbir tad-data għat-tiswija awtomatika jeħtieġ pannell tas-sors speċifikat b'mod espliċitu."
+queue.snapshot_source_unavailable: "Il-pannell tas-sors %{pane} għat-tiswija awtomatika mhuwiex disponibbli."
+queue.snapshot_shell_unavailable: "Il-pannell tas-sors %{pane} għat-tiswija awtomatika m'għandux kuntest tax-shell."
+queue.snapshot_cwd_unavailable: "Il-pannell tas-sors %{pane} għat-tiswija awtomatika m'għandux direttorju tax-xogħol."
+queue.snapshot_output_unavailable: "Il-pannell tas-sors %{pane} għat-tiswija awtomatika m'għandux output li jista' jinqara."
+queue.snapshot_context_changed: "Il-kmand fil-pannell tas-sors %{pane} inbidel qabel ma seta' jinżamm il-kuntest tal-iżball tiegħu."
+
 # ── Stat tal-konnessjoni ────────────────────────────────────────────────────────
-connection.starting: "L-aġent qed jibda..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "Qed jipprepara l-konnessjoni mal-aġent..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "Qed jerġa' jibda l-aġent..."
 connection.reconnecting: "Qed jerġa' jikkonnettja..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "Qed jikkonnettja mal-koordinatur lokali..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "Qed jinizjalizza l-konnessjoni mal-aġent..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "Qed jawtentika l-utent mal-aġent..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "Qed jaqra l-lista tas-sessjonijiet..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "Qed joħloq sessjoni tal-aġent..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "Qed jistabbilixxi l-mudell tas-sessjoni: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (qed ikompli %{session_id})"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "Qed tikkonnettja mal-aġent…"
 connection.lost: "Il-konnessjoni mal-aġent intilfet. Ittajpja /restart biex terġa' tikkonnettja."  # {Locked="/restart"}
 
@@ -134,8 +213,8 @@ system.resuming_session: "Qed tkompli s-sessjoni %{session_id}..."
 system.unknown_command: "Kmand mhux magħruf \"%{command}\" — intbagħat bħala prompt. Ittajpja /help għal-lista."
 system.busy_use_stop: "Stenna sakemm jintemm il-prompt kurrenti, jew uża /stop l-ewwel."
 system.cannot_focus_session: "Ma tistax tiffoka s-sessjoni %{session_id}: tidher live iżda għad m’hemm l-ebda GUID tal-panew marbut. Erġa’ pprova fi ftit."
-system.cannot_resume_no_load_session: "Ma tistax tkompli fil-panew tal-aġent: %{agent} ma ħabbarx il-kapaċità ACP `loadSession`. Agħfas Enter (mingħajr Shift) biex minflok tkompli f’panew tat-terminal ġdid."
-system.cannot_resume_no_resume_flag: "Ma tistax tkompli s-sessjoni ta’ %{agent}: dan l-aġent m’għandux flag stil `--resume`. Agħfas Shift+Enter biex tipprova tkompli ġewwa l-panew tal-aġent permezz ta’ ACP minflok."
+system.cannot_resume_no_load_session: "Ma tistax tkompli fil-panew tal-aġent: %{agent} ma ħabbarx il-kapaċità ACP `loadSession`."
+system.cannot_resume_no_resume_flag: "Ma tistax tkompli s-sessjoni ta’ %{agent}: dan l-aġent m’għandux flag stil `--resume`."
 system.cannot_resume_unknown_agent: "Ma tistax tkompli s-sessjoni %{session_id}: l-aġent tas-sors tagħha mhuwiex magħruf għal din il-build."
 system.cannot_resume_phantom_via_flag: "Ma tistax tkompli s-sessjoni ta’ %{agent} %{session_id}: inbdiet iżda qatt ma akkumulat konverżazzjoni, għalhekk %{agent} innifsu jirrifjuta t-tkomplija. Qed titneħħa r-ringiela."
 system.cannot_resume_phantom_via_load: "Ma tistax tkompli s-sessjoni ta’ %{agent} %{session_id}: inbdiet iżda qatt ma akkumulat konverżazzjoni, għalhekk %{agent} jirrifjuta t-tagħbija. Qed titneħħa r-ringiela."
@@ -177,7 +256,7 @@ hooks.marketplace_path_stale: "⚠ triq tal-marketplace skaduta"
 hooks.installed_but_disabled: "⚠ installat imma diżattivat"
 hooks.not_installed: "✗ mhux installat"
 hooks.uninstall_skipped: "maqbuż (CLI mhix fuq PATH)"
-hooks.install_attempted: "Saret tentattiv biex jiġi installat wt-agent-hooks (idempotenti). Ħaddem `wta hooks status` biex tispezzjona r-riżultat. Log tat-trace: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks installat għal %{clis}"
 # ── Relative time + date formatting (src/ui/agents_view.rs) ─────────────────
 time.just_now: "issa stess"
 time.minute_singular: "%{count} minuta ilu"
@@ -227,4 +306,8 @@ config_picker.title: "Konfigurazzjoni tas-sessjoni (↑ ↓ • Enter • Esc)"
 system.no_config_options: "L-aġent konness ma rreklama l-ebda għażla ta’ sessjoni konfigurabbli."
 # {option} is an Agent-provided option name; {error} is the ACP error.
 system.config_update_failed: "Naqas milli jaġġorna %{option}: %{error}"
+system.yolo_disable_pending: "il-fornitur tal-aġent għadu ma kkonfermax l-istat meħtieġ tas-sessjoni mingħajr privileġġi"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: L-approvazzjoni awtomatika hija diżattivata mill-politika tal-organizzazzjoni tiegħek."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "Mudell mhux magħruf %{model} — ittajpja /model biex tara l-lista disponibbli."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "Ma stajniex insibu \"%{agent}\" fl-ambjent tad-dħul ta' %{distro}. Iċċekkja l-installazzjoni, PATH u l-profil tax-shell ta' dan l-utent ta' Linux, imbagħad erġa' pprova."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

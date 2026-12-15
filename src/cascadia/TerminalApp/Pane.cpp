@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include "../inc/AgentPaneRestore.h"
 #include "Pane.h"
 
 using namespace winrt::Windows::Foundation;
@@ -103,7 +104,22 @@ INewContentArgs Pane::GetTerminalArgsForPane(BuildStartupKind kind) const
     {
         return nullptr;
     }
-    return _content.GetNewTerminalArgs(kind);
+    auto args = _content.GetNewTerminalArgs(kind);
+
+    // A stashed agent pane is still in the tree — `StashAgentPane` only hides
+    // it — so it serializes like any other pane. Record that it was toggled
+    // away in the content type it already carries, rather than spending a
+    // separate persisted field on one bit.
+    if ((kind == BuildStartupKind::Persist || kind == BuildStartupKind::Content || kind == BuildStartupKind::MovePane) &&
+        _isAgentPane && _hidden)
+    {
+        if (const auto terminalArgs = args.try_as<winrt::Microsoft::Terminal::Settings::Model::NewTerminalArgs>())
+        {
+            terminalArgs.SetContentType(winrt::hstring{ ::Microsoft::Terminal::AgentPaneRestore::StashedPaneType });
+        }
+    }
+
+    return args;
 }
 
 // Method Description:
@@ -126,7 +142,7 @@ INewContentArgs Pane::GetTerminalArgsForPane(BuildStartupKind kind) const
 // - The state from building the startup actions, includes a vector of commands,
 //   the original root pane, the id of the focused pane, and the number of panes
 //   created.
-Pane::BuildStartupState Pane::BuildStartupActions(uint32_t currentId, uint32_t nextId, BuildStartupKind kind)
+Pane::BuildStartupState Pane::BuildStartupActions(uint32_t currentId, uint32_t nextId, BuildStartupKind kind, const bool persistAgentPanes)
 {
     // Normally, if we're a leaf, return an empt set of actions, because the
     // parent pane will build the SplitPane action for us. If we're building
@@ -143,34 +159,62 @@ Pane::BuildStartupState Pane::BuildStartupActions(uint32_t currentId, uint32_t n
         return { .args = {}, .firstPane = shared_from_this(), .focusedPaneId = std::nullopt, .panesCreated = 0 };
     }
 
-    // Agent panes participate in cross-window move (Content / MovePane); their
-    // conpty + helper child survive via the ContentId reattach mechanism (see
-    // _MakePane), and the helper process is unchanged across the drag.
+    // An agent pane is an ordinary terminal pane hosting a `wta` helper, so it
+    // persists like any other pane: `AgentPaneContent::GetNewTerminalArgs`
+    // stamps it with an agent content type and rewrites its command line into
+    // the stable resume form. A stashed pane is still in the tree (it is only
+    // hidden), so it is serialized too and comes back stashed.
     //
-    // Persistence (BuildStartupKind::Persist, i.e. app restart) is different:
-    // an agent pane's command line is session-specific (it points at the
-    // previous run's wta-master named pipe and an owner-tab-id that no longer
-    // exist), and after a restart there is no live master / helper / conpty
-    // session left to rehydrate. Replaying that saved command line launches a
-    // broken `wta --connect-master <dead-pipe>` that fails its ACP transport
-    // and, combined with the per-tab pre-warmed agent pane each restored tab
-    // already re-creates, leaves the window littered with dead panes (#275).
+    // What it cannot do is take part in the ordinary tree walk, for two
+    // reasons that both come from how it is replayed:
     //
-    // So we never persist agent panes into the saved window layout: when one
-    // child of this split is an agent-pane leaf, collapse the split and only
-    // serialize the other child. The user can re-open the agent pane after
-    // restore to get a fresh one.
+    //  * It must arrive as a `splitPane`. Only `_HandleSplitPane` knows to
+    //    divert an agent content type to `_RestoreAgentPaneFromLayout`;
+    //    `_HandleNewTab` has no such hook, so an agent pane that the walk
+    //    happened to hand back as `firstPane` — which is what a leading-edge
+    //    `agentPanePosition` of `left` or `top` produces — would be replayed
+    //    as a literal command line.
+    //  * It must arrive last. The restore path attaches it with
+    //    `SplitPaneAtRoot`, so anything replayed after it would be splitting a
+    //    tree that already has the agent pane at its root, and would split the
+    //    agent pane itself whenever the restore left it focused.
+    //
+    // So lift it out of the walk: serialize the sibling subtree, then append
+    // the agent pane's split. The direction is flipped for a leading-edge pane
+    // so it still lands back on the side the user had it on.
+    auto buildAgentSplitPane = [&](const auto& agentPane, const bool leadingEdge) {
+        ActionAndArgs actionAndArgs;
+        actionAndArgs.Action(ShortcutAction::SplitPane);
+        const auto horizontal = _splitState == SplitState::Horizontal;
+        const auto splitDirection = leadingEdge ?
+                                        (horizontal ? SplitDirection::Up : SplitDirection::Left) :
+                                        (horizontal ? SplitDirection::Down : SplitDirection::Right);
+        // `splitSize` is the fraction the *new* pane takes, while
+        // `_desiredSplitPosition` always sizes the first child.
+        const auto splitSize = leadingEdge ? _desiredSplitPosition : 1.0f - _desiredSplitPosition;
+        SplitPaneArgs args{ SplitType::Manual, splitDirection, splitSize, agentPane->GetTerminalArgsForPane(kind) };
+        actionAndArgs.Args(args);
+
+        return actionAndArgs;
+    };
+
     if (kind == BuildStartupKind::Persist)
     {
         const auto firstIsAgentLeaf = _firstChild->_IsLeaf() && _firstChild->_isAgentPane;
         const auto secondIsAgentLeaf = _secondChild->_IsLeaf() && _secondChild->_isAgentPane;
-        if (firstIsAgentLeaf && !secondIsAgentLeaf)
+        if (firstIsAgentLeaf != secondIsAgentLeaf)
         {
-            return _secondChild->BuildStartupActions(currentId, nextId, kind);
-        }
-        if (secondIsAgentLeaf && !firstIsAgentLeaf)
-        {
-            return _firstChild->BuildStartupActions(currentId, nextId, kind);
+            const auto& agentChild = firstIsAgentLeaf ? _firstChild : _secondChild;
+            const auto& siblingChild = firstIsAgentLeaf ? _secondChild : _firstChild;
+
+            auto state = siblingChild->BuildStartupActions(currentId, nextId, kind, persistAgentPanes);
+            // Elevated layouts retain only the ordinary shell subtree.
+            if (persistAgentPanes)
+            {
+                state.args.emplace_back(buildAgentSplitPane(agentChild, firstIsAgentLeaf));
+                state.panesCreated += 1;
+            }
+            return state;
         }
     }
 
@@ -235,10 +279,10 @@ Pane::BuildStartupState Pane::BuildStartupActions(uint32_t currentId, uint32_t n
     // We now need to execute the commands for each side of the tree
     // We've done one split, so the first-most child will have currentId, and the
     // one after it will be incremented.
-    auto firstState = _firstChild->BuildStartupActions(currentId, nextId + 1, kind);
+    auto firstState = _firstChild->BuildStartupActions(currentId, nextId + 1, kind, persistAgentPanes);
     // the next id for the second branch depends on how many splits were in the
     // first child.
-    auto secondState = _secondChild->BuildStartupActions(nextId, nextId + firstState.panesCreated + 1, kind);
+    auto secondState = _secondChild->BuildStartupActions(nextId, nextId + firstState.panesCreated + 1, kind, persistAgentPanes);
 
     std::vector<ActionAndArgs> actions{};
     actions.reserve(firstState.args.size() + secondState.args.size() + 3);
@@ -279,6 +323,7 @@ Pane::BuildStartupState Pane::BuildStartupActions(uint32_t currentId, uint32_t n
 //   and decrease the size of the other.
 // - Adjusts the separation amount by 5%
 // - Does nothing if the direction doesn't match our current split direction
+//   or either child is hidden, since its separator is not in the visible layout.
 // Arguments:
 // - direction: the direction to move our separator. If it's down or right,
 //   we'll be increasing the size of the first of our children. Else, we'll be
@@ -287,7 +332,7 @@ Pane::BuildStartupState Pane::BuildStartupActions(uint32_t currentId, uint32_t n
 // - false if we couldn't resize this pane in the given direction, else true.
 bool Pane::_Resize(const ResizeDirection& direction)
 {
-    if (!DirectionMatchesSplit(direction, _splitState))
+    if (!DirectionMatchesSplit(direction, _splitState) || _firstChild->_hidden || _secondChild->_hidden)
     {
         return false;
     }
@@ -385,7 +430,7 @@ bool Pane::ResizePane(const ResizeDirection& direction)
 std::shared_ptr<Pane> Pane::NavigateDirection(const std::shared_ptr<Pane> sourcePane, const FocusDirection& direction, const std::vector<uint32_t>& mruPanes)
 {
     // Can't navigate anywhere if we are a leaf
-    if (_IsLeaf())
+    if (_hidden || _IsLeaf())
     {
         return nullptr;
     }
@@ -400,6 +445,11 @@ std::shared_ptr<Pane> Pane::NavigateDirection(const std::shared_ptr<Pane> source
     {
         if (const auto parent = _FindParentOfPane(sourcePane))
         {
+            // The agent's enclosing group belongs to the tab, not pane selection.
+            if (parent->ContainsAgentPane())
+            {
+                return nullptr;
+            }
             // Keep a reference to which child we came from
             parent->_parentChildPath = sourcePane->weak_from_this();
 
@@ -414,12 +464,24 @@ std::shared_ptr<Pane> Pane::NavigateDirection(const std::shared_ptr<Pane> source
         {
             auto child = sourcePane->_firstChild;
             // If we've recorded path try to go back down it
-            if (const auto prevFocus = sourcePane->_parentChildPath.lock())
+            if (const auto prevFocus = sourcePane->_parentChildPath.lock();
+                prevFocus == sourcePane->_firstChild || prevFocus == sourcePane->_secondChild)
             {
                 child = prevFocus;
             }
             // clean up references
             sourcePane->_parentChildPath.reset();
+            const auto selectable = [](const auto& pane) {
+                return !pane->_hidden && !pane->ContainsAgentPane();
+            };
+            if (!selectable(child))
+            {
+                child = child == sourcePane->_firstChild ? sourcePane->_secondChild : sourcePane->_firstChild;
+            }
+            if (!selectable(child))
+            {
+                return nullptr;
+            }
             return child;
         }
         return nullptr;
@@ -428,11 +490,12 @@ std::shared_ptr<Pane> Pane::NavigateDirection(const std::shared_ptr<Pane> source
     // Previous movement relies on the last used panes
     if (direction == FocusDirection::Previous)
     {
-        // If there is actually a previous pane.
-        if (mruPanes.size() > 1)
+        for (size_t i = 1; i < mruPanes.size(); ++i)
         {
-            // This could return nullptr if the id is not actually in the tree.
-            return FindPane(mruPanes.at(1));
+            if (const auto pane = _FindVisibleLeaf(mruPanes[i]); pane && pane != sourcePane)
+            {
+                return pane;
+            }
         }
         return nullptr;
     }
@@ -452,7 +515,7 @@ std::shared_ptr<Pane> Pane::NavigateDirection(const std::shared_ptr<Pane> source
     if (direction == FocusDirection::First)
     {
         // Just get the first leaf pane.
-        auto firstPane = _FindPane([](const auto& p) { return p->_IsLeaf(); });
+        auto firstPane = _FindVisibleLeaf();
 
         // Don't need to do any movement if we are the source and target pane.
         if (firstPane == sourcePane)
@@ -490,6 +553,23 @@ std::shared_ptr<Pane> Pane::NavigateDirection(const std::shared_ptr<Pane> source
     return nullptr;
 }
 
+std::shared_ptr<Pane> Pane::_FindVisibleLeaf(std::optional<uint32_t> id)
+{
+    if (_hidden)
+    {
+        return nullptr;
+    }
+    if (_IsLeaf())
+    {
+        return !id || _id == id ? shared_from_this() : nullptr;
+    }
+    if (const auto pane = _firstChild->_FindVisibleLeaf(id))
+    {
+        return pane;
+    }
+    return _secondChild->_FindVisibleLeaf(id);
+}
+
 // Method Description:
 // - Attempts to find the succeeding pane of the provided pane.
 // - NB: If targetPane is not a leaf, then this will return one of its children.
@@ -509,6 +589,9 @@ std::shared_ptr<Pane> Pane::NextPane(const std::shared_ptr<Pane> targetPane)
     std::shared_ptr<Pane> nextPane = nullptr;
     auto foundTarget = false;
 
+    // Skip entire hidden subtrees, not just leaves marked hidden themselves.
+    const auto isNavigable = [](const auto& pane) { return pane->_IsLeaf(); };
+
     auto foundNext = WalkTree([&](const auto& pane) {
         // If we are a parent pane we don't want to move to one of our children
         if (foundTarget && targetPane->_HasChild(pane))
@@ -517,13 +600,13 @@ std::shared_ptr<Pane> Pane::NextPane(const std::shared_ptr<Pane> targetPane)
         }
         // In case the target pane is the last pane in the tree, keep a reference
         // to the first leaf so we can wrap around.
-        if (firstLeaf == nullptr && pane->_IsLeaf())
+        if (firstLeaf == nullptr && isNavigable(pane))
         {
             firstLeaf = pane;
         }
 
         // If we've found the target pane already, get the next leaf pane.
-        if (foundTarget && pane->_IsLeaf())
+        if (foundTarget && isNavigable(pane))
         {
             nextPane = pane;
             return true;
@@ -536,7 +619,8 @@ std::shared_ptr<Pane> Pane::NextPane(const std::shared_ptr<Pane> targetPane)
         }
 
         return false;
-    });
+    },
+                              true);
 
     // If we found the desired pane just return it
     if (foundNext)
@@ -571,6 +655,8 @@ std::shared_ptr<Pane> Pane::PreviousPane(const std::shared_ptr<Pane> targetPane)
     std::shared_ptr<Pane> lastLeaf = nullptr;
     auto foundTarget = false;
 
+    const auto isNavigable = [](const auto& pane) { return pane->_IsLeaf(); };
+
     WalkTree([&](auto pane) {
         if (pane == targetPane)
         {
@@ -583,13 +669,14 @@ std::shared_ptr<Pane> Pane::PreviousPane(const std::shared_ptr<Pane> targetPane)
             }
         }
 
-        if (pane->_IsLeaf())
+        if (isNavigable(pane))
         {
             lastLeaf = pane;
         }
 
         return false;
-    });
+    },
+             true);
 
     // If we found the target pane then lastLeaf will either be the preceding
     // pane or the last pane in the tree if targetPane is the first leaf.
@@ -633,7 +720,7 @@ bool Pane::SwapPanes(std::shared_ptr<Pane> first, std::shared_ptr<Pane> second)
     }
 
     // Agent panes are fixed and cannot be swapped.
-    if (first->_isAgentPane || second->_isAgentPane)
+    if (first->ContainsAgentPane() || second->ContainsAgentPane())
     {
         return false;
     }
@@ -898,6 +985,10 @@ Pane::PaneNeighborSearch Pane::_FindNeighborForPane(const FocusDirection& direct
                                                     const bool sourceIsSecondSide,
                                                     const Pane::PanePoint offset)
 {
+    if (_hidden)
+    {
+        return searchResult;
+    }
     // Test if the move will go out of boundaries. E.g. if the focus is already
     // on the second child of some pane and it attempts to move right, there
     // can't possibly be a neighbor to be found in the first child.
@@ -939,6 +1030,10 @@ Pane::PaneNeighborSearch Pane::_FindNeighborForPane(const FocusDirection& direct
 //   Otherwise, the neighbor will be null and the focus will be null/non-null if it was found.
 Pane::PaneNeighborSearch Pane::_FindPaneAndNeighbor(const std::shared_ptr<Pane> sourcePane, const FocusDirection& direction, const Pane::PanePoint offset)
 {
+    if (_hidden)
+    {
+        return { nullptr, nullptr, offset };
+    }
     // If we are the source pane, return ourselves
     if (this == sourcePane.get())
     {
@@ -1353,12 +1448,19 @@ void Pane::UpdateSettings(const CascadiaSettings& settings)
 // Arguments:
 // - pane: the new pane to add
 // - splitType: How the pane should be attached
+// - splitSize: the fraction of the split the *attached* pane should occupy
 // Return Value:
 // - the new reference to the child created from the current pane.
-std::shared_ptr<Pane> Pane::AttachPane(std::shared_ptr<Pane> pane, SplitDirection splitType)
+std::shared_ptr<Pane> Pane::AttachPane(std::shared_ptr<Pane> pane, SplitDirection splitType, const float splitSize, const bool animate)
 {
+    // `_Split` sizes the *first* child, which is the attached pane only when
+    // it lands on the leading edge. Invert for the other two directions so
+    // `splitSize` always describes the pane being attached.
+    const auto requestedSize = splitType == SplitDirection::Left || splitType == SplitDirection::Up ?
+                                   1.0f - splitSize :
+                                   splitSize;
     // Splice the new pane into the tree
-    const auto [first, _] = _Split(splitType, .5, pane);
+    const auto [first, _] = _Split(splitType, requestedSize, pane, animate);
 
     // If the new pane has a child that was the focus, re-focus it
     // to steal focus from the currently focused pane.
@@ -1444,6 +1546,7 @@ bool Pane::RepositionAgentPane(SplitDirection splitDirection)
             Controls::Grid::SetColumn(visibleBorder, 0);
         }
 
+        StructureChanged.raise();
         return true;
     }
 
@@ -1476,6 +1579,7 @@ bool Pane::RepositionAgentPane(SplitDirection splitDirection)
     _CreateRowColDefinitions();
     _ApplySplitDefinitions();
 
+    StructureChanged.raise();
     return true;
 }
 
@@ -1580,20 +1684,20 @@ void Pane::_CloseChild(const bool closeFirst)
         // Revoke our own routing token on the agent pane first so the
         // Closed.raise below doesn't re-enter _CloseChildRoutine on us.
         remainingChild->Closed(remainingChildClosedToken);
-        // Fire the agent pane's Closed for any *other* subscribers — most
-        // importantly the `SharedWta::ReleasePane` handler registered at
-        // agent-pane creation (TerminalPage.cpp). Without this, the WTA
-        // shared-master refcount leaks every time this branch tears down
-        // an agent pane (the `_RemoveTab` walk-the-tree compensation can't
-        // see it either, since we null the child pointers below before
-        // Tab::Closed bubbles up).
+        // Notify other UI subscribers. Content close above owns resource
+        // retirement independently of the pane-tree event routing.
         remainingChild->Closed.raise(nullptr, nullptr);
+        // Closed handlers can restore a zoomed pane into this visual tree.
+        _root.Children().Clear();
+        _borderFirst.Child(nullptr);
+        _borderSecond.Child(nullptr);
         _firstChild = nullptr;
         _secondChild = nullptr;
         // Become an empty leaf so that subsequent `Pane::Shutdown` (driven
         // by `Tab::Shutdown` once our Closed bubbles up) takes the leaf
         // branch instead of dereferencing the now-null children.
         _splitState = SplitState::None;
+        StructureChanged.raise();
         Closed.raise(nullptr, nullptr);
         return;
     }
@@ -1614,6 +1718,7 @@ void Pane::_CloseChild(const bool closeFirst)
         {
             // GH#18071: our content is still null after taking the other pane's content,
             //           so just notify our parent that we're closed.
+            StructureChanged.raise();
             Closed.raise(nullptr, nullptr);
             return;
         }
@@ -1778,6 +1883,7 @@ void Pane::_CloseChild(const bool closeFirst)
 
     // Notify the discarded child that it was closed by its parent
     closedChild->ClosedByParent.raise();
+    StructureChanged.raise();
 }
 
 void Pane::_CloseChildRoutine(const bool closeFirst)
@@ -1799,11 +1905,14 @@ void Pane::_CloseChildRoutine(const bool closeFirst)
     // agent bar anyway, so dropping it for all agent-pane closes (not
     // just the rebuild path) is an acceptable trade.
     const auto closingChildIsAgent = (closeFirst ? _firstChild : _secondChild)->_isAgentPane;
+    const auto remainingChild = closeFirst ? _secondChild : _firstChild;
+    // _CloseChild retires an agent-only subtree instead of expanding the agent pane.
+    const auto remainingChildIsAgent = remainingChild->_IsLeaf() && remainingChild->_isAgentPane;
     // If animations are disabled, just skip this and go straight to
     // _CloseChild. Curiously, the pane opening animation doesn't need this,
     // and will skip straight to Completed when animations are disabled, but
     // this one doesn't seem to.
-    if (!animationsEnabledInOS || !animationsEnabledInApp || eitherChildZoomed || closingChildIsAgent)
+    if (!animationsEnabledInOS || !animationsEnabledInApp || eitherChildZoomed || closingChildIsAgent || remainingChildIsAgent)
     {
         _CloseChild(closeFirst);
         return;
@@ -1812,7 +1921,6 @@ void Pane::_CloseChildRoutine(const bool closeFirst)
     // Set up the animation
 
     auto removedChild = closeFirst ? _firstChild : _secondChild;
-    auto remainingChild = closeFirst ? _secondChild : _firstChild;
     const auto splitWidth = _splitState == SplitState::Vertical;
 
     Size removedOriginalSize{
@@ -1957,6 +2065,7 @@ void Pane::_setPaneContent(IPaneContent content, std::optional<uint32_t> content
     if (content)
     {
         _content = std::move(content);
+        _isAgentPane = static_cast<bool>(_content.try_as<AgentPaneContent>());
         _contentId = contentId;
         _closeRequestedRevoker = _content.CloseRequested(winrt::auto_revoke, [this](auto&&, auto&&) { Close(); });
     }
@@ -2497,7 +2606,8 @@ SplitState Pane::_convertAutomaticOrDirectionalSplitState(const SplitDirection& 
 // - The two newly created Panes, with the original pane as the first pane.
 std::pair<std::shared_ptr<Pane>, std::shared_ptr<Pane>> Pane::_Split(SplitDirection splitType,
                                                                      const float splitSize,
-                                                                     std::shared_ptr<Pane> newPane)
+                                                                     std::shared_ptr<Pane> newPane,
+                                                                     const bool animate)
 {
     auto actualSplitType = _convertAutomaticOrDirectionalSplitState(splitType);
 
@@ -2540,6 +2650,7 @@ std::pair<std::shared_ptr<Pane>, std::shared_ptr<Pane>> Pane::_Split(SplitDirect
     }
 
     _splitState = actualSplitType;
+    _isAgentPane = false;
     _desiredSplitPosition = 1.0f - splitSize;
     _secondChild = newPane;
     // If we want the new pane to be the first child, swap the children
@@ -2565,7 +2676,10 @@ std::pair<std::shared_ptr<Pane>, std::shared_ptr<Pane>> Pane::_Split(SplitDirect
 
     _lastActive = false;
 
-    _SetupEntranceAnimation();
+    if (animate)
+    {
+        _SetupEntranceAnimation();
+    }
 
     // Clear out our ID, only leaves should have IDs
     _id = {};
@@ -2708,6 +2822,7 @@ void Pane::HidePane(std::shared_ptr<Pane> hiddenPane)
             visibleBorder.BorderThickness(ThicknessHelper::FromLengths(0, 0, 0, 0));
         }
     }
+    StructureChanged.raise();
 }
 
 // Method Description:
@@ -2740,6 +2855,7 @@ void Pane::RestorePane(std::shared_ptr<Pane> hiddenPane)
             _ApplySplitDefinitions();
         }
     }
+    StructureChanged.raise();
 }
 
 // Method Description:
@@ -2789,18 +2905,20 @@ void Pane::RemoveSessionVariable(const winrt::hstring& name)
 // - The ID of the pane we want to focus
 bool Pane::FocusPane(const uint32_t id)
 {
-    // Always clear the parent child path if we are focusing a leaf
-    return WalkTree([=](const auto& p) {
-        p->_parentChildPath.reset();
-        if (p->_id == id)
-        {
-            // Make sure to use _FocusFirstChild here - that'll properly update the
-            // focus if we're in startup.
-            p->_FocusFirstChild();
-            return true;
-        }
+    if (_hidden)
+    {
         return false;
-    });
+    }
+    // Always clear the parent child path if we are focusing a leaf
+    _parentChildPath.reset();
+    if (_id == id)
+    {
+        // Make sure to use _FocusFirstChild here - that'll properly update the
+        // focus if we're in startup.
+        _FocusFirstChild();
+        return true;
+    }
+    return !_IsLeaf() && (_firstChild->FocusPane(id) || _secondChild->FocusPane(id));
 }
 
 // Method Description:
@@ -2813,16 +2931,18 @@ bool Pane::FocusPane(const uint32_t id)
 // - true if focus was set
 bool Pane::FocusPane(const std::shared_ptr<Pane> pane)
 {
-    return WalkTree([&](const auto& p) {
-        if (p == pane)
-        {
-            p->_Focus();
-            return true;
-        }
-        // clear the parent child path if we are not the pane being focused.
-        p->_parentChildPath.reset();
+    if (_hidden)
+    {
         return false;
-    });
+    }
+    if (this == pane.get())
+    {
+        _Focus();
+        return true;
+    }
+    // clear the parent child path if we are not the pane being focused.
+    _parentChildPath.reset();
+    return !_IsLeaf() && (_firstChild->FocusPane(pane) || _secondChild->FocusPane(pane));
 }
 
 // Method Description:
@@ -3372,6 +3492,11 @@ bool Pane::ContainsReadOnly() const
                        (_firstChild->ContainsReadOnly() || _secondChild->ContainsReadOnly());
 }
 
+bool Pane::ContainsAgentPane() const noexcept
+{
+    return _isAgentPane || (!_IsLeaf() && (_firstChild->ContainsAgentPane() || _secondChild->ContainsAgentPane()));
+}
+
 bool Pane::IsAgentPane() const noexcept
 {
     return _isAgentPane;
@@ -3401,7 +3526,7 @@ void Pane::SetAgentChipVisible(bool value)
         _EnsureAgentChip();
         // Avoid XAML churn: if the chip is already visible and already at
         // the top of the children collection (so above the borders and any
-        // splitter), this call is a no-op. `_UpdateAgentChipVisibility`
+        // splitter), this call is a no-op. `_UpdateAgentPaneIndicators`
         // runs on every active-pane update and walks the whole tree, so
         // the repeat-true case is the common one in heavily-split tabs.
         uint32_t idx = 0;
@@ -3425,16 +3550,22 @@ void Pane::SetAgentChipVisible(bool value)
     }
 }
 
+void Pane::_SetFocusBorderEnabled(bool value)
+{
+    if (_focusBorderEnabled == value)
+    {
+        return;
+    }
+    _focusBorderEnabled = value;
+    UpdateVisuals();
+}
+
 // The connection's session GUID for terminal panes. Returns the empty
-// guid for non-terminal panes (e.g. branch nodes, agent panes, snippets).
+// guid for non-terminal panes (e.g. branch nodes and snippets).
 // Used by Tab to match a protocol-supplied pane id to a Pane.
 winrt::guid Pane::GetSessionId() const
 {
-    // Mirror `_getSessionIdFromPane` in TerminalPage.Protocol.cpp:
-    // walk content → control → connection and read the SessionId. Using
-    // GetContent() (instead of `_content` directly) keeps the non-leaf
-    // case to a clean nullptr without needing an explicit leaf check.
-    if (const auto termContent = GetContent().try_as<winrt::TerminalApp::TerminalPaneContent>())
+    if (const auto termContent = _getTerminalContent())
     {
         if (const auto control = termContent.GetTermControl())
         {
@@ -3500,16 +3631,20 @@ void Pane::_UpdateAgentChipBackground()
 //   provided vector.
 // - If we're a leaf, place our own state into the vector.
 // Arguments:
-// - states: a vector that will receive all the states of all leaves in the tree
+// - states: a vector that will receive all the states and content IDs of all
+//   leaves in the tree
 // Return Value:
 // - <none>
-void Pane::CollectTaskbarStates(std::vector<winrt::TerminalApp::TaskbarState>& states)
+void Pane::CollectTaskbarStates(std::vector<TaskbarStateWithContentId>& states)
 {
     if (_content)
     {
         auto tbState{ winrt::make<winrt::TerminalApp::implementation::TaskbarState>(_content.TaskbarState(),
                                                                                     _content.TaskbarProgress()) };
-        states.push_back(tbState);
+        states.emplace_back(TaskbarStateWithContentId{
+            .CombinedState = std::move(tbState),
+            .ContentId = _contentId,
+        });
     }
     else if (_firstChild && _secondChild)
     {
@@ -3603,7 +3738,7 @@ void Pane::BroadcastString(const winrt::Microsoft::Terminal::Control::TermContro
 
 winrt::Windows::UI::Xaml::Media::SolidColorBrush Pane::_ComputeBorderColor()
 {
-    if (_lastActive)
+    if (_lastActive && !_isAgentPane && _focusBorderEnabled)
     {
         return _themeResources.focusedBorderBrush;
     }
@@ -3708,9 +3843,7 @@ void Pane::_SetSplitterCursor(bool /*resizing*/)
     {
         return;
     }
-    const auto cursorType = (_splitState == SplitState::Vertical)
-                                ? winrt::Windows::UI::Core::CoreCursorType::SizeWestEast
-                                : winrt::Windows::UI::Core::CoreCursorType::SizeNorthSouth;
+    const auto cursorType = (_splitState == SplitState::Vertical) ? winrt::Windows::UI::Core::CoreCursorType::SizeWestEast : winrt::Windows::UI::Core::CoreCursorType::SizeNorthSouth;
     if (!_splitterPriorCursor)
     {
         _splitterPriorCursor = cw.PointerCursor();
@@ -3789,9 +3922,7 @@ void Pane::_splitterPointerMoved(const winrt::Windows::Foundation::IInspectable&
         return;
     }
 
-    const auto delta = changeWidth
-                           ? (point.X - _splitterDragStartPointer.X)
-                           : (point.Y - _splitterDragStartPointer.Y);
+    const auto delta = changeWidth ? (point.X - _splitterDragStartPointer.X) : (point.Y - _splitterDragStartPointer.Y);
 
     const auto requested = _splitterDragStartPosition + static_cast<float>(delta / totalSize);
     const auto clamped = _ClampSplitPosition(changeWidth, requested, static_cast<float>(totalSize));

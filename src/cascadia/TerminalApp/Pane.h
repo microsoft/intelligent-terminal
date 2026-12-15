@@ -108,7 +108,7 @@ public:
         std::optional<uint32_t> focusedPaneId;
         uint32_t panesCreated;
     };
-    BuildStartupState BuildStartupActions(uint32_t currentId, uint32_t nextId, winrt::TerminalApp::BuildStartupKind kind);
+    BuildStartupState BuildStartupActions(uint32_t currentId, uint32_t nextId, winrt::TerminalApp::BuildStartupKind kind, bool persistAgentPanes = true);
     winrt::Microsoft::Terminal::Settings::Model::INewContentArgs GetTerminalArgsForPane(winrt::TerminalApp::BuildStartupKind kind) const;
 
     void UpdateSettings(const winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings& settings);
@@ -134,7 +134,9 @@ public:
     void Close();
 
     std::shared_ptr<Pane> AttachPane(std::shared_ptr<Pane> pane,
-                                     winrt::Microsoft::Terminal::Settings::Model::SplitDirection splitType);
+                                     winrt::Microsoft::Terminal::Settings::Model::SplitDirection splitType,
+                                     float splitSize = 0.5f,
+                                     bool animate = true);
     std::shared_ptr<Pane> DetachPane(std::shared_ptr<Pane> pane);
 
     bool RepositionAgentPane(winrt::Microsoft::Terminal::Settings::Model::SplitDirection splitDirection);
@@ -170,6 +172,7 @@ public:
 
     bool ContainsReadOnly() const;
 
+    bool ContainsAgentPane() const noexcept;
     bool IsAgentPane() const noexcept;
     void IsAgentPane(bool value) noexcept;
     bool IsSourceOfAgentPane() const noexcept;
@@ -193,25 +196,34 @@ public:
     //   returns true.
     // Arguments:
     // - f: The function to be applied to each pane.
+    // - skipHidden: Skip hidden panes and their entire subtrees.
     // Return Value:
     // - The value of the function applied on a Pane
     template<typename F>
-    auto WalkTree(F f) -> decltype(f(shared_from_this()))
+    auto WalkTree(F f, const bool skipHidden = false) -> decltype(f(shared_from_this()))
     {
         using R = std::invoke_result_t<F, std::shared_ptr<Pane>>;
         static constexpr auto IsVoid = std::is_void_v<R>;
 
         if constexpr (IsVoid)
         {
+            if (skipHidden && _hidden)
+            {
+                return;
+            }
             f(shared_from_this());
             if (!_IsLeaf())
             {
-                _firstChild->WalkTree(f);
-                _secondChild->WalkTree(f);
+                _firstChild->WalkTree(f, skipHidden);
+                _secondChild->WalkTree(f, skipHidden);
             }
         }
         else
         {
+            if (skipHidden && _hidden)
+            {
+                return R{};
+            }
             if (const auto res = f(shared_from_this()))
             {
                 return res;
@@ -219,11 +231,11 @@ public:
 
             if (!_IsLeaf())
             {
-                if (const auto res = _firstChild->WalkTree(f))
+                if (const auto res = _firstChild->WalkTree(f, skipHidden))
                 {
                     return res;
                 }
-                return _secondChild->WalkTree(f);
+                return _secondChild->WalkTree(f, skipHidden);
             }
 
             return R{};
@@ -242,7 +254,15 @@ public:
         });
     }
 
-    void CollectTaskbarStates(std::vector<winrt::TerminalApp::TaskbarState>& states);
+    struct TaskbarStateWithContentId
+    {
+        winrt::TerminalApp::TaskbarState CombinedState;
+        std::optional<uint32_t> ContentId;
+        bool StatusOnly{ false };
+
+        bool ShowsHeaderProgress() const { return !StatusOnly && CombinedState.State() != 0; }
+    };
+    void CollectTaskbarStates(std::vector<TaskbarStateWithContentId>& states);
 
     til::event<winrt::delegate<>> ClosedByParent;
     til::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> Closed;
@@ -252,6 +272,7 @@ public:
     til::event<gotFocusArgs> GotFocus;
     til::event<winrt::delegate<std::shared_ptr<Pane>>> LostFocus;
     til::event<winrt::delegate<std::shared_ptr<Pane>>> Detached;
+    til::event<winrt::delegate<>> StructureChanged;
 
 private:
     struct PanePoint;
@@ -306,6 +327,7 @@ private:
     bool _broadcastEnabled{ false };
     bool _isAgentPane{ false };
     bool _isSourceOfAgentPane{ false };
+    bool _focusBorderEnabled{ true };
 
     // Mouse drag-to-resize state on the splitter.
     bool _splitterDragging{ false };
@@ -323,7 +345,8 @@ private:
 
     std::pair<std::shared_ptr<Pane>, std::shared_ptr<Pane>> _Split(winrt::Microsoft::Terminal::Settings::Model::SplitDirection splitType,
                                                                    const float splitSize,
-                                                                   std::shared_ptr<Pane> newPane);
+                                                                   std::shared_ptr<Pane> newPane,
+                                                                   bool animate = true);
 
     void _CreateRowColDefinitions();
     void _ApplySplitDefinitions();
@@ -331,12 +354,14 @@ private:
     void _UpdateBorders();
     void _EnsureAgentChip();
     void _UpdateAgentChipBackground();
+    void _SetFocusBorderEnabled(bool value);
     Borders _GetCommonBorders();
     winrt::Windows::UI::Xaml::Media::SolidColorBrush _ComputeBorderColor();
 
     bool _Resize(const winrt::Microsoft::Terminal::Settings::Model::ResizeDirection& direction);
 
     std::shared_ptr<Pane> _FindParentOfPane(const std::shared_ptr<Pane> pane);
+    std::shared_ptr<Pane> _FindVisibleLeaf(std::optional<uint32_t> id = std::nullopt);
     std::pair<PanePoint, PanePoint> _GetOffsetsForPane(const PanePoint parentOffset) const;
     bool _IsAdjacent(const PanePoint firstOffset, const PanePoint secondOffset, const winrt::Microsoft::Terminal::Settings::Model::FocusDirection& direction) const;
     PaneNeighborSearch _FindNeighborForPane(const winrt::Microsoft::Terminal::Settings::Model::FocusDirection& direction,

@@ -20,12 +20,17 @@ Agent or human CLI --> wta/wtcli --> COM IProtocolServer --> Windows Terminal
 ```
 
 - **WTA** (`tools/wta/`) is the Rust orchestrator.
-- **ACP** means Agent Client Protocol. `wta-master` lazily owns a pool of agent
+- **ACP** means Agent Client Protocol. `wta-master` owns a pool of agent
   CLI processes keyed by agent identity, execution source, and command; helpers
   using the same key share one process and multiplex sessions through it.
+  Installed, policy-allowed native host agents other than Gemini and Antigravity
+  initialize in the background at master startup and remain resident. Gemini and
+  Antigravity are excluded from automatic sidebar discovery; explicit selections
+  initialize on demand.
 - **WT Protocol** is the terminal-control boundary. `wtcli.exe` activates
   `IProtocolServer` through the package COM registration.
-- **Session MCP** exposes `request_terminal_actions` and `request_user_input`.
+- **Session MCP** exposes `run_command_in_current_shell`, `create_workspace`,
+  `delegate_task_in_new_workspace`, and `request_user_input`.
   It routes requests to the owning helper and never executes terminal actions
   itself.
 - Agent panes are ordinary `ConptyConnection` panes hosting `wta-helper`; C++
@@ -36,9 +41,9 @@ See `doc/specs/Multi-window-agent-pane.md` for the detailed lifecycle and
 
 ## Supported agents and settings
 
-Built-in ACP and delegation providers are Copilot, Claude, Codex, Gemini, and
-OpenCode. Custom providers use a `custom:<name>` ID plus the matching custom
-command setting.
+Built-in ACP and delegation providers are Copilot, Claude, Codex, Gemini,
+OpenCode, and Antigravity. Custom providers use a `custom:<name>` ID plus the
+matching custom command setting.
 
 ```jsonc
 {
@@ -82,8 +87,9 @@ Important invariants:
   ACP session, or chat history.
 - Per-tab events carry tab and window identity. Route responses to the owning
   tab instead of broadcasting across panes or windows.
-- Autofix requires a connected helper session. Failures received before the
-  session connects are not replayed later.
+- Autofix detection and its actionable hint do not wait for ACP readiness.
+  The running helper captures failures and queues fix requests until connected;
+  events missed before the helper subscribed are not recovered.
 - Terminal mutation requested by an agent goes through the confirmation-gated
   session MCP action path. Agent-owned shell tools are a separate execution
   path.
@@ -146,6 +152,13 @@ After C++, XAML, IDL, packaging, resource, or mixed Debug changes, deploy with:
 Do not perform a full package deployment for a `wta.exe`-only change. Static
 assets such as `wt-agent-hooks` do require packaging.
 
+When parallel worktrees need their own Dev deployments, follow
+[`doc/dev-worktree-package.md`](doc/dev-worktree-package.md) and the separate
+worktree manifest template. Use temporary, uncommitted identity, single-instance,
+COM and E2E overrides; never replace another worktree's registered
+Dev layout. Ordinary Dev builds remain unchanged. Package isolation does not
+make foreground keyboard/mouse or other desktop-global tests parallel-safe.
+
 ## Runtime data and diagnostics
 
 Packaged state and cache data are package-private:
@@ -160,16 +173,21 @@ path helpers; do not hard-code `%TEMP%` or a bare LocalAppData path.
 
 Primary logs are:
 
-- `wta-main_master.log`
-- `wta-main_helper-{pid}.log`
-- `wta-cli.log`
-- `wta-delegate.log`
-- `wta-probe.log`
-- `wta-install-hooks.log`
+- `wta-main_master.<UTC-date>.log`
+- `wta-main_helper-{pid}.<UTC-date>.log`
+- `wta-cli.<UTC-date>.log`
+- `wta-delegate.<UTC-date>.log`
+- `wta-probe.<UTC-date>.log`
+- `wta-install-hooks.<UTC-date>.log`
+- `wta-panic.<UTC-date>.log`
 - `wta-ensure-host.log`
 - `wta-acp-debug.log`
 - `terminal-agent-pane.log`
-- `hook-trace.log`
+
+Rust WTA streams with dated names rotate daily and retain up to three matching
+files. If a daily writer cannot initialize, that stream uses the fixed
+`wta-<stream>.log` name in the same directory. Per-PID helper logs are also
+reclaimed after three days.
 
 Use `WTA_LOG=debug` or `WTA_LOG=trace` for additional Rust tracing. See
 `tools/wta/README.md` for current diagnostics and CLI usage.

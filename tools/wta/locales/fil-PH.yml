@@ -8,8 +8,13 @@ setup.title.sign_in: "Kailangang mag-sign in"
 # %{agent} ay pinapalitan ng display name ng agent sa runtime.
 setup.subtitle.copilot_missing: "Ang agent mong \"%{agent}\" ay hindi pa naka-install. Sundin ang mga hakbang sa ibaba para i-install ito. Para magpalit ng agent, pumunta sa Matalinong Terminal Settings > Agent."
 setup.subtitle.agent_missing: "Ang agent mong \"%{agent}\" ay hindi pa naka-install. Mangyaring i-install nang manu-mano, pagkatapos ay subukang muli. Para magpalit ng agent, pumunta sa Matalinong Terminal Settings > Agent."
-setup.subtitle.copilot_auth: "Ang agent mong \"%{agent}\" ay nangangailangan ng authentication. Sundin ang mga hakbang sa ibaba para mag-sign in. Para magpalit ng agent, pumunta sa Matalinong Terminal Settings > Agent."
-setup.subtitle.agent_auth: "Ang agent mong \"%{agent}\" ay nangangailangan ng authentication. Mangyaring mag-sign in sa pamamagitan ng agent, pagkatapos ay piliin ang \"Naka-sign in na ako\" sa ibaba. Para magpalit ng agent, pumunta sa Matalinong Terminal Settings > Agent."
+setup.subtitle.authentication_required: "Ang agent mong \"%{agent}\" ay nangangailangan ng authentication."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "Sundin ang mga hakbang sa ibaba para mag-sign in."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "Mangyaring mag-sign in sa pamamagitan ng agent, pagkatapos ay piliin ang \"Naka-sign in na ako\" sa ibaba."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "Pumili ng paraan ng pag-sign in para magpatuloy dito."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "Para magpalit ng agent, pumunta sa Matalinong Terminal Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "Hindi namin masimulan ang %{agent}."
+setup.subtitle.acp_missing: "Hindi pa naka-install ang ACP server para sa %{agent}. Awtomatiko itong mai-install."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(Awtomatikong mai-install)"
 setup.option.signin: "Mag-sign in sa %{agent}"
 setup.option.retry_detection: "Subukang muli"
 setup.option.retry_auth: "Naka-sign in na ako — subukang kumonekta muli"
+setup.option.retry_connection: "Subukang kumonekta muli"
 setup.status.installing: "Ini-install..."
+setup.status.installing_copilot_cli: "Ini-install ang GitHub Copilot CLI"
+setup.status.installing_acp: "Ini-install ang ACP para sa %{agent}"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "Kumokonekta sa %{agent}"
 setup.status.install_failed: "Nabigo ang pag-install: "
 setup.status.installing_winget: " Ini-install sa pamamagitan ng winget..."
+setup.error.install_start_failed: "Hindi masimulan ang installer. Piliin ang \"Subukang muli\" para subukang muli."
+setup.error.install_timed_out: "Nag-time out ang pag-install. Piliin ang \"Subukang muli\" bago magsimula ng panibagong pag-install."
+setup.error.install_detection_timed_out: "Tapos na ang pag-install, pero hindi pa nakikita ang Copilot. Piliin ang \"Subukang muli\" para suriin muli."
 
 # ── Auth flow (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - acronym, common usage across Microsoft localizations
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Domain ng enterprise: "
 auth.enterprise_hint_footer: "  Enter para mag-sign in · Esc para gamitin ang github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Pindutin ang Enter para subukang muli, o Esc para gamitin ang github.com. Mga karaniwang sanhi: maling na-type o hindi maabot na domain, nag-expire na code, o walang access sa Copilot ang iyong account sa host na iyon."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Pindutin ang Enter para subukang muli, o Esc para bumalik."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "Kumpletuhin ang pag-sign in sa iyong browser. Pindutin ang Esc para kanselahin ang paghihintay."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "Hindi bumukas ang browser? Gamitin ang link na ito para mag-sign in. O: buksan · Y: kopyahin."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "Hindi mabuksan ang browser. Manu-manong buksan ang link para mag-sign in."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "Hindi makopya ang link para mag-sign in. Manu-manong piliin at kopyahin ito."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "Hindi natapos sa oras ang pag-sign in. Subukang muli kapag handa ka na."  # Sign-in wait timeout; the user can retry later.
 
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Nag-iisip…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "Maligayang pagdating sa Matalinong Terminal!"
-chat.welcome_disclaimer: "Gumagamit ang Matalinong Terminal ng AI. Suriin ang mga pagkakamali."
+chat.welcome_disclaimer: "Gumagamit ang Matalinong Terminal ng AI."
 chat.plan_header: "Plano:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "Awtomatikong na-diagnose ang kamakailang pagkabigo ng command"
 chat.turn_canceled: "(kinansela)"
 chat.turn_executed: "→ naisagawa: %{title}"
+# Mga permanenteng label ng kategorya ng tool na ipinapakita pagkatapos ng pananda ng katayuan at bago ang paksa.
+chat.tool_kind.run: "Patakbuhin"
+chat.tool_kind.insert: "Ilagay"
+chat.tool_kind.read: "Basahin"
+chat.tool_kind.search: "Hanapin"
+chat.tool_kind.edit: "I-edit"
+chat.tool_kind.delete: "Tanggalin"
+chat.tool_kind.move: "Ilipat"
+chat.tool_kind.fetch: "Kunin"
+chat.tool_kind.think: "Mag-isip"
+chat.tool_kind.mode: "Mode"
+chat.tool_kind.other: "Tool"
 
 # ── Input placeholders (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "Magtanong ng kahit ano, / para sa mga command.."  # {Locked="/"}
@@ -97,23 +126,73 @@ agent.install.launch_failed: "Hindi mailunsad ang winget: %{error}"
 agent.install.winget_exited: "Hindi inaasahang lumabas ang winget: %{error}"
 agent.install.winget_failed_code: "Nabigo ang winget install (exit code %{code})"
 agent.install.unsupported: "Hindi suportado ang awtomatikong pag-install para sa %{agent}"
+agent.install.acp_failed: "Hindi ma-install ang ACP server para sa %{agent}: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "Tiyaking naka-install ang %{name} at nasa iyong PATH."  # {Locked="PATH"}
 
 # ── Agents view (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "Naglo-load..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - key combinations, do not translate
 agents.footer_hint: "(↑ ↓ para mag-navigate • Enter para magbukas ng session • Esc para lumabas • F5 para mag-refresh • / para maghanap)"
-agents.status.active: "Aktibo"
+agents.status.active: "Nagtatrabaho"
 agents.status.waiting_for_input: "Naghihintay ng input"
 agents.status.error: "May error"
 agents.status.idle: "Walang ginagawa"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "Nakumpleto"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "Ginagamit"
 
 # ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. para ipakita/itago ang agent pane • Ctrl+Shift+/ para ipakita/itago ang agent session)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "Mga mensahe sa pila: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "Mga mensahe sa pila: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "Puno na ang pila. Napanatili ang iyong input."
+queue.enqueued: "Naidagdag sa pila ang mensahe."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "Kinansela ang %{count} mensahe sa pila. Maaari kang magpadala ng bagong mensahe."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "Ang mga mensahe sa pila ay para sa pag-uusap na ito. Ipadala o itapon ang mga ito bago magpalit ng session o configuration."
+queue.paused_header: "Pansamantalang nakahinto: %{count} naghihintay; hindi awtomatikong ipapadala"  # Pinned heading: automatic sending is stopped
+queue.recall: "Ibalik ang huli"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "Ipadala ang natitira"  # Button: resume sending pending requests
+queue.discard: "Itapon ang natitira"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "Isumite o burahin ang kasalukuyang draft bago ibalik ang isang kahilingan mula sa pila."
+queue.enqueued_paused: "Idinagdag sa nakahintong pila. Piliin ang Ipadala ang natitira para simulan ito."
+queue.resubmit: "Kailangang isumite muli"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "Hindi pa maipadala ang mga naghihintay na kahilingan. Ayusin ang koneksyon o tapusin ang aktibong pakikipag-ugnayan; ibalik at isumite muli ang mga nag-expire na kahilingan sa pag-aayos."
+queue.stopped: "Itinigil ang awtomatikong pagpapadala. Pinanatili ang mga naghihintay na kahilingan ng user."
+queue.capture_failed: "Hindi mapanatili ang konteksto ng error: %{error}"
+queue.auto: "Awtomatikong pag-aayos"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "Kailangang tahasang tukuyin ang pinagmulang pane para makuha ang konteksto para sa awtomatikong pag-aayos."
+queue.snapshot_source_unavailable: "Hindi available ang pinagmulang pane %{pane} para sa awtomatikong pag-aayos."
+queue.snapshot_shell_unavailable: "Walang konteksto ng shell ang pinagmulang pane %{pane} para sa awtomatikong pag-aayos."
+queue.snapshot_cwd_unavailable: "Walang working directory ang pinagmulang pane %{pane} para sa awtomatikong pag-aayos."
+queue.snapshot_output_unavailable: "Walang nababasang output ang pinagmulang pane %{pane} para sa awtomatikong pag-aayos."
+queue.snapshot_context_changed: "Nagbago ang command sa pinagmulang pane %{pane} bago na-save ang konteksto ng error nito."
+
 # ── Connection state ────────────────────────────────────────────────────────
-connection.starting: "Sinisimulan ang agent..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "Inihahanda ang koneksyon sa agent..."
 connection.reconnecting: "Kumokonekta muli..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "Sinisimulang muli ang agent..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "Kumokonekta sa lokal na coordinator..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "Sinisimulan ang koneksyon sa agent..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "Pinapatunayan ang pagkakakilanlan ng user sa agent..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "Binabasa ang listahan ng mga session..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "Gumagawa ng session ng agent..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "Itinatakda ang modelo ng session: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (ipinagpapatuloy ang %{session_id})"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "Kumokonekta sa agent…"
 connection.lost: "Nawala ang koneksyon sa agent. I-type ang /restart para kumonektang muli."  # {Locked="/restart"}
 
@@ -134,8 +213,8 @@ system.resuming_session: "Ipinagpapatuloy ang session %{session_id}..."
 system.unknown_command: "Hindi kilalang command \"%{command}\" — ipinadala bilang prompt. I-type ang /help para sa listahan."  # {Locked="/help"}
 system.busy_use_stop: "Hintaying matapos ang kasalukuyang prompt, o mag-/stop muna."  # {Locked="/stop"}
 system.cannot_focus_session: "Hindi ma-focus ang session %{session_id}: mukhang live ito pero wala pang naka-bind na pane GUID. Subukan muli pagkalipas ng ilang sandali."
-system.cannot_resume_no_load_session: "Hindi maipagpatuloy sa agent pane: hindi in-advertise ng %{agent} ang ACP `loadSession` capability. Pindutin ang Enter (nang walang Shift) para ipagpatuloy na lang sa bagong terminal pane."  # {Locked="ACP","loadSession","Enter","Shift"}
-system.cannot_resume_no_resume_flag: "Hindi maipagpatuloy ang %{agent} session: walang `--resume`-style flag ang agent na ito. Pindutin ang Shift+Enter para subukang ipagpatuloy sa loob ng agent pane sa pamamagitan ng ACP."  # {Locked="--resume","Shift","Enter","ACP"}
+system.cannot_resume_no_load_session: "Hindi maipagpatuloy sa agent pane: hindi in-advertise ng %{agent} ang ACP `loadSession` capability."  # {Locked="ACP","loadSession"}
+system.cannot_resume_no_resume_flag: "Hindi maipagpatuloy ang %{agent} session: walang `--resume`-style flag ang agent na ito."  # {Locked="--resume"}
 system.cannot_resume_unknown_agent: "Hindi maipagpatuloy ang session %{session_id}: hindi kilala ng build na ito ang source agent nito."
 system.cannot_resume_phantom_via_flag: "Hindi maipagpatuloy ang %{agent} session %{session_id}: nagsimula ito pero hindi kailanman nakaipon ng anumang pag-uusap, kaya tatanggihan ng %{agent} mismo ang resume. Inaalis ang row."
 system.cannot_resume_phantom_via_load: "Hindi maipagpatuloy ang %{agent} session %{session_id}: nagsimula ito pero hindi kailanman nakaipon ng anumang pag-uusap, kaya tatanggihan ng %{agent} ang load. Inaalis ang row."
@@ -177,7 +256,7 @@ hooks.marketplace_path_stale: "⚠ luma na ang marketplace path"
 hooks.installed_but_disabled: "⚠ naka-install pero naka-disable"
 hooks.not_installed: "✗ hindi naka-install"
 hooks.uninstall_skipped: "nilaktawan (wala ang CLI sa PATH)"
-hooks.install_attempted: "Sinubukang i-install ang wt-agent-hooks (idempotent). Patakbuhin ang `wta hooks status` para suriin ang resulta. Trace log: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ Naka-install ang wt-agent-hooks para sa %{clis}"
 
 # ── Relative time and date formatting ─────────────────────────────────────
 time.just_now: "ngayon lang"
@@ -228,4 +307,8 @@ config_picker.title: "Configuration ng session (↑ ↓ • Enter • Esc)"
 system.no_config_options: "Walang inianunsyong anumang pwedeng i-configure na opsyon sa session ang nakakonektang agent."
 # {option} is an Agent-provided option name; {error} is the ACP error.
 system.config_update_failed: "Bigo sa pag-update ng %{option}: %{error}"
+system.yolo_disable_pending: "hindi pa kinukumpirma ng tagapagbigay ng agent ang kinakailangang hindi pribilehiyadong estado ng session"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: Naka-disable ang awtomatikong pag-apruba ayon sa patakaran ng iyong organisasyon."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "Hindi kilalang modelo %{model} — i-type ang /model para makita ang available na listahan."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "Hindi namin makita ang \"%{agent}\" sa kapaligiran ng pag-login ng %{distro}. Suriin ang pagkaka-install, PATH, at profile ng shell ng Linux user na ito, pagkatapos ay subukang muli."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

@@ -22,15 +22,23 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <!--
-            Spec A §5.1: the first column is the vertical-tabs rail. Width
-            defaults to 0 so horizontal layouts render identically; code-behind
-            (_ApplyVerticalLayoutReshape) sets the width and moves TabRow into
-            column 0 with RowSpan=4 when the layout flips to vertical.
+            Spec A §5.1: code-behind assigns the vertical rail to the leading
+            column for the active flow direction. Its width defaults to 0 so
+            horizontal layouts render identically.
         -->
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="VerticalRailColumn" Width="0" />
-            <ColumnDefinition Width="*" />
+            <ColumnDefinition x:Name="TrailingColumn"
+                              Width="*" />
         </Grid.ColumnDefinitions>
+
+        <local:TabStrip x:Name="VerticalTabStrip"
+                        Grid.Row="0"
+                        Grid.RowSpan="4"
+                        Grid.Column="0"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch"
+                        Visibility="Collapsed" />
 
         <local:TabRowControl x:Name="TabRow"
                              Grid.Row="0"
@@ -79,18 +87,6 @@
             </mux:InfoBar>
         </StackPanel>
 
-        <!-- Solid filler behind TabContent so any transparent edge pixels
-             (pane border, padding rounding, etc.) between the pane and the
-             BottomBar read as a seamless continuation of the BottomBar
-             instead of showing the desktop behind the window. Uses the
-             BottomBar color so the gap — if any — visually merges into
-             the bar. Declared before TabContent so it sits behind. -->
-        <Border x:Name="TabContentFiller"
-                Grid.Row="2"
-                Grid.ColumnSpan="2"
-                Background="#000000"
-                IsHitTestVisible="False" />
-
         <Grid x:Name="TabContent"
               Grid.Row="2"
               Grid.ColumnSpan="2"
@@ -105,37 +101,18 @@
              window chrome, but its state reflects the *active tab*'s agent
              pane (toggle lit when active tab has an AgentPaneContent,
              diagnostics from the active tab's autofix state, etc.).
-             Wrapped in a Border so we can draw a 1-pixel divider between
-             the terminal pane and the bar. The divider is a child Border
-             (not BorderThickness) because XAML's BorderBrush paints the
-             thickness strip OUTSIDE the Background fill — so a
-             semi-transparent BorderBrush would alpha-blend against the
-             transparent window underneath instead of the bar's black.
-             Stacking a 1px Border on top of the solid-black outer Border
-             makes the alpha blend correctly. -->
+             The background and top border use the TabViewBackground theme resource. -->
         <Border x:Name="BottomBarRoot"
                 Grid.Row="3"
                 Grid.ColumnSpan="2"
-                Background="#000000"
+                Background="{ThemeResource TabViewBackground}"
+                BorderBrush="{ThemeResource TabViewBackground}"
+                BorderThickness="0,1,0,0"
                 VerticalAlignment="Top">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="1" />
-                <RowDefinition Height="40" />
-            </Grid.RowDefinitions>
-
-            <!-- Divider: design spec #FFFFFF26 (= XAML #26FFFFFF, white 15% alpha).
-                 Sits on the outer Border's #000000, so it renders as a subtle
-                 dark-gray hairline. -->
-            <Border Grid.Row="0" Background="#26FFFFFF" />
-
         <Grid x:Name="BottomBar"
-              Grid.Row="1"
+              Height="40"
               Padding="12,0,12,0"
               HorizontalAlignment="Stretch">
-            <Grid.Background>
-                <SolidColorBrush Color="#000000" />
-            </Grid.Background>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -183,9 +160,9 @@
             </Button>
 
             <!-- Button 2: Diagnostics / Warning — clickable once a fix is armed.
-                 Starts Collapsed: the group only appears once the active tab's
-                 helper ACP session reaches Connected (gated in
-                 _UpdateBottomBarState off the agent_status event). -->
+                 Starts Collapsed: the group only appears while the active tab
+                 has error detection enabled and an error to report, even
+                 while its agent is connecting. -->
             <StackPanel x:Name="DiagnosticsGroup"
                         Grid.Column="1"
                         Orientation="Horizontal"
@@ -198,7 +175,6 @@
                         Padding="6,0"
                         Background="Transparent"
                         BorderBrush="Transparent"
-                        Opacity="0.5"
                         IsEnabled="False"
                         ToolTipService.ToolTip="Diagnostics"
                         Click="_DiagnosticsButtonOnClick">
@@ -220,10 +196,12 @@
                         <FontIcon x:Name="DiagnosticsIcon"
                                   FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                   FontSize="16"
-                                  Glyph="&#xE7BA;" />
+                                  Glyph="&#xE7BA;"
+                                  Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                         <TextBlock x:Name="DiagnosticsLabel"
                                    FontSize="12"
                                    VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                    Visibility="Collapsed" />
                     </StackPanel>
                 </Button>
@@ -239,10 +217,6 @@
                         Margin="12,0"
                         Visibility="Collapsed" />
 
-            <!-- Button 3: Session list toggle — opens the agent pane (if needed)
-                 and switches wta into the Agents/sessions view. Mirrors the
-                 Ctrl+Shift+/ keybinding. Anchored to the right edge of the
-                 BottomBar via the spacer column (Column 2, Width="*"). -->
             <Button x:Name="SessionToggleButton"
                     Grid.Column="3"
                     Width="32"
@@ -250,36 +224,30 @@
                     Padding="0"
                     Background="Transparent"
                     BorderBrush="Transparent"
+                    Visibility="Collapsed"
                     Click="_SessionToggleButtonOnClick">
                 <ToolTipService.ToolTip>
                     <ToolTip>
                         <StackPanel>
-                            <TextBlock Text="Show sessions"
+                            <TextBlock x:Name="SessionToggleLabel"
                                        FontFamily="Segoe UI Variable"
                                        FontSize="12"
-                                       FontWeight="Normal"
                                        LineHeight="16" />
                             <TextBlock Text="Ctrl+Shift+/"
                                        FontFamily="Segoe UI Variable"
                                        FontSize="12"
-                                       FontWeight="Normal"
                                        LineHeight="16"
                                        Opacity="0.7" />
                         </StackPanel>
                     </ToolTip>
                 </ToolTipService.ToolTip>
-                <Image Width="16"
-                       Height="16"
-                       Stretch="Uniform">
-                    <Image.Source>
-                        <SvgImageSource UriSource="ms-appx:///AgentIcons/session.svg"
-                                        RasterizePixelWidth="32"
-                                        RasterizePixelHeight="32" />
-                    </Image.Source>
-                </Image>
+                <FontIcon x:Name="SessionToggleIcon"
+                          FontFamily="Segoe MDL2 Assets"
+                          FontSize="16"
+                          Glyph="&#xE8FD;"
+                          Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
             </Button>
 
-        </Grid>
         </Grid>
         </Border>
 
@@ -418,6 +386,45 @@
                          x:Load="False"
                          IsLightDismissEnabled="True"
                          Subtitle="{x:Bind WindowProperties.WindowNameForDisplay, Mode=OneWay}" />
+
+        <mux:TeachingTip x:Name="SidebarIntroductionTip"
+                         AutomationProperties.AutomationId="SidebarIntroductionTip"
+                         Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}"
+                         x:Load="False"
+                         CloseButtonClick="_OnSidebarIntroductionCloseButtonClick"
+                         Closed="_OnSidebarIntroductionClosed"
+                         IsLightDismissEnabled="False"
+                         PreferredPlacement="Right">
+            <mux:TeachingTip.Content>
+                <StackPanel Width="290"
+                            Margin="0,-6,0,0">
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="8">
+                        <TextBlock x:Name="SidebarIntroductionTitleText"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   MaxWidth="185"
+                                   TextWrapping="Wrap" />
+                        <Border x:Name="SidebarIntroductionNewBadgeContainer"
+                                MinHeight="18"
+                                MaxWidth="56"
+                                Padding="6,0"
+                                Background="#60CDFF"
+                                CornerRadius="9"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="SidebarIntroductionNewBadge"
+                                       FontSize="12"
+                                       Foreground="#000000"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock x:Name="SidebarIntroductionDescriptionText"
+                               FontSize="14"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </mux:TeachingTip.Content>
+        </mux:TeachingTip>
 
         <mux:TeachingTip x:Name="WindowRenamer"
                          x:Uid="WindowRenamer"

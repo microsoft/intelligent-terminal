@@ -1,18 +1,50 @@
 use crossterm::event::{KeyEvent, MouseEvent};
 
 use super::{
-    AcpModelInfo, AcpSessionConfigOption, AvailableAgent, DebugMessage, PermOption, PlanEntry,
-    PreflightResult,
+    AcpModelInfo, AcpSessionCommand, AcpSessionConfigOption, AvailableAgent, DebugMessage,
+    PermOption, PlanEntry, PreflightResult,
 };
 
 pub enum AppEvent {
     Key(KeyEvent),
     Mouse(MouseEvent),
     Tick,
+    AutofixSnapshotReady {
+        request_id: u64,
+        result: Result<crate::protocol::acp::client::AutofixSnapshot, String>,
+    },
+    RecommendationExecutionSettled {
+        tab_id: String,
+        prompt_id: u64,
+        success: bool,
+    },
     RevealTick,
     Resize(u16, u16),
     FocusChanged(bool),
     ConnectionStage(String),
+    AcpAuthenticationMethods {
+        agent_id: String,
+        source: crate::agent_source::AgentSource,
+        methods: Vec<agent_client_protocol::schema::v1::AuthMethod>,
+    },
+    AcpAuthenticationBrowser {
+        attempt_id: uuid::Uuid,
+        url: String,
+    },
+    SourceLoginProgress {
+        agent_id: String,
+        source: crate::agent_source::AgentSource,
+        generation: u64,
+        device_code: String,
+        verify_url: String,
+    },
+    SourceLoginComplete {
+        agent_id: String,
+        source: crate::agent_source::AgentSource,
+        generation: u64,
+        success: bool,
+        error: Option<String>,
+    },
     /// Native cloud catalog carried over the private helper↔master channel.
     /// Kept separate from the current session's ACP-advertised models so a
     /// BYOK session that reports no selector cannot erase clean-probed models.
@@ -26,10 +58,26 @@ pub enum AppEvent {
         current_model_id: Option<String>,
         load_session_supported: bool,
         image_supported: bool,
+        session_capabilities_ready: bool,
+        telemetry_byok_binding: Option<bool>,
+    },
+    /// The old helper↔master ACP task has closed its pipe intentionally and
+    /// the stable helper process may start the replacement connection.
+    AgentReconnectReady(crate::protocol::acp::client::AgentReconnectRequest),
+    /// The ACP task exited before it could consume a queued reconnect request.
+    AgentClientFailed,
+    SessionTelemetryBound {
+        tab_id: String,
+        session_id: String,
+        observation_id: uuid::Uuid,
     },
     SessionAttached {
         tab_id: String,
         session_id: String,
+        /// Present only for a session lazily created by this exact prompt.
+        /// Lifecycle-created sessions (`/new`, `session/load`, startup
+        /// fallback) are not prompt-owned.
+        prompt_id: Option<u64>,
         available_models: Vec<AcpModelInfo>,
         current_model_id: Option<String>,
     },
@@ -45,9 +93,35 @@ pub enum AppEvent {
         available_models: Vec<AcpModelInfo>,
         current_model_id: Option<String>,
     },
+    RuntimeYoloReconcileCompleted {
+        reconcile_id: u64,
+        fail_closed: bool,
+        restart_required: bool,
+        result: Result<(), String>,
+    },
+    YoloControlOwnerChanged {
+        session_id: String,
+    },
+    ModelSetCompleted {
+        request_id: uuid::Uuid,
+        session_id: String,
+        model: String,
+        pane_override: bool,
+    },
+    ModelSetFailed {
+        request_id: uuid::Uuid,
+        session_id: String,
+        model: String,
+        pane_override: bool,
+        message: String,
+    },
     SessionConfigUpdated {
         session_id: String,
         options: Vec<AcpSessionConfigOption>,
+    },
+    SessionCommandsUpdated {
+        session_id: String,
+        commands: Vec<AcpSessionCommand>,
     },
     SessionConfigSetCompleted {
         session_id: String,
@@ -59,21 +133,27 @@ pub enum AppEvent {
         session_id: String,
         config_id: String,
         message: String,
+        restart_required: bool,
     },
     TabError {
         tab_id: String,
+        message: String,
+    },
+    PromptError {
+        tab_id: String,
+        prompt_id: u64,
         message: String,
     },
     TabSystemMessage {
         tab_id: String,
         message: String,
     },
-    AgentPasteTextReady {
+    AgentPasteReady {
         tab_id: String,
         generation: u64,
-        text: String,
+        content: crate::win32::ClipboardPaste,
     },
-    AgentPasteTextFailed {
+    AgentPasteFailed {
         tab_id: String,
         generation: u64,
         error: String,
@@ -91,6 +171,20 @@ pub enum AppEvent {
         failure: crate::protocol::acp::failure::AgentFailure,
         message: String,
     },
+    /// A non-authentication failure from the helper's initial ACP connection.
+    /// It belongs to startup/setup diagnostics, not the conversation history.
+    InitialAgentStartupFailed {
+        failure: crate::protocol::acp::failure::AgentFailure,
+        message: String,
+    },
+    /// The helper's pipe to wta-master closed. A retained helper reconnects
+    /// its existing immutable binding over the stable pipe.
+    MasterDisconnected,
+    /// The ACP client has conclusively retired its transport and no prompt
+    /// or lifecycle task owned by that client can produce more events.
+    /// Releases cancellation barriers for both dispatched and still-queued
+    /// prompts.
+    AgentTransportRetired,
     AgentSoftStop {
         session_id: String,
         reason: crate::protocol::acp::soft_stop::SoftStopReason,
@@ -114,10 +208,15 @@ pub enum AppEvent {
     },
     UserMessageReplayChunk {
         session_id: String,
+        message_id: Option<String>,
         text: String,
     },
     AgentMessageEnd {
         session_id: String,
+    },
+    PromptCancellationSettled {
+        prompt_id: u64,
+        started: bool,
     },
     TimingMetric {
         session_id: String,
@@ -129,6 +228,7 @@ pub enum AppEvent {
         title: String,
         status: String,
         kind: crate::app::ToolCallKind,
+        query: Option<crate::app::ToolCallOutput>,
         /// See `ChatMessage::ToolCall::location`.
         location: Option<String>,
         /// See `ChatMessage::ToolCall::location_is_command`.
@@ -145,6 +245,8 @@ pub enum AppEvent {
         title: Option<String>,
         status: Option<String>,
         kind: Option<crate::app::ToolCallKind>,
+        /// Omitted input leaves the retained query unchanged.
+        query: Option<crate::app::ToolCallOutput>,
         /// `Some` only when the agent's `tool_call_update` actually
         /// reported new `locations`/`raw_input` — `None` means "no
         /// change", so the existing card's location hint (if any) is
@@ -210,7 +312,11 @@ pub enum AppEvent {
         tab_id: Option<String>,
         params: serde_json::Value,
     },
-    AgentInstallComplete,
+    AgentInstallComplete {
+        request_id: u64,
+        agent_id: String,
+        outcome: crate::agent_check::AgentInstallOutcome,
+    },
     LoginProgress {
         device_code: String,
         verify_url: String,
@@ -234,12 +340,18 @@ pub enum AppEvent {
         wsl_sources: Vec<AvailableAgent>,
     },
     PreflightComplete(PreflightResult),
+    AgentReconnectPreflightComplete {
+        operation_id: String,
+        generation: u64,
+        result: PreflightResult,
+    },
     AgentSessionEvent(crate::agent_sessions::SessionEvent),
     AliveSnapshotLoaded(Vec<crate::session_registry::SessionInfo>),
     AliveSessionAdded(crate::session_registry::SessionInfo),
-    AliveSessionRemoved(agent_client_protocol::schema::v1::SessionId),
+    AliveSessionRemoved(crate::session_registry::SessionRemovedParams),
     AliveJoinUpgrade(Vec<(String, Option<String>)>),
     SessionsChanged,
+    SessionsFallbackTick,
     DirectTerminalActionProposal {
         context: crate::agent_tools::action_proposal::channel::ValidationContext,
         payload: String,

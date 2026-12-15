@@ -83,11 +83,18 @@
     <ApplicationDefinition Include="UnitTestApp.xaml">
       <SubType>Designer</SubType>
     </ApplicationDefinition>
+    <Content Include="$(OpenConsoleDir)src\cascadia\CascadiaPackage\ProfileGeneratorIcons\PowerShell.png">
+      <Link>taef.png</Link>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <AppxManifest Include="Package.appxmanifest">
       <SubType>Designer</SubType>
     </AppxManifest>
+    <Content Include="$(OpenConsoleDir)src\cascadia\CascadiaPackage\AgentIcons\Masks\*.png">
+      <Link>AgentIcons\Masks\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="UnitTestApp.xaml.cpp">
@@ -141,9 +148,28 @@
 
   <ItemGroup>
     <TestDll Include="$(OpenConsoleCommonOutDir)\LocalTests_TerminalApp\TerminalApp.LocalTests.dll" />
+    <AgentProfileIcon Include="$(OpenConsoleDir)src\cascadia\CascadiaPackage\AgentIcons\*.svg" />
+    <Content Include="@(TestDll)">
+      <Link>%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(OpenConsoleDir)src\cascadia\TerminalApp\App.xaml">
+      <Link>TerminalApp\App.xaml</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(TAEFPackagePathRoot)\build\Binaries\$(_TAEFPlatformName)\Wex.Common.dll;
+                      $(TAEFPackagePathRoot)\build\Binaries\$(_TAEFPlatformName)\Wex.Logger.dll;
+                      $(TAEFPackagePathRoot)\build\Binaries\$(_TAEFPlatformName)\Wex.Communication.dll;
+                      $(TAEFPackagePathRoot)\build\Binaries\$(_TAEFPlatformName)\TE.Common.dll;
+                      $(TAEFPackagePathRoot)\build\Binaries\$(_TAEFPlatformName)\Conduit.Broker.dll">
+      <Link>%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
-  <Target Name="AfterBuild" Inputs="@(TestDll)" Outputs="@(TestDll->'$(TargetDir)'\%(Filename)%(Extension)')">
+  <Target Name="AfterBuild"
+          Inputs="@(TestDll);@(AgentProfileIcon)"
+          Outputs="@(TestDll->'$(TargetDir)%(Filename)%(Extension)');@(AgentProfileIcon->'$(TargetDir)AgentIcons\%(Filename)%(Extension)')">
 
     <!-- Use this to auto-find all the dll's that TerminalConnection produces. We
       don't roll these up automatically, so we'll need to copy them manually
@@ -173,6 +199,10 @@
           UseHardLinksIfPossible="true"
           SkipUnchangedFiles="true" />
 
+    <Copy SourceFiles="@(AgentProfileIcon)"
+          DestinationFolder="$(TargetDir)AgentIcons"
+          SkipUnchangedFiles="true" />
+
     <!-- Copy some dlls which TerminalConnection is dependent upon that didn't
       get rolled up into this  directory -->
     <Copy SourceFiles="@(TerminalConnectionDlls)"
@@ -180,5 +210,11 @@
           UseHardLinksIfPossible="true"
           SkipUnchangedFiles="true" />
 
+  </Target>
+
+  <Target Name="PrepareAccessibilityHostAssets" AfterTargets="Build">
+    <Copy SourceFiles="$(OpenConsoleDir)src\cascadia\CascadiaPackage\ProfileGeneratorIcons\PowerShell.png"
+          DestinationFiles="$(TargetDir)\taef.png"
+          SkipUnchangedFiles="true" />
   </Target>
 </Project>

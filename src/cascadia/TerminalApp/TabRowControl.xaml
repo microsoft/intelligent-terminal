@@ -13,6 +13,73 @@
                   Background="{ThemeResource TabViewBackground}"
                   mc:Ignorable="d">
 
+    <ContentPresenter.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-resource:///Files/TerminalApp/SidebarLayoutResources.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="VerticalTitlebarDividerStyle"
+                   TargetType="Border">
+                <Setter Property="BorderBrush" Value="{ThemeResource SplitButtonBorderBrushDivider}" />
+                <Setter Property="BorderThickness" Value="0,0,1,1" />
+                <Setter Property="IsHitTestVisible" Value="False" />
+            </Style>
+            <ControlTemplate x:Key="VerticalRailToggleTemplate"
+                             TargetType="Button">
+                <!--  Keep the hit target larger than the visible affordance.  -->
+                <Grid x:Name="RailToggleRoot"
+                      Background="Transparent">
+                    <ContentPresenter x:Name="RailTogglePresenter"
+                                      Width="{StaticResource SidebarHoverBackgroundExtent}"
+                                      Height="{StaticResource SidebarHoverBackgroundExtent}"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      HorizontalContentAlignment="Center"
+                                      VerticalContentAlignment="Center"
+                                      Background="{TemplateBinding Background}"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      Control.IsTemplateFocusTarget="True"
+                                      CornerRadius="4"
+                                      FocusVisualMargin="{TemplateBinding FocusVisualMargin}"
+                                      FocusVisualPrimaryBrush="{TemplateBinding FocusVisualPrimaryBrush}"
+                                      FocusVisualPrimaryThickness="{TemplateBinding FocusVisualPrimaryThickness}"
+                                      FocusVisualSecondaryBrush="{TemplateBinding FocusVisualSecondaryBrush}"
+                                      FocusVisualSecondaryThickness="{TemplateBinding FocusVisualSecondaryThickness}"
+                                      Foreground="{TemplateBinding Foreground}" />
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="CommonStates">
+                            <VisualState x:Name="Normal" />
+                            <VisualState x:Name="PointerOver">
+                                <VisualState.Setters>
+                                    <Setter Target="RailTogglePresenter.Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                                    <Setter Target="RailTogglePresenter.Foreground" Value="{ThemeResource ButtonForegroundPointerOver}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Pressed">
+                                <VisualState.Setters>
+                                    <Setter Target="RailTogglePresenter.Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}" />
+                                    <Setter Target="RailTogglePresenter.Foreground" Value="{ThemeResource ButtonForegroundPressed}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Target="RailToggleRoot.Opacity" Value="0.4" />
+                                    <Setter Target="RailTogglePresenter.Background" Value="{ThemeResource ButtonBackgroundDisabled}" />
+                                    <Setter Target="RailTogglePresenter.Foreground" Value="{ThemeResource ButtonForegroundDisabled}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                        <VisualStateGroup x:Name="RailStates">
+                            <VisualState x:Name="RailExpanded" />
+                            <VisualState x:Name="RailCollapsed" />
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                </Grid>
+            </ControlTemplate>
+        </ResourceDictionary>
+    </ContentPresenter.Resources>
+
     <!--
         GH#13143: Make sure that the Background is actually TabViewBackground
         here, not Transparent. This is load bearing, for showTabsInTitlebar=false.
@@ -44,7 +111,8 @@
                  TabWidthMode="Equal">
 
         <mux:TabView.TabStripHeader>
-            <StackPanel Orientation="Horizontal">
+            <StackPanel x:Name="HorizontalChromeHeader"
+                        Orientation="Horizontal">
                 <!--  EA18 is the "Shield" glyph  -->
                 <FontIcon x:Name="ElevationShieldIcon"
                           x:Uid="ElevationShield"
@@ -55,7 +123,7 @@
                           Glyph="&#xEA18;"
                           Visibility="{x:Bind ShowElevationShield, Mode=OneWay}" />
 
-                <!--  Workspace/windows button  -->
+                <!--  Keep this button collapsed regardless of showWorkspacesButton until the workspace feature is generally available.  -->
                 <Button x:Name="WorkspaceDropdown"
                         x:Uid="WorkspaceDropdown"
                         Margin="4,0,0,4"
@@ -63,7 +131,7 @@
                         VerticalAlignment="Stretch"
                         Background="Transparent"
                         BorderThickness="0"
-                        Visibility="{x:Bind ShowWorkspacesButton, Mode=OneWay}">
+                        Visibility="Collapsed">
                     <Button.Content>
                         <StackPanel Orientation="Horizontal"
                                     Spacing="8">
@@ -87,7 +155,7 @@
         </mux:TabView.TabStripHeader>
 
         <mux:TabView.TabStripFooter>
-            <Grid>
+            <Grid x:Name="HorizontalChromeFooter">
                 <!--  Remove this border after WinUI 2.8  -->
                 <Border Height="1"
                         VerticalAlignment="Bottom"
@@ -178,12 +246,19 @@
 
     </mux:TabView>
 
+    <Canvas FlowDirection="LeftToRight"
+            IsHitTestVisible="False">
+        <!--  WinUI 2's BottomRight tail is 20 DIPs from the visible box edge.  -->
+        <Border x:Name="HorizontalTabsIntroductionTarget"
+                Width="40"
+                Height="1"
+                AutomationProperties.AccessibilityView="Raw" />
+    </Canvas>
+
     <!--
         PROTOTYPE — visibility flipped by TabRowControl.IsVerticalLayout. The
-        vertical strip has no chrome slots wired in the prototype; the
-        elevation shield, workspaces button, and new-tab split button live in
-        TabView above. Wiring them to TabStrip.LeadingContent/TrailingContent
-        is Spec A work.
+        complete vertical chrome uses the titlebar when available, with
+        TabStrip.TopChromeContent as its no-titlebar fallback.
     -->
     <local:TabStrip x:Name="TabStrip"
                     HorizontalAlignment="Stretch"

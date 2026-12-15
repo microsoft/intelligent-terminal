@@ -6,8 +6,11 @@
 //! of the crate root, so it can reach `App`'s private dispatch methods —
 //! exactly like the inline `app::tests` module it borrows `test_app` from.
 
-use super::tests::test_app;
+use super::tests::{
+    complete_autofix_capture, test_app, test_app_with_master_rx, test_app_with_new_session_rx,
+};
 use super::*;
+use crate::protocol::acp::client::MasterExtRequest;
 
 /// Dispatch a zero-arg slash command by name through the real
 /// `handle_slash_command` path, the way the Enter handler does.
@@ -33,6 +36,46 @@ fn last_notice(app: &App) -> (NoticeKind, &str) {
     match app.current_tab().messages.last() {
         Some(ChatMessage::Notice { kind, text }) => (*kind, text),
         other => panic!("expected an inline notice, got {other:?}"),
+    }
+}
+
+fn session_command(
+    name: &str,
+    description: &str,
+    input_hint: Option<&str>,
+) -> crate::app_contracts::AcpSessionCommand {
+    let completion_behavior = if input_hint.is_some() {
+        crate::app_contracts::CompletionBehavior::OptionalFreeText
+    } else {
+        crate::app_contracts::CompletionBehavior::ExecuteImmediately
+    };
+    session_command_with_behavior(name, description, input_hint, completion_behavior)
+}
+
+fn session_command_with_behavior(
+    name: &str,
+    description: &str,
+    input_hint: Option<&str>,
+    completion_behavior: crate::app_contracts::CompletionBehavior,
+) -> crate::app_contracts::AcpSessionCommand {
+    crate::app_contracts::AcpSessionCommand {
+        name: name.into(),
+        description: description.into(),
+        input_hint: input_hint.map(str::to_string),
+        completion_behavior,
+    }
+}
+
+fn popup_command_names(app: &App) -> Vec<String> {
+    match app.command_popup_state().expect("command popup").candidates {
+        crate::ui::PopupCandidates::Commands(candidates) => candidates
+            .into_iter()
+            .map(|candidate| match candidate {
+                crate::ui::CommandCandidate::Client(spec) => spec.name.to_string(),
+                crate::ui::CommandCandidate::Agent(command) => command.name.clone(),
+            })
+            .collect(),
+        _ => panic!("expected slash-command candidates"),
     }
 }
 
@@ -86,6 +129,273 @@ fn classify_not_a_command() {
     );
 }
 
+#[test]
+fn agent_commands_merge_after_reserved_commands_and_replace_by_session() {
+    let mut app = test_app();
+    app.current_tab_mut().session_id = Some("session-1".into());
+    app.handle_event(AppEvent::SessionCommandsUpdated {
+        session_id: "session-1".into(),
+        commands: vec![
+            session_command("plan", "Build a plan", None),
+            session_command("clear", "Agent collision", None),
+        ],
+    });
+    app.handle_event(AppEvent::SessionCommandsUpdated {
+        session_id: "session-2".into(),
+        commands: vec![session_command("research", "Research", None)],
+    });
+    type_input(&mut app, "/");
+
+    let names = popup_command_names(&app);
+    assert_eq!(&names[..commands::REGISTRY.len()], {
+        &commands::REGISTRY
+            .iter()
+            .map(|spec| spec.name.to_string())
+            .collect::<Vec<_>>()[..]
+    });
+    assert_eq!(
+        names.iter().filter(|name| name.as_str() == "clear").count(),
+        1,
+        "an Agent command must not shadow a reserved WTA command"
+    );
+    assert!(names.contains(&"plan".to_string()));
+    assert!(!names.contains(&"research".to_string()));
+
+    app.current_tab_mut().clear_input();
+    app.handle_event(AppEvent::SessionCommandsUpdated {
+        session_id: "session-1".into(),
+        commands: vec![session_command("review", "Review changes", None)],
+    });
+    type_input(&mut app, "/");
+    let names = popup_command_names(&app);
+    assert!(!names.contains(&"plan".to_string()));
+    assert!(names.contains(&"review".to_string()));
+}
+
+#[test]
+fn agent_command_without_input_submits_as_a_normal_prompt() {
+    let mut app = test_app();
+    app.state = ConnectionState::Connected;
+    app.current_tab_mut().session_id = Some("session-1".into());
+    app.handle_event(AppEvent::SessionCommandsUpdated {
+        session_id: "session-1".into(),
+        commands: vec![session_command("plan", "Build a plan", None)],
+    });
+    type_input(&mut app, "/plan");
+
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert!(app.current_tab().input.is_empty());
+    assert!(app.current_tab().turn.is_in_flight());
+    assert!(!app.current_tab().messages.iter().any(|message| matches!(
+        message,
+        ChatMessage::Notice {
+            kind: NoticeKind::Warning,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn provider_yolo_command_is_not_reserved_and_submits_as_a_normal_prompt() {
+    assert!(
+        commands::lookup("yolo").is_none(),
+        "WTA must not reserve a provider-owned yolo command"
+    );
+
+    let mut app = test_app();
+    app.state = ConnectionState::Connected;
+    app.current_tab_mut().session_id = Some("session-1".into());
+    app.handle_event(AppEvent::SessionCommandsUpdated {
+        session_id: "session-1".into(),
+        commands: vec![session_command("yolo", "Provider Yolo mode", None)],
+    });
+    type_input(&mut app, "/yolo");
+
+    assert_eq!(popup_command_names(&app), vec!["yolo"]);
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert!(app.current_tab().input.is_empty());
+    assert!(app.current_tab().turn.is_in_flight());
+}
+
+#[test]
+fn agent_command_with_optional_input_enters_prepared_mode() {
+    let mut app = test_app();
+    app.state = ConnectionState::Connected;
+    app.current_tab_mut().session_id = Some("session-1".into());
+    app.handle_event(AppEvent::SessionCommandsUpdated {
+        session_id: "session-1".into(),
+        commands: vec![session_command(
+            "review",
+            "Review changes",
+            Some("focus area"),
+        )],
+    });
+    type_input(&mut app, "/rev");
+
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert_eq!(app.current_tab().input, "/review ");
+    assert_eq!(app.command_ghost_suffix(), Some("focus area"));
+    assert_eq!(app.prepared_command_range(), Some(0..7));
+    assert!(app.current_tab().turn.is_idle());
+}
+
+#[test]
+fn required_free_text_metadata_drives_the_complete_prepared_flow() {
+    let mut app = test_app();
+    app.state = ConnectionState::Connected;
+    app.current_tab_mut().session_id = Some("session-1".into());
+    app.handle_event(AppEvent::SessionCommandsUpdated {
+        session_id: "session-1".into(),
+        commands: vec![session_command_with_behavior(
+            "intent",
+            "Provide an intent",
+            None,
+            crate::app_contracts::CompletionBehavior::RequireFreeText,
+        )],
+    });
+    type_input(&mut app, "/int");
+
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert_eq!(app.current_tab().input, "/intent ");
+    assert_eq!(app.prepared_command_range(), Some(0..7));
+    assert!(app.current_tab().turn.is_idle());
+
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert_eq!(app.current_tab().input, "/intent ");
+    assert!(app.current_tab().turn.is_idle());
+    assert_eq!(
+        last_notice(&app),
+        (NoticeKind::Warning, "Provide an intent")
+    );
+
+    type_input(&mut app, "describe the task");
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert!(app.current_tab().input.is_empty());
+    assert!(app.current_tab().turn.is_in_flight());
+}
+
+#[test]
+fn agent_prefix_match_ranks_before_client_substring_match() {
+    let mut app = test_app();
+    app.current_tab_mut().session_id = Some("session-1".into());
+    app.model_picker_models = vec![AcpModelInfo {
+        id: "test-model".into(),
+        name: "Test model".into(),
+        description: None,
+    }];
+    app.handle_event(AppEvent::SessionCommandsUpdated {
+        session_id: "session-1".into(),
+        commands: vec![session_command("delta", "Synthetic command", None)],
+    });
+    type_input(&mut app, "/del");
+
+    let names = popup_command_names(&app);
+
+    assert_eq!(names, vec!["delta", "model"]);
+
+    app.command_popup_down();
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert!(
+        app.current_tab().model_picker_open,
+        "the selected Client candidate must dispatch from the combined ranking"
+    );
+}
+
+#[test]
+fn agent_command_completion_preserves_provider_order_within_prefix_groups() {
+    let mut app = test_app();
+    app.current_tab_mut().session_id = Some("session-1".into());
+    app.model_picker_models = vec![AcpModelInfo {
+        id: "test-model".into(),
+        name: "Test model".into(),
+        description: None,
+    }];
+    app.handle_event(AppEvent::SessionCommandsUpdated {
+        session_id: "session-1".into(),
+        commands: vec![
+            session_command("middle-delta", "Substring", None),
+            session_command("DeltaTwo", "First prefix", None),
+            session_command("model", "Reserved collision", None),
+            session_command("deltaOne", "Second prefix", None),
+            session_command("after-delta", "Last substring", None),
+        ],
+    });
+    type_input(&mut app, "/DEL");
+    assert_eq!(
+        popup_command_names(&app),
+        [
+            "DeltaTwo",
+            "deltaOne",
+            "model",
+            "middle-delta",
+            "after-delta"
+        ]
+    );
+
+    for input in ["ordinary text", "//delta", "/no-such-command"] {
+        app.current_tab_mut().clear_input();
+        type_input(&mut app, input);
+        assert!(!app.command_popup_visible(), "unexpected popup for {input}");
+    }
+}
+
+#[test]
+fn optional_fix_completion_prepares_then_second_enter_runs() {
+    let _locale = crate::test_support::lock_locale();
+    let mut app = test_app();
+    app.state = ConnectionState::Connected;
+    app.source_session_id = Some("source".into());
+    let tab_id = app.active_tab_key().to_owned();
+    type_input(&mut app, "/fi");
+
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert_eq!(app.current_tab().input, "/fix ");
+    assert_eq!(app.prepared_command_range(), Some(0..4));
+    assert!(app.current_tab().turn.is_idle());
+
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert!(app.current_tab().input.is_empty());
+    assert!(app.current_tab().turn.is_idle());
+    complete_autofix_capture(&mut app, &tab_id);
+    assert!(!app.current_tab().turn.is_idle());
+}
+
+#[test]
+fn typed_agent_command_with_arguments_has_no_unknown_warning() {
+    let mut app = test_app();
+    app.state = ConnectionState::Connected;
+    app.current_tab_mut().session_id = Some("session-1".into());
+    app.handle_event(AppEvent::SessionCommandsUpdated {
+        session_id: "session-1".into(),
+        commands: vec![session_command(
+            "review",
+            "Review changes",
+            Some("focus area"),
+        )],
+    });
+    type_input(&mut app, "/review parser");
+
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert!(app.current_tab().turn.is_in_flight());
+    assert!(!app.current_tab().messages.iter().any(|message| matches!(
+        message,
+        ChatMessage::Notice {
+            kind: NoticeKind::Warning,
+            ..
+        }
+    )));
+}
+
 // ---- App dispatch — state effects via handle_slash_command ----
 
 #[test]
@@ -99,7 +409,7 @@ fn slash_help_toggles_overlay() {
 }
 
 #[test]
-fn slash_clear_wipes_active_tab_history() {
+fn slash_clear_wipes_active_tab_conversation() {
     let mut app = test_app();
     app.current_tab_mut()
         .messages
@@ -125,8 +435,45 @@ fn slash_stop_when_idle_notes_nothing_to_stop() {
 }
 
 #[test]
-fn slash_new_when_idle_resets_session() {
+fn slash_stop_while_cancelling_is_idempotent() {
     let mut app = test_app();
+    let prompt = crate::protocol::acp::client::PromptSubmission::new("stop this".into(), None);
+    let cancellation = prompt.cancellation_token();
+    app.turn_submit_prompt_for_tab_with_cancellation(
+        DEFAULT_TAB_ID,
+        SubmittedPrompt {
+            id: prompt.id,
+            text: prompt.text,
+            submitted_at_unix_s: prompt.submitted_at_unix_s,
+            context: TurnContext::default(),
+            autofix: None,
+        },
+        cancellation,
+    );
+
+    run_slash(&mut app, "stop");
+    run_slash(&mut app, "stop");
+
+    assert!(app.current_tab().turn.is_cancelling());
+    assert_eq!(
+        app.current_tab()
+            .messages
+            .iter()
+            .filter(|message| matches!(
+                message,
+                ChatMessage::Notice {
+                    kind: NoticeKind::Success,
+                    ..
+                }
+            ))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn slash_new_when_idle_resets_session() {
+    let (mut app, _new_session_rx) = test_app_with_new_session_rx();
     app.current_tab_mut().session_id = Some("sid-1".into());
     app.current_tab_mut()
         .messages
@@ -136,6 +483,125 @@ fn slash_new_when_idle_resets_session() {
 
     assert_eq!(app.current_tab().session_id, None);
     assert!(app.current_tab().messages.is_empty());
+}
+
+#[test]
+fn runtime_global_change_reconciles_all_live_sessions() {
+    let (mut app, mut master_rx) = test_app_with_master_rx();
+    app.session_to_tab
+        .insert("session-a".into(), DEFAULT_TAB_ID.into());
+    app.session_to_tab
+        .insert("session-b".into(), DEFAULT_TAB_ID.into());
+
+    app.apply_runtime_yolo_config(Some(true), Some(false));
+
+    let request = master_rx.try_recv().expect("reconcile request");
+    let MasterExtRequest::ReconcileSessionYolo {
+        sessions,
+        fail_closed,
+        ..
+    } = request
+    else {
+        panic!("expected ReconcileSessionYolo");
+    };
+    assert!(!fail_closed);
+    assert!(sessions
+        .iter()
+        .any(|(session, enabled)| session.0.as_ref() == "session-a" && *enabled));
+    assert!(sessions
+        .iter()
+        .any(|(session, enabled)| session.0.as_ref() == "session-b" && *enabled));
+}
+
+#[test]
+fn runtime_policy_block_forces_off_and_clears_session_override() {
+    let (mut app, mut master_rx) = test_app_with_master_rx();
+    app.session_to_tab
+        .insert("session".into(), DEFAULT_TAB_ID.into());
+    app.yolo_state.lock().unwrap().update_runtime(true, false);
+
+    app.apply_runtime_yolo_config(Some(false), Some(true));
+
+    assert_eq!(
+        app.yolo_state
+            .lock()
+            .unwrap()
+            .automatic_directive("session"),
+        crate::app_contracts::AutomaticYoloDirective::Disable
+    );
+    let request = master_rx.try_recv().expect("reconcile request");
+    let MasterExtRequest::ReconcileSessionYolo {
+        sessions,
+        fail_closed,
+        ..
+    } = request
+    else {
+        panic!("expected ReconcileSessionYolo");
+    };
+    assert!(fail_closed);
+    assert_eq!(sessions.len(), 1);
+    assert!(!sessions[0].1);
+
+    app.apply_runtime_yolo_config(Some(false), Some(false));
+    assert_eq!(
+        app.yolo_state
+            .lock()
+            .unwrap()
+            .automatic_directive("session"),
+        crate::app_contracts::AutomaticYoloDirective::Disable,
+        "policy removal must leave the current global default off"
+    );
+}
+
+#[test]
+fn session_attach_reconciles_latest_yolo_state() {
+    let (mut app, mut master_rx) = test_app_with_master_rx();
+    app.yolo_state.lock().unwrap().update_runtime(true, false);
+
+    app.handle_event(AppEvent::SessionAttached {
+        tab_id: DEFAULT_TAB_ID.into(),
+        session_id: "new-yolo-session".into(),
+        prompt_id: None,
+        available_models: Vec::new(),
+        current_model_id: None,
+    });
+
+    let request = master_rx.try_recv().expect("attach reconcile request");
+    let MasterExtRequest::ReconcileSessionYolo {
+        sessions,
+        fail_closed,
+        ..
+    } = request
+    else {
+        panic!("expected ReconcileSessionYolo");
+    };
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].0 .0.as_ref(), "new-yolo-session");
+    assert!(sessions[0].1);
+    assert!(!fail_closed);
+}
+
+#[test]
+fn client_reconciled_session_attach_does_not_duplicate_native_yolo_rpc() {
+    let (mut app, mut master_rx) = super::tests::test_app_with_master_rx();
+    let session_id = "client-reconciled-lazy-session";
+    app.yolo_state
+        .lock()
+        .unwrap()
+        .mark_client_reconciled(session_id.to_string(), false);
+
+    app.handle_event(AppEvent::SessionAttached {
+        tab_id: DEFAULT_TAB_ID.into(),
+        session_id: session_id.into(),
+        prompt_id: None,
+        available_models: Vec::new(),
+        current_model_id: None,
+    });
+
+    assert!(
+        master_rx.try_recv().is_err(),
+        "the client-owned lazy reconciliation must suppress the App duplicate"
+    );
 }
 
 /// Dispatch a slash command with free-form args (e.g. `/model gpt-5`) through
@@ -166,6 +632,19 @@ fn slash_sessions_opens_agents_view() {
 #[test]
 fn slash_restart_resets_connection_and_clears_sessions() {
     let mut app = test_app();
+    let shell_mgr = Arc::clone(&app.shell_mgr);
+    app.set_master_pipe_acp_params(
+        r"\\.\pipe\test-master".into(),
+        "test-agent".into(),
+        Some("claude".into()),
+        None,
+        None,
+        crate::agent_source::AgentSource::Host,
+        None,
+        Some("owner-tab".into()),
+        shell_mgr,
+        true,
+    );
     app.state = ConnectionState::Connected;
     app.session_id = "live-sid".to_string();
     app.current_tab_mut().session_id = Some("tab-sid".into());
@@ -192,16 +671,39 @@ fn slash_restart_resets_connection_and_clears_sessions() {
         app.current_tab().messages.is_empty(),
         "/restart must wipe per-tab chat history"
     );
+    assert!(
+        app.restart_without_acp_pending,
+        "a closed lifecycle receiver must leave the helper waiting for replacement-master readiness"
+    );
+    app.handle_event(AppEvent::AgentTransportRetired);
+
+    app.handle_event(AppEvent::WtEvent {
+        method: "agent_master_restarted".into(),
+        pane_id: String::new(),
+        tab_id: None,
+        params: serde_json::json!({ "operation_id": "restart-after-failed-startup" }),
+    });
+
+    assert!(
+        app.pending_acp_start,
+        "replacement-master readiness must reconnect when the original ACP task already exited"
+    );
+    assert!(!app.restart_without_acp_pending);
 }
 
 #[test]
 fn slash_fix_when_idle_submits_autofix_turn() {
+    let _locale = crate::test_support::lock_locale();
     let mut app = test_app();
     app.state = ConnectionState::Connected;
+    app.source_session_id = Some("source".into());
+    let tab_id = app.active_tab_key().to_owned();
     let gen_before = app.current_tab().autofix.generation;
     assert!(app.current_tab().turn.is_idle());
 
     run_slash(&mut app, "fix");
+    assert!(app.current_tab().turn.is_idle());
+    complete_autofix_capture(&mut app, &tab_id);
 
     assert!(
         !app.current_tab().turn.is_idle(),
@@ -215,22 +717,26 @@ fn slash_fix_when_idle_submits_autofix_turn() {
 }
 
 #[test]
-fn slash_fix_while_busy_does_not_resubmit() {
+fn slash_fix_while_busy_queues_without_replacing_active_turn() {
+    let _locale = crate::test_support::lock_locale();
     let mut app = test_app();
     app.state = ConnectionState::Connected;
-    // First /fix arms an in-flight turn.
+    app.source_session_id = Some("source".into());
+    let tab_id = app.active_tab_key().to_owned();
     run_slash(&mut app, "fix");
+    complete_autofix_capture(&mut app, &tab_id);
     assert!(!app.current_tab().turn.is_idle());
     let gen_after_first = app.current_tab().autofix.generation;
 
-    // Second /fix while busy must be refused (busy advisory), not resubmitted.
+    // Second /fix is queued without replacing the active turn.
     run_slash(&mut app, "fix");
+    complete_autofix_capture(&mut app, &tab_id);
     assert_eq!(
         app.current_tab().autofix.generation,
         gen_after_first,
         "/fix while a turn is in flight must not bump generation / resubmit"
     );
-    assert_eq!(last_notice(&app).0, NoticeKind::Warning);
+    assert_eq!(app.current_tab().prompt_queue.entries.len(), 1);
 }
 
 #[test]
@@ -271,6 +777,7 @@ fn config_option(
                 description: Some("Write code".into()),
             },
         ],
+        native_yolo: false,
     }
 }
 
@@ -418,6 +925,7 @@ fn failed_model_config_selection_keeps_the_previous_model() {
         session_id: "session-1".into(),
         config_id: "agent-model".into(),
         message: "rejected".into(),
+        restart_required: false,
     });
 
     assert!(app.current_tab().config_pending_id.is_none());
@@ -436,10 +944,7 @@ fn config_picker_select_sends_session_scoped_option_request() {
     run_slash(&mut app, "config");
 
     app.config_picker_enter();
-    assert_eq!(
-        app.current_tab().config_picker.option_id(),
-        Some("mode")
-    );
+    assert_eq!(app.current_tab().config_picker.option_id(), Some("mode"));
     app.config_picker_down();
     app.config_picker_enter();
 
@@ -478,6 +983,56 @@ fn config_picker_select_sends_session_scoped_option_request() {
 }
 
 #[test]
+fn failed_native_config_dispatch_clears_prompt_gate() {
+    let (mut app, master_rx) = super::tests::test_app_with_master_rx();
+    drop(master_rx);
+    app.current_tab_mut().session_id = Some("session-1".into());
+    let mut option = config_option("mode", "Mode", "mode", "ask");
+    option.native_yolo = true;
+    app.handle_event(AppEvent::SessionConfigUpdated {
+        session_id: "session-1".into(),
+        options: vec![option],
+    });
+    run_slash(&mut app, "config");
+    app.config_picker_enter();
+    app.config_picker_down();
+
+    app.config_picker_enter();
+
+    assert!(app.current_tab().config_pending_id.is_none());
+    assert!(!app.current_tab().native_yolo_config_pending);
+    assert!(matches!(
+        app.current_tab().messages.last(),
+        Some(ChatMessage::Error(message)) if message.contains("/restart")
+    ));
+}
+
+#[test]
+fn restart_required_native_config_failure_keeps_prompt_gate_until_reset() {
+    let mut app = test_app();
+    app.current_tab_mut().session_id = Some("session-1".into());
+    app.current_tab_mut().config_pending_id = Some("mode".into());
+    app.current_tab_mut().native_yolo_config_pending = true;
+    app.session_to_tab
+        .insert("session-1".into(), DEFAULT_TAB_ID.into());
+
+    app.handle_event(AppEvent::SessionConfigSetFailed {
+        session_id: "session-1".into(),
+        config_id: "mode".into(),
+        message: "provider rejected disable".into(),
+        restart_required: true,
+    });
+
+    assert_eq!(app.current_tab().config_pending_id.as_deref(), Some("mode"));
+    assert!(app.current_tab().native_yolo_config_pending);
+    assert!(app.prompt_reconfiguration_pending_for_tab(DEFAULT_TAB_ID));
+
+    app.reset_agent_scoped_state();
+    assert!(app.current_tab().config_pending_id.is_none());
+    assert!(!app.current_tab().native_yolo_config_pending);
+}
+
+#[test]
 fn unbound_background_config_update_does_not_close_current_picker() {
     let mut app = test_app();
     app.current_tab_mut().session_id = Some("current-session".into());
@@ -506,6 +1061,7 @@ fn unbound_background_config_failure_does_not_pollute_current_tab() {
         session_id: "closed-session".into(),
         config_id: "mode".into(),
         message: "the session is no longer active".into(),
+        restart_required: false,
     });
 
     assert_eq!(app.current_tab().messages.len(), message_count);
@@ -635,6 +1191,8 @@ fn helper_status_catalog_combines_cloud_agent_and_byok_models() {
         current_model_id: Some("agent-only".into()),
         load_session_supported: false,
         image_supported: false,
+        session_capabilities_ready: true,
+        telemetry_byok_binding: None,
     });
 
     assert_eq!(app.available_models.len(), 3);
@@ -676,6 +1234,8 @@ fn private_cloud_catalog_survives_bare_agent_model_response() {
         current_model_id: None,
         load_session_supported: false,
         image_supported: false,
+        session_capabilities_ready: true,
+        telemetry_byok_binding: None,
     });
 
     assert_eq!(app.cloud_models.len(), 1);
@@ -998,87 +1558,6 @@ fn unknown_agent_prefix_does_not_open_completion() {
     assert_eq!(app.command_ghost_suffix(), None);
 }
 
-#[test]
-fn agent_argument_completion_is_hidden_when_transport_is_lost() {
-    let mut app = test_app();
-    seed_completion_agents(&mut app);
-    type_input(&mut app, "/agent co");
-    app.transport_lost = true;
-
-    assert!(app.command_popup_state().is_none());
-    assert_eq!(app.command_ghost_suffix(), None);
-}
-
-// ---- Degraded (transport-lost) gating: only /restart runs ----
-
-#[test]
-fn degraded_blocks_non_restart_command() {
-    let mut app = test_app();
-    app.transport_lost = true;
-    app.current_tab_mut().session_id = Some("sid-1".into());
-
-    run_slash(&mut app, "new");
-
-    // /new must NOT have reset the session — it was refused before dispatch
-    // because every command but /restart would hit the dead master pipe.
-    assert_eq!(
-        app.current_tab().session_id,
-        Some("sid-1".into()),
-        "while the transport is lost, /new must be refused, not run"
-    );
-    // ...and the user is steered to /restart (the locked token is present in
-    // every locale, so this holds regardless of the active language).
-    let (kind, message) = last_notice(&app);
-    assert_eq!(kind, NoticeKind::Warning);
-    assert!(
-        message.contains("/restart"),
-        "the degraded hint must point the user at /restart, got: {message}"
-    );
-}
-
-#[test]
-fn degraded_blocks_model_command_too() {
-    let mut app = test_app();
-    app.transport_lost = true;
-    app.available_models = vec![AcpModelInfo {
-        id: "fast".into(),
-        name: "Fast".into(),
-        description: None,
-    }];
-
-    run_slash(&mut app, "model");
-
-    assert!(
-        !app.current_tab().model_picker_open,
-        "/model must be refused while the transport is lost"
-    );
-    assert_eq!(last_notice(&app).0, NoticeKind::Warning);
-}
-
-#[test]
-fn degraded_still_allows_restart() {
-    let mut app = test_app();
-    app.transport_lost = true;
-    app.state = ConnectionState::Connected;
-    app.session_id = "live-sid".to_string();
-    app.current_tab_mut().session_id = Some("tab-sid".into());
-
-    run_slash(&mut app, "restart");
-
-    // /restart is the one command exempt from the degraded guard — it ran and
-    // moved the connection into Connecting while the stack respawns.
-    assert!(
-        matches!(app.state, ConnectionState::Connecting(_)),
-        "/restart must run even while degraded — it recovers the dead transport"
-    );
-    assert!(
-        app.session_id.is_empty(),
-        "/restart must clear the process-level session id even while degraded"
-    );
-}
-
-// ---- Degraded popup effective-visibility (key-swallow regression) ----
-
 /// Type `text` char-by-char through the real input path so the command popup
 /// candidates refresh exactly as they do live.
 fn type_input(app: &mut App, text: &str) {
@@ -1088,53 +1567,13 @@ fn type_input(app: &mut App, text: &str) {
 }
 
 #[test]
-fn degraded_popup_hidden_when_prefix_excludes_restart() {
-    // Regression: in degraded mode the popup is filtered to /restart only.
-    // When the typed prefix can't match /restart (e.g. "/ne"), nothing is
-    // drawn — and command_popup_visible() must report false so Up/Down/Tab
-    // fall through to their normal handling instead of being swallowed against
-    // an invisible popup.
-    let mut app = test_app();
-    app.transport_lost = true;
-    type_input(&mut app, "/ne"); // matches /new, NOT /restart
-
-    assert!(
-        app.command_popup_state().is_none(),
-        "degraded popup must not render when the prefix excludes /restart"
-    );
-    assert!(
-        !app.command_popup_visible(),
-        "command_popup_visible() must be false when the degraded popup isn't drawn, \
-         so arrow/Tab keys aren't swallowed"
-    );
-}
-
-#[test]
-fn degraded_popup_visible_when_prefix_matches_restart() {
-    let mut app = test_app();
-    app.transport_lost = true;
-    type_input(&mut app, "/r"); // matches /restart
-
-    assert!(
-        app.command_popup_state().is_some(),
-        "degraded popup must render when /restart is a prefix match"
-    );
-    assert!(
-        app.command_popup_visible(),
-        "command_popup_visible() must be true when /restart is shown"
-    );
-}
-
-#[test]
 fn connected_popup_visible_for_any_prefix() {
-    // Sanity: when connected the popup behaves normally — "/ne" shows /new.
     let mut app = test_app();
-    assert!(!app.transport_lost);
     type_input(&mut app, "/ne");
 
     assert!(
         app.command_popup_visible(),
-        "a healthy connection must keep the normal popup behavior"
+        "a matching command prefix must keep the popup visible"
     );
 }
 

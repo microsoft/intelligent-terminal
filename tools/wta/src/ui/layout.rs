@@ -4,14 +4,22 @@ use ratatui::prelude::*;
 use super::config_popup;
 use super::{
     action_panel, agent_popup, agents_view, auth, chat, command_popup, debug_panel, input,
-    model_popup, permission, recommendations, setup, user_input,
+    model_popup, pending_queue, permission, recommendations, setup, user_input,
 };
 
 pub fn render(frame: &mut Frame, app: &mut App) {
+    app.begin_agent_markdown_frame();
+    render_content(frame, app);
+    app.end_agent_markdown_frame();
+}
+
+fn render_content(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     app.completed_turn_hits.clear();
     app.completed_turn_action_links.clear();
     app.input_dialog_area = None;
+    app.queue_control_hits.clear();
+    app.recommendation_rendered = false;
 
     // Auth mode: show auth screen above the input box
     if app.mode == AppMode::Auth {
@@ -56,6 +64,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         let tab_id = app.tab_id.as_deref().unwrap_or(DEFAULT_TAB_ID).to_string();
         let activity_frame = app.activity_frame as usize;
         let cli_filter = app.current_cli_filter();
+        let source_filter = app.current_location_filter();
         let origin_filter = app.sessions_origin_filter;
         let pane_focused = app.pane_focused;
         let tab = app.tab_sessions.entry(tab_id).or_default();
@@ -80,6 +89,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
             &mut tab.agents_list_state,
             activity_frame,
             cli_filter.as_ref(),
+            &source_filter,
             origin_filter,
             show_loading,
             &tab.agents_view.search_query,
@@ -126,14 +136,15 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     // height prediction and rendering in sync when a short pane switches
     // permission/recommendation content between full and compact forms.
     let chat_content_width = main_area.width.saturating_sub(2); // h_chat 1+1 padding
-    let chat_estimate = chat::estimated_block_height(app, chat_content_width);
-    let recommendation_natural_height = app
-        .current_tab()
-        .turn
-        .recommendations()
-        .map(|recommendations| {
-            action_panel::recommendation_panel_height(recommendations, main_area.width)
-        });
+    let chat_estimate = chat::estimated_block_height(app, chat_content_width, main_area.height);
+    let queued_count = app.pending_input_count();
+    let recommendation_natural_height =
+        app.current_tab()
+            .turn
+            .recommendations()
+            .map(|recommendations| {
+                action_panel::recommendation_panel_height(recommendations, main_area.width)
+            });
     let permission_natural_height = app.current_tab().permission.front().map(|permission| {
         let queue = &app.current_tab().permission;
         let queued = queue
@@ -167,6 +178,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         available_rows: main_area.height,
         input_height,
         chat_natural_height: chat_estimate,
+        queued_prompt_height: u16::from(queued_count > 0),
         hint_requested,
         activity_requested: chat::should_show_activity(app),
         recommendation_natural_height,
@@ -182,6 +194,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
             Constraint::Length(panel_layout.hint_height),
             Constraint::Length(panel_layout.recommendation_hint_height),
             Constraint::Length(panel_layout.activity_height),
+            Constraint::Length(panel_layout.queued_prompt_height),
             Constraint::Length(panel_layout.input_height),
         ])
         .split(main_area);
@@ -220,14 +233,11 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         ])
         .split(chunks[6]);
 
-    chat::render(frame, app, h_chat[1]);
+    chat::render(frame, app, h_chat[1], h_chat[2]);
     app.sync_rec_scroll_max(main_area.width, panel_layout.recommendation_height);
-    recommendations::render(
-        frame,
-        app,
-        h_rec[1],
-        panel_layout.recommendation_mode,
-    );
+    let recommendation_area =
+        recommendations::render(frame, app, h_rec[1], panel_layout.recommendation_mode);
+    app.recommendation_rendered = recommendation_area.is_some();
     if !app.current_tab().permission.is_empty() {
         permission::render(frame, app, h_perm[1]);
     }
@@ -253,47 +263,77 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         }
     }
     if panel_layout.recommendation_hint_height > 0 {
-        recommendations::render_hint(frame, chunks[5]);
+        recommendations::render_hint(
+            frame,
+            Rect {
+                y: chunks[5].y,
+                height: chunks[5].height,
+                ..h_rec[1]
+            },
+        );
     }
     chat::render_activity(frame, app, h_activity[1]);
-    app.input_dialog_area = Some(chunks[7]);
-    input::render(frame, app, chunks[7]);
+    pending_queue::render(frame, queued_count, chunks[7].inner(Margin::new(1, 0)));
+    let input_area = chunks[8];
+    app.input_dialog_area = Some(input_area);
+    input::render(frame, app, input_area);
 
     if let Some(debug_area) = debug_area {
         debug_panel::render(frame, app, debug_area);
     }
 
     // Slash-command autocomplete: pinned directly above the input box
-    // (`chunks[7]`). Anchoring to the input box rather than the filler row
+    // Anchoring to the input box rather than the filler row
     // keeps the popup glued to the input regardless of how much empty space
     // sits above it — otherwise a short chat leaves a tall filler and the
     // popup floats far up the pane (worst in side-by-side layouts).
-    if let Some(popup_state) = app.command_popup_state() {
-        command_popup::render_popup(frame, popup_state, chunks[7]);
+    // Permission requests are modal. The autocomplete popup grows upward from
+    // the input and can cover the approval choices in a short pane, so let the
+    // slash menu reappear only after the pending permission is resolved.
+    if app.current_tab().permission.is_empty() {
+        if let Some(popup_state) = app.command_popup_state() {
+            let popup_area = command_popup::render_popup(frame, popup_state, input_area);
+            if recommendation_area
+                .zip(popup_area)
+                .is_some_and(|(card, popup)| card.intersects(popup))
+            {
+                app.recommendation_rendered = false;
+            }
+        }
     }
 
     // `/model` picker modal: same anchor as the autocomplete popup. The two
     // are mutually exclusive — opening the picker clears the input, so the
     // command popup isn't visible while it's up.
     if let Some(model_state) = app.model_popup_state() {
-        model_popup::render_popup(frame, model_state, chunks[7]);
+        model_popup::render_popup(frame, model_state, input_area);
     }
 
     if let Some(config_state) = app.config_popup_state() {
-        config_popup::render_popup(frame, config_state, chunks[7]);
+        config_popup::render_popup(frame, config_state, input_area);
     }
 
     if let Some(agent_state) = app.agent_popup_state() {
-        agent_popup::render_popup(frame, agent_state, chunks[7]);
+        agent_popup::render_popup(frame, agent_state, input_area);
     }
 
     if let Some(request) = app.current_tab().user_input.front() {
-        user_input::render(frame, request, chunks[7]);
+        user_input::render(frame, request, input_area);
     }
 
     // `/help` overlay sits on top of everything so the user can always
     // dismiss it with Esc.
     command_popup::render_help_overlay(frame, app, area);
+    // Overlays can cover the card. Wait for an unobscured frame rather than
+    // treating an underlying buffer paint as a displayed repair offer.
+    if app.help_overlay_visible
+        || app.model_popup_state().is_some()
+        || app.config_popup_state().is_some()
+        || app.agent_popup_state().is_some()
+        || !app.current_tab().user_input.is_empty()
+    {
+        app.recommendation_rendered = false;
+    }
 }
 
 /// Truncate `s` so its rendered (display-cell) width fits in `max` columns,
@@ -301,7 +341,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
 /// (not char-count) so localized hints containing wide CJK glyphs are clipped
 /// at the right column instead of overrunning the pane. The returned string is
 /// guaranteed to have a display width of at most `max`.
-fn truncate_to_width(s: &str, max: usize) -> String {
+pub(super) fn truncate_to_width(s: &str, max: usize) -> String {
     use unicode_width::UnicodeWidthChar;
 
     let total: usize = s

@@ -313,6 +313,14 @@
   <data name="NextTabCommandKey" xml:space="preserve">
     <value>Pestaña siguiente</value>
   </data>
+  <data name="NextSidebarTabCommandKey" xml:space="preserve">
+    <value>Siguiente pestaña visible en la barra lateral</value>
+    <comment>Command that activates the next currently displayed open tab in the vertical sidebar, wrapping from last to first. Filtered-out tabs and recent-session history rows are skipped.</comment>
+  </data>
+  <data name="PrevSidebarTabCommandKey" xml:space="preserve">
+    <value>Pestaña visible anterior en la barra lateral</value>
+    <comment>Command that activates the previous currently displayed open tab in the vertical sidebar, wrapping from first to last. Filtered-out tabs and recent-session history rows are skipped.</comment>
+  </data>
   <data name="OpenBothSettingsFilesCommandKey" xml:space="preserve">
     <value>Abrir archivos de configuración y configuración predeterminada (JSON)</value>
     <comment>{Locked="JSON"}. "JSON" is the extension of the file that will be opened.</comment>
@@ -988,13 +996,45 @@
   </data>
   <data name="ShowProtocolInfoCommandKey" xml:space="preserve"><value>Mostrar información sobre Terminal Protocol</value><comment>{Locked="Terminal Protocol"}</comment></data>
   <data name="TogglePaneVisibilityCommandKey" xml:space="preserve"><value>Alternar visibilidad del panel</value></data>
-  <data name="OpenAgentPaneCommandKey" xml:space="preserve"><value>Alternar agente de IA</value></data>
-  <data name="FocusAgentPaneCommandKey" xml:space="preserve"><value>Enfocar el panel del agente de IA</value></data>
-  <data name="OpenAgentSessionsCommandKey" xml:space="preserve"><value>Abrir lista de sesiones del agente de IA</value></data>
+  <data name="ToggleSidebarCommandKey" xml:space="preserve"><value>Alternar barra lateral</value><comment>A command that shows or collapses the vertical tabs sidebar.</comment></data>
+  <data name="ToggleSidebarAgentsOnlyCommandKey" xml:space="preserve">
+    <value>Alternar filtro de solo agentes en la barra lateral</value>
+    <comment>Command that toggles whether the sidebar shows only open AI-agent tabs. It does not change the independent Recent agent sessions option. Global sidebar search includes all tabs regardless of this preference.</comment>
+  </data>
+  <data name="ToggleSidebarRecentAgentSessionsCommandKey" xml:space="preserve">
+    <value>Alternar sesiones recientes de agentes en la barra lateral</value>
+    <comment>Command that toggles the Recent agent sessions section in the sidebar without changing the independent Agents only filter. Recent sessions are also included while a global search query is present.</comment>
+  </data>
+  <data name="OpenAgentPaneCommandKey" xml:space="preserve"><value>Alternar agente de IA</value><comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="FocusAgentPaneCommandKey" xml:space="preserve"><value>Enfocar el panel del agente de IA</value><comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="OpenAgentSessionsCommandKey" xml:space="preserve"><value>Abrir lista de sesiones del agente de IA</value><comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
   <data name="TriggerAutofixCommandKey" xml:space="preserve"><value>Ejecutar corrección automática</value></data>
   <data name="PromptActionArgumentLocalized" xml:space="preserve"><value>Consulta</value></data>
-  <data name="BugReportCommandKey" xml:space="preserve"><value>Informar de un error (recopilar registros)</value></data>
+  <data name="BugReportCommandKey" xml:space="preserve"><value>Informar de un error (recopilar registros)</value><comment>Command palette entry that collects diagnostic log files into a zip archive on the user's Desktop, for attaching to a bug report.</comment></data>
   <data name="OpenBackgroundAgentCommandKey" xml:space="preserve">
     <value>Abrir agente en segundo plano en una pestaña nueva</value>
   <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentProfileGeneratorDisplayName" xml:space="preserve">
+    <value>Agentes de IA</value>
+    <comment>Display name of the native AI agent profile generator source shown in Settings > Extensions. This source generates profiles for installed native AI agent command-line applications.</comment>
+  </data>
+  <data name="ToggleCommandPaletteAgentDelegationModeCommandKey" xml:space="preserve">
+    <value>Alternar paleta de comandos en modo de delegación a agentes</value>
+  </data>
+  <data name="SplitUpCurrentProfileCommandName" xml:space="preserve">
+    <value>Dividir panel (perfil actual), split: up</value>
+    <comment>Command Palette action to split upward, always using the focused pane's profile, not the global default or configured split target. The suffix matches the generated command name and must remain literal. {Locked=", split: up"}</comment>
+  </data>
+  <data name="SplitDownCurrentProfileCommandName" xml:space="preserve">
+    <value>Dividir panel (perfil actual), split: down</value>
+    <comment>Command Palette action to split downward, always using the focused pane's profile, not the global default or configured split target. The suffix matches the generated command name and must remain literal. {Locked=", split: down"}</comment>
+  </data>
+  <data name="SplitLeftCurrentProfileCommandName" xml:space="preserve">
+    <value>Dividir panel (perfil actual), split: left</value>
+    <comment>Command Palette action to split leftward, always using the focused pane's profile, not the global default or configured split target. The suffix matches the generated command name and must remain literal. {Locked=", split: left"}</comment>
+  </data>
+  <data name="SplitRightCurrentProfileCommandName" xml:space="preserve">
+    <value>Dividir panel (perfil actual), split: right</value>
+    <comment>Command Palette action to split rightward, always using the focused pane's profile, not the global default or configured split target. The suffix matches the generated command name and must remain literal. {Locked=", split: right"}</comment>
+  </data>
 </root>

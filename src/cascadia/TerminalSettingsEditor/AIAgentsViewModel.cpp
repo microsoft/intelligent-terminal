@@ -9,16 +9,46 @@
 #include "CustomModelProviderEntry.g.cpp"
 #include "EnumEntry.h"
 #include "../inc/AcpModelUtils.h"
+#include "../inc/AgentAvailability.h"
 #include "../inc/AgentRegistry.h"
-#include "../inc/AgentHooksStatus.h"
 #include "../inc/CustomAgentId.h"
 #include "../inc/CustomModelCredential.h"
-#include "../inc/IntelligentTerminalPaths.h"
 #include "../inc/WtaProcess.h"
+#include <til/commandline.h>
 
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Foundation::Collections;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
+
+namespace
+{
+    constexpr std::wstring_view AutoErrorHandlingDetect{ L"detect" };
+    constexpr std::wstring_view AutoErrorHandlingSuggest{ L"suggest" };
+    constexpr std::wstring_view AutoErrorHandlingOff{ L"off" };
+
+    auto CaptureModelSettings(const GlobalAppSettings& settings)
+    {
+        return std::tuple{
+            settings.AcpModel(),
+            settings.HasAcpModel(),
+            settings.CustomModelSelection(),
+            settings.HasCustomModelSelection(),
+        };
+    }
+
+    auto CaptureAgentPolicyState(const GlobalAppSettings& settings)
+    {
+        return std::tuple{
+            settings.IsAgentPolicyLocked(),
+            settings.IsCustomAgentPolicyLocked(),
+            settings.IsAutoFixPolicyLocked(),
+            settings.IsAgentSessionHooksPolicyLocked(),
+            settings.IsYoloModePolicyLocked(),
+            settings.EffectiveAcpAgent(),
+            settings.EffectiveDelegateAgent(),
+        };
+    }
+}
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
@@ -81,16 +111,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return _displayName + L" (not installed)";
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────
-
-    bool AIAgentsViewModel::_IsAgentInstalled(const wchar_t* name)
+    void AgentEntry::Remove()
     {
-        wchar_t buf[MAX_PATH];
-        if (SearchPathW(nullptr, name, L".exe", MAX_PATH, buf, nullptr) > 0) return true;
-        const auto cmdName = std::wstring(name) + L".cmd";
-        if (SearchPathW(nullptr, cmdName.c_str(), nullptr, MAX_PATH, buf, nullptr) > 0) return true;
-        return false;
+        if (_remove)
+        {
+            _remove();
+        }
     }
+
+    // ── Helpers ──────────────────────────────────────────────────────────
 
     bool AIAgentsViewModel::_IsKnownAgent(const winrt::hstring& id)
     {
@@ -118,6 +147,34 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             std::wstring_view{ command });
     }
 
+    bool AIAgentsViewModel::_IsSelectedAcpAgentAvailable() const
+    {
+        if (_isAddingCustomAcpAgent)
+        {
+            return false;
+        }
+
+        const auto selectedAgent = _GlobalSettings.AcpAgent();
+        for (uint32_t i = 0; i < _acpAgentList.Size(); ++i)
+        {
+            const auto entry = _acpAgentList.GetAt(i);
+            if (!entry.IsAddNew() && entry.Id() == selectedAgent)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    ::Microsoft::Terminal::Settings::Model::AgentRegistry::YoloSettingsNotice AIAgentsViewModel::_YoloSettingsNotice() const
+    {
+        return ::Microsoft::Terminal::Settings::Model::AgentRegistry::GetYoloSettingsNotice(
+            std::wstring_view{ _GlobalSettings.AcpAgent() },
+            AgentPaneYoloMode(),
+            IsYoloModePolicyLocked(),
+            _IsSelectedAcpAgentAvailable());
+    }
+
     void AIAgentsViewModel::_AppendAddNewEntry(IObservableVector<Editor::AgentEntry>& list)
     {
         auto entry = winrt::make_self<AgentEntry>(L"__add_new__", L"+ Add New...", true);
@@ -125,14 +182,156 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         list.Append(*entry);
     }
 
+    Editor::AgentEntry AIAgentsViewModel::_CreateCustomAgentEntry(
+        const winrt::hstring& settingsId,
+        const winrt::hstring& displayName,
+        const winrt::hstring& customCommand,
+        const bool isAcpAgent)
+    {
+        auto entry = winrt::make_self<AgentEntry>(settingsId, displayName, true);
+        entry->SetCustomCommand(customCommand);
+        entry->SetRemove([weakThis = get_weak(), settingsId, isAcpAgent]() {
+            if (const auto self = weakThis.get())
+            {
+                if (isAcpAgent)
+                {
+                    self->_DeleteCustomAcpAgent(settingsId);
+                }
+                else
+                {
+                    self->_DeleteCustomDelegateAgent(settingsId);
+                }
+            }
+        });
+        return *entry;
+    }
+
+    bool AIAgentsViewModel::_CustomCommandMatchesId(
+        const winrt::hstring& command,
+        const winrt::hstring& settingsId)
+    {
+        if (command.empty())
+        {
+            return false;
+        }
+
+        const auto bareId = _DeriveId(command);
+        return !bareId.empty() &&
+               winrt::hstring{ L"custom:" + std::wstring_view{ bareId } } == settingsId;
+    }
+
+    IVector<winrt::hstring> AIAgentsViewModel::_NormalizeCustomCommands(
+        const IVector<winrt::hstring>& commands)
+    {
+        std::vector<winrt::hstring> reversed;
+        std::unordered_set<std::wstring> seenIds;
+        if (commands)
+        {
+            reversed.reserve(commands.Size());
+            for (uint32_t i = commands.Size(); i > 0; --i)
+            {
+                const auto command = commands.GetAt(i - 1);
+                const auto bareId = _DeriveId(command);
+                if (!bareId.empty() && seenIds.emplace(std::wstring{ bareId }).second)
+                {
+                    reversed.emplace_back(command);
+                }
+            }
+        }
+        std::reverse(reversed.begin(), reversed.end());
+        return winrt::single_threaded_vector(std::move(reversed));
+    }
+
+    IVector<winrt::hstring> AIAgentsViewModel::_UpdateCustomCommands(
+        const IVector<winrt::hstring>& commands,
+        const winrt::hstring& originalId,
+        const winrt::hstring& command)
+    {
+        const auto bareId = _DeriveId(command);
+        if (bareId.empty())
+        {
+            return commands ? commands : winrt::single_threaded_vector<winrt::hstring>();
+        }
+
+        const auto settingsId = winrt::hstring{ L"custom:" + std::wstring_view{ bareId } };
+        std::vector<winrt::hstring> updated;
+        bool inserted = false;
+        const auto normalized = _NormalizeCustomCommands(commands);
+        if (normalized)
+        {
+            updated.reserve(normalized.Size() + 1);
+            for (const auto& existing : normalized)
+            {
+                const bool replacesOriginal =
+                    !originalId.empty() && _CustomCommandMatchesId(existing, originalId);
+                const bool replacesTarget = _CustomCommandMatchesId(existing, settingsId);
+                if (replacesOriginal || replacesTarget)
+                {
+                    if (!inserted)
+                    {
+                        updated.emplace_back(command);
+                        inserted = true;
+                    }
+                }
+                else
+                {
+                    updated.emplace_back(existing);
+                }
+            }
+        }
+        if (!inserted)
+        {
+            updated.emplace_back(command);
+        }
+        return winrt::single_threaded_vector(std::move(updated));
+    }
+
+    IVector<winrt::hstring> AIAgentsViewModel::_RemoveCustomCommand(
+        const IVector<winrt::hstring>& commands,
+        const winrt::hstring& settingsId)
+    {
+        std::vector<winrt::hstring> updated;
+        const auto normalized = _NormalizeCustomCommands(commands);
+        if (normalized)
+        {
+            updated.reserve(normalized.Size());
+            for (const auto& command : normalized)
+            {
+                if (!_CustomCommandMatchesId(command, settingsId))
+                {
+                    updated.emplace_back(command);
+                }
+            }
+        }
+        return winrt::single_threaded_vector(std::move(updated));
+    }
+
+    winrt::hstring AIAgentsViewModel::_FindCustomCommand(
+        const IVector<winrt::hstring>& commands,
+        const winrt::hstring& settingsId)
+    {
+        if (commands)
+        {
+            for (const auto& command : commands)
+            {
+                if (_CustomCommandMatchesId(command, settingsId))
+                {
+                    return command;
+                }
+            }
+        }
+        return {};
+    }
+
     void AIAgentsViewModel::_MaybeAppendCustomEntry(
         IObservableVector<Editor::AgentEntry>& list,
         const winrt::hstring& customCommand,
-        const winrt::hstring& currentAgentId)
+        const bool isAcpAgent)
     {
-        if (customCommand.empty() || !_StartsWithCustom(currentAgentId)) return;
+        if (customCommand.empty()) return;
 
         const auto bareId = _DeriveId(customCommand);
+        if (bareId.empty()) return;
         const bool isBuiltIn = _IsKnownAgent(bareId);
         // Mirror SaveCustom*: the saved id always carries "custom:".
         const auto settingsId = winrt::hstring{ L"custom:" + std::wstring_view{ bareId } };
@@ -140,20 +339,199 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             ? winrt::hstring{ std::wstring_view{ bareId } + L" (custom)" }
             : bareId;
 
-        // Don't add duplicate
         for (uint32_t i = 0; i < list.Size(); ++i)
         {
-            if (list.GetAt(i).Id() == settingsId) return;
+            if (list.GetAt(i).Id() == settingsId)
+            {
+                list.SetAt(i, _CreateCustomAgentEntry(settingsId, displayName, customCommand, isAcpAgent));
+                return;
+            }
         }
-        list.Append(winrt::make<AgentEntry>(settingsId, displayName, true));
+
+        for (uint32_t i = 0; i < list.Size(); ++i)
+        {
+            if (list.GetAt(i).IsAddNew())
+            {
+                list.InsertAt(i, _CreateCustomAgentEntry(settingsId, displayName, customCommand, isAcpAgent));
+                return;
+            }
+        }
+        list.Append(_CreateCustomAgentEntry(settingsId, displayName, customCommand, isAcpAgent));
+    }
+
+    void AIAgentsViewModel::_RebuildCustomEntries(
+        IObservableVector<Editor::AgentEntry>& list,
+        const IVector<winrt::hstring>& commands,
+        const bool isAcpAgent)
+    {
+        for (uint32_t i = 0; i < list.Size();)
+        {
+            if (_StartsWithCustom(list.GetAt(i).Id()))
+            {
+                list.RemoveAt(i);
+            }
+            else
+            {
+                ++i;
+            }
+        }
+
+        if (commands)
+        {
+            for (const auto& command : commands)
+            {
+                _MaybeAppendCustomEntry(list, command, isAcpAgent);
+            }
+        }
+    }
+
+    void AIAgentsViewModel::_NormalizeCustomAcpSettings(
+        const Model::GlobalAppSettings& settings,
+        IObservableVector<Editor::AgentEntry>& list)
+    {
+        const bool hasLocalCommands = settings.HasAcpCustomCommands();
+        const bool hasLocalLegacyCommand = settings.HasAcpCustomCommand();
+        const bool hasLocalAgent = settings.HasAcpAgent();
+        auto commands = _NormalizeCustomCommands(settings.AcpCustomCommands());
+        const auto effectiveLegacyCommand = settings.AcpCustomCommand();
+        if (!effectiveLegacyCommand.empty())
+        {
+            const auto legacyId = winrt::hstring{
+                L"custom:" + std::wstring_view{ _DeriveId(effectiveLegacyCommand) }
+            };
+            commands = _UpdateCustomCommands(commands, legacyId, effectiveLegacyCommand);
+        }
+        const bool hasLocalLegacyValue =
+            hasLocalLegacyCommand && !effectiveLegacyCommand.empty();
+        if (hasLocalCommands || hasLocalLegacyValue)
+        {
+            auto localCommands = hasLocalCommands ?
+                                     _NormalizeCustomCommands(settings.AcpCustomCommands()) :
+                                     winrt::single_threaded_vector<winrt::hstring>();
+            if (hasLocalLegacyValue)
+            {
+                const auto legacyId = winrt::hstring{
+                    L"custom:" + std::wstring_view{ _DeriveId(effectiveLegacyCommand) }
+                };
+                localCommands = _UpdateCustomCommands(
+                    localCommands,
+                    legacyId,
+                    effectiveLegacyCommand);
+            }
+            settings.AcpCustomCommands(localCommands);
+        }
+        const auto selectedId = settings.AcpAgent();
+        const auto selectedCommand = _FindCustomCommand(commands, selectedId);
+        if (!selectedCommand.empty())
+        {
+            const bool hasExplicitEmptyLegacy =
+                hasLocalLegacyCommand && effectiveLegacyCommand.empty();
+            if (!hasExplicitEmptyLegacy &&
+                (hasLocalCommands || hasLocalAgent || hasLocalLegacyValue))
+            {
+                settings.AcpCustomCommand(selectedCommand);
+            }
+        }
+        else if (hasLocalLegacyValue)
+        {
+            settings.ClearAcpCustomCommand();
+        }
+        _RebuildCustomEntries(list, commands, true);
+        if (_StartsWithCustom(selectedId) && selectedCommand.empty())
+        {
+            const auto idStr = winrt::to_string(selectedId);
+            const auto bareId = winrt::to_hstring(idStr.substr(7));
+            if (const auto replacement = _FindReplacementAgent(list, bareId))
+            {
+                settings.AcpAgent(replacement.Id());
+                settings.AcpCustomCommand(replacement.CustomCommand());
+            }
+            else
+            {
+                settings.AcpAgent(L"");
+            }
+            settings.AcpModel(L"");
+        }
+    }
+
+    void AIAgentsViewModel::_NormalizeCustomDelegateSettings(
+        const Model::GlobalAppSettings& settings,
+        IObservableVector<Editor::AgentEntry>& list)
+    {
+        const bool hasLocalCommands = settings.HasDelegateCustomCommands();
+        const bool hasLocalLegacyCommand = settings.HasDelegateCustomCommand();
+        const bool hasLocalAgent = settings.HasDelegateAgent();
+        auto commands = _NormalizeCustomCommands(settings.DelegateCustomCommands());
+        const auto effectiveLegacyCommand = settings.DelegateCustomCommand();
+        if (!effectiveLegacyCommand.empty())
+        {
+            const auto legacyId = winrt::hstring{
+                L"custom:" + std::wstring_view{ _DeriveId(effectiveLegacyCommand) }
+            };
+            commands = _UpdateCustomCommands(commands, legacyId, effectiveLegacyCommand);
+        }
+        const bool hasLocalLegacyValue =
+            hasLocalLegacyCommand && !effectiveLegacyCommand.empty();
+        if (hasLocalCommands || hasLocalLegacyValue)
+        {
+            auto localCommands = hasLocalCommands ?
+                                     _NormalizeCustomCommands(settings.DelegateCustomCommands()) :
+                                     winrt::single_threaded_vector<winrt::hstring>();
+            if (hasLocalLegacyValue)
+            {
+                const auto legacyId = winrt::hstring{
+                    L"custom:" + std::wstring_view{ _DeriveId(effectiveLegacyCommand) }
+                };
+                localCommands = _UpdateCustomCommands(
+                    localCommands,
+                    legacyId,
+                    effectiveLegacyCommand);
+            }
+            settings.DelegateCustomCommands(localCommands);
+        }
+        const auto selectedId = settings.DelegateAgent();
+        const auto selectedCommand = _FindCustomCommand(commands, selectedId);
+        if (!selectedCommand.empty())
+        {
+            const bool hasExplicitEmptyLegacy =
+                hasLocalLegacyCommand && effectiveLegacyCommand.empty();
+            if (!hasExplicitEmptyLegacy &&
+                (hasLocalCommands || hasLocalAgent || hasLocalLegacyValue))
+            {
+                settings.DelegateCustomCommand(selectedCommand);
+            }
+        }
+        else if (hasLocalLegacyValue)
+        {
+            settings.ClearDelegateCustomCommand();
+        }
+        _RebuildCustomEntries(list, commands, false);
+        if (_StartsWithCustom(selectedId) && selectedCommand.empty())
+        {
+            const auto idStr = winrt::to_string(selectedId);
+            const auto bareId = winrt::to_hstring(idStr.substr(7));
+            if (const auto replacement = _FindReplacementAgent(list, bareId))
+            {
+                settings.DelegateAgent(replacement.Id());
+                settings.DelegateCustomCommand(replacement.CustomCommand());
+            }
+            else
+            {
+                settings.DelegateAgent(L"");
+            }
+        }
     }
 
     // ── ViewModel ────────────────────────────────────────────────────────
 
     AIAgentsViewModel::AIAgentsViewModel(Model::GlobalAppSettings globalSettings) :
-        _GlobalSettings{ globalSettings }
+        _GlobalSettings{ globalSettings },
+        _agentPolicySnapshot{ ::Microsoft::Terminal::Settings::Model::AgentPolicy::GetSnapshot() },
+        _sourceModelSettings{ CaptureModelSettings(globalSettings) }
     {
         namespace Reg = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
+
+        _GlobalSettings.ClearAgentPaneYoloModeIfUnavailableDefault();
 
         // Refresh PATH from the Windows registry so SearchPathW can find
         // CLIs installed after Terminal launched (e.g. WinGet\Links).
@@ -171,10 +549,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // installed — the dropdown only offers choices the user can actually
         // launch.
         const auto filteredAcp = Reg::FilteredAcpAgents();
+        const auto availableAcpAgents = ::Microsoft::Terminal::AgentAvailability::ProbeHostAgentIds();
         std::vector<Editor::AgentEntry> acpEntries;
         for (const auto& a : filteredAcp)
         {
-            if (!_IsAgentInstalled(std::wstring{ a.id }.c_str()))
+            if (!availableAcpAgents.contains(std::wstring{ a.id }))
             {
                 continue;
             }
@@ -187,7 +566,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // Only show custom entry and "Add New" if custom agents are allowed by policy.
         if (!_GlobalSettings.IsCustomAgentPolicyLocked())
         {
-            _MaybeAppendCustomEntry(_acpAgentList, _GlobalSettings.AcpCustomCommand(), _GlobalSettings.AcpAgent());
+            _NormalizeCustomAcpSettings(_GlobalSettings, _acpAgentList);
             _AppendAddNewEntry(_acpAgentList);
         }
 
@@ -218,7 +597,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         std::vector<Editor::AgentEntry> delegateEntries;
         for (const auto& a : filteredDelegate)
         {
-            if (!_IsAgentInstalled(std::wstring{ a.id }.c_str()))
+            if (!::Microsoft::Terminal::AgentAvailability::IsAgentCliInstalled(a.id))
             {
                 continue;
             }
@@ -230,7 +609,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _delegateAgentList = winrt::single_threaded_observable_vector(std::move(delegateEntries));
         if (!_GlobalSettings.IsCustomAgentPolicyLocked())
         {
-            _MaybeAppendCustomEntry(_delegateAgentList, _GlobalSettings.DelegateCustomCommand(), _GlobalSettings.DelegateAgent());
+            _NormalizeCustomDelegateSettings(_GlobalSettings, _delegateAgentList);
             _AppendAddNewEntry(_delegateAgentList);
         }
 
@@ -253,15 +632,24 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
         _agentPanePositionList = winrt::single_threaded_observable_vector<Editor::EnumEntry>(std::move(posEntries));
 
-        // Populate the Agent Hooks section's per-CLI detection + install
-        // state so the UI displays meaningful labels on first paint. The
-        // actual status query shells out to `wta hooks status --json`
-        // off the UI thread; seed a placeholder until it returns so the
-        // user sees something other than empty rows.
-        // Rows are hidden until the first status query returns; the only
-        // thing the user sees in the expander before that is the Install
-        // row (always present) and the help text.
-        RefreshAgentHooksStatus();
+        std::vector<Editor::EnumEntry> autoErrorHandlingEntries;
+        const std::pair<winrt::hstring, std::wstring_view> autoErrorHandlingOptions[] = {
+            { RS_(L"AIAgents_AutoErrorHandling_DetectErrorsAutomatically"), AutoErrorHandlingDetect },
+            { RS_(L"AIAgents_AutoErrorHandling_DetectErrorsAndSendToAgentForFixesAutomatically"), AutoErrorHandlingSuggest },
+            { RS_(L"AIAgents_AutoErrorHandling_Off"), AutoErrorHandlingOff },
+        };
+        for (const auto& [displayName, value] : autoErrorHandlingOptions)
+        {
+            if (value == AutoErrorHandlingSuggest && _GlobalSettings.IsAutoFixPolicyLocked())
+            {
+                continue;
+            }
+            autoErrorHandlingEntries.emplace_back(winrt::make<implementation::EnumEntry>(
+                displayName,
+                winrt::box_value(winrt::hstring{ value })));
+        }
+        _autoErrorHandlingList = winrt::single_threaded_observable_vector<Editor::EnumEntry>(std::move(autoErrorHandlingEntries));
+        _agentPolicyState = CaptureAgentPolicyState(_GlobalSettings);
     }
 
     AIAgentsViewModel::~AIAgentsViewModel()
@@ -270,6 +658,89 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             Model::AcpRuntimeState::Current().Changed(_acpRuntimeChangedToken);
         }
+    }
+
+    bool AIAgentsViewModel::TryUpdateSettings(const Model::GlobalAppSettings& globalSettings)
+    {
+        // Catalog cleanup must not hide a real change to the persisted model settings.
+        if (_agentPolicySnapshot != ::Microsoft::Terminal::Settings::Model::AgentPolicy::GetSnapshot() ||
+            _sourceModelSettings != CaptureModelSettings(globalSettings))
+        {
+            return false;
+        }
+
+        globalSettings.ClearAgentPaneYoloModeIfUnavailableDefault();
+        if (!globalSettings.IsCustomAgentPolicyLocked())
+        {
+            // Normalize the replacement editing clone without changing the live pickers.
+            auto acpAgents = winrt::single_threaded_observable_vector(
+                std::vector<Editor::AgentEntry>{ _acpAgentList.begin(), _acpAgentList.end() });
+            auto delegateAgents = winrt::single_threaded_observable_vector(
+                std::vector<Editor::AgentEntry>{ _delegateAgentList.begin(), _delegateAgentList.end() });
+            _NormalizeCustomAcpSettings(globalSettings, acpAgents);
+            _NormalizeCustomDelegateSettings(globalSettings, delegateAgents);
+        }
+        if (_agentPolicyState != CaptureAgentPolicyState(globalSettings))
+        {
+            return false;
+        }
+
+        // Keep the live catalog/probe and editing state for unrelated reloads,
+        // but retain normal page reconstruction when an agent setting changes.
+#define CHECK_AGENT_SETTING(name)                                  \
+    if (_GlobalSettings.name() != globalSettings.name() ||         \
+        _GlobalSettings.Has##name() != globalSettings.Has##name()) \
+    {                                                              \
+        return false;                                              \
+    }
+        CHECK_AGENT_SETTING(AcpAgent);
+        CHECK_AGENT_SETTING(AcpCustomCommand);
+        CHECK_AGENT_SETTING(DelegateAgent);
+        CHECK_AGENT_SETTING(DelegateModel);
+        CHECK_AGENT_SETTING(DelegateCustomCommand);
+        CHECK_AGENT_SETTING(AutoErrorDetectionEnabled);
+        CHECK_AGENT_SETTING(AutoFixEnabled);
+        CHECK_AGENT_SETTING(AgentSessionManagementEnabled);
+        CHECK_AGENT_SETTING(ShowTokenUsageAndCost);
+        CHECK_AGENT_SETTING(RenderAgentMarkdown);
+        CHECK_AGENT_SETTING(AgentPanePosition);
+        CHECK_AGENT_SETTING(AgentPaneYoloMode);
+#undef CHECK_AGENT_SETTING
+
+        const auto listsEqual = [](const auto& left, const auto& right, const auto& equal) {
+            if (!left || !right)
+            {
+                return !left && !right;
+            }
+            return std::ranges::equal(left, right, equal);
+        };
+        const auto providersEqual = [&](const Model::CustomModelProvider& left, const Model::CustomModelProvider& right) {
+            return std::tuple{ left.Id(), left.Name(), left.BaseUrl(), left.ApiContract(), left.Location(), left.ApiKeyCredential(), left.ApiKeyRequired() } ==
+                       std::tuple{ right.Id(), right.Name(), right.BaseUrl(), right.ApiContract(), right.Location(), right.ApiKeyCredential(), right.ApiKeyRequired() } &&
+                   listsEqual(left.Models(), right.Models(), [](const auto& leftModel, const auto& rightModel) {
+                       return leftModel.Id() == rightModel.Id() && leftModel.Name() == rightModel.Name();
+                   });
+        };
+        if (_GlobalSettings.HasAcpCustomCommands() != globalSettings.HasAcpCustomCommands() ||
+            _GlobalSettings.HasDelegateCustomCommands() != globalSettings.HasDelegateCustomCommands() ||
+            _GlobalSettings.HasCustomModelProviders() != globalSettings.HasCustomModelProviders() ||
+            !listsEqual(_GlobalSettings.AcpCustomCommands(), globalSettings.AcpCustomCommands(), std::equal_to{}) ||
+            !listsEqual(_GlobalSettings.DelegateCustomCommands(), globalSettings.DelegateCustomCommands(), std::equal_to{}) ||
+            !listsEqual(_GlobalSettings.CustomModelProviders(), globalSettings.CustomModelProviders(), providersEqual))
+        {
+            return false;
+        }
+
+        _ReconcileAcpModelSelection(globalSettings);
+        if (CaptureModelSettings(_GlobalSettings) != CaptureModelSettings(globalSettings))
+        {
+            return false;
+        }
+
+        // MainPage saves its new clone, so subsequent edits must target that
+        // clone rather than the previous one retained by this view model.
+        _GlobalSettings = globalSettings;
+        return true;
     }
 
     void AIAgentsViewModel::_LoadCustomModelProviders()
@@ -324,10 +795,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _GlobalSettings.CustomModelProviders(providers);
         _originalCustomModelProviders = std::move(mergedProviders);
 
-        // The clean cloud catalog is independent of configured BYOK providers.
-        // Rebuild the combined list without launching another agent process.
-        _RebuildAcpModelListFromCache();
-        _NotifyChanges(L"CustomModelProviders");
+        // Refresh the clean cloud catalog after adding or removing a provider.
+        _TriggerAcpModelProbe();
+        _NotifyChanges(L"CustomModelProviders", L"ShowCustomModelProvidersExpander");
     }
 
     void AIAgentsViewModel::_RemoveCustomModelProvider(const winrt::hstring& id)
@@ -390,7 +860,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         IsCustomModelProvidersExpanded(true);
         _isAddingCustomModelProvider = true;
-        _NotifyChanges(L"IsAddingCustomModelProvider");
+        _NotifyChanges(L"IsAddingCustomModelProvider", L"ShowCustomModelProvidersExpander");
     }
 
     bool AIAgentsViewModel::_HasNonWhitespace(const std::wstring_view value) noexcept
@@ -469,6 +939,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                     self->_RemoveCustomModelProvider(id);
                 }
             }));
+        _GlobalSettings.CustomModelSelection(
+            ::Microsoft::Terminal::CustomModels::SelectionId(id, modelId));
+        namespace Reg = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
+        if (Reg::SupportsByok(std::wstring_view{ _GlobalSettings.EffectiveAcpAgent() }))
+        {
+            _GlobalSettings.AcpModel(L"");
+            _NotifyChanges(L"AcpModel", L"CurrentAcpModelEntry");
+        }
         _CommitCustomModelProviders();
         removeUncommittedCredential.release();
         CancelCustomModelProvider();
@@ -482,6 +960,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _newCustomModelProviderApiKey.clear();
         _NotifyChanges(
             L"IsAddingCustomModelProvider",
+            L"ShowCustomModelProvidersExpander",
             L"NewCustomModelProviderBaseUrl",
             L"NewCustomModelId",
             L"NewCustomModelProviderApiKey",
@@ -563,54 +1042,40 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         //
         // Empty is already the legitimate "use whatever default the agent
         // picks" sentinel, so the empty case needs no reconciliation.
-        if (_acpModelList.Size() > 0)
-        {
-            const auto current = supportsCustomModels && !_GlobalSettings.CustomModelSelection().empty() ?
-                                     _GlobalSettings.CustomModelSelection() :
-                                     _GlobalSettings.AcpModel();
-            if (!current.empty())
-            {
-                bool matched = false;
-                for (uint32_t i = 0; i < _acpModelList.Size(); ++i)
-                {
-                    if (_acpModelList.GetAt(i).Id() == current)
-                    {
-                        matched = true;
-                        break;
-                    }
-                }
-                if (!matched)
-                {
-                    const bool persistedCustomSelectionStillExists =
-                        supportsCustomModels &&
-                        ::Microsoft::Terminal::CustomModels::IsCustomSelection(
-                            std::wstring_view{ current }) &&
-                        ::Microsoft::Terminal::CustomModels::SelectionExists(
-                            _GlobalSettings.CustomModelProviders(),
-                            std::wstring_view{ current });
-                    if (!persistedCustomSelectionStillExists)
-                    {
-                        // Stale leftover id this agent doesn't advertise → reset
-                        // to the empty "agent default" sentinel (send no model
-                        // override), which renders as the "Default" placeholder.
-                        if (supportsCustomModels && !_GlobalSettings.CustomModelSelection().empty())
-                        {
-                            _GlobalSettings.CustomModelSelection(L"");
-                        }
-                        else
-                        {
-                            _GlobalSettings.AcpModel(L"");
-                        }
-                    }
-                }
-            }
-        }
+        _ReconcileAcpModelSelection(_GlobalSettings);
 
         _NotifyChanges(L"AcpModelList",
                        L"HasAcpModelList",
                        L"ShowAcpModelTextBox",
                        L"AcpModel",
                        L"CurrentAcpModelEntry");
+    }
+
+    void AIAgentsViewModel::_ReconcileAcpModelSelection(const Model::GlobalAppSettings& settings) const
+    {
+        const auto reset = ::Microsoft::Terminal::AcpModels::ReconcileModelSelection(
+            std::wstring_view{ settings.AcpModel() },
+            std::wstring_view{ settings.CustomModelSelection() },
+            ::Microsoft::Terminal::Settings::Model::AgentRegistry::SupportsByok(
+                std::wstring_view{ settings.EffectiveAcpAgent() }),
+            _acpModelList && _acpModelList.Size() > 0,
+            [&](const std::wstring_view id) {
+                return std::ranges::any_of(_acpModelList, [&](const auto& model) {
+                    return std::wstring_view{ model.Id() } == id;
+                });
+            },
+            [&](const std::wstring_view id) {
+                return ::Microsoft::Terminal::CustomModels::SelectionExists(
+                    settings.CustomModelProviders(), id);
+            });
+        if (reset.customModelSelection)
+        {
+            settings.CustomModelSelection(L"");
+        }
+        if (reset.acpModel)
+        {
+            settings.AcpModel(L"");
+        }
     }
 
     bool AIAgentsViewModel::HasAcpModelList() const
@@ -644,6 +1109,38 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return nullptr;
     }
 
+    Editor::AgentEntry AIAgentsViewModel::_FindReplacementAgent(
+        const IObservableVector<Editor::AgentEntry>& list,
+        const winrt::hstring& preferredId) const
+    {
+        if (const auto preferred = _FindEntryById(list, preferredId))
+        {
+            if (!preferred.IsAddNew() && !_StartsWithCustom(preferred.Id()))
+            {
+                return preferred;
+            }
+        }
+
+        for (uint32_t i = 0; i < list.Size(); ++i)
+        {
+            const auto entry = list.GetAt(i);
+            if (!entry.IsAddNew() && !_StartsWithCustom(entry.Id()))
+            {
+                return entry;
+            }
+        }
+
+        for (uint32_t i = 0; i < list.Size(); ++i)
+        {
+            const auto entry = list.GetAt(i);
+            if (!entry.IsAddNew())
+            {
+                return entry;
+            }
+        }
+        return nullptr;
+    }
+
     // ── Custom agent preview & edit ──────────────────────────────────────
 
     bool AIAgentsViewModel::IsCustomAcpAgentSelected()
@@ -667,6 +1164,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (_StartsWithCustom(_GlobalSettings.AcpAgent()))
         {
             _isAddingCustomAcpAgent = true;
+            _editingCustomAcpAgentId = _GlobalSettings.AcpAgent();
             _customAcpCommand = _GlobalSettings.AcpCustomCommand();
             _NotifyChanges(L"IsAddingCustomAcpAgent", L"IsCustomAcpAgentSelected", L"CustomAcpCommand", L"ShowAcpModel", L"CustomModelProviderUnsupportedMessage");
         }
@@ -688,6 +1186,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (_StartsWithCustom(_GlobalSettings.DelegateAgent()))
         {
             _isAddingCustomDelegateAgent = true;
+            _editingCustomDelegateAgentId = _GlobalSettings.DelegateAgent();
             _customDelegateCommand = _GlobalSettings.DelegateCustomCommand();
             _NotifyChanges(L"IsAddingCustomDelegateAgent", L"IsCustomDelegateAgentSelected", L"CustomDelegateCommand", L"ShowDelegateModel");
         }
@@ -787,6 +1286,13 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         if (_isAddingCustomAcpAgent)
         {
+            if (_editingCustomAcpAgentId.empty())
+            {
+                for (uint32_t i = 0; i < _acpAgentList.Size(); ++i)
+                {
+                    if (_acpAgentList.GetAt(i).IsAddNew()) return _acpAgentList.GetAt(i);
+                }
+            }
             const auto currentId = _GlobalSettings.AcpAgent();
             auto entry = _FindEntryById(_acpAgentList, currentId);
             if (entry) return entry;
@@ -814,26 +1320,88 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (!value) return;
         if (value.IsAddNew())
         {
-            if (_isAddingCustomAcpAgent) return;
+            if (_isAddingCustomAcpAgent && _editingCustomAcpAgentId.empty()) return;
             _isAddingCustomAcpAgent = true;
+            _editingCustomAcpAgentId = L"";
             _customAcpCommand = L"";
-            _NotifyChanges(L"IsAddingCustomAcpAgent", L"IsCustomAcpAgentSelected", L"CustomAcpCommand", L"ShowAcpModel", L"CustomModelProviderUnsupportedMessage");
+            _NotifyChanges(L"IsAddingCustomAcpAgent", L"IsCustomAcpAgentSelected", L"CustomAcpCommand", L"ShowAcpModel", L"CustomModelProviderUnsupportedMessage", L"AgentPaneYoloMode", L"CanEnableAgentPaneYoloMode", L"AgentPaneYoloModeVisibility", L"ShowGeminiYoloInfo");
             return;
         }
         auto idStr = winrt::to_string(value.Id());
         if (idStr.starts_with("custom:"))
         {
-            if (_isAddingCustomAcpAgent && _GlobalSettings.AcpAgent() == value.Id()) return;
-            _isAddingCustomAcpAgent = true;
-            _customAcpCommand = _GlobalSettings.AcpCustomCommand();
+            if (_GlobalSettings.AcpAgent() == value.Id())
+            {
+                if (_isAddingCustomAcpAgent && _editingCustomAcpAgentId.empty())
+                {
+                    _isAddingCustomAcpAgent = false;
+                    _customAcpCommand = value.CustomCommand();
+                    _GlobalSettings.AcpCustomCommand(_customAcpCommand);
+                    _NotifyChanges(L"IsAddingCustomAcpAgent",
+                                   L"IsCustomAcpAgentSelected",
+                                   L"CustomAcpCommand",
+                                   L"CustomAcpCommandPreview",
+                                   L"ShowAcpModel",
+                                   L"CustomModelProviderUnsupportedMessage",
+                                   L"AgentPaneYoloMode",
+                                   L"CanEnableAgentPaneYoloMode",
+                                   L"AgentPaneYoloModeVisibility",
+                                   L"ShowGeminiYoloInfo");
+                }
+                return;
+            }
+            const bool agentChanged = _GlobalSettings.AcpAgent() != value.Id();
+            _isAddingCustomAcpAgent = false;
+            _editingCustomAcpAgentId = L"";
+            _customAcpCommand = value.CustomCommand();
+            _GlobalSettings.AcpCustomCommand(_customAcpCommand);
             _GlobalSettings.AcpAgent(value.Id());
-            _NotifyChanges(L"IsAddingCustomAcpAgent", L"IsCustomAcpAgentSelected", L"CustomAcpCommand", L"ShowAcpModel");
+            if (agentChanged)
+            {
+                _GlobalSettings.AcpModel(L"");
+                _TriggerAcpModelProbe();
+            }
+            _NotifyChanges(L"CurrentAcpAgent",
+                           L"IsAddingCustomAcpAgent",
+                           L"IsCustomAcpAgentSelected",
+                           L"CustomAcpCommand",
+                           L"CustomAcpCommandPreview",
+                           L"ShowAcpModel",
+                           L"HasAcpModelList",
+                           L"ShowAcpModelTextBox",
+                           L"AcpModel",
+                           L"CurrentAcpModelEntry",
+                           L"CustomModelProviderUnsupportedMessage",
+                           L"AgentPaneYoloMode",
+                           L"CanEnableAgentPaneYoloMode",
+                           L"AgentPaneYoloModeVisibility",
+                           L"ShowGeminiYoloInfo");
             return;
         }
-        if (value.Id() != _GlobalSettings.AcpAgent())
+        if (value.Id() == _GlobalSettings.AcpAgent())
+        {
+            if (_isAddingCustomAcpAgent && _editingCustomAcpAgentId.empty())
+            {
+                _isAddingCustomAcpAgent = false;
+                _NotifyChanges(L"IsAddingCustomAcpAgent",
+                               L"IsCustomAcpAgentSelected",
+                               L"CustomAcpCommand",
+                               L"ShowAcpModel",
+                               L"CustomModelProviderUnsupportedMessage",
+                               L"AgentPaneYoloMode",
+                               L"CanEnableAgentPaneYoloMode",
+                               L"AgentPaneYoloModeVisibility",
+                               L"ShowGeminiYoloInfo");
+            }
+            return;
+        }
+        else
         {
             _isAddingCustomAcpAgent = false;
+            _editingCustomAcpAgentId = L"";
+            _GlobalSettings.AcpCustomCommand(L"");
             _GlobalSettings.AcpAgent(value.Id());
+            _GlobalSettings.ClearAgentPaneYoloModeIfUnavailableDefault();
             // Native model ids are agent-specific; the shared BYOK selection
             // is stored separately and survives agent switches.
             _GlobalSettings.AcpModel(L"");
@@ -845,7 +1413,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                            L"HasAcpModelList",
                            L"ShowAcpModelTextBox",
                            L"AcpModel",
-                           L"CustomModelProviderUnsupportedMessage");
+                           L"CustomModelProviderUnsupportedMessage",
+                           L"AgentPaneYoloMode",
+                           L"CanEnableAgentPaneYoloMode",
+                           L"AgentPaneYoloModeVisibility",
+                           L"ShowGeminiYoloInfo");
         }
     }
 
@@ -853,6 +1425,13 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         if (_isAddingCustomDelegateAgent)
         {
+            if (_editingCustomDelegateAgentId.empty())
+            {
+                for (uint32_t i = 0; i < _delegateAgentList.Size(); ++i)
+                {
+                    if (_delegateAgentList.GetAt(i).IsAddNew()) return _delegateAgentList.GetAt(i);
+                }
+            }
             const auto currentId = _GlobalSettings.DelegateAgent();
             auto entry = _FindEntryById(_delegateAgentList, currentId);
             if (entry) return entry;
@@ -879,8 +1458,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (!value) return;
         if (value.IsAddNew())
         {
-            if (_isAddingCustomDelegateAgent) return;
+            if (_isAddingCustomDelegateAgent && _editingCustomDelegateAgentId.empty()) return;
             _isAddingCustomDelegateAgent = true;
+            _editingCustomDelegateAgentId = L"";
             _customDelegateCommand = L"";
             _NotifyChanges(L"IsAddingCustomDelegateAgent", L"IsCustomDelegateAgentSelected", L"CustomDelegateCommand", L"ShowDelegateModel");
             return;
@@ -888,16 +1468,51 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         auto idStr = winrt::to_string(value.Id());
         if (idStr.starts_with("custom:"))
         {
-            if (_isAddingCustomDelegateAgent && _GlobalSettings.DelegateAgent() == value.Id()) return;
-            _isAddingCustomDelegateAgent = true;
-            _customDelegateCommand = _GlobalSettings.DelegateCustomCommand();
+            if (_GlobalSettings.DelegateAgent() == value.Id())
+            {
+                if (_isAddingCustomDelegateAgent && _editingCustomDelegateAgentId.empty())
+                {
+                    _isAddingCustomDelegateAgent = false;
+                    _customDelegateCommand = value.CustomCommand();
+                    _GlobalSettings.DelegateCustomCommand(_customDelegateCommand);
+                    _NotifyChanges(L"IsAddingCustomDelegateAgent",
+                                   L"IsCustomDelegateAgentSelected",
+                                   L"CustomDelegateCommand",
+                                   L"CustomDelegateCommandPreview",
+                                   L"ShowDelegateModel");
+                }
+                return;
+            }
+            _isAddingCustomDelegateAgent = false;
+            _editingCustomDelegateAgentId = L"";
+            _customDelegateCommand = value.CustomCommand();
+            _GlobalSettings.DelegateCustomCommand(_customDelegateCommand);
             _GlobalSettings.DelegateAgent(value.Id());
-            _NotifyChanges(L"IsAddingCustomDelegateAgent", L"IsCustomDelegateAgentSelected", L"CustomDelegateCommand", L"ShowDelegateModel");
+            _NotifyChanges(L"CurrentDelegateAgent",
+                           L"IsAddingCustomDelegateAgent",
+                           L"IsCustomDelegateAgentSelected",
+                           L"CustomDelegateCommand",
+                           L"CustomDelegateCommandPreview",
+                           L"ShowDelegateModel");
             return;
         }
-        if (value.Id() != _GlobalSettings.DelegateAgent())
+        if (value.Id() == _GlobalSettings.DelegateAgent())
+        {
+            if (_isAddingCustomDelegateAgent && _editingCustomDelegateAgentId.empty())
+            {
+                _isAddingCustomDelegateAgent = false;
+                _NotifyChanges(L"IsAddingCustomDelegateAgent",
+                               L"IsCustomDelegateAgentSelected",
+                               L"CustomDelegateCommand",
+                               L"ShowDelegateModel");
+            }
+            return;
+        }
+        else
         {
             _isAddingCustomDelegateAgent = false;
+            _editingCustomDelegateAgentId = L"";
+            _GlobalSettings.DelegateCustomCommand(L"");
             _GlobalSettings.DelegateAgent(value.Id());
             _NotifyChanges(L"CurrentDelegateAgent", L"IsAddingCustomDelegateAgent", L"IsCustomDelegateAgentSelected", L"ShowDelegateModel");
         }
@@ -933,24 +1548,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // resolver, custom-edit/delete UI gates) keys on this prefix.
         // Storing a bare id silently breaks all of them and makes the page
         // revert to the default agent on next load.
-        const bool isBuiltIn = _IsKnownAgent(bareId);
         const auto settingsId = winrt::hstring{ L"custom:" + std::wstring_view{ bareId } };
-        const auto displayName = isBuiltIn
-            ? winrt::hstring{ std::wstring_view{ bareId } + L" (custom)" }
-            : bareId;
 
-        bool found = false;
-        for (uint32_t i = 0; i < _acpAgentList.Size(); ++i)
-        {
-            if (_acpAgentList.GetAt(i).Id() == settingsId) { found = true; break; }
-        }
-        if (!found)
-        {
-            const auto addNewIdx = _acpAgentList.Size() - 1;
-            _acpAgentList.InsertAt(addNewIdx, winrt::make<AgentEntry>(settingsId, displayName, true));
-        }
+        const auto originalId = _editingCustomAcpAgentId;
+        const auto commands =
+            _UpdateCustomCommands(_GlobalSettings.AcpCustomCommands(), originalId, _customAcpCommand);
+        _GlobalSettings.AcpCustomCommands(commands);
+        _RebuildCustomEntries(_acpAgentList, commands, true);
 
         _isAddingCustomAcpAgent = false;
+        _editingCustomAcpAgentId = L"";
         _GlobalSettings.AcpAgent(settingsId);
         _GlobalSettings.AcpModel(L"");
         Model::AcpRuntimeState::Current().SetAvailableModels(
@@ -958,7 +1565,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             winrt::single_threaded_vector<Model::AcpModelInfo>().GetView(),
             L"");
         _TriggerAcpModelProbe();
-        _NotifyChanges(L"CurrentAcpAgent", L"IsAddingCustomAcpAgent", L"IsCustomAcpAgentSelected", L"ShowAcpModel", L"CustomAcpCommandPreview", L"AcpModel", L"CustomModelProviderUnsupportedMessage");
+        _NotifyChanges(L"CurrentAcpAgent", L"IsAddingCustomAcpAgent", L"IsCustomAcpAgentSelected", L"ShowAcpModel", L"CustomAcpCommandPreview", L"AcpModel", L"CustomModelProviderUnsupportedMessage", L"AgentPaneYoloMode", L"CanEnableAgentPaneYoloMode", L"AgentPaneYoloModeVisibility", L"ShowGeminiYoloInfo");
     }
 
     void AIAgentsViewModel::SaveCustomDelegateAgent()
@@ -971,145 +1578,269 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _GlobalSettings.DelegateCustomCommand(_customDelegateCommand);
 
         // See SaveCustomAcpAgent — always carry the "custom:" prefix.
-        const bool isBuiltIn = _IsKnownAgent(bareId);
         const auto settingsId = winrt::hstring{ L"custom:" + std::wstring_view{ bareId } };
-        const auto displayName = isBuiltIn
-            ? winrt::hstring{ std::wstring_view{ bareId } + L" (custom)" }
-            : bareId;
 
-        bool found = false;
-        for (uint32_t i = 0; i < _delegateAgentList.Size(); ++i)
-        {
-            if (_delegateAgentList.GetAt(i).Id() == settingsId) { found = true; break; }
-        }
-        if (!found)
-        {
-            const auto addNewIdx = _delegateAgentList.Size() - 1;
-            _delegateAgentList.InsertAt(addNewIdx, winrt::make<AgentEntry>(settingsId, displayName, true));
-        }
+        const auto originalId = _editingCustomDelegateAgentId;
+        const auto commands =
+            _UpdateCustomCommands(_GlobalSettings.DelegateCustomCommands(), originalId, _customDelegateCommand);
+        _GlobalSettings.DelegateCustomCommands(commands);
+        _RebuildCustomEntries(_delegateAgentList, commands, false);
 
         _isAddingCustomDelegateAgent = false;
+        _editingCustomDelegateAgentId = L"";
         _GlobalSettings.DelegateAgent(settingsId);
         _NotifyChanges(L"CurrentDelegateAgent", L"IsAddingCustomDelegateAgent", L"IsCustomDelegateAgentSelected", L"ShowDelegateModel", L"CustomDelegateCommandPreview");
     }
 
     void AIAgentsViewModel::CancelCustomAcpAgent()
     {
+        if (!_FindReplacementAgent(_acpAgentList, L""))
+        {
+            _isAddingCustomAcpAgent = true;
+            _editingCustomAcpAgentId = L"";
+            _customAcpCommand = L"";
+            _NotifyChanges(L"IsAddingCustomAcpAgent",
+                           L"IsCustomAcpAgentSelected",
+                           L"CurrentAcpAgent",
+                           L"CustomAcpCommand",
+                           L"ShowAcpModel",
+                           L"CustomModelProviderUnsupportedMessage",
+                           L"AgentPaneYoloMode",
+                           L"CanEnableAgentPaneYoloMode",
+                           L"AgentPaneYoloModeVisibility",
+                           L"ShowGeminiYoloInfo");
+            return;
+        }
         _isAddingCustomAcpAgent = false;
-        _NotifyChanges(L"IsAddingCustomAcpAgent", L"IsCustomAcpAgentSelected", L"CurrentAcpAgent", L"ShowAcpModel", L"CustomModelProviderUnsupportedMessage");
+        _editingCustomAcpAgentId = L"";
+        _NotifyChanges(L"IsAddingCustomAcpAgent",
+                       L"IsCustomAcpAgentSelected",
+                       L"CurrentAcpAgent",
+                       L"ShowAcpModel",
+                       L"CustomModelProviderUnsupportedMessage",
+                       L"AgentPaneYoloMode",
+                       L"CanEnableAgentPaneYoloMode",
+                       L"AgentPaneYoloModeVisibility",
+                       L"ShowGeminiYoloInfo");
     }
 
     void AIAgentsViewModel::CancelCustomDelegateAgent()
     {
+        if (!_FindReplacementAgent(_delegateAgentList, L""))
+        {
+            _isAddingCustomDelegateAgent = true;
+            _editingCustomDelegateAgentId = L"";
+            _customDelegateCommand = L"";
+            _NotifyChanges(L"IsAddingCustomDelegateAgent",
+                           L"IsCustomDelegateAgentSelected",
+                           L"CurrentDelegateAgent",
+                           L"CustomDelegateCommand",
+                           L"ShowDelegateModel");
+            return;
+        }
         _isAddingCustomDelegateAgent = false;
+        _editingCustomDelegateAgentId = L"";
         _NotifyChanges(L"IsAddingCustomDelegateAgent", L"IsCustomDelegateAgentSelected", L"CurrentDelegateAgent", L"ShowDelegateModel");
     }
 
-    void AIAgentsViewModel::DeleteCustomAcpAgent()
+    void AIAgentsViewModel::_DeleteCustomAcpAgent(const winrt::hstring& settingsId)
     {
-        auto idStr = winrt::to_string(_GlobalSettings.AcpAgent());
-        if (idStr.starts_with("custom:"))
+        const auto idStr = winrt::to_string(settingsId);
+        if (_StartsWithCustom(settingsId))
         {
             const auto bareId = winrt::to_hstring(idStr.substr(7));
-            _GlobalSettings.AcpCustomCommand(L"");
-            _isAddingCustomAcpAgent = false;
-            _GlobalSettings.AcpAgent(bareId);
-            // Remove custom entry from dropdown
-            for (uint32_t i = 0; i < _acpAgentList.Size(); ++i)
+            const bool wasSelected = _GlobalSettings.AcpAgent() == settingsId;
+            const auto commands =
+                _RemoveCustomCommand(_GlobalSettings.AcpCustomCommands(), settingsId);
+            _GlobalSettings.AcpCustomCommands(commands);
+            if (_CustomCommandMatchesId(_GlobalSettings.AcpCustomCommand(), settingsId))
             {
-                if (winrt::to_string(_acpAgentList.GetAt(i).Id()) == idStr)
-                {
-                    _acpAgentList.RemoveAt(i);
-                    break;
-                }
+                _GlobalSettings.AcpCustomCommand(L"");
             }
-            _NotifyChanges(L"CurrentAcpAgent", L"IsAddingCustomAcpAgent", L"IsCustomAcpAgentSelected", L"ShowAcpModel", L"CustomModelProviderUnsupportedMessage");
+            if (_editingCustomAcpAgentId == settingsId)
+            {
+                _editingCustomAcpAgentId = L"";
+            }
+            _RebuildCustomEntries(_acpAgentList, commands, true);
+
+            if (wasSelected)
+            {
+                if (const auto replacement = _FindReplacementAgent(_acpAgentList, bareId))
+                {
+                    CurrentAcpAgent(replacement);
+                    return;
+                }
+
+                _isAddingCustomAcpAgent = true;
+                _editingCustomAcpAgentId = L"";
+                _customAcpCommand = L"";
+                _GlobalSettings.AcpAgent(L"");
+                _GlobalSettings.AcpModel(L"");
+                _TriggerAcpModelProbe();
+            }
+            _NotifyChanges(L"CurrentAcpAgent",
+                           L"IsAddingCustomAcpAgent",
+                           L"IsCustomAcpAgentSelected",
+                           L"CustomAcpCommand",
+                           L"ShowAcpModel",
+                           L"CustomModelProviderUnsupportedMessage",
+                           L"AgentPaneYoloMode",
+                           L"CanEnableAgentPaneYoloMode",
+                           L"AgentPaneYoloModeVisibility",
+                           L"ShowGeminiYoloInfo");
         }
     }
 
-    void AIAgentsViewModel::DeleteCustomDelegateAgent()
+    void AIAgentsViewModel::_DeleteCustomDelegateAgent(const winrt::hstring& settingsId)
     {
-        auto idStr = winrt::to_string(_GlobalSettings.DelegateAgent());
-        if (idStr.starts_with("custom:"))
+        const auto idStr = winrt::to_string(settingsId);
+        if (_StartsWithCustom(settingsId))
         {
             const auto bareId = winrt::to_hstring(idStr.substr(7));
-            _GlobalSettings.DelegateCustomCommand(L"");
-            _isAddingCustomDelegateAgent = false;
-            _GlobalSettings.DelegateAgent(bareId);
-            for (uint32_t i = 0; i < _delegateAgentList.Size(); ++i)
+            const bool wasSelected = _GlobalSettings.DelegateAgent() == settingsId;
+            const auto commands =
+                _RemoveCustomCommand(_GlobalSettings.DelegateCustomCommands(), settingsId);
+            _GlobalSettings.DelegateCustomCommands(commands);
+            if (_CustomCommandMatchesId(_GlobalSettings.DelegateCustomCommand(), settingsId))
             {
-                if (winrt::to_string(_delegateAgentList.GetAt(i).Id()) == idStr)
-                {
-                    _delegateAgentList.RemoveAt(i);
-                    break;
-                }
+                _GlobalSettings.DelegateCustomCommand(L"");
             }
-            _NotifyChanges(L"CurrentDelegateAgent", L"IsAddingCustomDelegateAgent", L"IsCustomDelegateAgentSelected", L"ShowDelegateModel");
+            if (_editingCustomDelegateAgentId == settingsId)
+            {
+                _editingCustomDelegateAgentId = L"";
+            }
+            _RebuildCustomEntries(_delegateAgentList, commands, false);
+
+            if (wasSelected)
+            {
+                if (const auto replacement = _FindReplacementAgent(_delegateAgentList, bareId))
+                {
+                    CurrentDelegateAgent(replacement);
+                    return;
+                }
+
+                _isAddingCustomDelegateAgent = true;
+                _editingCustomDelegateAgentId = L"";
+                _customDelegateCommand = L"";
+                _GlobalSettings.DelegateAgent(L"");
+            }
+            _NotifyChanges(L"CurrentDelegateAgent",
+                           L"IsAddingCustomDelegateAgent",
+                           L"IsCustomDelegateAgentSelected",
+                           L"CustomDelegateCommand",
+                           L"ShowDelegateModel");
         }
     }
 
-    // ── Auto error detection ───────────────────────────────────────────────
+    // ── Auto error handling ────────────────────────────────────────────────
 
-    bool AIAgentsViewModel::AutoErrorDetectionEnabled() const
+    winrt::Windows::Foundation::IInspectable AIAgentsViewModel::CurrentAutoErrorHandling()
     {
-        return _GlobalSettings.EffectiveAutoErrorDetectionEnabled();
+        const std::wstring_view current =
+            !_GlobalSettings.EffectiveAutoErrorDetectionEnabled() ? AutoErrorHandlingOff :
+            _GlobalSettings.EffectiveAutoFixEnabled() ? AutoErrorHandlingSuggest :
+                                                       AutoErrorHandlingDetect;
+        for (const auto& entry : _autoErrorHandlingList)
+        {
+            if (winrt::unbox_value<winrt::hstring>(entry.EnumValue()) == current)
+            {
+                return winrt::box_value(entry);
+            }
+        }
+        return winrt::box_value(_autoErrorHandlingList.GetAt(0));
     }
 
-    void AIAgentsViewModel::AutoErrorDetectionEnabled(bool value)
+    void AIAgentsViewModel::CurrentAutoErrorHandling(const winrt::Windows::Foundation::IInspectable& value)
     {
-        if (_GlobalSettings.AutoErrorDetectionEnabled() == value) return;
-        _GlobalSettings.AutoErrorDetectionEnabled(value);
-        // Master-detail: detection drives both the suggestion toggle's enabled
-        // state (CanSuggestErrors) and its effective value (EffectiveAutoFix
-        // Enabled flips to false when detection is off), so refresh both. The
-        // stored autoFixEnabled preference is preserved, so re-enabling
-        // detection restores the previous suggestion value rather than forcing
-        // it on.
-        _NotifyChanges(L"HasAutoErrorDetectionEnabled", L"AutoErrorDetectionEnabled",
-                       L"CanSuggestErrors", L"AutoFixEnabled");
-        // Shell integration installation is triggered on Save, not on toggle.
+        if (const auto entry = value.try_as<Editor::EnumEntry>())
+        {
+            const auto selected = winrt::unbox_value<winrt::hstring>(entry.EnumValue());
+            if (selected == AutoErrorHandlingSuggest && _GlobalSettings.IsAutoFixPolicyLocked())
+            {
+                return;
+            }
+
+            const bool detectionEnabled = selected != AutoErrorHandlingOff;
+            const bool autoFixEnabled = selected == AutoErrorHandlingSuggest;
+            if (_GlobalSettings.AutoErrorDetectionEnabled() != detectionEnabled ||
+                _GlobalSettings.AutoFixEnabled() != autoFixEnabled)
+            {
+                _GlobalSettings.AutoErrorDetectionEnabled(detectionEnabled);
+                _GlobalSettings.AutoFixEnabled(autoFixEnabled);
+                _NotifyChanges(L"CurrentAutoErrorHandling");
+            }
+        }
     }
 
-    bool AIAgentsViewModel::HasAutoErrorDetectionEnabled() const
+    bool AIAgentsViewModel::AgentSessionManagementEnabled() const
     {
-        return _GlobalSettings.HasAutoErrorDetectionEnabled();
+        return _GlobalSettings.EffectiveAgentSessionManagementEnabled();
     }
 
-    // ── AutoFix (auto-suggest) ─────────────────────────────────────────────
-
-    bool AIAgentsViewModel::AutoFixEnabled() const
+    void AIAgentsViewModel::AgentSessionManagementEnabled(bool value)
     {
-        // Master-detail: suggestion follows detection. EffectiveAutoFixEnabled
-        // returns false whenever detection is off (or GPO blocks autofix), so
-        // the toggle reads Off when the master is off; when detection is on it
-        // reflects the user's stored autoFixEnabled preference.
-        return _GlobalSettings.EffectiveAutoFixEnabled();
-    }
-
-    void AIAgentsViewModel::AutoFixEnabled(bool value)
-    {
-        // Reject writes when policy blocks autofix or detection is off (the
-        // toggle is disabled in those cases, but guard against races).
-        if (_GlobalSettings.IsAutoFixPolicyLocked() ||
-            !_GlobalSettings.EffectiveAutoErrorDetectionEnabled())
+        if (_GlobalSettings.IsAgentSessionHooksPolicyLocked() ||
+            _GlobalSettings.AgentSessionManagementEnabled() == value)
         {
             return;
         }
-        if (_GlobalSettings.AutoFixEnabled() == value) return;
-        _GlobalSettings.AutoFixEnabled(value);
-        _NotifyChanges(L"HasAutoFixEnabled", L"AutoFixEnabled");
-        // Shell integration installation is now triggered on Save, not on toggle.
+        _GlobalSettings.AgentSessionManagementEnabled(value);
+        _NotifyChanges(
+            L"HasAgentSessionManagementEnabled",
+            L"AgentSessionManagementEnabled");
     }
 
-    bool AIAgentsViewModel::HasAutoFixEnabled() const
+    bool AIAgentsViewModel::HasAgentSessionManagementEnabled() const
     {
-        return _GlobalSettings.HasAutoFixEnabled();
+        return _GlobalSettings.HasAgentSessionManagementEnabled();
     }
 
-    bool AIAgentsViewModel::CanSuggestErrors() const
+    bool AIAgentsViewModel::CanConfigureAgentSessionManagement() const
     {
-        return !_GlobalSettings.IsAutoFixPolicyLocked() &&
-               _GlobalSettings.EffectiveAutoErrorDetectionEnabled();
+        return !_GlobalSettings.IsAgentSessionHooksPolicyLocked();
+    }
+
+    // ── Yolo mode (provider-native ACP mode) ─────────────────────────────
+
+    bool AIAgentsViewModel::AgentPaneYoloMode() const
+    {
+        return _GlobalSettings.EffectiveAgentPaneYoloMode();
+    }
+
+    void AIAgentsViewModel::AgentPaneYoloMode(bool value)
+    {
+        // Reject writes when org policy blocks yolo mode (the toggle is
+        // disabled in that case, but guard against races).
+        if (!CanEnableAgentPaneYoloMode())
+        {
+            return;
+        }
+        if (_GlobalSettings.AgentPaneYoloMode() == value) return;
+        _GlobalSettings.AgentPaneYoloMode(value);
+        _NotifyChanges(L"HasAgentPaneYoloMode", L"AgentPaneYoloMode", L"AgentPaneYoloModeVisibility", L"ShowGeminiYoloInfo");
+    }
+
+    bool AIAgentsViewModel::HasAgentPaneYoloMode() const
+    {
+        return _GlobalSettings.HasAgentPaneYoloMode();
+    }
+
+    bool AIAgentsViewModel::CanEnableAgentPaneYoloMode() const
+    {
+        return !(_isAddingCustomAcpAgent && _editingCustomAcpAgentId.empty()) &&
+               _GlobalSettings.CanEnableAgentPaneYoloMode();
+    }
+
+    winrt::Windows::UI::Xaml::Visibility AIAgentsViewModel::AgentPaneYoloModeVisibility() const
+    {
+        return CanEnableAgentPaneYoloMode() ?
+                   winrt::Windows::UI::Xaml::Visibility::Visible :
+                   winrt::Windows::UI::Xaml::Visibility::Collapsed;
+    }
+
+    bool AIAgentsViewModel::ShowGeminiYoloInfo() const
+    {
+        return _YoloSettingsNotice() == ::Microsoft::Terminal::Settings::Model::AgentRegistry::YoloSettingsNotice::Conditional;
     }
 
     // ── Pane position ────────────────────────────────────────────────────
@@ -1142,296 +1873,6 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    // ── Agent Hooks ──────────────────────────────────────────────────────
-    //
-    // Source of truth is `wta hooks status --json` (see Track 2 / wta's
-    // agent_hooks_installer.rs). We spawn it on a background thread,
-    // capture stdout, and feed the response into the pure parser at
-    // src/cascadia/inc/AgentHooksStatus.h. Same JSON contract that
-    // build/scripts/Verify-AgentHooks.ps1 consumes — so the Settings UI
-    // and the verify script can never disagree about install state.
-    //
-    // The single primary "Install hooks" button still delegates to
-    // `wta install-hooks`; afterwards we re-invoke the status query to
-    // refresh the rows.
-
-    // _ResolveWtaExePath and _RunWtaCaptureStdout moved to
-    // src/cascadia/inc/WtaProcess.h for shared use.
-
-    // "Fully installed" mirrors AgentHooks::FormatCliStatusLine's gating —
-    // when every piece is in place we hide the subtitle so the row shows
-    // just the CLI name + Remove button (clean state). Anything looser is
-    // still a removable state on disk and is surfaced via the subtitle.
-    static bool _IsHooksFullyInstalled(const ::Microsoft::Terminal::AgentHooks::CliStatus* cli)
-    {
-        return cli &&
-               cli->marketplaceRegistered &&
-               cli->marketplacePathValid &&
-               cli->pluginInstalled &&
-               cli->pluginEnabled;
-    }
-
-    // Build the descriptor text for the row's subtitle: the post-em-dash
-    // portion of FormatCliStatusLine. Returns empty when hooks are fully
-    // installed or the CLI is absent with no hook state.
-    static winrt::hstring _ComputeHooksSubtitle(const ::Microsoft::Terminal::AgentHooks::CliStatus* cli)
-    {
-        if (!cli)
-        {
-            return {};
-        }
-        if (!cli->marketplaceRegistered && !cli->pluginInstalled)
-        {
-            return {};
-        }
-        if (_IsHooksFullyInstalled(cli))
-        {
-            return {};
-        }
-
-        std::wstring text = L"partially installed (";
-        bool first = true;
-        const auto append = [&](std::wstring_view tag) {
-            if (!first)
-            {
-                text += L", ";
-            }
-            text += tag;
-            first = false;
-        };
-        append(cli->marketplaceRegistered ? L"marketplace registered" : L"marketplace missing");
-        append(cli->pluginInstalled ? L"plugin installed" : L"plugin missing");
-        if (cli->pluginInstalled && !cli->pluginEnabled)
-        {
-            append(L"plugin disabled");
-        }
-        if (cli->marketplaceRegistered && !cli->marketplacePathValid)
-        {
-            append(L"marketplace path stale");
-        }
-        text += L")";
-        if (cli->detectionFallback.has_value())
-        {
-            text += L" (filesystem fallback)";
-        }
-        return winrt::hstring{ text };
-    }
-
-    void AIAgentsViewModel::_ApplyStatusReport(const std::optional<::Microsoft::Terminal::AgentHooks::StatusReport>& report)
-    {
-        namespace AgentHooks = ::Microsoft::Terminal::AgentHooks;
-        using AgentHooks::CliStatus;
-        using AgentHooks::FindCli;
-
-        if (!report.has_value())
-        {
-            // wta unavailable — collapse all rows; the Install action up top
-            // still works (or fails loudly) so the user has a path forward.
-            _copilotCliDetected = false;
-            _claudeCliDetected = false;
-            _geminiCliDetected = false;
-            _codexCliDetected = false;
-            _openCodeCliDetected = false;
-            _showCopilotHookRow = false;
-            _showClaudeHookRow = false;
-            _showGeminiHookRow = false;
-            _showCodexHookRow = false;
-            _showOpenCodeHookRow = false;
-            _openCodeHooksPresent = false;
-            _copilotHooksSubtitle = {};
-            _claudeHooksSubtitle = {};
-            _geminiHooksSubtitle = {};
-            _codexHooksSubtitle = {};
-            _openCodeHooksSubtitle = {};
-        }
-        else
-        {
-            const auto* copilot = FindCli(*report, "copilot");
-            const auto* claude = FindCli(*report, "claude");
-            const auto* gemini = FindCli(*report, "gemini");
-            const auto* codex = FindCli(*report, "codex");
-            const auto* openCode = FindCli(*report, "opencode");
-
-            _copilotCliDetected = copilot && copilot->binaryOnPath;
-            _claudeCliDetected = claude && claude->binaryOnPath;
-            _geminiCliDetected = gemini && gemini->binaryOnPath;
-            _codexCliDetected = codex && codex->binaryOnPath;
-            _openCodeCliDetected = openCode && openCode->binaryOnPath;
-
-            _showCopilotHookRow = AgentHooks::HasHookState(copilot);
-            _showClaudeHookRow = AgentHooks::HasHookState(claude);
-            _showGeminiHookRow = AgentHooks::HasHookState(gemini);
-            _showCodexHookRow = AgentHooks::HasHookState(codex);
-            _openCodeHooksPresent = AgentHooks::HasHookState(openCode);
-            _showOpenCodeHookRow = AgentHooks::ShouldShowDetectedOrConfiguredHookRow(openCode);
-
-            _copilotHooksSubtitle = _ComputeHooksSubtitle(copilot);
-            _claudeHooksSubtitle = _ComputeHooksSubtitle(claude);
-            _geminiHooksSubtitle = _ComputeHooksSubtitle(gemini);
-            _codexHooksSubtitle = _ComputeHooksSubtitle(codex);
-            _openCodeHooksSubtitle = _ComputeHooksSubtitle(openCode);
-        }
-
-        _NotifyChanges(L"IsCopilotCliDetected",
-                       L"IsClaudeCliDetected",
-                       L"IsGeminiCliDetected",
-                       L"IsCodexCliDetected",
-                       L"IsOpenCodeCliDetected",
-                       L"IsAnyAgentCliDetected",
-                       L"CanInstallAgentHooks",
-                       L"CanRemoveAgentHooks",
-                       L"CanRemoveOpenCodeHooks",
-                       L"ShowCopilotHookRow",
-                       L"ShowClaudeHookRow",
-                       L"ShowGeminiHookRow",
-                       L"ShowCodexHookRow",
-                       L"ShowOpenCodeHookRow",
-                       L"CopilotHooksSubtitle",
-                       L"ClaudeHooksSubtitle",
-                       L"GeminiHooksSubtitle",
-                       L"CodexHooksSubtitle",
-                       L"OpenCodeHooksSubtitle",
-                       L"ShowCopilotHooksSubtitle",
-                       L"ShowClaudeHooksSubtitle",
-                       L"ShowGeminiHooksSubtitle",
-                       L"ShowCodexHooksSubtitle",
-                       L"ShowOpenCodeHooksSubtitle");
-    }
-
-    void AIAgentsViewModel::RefreshAgentHooksStatus()
-    {
-        if (_refreshingAgentHooks)
-        {
-            return;
-        }
-        _refreshingAgentHooks = true;
-        _RefreshAgentHooksStatusAsync();
-    }
-
-    winrt::fire_and_forget AIAgentsViewModel::_RefreshAgentHooksStatusAsync()
-    {
-        auto strongThis = get_strong();
-        auto dispatcher = winrt::Windows::UI::Xaml::Window::Current().Dispatcher();
-
-        co_await winrt::resume_background();
-
-        const auto wtaPath = ::Microsoft::Terminal::WtaProcess::ResolveWtaExePath();
-        const auto stdoutText = ::Microsoft::Terminal::WtaProcess::RunWtaCaptureStdout(wtaPath, L"hooks status --json", 30'000);
-        auto report = ::Microsoft::Terminal::AgentHooks::ParseStatusJson(stdoutText);
-
-        co_await wil::resume_foreground(dispatcher);
-
-        _ApplyStatusReport(report);
-        _refreshingAgentHooks = false;
-    }
-
-    void AIAgentsViewModel::InstallAllAgentHooks()
-    {
-        if (_installingAgentHooks || IsAgentSessionHooksPolicyLocked()) return;
-        _installingAgentHooks = true;
-        _agentHooksInstallSummary = RS_(L"AIAgents_HooksInstallingSummary");
-        _NotifyChanges(L"IsInstallingAgentHooks", L"AgentHooksInstallSummary", L"HasAgentHooksInstallSummary");
-        _RunHooksWtaAsync(L"hooks install");
-    }
-
-    void AIAgentsViewModel::RemoveCopilotHooks()
-    {
-        if (_installingAgentHooks) return;
-        _installingAgentHooks = true;
-        _agentHooksInstallSummary = RS_(L"AIAgents_HooksRemovingCopilotSummary");
-        _NotifyChanges(L"IsInstallingAgentHooks", L"AgentHooksInstallSummary", L"HasAgentHooksInstallSummary");
-        _RunHooksWtaAsync(L"hooks uninstall --cli copilot");
-    }
-
-    void AIAgentsViewModel::RemoveClaudeHooks()
-    {
-        if (_installingAgentHooks) return;
-        _installingAgentHooks = true;
-        _agentHooksInstallSummary = RS_(L"AIAgents_HooksRemovingClaudeSummary");
-        _NotifyChanges(L"IsInstallingAgentHooks", L"AgentHooksInstallSummary", L"HasAgentHooksInstallSummary");
-        _RunHooksWtaAsync(L"hooks uninstall --cli claude");
-    }
-
-    void AIAgentsViewModel::RemoveGeminiHooks()
-    {
-        if (_installingAgentHooks) return;
-        _installingAgentHooks = true;
-        _agentHooksInstallSummary = RS_(L"AIAgents_HooksRemovingGeminiSummary");
-        _NotifyChanges(L"IsInstallingAgentHooks", L"AgentHooksInstallSummary", L"HasAgentHooksInstallSummary");
-        _RunHooksWtaAsync(L"hooks uninstall --cli gemini");
-    }
-
-    void AIAgentsViewModel::RemoveCodexHooks()
-    {
-        if (_installingAgentHooks) return;
-        _installingAgentHooks = true;
-        _agentHooksInstallSummary = RS_(L"AIAgents_HooksRemovingCodexSummary");
-        _NotifyChanges(L"IsInstallingAgentHooks", L"AgentHooksInstallSummary", L"HasAgentHooksInstallSummary");
-        _RunHooksWtaAsync(L"hooks uninstall --cli codex");
-    }
-
-    void AIAgentsViewModel::RemoveOpenCodeHooks()
-    {
-        if (_installingAgentHooks) return;
-        _installingAgentHooks = true;
-        _agentHooksInstallSummary = RS_(L"AIAgents_HooksRemovingOpenCodeSummary");
-        _NotifyChanges(L"IsInstallingAgentHooks", L"AgentHooksInstallSummary", L"HasAgentHooksInstallSummary");
-        _RunHooksWtaAsync(L"hooks uninstall --cli opencode");
-    }
-
-    winrt::fire_and_forget AIAgentsViewModel::_RunHooksWtaAsync(std::wstring wtaArgs)
-    {
-        auto strongThis = get_strong();
-        // Capture dispatcher synchronously while we're still on the calling
-        // (UI) thread.
-        auto dispatcher = winrt::Windows::UI::Xaml::Window::Current().Dispatcher();
-
-        // Tailor the summary message to the action: callers pass either
-        // `hooks install...` or `hooks uninstall...` and we surface a
-        // matching success/failure line in the expander.
-        const bool isUninstall = wtaArgs.find(L"uninstall") != std::wstring::npos;
-        const std::wstring locateWtaFailedSummary{ RS_(L"AIAgents_HooksLocateWtaFailedSummary") };
-        const std::wstring hooksRemovedSummary{ RS_(L"AIAgents_HooksRemovedSummary") };
-        const std::wstring hooksInstalledSummary{ RS_(L"AIAgents_HooksInstalledSummary") };
-        const auto hooksLogDir = ::IntelligentTerminal::LogDirVersioned();
-        const std::wstring hooksRemovalFailedSummary{ RS_fmt(L"AIAgents_HooksRemovalFailedSummary", hooksLogDir.wstring()) };
-        const std::wstring hooksInstallationFailedSummary{
-            RS_fmt(L"AIAgents_HooksInstallationFailedSummary", (hooksLogDir / L"wta-install-hooks.log").wstring())
-        };
-        std::wstring summary;
-        bool ok = false;
-
-        co_await winrt::resume_background();
-
-        const auto wtaPath = ::Microsoft::Terminal::WtaProcess::ResolveWtaExePath();
-        if (wtaPath.empty())
-        {
-            summary = locateWtaFailedSummary;
-        }
-        else
-        {
-            ok = ::Microsoft::Terminal::WtaProcess::RunWtaAndWait(wtaPath, wtaArgs, 60'000);
-            if (ok)
-            {
-                summary = isUninstall ? hooksRemovedSummary : hooksInstalledSummary;
-            }
-            else
-            {
-                summary = isUninstall ? hooksRemovalFailedSummary : hooksInstallationFailedSummary;
-            }
-        }
-
-        co_await wil::resume_foreground(dispatcher);
-
-        _installingAgentHooks = false;
-        _agentHooksInstallSummary = winrt::hstring{ summary };
-        _NotifyChanges(L"IsInstallingAgentHooks", L"AgentHooksInstallSummary", L"HasAgentHooksInstallSummary");
-        // Refresh detection / install state regardless of success so the
-        // status rows reflect what's now on disk.
-        RefreshAgentHooksStatus();
-        (void)ok;
-    }
-
     // ACP model probe.
     //
     // After the user picks a new ACP agent in Settings, repopulate the
@@ -1461,17 +1902,24 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
 
         const auto acpModel = _GlobalSettings.AcpModel();
-        return ::Microsoft::Terminal::AcpModels::BuildAgentCommandLine(
+        return ::Microsoft::Terminal::AcpModels::BuildProbeCommandLine(
             std::wstring_view{ acpAgent },
             std::wstring_view{ acpModel });
     }
 
-    void AIAgentsViewModel::_TriggerAcpModelProbe()
+    void AIAgentsViewModel::_TriggerAcpModelProbe(const bool retryStartup)
     {
         const auto agentId = _GlobalSettings.EffectiveAcpAgent();
         const auto cmdline = _ResolveEffectiveAcpAgentCmdline();
         if (agentId.empty() || cmdline.empty())
         {
+            ++_acpProbeGeneration;
+            _acpProbing = false;
+            _acpPreparing = false;
+            _acpPreparationFailed = false;
+            _acpPreparationErrorText = {};
+            _acpPreparationErrorDetails = {};
+            _NotifyChanges(L"IsAcpPreparing", L"AcpPreparationFailed", L"AcpPreparationErrorText", L"AcpPreparationErrorDetails", L"HasAcpPreparationErrorDetails");
             return;
         }
 
@@ -1480,16 +1928,31 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // the generation check.
         ++_acpProbeGeneration;
         _acpProbing = true;
+        _acpPreparing = true;
+        _acpPreparationFailed = false;
+        _acpPreparationErrorText = {};
+        _acpPreparationErrorDetails = {};
+        _NotifyChanges(L"IsAcpPreparing", L"AcpPreparationFailed", L"AcpPreparationErrorText", L"AcpPreparationErrorDetails", L"HasAcpPreparationErrorDetails");
         _RebuildAcpModelListFromCache();
         const auto cacheRevision = Model::AcpRuntimeState::Current().Revision(agentId);
-        _RunAcpModelProbeAsync(agentId, cmdline, _acpProbeGeneration, cacheRevision);
+        const auto telemetryAgentId = _StartsWithCustom(agentId) ? winrt::hstring{ L"custom" } : agentId;
+        TraceLoggingWrite(
+            g_hTerminalSettingsEditorProvider,
+            "AcpModelProbeStarted",
+            TraceLoggingDescription("A clean ACP model catalog probe started"),
+            TraceLoggingLevel(WINEVENT_LEVEL_INFO),
+            TraceLoggingWideString(telemetryAgentId.c_str(), "AgentId"),
+            TraceLoggingUInt64(cacheRevision, "CacheRevision"),
+            TelemetryPrivacyDataTag(PDT_ProductAndServicePerformance));
+        _RunAcpModelProbeAsync(agentId, cmdline, _acpProbeGeneration, cacheRevision, retryStartup);
     }
 
     winrt::fire_and_forget AIAgentsViewModel::_RunAcpModelProbeAsync(
         winrt::hstring agentId,
         std::wstring agentCmdline,
         uint64_t generation,
-        uint64_t cacheRevision)
+        uint64_t cacheRevision,
+        bool retryStartup)
     {
         auto strongThis = get_strong();
         auto dispatcher = winrt::Windows::UI::Xaml::Window::Current().Dispatcher();
@@ -1497,23 +1960,33 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         co_await winrt::resume_background();
 
         const auto wtaPath = ::Microsoft::Terminal::WtaProcess::ResolveWtaExePath();
-        std::string stdoutText;
+        ::Microsoft::Terminal::WtaProcess::CaptureResult probe;
         if (!wtaPath.empty())
         {
-            // Quote-escape internal `"` per Windows CRT rules.
-            std::wstring escaped = agentCmdline;
-            for (size_t pos = 0; (pos = escaped.find(L'"', pos)) != std::wstring::npos; pos += 2)
+            const auto canonicalProbeId =
+                ::Microsoft::Terminal::Settings::Model::AgentRegistry::CanonicalNativeAgentProviderId(
+                    std::wstring_view{ agentId });
+            const auto probeAgentId = canonicalProbeId.empty() ?
+                                          std::wstring_view{ agentId } :
+                                          canonicalProbeId;
+            std::wstring args{ L"probe-models --agent " };
+            til::append_quoted_argument(args, agentCmdline);
+            args.append(L" --agent-id ");
+            til::append_quoted_argument(args, probeAgentId);
+            if (retryStartup)
             {
-                escaped.replace(pos, 1, L"\"\"");
+                args.append(L" --retry-startup");
             }
-            const std::wstring args = L"probe-models --agent \"" + escaped + L"\"";
-            // WTA owns the shared three-attempt policy. The ceiling covers
-            // three cold npx attempts (25s initialize + 10s session each)
-            // plus retry delays and process startup slack.
-            stdoutText = ::Microsoft::Terminal::WtaProcess::RunWtaCaptureStdout(wtaPath, args, 120'000);
+            // One provider-neutral operation prepares and initializes the same
+            // process used for model discovery. WTA owns the shared retry budget.
+            probe = ::Microsoft::Terminal::WtaProcess::RunWtaCapture(wtaPath, args, 600'000);
         }
 
-        const auto catalog = ::Microsoft::Terminal::AcpModels::ParseModelCatalog(std::string_view{ stdoutText });
+        const auto catalog = probe.completed && probe.exitCode == 0 ?
+                                 ::Microsoft::Terminal::AcpModels::ParseModelCatalog(std::string_view{ probe.output }) :
+                                 std::nullopt;
+        const auto startupFailure =
+            ::Microsoft::Terminal::AcpModels::ParseStartupFailure(std::string_view{ probe.output });
         std::vector<Model::AcpModelInfo> parsed;
         winrt::hstring currentId;
         if (catalog)
@@ -1534,16 +2007,67 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         co_await wil::resume_foreground(dispatcher);
 
+        const auto telemetryAgentId = _StartsWithCustom(agentId) ? winrt::hstring{ L"custom" } : agentId;
+
         // Drop stale results — a newer probe is already in flight
         // for a different agent and we'd clobber its eventual write.
         if (generation != _acpProbeGeneration)
         {
+            TraceLoggingWrite(
+                g_hTerminalSettingsEditorProvider,
+                "AcpModelProbeDiscarded",
+                TraceLoggingDescription("An ACP model catalog probe result was superseded"),
+                TraceLoggingLevel(WINEVENT_LEVEL_INFO),
+                TraceLoggingWideString(telemetryAgentId.c_str(), "AgentId"),
+                TelemetryPrivacyDataTag(PDT_ProductAndServicePerformance));
             co_return;
         }
 
         _acpProbing = false;
+        _acpPreparing = false;
+        _acpPreparationFailed = !catalog &&
+                                (!startupFailure || !startupFailure->startupVerified ||
+                                 startupFailure->phase == "cleanup");
+        if (_acpPreparationFailed)
+        {
+            const auto resource = startupFailure && startupFailure->phase == "preparation" ?
+                                      L"AIAgents_AcpPreparationFailed/Text" :
+                                  startupFailure && startupFailure->phase == "cleanup" ?
+                                      L"AIAgents_AcpCleanupFailed/Text" :
+                                      L"AIAgents_AcpStartupFailed/Text";
+            _acpPreparationErrorText = GetLibraryResourceString(resource);
+            _acpPreparationErrorDetails = startupFailure ? winrt::to_hstring(startupFailure->details) : winrt::hstring{};
+            if (startupFailure)
+            {
+                LOG_HR_MSG(E_FAIL,
+                           "ACP setup failed (completed=%d, exit=%lu, phase=%hs, reason=%hs, attempts=%u/%u, diagnosticId=%hs)",
+                           probe.completed,
+                           probe.exitCode,
+                           startupFailure->phase.c_str(),
+                           startupFailure->reason.c_str(),
+                           startupFailure->attempts,
+                           startupFailure->maxAttempts,
+                           startupFailure->diagnosticId.c_str());
+            }
+            else
+            {
+                LOG_HR_MSG(E_FAIL, "ACP setup failed (completed=%d, exit=%lu)", probe.completed, probe.exitCode);
+            }
+        }
+        // InfoBar announces its message when it opens, not when the message changes.
+        _NotifyChanges(L"IsAcpPreparing", L"AcpPreparationErrorText", L"AcpPreparationErrorDetails", L"HasAcpPreparationErrorDetails", L"AcpPreparationFailed");
+        const auto probeSucceeded = catalog && !parsed.empty();
+        TraceLoggingWrite(
+            g_hTerminalSettingsEditorProvider,
+            "AcpModelProbeCompleted",
+            TraceLoggingDescription("A clean ACP model catalog probe completed"),
+            TraceLoggingLevel(WINEVENT_LEVEL_INFO),
+            TraceLoggingWideString(telemetryAgentId.c_str(), "AgentId"),
+            TraceLoggingBool(probeSucceeded, "Succeeded"),
+            TraceLoggingUInt32(gsl::narrow_cast<uint32_t>(parsed.size()), "ModelCount"),
+            TelemetryPrivacyDataTag(PDT_ProductAndServicePerformance));
 
-        if (catalog && !parsed.empty())
+        if (probeSucceeded)
         {
             auto view = winrt::single_threaded_vector(std::move(parsed)).GetView();
             if (!Model::AcpRuntimeState::Current().TrySetAvailableModels(agentId, cacheRevision, view, currentId))

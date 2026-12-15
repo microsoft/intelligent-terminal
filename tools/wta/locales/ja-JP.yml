@@ -7,17 +7,29 @@ setup.title.sign_in: "サインインが必要です"
 # %{agent} は実行時にエージェントの表示名に置換されます。
 setup.subtitle.copilot_missing: "エージェント \"%{agent}\" がインストールされていません。以下の手順に従ってインストールしてください。エージェントを切り替えるにはインテリジェント ターミナル Settings > Agent に移動してください。"
 setup.subtitle.agent_missing: "エージェント \"%{agent}\" がインストールされていません。手動で再インストールしてから再試行してください。エージェントを切り替えるにはインテリジェント ターミナル Settings > Agent に移動してください。"
-setup.subtitle.copilot_auth: "エージェント \"%{agent}\" には認証が必要です。以下の手順に従ってサインインしてください。エージェントを切り替えるにはインテリジェント ターミナル Settings > Agent に移動してください。"
-setup.subtitle.agent_auth: "エージェント \"%{agent}\" には認証が必要です。エージェントからサインインし、下の \"サインイン済み\" を選択してください。エージェントを切り替えるにはインテリジェント ターミナル Settings > Agent に移動してください。"
+setup.subtitle.authentication_required: "エージェント \"%{agent}\" には認証が必要です。"  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "以下の手順に従ってサインインしてください。"  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "エージェントからサインインし、下の \"サインイン済み\" を選択してください。"  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "ここで続行するには、サインイン方法を選択してください。"  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "エージェントを切り替えるにはインテリジェント ターミナル Settings > Agent に移動してください。"  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "%{agent} を起動できませんでした。"
+setup.subtitle.acp_missing: "%{agent} の ACP サーバーがインストールされていません。自動的にインストールされます。"  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 setup.option.install: "%{agent} をインストール"
 setup.option.install_hint: "（自動的にインストールされます）"
 setup.option.signin: "%{agent} にサインイン"
 setup.option.retry_detection: "再試行"
 setup.option.retry_auth: "サインイン済み — 再接続を試行"
+setup.option.retry_connection: "もう一度接続を試す"
 setup.status.installing: "インストール中..."
+setup.status.installing_copilot_cli: "GitHub Copilot CLI をインストールしています"
+setup.status.installing_acp: "%{agent} の ACP をインストールしています"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "%{agent} に接続しています"
 setup.status.install_failed: "インストール失敗: "
 setup.status.installing_winget: " winget 経由でインストール中..."
+setup.error.install_start_failed: "インストーラーを開始できませんでした。再試行するには、\"再試行\" を選択してください。"
+setup.error.install_timed_out: "インストールがタイムアウトしました。別のインストールを開始する前に、\"再試行\" を選択してください。"
+setup.error.install_detection_timed_out: "インストールは完了しましたが、Copilot はまだ表示されません。もう一度確認するには、\"再試行\" を選択してください。"
 
 # ── 認証フロー (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - 略語、翻訳不要
@@ -33,11 +45,16 @@ auth.enterprise_domain_label: "  エンタープライズ ドメイン: "
 auth.enterprise_hint_footer: "  Enter でサインイン · Esc で github.com を使用"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Enter を押して再試行するか、Esc で github.com を使用します。一般的な原因: ドメインの入力ミスまたは到達不能、コードの有効期限切れ、またはそのホストでアカウントに Copilot へのアクセス権がないこと。"  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Enter を押して再試行するか、Esc で戻ります。"  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "ブラウザーでサインインを完了してください。待機をキャンセルするには Esc を押してください。"  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "ブラウザーが開かない場合は、このサインイン用リンクを使用してください。O: 開く · Y: コピー。"  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "ブラウザーを開けませんでした。サインイン用リンクを手動で開いてください。"  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "サインイン用リンクをコピーできませんでした。手動で選択してコピーしてください。"  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "サインインが時間内に完了しませんでした。準備ができたら、もう一度お試しください。"  # Sign-in wait timeout; the user can retry later.
 
 # ── チャット ビュー (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "考え中…"
 chat.welcome_title: "インテリジェント ターミナルへようこそ！"
-chat.welcome_disclaimer: "インテリジェント ターミナルは AI を使用しています。誤りがないか確認してください。"
+chat.welcome_disclaimer: "インテリジェント ターミナルは AI を使用しています。"
 chat.plan_header: "プラン:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -45,6 +62,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "直近のコマンド失敗を自動診断しました"
 chat.turn_canceled: "(キャンセル済み)"
 chat.turn_executed: "→ 実行済み: %{title}"
+# ステータスマーカーの後、対象の前に表示される永続的なツールカテゴリラベル。
+chat.tool_kind.run: "実行"
+chat.tool_kind.insert: "挿入"
+chat.tool_kind.read: "読み取り"
+chat.tool_kind.search: "検索"
+chat.tool_kind.edit: "編集"
+chat.tool_kind.delete: "削除"
+chat.tool_kind.move: "移動"
+chat.tool_kind.fetch: "取得"
+chat.tool_kind.think: "思考"
+chat.tool_kind.mode: "モード"
+chat.tool_kind.other: "ツール"
 
 # ── 入力プレースホルダー (src/ui/input.rs) ────────────────────────────────────────────
 input.placeholder.connected: "何でも聞いてください。/ でコマンド.."  # {Locked="/"}
@@ -93,23 +122,73 @@ agent.install.launch_failed: "winget を起動できませんでした: %{error}
 agent.install.winget_exited: "winget が予期せず終了しました: %{error}"
 agent.install.winget_failed_code: "winget のインストールに失敗しました (終了コード %{code})"
 agent.install.unsupported: "%{agent} の自動インストールはサポートされていません"
+agent.install.acp_failed: "%{agent} の ACP サーバーをインストールできませんでした: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "%{name} がインストールされ、PATH 上にあることを確認してください。"  # {Locked="PATH"}
 
 # ── エージェント ビュー (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "読み込み中..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - キーの組み合わせ、翻訳不要
 agents.footer_hint: "(↑ ↓ 移動 • Enter セッションを起動 • Esc 終了 • F5 更新 • / 検索)"
-agents.status.active: "アクティブ"
+agents.status.active: "作業中"
 agents.status.waiting_for_input: "入力待ち"
 agents.status.error: "エラー"
 agents.status.idle: "アイドル"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "完了"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "使用中"
 
 # ── レイアウト ウェルカム ヒント (src/ui/layout.rs) ──────────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. エージェント ペインの表示/非表示 • Ctrl+Shift+/ エージェント セッションの表示/非表示)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "キュー内のメッセージ: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "キュー内のメッセージ: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "キューがいっぱいです。入力内容は保持されています。"
+queue.enqueued: "メッセージをキューに追加しました。"  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "キュー内の %{count} 件のメッセージをキャンセルしました。新しいメッセージを送信できます。"  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "キュー内のメッセージはこの会話に属しています。セッションや構成を変更する前に、送信するか破棄してください。"
+queue.paused_header: "一時停止中: %{count} 件が送信待ち。自動送信されません"  # Pinned heading: automatic sending is stopped
+queue.recall: "最後の要求を取り戻す"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "残りを送信"  # Button: resume sending pending requests
+queue.discard: "残りを破棄"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "キュー内の要求を入力欄に戻す前に、現在の下書きを送信するか消去してください。"
+queue.enqueued_paused: "停止中のキューに追加しました。「残りを送信」を選択すると送信が始まります。"
+queue.resubmit: "再送信が必要"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "待機中の要求はまだ送信できません。接続の問題を解決するか、進行中のやり取りを完了してください。期限切れの修正要求は入力欄に戻して再送信してください。"
+queue.stopped: "自動送信を停止しました。送信待ちのユーザー要求は保持されています。"
+queue.capture_failed: "エラーのコンテキストを保持できませんでした: %{error}"
+queue.auto: "自動修正"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "自動修正の診断情報を収集するには、ソース ペインを明示的に指定する必要があります。"
+queue.snapshot_source_unavailable: "自動修正のソース ペイン %{pane} は利用できません。"
+queue.snapshot_shell_unavailable: "自動修正のソース ペイン %{pane} にシェル コンテキストがありません。"
+queue.snapshot_cwd_unavailable: "自動修正のソース ペイン %{pane} に作業ディレクトリがありません。"
+queue.snapshot_output_unavailable: "自動修正のソース ペイン %{pane} に読み取り可能な出力がありません。"
+queue.snapshot_context_changed: "エラー コンテキストを保存する前に、ソース ペイン %{pane} のコマンドが変わりました。"
+
 # ── 接続状態 ────────────────────────────────────────────────────────────
-connection.starting: "エージェントを起動中..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "エージェントへの接続を準備中..."
 connection.reconnecting: "再接続中..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "エージェントを再起動中..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "ローカル コーディネーターに接続中..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "エージェントへの接続を初期化中..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "エージェントでユーザー認証中..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "セッション一覧を読み取り中..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "エージェント セッションを作成中..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "セッションのモデルを設定中: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (%{session_id} を再開中)"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "エージェントに接続中…"
 connection.lost: "エージェントへの接続が失われました。再接続するには /restart と入力してください。"  # {Locked="/restart"}
 
@@ -130,8 +209,8 @@ system.resuming_session: "セッション %{session_id} を再開しています
 system.unknown_command: "不明なコマンド \"%{command}\" — プロンプトとして送信しました。一覧を表示するには /help と入力してください。"  # {Locked="/help"}
 system.busy_use_stop: "現在のプロンプトが完了するまで待つか、先に /stop を実行してください。"  # {Locked="/stop"}
 system.cannot_focus_session: "セッション %{session_id} にフォーカスできません: ライブ状態のようですが、ペイン GUID がまだバインドされていません。しばらくしてからもう一度お試しください。"
-system.cannot_resume_no_load_session: "エージェント ペインで再開できません: %{agent} が ACP `loadSession` 機能を通知していません。代わりに Enter（Shift なし）を押して新しいターミナル ペインで再開してください。"  # {Locked="ACP","loadSession","Enter","Shift"}
-system.cannot_resume_no_resume_flag: "%{agent} セッションを再開できません: このエージェントには `--resume` 形式のフラグがありません。代わりに Shift+Enter を押して ACP 経由でエージェント ペイン内での再開を試してください。"  # {Locked="--resume","Shift","Enter","ACP"}
+system.cannot_resume_no_load_session: "エージェント ペインで再開できません: %{agent} が ACP `loadSession` 機能を通知していません。"  # {Locked="ACP","loadSession"}
+system.cannot_resume_no_resume_flag: "%{agent} セッションを再開できません: このエージェントには `--resume` 形式のフラグがありません。"  # {Locked="--resume"}
 system.cannot_resume_unknown_agent: "セッション %{session_id} を再開できません: ソース エージェントはこのビルドでは認識されません。"
 system.cannot_resume_phantom_via_flag: "%{agent} セッション %{session_id} を再開できません: 開始されましたが会話が一度も蓄積されていないため、%{agent} 自体が再開を拒否します。行を削除します。"
 system.cannot_resume_phantom_via_load: "%{agent} セッション %{session_id} を再開できません: 開始されましたが会話が一度も蓄積されていないため、%{agent} が読み込みを拒否します。行を削除します。"
@@ -173,7 +252,7 @@ hooks.marketplace_path_stale: "⚠ マーケットプレース パスが古く�
 hooks.installed_but_disabled: "⚠ インストール済みですが無効になっています"
 hooks.not_installed: "✗ 未インストール"
 hooks.uninstall_skipped: "スキップ (CLI が PATH 上にありません)"
-hooks.install_attempted: "wt-agent-hooks のインストールを試行しました (べき等)。結果を確認するには `wta hooks status` を実行してください。トレース ログ: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks は %{clis} 用にインストール済みです"
 # ── Relative time + date formatting (src/ui/agents_view.rs) ─────────────────
 time.just_now: "たった今"
 time.minute_singular: "%{count} 分前"
@@ -223,4 +302,8 @@ config_picker.title: "セッションの構成 (↑ ↓ • Enter • Esc)"
 system.no_config_options: "接続されているエージェントは、構成可能なセッション オプションを一切通知しませんでした。"
 # {option} is an Agent-provided option name; {error} is the ACP error.
 system.config_update_failed: "%{option} の更新に失敗しました: %{error}"
+system.yolo_disable_pending: "エージェント プロバイダーは、必要な非特権セッション状態をまだ確認していません"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: 組織のポリシーにより自動承認が無効になっています。"  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "不明なモデル %{model} — 利用可能な一覧を表示するには /model と入力してください。"  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "%{distro} のログイン環境で \"%{agent}\" が見つかりませんでした。この Linux ユーザーのインストール状態、PATH、シェルプロファイルを確認してから、もう一度お試しください。"  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

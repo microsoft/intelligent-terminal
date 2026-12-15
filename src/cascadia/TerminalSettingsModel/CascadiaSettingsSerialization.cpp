@@ -16,11 +16,14 @@
 #include "VisualStudioGenerator.h"
 #include "WslDistroGenerator.h"
 #include "SshHostGenerator.h"
+#include "AgentProfileGenerator.h"
+#include "../inc/AgentProfileUtils.h"
 
 #include "ApplicationState.h"
 #include "../inc/AgentPolicy.h"
 #include "DefaultTerminal.h"
 #include "FileUtils.h"
+#include "SettingsTelemetry.h"
 
 #include "ProfileEntry.h"
 #include "FolderEntry.h"
@@ -229,6 +232,7 @@ void SettingsLoader::GenerateProfiles()
     generateProfiles(WslDistroGenerator{});
     generateProfiles(AzureCloudShellGenerator{});
     generateProfiles(VisualStudioGenerator{});
+    generateProfiles(AgentProfileGenerator{ userSettings.globals.get() });
     if constexpr (Feature_DynamicSSHProfiles::IsEnabled())
     {
         sshProfilesGenerated = generateProfiles(SshHostGenerator{});
@@ -271,6 +275,7 @@ void SettingsLoader::GenerateExtensionPackagesFromProfileGenerators()
     generateExtensionPackages(WslDistroGenerator{});
     generateExtensionPackages(AzureCloudShellGenerator{});
     generateExtensionPackages(VisualStudioGenerator{});
+    generateExtensionPackages(AgentProfileGenerator{ userSettings.globals.get() });
     if constexpr (Feature_DynamicSSHProfiles::IsEnabled())
     {
         generateExtensionPackages(SshHostGenerator{});
@@ -532,26 +537,27 @@ void SettingsLoader::FinalizeLayering()
     }
 }
 
-// Let's say a user doesn't know that they need to write `"hidden": true` in
-// order to prevent a profile from showing up (and a settings UI doesn't exist).
-// Naturally they would open settings.json and try to remove the profile object.
-// This section of code recognizes if a profile was seen before and marks it as
-// `"hidden": true` by default and thus ensures the behavior the user expects:
-// Profiles won't show up again after they've been removed from settings.json.
+// Hide previously generated, deletable profiles removed from settings.json.
+// Protected originals are restored and persisted instead; explicit hiding is
+// handled separately.
 //
 // Returns true if something got changed and
 // the settings need to be saved to disk.
-bool SettingsLoader::DisableDeletedProfiles()
+bool SettingsLoader::DisableDeletedProfiles(ApplicationState& state)
 {
-    const auto& state = winrt::get_self<ApplicationState>(ApplicationState::SharedInstance());
-    auto generatedProfileIds = state->GeneratedProfiles();
+    auto generatedProfileIds = state.GeneratedProfiles();
     auto newGeneratedProfiles = false;
+    auto restoredProtectedProfiles = false;
 
     for (const auto& profile : _getNonUserOriginProfiles())
     {
         if (generatedProfileIds.emplace(profile->Guid()).second)
         {
             newGeneratedProfiles = true;
+        }
+        else if (!profile->IsDeletable())
+        {
+            restoredProtectedProfiles = true;
         }
         else
         {
@@ -562,10 +568,10 @@ bool SettingsLoader::DisableDeletedProfiles()
 
     if (newGeneratedProfiles)
     {
-        state->GeneratedProfiles(generatedProfileIds);
+        state.GeneratedProfiles(generatedProfileIds);
     }
 
-    return newGeneratedProfiles;
+    return newGeneratedProfiles || restoredProtectedProfiles;
 }
 
 // Returns true if something got changed and
@@ -656,6 +662,28 @@ bool SettingsLoader::FixupUserSettings()
 
     auto fixedUp = userSettings.fixupsAppliedDuringLoad;
     fixedUp = userSettings.globals->FixupsAppliedDuringLoad() || fixedUp;
+
+    if (!userSettings.globals->AgentProfileStartingDirectoryMigrationCompleted())
+    {
+        auto hasAgentProfiles = false;
+        for (const auto& profile : userSettings.profiles)
+        {
+            if (!profile->AgentProfileId().empty() || profile->Source() == ::Microsoft::Terminal::AgentProfiles::Source)
+            {
+                hasAgentProfiles = true;
+                if (profile->StartingDirectory().empty())
+                {
+                    profile->StartingDirectory(L"%USERPROFILE%");
+                }
+            }
+        }
+        if (hasAgentProfiles)
+        {
+            // Persist completion with the directories, not in a separate state write.
+            userSettings.globals->AgentProfileStartingDirectoryMigrationCompleted(true);
+            fixedUp = true;
+        }
+    }
 
     fixedUp = RemapColorSchemeForProfile(userSettings.baseLayerProfile) || fixedUp;
     for (const auto& profile : userSettings.profiles)
@@ -1232,6 +1260,21 @@ winrt::com_ptr<ExtensionPackage> SettingsLoader::_registerFragment(const winrt::
 Model::CascadiaSettings CascadiaSettings::LoadAll()
 try
 {
+    const auto applicationState = winrt::get_self<ApplicationState>(ApplicationState::SharedInstance());
+    wil::unique_handle sidebarLock;
+    bool sidebarStateFailed = false;
+    try
+    {
+        sidebarLock = applicationState->LockSidebarState();
+        applicationState->RefreshSidebarState();
+    }
+    catch (...)
+    {
+        LOG_CAUGHT_EXCEPTION();
+        sidebarLock.reset();
+        sidebarStateFailed = true;
+    }
+
     FILETIME lastWriteTime{};
     auto settingsString = til::io::read_file_as_utf8_string_if_exists(_settingsPath(), false, &lastWriteTime);
     auto firstTimeSetup = settingsString.empty();
@@ -1303,7 +1346,7 @@ try
 
     // DisableDeletedProfiles returns true whenever we encountered any new generated/dynamic profiles.
     // Similarly FixupUserSettings returns true, when it encountered settings that were patched up.
-    mustWriteToDisk |= loader.DisableDeletedProfiles();
+    mustWriteToDisk |= loader.DisableDeletedProfiles(*applicationState);
     mustWriteToDisk |= loader.FixupUserSettings();
     mustWriteToDisk |= loader.AddDynamicProfileFolders();
 
@@ -1312,15 +1355,26 @@ try
 
     // If we created the file, or found new dynamic profiles, write the user
     // settings string back to the file.
+    bool settingsSaved = false;
     if (mustWriteToDisk)
     {
-        settings->WriteSettingsToDisk();
+        settingsSaved = settings->WriteSettingsToDisk();
     }
     else
     {
         // lastWriteTime is only valid if mustWriteToDisk is false.
         // Additionally WriteSettingsToDisk() updates the _hash for us already.
         settings->_hash = _calculateHash(settingsString, lastWriteTime);
+    }
+
+    if (sidebarStateFailed)
+    {
+        settings->WarnSidebarPersistenceFailure();
+    }
+    else if (sidebarLock && (!mustWriteToDisk || settingsSaved) &&
+             !settings->MigrateSidebarLayout(*applicationState, [&]() { return settings->WriteSettingsToDisk(); }))
+    {
+        settings->WarnSidebarPersistenceFailure();
     }
 
     settings->_researchOnLoad();
@@ -1467,6 +1521,7 @@ CascadiaSettings::CascadiaSettings(SettingsLoader&& loader) :
 
     for (const auto& profile : loader.userSettings.profiles)
     {
+        profile->SettingsOwner = winrt::make_weak<Model::GlobalAppSettings>(*loader.userSettings.globals);
         // If a generator stops producing a certain profile (e.g. WSL or PowerShell were removed) or
         // a profile from a fragment doesn't exist anymore, we should also stop including the
         // matching user's profile in _allProfiles (since they aren't functional anyways).
@@ -1638,6 +1693,69 @@ bool CascadiaSettings::WriteSettingsToDisk()
         return false;
     }
     return true;
+}
+
+bool CascadiaSettings::MigrateSidebarLayout(ApplicationState& state, const std::function<bool()>& save)
+{
+    if (!state.PrepareSidebarRollout())
+    {
+        WarnSidebarPersistenceFailure();
+        return false;
+    }
+    if (state.SidebarRolloutVersion() == ApplicationState::CurrentSidebarRolloutVersion)
+    {
+        return true;
+    }
+    const auto hadLayout = _globals->HasTabLayout();
+    const auto previous = _globals->TabLayout();
+    const auto assignedLayout = state.SidebarRolloutLayout();
+    _globals->TabLayout(assignedLayout);
+    bool saved = false;
+    try
+    {
+        saved = save();
+    }
+    CATCH_LOG();
+    if (saved && state.CompleteSidebarLayoutMigration())
+    {
+        return true;
+    }
+    WarnSidebarPersistenceFailure();
+    if (hadLayout)
+    {
+        _globals->TabLayout(previous);
+    }
+    else
+    {
+        _globals->ClearTabLayout();
+    }
+    // If state persistence failed after saving settings, restore the previous
+    // preference on disk as well. A later successful load may retry migration.
+    if (saved)
+    {
+        bool rolledBack = false;
+        try
+        {
+            rolledBack = save();
+        }
+        CATCH_LOG();
+        if (!rolledBack)
+        {
+            LOG_HR_MSG(E_FAIL, "Sidebar migration rollback failed; retaining the last successfully saved layout in memory");
+            _globals->TabLayout(assignedLayout);
+            WarnSidebarPersistenceFailure();
+        }
+    }
+    return false;
+}
+
+void CascadiaSettings::WarnSidebarPersistenceFailure()
+{
+    uint32_t index = 0;
+    if (!_warnings.IndexOf(SettingsLoadWarnings::FailedToWriteToSettings, index))
+    {
+        _warnings.Append(SettingsLoadWarnings::FailedToWriteToSettings);
+    }
 }
 
 void CascadiaSettings::_writeSettingsToDisk(std::string_view contents)
@@ -1901,6 +2019,28 @@ void CascadiaSettings::_resolveNewTabMenuProfilesSet(const IVector<Model::NewTab
     }
 }
 
+void CascadiaSettings::LogAgentProviderChanges(const winrt::hstring& previousAcpAgent, const winrt::hstring& previousDelegateAgent) const noexcept
+try
+{
+    const auto logRole = [](const char* role, const std::wstring_view previous, const std::wstring_view current) {
+        if (const auto change = AgentSettingsTelemetry::GetProviderChange(previous, current))
+        {
+            TraceLoggingWrite(
+                g_hSettingsModelProvider,
+                "AgentProviderChanged",
+                TraceLoggingDescription("Provider setting changed between accepted application settings loads"),
+                TraceLoggingString(role, "role"),
+                TraceLoggingString(change->from, "from"),
+                TraceLoggingString(change->to, "to"),
+                TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
+                TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
+        }
+    };
+    logRole("primary", previousAcpAgent, _globals->AcpAgent());
+    logRole("delegate", previousDelegateAgent, _globals->DelegateAgent());
+}
+CATCH_LOG()
+
 void CascadiaSettings::LogSettingChanges(bool isJsonLoad) const
 {
 #ifndef _DEBUG
@@ -1953,6 +2093,11 @@ void CascadiaSettings::LogSettingChanges(bool isJsonLoad) const
     // report changes
     for (const auto& change : changes)
     {
+        if (IsAISettingChange(change))
+        {
+            continue;
+        }
+
         // A `isJsonLoad ? "JsonSettingsChanged" : "UISettingsChanged"`
         //   would be nice, but that apparently isn't allowed in the macro below.
         // Also, there's guidance to not send too much data all in one event,
@@ -1978,72 +2123,6 @@ void CascadiaSettings::LogSettingChanges(bool isJsonLoad) const
                               TraceLoggingValue(distribution, "Distribution"),
                               TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
                               TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
-        }
-    }
-
-    // ── Dedicated Intelligent Terminal telemetry ──
-    // Census-style events that report the *value* of AI-related settings.
-    // The generic JsonSettingsChanged / UISettingsChanged events above only
-    // record setting keys; these additional events let the pipeline know
-    // which agent provider / feature value each device has configured.
-    {
-        // Sanitize agent IDs: known product names are logged as-is;
-        // custom agent IDs may contain user file paths or commands,
-        // so we bucket those as "custom".
-        static const auto sanitizeProviderId = [](const winrt::hstring& id) -> std::string {
-            if (id == L"copilot" || id == L"claude" || id == L"codex" || id == L"gemini" || id == L"opencode")
-            {
-                return winrt::to_string(id);
-            }
-            return "custom";
-        };
-
-        const auto emitAgentProviderConfigured = [&](const char* providerType, const winrt::hstring& id) {
-            const auto sanitized = sanitizeProviderId(id);
-            TraceLoggingWrite(g_hSettingsModelProvider,
-                              "AgentProviderConfigured",
-                              TraceLoggingDescription("Event emitted when the user has an agent provider configured"),
-                              TraceLoggingValue(providerType, "ProviderType", "Which provider setting (AcpAgent or DelegateAgent)"),
-                              TraceLoggingValue(sanitized.c_str(), "ProviderId", "The agent provider ID"),
-                              TraceLoggingValue(branding, "Branding"),
-                              TraceLoggingValue(distribution, "Distribution"),
-                              TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
-                              TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
-        };
-        // Emit these census-style events based on the *effective* value at JSON
-        // load time, not on whether the setting was explicitly present in JSON.
-        // Since these settings have non-empty defaults, gating on `changes`
-        // would under-report the majority of devices that run with defaults.
-        if (isJsonLoad)
-        {
-            if (const auto acpAgent = _globals->AcpAgent(); !acpAgent.empty())
-            {
-                emitAgentProviderConfigured("AcpAgent", acpAgent);
-            }
-            if (const auto delegateAgent = _globals->DelegateAgent(); !delegateAgent.empty())
-            {
-                emitAgentProviderConfigured("DelegateAgent", delegateAgent);
-            }
-        }
-        const auto emitIntelligentFeatureConfigured = [&](const char* featureName, const wchar_t* featureValue) {
-            TraceLoggingWrite(g_hSettingsModelProvider,
-                              "IntelligentFeatureConfigured",
-                              TraceLoggingDescription("Event emitted when the user has an intelligent terminal feature configured"),
-                              TraceLoggingValue(featureName, "FeatureName", "The name of the feature"),
-                              TraceLoggingWideString(featureValue, "FeatureValue", "The configured value"),
-                              TraceLoggingValue(branding, "Branding"),
-                              TraceLoggingValue(distribution, "Distribution"),
-                              TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
-                              TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
-        };
-        if (isJsonLoad)
-        {
-            emitIntelligentFeatureConfigured("AutoErrorDetection", _globals->AutoErrorDetectionEnabled() ? L"true" : L"false");
-            emitIntelligentFeatureConfigured("AutoFix", _globals->AutoFixEnabled() ? L"true" : L"false");
-            if (const auto agentPanePosition = _globals->AgentPanePosition(); !agentPanePosition.empty())
-            {
-                emitIntelligentFeatureConfigured("AgentPanePosition", agentPanePosition.c_str());
-            }
         }
     }
 }

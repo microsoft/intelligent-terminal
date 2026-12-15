@@ -16,6 +16,19 @@ using namespace winrt::Windows::Foundation::Collections;
 
 namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 {
+    // These built-in policy actions are shortcut/editor entries, not palette choices.
+    static bool IsBuiltinProfileSplitCommand(const Model::Command& command)
+    {
+        if (command.Origin() != OriginTag::InBox)
+        {
+            return false;
+        }
+        const auto id = command.ID();
+        return id == L"Terminal.SplitProfileDown" ||
+               id == L"Terminal.SplitProfileRight" ||
+               id == L"Terminal.SplitProfileAuto";
+    }
+
     static InternalActionID Hash(const Model::ActionAndArgs& actionAndArgs)
     {
         til::hasher hasher;
@@ -108,6 +121,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
                 { ShortcutAction::NewTab, USES_RESOURCE(L"NewTabCommandKey") },
                 { ShortcutAction::NewWindow, USES_RESOURCE(L"NewWindowCommandKey") },
                 { ShortcutAction::NextTab, USES_RESOURCE(L"NextTabCommandKey") },
+                { ShortcutAction::NextSidebarTab, USES_RESOURCE(L"NextSidebarTabCommandKey") },
                 { ShortcutAction::OpenAbout, USES_RESOURCE(L"OpenAboutCommandKey") },
                 { ShortcutAction::OpenAgentPane, USES_RESOURCE(L"OpenAgentPaneCommandKey") },
                 { ShortcutAction::FocusAgentPane, USES_RESOURCE(L"FocusAgentPaneCommandKey") },
@@ -125,6 +139,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
                 { ShortcutAction::OpenWorkspace, USES_RESOURCE(L"OpenWorkspaceDefaultCommandKey") },
                 { ShortcutAction::PasteText, USES_RESOURCE(L"PasteTextCommandKey") },
                 { ShortcutAction::PrevTab, USES_RESOURCE(L"PrevTabCommandKey") },
+                { ShortcutAction::PrevSidebarTab, USES_RESOURCE(L"PrevSidebarTabCommandKey") },
                 { ShortcutAction::QuickFix, USES_RESOURCE(L"QuickFixCommandKey") },
                 { ShortcutAction::QuakeMode, USES_RESOURCE(L"QuakeModeCommandKey") },
                 { ShortcutAction::Quit, USES_RESOURCE(L"QuitCommandKey") },
@@ -170,6 +185,9 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
                 { ShortcutAction::TogglePaneVisibility, USES_RESOURCE(L"TogglePaneVisibilityCommandKey") },
                 { ShortcutAction::TogglePaneZoom, USES_RESOURCE(L"TogglePaneZoomCommandKey") },
                 { ShortcutAction::ToggleShaderEffects, USES_RESOURCE(L"ToggleShaderEffectsCommandKey") },
+                { ShortcutAction::ToggleSidebar, USES_RESOURCE(L"ToggleSidebarCommandKey") },
+                { ShortcutAction::ToggleSidebarAgentsOnly, USES_RESOURCE(L"ToggleSidebarAgentsOnlyCommandKey") },
+                { ShortcutAction::ToggleSidebarRecentAgentSessions, USES_RESOURCE(L"ToggleSidebarRecentAgentSessionsCommandKey") },
                 { ShortcutAction::ToggleSplitOrientation, USES_RESOURCE(L"ToggleSplitOrientationCommandKey") },
                 { ShortcutAction::Workspaces, USES_RESOURCE(L"WorkspacesCommandKey") },
             };
@@ -320,7 +338,11 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         {
             for (const auto& [_, cmd] : foundParent->_ActionMap)
             {
-                inboxActions.emplace(Hash(cmd.ActionAndArgs()), cmd);
+                // Do not collapse a user-authored palette action into a shortcut-only entry.
+                if (!IsBuiltinProfileSplitCommand(cmd))
+                {
+                    inboxActions.emplace(Hash(cmd.ActionAndArgs()), cmd);
+                }
             }
         }
 
@@ -534,7 +556,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         for (const auto& [_, cmd] : _CumulativeIDToActionMapCache)
         {
             const auto& name{ cmd.Name() };
-            if (!name.empty())
+            if (!name.empty() && !IsBuiltinProfileSplitCommand(cmd))
             {
                 // there might be a collision here, where there could be 2 different commands with the same name
                 // in this case, prioritize the user's action
@@ -562,10 +584,10 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
             if (!keyToActionMap.contains(keys))
             {
                 keyToActionMap.emplace(keys, cmdID);
-            }
-            if (!actionToKeyMap.contains(cmdID))
-            {
-                actionToKeyMap.emplace(cmdID, keys);
+                if (!cmdID.empty() && !actionToKeyMap.contains(cmdID))
+                {
+                    actionToKeyMap.emplace(cmdID, keys);
+                }
             }
         }
 
@@ -983,6 +1005,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
             _KeyMap.insert_or_assign(oldKeys, L"");
         }
 
+        _RefreshKeyBindingCaches();
         return true;
     }
 
@@ -1007,6 +1030,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
             // set to unbound in this layer
             _KeyMap.emplace(keys, L"");
         }
+        _RefreshKeyBindingCaches();
     }
 
     void ActionMap::AddKeyBinding(Control::KeyChord keys, const winrt::hstring& cmdID)

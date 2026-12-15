@@ -39,6 +39,53 @@ WT (one process, N windows)
 Per agent pane: 1 conpty + 1 helper process. Per Terminal: 1 master + 1
 agent CLI. **N panes ⇒ N helpers + 1 master + 1 agent CLI.**
 
+### Process-owned background service
+
+`SharedWta` starts the master on first assistant, CLI-tracking, or session-list
+demand. Once started, the master belongs to the Terminal process, not to the
+set of assistant panes. Closing the last helper retires its ACP sessions but
+does not stop CLI tracking or global status aggregation. Hiding an assistant
+only stashes its pane: its helper, ACP session, and chat history remain intact.
+Closing one window does not stop the master while the Terminal process lives.
+
+Unexpected master exit permits one automatic replacement per explicit start
+or restart, including when no assistant remains. Status polling cannot renew
+that budget. The stable pipe and receiver-generation handshake let retained
+helpers reconnect and Terminal replay confirmed pane/session bindings.
+
+Normal process exit explicitly signals the master before Terminal's final
+self-termination. Master bounds session cleanup to two seconds; Terminal waits
+up to three seconds, then closes the `KILL_ON_JOB_CLOSE` job to reclaim the
+master and its owned descendants. Abrupt Terminal exit still closes that job
+automatically. User-started CLI processes in ordinary ConPTY panes are not
+members of the master job.
+
+Policy stops the service only when no built-in agents, custom agents, or
+session hooks remain allowed. Re-enabling policy permits on-demand startup;
+it cannot undo final process shutdown. ACP pool warming and history refresh
+retain their existing policies and are separate from master lifetime.
+
+### Non-activating hook delivery
+
+Terminal publishes its existing COM class factory in the Running Object Table
+under the same fixed per-brand CLSID used by `WT_COM_CLSID`. Native `agent-hook`
+and cached `send-event` notifications with an `agent.` topic obtain that factory
+through `GetActiveObject`, then create the protocol object with the same
+non-aggregating `CreateInstance` call and compatibility handshake as ordinary
+activation. They never fall back to `CoCreateInstance`, even if shutdown races
+lookup or object creation.
+
+Shutdown revokes the active-object registration before posting quit. Failure to
+publish the hook endpoint is logged without disabling ordinary COM registration.
+No dynamic CLSID, new environment variable, hook-script rewrite, or headless
+timeout is required. Fixed-CLSID discovery prevents hooks from starting Terminal;
+it does not bind a delayed hook to a particular process across a later restart.
+
+WTA's passive `publish` and `listen` transports opt into `--existing-only` as
+well. This covers queued history/status updates and subscription retries during
+shutdown; neither transport falls back to COM activation. Explicit interactive
+clients can still use the default activating command behavior.
+
 ## Design history
 
 This document was first written as a "singleton wta" design (one wta process
@@ -172,8 +219,10 @@ listed under "What changes."
   - Pre-pivot: that child is `wta.exe --headless` (the original M3
     singleton).
   - Post-pivot: that child will be `wta.exe --master <pipe>`.
-- Refcount via `AcquirePane` / `ReleasePane`. Spawn lazily on first
-  acquire; tear down on last release.
+- `AcquirePane` returns a move-only `SharedWtaLease`. `AgentPaneContent`
+  owns it through `AgentPaneLifetime`, which follows content rather than
+  pane-tree nodes. Creation rollback releases immediately; normal close
+  retires the lease for the bounded session-close grace period.
 - Job Object with `KILL_ON_JOB_CLOSE` binds the child's lifetime to
   Terminal.
 - `RegisterWaitForSingleObject` for crash detection; child exit
@@ -405,14 +454,63 @@ User closes the pane (Ctrl+W, tab close, window close):
  │   └─ master cleans up SessionId → helper mapping
  │   └─ optionally informs agent CLI to release the session
  │
- └─ SharedWta::ReleasePane (in WT-side Closed handler)
-     └─ refcount -= 1
-     └─ if refcount == 0:
+ └─ AgentPaneContent::Close retires its AgentPaneLifetime
+     └─ active master demand decreases immediately
+     └─ the same lease retains the master through the session-close grace
+     └─ when the final lease releases:
          └─ KILL_ON_JOB_CLOSE on the Job Object closes master cleanly
          └─ master's shutdown drops the agent CLI subprocess
 ```
 
 #### Tab drag between windows
+
+Serialization has no lifetime side effects. Tab moves, native tab drags,
+and cross-window pane moves register a whole-batch `ContentTransfer`.
+`RequestMoveContentArgs.TransferId` identifies one request, including when
+forwarded through `WindowRequestedArgs` to a new window's first layout.
+Creating an AppHost is not an acknowledgement. Both first layout and
+registration in the window manager/COM fan-out must finish before the
+receiver can commit, even if layout runs before initialization returns.
+
+Pending requests retain only weak references to the source. The original
+tab, controls, pane tree, hidden state, helper, and `AgentPaneLifetime`
+remain owned by the source until a receiver is ready. Requests expire after
+two minutes without closing any content. A closed source cannot be revived;
+a source changed while the request was pending rejects the stale snapshot.
+
+All AppHosts currently share the main UI thread. A receiver claims its
+request once, checks that thread, and prepares the entire batch synchronously.
+Original controls are suspended but recoverable.
+Prepared controls borrow the existing content and cannot close its core.
+The receiver builds a separate tab and stops on the first rejected action;
+later splits and tab metadata cannot spill into an unrelated focused tab.
+A pane move merges the prepared subtree only after the batch succeeds.
+
+Prepared tabs have no external routing identity. Their selection, rekey,
+and close notifications are suppressed, and deferred tab initialization
+is queued only after commit. Borrowed receiver controls carry an atomic
+publication gate for background VT/connection callbacks; rollback never
+opens it. The original source remains the event owner during preparation.
+
+Commit transfers the move-only agent lifetimes and ordinary control
+ownership before removing the source. Session restore metadata and per-tab
+agent overrides survive immediately, without waiting for helper status replay.
+Whole-tab moves also preserve explicit agent-close prewarm suppression before
+deferred initialization runs. Moving a single pane does not overwrite the
+destination tab's own suppression state.
+Failure detaches all prepared
+controls and resumes the original controls, including their renderer,
+owning HWND, automation peer, focus state, and viewport scroll offset. Scrollbar
+initialization reads the core's current state without generating user scroll input.
+It does not create replacement
+sessions or start a master-lease drain. Hidden agent panes defer stashing until
+the entire pane tree is rebuilt, including nested splits that revisit the agent leaf.
+The receiver then restores hidden state before applying final focus and zoom;
+deferred stash focus cannot override the final focused pane.
+
+The request registry serializes claims and expiry, but normal core and XAML
+operations remain UI-thread-affine. Atomic core closure remains the final
+cleanup mechanism for an actual user close, not transfer rollback.
 
 The drag triggers existing WT mechanics: `ContentId` lookup,
 `AttachContent → _MakePane`, reparent of the existing TermControl into
@@ -436,30 +534,27 @@ rekeys its per-tab map and pointers under the new id:
   `rename_session_tx` channel (otherwise the next prompt on the dragged
   tab can't find its SessionId).
 
-The C++ side emits this event **synchronously** from
-`_MakeTerminalPane` on the destination page during drop-in (not from
-the deferred `_InitializeTab` walk), so the rename lands before the
-target window's own `tab_changed` for the new id and the helper's
-per-tab state isn't clobbered by a fresh default. See "Per-tab +
-per-window event routing" below for the full model.
+When attaching to an existing tab, C++ emits this event synchronously
+from `_MakeTerminalPane`. If the incoming pane is the first content of
+a new tab, the wrapper carries pending routing metadata until
+`_InitializeTab` can bind it to the new tab. See "Per-tab + per-window
+event routing" below for the full model.
 
-Master does nothing — the SessionId ↔ helper-connection mapping is
-unaffected by the drag (helper process identity stays the same).
+Master keeps the SessionId ↔ helper-connection mapping intact (the helper
+process identity does not change) while rekeying tab ownership, pending
+session ownership, orphan bookkeeping, and any ordered-retirement fences from
+the old StableId to the new one. This is migration bookkeeping, not recovery:
+no process restarts and no ACP `session/load` occurs.
 
 #### Master crash
 
-`SharedWta::_OnProcessExited` (existing wait-callback) fires. State is
-cleared so the next `AcquirePane` respawns the master. All existing
-helpers' pipe connections drop:
-- Helper detects pipe disconnect → surfaces a "disconnected from
-  master" banner in its TUI.
-- User can keep typing locally; submission fails until master
-  reconnects.
-- On next `AcquirePane`, a fresh master spawns. Helpers reconnect (via
-  retry loop in helper).
-
-(Auto-reconnect protocol is part of Phase 5 testing — see
-implementation plan.)
+`SharedWta::_OnProcessExited` claims the current process generation and
+permits one automatic replacement while active pane/transfer leases
+remain. Cleanup-only leases do not cause a respawn. Retained helpers
+with deferred bindings reconnect over the stable pipe after their old
+transport retires; this is not transparent recovery of an active
+conversation. Helper and ACP session recovery semantics are unchanged
+by lease ownership.
 
 #### Helper crash
 
@@ -522,7 +617,7 @@ in its `_tabs` collection. Affected events:
 - `agent_status` (model, state, available models)
 - `autofix_state` (bar snapshot)
 - `close_agent_pane` (Ctrl+C×2 in TUI)
-- `resume_in_new_agent_tab` (slash-command / Shift+Enter on session row)
+- `resume_in_new_agent_tab` (slash-command / Enter on an agent-pane session row)
 
 **The `switch_tab_session` owner-lock.** A `tab_changed` is broadcast
 to every helper subscribed to the COM event bus. Pre-B20, every helper
@@ -589,14 +684,29 @@ its stored view — which is whatever the pane was in when it got stashed
 sessions view would re-open in sessions view.
 
 The pane is only truly destroyed when:
-- The tab itself closes (Tab destructor releases the stash), or
+- The tab itself closes (`Tab::Shutdown` closes its content), or
 - The user presses Ctrl+C×2 inside the TUI (helper sends
   `close_agent_pane { tab_id }`, C++ calls `_TeardownAgentPane`).
+
+An explicit close suppresses queued prewarm work for that tab. A later
+explicit creation can enable normal prewarming/recreation again.
 
 `OnAgentStateChanged`'s `pane_open` path drives stash/restore: `false`
 calls `Tab::StashAgentPane()`, `true` calls `Tab::RestoreStashedAgentPane`
 if the pane is stashed; otherwise `_AutoCreateHiddenAgentPaneShared`
 (first-open).
+
+Automatic prewarm in the vertical layout batches explicit sidebar refreshes
+across helper creation, root split, synchronous layout, and stash. Pane models,
+semantic events, theme/resource initialization, connection startup, and focus
+bookkeeping still run immediately. The outermost batch commits one full sidebar
+projection from the live model, followed by current-history bookkeeping; a full
+projection also refreshes pane rows, presentation, and colors, so a later lighter
+request cannot overwrite an earlier refresh requirement. Real changes raised
+during commit receive a subsequent pass rather than a recursive refresh.
+Uncommitted scopes queue recovery after cleanup, and failed commits retain the
+pending refresh. Outside the batch, including manual stash/restore, updates
+remain immediate.
 
 ### 9. Per-tab independent agents
 
@@ -805,10 +915,13 @@ architecture:
   continues, verify helper process persists across the move.
 - Window close: close window with agent pane open, verify that
   helper exits and master refcount decrements.
-- Last-pane close: close last agent pane, verify master exits via
-  Job Object.
-- Master crash: kill master mid-conversation, verify helpers
-  surface error and reconnect on next prompt.
+- Last-pane close: close last agent pane, verify master remains available
+  for ordinary CLI status tracking and session listing.
+- Master crash: stop the test-owned master, verify one bounded replacement,
+  retained helper reconnection, and confirmed binding replay. A second crash
+  must not cause a status-poll-driven respawn loop.
+- Terminal process exit: verify bounded master cleanup and Job Object
+  containment of owned ACP children, without targeting ordinary shell CLIs.
 - Helper crash: kill helper, verify only its pane is affected.
 - Resize: window resize → conpty resize → helper sees it via
   crossterm `Event::Resize` (no `_internal.resize_pane` needed).
@@ -861,11 +974,10 @@ v1 ships with the simple behavior; future extension is non-breaking.
 
 ### Z-R5. Agent CLI version skew across helpers
 
-A helper started under master version A may continue running when
-master is restarted at version B (e.g. user updates Terminal mid-
-session). The new master may speak a different ACP protocol version
-than the helper. Mitigation: helper performs `initialize` handshake
-on reconnect; on incompatible version, surfaces a clear error.
+A helper never survives a master restart: master pipe EOF terminates
+the helper and closes its pane. A later explicit pane open starts a
+new helper, whose normal `initialize` handshake detects any ACP
+protocol incompatibility before creating a fresh session.
 
 ### Z-R6. Master spawn race
 
@@ -906,6 +1018,20 @@ work:
 - **Pre-warming**: not implemented. First user toggle creates the
   helper on demand.
 
+### Z-R9. Provider-native Yolo mode
+
+The canonical design and current behavior are documented in
+[`Yolo-mode.md`](./Yolo-mode.md). That document covers the global and
+policy state model, provider-native ACP session modes, built-in agent support,
+policy enforcement, and the exact terminal-action confirmation boundary.
+
+Implements GitHub issue #326 ("Allow agent pane to run with options such
+as `--allow-all`"). The implementation avoids agent-specific process flags
+and acts as an ACP UI: it invokes reviewed per-session capabilities for
+Copilot, Claude, Codex, and Gemini. OpenCode and custom ACP agents remain on
+the normal interactive permission path. WTA never answers an ordinary
+provider `session/request_permission` on the user's behalf.
+
 ## What this does NOT solve (out of scope)
 
 - **Cross-process Terminal instances**: if WT is configured for
@@ -919,11 +1045,12 @@ work:
 - **Restructuring agent pane UI to XAML**: Z keeps the Ratatui TUI
   model. Migration to native XAML chat UI is a separate larger spec.
 
-## Future work
+## Deferred future work (not current behavior)
 
-- **F1**: `TabSession` checkpoint + restore across master restarts.
-  Persists chat history to disk; helper reattach via ACP
-  `session/load`. Not blocked by Z but only useful after it.
+- **F1 (deferred proposal)**: `TabSession` checkpoint + restore across
+  master restarts. This would persist chat history to disk and reattach
+  via ACP `session/load`; current crash handling deliberately does
+  neither.
 - **F2**: Per-pane different agent CLI. Master spawns additional
   agent CLI processes keyed by `agent_id`; routes helpers to the
   matching child. Wire format already supports it via
@@ -932,6 +1059,7 @@ work:
   hostile or buggy callers. Deprioritized.
 - **F4**: Migration of agent pane UI from Ratatui TUI to native
   XAML chat surface. Separate, larger spec.
-- **F5**: Master high-availability — if master crashes, helpers
-  reconnect to a freshly-respawned master and resume via ACP
-  `session/load`. Builds on F1.
+- **F5 (deferred proposal)**: Master high-availability, in which helpers
+  reconnect to a freshly respawned master and resume via ACP
+  `session/load`. This is explicitly non-current and would require a
+  separate safety design before implementation. Builds on F1.

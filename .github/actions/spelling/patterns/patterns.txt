@@ -12,6 +12,12 @@
 # App Package trailer
 __[a-z\d]{13}\b
 
+# Authenticode test signature placeholder
+(?<=# )MIIC(?=\.{3}signature-data\.{3})
+
+# CI security analysis warning ID prefix
+\bCISEC(?=-)
+
 # src/host/ut_host/TextBufferTests.cpp
 // \d\|.{10}\|
 
@@ -35,6 +41,27 @@ D2D
 
 # tools/wta/build.rs: Rust stdlib char predicate
 \bis_ascii_hexdigit\b
+
+# Axe.Windows artifact file extension
+(?<=\.)a11ytest\b
+
+# tools/wta/src/cli/native_agent.rs: Rust stdlib error variant
+\bstd::io::ErrorKind::NotADirectory\b
+
+# Native agent tests: joined Codex configuration flag and Rust test output flag
+-capproval_policy=never\b
+--nocapture\b
+
+# Windows XAML text range API (external SDK member)
+\bTextHighlighters\b
+
+# Windows ICU relative-time APIs and constants
+\b(?:URelativeDateTime(?:Formatter|Unit)|UCalendar(?:DateFields)?|UDate)\b
+\b(?:ureldatefmt_(?:open|close|formatNumeric)|ucal_(?:open|close|setMillis|getFieldDifference)|uloc_forLanguageTag|u_errorName)\b
+\b(?:UCAL_(?:GREGORIAN|YEAR|MONTH)|UDAT_(?:REL_UNIT_(?:MINUTE|HOUR|DAY|WEEK|MONTH|YEAR)|STYLE_SHORT)|UDISPCTX_CAPITALIZATION_NONE|ULOC_FULLNAME_CAPACITY)\b
+
+# Standard English ICU short relative-time examples
+\b[0-9]+\s+(?:min|hr|wk|mo|yr)\.\s+ago\b
 
 # Automatically suggested patterns
 
@@ -347,3 +374,12 @@ env_remove\("[A-Z_]+"\)
 # tools/wta/src/agent_sessions.rs - lowercased agent tool name (Claude AskUserQuestion)
 # matched as a string literal in is_user_input_tool.
 \baskuserquestion\b
+
+# OSC 7501 title and message fields contain base64 text, not prose.
+(?<=[:;])(?:title|msg)=\K[A-Za-z0-9+/]+={0,3}(?=[:;"\\])
+
+# Program status tests: invalid UTF-8 and repeated base64 size-limit chunks.
+(?<=")(?:9JCAgA==|QUFB)(?=")
+
+# RichTabProviderTests.cpp: retain the text after escaped fixture line breaks.
+\\n(?=(?:feature/long|repo)")

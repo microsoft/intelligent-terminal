@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "CommandPalette.h"
 #include "CommandPaletteItems.h"
+#include "../../types/inc/utils.hpp"
 
 #include "CommandPalette.g.cpp"
 
@@ -39,8 +40,10 @@ namespace winrt::TerminalApp::implementation
         // Whatever is hosting us will enable us by setting our visibility to
         // "Visible". When that happens, set focus to our search box.
         RegisterPropertyChangedCallback(UIElement::VisibilityProperty(), [this](auto&&, auto&&) {
+            _recordAgentPromptEntry();
             if (Visibility() == Visibility::Visible)
             {
+                _dismissedByFocusLoss = false;
                 // Force immediate binding update so we can select an item
                 Bindings->Update();
 
@@ -497,6 +500,10 @@ namespace winrt::TerminalApp::implementation
 
         // We got to the root (the element with no parent) and didn't meet this palette on the path.
         // It means that it lost the focus and needs to be dismissed.
+        if (Visibility() == Visibility::Visible)
+        {
+            _dismissedByFocusLoss = true;
+        }
         _dismissPalette();
     }
 
@@ -917,6 +924,7 @@ namespace winrt::TerminalApp::implementation
         TraceLoggingWrite(
             g_hTerminalAppProvider,
             "CommandPaletteDispatchedAgentPrompt",
+            TraceLoggingWideString(_currentMode == CommandPaletteMode::AgentForegroundMode ? _agentPromptEntryId.c_str() : L"", "EntryId"),
             TraceLoggingDescription("Event emitted when the user submits an agent prompt via the Command Palette"),
             TraceLoggingBoolean(_currentMode == CommandPaletteMode::AgentBackgroundMode, "IsBackgroundMode", "Whether this is a background agent task"),
             TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
@@ -1256,6 +1264,26 @@ namespace winrt::TerminalApp::implementation
         // clear + append when switching between modes.
         _filteredActions.Clear();
         _updateFilteredActions();
+        _recordAgentPromptEntry();
+    }
+
+    void CommandPalette::_recordAgentPromptEntry()
+    {
+        if (_agentPromptEntry.Update(Visibility() == Visibility::Visible, _currentMode == CommandPaletteMode::AgentForegroundMode))
+        {
+            _agentPromptEntryId = winrt::hstring{ ::Microsoft::Console::Utils::GuidToString(::Microsoft::Console::Utils::CreateGuid()) };
+            TraceLoggingWrite(
+                g_hTerminalAppProvider,
+                "CommandPaletteAgentPromptEntered",
+                TraceLoggingWideString(_agentPromptEntryId.c_str(), "EntryId"),
+                TraceLoggingDescription("Event emitted when the user enters the visible foreground agent prompt mode"),
+                TraceLoggingKeyword(MICROSOFT_KEYWORD_MEASURES),
+                TelemetryPrivacyDataTag(PDT_ProductAndServiceUsage));
+        }
+        else if (!_agentPromptEntry.Active())
+        {
+            _agentPromptEntryId = {};
+        }
     }
 
     // Method Description:
@@ -1404,7 +1432,15 @@ namespace winrt::TerminalApp::implementation
 
     void CommandPalette::EnableTabSearchMode()
     {
-        _switchToMode(CommandPaletteMode::TabSearchMode);
+        _searchBox().Visibility(Visibility::Visible);
+        if (_currentMode != CommandPaletteMode::TabSearchMode || Visibility() != Visibility::Visible)
+        {
+            _switchToMode(CommandPaletteMode::TabSearchMode);
+        }
+        if (Visibility() == Visibility::Visible)
+        {
+            _searchBox().Focus(FocusState::Programmatic);
+        }
     }
 
     // Method Description:

@@ -12,11 +12,16 @@
 // The ComServer calls .get() on the returned IAsyncOperation to block.
 
 #include "pch.h"
+#include "ContentManager.h"
 #include "TerminalPage.h"
+#include "SharedWta.h"
+#include "AgentPaneLog.h"
 #include "../../types/inc/utils.hpp"
 #include "../TerminalSettingsAppAdapterLib/TerminalSettings.h"
+#include "../inc/AgentSourceUtils.h"
 
 #include <wil/resource.h>
+#include <json/json.h>
 #include "../TerminalProtocol/ProtocolParsing.h"
 
 namespace ProtocolParsing = Microsoft::Terminal::Protocol::Parsing;
@@ -69,6 +74,62 @@ namespace winrt::TerminalApp::implementation
         return {};
     }
 
+    // These snapshot helpers are synchronous and must be called on the UI thread.
+    static std::shared_ptr<Pane> _getProtocolSourcePane(const winrt::com_ptr<Tab>& tab)
+    {
+        auto pane = tab->GetActivePane();
+        if (pane && pane->IsAgentPane())
+        {
+            if (const auto rootPane = tab->GetRootPane())
+            {
+                rootPane->WalkTree([&](const auto& candidate) {
+                    if (candidate->IsSourceOfAgentPane())
+                    {
+                        pane = candidate;
+                    }
+                });
+            }
+        }
+        return pane;
+    }
+
+    static Protocol::PaneInfo _getProtocolPaneInfo(const std::shared_ptr<Pane>& pane, const TerminalApp::ContentManager& manager)
+    {
+        Protocol::PaneInfo info{};
+        info.IsAgentPane = pane->IsAgentPane();
+        info.Pid = _getPidFromPane(pane);
+
+        TerminalApp::TerminalPaneContent termContent{ nullptr };
+        if (const auto terminal = pane->GetContent().try_as<TerminalApp::TerminalPaneContent>())
+        {
+            termContent = terminal;
+        }
+        else if (const auto agent = pane->GetContent().try_as<TerminalApp::AgentPaneContent>())
+        {
+            termContent = agent.GetTerminalContent();
+        }
+        if (termContent)
+        {
+            info.Title = termContent.Title();
+            const auto profile = termContent.GetProfile();
+            info.Profile = profile ? profile.Name() : L"";
+        }
+
+        if (const auto control = pane->GetTerminalControl())
+        {
+            const auto settings = control.Settings();
+            info.Cwd = winrt::hstring{ ::Microsoft::Terminal::AgentSource::ResolvePaneCwd(
+                std::wstring_view{ control.WorkingDirectory() },
+                control.WorkingDirectoryReportedByShell(),
+                std::wstring_view{ settings.Commandline() },
+                std::wstring_view{ settings.StartingDirectory() }) };
+            info.Shell = control.ShellName();
+            info.ShellVersion = control.ShellVersion();
+            info.NativeAgentProviderId = winrt::get_self<ContentManager>(manager)->NativeAgentProviderId(control.ContentId());
+        }
+        return info;
+    }
+
     uint32_t TerminalPage::TabCount() const
     {
         return [this]() -> IAsyncOperation<uint32_t> {
@@ -94,6 +155,25 @@ namespace winrt::TerminalApp::implementation
     // Queries — return typed WinRT structs
     // ============================================================================
 
+    IAsyncOperation<Windows::Foundation::Collections::IVector<Protocol::ProfileInfo>> TerminalPage::GetProtocolProfiles()
+    {
+        auto strong = get_strong();
+        co_await wil::resume_foreground(Dispatcher());
+
+        auto profiles = winrt::single_threaded_vector<Protocol::ProfileInfo>();
+        const auto defaultProfile = _settings.GlobalSettings().DefaultProfile();
+        for (const auto& profile : _settings.ActiveProfiles())
+        {
+            Protocol::ProfileInfo info{};
+            info.Id = profile.Guid();
+            info.Name = profile.Name();
+            info.IsDefault = info.Id == defaultProfile;
+            info.AgentId = profile.AgentProfileId();
+            profiles.Append(info);
+        }
+        co_return profiles;
+    }
+
     IAsyncOperation<Protocol::PaneInfo> TerminalPage::GetProtocolActivePane()
     {
         auto strong = get_strong();
@@ -110,54 +190,185 @@ namespace winrt::TerminalApp::implementation
         if (!tabImpl)
             co_return result;
 
-        const auto activePane = tabImpl->GetActivePane();
-        if (!activePane)
+        const auto effectivePane = _getProtocolSourcePane(tabImpl);
+        if (!effectivePane)
             co_return result;
 
-        // If the active pane is an agent pane, return the source pane instead.
-        // "Active" in the protocol means "the pane the user is working in".
-        auto effectivePane = activePane;
-        if (activePane->IsAgentPane())
-        {
-            const auto rootPane = tabImpl->GetRootPane();
-            if (rootPane)
-            {
-                rootPane->WalkTree([&](const auto& pane) {
-                    if (pane->IsSourceOfAgentPane())
-                        effectivePane = pane;
-                });
-            }
-        }
-
+        result = _getProtocolPaneInfo(effectivePane, _manager);
         result.SessionId = _getSessionIdFromPane(effectivePane);
         result.TabId = focusedTabIdx.value();
         result.IsActive = true;
-        result.IsAgentPane = effectivePane->IsAgentPane();
+        co_return result;
+    }
 
-        TerminalApp::TerminalPaneContent termContent{ nullptr };
-        if (const auto t = effectivePane->GetContent().try_as<TerminalApp::TerminalPaneContent>())
+    // Keep UI-owned references in the caller's apartment; only immutable text
+    // and limits cross into the background operation.
+    static IAsyncOperation<Protocol::PaneContext> _buildBoundedPaneContext(
+        hstring text,
+        int32_t maxLines,
+        int32_t maxCharacters,
+        bool lastCommand)
+    {
+        co_await winrt::resume_background();
+
+        const auto utf8 = winrt::to_string(text);
+        const auto bounded = lastCommand
+            ? ProtocolParsing::BuildBoundedCommand(utf8, maxLines, maxCharacters)
+            : ProtocolParsing::BuildBoundedBufferTail(utf8, maxLines, maxCharacters);
+        Protocol::PaneContext result{};
+        result.Content = winrt::to_hstring(bounded.content);
+        result.LineCount = bounded.lineCount;
+        result.Truncated = bounded.truncated;
+        co_return result;
+    }
+
+    IAsyncOperation<bool> TerminalPage::GetProtocolPaneIsBackground(winrt::guid paneSessionId)
+    {
+        auto strong = get_strong();
+        co_await wil::resume_foreground(Dispatcher());
+        co_return paneSessionId != winrt::guid{} && _manager.KeptGroupForPane(paneSessionId) != winrt::guid{};
+    }
+
+    IAsyncOperation<Protocol::PaneContext> TerminalPage::GetProtocolPaneContext(
+        winrt::guid sourceSessionId,
+        bool hasExplicitSource,
+        int32_t maxLines,
+        int32_t maxCharacters)
+    {
+        auto strong = get_strong();
+        co_await wil::resume_foreground(Dispatcher());
+
+        Protocol::PaneContext result{};
+        const auto runtimeTabs = _RuntimeTabs();
+        std::shared_ptr<Pane> targetPane;
+        uint32_t targetTabIndex = UINT32_MAX;
+        const char* missingReason = "no_focused_tab";
+
+        if (hasExplicitSource)
         {
-            termContent = t;
+            for (uint32_t tabIndex = 0; tabIndex < runtimeTabs.size() && !targetPane; ++tabIndex)
+            {
+                const auto tabImpl = _GetTabImpl(runtimeTabs.at(tabIndex));
+                const auto rootPane = tabImpl ? tabImpl->GetRootPane() : nullptr;
+                if (rootPane)
+                {
+                    targetPane = rootPane->FindPaneBySessionId(sourceSessionId);
+                    if (targetPane)
+                    {
+                        targetTabIndex = tabIndex;
+                    }
+                }
+            }
         }
-        else if (const auto a = effectivePane->GetContent().try_as<TerminalApp::AgentPaneContent>())
+        else if (const auto focusedTabIndex = _GetFocusedTabIndex())
         {
-            termContent = a.GetTerminalContent();
-        }
-        if (termContent)
-        {
-            result.Title = termContent.Title();
-            const auto profile = termContent.GetProfile();
-            result.Profile = profile ? profile.Name() : L"";
+            targetTabIndex = focusedTabIndex.value();
+            missingReason = "tab_unavailable";
+            if (const auto tabImpl = _GetTabImpl(runtimeTabs.at(targetTabIndex)))
+            {
+                missingReason = "no_active_pane";
+                targetPane = _getProtocolSourcePane(tabImpl);
+            }
         }
 
-        if (const auto termControl = effectivePane->GetTerminalControl())
+        const auto sessionId = targetPane ? _getSessionIdFromPane(targetPane) : winrt::guid{};
+        const auto logFailure = [&](const char* reason) noexcept {
+            try
+            {
+                _agentPaneLog(fmt::format("pane_context_unavailable reason={} server_pid={} window_id={} tab_index={} explicit_source={} source_session={} selected_session={}",
+                                          reason,
+                                          GetCurrentProcessId(),
+                                          _WindowProperties.WindowId(),
+                                          targetTabIndex,
+                                          hasExplicitSource,
+                                          winrt::to_string(winrt::to_hstring(sourceSessionId)),
+                                          winrt::to_string(winrt::to_hstring(sessionId))));
+            }
+            catch (...)
+            {
+            }
+        };
+        if (!targetPane || sessionId == winrt::guid{} || targetPane->IsAgentPane())
         {
-            result.Cwd = termControl.WorkingDirectory();
-            result.Shell = termControl.ShellName();
-            result.ShellVersion = termControl.ShellVersion();
+            // A per-window miss is expected; COM reports failure after searching all windows.
+            if (!hasExplicitSource || targetPane)
+            {
+                logFailure(!targetPane               ? missingReason :
+                           targetPane->IsAgentPane() ? (hasExplicitSource ? "agent_pane_selected" : "active_agent_without_source") :
+                                                       "selected_pane_has_no_session");
+            }
+            co_return result;
         }
 
-        result.Pid = _getPidFromPane(effectivePane);
+        auto paneInfo = _getProtocolPaneInfo(targetPane, _manager);
+        paneInfo.SessionId = sessionId;
+        paneInfo.TabId = targetTabIndex;
+
+        if (const auto tabImpl = _GetTabImpl(runtimeTabs.at(targetTabIndex)))
+        {
+            const auto activePane = tabImpl->GetActivePane();
+            paneInfo.IsActive = activePane && activePane->IsAgentPane()
+                ? targetPane->IsSourceOfAgentPane()
+                : activePane == targetPane;
+        }
+
+        const auto termControl = targetPane->GetTerminalControl();
+        if (!termControl)
+        {
+            co_return result;
+        }
+
+        paneInfo.Rows = termControl.ViewHeight();
+        paneInfo.Columns = termControl.ViewWidth();
+        result.Pane = paneInfo;
+
+        if (maxLines == 0 || maxCharacters == 0)
+        {
+            result.OutputSource = L"metadata_only";
+            co_return result;
+        }
+
+        hstring lastCommand;
+        try
+        {
+            lastCommand = termControl.ReadLastPromptBounded(maxLines + 1, maxCharacters + 1);
+        }
+        catch (...)
+        {
+            LOG_CAUGHT_EXCEPTION();
+            result.FallbackReason = L"last_command_error";
+        }
+
+        if (!lastCommand.empty())
+        {
+            const auto bounded = co_await _buildBoundedPaneContext(
+                lastCommand,
+                maxLines,
+                maxCharacters,
+                true);
+            result.Content = bounded.Content;
+            result.OutputSource = L"last_command";
+            result.LineCount = bounded.LineCount;
+            result.Truncated = bounded.Truncated;
+            result.HasMarks = true;
+            co_return result;
+        }
+
+        result.OutputSource = L"buffer_tail";
+        if (result.FallbackReason.empty())
+        {
+            result.FallbackReason = L"marks_unavailable";
+        }
+        const auto bufferTail = termControl.ReadBufferTail(maxLines + 1, maxCharacters + maxLines + 2);
+
+        const auto bounded = co_await _buildBoundedPaneContext(
+            bufferTail,
+            maxLines,
+            maxCharacters,
+            false);
+        result.Content = bounded.Content;
+        result.LineCount = bounded.LineCount;
+        result.Truncated = bounded.Truncated;
         co_return result;
     }
 
@@ -168,10 +379,11 @@ namespace winrt::TerminalApp::implementation
 
         auto tabs = winrt::single_threaded_vector<Protocol::TabInfo>();
         const auto focusedIdx = _GetFocusedTabIndex();
+        const auto runtimeTabs = _RuntimeTabs();
 
-        for (uint32_t i = 0; i < _tabs.Size(); ++i)
+        for (uint32_t i = 0; i < runtimeTabs.size(); ++i)
         {
-            const auto tab = _tabs.GetAt(i);
+            const auto tab = runtimeTabs.at(i);
             const auto tabImpl = _GetTabImpl(tab);
             if (!tabImpl)
                 continue;
@@ -203,13 +415,14 @@ namespace winrt::TerminalApp::implementation
         co_await wil::resume_foreground(Dispatcher());
 
         auto panes = winrt::single_threaded_vector<Protocol::PaneInfo>();
+        const auto runtimeTabs = _RuntimeTabs();
 
-        for (uint32_t tabIdx = 0; tabIdx < _tabs.Size(); ++tabIdx)
+        for (uint32_t tabIdx = 0; tabIdx < runtimeTabs.size(); ++tabIdx)
         {
             if (tabIdFilter != UINT32_MAX && tabIdx != tabIdFilter)
                 continue;
 
-            const auto tab = _tabs.GetAt(tabIdx);
+            const auto tab = runtimeTabs.at(tabIdx);
             const auto tabImpl = _GetTabImpl(tab);
             if (!tabImpl)
                 continue;
@@ -229,38 +442,17 @@ namespace winrt::TerminalApp::implementation
                 if (sid == winrt::guid{})
                     return; // Skip non-terminal panes
 
-                Protocol::PaneInfo info{};
+                auto info = _getProtocolPaneInfo(pane, _manager);
                 info.SessionId = sid;
                 info.TabId = tabIdx;
-                info.IsAgentPane = pane->IsAgentPane();
                 info.IsActive = activeIsAgent
                     ? pane->IsSourceOfAgentPane()
                     : (activePane == pane);
-                info.Pid = _getPidFromPane(pane);
 
-                TerminalApp::TerminalPaneContent termContent{ nullptr };
-                if (const auto t = pane->GetContent().try_as<TerminalApp::TerminalPaneContent>())
+                if (const auto termControl = pane->GetTerminalControl())
                 {
-                    termContent = t;
-                }
-                else if (const auto a = pane->GetContent().try_as<TerminalApp::AgentPaneContent>())
-                {
-                    termContent = a.GetTerminalContent();
-                }
-                if (termContent)
-                {
-                    info.Title = termContent.Title();
-                    const auto profile = termContent.GetProfile();
-                    info.Profile = profile ? profile.Name() : L"";
-
-                    if (const auto termControl = pane->GetTerminalControl())
-                    {
-                        info.Rows = termControl.ViewHeight();
-                        info.Columns = 0;
-                        info.Cwd = termControl.WorkingDirectory();
-                        info.Shell = termControl.ShellName();
-                        info.ShellVersion = termControl.ShellVersion();
-                    }
+                    info.Rows = termControl.ViewHeight();
+                    info.Columns = termControl.ViewWidth();
                 }
 
                 panes.Append(info);
@@ -284,7 +476,7 @@ namespace winrt::TerminalApp::implementation
         // UI-thread work: find pane, read buffer.
         hstring fullBuffer;
         int32_t viewHeight = 0;
-        for (const auto& tab : _tabs)
+        for (const auto& tab : _RuntimeTabs())
         {
             const auto tabImpl = _GetTabImpl(tab);
             if (!tabImpl)
@@ -417,7 +609,7 @@ namespace winrt::TerminalApp::implementation
 
         Protocol::ProcessStatus result{};
 
-        for (const auto& tab : _tabs)
+        for (const auto& tab : _RuntimeTabs())
         {
             const auto tabImpl = _GetTabImpl(tab);
             if (!tabImpl)
@@ -490,7 +682,7 @@ namespace winrt::TerminalApp::implementation
 
         Protocol::SessionVariable result{};
 
-        for (const auto& tab : _tabs)
+        for (const auto& tab : _RuntimeTabs())
         {
             const auto tabImpl = _GetTabImpl(tab);
             if (!tabImpl)
@@ -535,7 +727,7 @@ namespace winrt::TerminalApp::implementation
 
         co_await wil::resume_foreground(Dispatcher());
 
-        for (const auto& tab : _tabs)
+        for (const auto& tab : _RuntimeTabs())
         {
             const auto tabImpl = _GetTabImpl(tab);
             if (!tabImpl)
@@ -559,6 +751,21 @@ namespace winrt::TerminalApp::implementation
         co_return false;
     }
 
+    // Resolves the pane whose profile a protocol-created tab should inherit.
+    //
+    // `wtcli new-tab` is frequently invoked *from* the agent pane — the session
+    // picker resuming an agent CLI, delegate hand-off, and so on — so the tab's
+    // active pane is often the agent pane itself. Its hidden "Agent Pane"
+    // profile sets `closeOnExit: always`, and pinning that onto a brand-new
+    // terminal tab makes the tab vanish the moment its command exits for *any*
+    // reason, including a Ctrl+C (`STATUS_CONTROL_C_EXIT` is a non-zero exit
+    // code, so the connection lands in `Failed`, not `Closed`). The pane going
+    // away then takes the whole tab with it, because a lone agent pane
+    // collapses its subtree (see `Pane::_CloseChildRoutine`).
+    //
+    // `_SourceTerminalProfileForTab` is what keeps the agent pane out of that
+    // lookup — it resolves through `_SourceTerminalPaneForTab`, whose comment
+    // in TerminalPage.cpp explains the ordering.
     IAsyncOperation<Protocol::TabCreationResult> TerminalPage::CreateProtocolTab(NewTerminalArgs args, bool background)
     {
         auto strong = get_strong();
@@ -593,12 +800,9 @@ namespace winrt::TerminalApp::implementation
         if (args && !args.Commandline().empty() && args.Profile().empty() && !args.ProfileIndex())
         {
             auto profileGuid = _settings.GlobalSettings().DefaultProfile();
-            if (const auto focusedTab = _GetFocusedTabImpl())
+            if (const auto sourceProfile = _SourceTerminalProfileForTab(_GetFocusedTabImpl()))
             {
-                if (const auto focusedProfile = focusedTab->GetFocusedProfile())
-                {
-                    profileGuid = focusedProfile.Guid();
-                }
+                profileGuid = sourceProfile.Guid();
             }
             args.Profile(::Microsoft::Console::Utils::GuidToString(profileGuid));
         }
@@ -607,14 +811,24 @@ namespace winrt::TerminalApp::implementation
         if (!pane)
             co_return result;
 
-        _CreateNewTabFromPane(pane, -1, /*openInBackground=*/background);
-        _tabContent.UpdateLayout(); // Force synchronous terminal initialization
-
-        if (_tabs.Size() == 0)
+        const auto newTab = _CreateNewTabFromPane(pane, -1, /*openInBackground=*/background);
+        if (!newTab)
             co_return result;
 
-        const auto newTabIdx = _tabs.Size() - 1;
-        const auto newTab = _tabs.GetAt(newTabIdx);
+        _tabContent.UpdateLayout(); // Force synchronous terminal initialization
+
+        // UpdateLayout can realize the vertical ListView and restore its
+        // previous row selection. Reassert the
+        // protocol-created foreground tab after layout has settled.
+        if (!background)
+        {
+            _selectedTabItem(newTab.TabViewItem());
+        }
+
+        uint32_t newTabIdx{};
+        if (!_tabs.IndexOf(newTab, newTabIdx))
+            co_return result;
+
         const auto tabImpl = _GetTabImpl(newTab);
 
         result.TabId = newTabIdx;
@@ -660,7 +874,8 @@ namespace winrt::TerminalApp::implementation
                 tabImpl->FocusPane(id.value());
             }
 
-            auto newPane = _MakePane(args, nullptr);
+            const auto contentArgs = _PrepareSplitDirectory(tabImpl, args, false);
+            auto newPane = _MakePane(contentArgs, nullptr);
             if (!newPane)
                 co_return result;
 
@@ -685,7 +900,7 @@ namespace winrt::TerminalApp::implementation
 
         co_await wil::resume_foreground(Dispatcher());
 
-        for (const auto& tab : _tabs)
+        for (const auto& tab : _RuntimeTabs())
         {
             const auto tabImpl = _GetTabImpl(tab);
             if (!tabImpl)
@@ -699,7 +914,7 @@ namespace winrt::TerminalApp::implementation
             if (!foundPane)
                 continue;
 
-            foundPane->Close();
+            _HandleClosePaneRequested(foundPane);
             co_return true;
         }
 
@@ -716,7 +931,7 @@ namespace winrt::TerminalApp::implementation
 
         co_await wil::resume_foreground(Dispatcher());
 
-        for (const auto& tab : _tabs)
+        for (const auto& tab : _RuntimeTabs())
         {
             const auto tabImpl = _GetTabImpl(tab);
             if (!tabImpl)
@@ -741,15 +956,29 @@ namespace winrt::TerminalApp::implementation
         co_return false;
     }
 
-    // Switch focus to `sessionId`: if it lives in a non-active tab, switch tabs
-    // first; then focus the pane within its tab and programmatically focus
-    // its TermControl. Used by the recommendation executor so that hitting
-    // "Run" follows focus to the destination pane.
+    // Restore a kept tab if needed, then select the tab and its original pane.
+    // History/session activation and recommendation execution share this path.
     IAsyncOperation<bool> TerminalPage::FocusProtocolPane(winrt::guid sessionId)
     {
         auto strong = get_strong();
 
         co_await wil::resume_foreground(Dispatcher());
+
+        if (_windowPanesShutdown || _windowCloseAccepted)
+        {
+            co_return false;
+        }
+        const auto preserveHistory = std::exchange(_preserveSidebarHistory, true);
+        const auto restoreHistoryBehavior = wil::scope_exit([&]() {
+            _preserveSidebarHistory = preserveHistory;
+        });
+        if (const auto groupId = _manager.KeptGroupForPane(sessionId); groupId != winrt::guid{})
+        {
+            _agentPaneLog(fmt::format("focus_pane: reattaching kept tab={} pane={}",
+                                      winrt::to_string(winrt::to_hstring(groupId)),
+                                      winrt::to_string(winrt::to_hstring(sessionId))));
+            THROW_HR_IF(E_ABORT, !RestoreKeptGroup(groupId));
+        }
 
         for (const auto& tab : _tabs)
         {
@@ -785,6 +1014,10 @@ namespace winrt::TerminalApp::implementation
             SummonWindowRequested.raise(nullptr, nullptr);
 
             _SetFocusedTab(tab);
+            if (tabImpl->IsZoomed() && tabImpl->GetActivePane() != foundPane)
+            {
+                _UnZoomIfNeeded();
+            }
 
             // The pane may be a currently-stashed agent pane (Ctrl+Shift+. /
             // openAgentPane toggle). `FindPaneBySessionId` happily returns
@@ -798,9 +1031,13 @@ namespace winrt::TerminalApp::implementation
             // actually receives focus.
             if (foundPane->IsHidden())
             {
+                if (!foundPane->IsAgentPane())
+                {
+                    tabImpl->ShowPane();
+                }
                 const auto splitDir = _AgentPanePositionToSplitDirection(
                     tabImpl->EffectiveAgentPanePosition(_settings.GlobalSettings().AgentPanePosition()));
-                if (tabImpl->RestoreStashedAgentPane(splitDir))
+                if (foundPane->IsAgentPane() && tabImpl->RestoreStashedAgentPane(splitDir))
                 {
                     // Mirror the unstash to wta so wta's tab.pane_open
                     // state stays in sync. Without this, the

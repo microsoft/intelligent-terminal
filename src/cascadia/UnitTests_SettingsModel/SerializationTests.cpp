@@ -5,6 +5,7 @@
 
 #include "../TerminalSettingsModel/ColorScheme.h"
 #include "../TerminalSettingsModel/CascadiaSettings.h"
+#include "../TerminalSettingsModel/SettingsTelemetry.h"
 #include "../TerminalSettingsModel/resource.h"
 #include "JsonTestClass.h"
 #include "TestUtils.h"
@@ -37,6 +38,9 @@ namespace SettingsModelUnitTests
         TEST_CLASS(SerializationTests);
 
         TEST_METHOD(GlobalSettings);
+        TEST_METHOD(SidebarFilterSettingsRoundtrip);
+        TEST_METHOD(SidebarCollapsedRoundtrip);
+        TEST_METHOD(RenderAgentMarkdown);
         TEST_METHOD(Profile);
         TEST_METHOD(ColorScheme);
         TEST_METHOD(Actions);
@@ -65,6 +69,10 @@ namespace SettingsModelUnitTests
         TEST_METHOD(ModifyColorSchemeAndRoundtrip);
         TEST_METHOD(FixupUserSettingsDetectsChanges);
         TEST_METHOD(FixupCommandlinePatching);
+        TEST_METHOD(AISettingsTelemetryFilterGlobalKeys);
+        TEST_METHOD(AISettingsTelemetryFilterProfileKeys);
+        TEST_METHOD(AISettingsTelemetryFilterBoundaries);
+        TEST_METHOD(AISettingsTelemetryFilterChangeLog);
 
     private:
         // Method Description:
@@ -103,6 +111,159 @@ namespace SettingsModelUnitTests
             return json;
         }
     };
+
+    void SerializationTests::AISettingsTelemetryFilterGlobalKeys()
+    {
+        constexpr std::string_view keys[]{
+            "acpAgent",
+            "acpModel",
+            "acpCustomCommand",
+            "acpCustomCommands",
+            "delegateAgent",
+            "delegateModel",
+            "delegateCustomCommand",
+            "delegateCustomCommands",
+            "customModelSelection",
+            "customModelProviders",
+            "autoErrorDetectionEnabled",
+            "autoFixEnabled",
+            "agentSessionManagementEnabled",
+            "showTokenUsageAndCost",
+            "renderAgentMarkdown",
+            "agentPanePosition",
+            "agentPane.yoloMode",
+            "aiIntegration.coordinator.enabled",
+            "aiIntegration.coordinator.commandline",
+            "aiIntegration.coordinator.profile",
+            "aiIntegration.confirmation.readOperations",
+            "aiIntegration.confirmation.createOperations",
+            "aiIntegration.confirmation.inputOperations",
+        };
+        for (const auto key : keys)
+        {
+            const auto change = std::string{ "global." } + std::string{ key };
+            VERIFY_IS_TRUE(implementation::IsAISettingChange(change));
+            VERIFY_IS_FALSE(implementation::IsAISettingChange(change + "Other"));
+            VERIFY_IS_FALSE(implementation::IsAISettingChange(std::string{ "action." } + std::string{ key }));
+            VERIFY_IS_FALSE(implementation::IsAISettingChange(std::string{ "theme." } + std::string{ key }));
+        }
+    }
+
+    void SerializationTests::AISettingsTelemetryFilterProfileKeys()
+    {
+        for (const auto context : { "profile.", "profileDefaults." })
+        {
+            for (const auto key : { "agentPaneBackend", "commandPaletteAgent" })
+            {
+                const auto change = std::string{ context } + key;
+                VERIFY_IS_TRUE(implementation::IsAISettingChange(change));
+                VERIFY_IS_FALSE(implementation::IsAISettingChange(change + "Other"));
+                VERIFY_IS_FALSE(implementation::IsAISettingChange(change + ".nested"));
+                VERIFY_IS_FALSE(implementation::IsAISettingChange(std::string{ context } + "appearance." + key));
+                VERIFY_IS_FALSE(implementation::IsAISettingChange(std::string{ "action." } + key));
+            }
+        }
+    }
+
+    void SerializationTests::AISettingsTelemetryFilterBoundaries()
+    {
+        for (const auto change : {
+                 "global.customModelProviders.models.id",
+                 "global.customModelProviders.0.apiKeyCredential",
+                 "global.customModelProviders[0].baseUrl",
+                 "global.customModelProviders[0].models[0].name" })
+        {
+            VERIFY_IS_TRUE(implementation::IsAISettingChange(change));
+        }
+        for (const auto change : {
+                 "",
+                 "global",
+                 "global.",
+                 "global.tabLayout",
+                 "global.tabLayoutVerticalWidth",
+                 "global.firstWindowPreference",
+                 "global.copyOnSelect",
+                 "global.newTabMenu.action",
+                 "global.theme.dark",
+                 "global.acp",
+                 "global.delegate",
+                 "global.agentPane",
+                 "global.aiIntegration",
+                 "global.aiIntegration.coordinator.enabledOther",
+                 "global.customModelProvidersOther.apiKeyCredential",
+                 "global.agentPaneBackend",
+                 "profile.commandline",
+                 "profile.appearance.colorScheme",
+                 "profile.font.face",
+                 "profileDefaults.historySize",
+                 "profileDefaults.font.size",
+                 "profileExtra.agentPaneBackend",
+                 "profileDefaultsExtra.commandPaletteAgent",
+                 "theme.global.acpAgent",
+                 "action.toggleAgentPane",
+                 "action.global.customModelProviders[0].baseUrl",
+                 "globalOther.acpAgent" })
+        {
+            VERIFY_IS_FALSE(implementation::IsAISettingChange(change));
+        }
+    }
+
+    void SerializationTests::AISettingsTelemetryFilterChangeLog()
+    {
+        const auto globals = implementation::GlobalAppSettings::FromJson(VerifyParseSucceeded(R"({
+            "acpAgent": "claude",
+            "customModelProviders": [],
+            "tabLayout": "vertical",
+            "firstWindowPreference": "persistedLayout"
+        })"));
+        const auto profile = implementation::Profile::FromJson(VerifyParseSucceeded(R"({
+            "agentPaneBackend": "codex",
+            "commandPaletteAgent": "gemini",
+            "historySize": 1234
+        })"));
+
+        // Exercise JSON changes and subsequent UI setter changes through the same filter.
+        for (const auto uiChange : { false, true })
+        {
+            if (uiChange)
+            {
+                globals->AutoFixEnabled(true);
+                globals->CopyOnSelect(true);
+                profile->AgentPaneBackend(L"copilot");
+            }
+            std::set<std::string> changes;
+            globals->LogSettingChanges(changes, "global");
+            profile->LogSettingChanges(changes, "profile");
+            profile->LogSettingChanges(changes, "profileDefaults");
+            VERIFY_IS_TRUE(changes.contains("global.acpAgent"));
+            VERIFY_IS_TRUE(changes.contains("global.customModelProviders"));
+            VERIFY_IS_TRUE(changes.contains("profile.agentPaneBackend"));
+            VERIFY_IS_TRUE(changes.contains("profileDefaults.commandPaletteAgent"));
+
+            std::erase_if(changes, implementation::IsAISettingChange);
+            VERIFY_ARE_EQUAL(uiChange ? size_t{ 5 } : size_t{ 4 }, changes.size());
+            VERIFY_IS_TRUE(changes.contains("global.tabLayout"));
+            VERIFY_IS_TRUE(changes.contains("global.firstWindowPreference"));
+            VERIFY_IS_TRUE(changes.contains("profile.historySize"));
+            VERIFY_IS_TRUE(changes.contains("profileDefaults.historySize"));
+            VERIFY_ARE_EQUAL(uiChange, changes.contains("global.copyOnSelect"));
+        }
+    }
+
+    void SerializationTests::RenderAgentMarkdown()
+    {
+        RoundtripTest<implementation::GlobalAppSettings>(R"({"actions": [], "keybindings": [], "renderAgentMarkdown": false})");
+        RoundtripTest<implementation::GlobalAppSettings>(R"({"actions": [], "keybindings": [], "renderAgentMarkdown": true})");
+
+        const auto defaults = implementation::GlobalAppSettings::FromJson(VerifyParseSucceeded("{}"));
+        VERIFY_IS_TRUE(defaults->RenderAgentMarkdown());
+        VERIFY_IS_FALSE(defaults->HasRenderAgentMarkdown());
+        defaults->RenderAgentMarkdown(false);
+        VERIFY_IS_FALSE(defaults->RenderAgentMarkdown());
+        const auto reloaded = implementation::GlobalAppSettings::FromJson(defaults->ToJson());
+        VERIFY_IS_FALSE(reloaded->RenderAgentMarkdown());
+        VERIFY_IS_TRUE(reloaded->HasRenderAgentMarkdown());
+    }
 
     void SerializationTests::GlobalSettings()
     {
@@ -151,6 +312,53 @@ namespace SettingsModelUnitTests
 
         RoundtripTest<implementation::GlobalAppSettings>(globalsString);
         RoundtripTest<implementation::GlobalAppSettings>(smallGlobalsString);
+    }
+
+    void SerializationTests::SidebarFilterSettingsRoundtrip()
+    {
+        const auto defaults = implementation::GlobalAppSettings::FromJson(VerifyParseSucceeded(R"({})"));
+        VERIFY_IS_FALSE(defaults->SidebarShowAgentsOnly());
+        VERIFY_IS_TRUE(defaults->SidebarShowRecentAgentSessions());
+        VERIFY_IS_FALSE(defaults->ToJson().isMember("sidebarShowAgentsOnly"));
+        VERIFY_IS_FALSE(defaults->ToJson().isMember("sidebarShowRecentAgentSessions"));
+
+        for (const auto agentsOnly : { false, true })
+        {
+            for (const auto recentSessions : { false, true })
+            {
+                auto json = VerifyParseSucceeded(R"({})");
+                json["sidebarShowAgentsOnly"] = agentsOnly;
+                json["sidebarShowRecentAgentSessions"] = recentSessions;
+                const auto settings = implementation::GlobalAppSettings::FromJson(json);
+                VERIFY_ARE_EQUAL(agentsOnly, settings->SidebarShowAgentsOnly());
+                VERIFY_ARE_EQUAL(recentSessions, settings->SidebarShowRecentAgentSessions());
+
+                const auto roundtrip = settings->ToJson();
+                VERIFY_ARE_EQUAL(agentsOnly, roundtrip["sidebarShowAgentsOnly"].asBool());
+                VERIFY_ARE_EQUAL(recentSessions, roundtrip["sidebarShowRecentAgentSessions"].asBool());
+                settings->SidebarShowAgentsOnly(!agentsOnly);
+                VERIFY_ARE_EQUAL(!agentsOnly, settings->ToJson()["sidebarShowAgentsOnly"].asBool());
+                VERIFY_ARE_EQUAL(recentSessions, settings->ToJson()["sidebarShowRecentAgentSessions"].asBool());
+            }
+        }
+    }
+
+    void SerializationTests::SidebarCollapsedRoundtrip()
+    {
+        const auto defaults = implementation::GlobalAppSettings::FromJson(VerifyParseSucceeded(R"({})"));
+        VERIFY_IS_FALSE(defaults->SidebarCollapsed());
+        VERIFY_IS_FALSE(defaults->ToJson().isMember("sidebarCollapsed"));
+
+        for (const auto collapsed : { false, true })
+        {
+            auto json = VerifyParseSucceeded(R"({})");
+            json["sidebarCollapsed"] = collapsed;
+            const auto settings = implementation::GlobalAppSettings::FromJson(json);
+            VERIFY_ARE_EQUAL(collapsed, settings->SidebarCollapsed());
+            VERIFY_ARE_EQUAL(collapsed, settings->ToJson()["sidebarCollapsed"].asBool());
+            settings->SidebarCollapsed(!collapsed);
+            VERIFY_ARE_EQUAL(!collapsed, settings->ToJson()["sidebarCollapsed"].asBool());
+        }
     }
 
     void SerializationTests::Profile()

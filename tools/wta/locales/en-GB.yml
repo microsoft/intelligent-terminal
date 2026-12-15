@@ -8,8 +8,13 @@ setup.title.sign_in: "Sign in required"
 # %{agent} is replaced with the agent display name at runtime.
 setup.subtitle.copilot_missing: "Your agent \"%{agent}\" is not installed. Follow the steps below to install it. To switch agents, go to Intelligent Terminal Settings > Agent."
 setup.subtitle.agent_missing: "Your agent \"%{agent}\" is not installed. Please install it manually, then try again. To switch agents, go to Intelligent Terminal Settings > Agent."
-setup.subtitle.copilot_auth: "Your agent \"%{agent}\" requires authentication. Follow the steps below to sign in. To switch agents, go to Intelligent Terminal Settings > Agent."
-setup.subtitle.agent_auth: "Your agent \"%{agent}\" requires authentication. Please sign in via the agent, then select \"I've signed in\" below. To switch agents, go to Intelligent Terminal Settings > Agent."
+setup.subtitle.authentication_required: "Your agent \"%{agent}\" requires authentication."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "Follow the steps below to sign in."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "Please sign in via the agent, then select \"I've signed in\" below."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "Select a sign-in method to continue here."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "To switch agents, go to Intelligent Terminal Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "We couldn't start %{agent}."
+setup.subtitle.acp_missing: "The ACP server for %{agent} is not installed. It will be installed automatically."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked="Intelligent Terminal"}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(Will be installed automatically)"
 setup.option.signin: "Sign in to %{agent}"
 setup.option.retry_detection: "Try again"
 setup.option.retry_auth: "I've signed in — try connecting again"
+setup.option.retry_connection: "Try connecting again"
 setup.status.installing: "Installing..."
+setup.status.installing_copilot_cli: "Installing GitHub Copilot CLI"
+setup.status.installing_acp: "Installing %{agent} ACP"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "Connecting %{agent}"
 setup.status.install_failed: "Install failed: "
 setup.status.installing_winget: " Installing via winget..."
+setup.error.install_start_failed: "The installer could not be started. Select \"Try again\" to retry."
+setup.error.install_timed_out: "The installation timed out. Select \"Try again\" before starting another installation."
+setup.error.install_detection_timed_out: "Installation finished, but Copilot is not visible yet. Select \"Try again\" to check again."
 
 # ── Auth flow (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - acronym, common usage across Microsoft localisations
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Enterprise domain: "
 auth.enterprise_hint_footer: "  Enter to sign in · Esc for github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Press Enter to retry, or Esc for github.com. Common causes: a mistyped or unreachable domain, an expired code, or no Copilot access on that host."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Press Enter to retry, or Esc to go back."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "Complete sign-in in your browser. Press Esc to cancel waiting."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "Browser not open? Use this sign-in link. O: open · Y: copy."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "Could not open the browser. Open the sign-in link manually."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "Could not copy the sign-in link. Select and copy it manually."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "Sign-in did not finish in time. Try again when you are ready."  # Sign-in wait timeout; the user can retry later.
 
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Thinking…"
 # {Locked="Intelligent Terminal"} - product name, do not translate
 chat.welcome_title: "Welcome to Intelligent Terminal!"
-chat.welcome_disclaimer: "Intelligent Terminal uses AI. Check for mistakes."
+chat.welcome_disclaimer: "Intelligent Terminal uses AI."
 chat.plan_header: "Plan:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "Auto-diagnosed a recent command failure"
 chat.turn_canceled: "(cancelled)"
 chat.turn_executed: "→ executed: %{title}"
+# Persistent tool-category labels shown after a status marker and before a subject.
+chat.tool_kind.run: "Run"
+chat.tool_kind.insert: "Insert"
+chat.tool_kind.read: "Read"
+chat.tool_kind.search: "Search"
+chat.tool_kind.edit: "Edit"
+chat.tool_kind.delete: "Delete"
+chat.tool_kind.move: "Move"
+chat.tool_kind.fetch: "Fetch"
+chat.tool_kind.think: "Think"
+chat.tool_kind.mode: "Mode"
+chat.tool_kind.other: "Tool"
 
 # ── Input placeholders (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "Ask anything, / for commands.."  # {Locked="/"}
@@ -97,23 +126,73 @@ agent.install.launch_failed: "Failed to launch winget: %{error}"
 agent.install.winget_exited: "winget exited unexpectedly: %{error}"
 agent.install.winget_failed_code: "winget install failed (exit code %{code})"
 agent.install.unsupported: "Automatic install not supported for %{agent}"
+agent.install.acp_failed: "Could not install the ACP server for %{agent}: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "Make sure %{name} is installed and on your PATH."  # {Locked="PATH"}
 
 # ── Agents view (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "Loading..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - key combinations, do not translate
 agents.footer_hint: "(↑ ↓ to navigate • Enter to launch session • Esc to exit • F5 to refresh • / to search)"
-agents.status.active: "Active"
+agents.status.active: "Working"
 agents.status.waiting_for_input: "Waiting for input"
 agents.status.error: "Error"
 agents.status.idle: "Idle"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "Completed"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "In use"
 
 # ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. to show/hide agent pane • Ctrl+Shift+/ to show/hide agent session)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "%{count} messages queued"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "%{count} message queued"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "Queue is full. Your input has been kept."
+queue.enqueued: "Message queued."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "Cancelled %{count} queued messages. You can send a new message."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "Queued messages belong to this conversation. Send or discard them before changing sessions or configuration."
+queue.paused_header: "Paused: %{count} pending; not sent automatically"  # Pinned heading: automatic sending is stopped
+queue.recall: "Recall last"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "Send remaining"  # Button: resume sending pending requests
+queue.discard: "Discard remaining"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "Submit or clear the current draft before recalling a queued request."
+queue.enqueued_paused: "Added to the stopped queue. Choose Send remaining to start it."
+queue.resubmit: "Needs resubmission"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "Waiting requests cannot be sent yet. Resolve the connection or active interaction; recall and resubmit any expired fix requests."
+queue.stopped: "Stopped automatic sending. Pending user requests have been kept."
+queue.capture_failed: "Could not preserve the error context: %{error}"
+queue.auto: "Automatic fix"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "Auto-fix capture requires an explicit source pane."
+queue.snapshot_source_unavailable: "Auto-fix source pane %{pane} is unavailable."
+queue.snapshot_shell_unavailable: "Auto-fix source pane %{pane} has no shell context."
+queue.snapshot_cwd_unavailable: "Auto-fix source pane %{pane} has no working directory."
+queue.snapshot_output_unavailable: "Auto-fix source pane %{pane} has no readable output."
+queue.snapshot_context_changed: "The command in source pane %{pane} changed before its error context could be preserved."
+
 # ── Connection state ────────────────────────────────────────────────────────
-connection.starting: "Starting agent..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "Preparing agent connection..."
 connection.reconnecting: "Reconnecting..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "Restarting agent..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "Connecting to local coordinator..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "Initialising agent connection..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "Authenticating with agent..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "Reading session list..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "Creating agent session..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "Setting session model: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (resuming %{session_id})"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "Connecting to agent…"
 connection.lost: "Connection to the agent was lost. Type /restart to reconnect."  # {Locked="/restart"}
 
@@ -134,8 +213,8 @@ system.resuming_session: "Resuming session %{session_id}..."
 system.unknown_command: "Unknown command \"%{command}\" — sent as prompt. Type /help for the list."
 system.busy_use_stop: "Wait for the current prompt to finish, or /stop first."
 system.cannot_focus_session: "Cannot focus session %{session_id}: it appears live but no pane GUID is bound yet. Try again in a moment."
-system.cannot_resume_no_load_session: "Cannot resume in agent pane: %{agent} did not advertise the ACP `loadSession` capability. Press Enter (without Shift) to resume in a new terminal pane instead."
-system.cannot_resume_no_resume_flag: "Cannot resume %{agent} session: this agent has no `--resume`-style flag. Press Shift+Enter to try resuming inside the agent pane via ACP instead."
+system.cannot_resume_no_load_session: "Cannot resume in agent pane: %{agent} did not advertise the ACP `loadSession` capability."
+system.cannot_resume_no_resume_flag: "Cannot resume %{agent} session: this agent has no `--resume`-style flag."
 system.cannot_resume_unknown_agent: "Cannot resume session %{session_id}: its source agent is unknown to this build."
 system.cannot_resume_phantom_via_flag: "Cannot resume %{agent} session %{session_id}: it was started but never accumulated any conversation, so %{agent} itself would reject the resume. Removing the row."
 system.cannot_resume_phantom_via_load: "Cannot resume %{agent} session %{session_id}: it was started but never accumulated any conversation, so %{agent} would reject the load. Removing the row."
@@ -177,7 +256,7 @@ hooks.marketplace_path_stale: "⚠ marketplace path stale"
 hooks.installed_but_disabled: "⚠ installed but disabled"
 hooks.not_installed: "✗ not installed"
 hooks.uninstall_skipped: "skipped (CLI not on PATH)"
-hooks.install_attempted: "wt-agent-hooks install attempted (idempotent). Run `wta hooks status` to inspect the result. Trace log: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks installed for %{clis}"
 
 # ── Relative time + date formatting (src/ui/agents_view.rs) ─────────────────
 time.just_now: "just now"
@@ -228,4 +307,8 @@ config_picker.title: "Session configuration (↑ ↓ • Enter • Esc)"
 system.no_config_options: "The connected agent did not advertise any configurable session options."
 # {option} is an Agent-provided option name; {error} is the ACP error.
 system.config_update_failed: "Failed to update %{option}: %{error}"
+system.yolo_disable_pending: "the provider has not acknowledged the required nonprivileged session state"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: Automatic approval is disabled by your organisation’s policy."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "Unknown model %{model} — type /model to see the available list."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "We could not find \"%{agent}\" in the %{distro} login environment. Check this Linux user's installation, PATH, and shell profile, then try again."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

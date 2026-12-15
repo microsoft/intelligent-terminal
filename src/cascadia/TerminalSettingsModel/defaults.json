@@ -20,7 +20,7 @@
     "showTabsInTitlebar": true,
     "showTerminalTitleInTitlebar": true,
     "tabWidthMode": "equal",
-    "tabLayout": "horizontal",
+    "tabLayout": "vertical",
     "tabLayoutVerticalWidth": 220,
     "tabSwitcherMode": "inOrder",
     "showAdminShield": true,
@@ -46,7 +46,12 @@
             "hidden": true,
             "padding": "8, 8, 8, 0",
             "scrollbarState": "hidden",
-            "closeOnExit": "always",
+            // `graceful`, not `always`: a helper that exits cleanly takes its
+            // pane with it, but one that was killed leaves the pane behind
+            // exactly like every other profile. That is what lets a saved
+            // layout still describe the agent pane when wta died first — a
+            // system shutdown kills wta while Terminal's own save is queued.
+            "closeOnExit": "graceful",
             "suppressApplicationTitle": true
         },
         {
@@ -65,8 +70,7 @@
             "padding": "8, 8, 8, 8",
             "snapOnInput": true,
             "altGrAliasing": true,
-            "startingDirectory": "%USERPROFILE%",
-            "useAcrylic": false
+            "startingDirectory": "%USERPROFILE%"
         },
         {
             "guid": "{0caa0dad-35be-5f56-a8ff-afceeeaa6101}",
@@ -84,8 +88,7 @@
             "padding": "8, 8, 8, 8",
             "snapOnInput": true,
             "altGrAliasing": true,
-            "startingDirectory": "%USERPROFILE%",
-            "useAcrylic": false
+            "startingDirectory": "%USERPROFILE%"
         }
     ],
     "schemes":
@@ -531,6 +534,10 @@
         { "command": "closeWindow", "id": "Terminal.CloseWindow" },
         { "command": "toggleFullscreen", "id": "Terminal.ToggleFullscreen" },
         { "command": "toggleFocusMode", "id": "Terminal.ToggleFocusMode" },
+        { "command": "toggleSidebar", "id": "Terminal.ToggleSidebar" },
+        { "command": "tabSearch", "id": "Terminal.TabSearch" },
+        { "command": "toggleSidebarAgentsOnly", "id": "Terminal.ToggleSidebarAgentsOnly" },
+        { "command": "toggleSidebarRecentAgentSessions", "id": "Terminal.ToggleSidebarRecentAgentSessions" },
         { "command": "toggleAlwaysOnTop", "id": "Terminal.ToggleAlwaysOnTop" },
         { "command": "openNewTabDropdown", "id": "Terminal.OpenNewTabDropdown" },
         { "command": { "action": "openSettings", "target": "settingsUI" }, "id": "Terminal.OpenSettingsUI" },
@@ -587,6 +594,8 @@
         { "command": "duplicateTab", "id": "Terminal.DuplicateTab" },
         { "command": "nextTab", "id": "Terminal.NextTab" },
         { "command": "prevTab", "id": "Terminal.PrevTab" },
+        { "command": "nextSidebarTab", "id": "Terminal.NextSidebarTab" },
+        { "command": "prevSidebarTab", "id": "Terminal.PrevSidebarTab" },
         { "command": { "action": "switchToTab", "index": 0 }, "id": "Terminal.SwitchToTab0" },
         { "command": { "action": "switchToTab", "index": 1 }, "id": "Terminal.SwitchToTab1" },
         { "command": { "action": "switchToTab", "index": 2 }, "id": "Terminal.SwitchToTab2" },
@@ -605,9 +614,14 @@
         { "command": { "action": "splitPane", "split": "down" }, "id": "Terminal.SplitPaneDown" },
         { "command": { "action": "splitPane", "split": "left" }, "id": "Terminal.SplitPaneLeft" },
         { "command": { "action": "splitPane", "split": "right" }, "id": "Terminal.SplitPaneRight" },
-        { "command": { "action": "splitPane", "splitMode": "duplicate", "split": "down" }, "id": "Terminal.DuplicatePaneDown" },
-        { "command": { "action": "splitPane", "splitMode": "duplicate", "split": "right" }, "id": "Terminal.DuplicatePaneRight" },
+        { "command": { "action": "splitPane", "splitMode": "duplicate", "split": "up" }, "id": "Terminal.DuplicatePaneUp", "name": { "key": "SplitUpCurrentProfileCommandName" } },
+        { "command": { "action": "splitPane", "splitMode": "duplicate", "split": "down" }, "id": "Terminal.DuplicatePaneDown", "name": { "key": "SplitDownCurrentProfileCommandName" } },
+        { "command": { "action": "splitPane", "splitMode": "duplicate", "split": "left" }, "id": "Terminal.DuplicatePaneLeft", "name": { "key": "SplitLeftCurrentProfileCommandName" } },
+        { "command": { "action": "splitPane", "splitMode": "duplicate", "split": "right" }, "id": "Terminal.DuplicatePaneRight", "name": { "key": "SplitRightCurrentProfileCommandName" } },
         { "command": { "action": "splitPane", "splitMode": "duplicate", "split": "auto" }, "id": "Terminal.DuplicatePaneAuto" },
+        { "command": { "action": "splitPane", "splitMode": "profile", "split": "down" }, "id": "Terminal.SplitProfileDown" },
+        { "command": { "action": "splitPane", "splitMode": "profile", "split": "right" }, "id": "Terminal.SplitProfileRight" },
+        { "command": { "action": "splitPane", "splitMode": "profile", "split": "auto" }, "id": "Terminal.SplitProfileAuto" },
         { "command": { "action": "resizePane", "direction": "down" }, "id": "Terminal.ResizePaneDown" },
         { "command": { "action": "resizePane", "direction": "left" }, "id": "Terminal.ResizePaneLeft" },
         { "command": { "action": "resizePane", "direction": "right" }, "id": "Terminal.ResizePaneRight" },
@@ -752,6 +766,7 @@
         { "keys": "ctrl+shift+,", "id": "Terminal.OpenSettingsFile" },
         { "keys": "ctrl+alt+,", "id": "Terminal.OpenDefaultSettingsFile" },
         { "keys": "ctrl+shift+f", "id": "Terminal.FindText" },
+        { "keys": "ctrl+f", "id": "Terminal.TabSearch" },
         { "keys": "ctrl+shift+p", "id": "Terminal.ToggleCommandPalette" },
         { "keys": "alt+shift+/", "id": "Terminal.OpenAgentDelegation" },
         { "keys": "alt+shift+b", "id": "Terminal.OpenBackgroundAgent" },
@@ -760,6 +775,8 @@
         { "keys": "ctrl+shift+period", "id": "Terminal.OpenAgentPane" },
         { "keys": "ctrl+shift+i", "id": "Terminal.FocusAgentPane" },
         { "keys": "ctrl+shift+/", "id": "Terminal.OpenAgentSessions" },
+        { "keys": "ctrl+shift+s", "id": "Terminal.ToggleSidebar" },
+        { "keys": "ctrl+shift+g", "id": "Terminal.ToggleSidebarAgentsOnly" },
         { "keys": "ctrl+alt+period", "id": "Terminal.TriggerAutofix" },
 
         // Tab Management
@@ -779,6 +796,8 @@
         { "keys": "ctrl+shift+d", "id": "Terminal.DuplicateTab" },
         { "keys": "ctrl+tab", "id": "Terminal.NextTab" },
         { "keys": "ctrl+shift+tab", "id": "Terminal.PrevTab" },
+        { "keys": "ctrl+alt+down", "id": "Terminal.NextSidebarTab" },
+        { "keys": "ctrl+alt+up", "id": "Terminal.PrevSidebarTab" },
         { "keys": "ctrl+alt+1", "id": "Terminal.SwitchToTab0" },
         { "keys": "ctrl+alt+2", "id": "Terminal.SwitchToTab1" },
         { "keys": "ctrl+alt+3", "id": "Terminal.SwitchToTab2" },
@@ -791,8 +810,8 @@
 
         // Pane Management
         { "keys": "ctrl+shift+w", "id": "Terminal.ClosePane" },
-        { "keys": "alt+shift+-", "id": "Terminal.DuplicatePaneDown" },
-        { "keys": "alt+shift+plus", "id": "Terminal.DuplicatePaneRight" },
+        { "keys": "alt+shift+-", "id": "Terminal.SplitProfileDown" },
+        { "keys": "alt+shift+plus", "id": "Terminal.SplitProfileRight" },
         { "keys": "alt+shift+down", "id": "Terminal.ResizePaneDown" },
         { "keys": "alt+shift+left", "id": "Terminal.ResizePaneLeft" },
         { "keys": "alt+shift+right", "id": "Terminal.ResizePaneRight" },

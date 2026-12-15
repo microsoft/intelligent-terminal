@@ -29,6 +29,7 @@ chpwd
 Cim
 claude
 CLAUDECODE
+CLF
 clickable
 clippy
 clis
@@ -37,10 +38,12 @@ cmark
 cmdkey
 cmdlines
 CMMI
+coalescer
 colorbrewer
 commandlines
 consvc
 contextualizing
+cooldown
 copyable
 crossterm
 Crossterm
@@ -63,6 +66,7 @@ drx
 dtx
 eef
 eku
+ellipsized
 Emacspeak
 entrancy
 ession
@@ -78,6 +82,8 @@ formedness
 FTCS
 gantt
 gfm
+GHAW
+ghaw
 ghe
 Ghostty
 github
@@ -102,9 +108,11 @@ intellterm
 interoperates
 IOCP
 ipfs
+JPY
 Kbds
 keyspace
 killp
+KWD
 libfuzzer
 liga
 Llast
@@ -196,6 +204,7 @@ Remappings
 reparents
 reparses
 replacen
+reqwest
 reserialization
 reserializes
 respawned
@@ -215,6 +224,7 @@ rubyw
 runtimes
 rustc
 rustflags
+rustls
 rustup
 sandboxing
 screenshots
@@ -230,6 +240,7 @@ sids
 SIGKILLs
 signtool
 slnt
+snwprintf
 spams
 splitn
 splitw
@@ -264,6 +275,7 @@ undercounted
 undercounting
 undercounts
 unfocusable
+unhighlighted
 unrecognised
 unstash
 unstashes

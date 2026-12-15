@@ -5,19 +5,31 @@ setup.title.not_available: "智能體無法使用"
 setup.title.sign_in: "需要登入"
 
 # %{agent} 會在執行階段替換為智能體的顯示名稱。
-setup.subtitle.copilot_missing: "您的智能體 \"%{agent}\" 尚未安裝。請依照下列步驟進行安裝。若要切換智能體，請前往智能終端 Settings > Agent。"
-setup.subtitle.agent_missing: "您的智能體 \"%{agent}\" 尚未安裝。請手動重新安裝，然後重試。若要切換智能體，請前往智能終端 Settings > Agent。"
-setup.subtitle.copilot_auth: "您的智能體 \"%{agent}\" 需要驗證。請依照下列步驟登入。若要切換智能體，請前往智能終端 Settings > Agent。"
-setup.subtitle.agent_auth: "您的智能體 \"%{agent}\" 需要驗證。請透過智能體登入，然後選擇下方的 \"我已登入\"。若要切換智能體，請前往智能終端 Settings > Agent。"
+setup.subtitle.copilot_missing: "您的智能體 \"%{agent}\" 尚未安裝。請依照下列步驟進行安裝。若要切換智能體，請前往智慧終端機 Settings > Agent。"
+setup.subtitle.agent_missing: "您的智能體 \"%{agent}\" 尚未安裝。請手動重新安裝，然後重試。若要切換智能體，請前往智慧終端機 Settings > Agent。"
+setup.subtitle.authentication_required: "您的智能體 \"%{agent}\" 需要驗證。"  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "請依照下列步驟登入。"  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "請透過智能體登入，然後選擇下方的 \"我已登入\"。"  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "請選擇登入方式以在此處繼續。"  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "若要切換智能體，請前往智慧終端機 Settings > Agent。"  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "無法啟動 %{agent}。"
+setup.subtitle.acp_missing: "%{agent} 的 ACP 伺服器尚未安裝。系統將自動安裝。"  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 setup.option.install: "安裝 %{agent}"
 setup.option.install_hint: "（將自動安裝）"
 setup.option.signin: "登入 %{agent}"
 setup.option.retry_detection: "重試"
 setup.option.retry_auth: "我已登入 — 重試連線"
+setup.option.retry_connection: "重試連線"
 setup.status.installing: "安裝中..."
+setup.status.installing_copilot_cli: "正在安裝 GitHub Copilot CLI"
+setup.status.installing_acp: "正在安裝 %{agent} 的 ACP"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "正在連線至 %{agent}"
 setup.status.install_failed: "安裝失敗："
 setup.status.installing_winget: " 正在透過 winget 安裝..."
+setup.error.install_start_failed: "無法啟動安裝程式。選取「重試」以重試。"
+setup.error.install_timed_out: "安裝逾時。請先選取「重試」，再開始另一次安裝。"
+setup.error.install_detection_timed_out: "安裝已完成，但 Copilot 尚未顯示。選取「重試」以再次檢查。"
 
 # ── 驗證流程 (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - 縮寫，不翻譯
@@ -33,11 +45,16 @@ auth.enterprise_domain_label: "  企業網域："
 auth.enterprise_hint_footer: "  Enter 登入 · Esc 改用 github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  按 Enter 重試，或按 Esc 改用 github.com。常見原因：網域拼字錯誤或無法連線、裝置碼已過期，或你的帳戶在該主機沒有 Copilot 存取權。"  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  按 Enter 重試，或按 Esc 返回。"  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "請在瀏覽器中完成登入。按 Esc 取消等待。"  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "瀏覽器未開啟？請使用此登入連結。O: 開啟 · Y: 複製。"  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "無法開啟瀏覽器。請手動開啟登入連結。"  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "無法複製登入連結。請選取該連結並手動複製。"  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "登入未在規定時間內完成。準備好後請重試。"  # Sign-in wait timeout; the user can retry later.
 
 # ── 聊天檢視 (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "思考中…"
-chat.welcome_title: "歡迎使用智能終端！"
-chat.welcome_disclaimer: "智能終端使用 AI。請檢查是否有誤。"
+chat.welcome_title: "歡迎使用智慧終端機！"
+chat.welcome_disclaimer: "智慧終端機使用 AI。"
 chat.plan_header: "計畫："
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -45,6 +62,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "已自動診斷最近的一次命令失敗"
 chat.turn_canceled: "(已取消)"
 chat.turn_executed: "→ 已執行: %{title}"
+# 顯示在狀態標記之後、操作對象之前的持續性工具類別標籤。
+chat.tool_kind.run: "執行"
+chat.tool_kind.insert: "插入"
+chat.tool_kind.read: "讀取"
+chat.tool_kind.search: "搜尋"
+chat.tool_kind.edit: "編輯"
+chat.tool_kind.delete: "刪除"
+chat.tool_kind.move: "移動"
+chat.tool_kind.fetch: "擷取"
+chat.tool_kind.think: "思考"
+chat.tool_kind.mode: "模式"
+chat.tool_kind.other: "工具"
 
 # ── 輸入預留位置 (src/ui/input.rs) ────────────────────────────────────────────
 input.placeholder.connected: "隨意提問，/ 查看命令.."  # {Locked="/"}
@@ -93,23 +122,73 @@ agent.install.launch_failed: "無法啟動 winget：%{error}"
 agent.install.winget_exited: "winget 異常結束：%{error}"
 agent.install.winget_failed_code: "winget 安裝失敗（結束代碼 %{code}）"
 agent.install.unsupported: "不支援自動安裝 %{agent}"
+agent.install.acp_failed: "無法安裝 %{agent} 的 ACP 伺服器：%{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "請確認 %{name} 已安裝並位於 PATH 上。"  # {Locked="PATH"}
 
 # ── 智能體檢視 (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "載入中..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - 組合鍵，請勿翻譯
 agents.footer_hint: "(↑ ↓ 瀏覽 • Enter 啟動工作階段 • Esc 結束 • F5 重新整理 • / 搜尋)"
-agents.status.active: "使用中"
+agents.status.active: "工作中"
 agents.status.waiting_for_input: "等待輸入"
 agents.status.error: "錯誤"
 agents.status.idle: "閒置"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "已完成"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "由其他應用程式使用中"
 
 # ── 版面配置歡迎提示 (src/ui/layout.rs) ──────────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. 顯示/隱藏智能體窗格 • Ctrl+Shift+/ 顯示/隱藏智能體工作階段)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "%{count} 則訊息排隊中"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "%{count} 則訊息排隊中"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "佇列已滿。已保留您的輸入。"
+queue.enqueued: "訊息已加入佇列。"  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "已取消佇列中的 %{count} 則訊息。您可以傳送新訊息。"  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "佇列中的訊息屬於此對話。變更工作階段或設定前，請傳送或捨棄這些訊息。"
+queue.paused_header: "已暫停：%{count} 則待傳送，不會自動傳送"  # Pinned heading: automatic sending is stopped
+queue.recall: "取回最後一則"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "傳送剩餘項目"  # Button: resume sending pending requests
+queue.discard: "捨棄剩餘項目"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "取回佇列中的要求前，請先提交或清空目前的草稿。"
+queue.enqueued_paused: "已加入停止傳送的佇列。選擇「傳送剩餘項目」以開始傳送。"
+queue.resubmit: "需要重新提交"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "暫時無法傳送等待中的要求。請解決連線問題或完成目前的互動；取回已過期的修復要求並重新提交。"
+queue.stopped: "已停止自動傳送。待傳送的使用者要求已保留。"
+queue.capture_failed: "無法保留錯誤內容：%{error}"
+queue.auto: "自動修復"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "收集自動修復所需的資料時，必須明確指定來源窗格。"
+queue.snapshot_source_unavailable: "自動修復的來源窗格 %{pane} 無法使用。"
+queue.snapshot_shell_unavailable: "自動修復的來源窗格 %{pane} 沒有 Shell 內容。"
+queue.snapshot_cwd_unavailable: "自動修復的來源窗格 %{pane} 沒有工作目錄。"
+queue.snapshot_output_unavailable: "自動修復的來源窗格 %{pane} 沒有可讀取的輸出。"
+queue.snapshot_context_changed: "來源窗格 %{pane} 中的命令在其錯誤內容得以保留之前已發生變更。"
+
 # ── 連線狀態 ────────────────────────────────────────────────────────────
-connection.starting: "正在啟動智能體..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "正在準備智能體連線..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "正在重新啟動智能體..."
 connection.reconnecting: "正在重新連線..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "正在連線至本機協調處理程序..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "正在初始化智能體連線..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "正在進行登入驗證..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "正在讀取工作階段清單..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "正在建立智能體工作階段..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "正在設定工作階段模型：%{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage}（繼續 %{session_id}）"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "正在連線到智能體…"
 connection.lost: "與智能體的連線已中斷。輸入 /restart 以重新連線。"  # {Locked="/restart"}
 
@@ -130,8 +209,8 @@ system.resuming_session: "正在恢復工作階段 %{session_id}..."
 system.unknown_command: "未知命令 \"%{command}\" — 已作為提示傳送。輸入 /help 查看清單。"  # {Locked="/help"}
 system.busy_use_stop: "請等待目前提示完成，或先執行 /stop。"  # {Locked="/stop"}
 system.cannot_focus_session: "無法聚焦工作階段 %{session_id}：它似乎處於即時狀態，但尚未繫結窗格 GUID。請稍後再試。"
-system.cannot_resume_no_load_session: "無法在智能體窗格中恢復：%{agent} 未公布 ACP `loadSession` 功能。請改按 Enter（不按 Shift）以在新的終端機窗格中恢復。"  # {Locked="ACP","loadSession","Enter","Shift"}
-system.cannot_resume_no_resume_flag: "無法恢復 %{agent} 工作階段：此智能體沒有 `--resume` 樣式旗標。請按 Shift+Enter，改為嘗試透過 ACP 在智能體窗格內恢復。"  # {Locked="--resume","Shift","Enter","ACP"}
+system.cannot_resume_no_load_session: "無法在智能體窗格中恢復：%{agent} 未公布 ACP `loadSession` 功能。"  # {Locked="ACP","loadSession"}
+system.cannot_resume_no_resume_flag: "無法恢復 %{agent} 工作階段：此智能體沒有 `--resume` 樣式旗標。"  # {Locked="--resume"}
 system.cannot_resume_unknown_agent: "無法恢復工作階段 %{session_id}：此版本無法識別其來源智能體。"
 system.cannot_resume_phantom_via_flag: "無法恢復 %{agent} 工作階段 %{session_id}：它已啟動但從未累積任何對話，因此 %{agent} 本身會拒絕恢復。正在移除此列。"
 system.cannot_resume_phantom_via_load: "無法恢復 %{agent} 工作階段 %{session_id}：它已啟動但從未累積任何對話，因此 %{agent} 會拒絕載入。正在移除此列。"
@@ -173,7 +252,7 @@ hooks.marketplace_path_stale: "⚠ 商店路徑已過期"
 hooks.installed_but_disabled: "⚠ 已安裝但已停用"
 hooks.not_installed: "✗ 未安裝"
 hooks.uninstall_skipped: "已略過（CLI 不在 PATH 上）"
-hooks.install_attempted: "wt-agent-hooks 安裝已嘗試（冪等）。執行 `wta hooks status` 檢查結果。追蹤記錄：%LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ 已為 %{clis} 安裝 wt-agent-hooks"
 # ── Relative time + date formatting (src/ui/agents_view.rs) ─────────────────
 time.just_now: "剛剛"
 time.minute_singular: "%{count} 分鐘前"
@@ -223,4 +302,8 @@ config_picker.title: "工作階段設定（↑ ↓ • Enter • Esc）"
 system.no_config_options: "已連線的智能體未公布任何可設定的工作階段選項。"
 # {option} is an Agent-provided option name; {error} is the ACP error.
 system.config_update_failed: "更新 %{option} 失敗：%{error}"
+system.yolo_disable_pending: "智能體提供者尚未確認所需的非特殊權限工作階段狀態"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: 您組織的原則已停用自動核准。"  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "未知模型 %{model} — 輸入 /model 查看可用清單。"  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "無法在 %{distro} 的登入環境中找到 \"%{agent}\"。請檢查此 Linux 使用者的安裝狀態、PATH 和 shell 設定檔，然後重試。"  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

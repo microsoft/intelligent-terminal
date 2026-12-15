@@ -11,6 +11,7 @@
 #include "VirtualDesktopUtils.h"
 #include "WindowEmperor.h"
 #include "TerminalProtocolComServer.h"
+#include "../TerminalApp/FreLayoutMetrics.h"
 #include "../types/inc/utils.hpp"
 
 using namespace winrt::Windows::UI;
@@ -133,14 +134,19 @@ void AppHost::_HandleCommandlineArgs(const winrt::TerminalApp::WindowRequestedAr
     // We don't have XAML yet, but we do have other stuff.
     _windowLogic = _appLogic.CreateNewWindow();
 
-    if (const auto layout = windowArgs.PersistedLayout())
+    if (const auto groups = windowArgs.KeptGroupIds(); groups && groups.Size() > 0)
+    {
+        _windowLogic.SetStartupKeptGroups(groups.GetView(), windowArgs.InitialBounds(), windowArgs.KeptLaunchPosition());
+        _launchShowWindowCommand = SW_NORMAL;
+    }
+    else if (const auto layout = windowArgs.PersistedLayout())
     {
         _windowLogic.SetPersistedLayout(layout);
         _launchShowWindowCommand = SW_NORMAL;
     }
     else if (const auto content = windowArgs.Content(); !content.empty())
     {
-        _windowLogic.SetStartupContent(content, windowArgs.InitialBounds());
+        _windowLogic.SetStartupContent(content, windowArgs.InitialBounds(), windowArgs.TransferId());
         _launchShowWindowCommand = SW_NORMAL;
     }
     else if (const auto actions = windowArgs.StartupActions(); actions && actions.Size() > 0)
@@ -297,6 +303,8 @@ void AppHost::Initialize()
     TerminalTrySetAutoCompleteAnimationsWhenOccluded(static_cast<::IUnknown*>(winrt::get_abi(_windowLogic.GetRoot())), true);
 
     _window->SetSnapDimensionCallback([this](auto&& PH1, auto&& PH2) { return _windowLogic.CalcSnappedDimension(std::forward<decltype(PH1)>(PH1), std::forward<decltype(PH2)>(PH2)); });
+    _window->SetWorkAreaConstraintCallback([this]() { return _windowLogic.IsFreRequired(); });
+    _window->SetResizeLockCallback([this]() { return _windowLogic.IsFreRequired(); });
 
     // Create a throttled function for updating the window state, to match the
     // one requested by the pty. A 200ms delay was chosen because it's the
@@ -332,17 +340,28 @@ void AppHost::Close()
 
     _revokeWindowCallbacks();
 
+    // Headless content outlives this window. Explicitly close everything still
+    // owned by its controls rather than relying on XAML to release them.
+    if (const auto page = _windowLogic ? _windowLogic.GetRoot().try_as<winrt::TerminalApp::TerminalPage>() : nullptr)
+    {
+        page.ShutdownPanes();
+    }
     _window->Close();
 
-    if (_windowLogic)
+    winrt::TerminalApp::TerminalWindow logic{ nullptr };
     {
-        _windowLogic.DismissDialog();
-        _windowLogic = nullptr;
+        std::lock_guard lock{ _stateMutex };
+        logic = std::exchange(_windowLogic, nullptr);
+    }
+    if (logic)
+    {
+        logic.DismissDialog();
     }
 }
 
 int64_t AppHost::GetLastActivatedTime() const noexcept
 {
+    std::lock_guard lock{ _stateMutex };
     return _lastActivatedTime.QuadPart;
 }
 
@@ -547,7 +566,12 @@ void AppHost::_initialResizeAndRepositionWindow(const HWND hwnd, til::rect propo
     long adjustedWidth = 0;
 
     // Find nearest monitor.
-    auto hmon = MonitorFromRect(proposedRect.as_win32_rect(), MONITOR_DEFAULTTONEAREST);
+    const auto hasKeptPosition = _windowLogic.HasStartupKeptPosition();
+    // The remaining edges of proposedRect still describe the system default
+    // window. A retained physical origin must select its own monitor and DPI.
+    auto hmon = hasKeptPosition ?
+                    MonitorFromPoint({ proposedRect.left, proposedRect.top }, MONITOR_DEFAULTTONEAREST) :
+                    MonitorFromRect(proposedRect.as_win32_rect(), MONITOR_DEFAULTTONEAREST);
 
     // Get nearest monitor information
     MONITORINFO monitorInfo;
@@ -587,6 +611,7 @@ void AppHost::_initialResizeAndRepositionWindow(const HWND hwnd, til::rect propo
     }
 
     auto initialSize = _windowLogic.GetLaunchDimensions(dpix);
+    const auto constrainFreLaunchToWorkArea = _windowLogic.ShouldConstrainFreLaunchToWorkArea();
 
     const auto islandWidth = Utils::ClampToShortMax(lrintf(initialSize.Width), 1);
     const auto islandHeight = Utils::ClampToShortMax(lrintf(initialSize.Height), 1);
@@ -602,13 +627,26 @@ void AppHost::_initialResizeAndRepositionWindow(const HWND hwnd, til::rect propo
                           Utils::ClampToShortMax(adjustedHeight, 1) };
 
     // Find nearest monitor for the position that we've actually settled on
-    auto hMonNearest = MonitorFromRect(proposedRect.as_win32_rect(), MONITOR_DEFAULTTONEAREST);
+    auto hMonNearest = hasKeptPosition ?
+                           MonitorFromPoint({ proposedRect.left, proposedRect.top }, MONITOR_DEFAULTTONEAREST) :
+                           MonitorFromRect(proposedRect.as_win32_rect(), MONITOR_DEFAULTTONEAREST);
     MONITORINFO nearestMonitorInfo;
     nearestMonitorInfo.cbSize = sizeof(MONITORINFO);
     // Get monitor dimensions:
     GetMonitorInfo(hMonNearest, &nearestMonitorInfo);
     const til::size desktopDimensions{ nearestMonitorInfo.rcWork.right - nearestMonitorInfo.rcWork.left,
                                        nearestMonitorInfo.rcWork.bottom - nearestMonitorInfo.rcWork.top };
+
+    if (constrainFreLaunchToWorkArea)
+    {
+        const auto constrained = winrt::TerminalApp::implementation::ClampFreWindowSizeToWorkArea(
+            { static_cast<double>(dimensions.width), static_cast<double>(dimensions.height) },
+            { static_cast<double>(desktopDimensions.width), static_cast<double>(desktopDimensions.height) });
+        dimensions = {
+            Utils::ClampToShortMax(lrint(constrained.width), 1),
+            Utils::ClampToShortMax(lrint(constrained.height), 1),
+        };
+    }
 
     // GH#10583 - Adjust the position of the rectangle to account for the size
     // of the invisible borders on the left/right. We DON'T want to adjust this
@@ -643,7 +681,30 @@ void AppHost::_initialResizeAndRepositionWindow(const HWND hwnd, til::rect propo
         };
     }
 
+    if (constrainFreLaunchToWorkArea)
+    {
+        const auto constrained = winrt::TerminalApp::implementation::ClampFreWindowPositionToWorkArea(
+            { static_cast<double>(origin.x), static_cast<double>(origin.y) },
+            { static_cast<double>(dimensions.width), static_cast<double>(dimensions.height) },
+            { static_cast<double>(nearestMonitorInfo.rcWork.left), static_cast<double>(nearestMonitorInfo.rcWork.top) },
+            { static_cast<double>(desktopDimensions.width), static_cast<double>(desktopDimensions.height) });
+        origin = {
+            gsl::narrow<til::CoordType>(constrained.x),
+            gsl::narrow<til::CoordType>(constrained.y),
+        };
+    }
+
     const til::rect newRect{ origin, dimensions };
+    if (constrainFreLaunchToWorkArea)
+    {
+        _window->SetMinimumSizeOverride(dimensions);
+    }
+    const auto clearMinimumSizeOverride = wil::scope_exit([&]() {
+        if (constrainFreLaunchToWorkArea)
+        {
+            _window->SetMinimumSizeOverride(std::nullopt);
+        }
+    });
     bool succeeded = SetWindowPos(hwnd,
                                   nullptr,
                                   newRect.left,
@@ -876,7 +937,12 @@ void AppHost::_WindowActivated(bool activated)
 
     if (activated)
     {
-        QueryPerformanceCounter(&_lastActivatedTime);
+        LARGE_INTEGER activatedTime;
+        QueryPerformanceCounter(&activatedTime);
+        {
+            std::lock_guard lock{ _stateMutex };
+            _lastActivatedTime = activatedTime;
+        }
         _virtualDesktopId = {};
     }
 }
@@ -1112,6 +1178,11 @@ void AppHost::_ShowWindowChanged(const winrt::Windows::Foundation::IInspectable&
 void AppHost::_WindowSizeChanged(const winrt::Windows::Foundation::IInspectable& /*sender*/,
                                  const winrt::Microsoft::Terminal::Control::WindowSizeChangedEventArgs& args)
 {
+    if (_windowLogic.IsFreRequired())
+    {
+        return;
+    }
+
     _resizeWindow(_window->GetHandle(), { args.Width(), args.Height() });
 }
 
@@ -1209,6 +1280,10 @@ void AppHost::_WindowMoved()
                 // There isn't a good place that's shared between these two files, but
                 // it's only 5 LOC so whatever.
                 const auto popups{ Media::VisualTreeHelper::GetOpenPopupsForXamlRoot(root.XamlRoot()) };
+                if (popups.Size() > 0)
+                {
+                    _windowLogic.WindowMoved();
+                }
                 for (const auto& p : popups)
                 {
                     p.IsOpen(false);
@@ -1225,8 +1300,9 @@ void AppHost::_WindowMoved()
 }
 
 void AppHost::_CloseRequested(const winrt::Windows::Foundation::IInspectable& /*sender*/,
-                              const winrt::Windows::Foundation::IInspectable& /*args*/)
+                              const winrt::Windows::Foundation::IInspectable& args)
 {
+    _closingLayout = args.try_as<winrt::Microsoft::Terminal::Settings::Model::WindowLayout>();
     PostMessageW(_windowManager->GetMainWindow(), WindowEmperor::WM_CLOSE_TERMINAL_WINDOW, 0, reinterpret_cast<LPARAM>(this));
 }
 
@@ -1325,6 +1401,7 @@ safe_void_coroutine AppHost::_WindowInitializedHandler(const winrt::Windows::Fou
 
 winrt::TerminalApp::TerminalWindow AppHost::Logic()
 {
+    std::lock_guard lock{ _stateMutex };
     return _windowLogic;
 }
 
@@ -1341,6 +1418,7 @@ winrt::TerminalApp::TerminalWindow AppHost::Logic()
 void AppHost::_handleMoveContent(const winrt::Windows::Foundation::IInspectable& /*sender*/,
                                  winrt::TerminalApp::RequestMoveContentArgs args)
 {
+    const auto keepAlive = shared_from_this();
     winrt::Windows::Foundation::IReference<winrt::Windows::Foundation::Rect> windowBoundsReference{ nullptr };
 
     if (args.WindowPosition() && _window)
@@ -1418,11 +1496,13 @@ void AppHost::_handleMoveContent(const winrt::Windows::Foundation::IInspectable&
 
     if (target)
     {
-        target->_windowLogic.AttachContent(args.Content(), args.TabIndex());
+        target->_windowLogic.AttachContent(args.Content(), args.TabIndex(), args.TransferId());
     }
     else
     {
-        _windowManager->CreateNewWindow(winrt::TerminalApp::WindowRequestedArgs{ sanitizedWindowName, args.Content(), windowBoundsReference });
+        const auto windowArgs = winrt::TerminalApp::WindowRequestedArgs{ sanitizedWindowName, args.Content(), windowBoundsReference };
+        windowArgs.TransferId(args.TransferId());
+        _windowManager->CreateNewWindow(windowArgs);
     }
 }
 

@@ -62,15 +62,20 @@ pub fn classify(record: &serde_json::Value, key: &AgentKey) -> Vec<SessionEvent>
                 .unwrap_or_default();
             if let Some(q) = tool_names.iter().find(|t| is_user_input_tool(t)) {
                 // The agent is asking the user (e.g. AskUserQuestion).
-                vec![SessionEvent::Notification {
+                vec![SessionEvent::InteractionNotification {
                     key: key.clone(),
                     message: (*q).to_string(),
+                    timestamp_ms: None,
+                    interaction_epoch: None,
                 }]
             } else {
                 // Running (or streaming toward) a tool — still Working.
                 vec![SessionEvent::ToolStarting {
                     key: key.clone(),
-                    tool_name: tool_names.first().map(|s| (*s).to_string()).unwrap_or_default(),
+                    tool_name: tool_names
+                        .first()
+                        .map(|s| (*s).to_string())
+                        .unwrap_or_default(),
                 }]
             }
         }
@@ -169,9 +174,11 @@ mod tests {
         );
         assert_eq!(
             classify(&r, &"k".to_string()),
-            vec![SessionEvent::Notification {
+            vec![SessionEvent::InteractionNotification {
                 key: "k".to_string(),
-                message: "AskUserQuestion".to_string()
+                message: "AskUserQuestion".to_string(),
+                timestamp_ms: None,
+                interaction_epoch: None,
             }]
         );
     }
