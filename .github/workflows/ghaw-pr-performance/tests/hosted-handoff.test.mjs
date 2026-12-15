@@ -42,7 +42,10 @@ function jobCondition(id) {
     assert.ok(block, `actual compiled job required: ${id}`);
     const lines = block.match(/^    if: >\r?\n((?:      .+\r?\n)+)/m)?.[1];
     assert.ok(lines, `actual compiled condition required: ${id}`);
-    return new Function('needs', 'cancelled', 'always', `return (${lines.trim().replaceAll('\n', ' ')});`);
+    const evaluate = new Function('needs', 'cancelled', 'always', 'github',
+        `return (${lines.trim().replaceAll('\n', ' ')});`);
+    return (needs, cancelled, always, reviewMode = 'full') =>
+        evaluate(needs, cancelled, always, { event: { inputs: { review_mode: reviewMode } } });
 }
 
 test('hosted fixture executes compiler-owned availability, collection and publication bodies', () => {
@@ -54,6 +57,11 @@ test('hosted fixture executes compiler-owned availability, collection and public
     assert.equal(jobCondition('safe_outputs')(needs, () => false), false);
     needs.native_analysis.result = 'success';
     assert.equal(jobCondition('safe_outputs')(needs, () => false), true);
+    const agent = jobCondition('agent');
+    const admitted = { activation: { result: 'success', outputs: { daily_ai_credits_exceeded: 'false' } },
+        prepare: { result: 'success' }, native_analysis: { result: 'success' } };
+    assert.equal(agent(admitted, () => false, () => true, 'full'), true);
+    assert.equal(agent(admitted, () => false, () => true, 'skip'), false);
 });
 
 const phase = environment.PERFORMANCE_HOSTED_PHASE;
@@ -145,7 +153,7 @@ test('hosted Windows artifacts reach the real Linux consumer and report transpor
             const env = { ...environment, RUNNER_TEMP: temporary, GITHUB_WORKSPACE: root,
                 PR_NUMBER: '1367', WORKER_RUN_ID: environment.GITHUB_RUN_ID,
                 RUN_OUTCOME: scenario, WORKER_CONCLUSION: scenario,
-                REVIEWED_HEAD_SHA: result.headSha,
+                REVIEWED_HEAD_SHA: result.headSha, COMPARISON_BASE_SHA: result.baseSha,
                 CONTROLLER_RUN_URL: `${environment.GITHUB_SERVER_URL}/${environment.GITHUB_REPOSITORY}/actions/runs/${environment.GITHUB_RUN_ID}`,
                 WORKER_RUN_URL: `${environment.GITHUB_SERVER_URL}/${environment.GITHUB_REPOSITORY}/actions/runs/${environment.GITHUB_RUN_ID}` };
             const publish = new (Object.getPrototypeOf(async () => {}).constructor)(
@@ -156,6 +164,7 @@ test('hosted Windows artifacts reach the real Linux consumer and report transpor
             assert.equal(checks.length, 1);
             assert.equal(checks[0].conclusion, scenario);
             assert.equal(comments.length, 1);
+            assert.match(comments[0].body, new RegExp(`<!-- comparison-base: ${result.baseSha} -->`));
             assert.ok(comments[0].body.endsWith(markdown), 'report must retain original Markdown');
             assert.match(checks[0].output.summary, /Summary delivery: \*\*completed\*\*/);
             assert.deepEqual(warnings, []);
