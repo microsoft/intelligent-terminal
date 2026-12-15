@@ -840,4 +840,23 @@
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Painel {0} de {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Atualização disponível</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>A preparar a atualização...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Instalar a atualização?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Esta ação irá instalar a versão oficial do GitHub e fechar todas as janelas do Intelligent Terminal e as respetivas sessões em execução. Guarde o seu trabalho antes de continuar.</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Não foi possível preparar a atualização. As suas sessões não foram fechadas. Tente novamente mais tarde.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

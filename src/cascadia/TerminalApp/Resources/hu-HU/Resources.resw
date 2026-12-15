@@ -1748,4 +1748,23 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>{0}. ablaktábla, összesen {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Frissítés érhető el</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Frissítés előkészítése...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Telepíti a frissítést?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Ezzel telepíti a GitHub hivatalos kiadását, és bezárja az Intelligent Terminal összes ablakát és a bennük futó munkameneteket. A folytatás előtt mentse a munkáját.</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Nem sikerült előkészíteni a frissítést. A munkamenetek nem lettek bezárva. Próbálkozzon újra később.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

@@ -1786,4 +1786,23 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>전체 {1}개 중 {0}번째 창</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>업데이트 사용 가능</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>업데이트 준비 중...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>업데이트를 설치하시겠습니까?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>GitHub의 공식 릴리스가 설치되며 모든 Intelligent Terminal 창과 해당 창에서 실행 중인 세션이 종료됩니다. 계속하기 전에 작업 내용을 저장하세요.</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>업데이트를 준비할 수 없습니다. 세션은 종료되지 않았습니다. 나중에 다시 시도하세요.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

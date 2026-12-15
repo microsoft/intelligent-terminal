@@ -1747,4 +1747,23 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Pane {0} sa {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>May available na update</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Inihahanda ang update...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>I-install ang update?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>I-i-install nito ang opisyal na release mula sa GitHub at isasara ang lahat ng window ng Intelligent Terminal at ang mga session na tumatakbo sa mga ito. I-save ang iyong ginagawa bago magpatuloy.</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Hindi maihanda ang update. Hindi isinara ang iyong mga session. Subukan ulit sa ibang pagkakataon.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

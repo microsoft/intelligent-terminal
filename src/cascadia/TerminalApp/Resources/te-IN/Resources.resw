@@ -1729,4 +1729,23 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>మొత్తం {1}లో పేన్ {0}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>నవీకరణ అందుబాటులో ఉంది</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>నవీకరణను సిద్ధం చేస్తోంది...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>నవీకరణను ఇన్‌స్టాల్ చేయాలా?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>ఇది GitHub నుండి అధికారిక విడుదలను ఇన్‌స్టాల్ చేసి, అన్ని Intelligent Terminal విండోలను మరియు వాటిలో నడుస్తున్న సెషన్‌లను మూసివేస్తుంది. కొనసాగించే ముందు మీ పనిని సేవ్ చేయండి.</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>నవీకరణను సిద్ధం చేయలేకపోయింది. మీ సెషన్‌లు మూసివేయబడలేదు. తర్వాత మళ్లీ ప్రయత్నించండి.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

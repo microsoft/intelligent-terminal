@@ -707,4 +707,23 @@
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Окно {0} од {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Доступно је ажурирање</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Припрема ажурирања...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Инсталирати ажурирање?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Овим ће се инсталирати званично издање са платформе GitHub и затворити сви прозори апликације Intelligent Terminal и сесије које су у њима покренуте. Сачувајте свој рад прије него што наставите.</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Ажурирање није било могуће припремити. Ваше сесије нису затворене. Покушајте поново касније.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

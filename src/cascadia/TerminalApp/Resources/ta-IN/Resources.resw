@@ -1729,4 +1729,23 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>மொத்தம் {1} இல் பலகம் {0}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>புதுப்பிப்பு கிடைக்கிறது</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>புதுப்பிப்பு தயாராகிறது...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>புதுப்பிப்பை நிறுவவா?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>இது GitHub இன் அதிகாரப்பூர்வ வெளியீட்டை நிறுவி, அனைத்து Intelligent Terminal சாளரங்களையும் அவற்றில் இயங்கும் அமர்வுகளையும் மூடும். தொடர்வதற்கு முன் உங்கள் வேலையைச் சேமிக்கவும்.</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>புதுப்பிப்பைத் தயாரிக்க முடியவில்லை. உங்கள் அமர்வுகள் மூடப்படவில்லை. பின்னர் மீண்டும் முயற்சிக்கவும்.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

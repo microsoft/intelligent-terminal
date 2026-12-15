@@ -1782,4 +1782,23 @@
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Панель {0} із {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Доступне оновлення</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Підготовка оновлення...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Інсталювати оновлення?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Буде інстальовано офіційний випуск із GitHub і закрито всі вікна Intelligent Terminal та запущені в них сеанси. Збережіть свою роботу, перш ніж продовжити.</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Не вдалося підготувати оновлення. Ваші сеанси не було закрито. Спробуйте ще раз пізніше.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

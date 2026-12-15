@@ -1750,4 +1750,23 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>ആകെ {1} പെയിനുകളിൽ {0}-ാം പെയിൻ</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>അപ്‌ഡേറ്റ് ലഭ്യമാണ്</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>അപ്‌ഡേറ്റ് തയ്യാറാക്കുന്നു...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>അപ്‌ഡേറ്റ് ഇൻസ്റ്റാൾ ചെയ്യണോ?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>ഇത് GitHub-ലെ ഔദ്യോഗിക പതിപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുകയും എല്ലാ Intelligent Terminal വിൻഡോകളും അവയിൽ പ്രവർത്തിക്കുന്ന സെഷനുകളും അടയ്ക്കുകയും ചെയ്യും. തുടരുന്നതിന് മുമ്പ് നിങ്ങളുടെ ജോലി സംരക്ഷിക്കുക.</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>അപ്‌ഡേറ്റ് തയ്യാറാക്കാനായില്ല. നിങ്ങളുടെ സെഷനുകൾ അടച്ചിട്ടില്ല. പിന്നീട് വീണ്ടും ശ്രമിക്കുക.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

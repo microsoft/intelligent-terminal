@@ -1751,4 +1751,23 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>{1} मदलो पेन {0}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>अद्ययावत आवृत्ती उपलब्ध आसा</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>अद्ययावत आवृत्ती तयार करता...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>अद्ययावत आवृत्ती इन्स्टॉल करची?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>हाका लागून GitHub ची अधिकृत आवृत्ती इन्स्टॉल जातली आनी Intelligent Terminal चीं सगळीं जनेलां आनी तातूंत चालू आशिल्लीं सत्रां बंद जातलीं. फुडें वचचे पयलीं तुमचें काम जतन करात.</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>अद्ययावत आवृत्ती तयार करूंक शकले ना. तुमचीं सत्रां बंद केल्लीं नात. मागीर परत यत्न करात.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

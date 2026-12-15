@@ -422,6 +422,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Border x:Name="SidebarDefaultHoverBrush"
                 Background="{ThemeResource TabViewItemHeaderBackgroundPointerOver}"
@@ -1284,6 +1285,21 @@
                 </ControlTemplate>
             </mux:TreeView.Template>
         </mux:TreeView>
+        <mux:InfoBar x:Name="SelfUpdateNotice"
+                     Grid.Row="5"
+                     Margin="4"
+                     IsOpen="False"
+                     IsClosable="True"
+                     Severity="Informational"
+                     Visibility="Collapsed"
+                     AutomationProperties.LiveSetting="Polite"
+                     AutomationProperties.AutomationId="SelfUpdateNotice">
+            <mux:InfoBar.ActionButton>
+                <Button x:Name="SelfUpdateButton"
+                        x:Uid="AboutDialog_InstallUpdateButton"
+                        AutomationProperties.AutomationId="SelfUpdateButton" />
+            </mux:InfoBar.ActionButton>
+        </mux:InfoBar>
         <!--  The TeachingTip's top aligns with this target, 71 DIPs below the rail's top.  -->
         <Border x:Name="SidebarIntroductionTarget"
                 Grid.RowSpan="5"

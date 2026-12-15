@@ -325,6 +325,7 @@ namespace winrt::TerminalApp::implementation
 
     TerminalPage::~TerminalPage()
     {
+        _TearDownSelfUpdate();
         winrt::get_self<implementation::ContentManager>(_manager)->KeepRunningTabsChanged(_keepRunningTabsChangedToken);
         winrt::get_self<implementation::ContentManager>(_manager)->PaneWindowChanged(_paneWindowChangedToken);
         winrt::get_self<implementation::ContentManager>(_manager)->AgentCompletionChanged(_agentCompletionChangedToken);
@@ -7045,13 +7046,29 @@ namespace winrt::TerminalApp::implementation
         const auto diagnosticsVisible = _IsVisibleControlInSubtree(diagnostics, BottomBarRoot());
         const auto focused = WUX::Input::FocusManager::GetFocusedElement(_tabStrip.XamlRoot());
         const auto shift = WI_IsFlagSet(window.GetKeyState(Windows::System::VirtualKey::Shift), down);
-        const auto list = winrt::get_self<implementation::TabStrip>(_tabStrip)->ItemsList();
-        const auto focusLastSidebarStop = [&]() {
-            if (!winrt::get_self<implementation::TabStrip>(_tabStrip)->FocusLastSidebarStop())
+        const auto strip = winrt::get_self<implementation::TabStrip>(_tabStrip);
+        const auto list = strip->ItemsList();
+        const auto updateNotice = strip->SelfUpdateNotice();
+        const auto updateVisible = updateNotice.IsOpen() && updateNotice.Visibility() == WUX::Visibility::Visible;
+        const auto updateFirst = updateVisible ? WUX::Input::FocusManager::FindFirstFocusableElement(updateNotice) : nullptr;
+        const auto updateLast = updateVisible ? WUX::Input::FocusManager::FindLastFocusableElement(updateNotice) : nullptr;
+        const auto focusLastTabStop = [&]() {
+            if (!strip->FocusLastSidebarStop())
             {
                 return false;
             }
-            const auto row = _FocusedSidebarRow(WUX::Input::FocusManager::GetFocusedElement(_tabStrip.XamlRoot()).try_as<DependencyObject>(), list);
+            const auto lastFocused = WUX::Input::FocusManager::GetFocusedElement(_tabStrip.XamlRoot());
+            for (auto element = lastFocused.try_as<DependencyObject>(); element; element = Media::VisualTreeHelper::GetParent(element))
+            {
+                if (element == updateNotice)
+                {
+                    // The empty-list fallback searches ContentGrid, which now
+                    // includes the notice. Do not trap reverse traversal there.
+                    return strip->FilterTabsButton().Focus(FocusState::Keyboard) ||
+                           strip->SearchTextBox().Focus(FocusState::Keyboard);
+                }
+            }
+            const auto row = _FocusedSidebarRow(lastFocused.try_as<DependencyObject>(), list);
             if (row)
             {
                 std::vector<WUX::Controls::Control> controls;
@@ -7063,7 +7080,21 @@ namespace winrt::TerminalApp::implementation
             }
             return true;
         };
-        if (shift && toggle.FocusState() != FocusState::Unfocused)
+        const auto focusLastSidebarStop = [&]() {
+            return _FocusSelfUpdateNotice(true) || focusLastTabStop();
+        };
+        if (shift && updateFirst && focused == updateFirst)
+        {
+            e.Handled(focusLastTabStop());
+        }
+        else if (!shift && updateLast && focused == updateLast)
+        {
+            e.Handled(_FocusSidebarShellPaneStop() ||
+                      (agentVisible && agentToggle.Focus(FocusState::Keyboard)) ||
+                      (diagnosticsVisible && diagnostics.Focus(FocusState::Keyboard)) ||
+                      toggle.Focus(FocusState::Keyboard));
+        }
+        else if (shift && toggle.FocusState() != FocusState::Unfocused)
         {
             e.Handled((diagnosticsVisible && diagnostics.Focus(FocusState::Keyboard)) ||
                       (agentVisible && agentToggle.Focus(FocusState::Keyboard)) ||
@@ -7131,7 +7162,8 @@ namespace winrt::TerminalApp::implementation
                 {
                     if (element == list || element == last)
                     {
-                        e.Handled(_FocusSidebarShellPaneStop() ||
+                        e.Handled(_FocusSelfUpdateNotice(false) ||
+                                  _FocusSidebarShellPaneStop() ||
                                   (agentVisible && agentToggle.Focus(FocusState::Keyboard)) ||
                                   (diagnosticsVisible && diagnostics.Focus(FocusState::Keyboard)) ||
                                   toggle.Focus(FocusState::Keyboard));
@@ -7315,6 +7347,7 @@ namespace winrt::TerminalApp::implementation
             }
             _SetVerticalRailColumnWidth(0);
         }
+        _RefreshSelfUpdateNotice();
         if (sidebarFocus && !_IsVisibleSidebarControl(sidebarFocus))
         {
             _FocusSidebarTerminalFallback();
@@ -8906,6 +8939,7 @@ namespace winrt::TerminalApp::implementation
     safe_void_coroutine TerminalPage::_CompleteInitialization()
     {
         _startupState = StartupState::Initialized;
+        _InitializeSelfUpdate();
         if (!_sidebarIntroductionTimer && !ApplicationState::SharedInstance().SidebarIntroductionShown())
         {
             _sidebarIntroductionTimer = Windows::UI::Xaml::DispatcherTimer{};

@@ -15,7 +15,9 @@
 #include "../TerminalApp/Tab.h"
 #include "../TerminalApp/TabRowControl.h"
 #include "../TerminalApp/BasicPaneEvents.h"
+#include "../TerminalApp/SelfUpdateNoticeState.h"
 #include "../WinRTUtils/inc/Utils.h"
+#include "../WinRTUtils/inc/ScopedResourceLoader.h"
 #include <winrt/Windows.UI.Xaml.Automation.h>
 
 using namespace winrt;
@@ -327,6 +329,32 @@ extern "C" HRESULT __stdcall InitializeSidebarVisualFixture(wchar_t* errorMessag
         Grid::SetRow(strip, 2);
         root.Children().Append(strip);
 
+        // Controlled metadata for inspecting the real production notice. This
+        // fixture never loads the updater, downloads, quits, or installs.
+        const auto updateState = std::make_shared<::TerminalApp::SelfUpdateNoticeState>();
+        Button offerUpdate;
+        offerUpdate.Content(box_value(L"Offer update (fixture)"));
+        Automation::AutomationProperties::SetAutomationId(offerUpdate, L"FixtureOfferUpdate");
+        offerUpdate.Click([weakStrip = make_weak(strip), updateState](auto&&, auto&&) {
+            if (updateState->BeginCheck())
+            {
+                updateState->CompleteCheck(true);
+            }
+            if (const auto sidebar = weakStrip.get(); sidebar &&
+                updateState->Get() == ::TerminalApp::SelfUpdateNoticeState::State::Available)
+            {
+                const ScopedResourceLoader resources{ L"TerminalApp/Resources" };
+                const auto notice = get_self<winrt::TerminalApp::implementation::TabStrip>(sidebar)->SelfUpdateNotice();
+                notice.Title(resources.GetLocalizedString(L"SelfUpdateAvailable"));
+                notice.Message(L"99.0.0.0");
+                notice.Visibility(sidebar.IsRailCollapsed() ? Visibility::Collapsed : Visibility::Visible);
+                notice.IsOpen(!sidebar.IsRailCollapsed());
+            }
+        });
+        get_self<winrt::TerminalApp::implementation::TabStrip>(strip)->SelfUpdateNotice().CloseButtonClick(
+            [updateState](auto&&, auto&&) { updateState->Dismiss(); });
+        toolbar.Children().Append(offerUpdate);
+
         ComboBox themePreset;
         themePreset.Header(box_value(L"Application theme preset"));
         Automation::AutomationProperties::SetAutomationId(themePreset, L"FixtureThemePreset");
@@ -379,7 +407,7 @@ extern "C" HRESULT __stdcall InitializeSidebarVisualFixture(wchar_t* errorMessag
             }
         });
         toolbar.Children().Append(width);
-        chromeImpl->RailCollapseRequested([weakStrip = make_weak(strip), weakChrome = make_weak(chrome), weakWidth = make_weak(width)](const auto&, const auto&) {
+        chromeImpl->RailCollapseRequested([weakStrip = make_weak(strip), weakChrome = make_weak(chrome), weakWidth = make_weak(width), updateState](const auto&, const auto&) {
             if (const auto sidebar = weakStrip.get())
             {
                 if (const auto row = weakChrome.get())
@@ -391,6 +419,11 @@ extern "C" HRESULT __stdcall InitializeSidebarVisualFixture(wchar_t* errorMessag
                         sidebar.IsRailCollapsed(collapsed);
                         sidebar.Width(effectiveWidth);
                         get_self<winrt::TerminalApp::implementation::TabRowControl>(row)->SetVerticalRailState(true, collapsed, effectiveWidth);
+                        const auto notice = get_self<winrt::TerminalApp::implementation::TabStrip>(sidebar)->SelfUpdateNotice();
+                        const auto showUpdate = !collapsed &&
+                                                updateState->Get() == ::TerminalApp::SelfUpdateNoticeState::State::Available;
+                        notice.IsOpen(showUpdate);
+                        notice.Visibility(showUpdate ? Visibility::Visible : Visibility::Collapsed);
                     }
                 }
             }

@@ -1633,4 +1633,23 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>{0}. panela ({1} guztira)</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Eguneratze bat dago erabilgarri</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Eguneratzea prestatzen...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Eguneratzea instalatu?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>GitHub plataformako bertsio ofiziala instalatuko da, eta Intelligent Terminal aplikazioaren leiho guztiak eta haietan abian dauden saioak itxiko dira. Gorde lana jarraitu aurretik.</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Ezin izan da eguneratzea prestatu. Ez dira zure saioak itxi. Saiatu berriro geroago.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

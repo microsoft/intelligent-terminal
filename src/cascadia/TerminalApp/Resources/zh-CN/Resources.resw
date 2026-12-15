@@ -1770,4 +1770,23 @@
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>第 {0} 个窗格，共 {1} 个</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>更新可用</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>正在准备更新...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>安装更新？</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>这将安装 GitHub 上的官方发行版，并关闭所有 Intelligent Terminal 窗口及其中正在运行的会话。请在继续前保存工作。</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>无法准备更新。你的会话尚未关闭。请稍后重试。</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

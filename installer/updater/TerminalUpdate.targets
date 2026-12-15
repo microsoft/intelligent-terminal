@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <TerminalUpdateRustTarget Condition="'$(Platform)'=='x64'">x86_64-pc-windows-msvc</TerminalUpdateRustTarget>
+    <TerminalUpdateRustTarget Condition="'$(Platform)'=='x86' or '$(Platform)'=='Win32'">i686-pc-windows-msvc</TerminalUpdateRustTarget>
+    <TerminalUpdateRustTarget Condition="'$(Platform)'=='ARM64'">aarch64-pc-windows-msvc</TerminalUpdateRustTarget>
+    <TerminalUpdateCargoProfile Condition="'$(Configuration)'=='Debug'">debug</TerminalUpdateCargoProfile>
+    <TerminalUpdateCargoProfile Condition="'$(Configuration)'!='Debug'">release</TerminalUpdateCargoProfile>
+    <TerminalUpdateCargoFlag Condition="'$(Configuration)'!='Debug'">--release</TerminalUpdateCargoFlag>
+    <TerminalUpdateCargoLockFlag Condition="'$(WindowsTerminalOfficialBuild)'=='true'">--frozen</TerminalUpdateCargoLockFlag>
+    <TerminalUpdateCargoLockFlag Condition="'$(WindowsTerminalOfficialBuild)'!='true'">--locked</TerminalUpdateCargoLockFlag>
+    <TerminalUpdateTargetDir>$(OpenConsoleDir)Generated Files\TerminalUpdate\cargo</TerminalUpdateTargetDir>
+    <TerminalUpdateOutput>$(TerminalUpdateTargetDir)\$(TerminalUpdateRustTarget)\$(TerminalUpdateCargoProfile)\</TerminalUpdateOutput>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(TerminalUpdateOutput)terminal_update.dll">
+      <Link>terminal_update.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(TerminalUpdateOutput)TerminalUpdater.exe">
+      <Link>TerminalUpdater.exe</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <!-- Let Cargo track freshness, including Rust flags and toolchain changes. -->
+  <Target Name="BuildTerminalUpdater" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(TerminalUpdateRustTarget)'==''" Text="Unsupported updater platform: $(Platform)" />
+    <Exec WorkingDirectory="$(MSBuildThisFileDirectory)"
+          EnvironmentVariables="CARGO_TARGET_DIR=$(TerminalUpdateTargetDir);RUSTFLAGS=$(RUSTFLAGS) -C target-feature=+crt-static"
+          Command="cargo build $(TerminalUpdateCargoLockFlag) --target $(TerminalUpdateRustTarget) --manifest-path Cargo.toml $(TerminalUpdateCargoFlag)" />
+  </Target>
+</Project>

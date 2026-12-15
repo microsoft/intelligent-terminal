@@ -1756,4 +1756,23 @@ Für alle verfügbaren Optionen führen Sie 'wt new-tab --help' aus.</value>
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Bereich {0} von {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Update verfügbar</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Update wird vorbereitet...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Update installieren?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Dadurch wird die offizielle Version von GitHub installiert. Alle Intelligent Terminal-Fenster und die darin ausgeführten Sitzungen werden geschlossen. Speichern Sie Ihre Arbeit, bevor Sie fortfahren.</value>
+    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Das Update konnte nicht vorbereitet werden. Ihre Sitzungen wurden nicht geschlossen. Versuchen Sie es später erneut.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>
