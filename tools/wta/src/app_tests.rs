@@ -14186,6 +14186,107 @@ mod transcript_drag_regressions {
     }
 
     #[test]
+    fn review_dragging_the_last_character_into_padding_selects_it() {
+        for return_to_start in [false, true] {
+            let mut app = streaming_reply("OK");
+            let frame = render_to_text(&mut app, 60, 20);
+            let start = position(&frame, "K");
+            let mut end = (start.0 + 5, start.1);
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+            mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+            if return_to_start {
+                end = start;
+                mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+            }
+            mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+            assert_eq!(app.text_selection.selected_text().as_deref(), Some("K"));
+        }
+    }
+
+    #[test]
+    fn review_bulk_tool_disclosure_invalidates_selection_layout() {
+        let mut app = reply();
+        app.render_agent_markdown = false;
+        app.current_tab_mut().messages.clear();
+        app.current_tab_mut().completed_turns.push(CompletedTurn {
+            prompt: "cache request".into(),
+            details: vec![search_tool_message(
+                "review-tool",
+                "Completed",
+                "QUERY_SELECTED",
+            )]
+            .into(),
+            expanded: true,
+            trailing_marker: None,
+        });
+        let frame = render_to_text(&mut app, 70, 24);
+        let start = position(&frame, "cache request");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0 + 4, start.1),
+        );
+        mouse(
+            &mut app,
+            MouseEventKind::Up(MouseButton::Left),
+            (start.0 + 4, start.1),
+        );
+        let width = usize::from(app.transcript_frame.as_ref().unwrap().area.width);
+        assert!(app
+            .current_tab()
+            .cached_selection_blocks(0, width)
+            .is_some());
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+        )));
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Char('o'),
+            KeyModifiers::CONTROL,
+        )));
+        assert!(
+            app.current_tab()
+                .cached_selection_blocks(0, width)
+                .is_none(),
+            "bulk disclosure must invalidate cached selection geometry as well as height"
+        );
+        let expanded = render_to_text(&mut app, 70, 24);
+        let start = position(&expanded, "QUERY_SELECTED");
+        let end = (start.0 + 13, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("QUERY_SELECTED")
+        );
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+        )));
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Char('o'),
+            KeyModifiers::CONTROL,
+        )));
+        assert!(app
+            .current_tab()
+            .cached_selection_blocks(0, width)
+            .is_none());
+        let collapsed = render_to_text(&mut app, 70, 24);
+        assert!(!collapsed.contains("QUERY_SELECTED"), "{collapsed}");
+        let start = position(&collapsed, "Searching");
+        let end = (start.0 + 8, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("Searching")
+        );
+    }
+
+    #[test]
     fn live_selection_append_is_painted_without_extending_selected_text() {
         let mut app = streaming_reply("FIRST selected words\nSECOND original");
         let before = render_to_text(&mut app, 60, 20);

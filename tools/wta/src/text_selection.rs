@@ -259,7 +259,7 @@ impl TextSelection {
                 self.transcript = Some(selection);
                 return;
             }
-            tracing::debug!(target: "text_selection", "painted multiclick target changed; starting a new gesture");
+            tracing::debug!(target: "text_selection", "painted multi-click target changed; starting a new gesture");
             if let Some(click) = &mut self.last_click {
                 click.count = 1;
             }

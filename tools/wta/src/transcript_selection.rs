@@ -130,6 +130,55 @@ pub(crate) fn prose_rows(
 mod tests {
     use super::*;
 
+    fn control_text_document() -> Arc<Document> {
+        let text = "a\t\u{e9}\u{7}\u{1f600}";
+        let block = Block::prose(
+            text,
+            vec![ProseRow {
+                text: Cow::Borrowed(text),
+                source: Some(0..text.len()),
+                first: true,
+            }],
+            "",
+            Style::default(),
+            Style::default(),
+            false,
+            false,
+        )
+        .unwrap();
+        Arc::new(Document::new(vec![Arc::new(block)]))
+    }
+
+    #[test]
+    fn review_control_graphemes_keep_original_offsets_when_copying() {
+        let document = control_text_document();
+        let area = Rect::new(0, 0, 20, 1);
+        for (column, expected) in [(1, "\u{e9}"), (2, "\u{1f600}")] {
+            let mut selection = Selection::new(document.clone(), area, 0, column, 0).unwrap();
+            selection.select_cells((column, 0), (column, 0));
+            let range = &selection.anchor.text;
+            assert!(document.blocks[0].text.is_char_boundary(range.start));
+            assert!(document.blocks[0].text.is_char_boundary(range.end));
+            assert_eq!(selection.selected_text().as_deref(), Some(expected));
+        }
+    }
+
+    #[test]
+    fn review_control_graphemes_keep_original_offsets_when_highlighting() {
+        let document = control_text_document();
+        let area = Rect::new(0, 0, 20, 1);
+        let mut selection = Selection::new(document, area, 0, 0, 0).unwrap();
+        selection.anchor.text = 2..4;
+        selection.focus.text = 2..4;
+        selection.moved = true;
+        let mut buffer = Buffer::empty(area);
+        selection.render(&mut buffer);
+        let highlighted = (0..area.width)
+            .filter(|column| buffer[(*column, 0)].modifier.contains(Modifier::REVERSED))
+            .collect::<Vec<_>>();
+        assert_eq!(highlighted, vec![1]);
+    }
+
     #[test]
     #[ignore = "manual exact-wrap paging feasibility profile; run with --ignored --nocapture"]
     fn live_selection_exact_optimal_fit_page_profile() {
@@ -232,11 +281,22 @@ pub(crate) struct Block {
     gutters: Vec<Span<'static>>,
     source_body: Option<Range<usize>>,
     fields: Vec<(DisplayField, Range<usize>)>,
+    markdown_body_rows: Option<usize>,
+    unmarked: Option<Arc<Block>>,
 }
 
 impl Block {
     pub(crate) fn display_rows(&self) -> Vec<Line<'static>> {
-        (0..self.rows.len())
+        self.owned_rows(self.rows.len())
+    }
+
+    pub(crate) fn display_body_rows(&self) -> Vec<Line<'static>> {
+        let body = self.unmarked.as_deref().unwrap_or(self);
+        body.owned_rows(body.markdown_body_rows.unwrap_or(body.rows.len()))
+    }
+
+    fn owned_rows(&self, count: usize) -> Vec<Line<'static>> {
+        (0..count)
             .map(|row| {
                 let line = self.row_line(row);
                 Line::from(
@@ -308,6 +368,8 @@ impl Block {
             gutters: Vec::new(),
             source_body: None,
             fields: Vec::new(),
+            markdown_body_rows: None,
+            unmarked: None,
         };
         if text.is_empty() && !preserve_empty {
             block.spans.clear();
@@ -374,6 +436,8 @@ impl Block {
             gutters: Vec::new(),
             source_body: None,
             fields: Vec::new(),
+            markdown_body_rows: None,
+            unmarked: None,
         };
         let mut marked = false;
         for (index, (line, projected)) in lines.into_iter().enumerate() {
@@ -658,6 +722,18 @@ impl Block {
     }
 
     pub(crate) fn append_marker(
+        block: &mut Arc<Self>,
+        marker: &str,
+        width: usize,
+    ) -> Result<(), crate::app::agent_markdown::ProjectionLimit> {
+        let unmarked = block.markdown_body_rows.map(|_| block.clone());
+        let display = Arc::make_mut(block);
+        display.insert_marker(marker, width)?;
+        display.unmarked = unmarked;
+        Ok(())
+    }
+
+    fn insert_marker(
         &mut self,
         marker: &str,
         width: usize,
@@ -735,6 +811,12 @@ impl Block {
         self
     }
 
+    pub(crate) fn with_markdown_separator(mut self) -> Self {
+        self.markdown_body_rows = Some(self.rows.len());
+        self.push_blank();
+        self
+    }
+
     #[cfg(test)]
     pub(crate) fn lines_for_render(&self) -> Vec<Line<'static>> {
         (0..self.rows.len())
@@ -795,18 +877,17 @@ impl Block {
     fn position(&self, row: usize, column: u16) -> Range<usize> {
         let row = &self.rows[row];
         let mut x = row.indent;
-        let mut offset = row.text.start;
-        let span = Span::raw(&self.text[row.text.clone()]);
-        let mut last = offset..offset;
-        for grapheme in span.styled_graphemes(Style::default()) {
-            let end = offset + grapheme.symbol.len();
-            let width = grapheme.symbol.width().max(1).min(usize::from(u16::MAX)) as u16;
+        let mut last = row.text.start..row.text.start;
+        let text = Span::raw(&self.text[row.text.clone()]);
+        for (byte, symbol) in display_graphemes(&text) {
+            let offset = row.text.start + byte;
+            let end = offset + symbol.len();
+            let width = symbol.width().max(1).min(usize::from(u16::MAX)) as u16;
             last = offset..end;
             if column < x.saturating_add(width) {
                 return last;
             }
             x = x.saturating_add(width);
-            offset = end;
         }
         last
     }
@@ -1172,9 +1253,10 @@ impl Selection {
             .enumerate()
             .filter(move |(index, key)| *index >= first && *index <= last && key.agent && !key.raw)
             .filter_map(|(index, key)| {
-                key.members
-                    .first()
-                    .map(|revision| (*revision, self.document.blocks[index].clone()))
+                key.members.first().map(|revision| {
+                    let block = &self.document.blocks[index];
+                    (*revision, block.unmarked.as_ref().unwrap_or(block).clone())
+                })
             })
     }
 
@@ -1377,10 +1459,10 @@ impl Selection {
 
     pub(crate) fn select_cells(&mut self, start: (u16, u16), end: (u16, u16)) {
         self.pointer = start;
-        self.rehit();
+        self.update_focus_from_pointer();
         self.anchor = self.focus.clone();
         self.pointer = end;
-        self.rehit();
+        self.update_focus_from_pointer();
         self.moved = true;
         self.atomic = true;
     }
@@ -1450,15 +1532,15 @@ impl Selection {
         let previous_edge = self.edge();
         self.pointer = (column, row);
         self.pending_tail = false;
-        self.rehit();
-        self.moved |= self.focus.key() != self.anchor.key();
+        self.update_focus_from_pointer();
+        self.moved = true;
         if self.edge() != previous_edge {
             self.last_tick = tokio::time::Instant::now();
             self.remainder = 0.0;
         }
     }
 
-    fn rehit(&mut self) {
+    fn update_focus_from_pointer(&mut self) {
         let (column, row) = self.pointer;
         let local_row = row
             .saturating_sub(self.area.y)
@@ -1524,7 +1606,7 @@ impl Selection {
             }
             self.pending_tail = false;
         } else {
-            self.rehit();
+            self.update_focus_from_pointer();
         }
         self.top != previous || self.focus != previous_focus
     }
@@ -1591,11 +1673,11 @@ impl Selection {
 
             let source_row = &source.rows[row];
             let mut x = padding.saturating_add(source_row.indent);
-            let mut byte = source_row.text.start;
             let text = Span::raw(&source.text[source_row.text.clone()]);
-            for grapheme in text.styled_graphemes(Style::default()) {
-                let end_byte = byte + grapheme.symbol.len();
-                let width = grapheme.symbol.width().max(1).min(usize::from(u16::MAX)) as u16;
+            for (offset, symbol) in display_graphemes(&text) {
+                let byte = source_row.text.start + offset;
+                let end_byte = byte + symbol.len();
+                let width = symbol.width().max(1).min(usize::from(u16::MAX)) as u16;
                 let end_x = x.saturating_add(width);
                 if (block, end_byte) > (start.block, start.text.start)
                     && (block, byte) < (end.block, end.text.end)
@@ -1607,11 +1689,24 @@ impl Selection {
                         }
                     }
                 }
-                byte = end_byte;
                 x = end_x;
             }
         }
     }
+}
+
+fn display_graphemes<'a>(span: &'a Span<'_>) -> impl Iterator<Item = (usize, &'a str)> + 'a {
+    let source = span.content.as_ref();
+    let mut consumed = 0;
+    span.styled_graphemes(Style::default())
+        .map(move |grapheme| {
+            let start = consumed
+                + source[consumed..]
+                    .find(grapheme.symbol)
+                    .expect("styled graphemes are ordered substrings of their source span");
+            consumed = start + grapheme.symbol.len();
+            (start, grapheme.symbol)
+        })
 }
 
 fn map_unchanged_range(old: &str, new: &str, range: Range<usize>) -> Option<Range<usize>> {

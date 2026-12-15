@@ -3140,11 +3140,11 @@ mod tests {
                 ToolCallContent::Diff {
                     path: "example.txt".into(),
                     old_text: Some(ToolCallOutput {
-                        text: "old\nsame".into(),
+                        text: concat!("old\n", "same").into(),
                         truncated: false,
                     }),
                     new_text: ToolCallOutput {
-                        text: "new\nsame".into(),
+                        text: concat!("new\n", "same").into(),
                         truncated: false,
                     },
                 },

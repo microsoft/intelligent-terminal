@@ -226,7 +226,7 @@ impl SelectionFrame {
                             0
                         };
                         if let Some(block) = captured.get_mut(target) {
-                            Arc::make_mut(block).append_marker(marker, width)?;
+                            DisplayBlock::append_marker(block, marker, width)?;
                         }
                     }
                 }
@@ -336,8 +336,7 @@ impl SelectionFrame {
                                 .iter()
                                 .filter(|message| matches!(message, ChatMessage::Agent(_)))
                                 .count();
-                            tab.completed_markdown_lines(origin.turn, segment, width)
-                                .is_none()
+                            !tab.has_completed_markdown(origin.turn, segment, width)
                         };
                     PresentationKey {
                         members,

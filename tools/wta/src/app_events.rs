@@ -761,7 +761,7 @@ impl App {
                             {
                                 let mut restored = crate::ui::chat::SelectionFrame::new(self, area);
                                 if let Err(reason) = restored.capture(self) {
-                                    tracing::warn!(target: "text_selection", ?reason, "could not restore the initial multiclick presentation");
+                                    tracing::warn!(target: "text_selection", ?reason, "could not restore the initial multi-click presentation");
                                     restored.invalidate();
                                 }
                                 self.transcript_frame = Some(restored);

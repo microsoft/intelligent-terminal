@@ -1129,7 +1129,7 @@ impl TabSession {
             .revision(message)
             .and_then(|revision| self.selected_markdown_block(revision))
         {
-            return Some(block.display_rows());
+            return Some(block.display_body_rows());
         }
         if messages
             .revision(message)
@@ -1144,6 +1144,36 @@ impl TabSession {
             .borrow()
             .rows(index, segment, width)
             .map(<[_]>::to_vec)
+    }
+
+    pub(crate) fn has_completed_markdown(
+        &self,
+        index: usize,
+        segment: usize,
+        width: usize,
+    ) -> bool {
+        let Some(messages) = self.completed_turns.get(index).map(|turn| &turn.details) else {
+            return false;
+        };
+        let Some(revision) = messages
+            .iter()
+            .enumerate()
+            .filter(|(_, message)| matches!(message, ChatMessage::Agent(_)))
+            .nth(segment)
+            .and_then(|(message, _)| messages.revision(message))
+        else {
+            return false;
+        };
+        if self.selected_markdown_block(revision).is_some() {
+            return true;
+        }
+        !self.selected_raw_messages.contains(&revision.id)
+            && self.markdown_source_matches(Some(index))
+            && self
+                .agent_markdown
+                .borrow()
+                .rows(index, segment, width)
+                .is_some()
     }
 
     pub(crate) fn prepare_current_markdown(&self, width: usize) {
@@ -1180,7 +1210,7 @@ impl TabSession {
             .revision(message_index)
             .and_then(|revision| self.selected_markdown_block(revision))
         {
-            return Some(block.display_rows());
+            return Some(block.display_body_rows());
         }
         if self.loading_session
             || !self.turn.accepts_new_prompt()
@@ -1381,6 +1411,10 @@ impl TabSession {
             self.expanded_completed_tool_calls.clear();
         }
         self.completed_turn_layout.height_cache.get_mut().clear();
+        self.completed_turn_layout
+            .selection_blocks
+            .get_mut()
+            .clear();
         true
     }
 

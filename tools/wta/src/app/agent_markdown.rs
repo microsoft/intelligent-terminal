@@ -600,7 +600,9 @@ pub(crate) fn project_selected_source(
     width: usize,
 ) -> Result<Arc<crate::transcript_selection::Block>, ProjectionLimit> {
     Ok(Arc::new(
-        project_source(source, width)?.selection?.with_blank(),
+        project_source(source, width)?
+            .selection?
+            .with_markdown_separator(),
     ))
 }
 
@@ -625,7 +627,7 @@ fn render_batch(job: BatchJob) -> BatchResult {
             completed_batch_calls += 1;
             let projected = project_source(source, job.width)?;
             match projected.selection {
-                Ok(block) => selection.push(Some(Arc::new(block.with_blank()))),
+                Ok(block) => selection.push(Some(Arc::new(block.with_markdown_separator()))),
                 Err(reason) => {
                     tracing::warn!(target: "agent_markdown", ?reason,
                         "display text could not be mapped to selection anchors");
