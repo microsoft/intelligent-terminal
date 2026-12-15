@@ -30,6 +30,7 @@ pub(crate) struct SelectionFrame {
     completed_count: usize,
     epoch: u64,
     valid: bool,
+    welcome: bool,
 }
 
 impl SelectionFrame {
@@ -93,6 +94,7 @@ impl SelectionFrame {
             completed_count: tab.completed_turns.len(),
             epoch: tab.transcript_epoch,
             valid: true,
+            welcome: app.show_welcome_hint && app.state == crate::app::ConnectionState::Connected,
         }
     }
 
@@ -130,6 +132,16 @@ impl SelectionFrame {
         let width = usize::from(self.area.width);
         let mut blocks = Vec::new();
         let mut origins = Vec::new();
+        if self.welcome {
+            blocks.push(Arc::new(DisplayBlock::lines(vec![welcome_line()], width)?));
+            origins.push(ReadingSource {
+                turn: self.completed_count,
+                message: None,
+                promoted_message: None,
+                active: true,
+                welcome: true,
+            });
+        }
         for (index, turn) in tab.completed_turns.iter().enumerate() {
             let selected = tab.selected_completed_turn_idx == Some(index);
             let held = tab.held_active_prompt(index);
@@ -143,6 +155,7 @@ impl SelectionFrame {
                     message,
                     promoted_message: message,
                     active: false,
+                    welcome: false,
                 }));
                 continue;
             }
@@ -250,6 +263,7 @@ impl SelectionFrame {
                 message,
                 promoted_message: message,
                 active: false,
+                welcome: false,
             }));
         }
         let mut active_origins = Vec::new();
@@ -279,6 +293,7 @@ impl SelectionFrame {
             message,
             promoted_message: message.and_then(|index| promoted.get(index).copied().flatten()),
             active: true,
+            welcome: false,
         }));
         if let Some(choice) = tab
             .turn
@@ -297,11 +312,25 @@ impl SelectionFrame {
                 message: None,
                 promoted_message: None,
                 active: true,
+                welcome: false,
             });
         }
         let keys = origins
             .iter()
             .map(|origin| {
+                if origin.welcome {
+                    return PresentationKey {
+                        members: vec![crate::transcript_entities::Revision {
+                            id: tab.welcome_entity,
+                            version: 0,
+                            replaced_at: 0,
+                            change: crate::transcript_entities::Change::Replace,
+                            source_base: 0,
+                        }],
+                        raw: false,
+                        agent: false,
+                    };
+                }
                 let messages = if origin.active {
                     &tab.messages
                 } else {
@@ -366,7 +395,9 @@ impl SelectionFrame {
             })
             .collect();
         self.document = Some(Arc::new(
-            Document::with_origins(blocks, origins).with_keys(keys),
+            Document::with_origins(blocks, origins)
+                .with_keys(keys)
+                .with_source_revisions(source_revisions(tab)),
         ));
         Ok(())
     }
@@ -526,7 +557,15 @@ impl SelectionFrame {
                     false,
                     false,
                 );
-                DisplayBlock::prose(text, rows, &format!("{marker} "), style, style, true, false)?
+                DisplayBlock::prose(
+                    text,
+                    rows,
+                    &format!("{marker} "),
+                    (style, style),
+                    width,
+                    true,
+                    false,
+                )?
             } else if let ChatMessage::Thought {
                 text,
                 expanded: true,
@@ -593,6 +632,25 @@ pub(super) fn owned(lines: Vec<Line<'_>>) -> Vec<Line<'static>> {
         .collect()
 }
 
+fn source_revisions(
+    tab: &crate::app::TabSession,
+) -> impl Iterator<Item = crate::transcript_entities::Revision> + '_ {
+    (0..tab.completed_turns.len())
+        .filter_map(|index| tab.completed_turns.revision(index))
+        .chain((0..tab.messages.len()).filter_map(|index| tab.messages.revision(index)))
+}
+
+pub(crate) fn selection_sources_changed(app: &App) -> bool {
+    app.text_selection
+        .transcript
+        .as_ref()
+        .is_some_and(|selection| {
+            !selection
+                .document
+                .matches_source_revisions(source_revisions(app.current_tab()))
+        })
+}
+
 pub(crate) fn validate_live_selection(app: &mut App) {
     let Some(selection) = &app.text_selection.transcript else {
         return;
@@ -643,6 +701,12 @@ pub(super) fn prepare(app: &mut App, area: Rect) {
             {
                 if selection.reconcile(document) {
                     selection.area = area;
+                    selection.top = selection.top.min(
+                        selection
+                            .document
+                            .height()
+                            .saturating_sub(usize::from(area.height)),
+                    );
                     let offset = selection
                         .document
                         .height()

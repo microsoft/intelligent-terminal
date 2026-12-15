@@ -23,8 +23,8 @@ use crate::ui_trace;
 
 #[path = "chat_selection.rs"]
 mod selection;
-pub(crate) use selection::validate_live_selection;
 pub(crate) use selection::SelectionFrame;
+pub(crate) use selection::{selection_sources_changed, validate_live_selection};
 
 fn activity_label() -> String {
     t!("chat.activity_thinking").into_owned()
@@ -590,6 +590,19 @@ fn restyle_tool_detail_lines(lines: &mut [ToolDetailLine], has_prior_child: bool
         }
         needs_branch = false;
     }
+}
+
+fn welcome_line() -> Line<'static> {
+    Line::from(vec![
+        Span::styled(
+            "● ",
+            Style::new().fg(Color::Reset).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            t!("chat.welcome_title").into_owned(),
+            Style::new().fg(Color::Reset).add_modifier(Modifier::BOLD),
+        ),
+    ])
 }
 
 /// Estimate the chat block's natural height (in visual rows), saturated at
@@ -1394,17 +1407,7 @@ pub fn render(frame: &mut Frame, app: &mut App, area: Rect, scrollbar_area: Rect
 
     // First-run welcome: shown once until user sends first message
     if app.show_welcome_hint && app.state == crate::app::ConnectionState::Connected {
-        let mut welcome_lines = vec![Line::from(vec![
-            Span::styled(
-                "● ",
-                Style::new().fg(Color::Reset).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(
-                t!("chat.welcome_title").into_owned(),
-                Style::new().fg(Color::Reset).add_modifier(Modifier::BOLD),
-            ),
-        ])];
-        reversed_lines.extend(welcome_lines.drain(..).rev());
+        reversed_lines.push(welcome_line());
     }
 
     let lines: Vec<Line> = reversed_lines.into_iter().rev().collect();
@@ -4817,7 +4820,7 @@ mod tests {
                         .char_indices()
                         .nth(shown.max(1))
                         .map_or(source.len(), |(byte, _)| byte);
-                    let block = crate::transcript_selection::Block::prefixed(
+                    let projection = crate::transcript_selection::Block::prefixed(
                         &source[..bytes],
                         "● ",
                         theme::DOT_AGENT,
@@ -4825,8 +4828,15 @@ mod tests {
                         width,
                         false,
                         false,
-                    )
-                    .unwrap();
+                    );
+                    if width == 3 && shown == usize::MAX && source.contains('\u{200d}') {
+                        assert!(
+                            matches!(projection, Err(crate::app::agent_markdown::ProjectionLimit::OverwideRow)),
+                            "an unrepresentable display row must fail closed instead of caching incorrect geometry"
+                        );
+                        continue;
+                    }
+                    let block = projection.unwrap();
                     let revision = tab.messages.revision(0).unwrap();
                     tab.active_selection_blocks.borrow_mut().insert(
                         revision.id,

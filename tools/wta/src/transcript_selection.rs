@@ -130,6 +130,88 @@ pub(crate) fn prose_rows(
 mod tests {
     use super::*;
 
+    #[test]
+    fn round2_marker_preserves_semantic_field_and_body_ranges() {
+        let body = "a\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}a";
+        let mut block = Block::lines(vec![Line::raw("HEADER")], 80).unwrap();
+        block
+            .append_mapped(body, vec![(0, Cow::Borrowed(body))], "", Style::default())
+            .unwrap();
+        block
+            .fields
+            .push((DisplayField::Output, block.source_body.clone().unwrap()));
+        let mut block = Arc::new(block);
+        Block::append_marker(&mut block, "(canceled)", 80).unwrap();
+        assert_eq!(block.text.get(block.fields[0].1.clone()), Some(body));
+        assert_eq!(
+            block.text.get(block.source_body.clone().unwrap()),
+            Some(body)
+        );
+    }
+
+    #[test]
+    fn round2_filtered_rows_map_back_to_the_original_source() {
+        let source = "left\tright";
+        let plain = Block::lines(vec![Line::raw(source)], 40).unwrap();
+        assert_eq!(plain.position(0, 4), 5..6);
+        let mapped = Block::mapped_lines(
+            vec![Line::raw(format!("> {source}"))],
+            vec![(
+                0,
+                LineSource {
+                    source: Some(Arc::from(source)),
+                    range: Some(0..source.len()),
+                    gutter: 2,
+                    field: Some(DisplayField::Output),
+                },
+            )],
+            40,
+        )
+        .unwrap();
+        assert_eq!(mapped.position(0, 6), 5..6);
+        assert_eq!(mapped.text, source);
+    }
+
+    #[test]
+    fn round2_prose_rows_match_the_final_display_projection() {
+        use ratatui::widgets::{Paragraph, Wrap};
+        let source = "\x1b[31mred\x1b[0m next words";
+        let width = 10;
+        let lines = prose_rows(source, width - 2, false, true)
+            .1
+            .into_iter()
+            .map(|row| {
+                Line::raw(format!(
+                    "{}{}",
+                    if row.first { "● " } else { "  " },
+                    row.text
+                ))
+            })
+            .collect::<Vec<_>>();
+        let height = Paragraph::new(lines)
+            .wrap(Wrap { trim: false })
+            .line_count(width as u16);
+        let block = Block::prefixed(
+            source,
+            "● ",
+            Style::default(),
+            Style::default(),
+            width,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(block.rows.len(), height);
+        for line in block.display_rows() {
+            assert_eq!(
+                Paragraph::new(line)
+                    .wrap(Wrap { trim: false })
+                    .line_count(width as u16),
+                1
+            );
+        }
+    }
+
     fn control_text_document() -> Arc<Document> {
         let text = "a\t\u{e9}\u{7}\u{1f600}";
         let block = Block::prose(
@@ -140,8 +222,8 @@ mod tests {
                 first: true,
             }],
             "",
-            Style::default(),
-            Style::default(),
+            (Style::default(), Style::default()),
+            20,
             false,
             false,
         )
@@ -330,8 +412,8 @@ impl Block {
             text,
             rows,
             prefix,
-            prefix_style,
-            style,
+            (prefix_style, style),
+            width,
             trailing_blank,
             preserve_empty,
         )
@@ -341,8 +423,8 @@ impl Block {
         text: &str,
         rows: Vec<ProseRow<'_>>,
         prefix: &str,
-        prefix_style: Style,
-        style: Style,
+        (prefix_style, style): (Style, Style),
+        width: usize,
         trailing_blank: bool,
         preserve_empty: bool,
     ) -> Result<Self, crate::app::agent_markdown::ProjectionLimit> {
@@ -397,6 +479,7 @@ impl Block {
                 gutter: 0,
             });
         }
+        block.reproject_overflowing_rows(width)?;
         if trailing_blank {
             block.text.push('\n');
             block.rows.push(Row {
@@ -406,6 +489,50 @@ impl Block {
             });
         }
         Ok(block)
+    }
+
+    fn reproject_overflowing_rows(
+        &mut self,
+        width: usize,
+    ) -> Result<(), crate::app::agent_markdown::ProjectionLimit> {
+        use crate::app::agent_markdown::ProjectionLimit;
+        let Some(first) = self
+            .rows
+            .iter()
+            .position(|row| self.text[row.text.clone()].width() + usize::from(row.indent) > width)
+        else {
+            return Ok(());
+        };
+        let mut rows = Vec::with_capacity(self.rows.len());
+        rows.extend_from_slice(&self.rows[..first]);
+        for (index, row) in self.rows.iter().enumerate().skip(first) {
+            if self.text[row.text.clone()].width() + usize::from(row.indent) <= width {
+                rows.push(row.clone());
+                continue;
+            }
+            let projected = crate::app::agent_markdown::project_line(
+                self.row_line(index),
+                width.min(usize::from(u16::MAX)) as u16,
+            )?;
+            let prefix = " ".repeat(usize::from(row.indent));
+            let mut consumed = row.text.start;
+            for (index, line) in projected.into_iter().enumerate() {
+                let text = line.to_string();
+                let text = if index == 0 {
+                    text.strip_prefix(&prefix)
+                        .ok_or(ProjectionLimit::SourceMapping)?
+                } else {
+                    &text
+                };
+                rows.push(Row {
+                    text: projected_source_range(&self.text, &mut consumed, row.text.end, text)?,
+                    indent: if index == 0 { row.indent } else { 0 },
+                    gutter: if index == 0 { row.gutter } else { 0 },
+                });
+            }
+        }
+        self.rows = rows;
+        Ok(())
     }
 
     pub(crate) fn lines(
@@ -471,17 +598,13 @@ impl Block {
             let mut consumed = start;
             for (row_index, row) in projected.into_iter().enumerate() {
                 let text: String = row.spans.iter().map(|span| span.content.as_ref()).collect();
-                let offset = consumed
-                    + block.text[consumed..end]
-                        .find(&text)
-                        .ok_or(crate::app::agent_markdown::ProjectionLimit::SourceMapping)?;
-                let row_end = offset + text.len();
+                let range = projected_source_range(&block.text, &mut consumed, end, &text)?;
                 block.rows.push(Row {
                     text: if row_index == 0 {
-                        prefix.unwrap_or(offset)
+                        prefix.unwrap_or(range.start)
                     } else {
-                        offset
-                    }..row_end,
+                        range.start
+                    }..range.end,
                     indent: if agent && nonempty && !(prefix.is_some() && row_index == 0) {
                         2
                     } else {
@@ -489,7 +612,6 @@ impl Block {
                     },
                     gutter: 0,
                 });
-                consumed = row_end;
             }
         }
         Ok(block)
@@ -695,13 +817,8 @@ impl Block {
                     } else {
                         text.as_str()
                     };
-                    let start = consumed
-                        + block.text[consumed..limit]
-                            .find(text)
-                            .ok_or(ProjectionLimit::SourceMapping)?;
-                    consumed = start + text.len();
                     block.rows.push(Row {
-                        text: start..consumed,
+                        text: projected_source_range(&block.text, &mut consumed, limit, text)?,
                         indent: if index == 0 { indent } else { 0 },
                         gutter: if index == 0 { gutter } else { 0 },
                     });
@@ -760,6 +877,19 @@ impl Block {
         spans.sort_by_key(|(range, _)| range.start);
         self.spans = spans;
         self.text.insert_str(at, &marker);
+        for range in self
+            .fields
+            .iter_mut()
+            .map(|(_, range)| range)
+            .chain(self.source_body.iter_mut())
+        {
+            if range.start >= at {
+                range.start += marker.len();
+                range.end += marker.len();
+            } else if range.end > at {
+                range.end += marker.len();
+            }
+        }
         for (index, row) in self.rows.iter_mut().enumerate() {
             if index > 0 {
                 row.text.start += marker.len();
@@ -776,13 +906,8 @@ impl Block {
         let mut projected = Vec::with_capacity(rows.len());
         for row in rows {
             let text: String = row.spans.iter().map(|span| span.content.as_ref()).collect();
-            let start = consumed
-                + self.text[consumed..end]
-                    .find(&text)
-                    .ok_or(crate::app::agent_markdown::ProjectionLimit::SourceMapping)?;
-            consumed = start + text.len();
             projected.push(Row {
-                text: start..consumed,
+                text: projected_source_range(&self.text, &mut consumed, end, &text)?,
                 indent: 0,
                 gutter: 0,
             });
@@ -900,6 +1025,7 @@ pub(crate) struct Document {
     origins: Vec<ReadingSource>,
     keys: Vec<PresentationKey>,
     lookup: std::collections::HashMap<crate::transcript_entities::EntityId, usize>,
+    source_revisions: Vec<crate::transcript_entities::Revision>,
 }
 
 #[derive(Clone, Debug)]
@@ -915,6 +1041,7 @@ pub(crate) struct ReadingSource {
     pub(crate) message: Option<usize>,
     pub(crate) promoted_message: Option<usize>,
     pub(crate) active: bool,
+    pub(crate) welcome: bool,
 }
 
 impl Document {
@@ -966,7 +1093,23 @@ impl Document {
             origins,
             keys: Vec::new(),
             lookup: std::collections::HashMap::new(),
+            source_revisions: Vec::new(),
         }
+    }
+
+    pub(crate) fn with_source_revisions(
+        mut self,
+        revisions: impl Iterator<Item = crate::transcript_entities::Revision>,
+    ) -> Self {
+        self.source_revisions = revisions.collect();
+        self
+    }
+
+    pub(crate) fn matches_source_revisions(
+        &self,
+        revisions: impl Iterator<Item = crate::transcript_entities::Revision>,
+    ) -> bool {
+        self.source_revisions.iter().copied().eq(revisions)
     }
 
     pub(crate) fn with_keys(mut self, keys: Vec<PresentationKey>) -> Self {
@@ -981,7 +1124,8 @@ impl Document {
 
     pub(crate) fn reading_source(&self, row: usize) -> Option<(ReadingSource, usize)> {
         let (block, row) = self.row(row)?;
-        Some((*self.origins.get(block)?, row))
+        let source = *self.origins.get(block)?;
+        (!source.welcome).then_some((source, row))
     }
 
     pub(crate) fn height(&self) -> usize {
@@ -1038,8 +1182,8 @@ impl Document {
                 return None;
             }
             let mapped = map_unchanged_range(
-                &old.text[old_range.clone()],
-                &new.text[new_range.clone()],
+                old.text.get(old_range.clone())?,
+                new.text.get(new_range.clone())?,
                 range.start - old_range.start..range.end - old_range.start,
             )?;
             return Some(new_range.start + mapped.start..new_range.start + mapped.end);
@@ -1707,6 +1851,35 @@ fn display_graphemes<'a>(span: &'a Span<'_>) -> impl Iterator<Item = (usize, &'a
             consumed = start + grapheme.symbol.len();
             (start, grapheme.symbol)
         })
+}
+
+fn projected_source_range(
+    source: &str,
+    consumed: &mut usize,
+    limit: usize,
+    rendered: &str,
+) -> Result<Range<usize>, crate::app::agent_markdown::ProjectionLimit> {
+    use crate::app::agent_markdown::ProjectionLimit;
+    let span = Span::raw(rendered);
+    let mut first = None;
+    for grapheme in span.styled_graphemes(Style::default()) {
+        let remaining = source
+            .get(*consumed..limit)
+            .ok_or(ProjectionLimit::SourceMapping)?;
+        let skipped = remaining
+            .find(grapheme.symbol)
+            .ok_or(ProjectionLimit::SourceMapping)?;
+        if !remaining[..skipped]
+            .chars()
+            .all(|ch| ch.is_control() || ch.is_whitespace())
+        {
+            return Err(ProjectionLimit::SourceMapping);
+        }
+        let start = *consumed + skipped;
+        first.get_or_insert(start);
+        *consumed = start + grapheme.symbol.len();
+    }
+    Ok(first.unwrap_or(*consumed)..*consumed)
 }
 
 fn map_unchanged_range(old: &str, new: &str, range: Range<usize>) -> Option<Range<usize>> {

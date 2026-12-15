@@ -513,20 +513,31 @@ impl App {
     }
 
     pub(super) fn handle_event(&mut self, event: AppEvent) {
-        let validate_selection = !matches!(
-            &event,
-            AppEvent::Tick
-                | AppEvent::FocusChanged(_)
-                | AppEvent::Mouse(_)
-                | AppEvent::Key(_)
-                | AppEvent::Resize(_, _)
-        );
+        let validate_selection = match &event {
+            AppEvent::RevealTick => {
+                self.has_reveal_backlog() || crate::ui::chat::selection_sources_changed(self)
+            }
+            _ => !matches!(
+                &event,
+                AppEvent::Tick
+                    | AppEvent::FocusChanged(_)
+                    | AppEvent::Mouse(_)
+                    | AppEvent::Key(_)
+                    | AppEvent::Resize(_, _)
+            ),
+        };
         let changes_source = match &event {
             AppEvent::Tick
             | AppEvent::RevealTick
-            | AppEvent::AgentMessageChunk { .. }
             | AppEvent::FocusChanged(_)
             | AppEvent::Resize(_, _) => false,
+            AppEvent::AgentMessageChunk { .. } => {
+                self.current_tab().streaming_thought_text().is_some()
+                    || !matches!(
+                        self.current_tab().messages.last(),
+                        Some(ChatMessage::Agent(_))
+                    )
+            }
             AppEvent::Key(key) => key.code == KeyCode::Enter,
             AppEvent::Mouse(mouse) => matches!(
                 mouse.kind,

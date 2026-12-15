@@ -796,6 +796,11 @@ fn prepare_line<'a>(
     }
 }
 
+#[cfg(test)]
+pub(crate) fn take_projection_calls() -> usize {
+    PROJECT_LINE_CALLS.with(|calls| calls.replace(0))
+}
+
 pub(crate) fn project_line(
     line: Line<'_>,
     width: u16,

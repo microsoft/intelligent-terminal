@@ -14186,6 +14186,190 @@ mod transcript_drag_regressions {
     }
 
     #[test]
+    fn round2_first_prose_chunk_preserves_the_painted_thought_for_mouse_down() {
+        let mut app = streaming_reply("EARLIER_UNRELATED_TEXT");
+        app.handle_event(AppEvent::AgentThoughtChunk {
+            session_id: DEFAULT_TAB_ID.into(),
+            text: (0..20).map(|row| format!("THOUGHT_{row:02}\n")).collect(),
+        });
+        let frame = render_to_text(&mut app, 70, 18);
+        let start = position(&frame, "THOUGHT_19");
+        append_live(&mut app, "new prose");
+        let end = (start.0 + 9, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("THOUGHT_19")
+        );
+        render_to_text(&mut app, 70, 18);
+        assert!(
+            app.text_selection.selected_text().is_none(),
+            "collapsed selected thought must cancel, not retarget"
+        );
+    }
+
+    #[test]
+    fn round2_idle_selection_does_not_reproject_active_tool_or_thought_rows() {
+        for thought in [false, true] {
+            let mut app = streaming_reply("KEEP_SELECTED");
+            let text = (0..80)
+                .map(|row| format!("detail-{row}\n"))
+                .collect::<String>();
+            let detail = if thought {
+                ChatMessage::Thought {
+                    id: crate::app::tab_state::ThoughtId::default(),
+                    text,
+                    expanded: true,
+                    duration_ms: Some(10),
+                }
+            } else {
+                let mut tool = search_tool_message("idle-tool", "Completed", "query");
+                if let ChatMessage::ToolCall { output, .. } = &mut tool {
+                    *output = Some(ToolCallOutput {
+                        text,
+                        truncated: false,
+                    });
+                }
+                tool
+            };
+            app.current_tab_mut().messages.insert(0, detail);
+            if !thought {
+                app.current_tab_mut().toggle_all_completed_tool_calls();
+            }
+            let frame = render_to_text(&mut app, 70, 20);
+            let start = position(&frame, "KEEP_SELECTED");
+            let end = (start.0 + 12, start.1);
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+            mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+            mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+            render_to_text(&mut app, 70, 20);
+            super::super::agent_markdown::take_projection_calls();
+            for _ in 0..3 {
+                assert!(!app.event_requires_redraw(&AppEvent::RevealTick));
+                app.handle_event(AppEvent::RevealTick);
+            }
+            assert_eq!(
+                super::super::agent_markdown::take_projection_calls(),
+                0,
+                "thought={thought}"
+            );
+            assert_eq!(
+                app.text_selection.selected_text().as_deref(),
+                Some("KEEP_SELECTED")
+            );
+        }
+    }
+
+    #[test]
+    fn round2_welcome_and_disclaimer_have_their_own_selection_rows() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        app.show_welcome_hint = true;
+        app.current_tab_mut().copy_on_select = false;
+        app.current_tab_mut().messages.push(ChatMessage::Disclaimer);
+        let frame = render_to_text(&mut app, 90, 30);
+        let title = t!("chat.welcome_title").into_owned();
+        let start = position(&frame, &title);
+        let end = (start.0 + 2, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text(),
+            Some(title.chars().take(3).collect())
+        );
+        assert!(app
+            .text_selection
+            .transcript
+            .as_ref()
+            .unwrap()
+            .document
+            .reading_source(0)
+            .is_none());
+        render_to_text(&mut app, 90, 30);
+        assert_eq!(
+            app.text_selection.selected_text(),
+            Some(title.chars().take(3).collect())
+        );
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+        )));
+        let frame = render_to_text(&mut app, 90, 30);
+        let disclaimer = t!("chat.welcome_disclaimer").into_owned();
+        let prefix: String = disclaimer.chars().take(3).collect();
+        let start = frame
+            .lines()
+            .enumerate()
+            .skip(usize::from(start.1) + 1)
+            .find_map(|(row, line)| line.find(&prefix).map(|column| (column as u16, row as u16)))
+            .expect("disclaimer must be below the welcome title");
+        let end = (start.0 + 2, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some(prefix.as_str())
+        );
+    }
+
+    #[test]
+    fn round2_growing_viewport_keeps_highlight_on_the_selected_content() {
+        let mut app = reply();
+        app.render_agent_markdown = false;
+        let frame = render_to_text(&mut app, 60, 20);
+        let start = position(&frame, "reply-79");
+        let end = (start.0 + 7, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        let after = render_to_buffer(&mut app, 60, 25);
+        let area = app.transcript_frame.as_ref().unwrap().area;
+        let mut highlighted = String::new();
+        for row in area.y..area.bottom() {
+            for column in area.x..area.right() {
+                let cell = &after[(column, row)];
+                if cell.modifier.contains(ratatui::style::Modifier::REVERSED) {
+                    highlighted.push_str(cell.symbol());
+                }
+            }
+        }
+        assert_eq!(highlighted, "reply-79");
+        let selection = app.text_selection.transcript.as_ref().unwrap();
+        assert!(
+            selection.top
+                <= selection
+                    .document
+                    .height()
+                    .saturating_sub(usize::from(area.height))
+        );
+    }
+
+    #[test]
+    fn round2_offscreen_filtered_system_text_does_not_disable_selection() {
+        let mut app = reply();
+        app.render_agent_markdown = false;
+        app.current_tab_mut()
+            .messages
+            .insert(0, ChatMessage::System("left\tright".into()));
+        let frame = render_to_text(&mut app, 60, 20);
+        let start = position(&frame, "reply-79");
+        let end = (start.0 + 7, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("reply-79")
+        );
+    }
+
+    #[test]
     fn review_dragging_the_last_character_into_padding_selects_it() {
         for return_to_start in [false, true] {
             let mut app = streaming_reply("OK");
