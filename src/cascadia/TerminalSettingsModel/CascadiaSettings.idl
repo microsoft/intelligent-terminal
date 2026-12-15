@@ -17,6 +17,7 @@ namespace Microsoft.Terminal.Settings.Model
     runtimeclass CascadiaSettings {
         static CascadiaSettings LoadDefaults();
         static CascadiaSettings LoadAll();
+        static Boolean TryEnableStartupLayoutRestore(FirstWindowPreference preference);
 
         static String SettingsDirectory { get; };
         static String SettingsPath { get; };

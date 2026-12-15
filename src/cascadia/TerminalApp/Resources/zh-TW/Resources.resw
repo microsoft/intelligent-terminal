@@ -1752,8 +1752,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>若要在下次啟動時重新開啟視窗、索引標籤和窗格，請選取「取消」，然後在「設定 &gt; 啟動 &gt; 終端機啟動時」中選擇還原選項。正在執行的 Shell 或處理程序不會繼續執行。</value>
-    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+    <value>還原版面配置或內容不會讓正在執行的 Shell 或處理程序繼續執行。</value>
+    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>無法準備更新。您的工作階段尚未關閉。請稍後再試。</value>

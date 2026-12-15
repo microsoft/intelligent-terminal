@@ -1770,8 +1770,8 @@ Pour toutes les options disponibles, exécutez « wt new-tab --help ».</value
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Pour rouvrir vos fenêtres, onglets et volets au prochain démarrage, sélectionnez « Annuler », puis choisissez une option de restauration dans Paramètres &gt; Démarrage &gt; Au démarrage du terminal. Les interpréteurs de commandes et les processus en cours d’exécution ne reprendront pas.</value>
-    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+    <value>Les shells et les processus en cours d’exécution ne reprendront pas après la restauration de la disposition ou du contenu.</value>
+    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>La mise à jour n’a pas pu être préparée. Vos sessions n’ont pas été fermées. Réessayez ultérieurement.</value>

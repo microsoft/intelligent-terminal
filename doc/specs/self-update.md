@@ -154,12 +154,17 @@ the notice or asking to close sessions.
 After preparation succeeds, show **Install update?** explaining that this installs
 the official GitHub release, all windows and their running sessions will close,
 and the user should save work.
-If **Settings > Startup > When Terminal starts** is not set to **Restore window
-layout** or **Restore window layout and content**, add an optional reminder to
-cancel and choose a restore option before installing. The updater does not
-change the setting. When restoration is enabled, ordinary quit attempts to
-save the window, tab, and pane layout. The second mode also attempts to save
-terminal buffer content. Neither mode resumes running shells or processes.
+If **Settings > Startup > When Terminal starts** opens the default profile, the
+confirmation also offers that existing setting's three choices. The default
+selection keeps the current behavior, without a write. Cancel does not change
+settings. If the user selects either restore mode and confirms, the helper must
+be ready before Terminal saves the choice. A settings write failure leaves
+Terminal running and prevents installation. A successful write supplies the
+saved choice to ordinary quit directly so it does not depend on the settings
+watcher. Quit attempts to save the window, tab, and pane layout; the second
+mode also attempts to save terminal buffer content. Neither resumes running
+shells or processes. If installation fails after a successful settings write,
+the explicitly selected startup choice is still saved.
 **Cancel** is the default. Escape, cancellation, dialog failure, window disposal,
 helper startup failure, and trust failures leave sessions running. Retry remains
 possible unless the user dismissed the notice. A preparation/startup error is
@@ -379,7 +384,7 @@ refactor results. Do not describe a test added after working code as TDD.
 | U1 | Eligibility matrix: same stable family only; Store origin additionally requires Store-signed bundle; AppInstaller/dev/preview/unpackaged/unknown never converted. |
 | U2 | Strict numeric versions and stable asset selection; real differing wrapper/payload version accepted; malformed, old/equal, ambiguous, wrong architecture/product/repo or unsupported OS minimum rejected. |
 | U3 | Process-wide notice state: late check/download cannot undo dismissal; new window/layout does not reset it; only one preparation. |
-| U4 | Preparation failures never call quit, commit or deployment; cancel/default dialog leaves sessions alone. Only default-profile startup shows the optional layout reminder; neither restore mode shows it. |
+| U4 | Preparation failures never call quit, commit or deployment. Default-profile startup shows the optional selector; keep-current and Cancel never write. Both explicit restore modes save before normal shutdown, and a failed settings write never commits or quits. |
 | U5 | Both artifact trust calls required before start. Local helper matrix: signed/matching succeeds, signed/different or unsigned fails; unsigned caller/own unsigned or valid-signed helper succeeds; invalid/untrusted caller or helper always fails. Product/source-root/digest/replacement controls remain required. Downloaded unsigned/wrong-signer/product/modified/truncated bundles remain rejected. |
 | U6 | Real Windows adapter negative controls: file replacement, write, rename and ancestor redirection attempts fail or are detected. |
 | U7 | Real isolated child orchestration: commit alone does not deploy; abrupt exit alone does not deploy; commit plus normal or abrupt exit does; cancel/timeout/failed ready never deploy. |

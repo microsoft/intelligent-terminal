@@ -1650,8 +1650,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>შემდეგ გაშვებაზე ფანჯრების, ჩანართებისა და პანელების ხელახლა გასახსნელად აირჩიეთ „გაუქმება“, შემდეგ კი აღდგენის ვარიანტი განყოფილებაში პარამეტრები &gt; გაშვება &gt; ტერმინალის დაწყებისას. გაშვებული ბრძანების გარსებისა და პროცესების მუშაობა არ გაგრძელდება.</value>
-    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+    <value>განლაგების ან შიგთავსის აღდგენა გაშვებული ბრძანების გარსებისა და პროცესების მუშაობას არ გააგრძელებს.</value>
+    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>განახლების მომზადება ვერ მოხერხდა. თქვენი სესიები არ დახურულა. სცადეთ მოგვიანებით.</value>

@@ -1650,8 +1650,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>ເພື່ອເປີດໜ້າຕ່າງ, ແທັບ ແລະ ແຜງຂອງທ່ານຄືນໃນຄັ້ງຕໍ່ໄປ, ໃຫ້ເລືອກ “ຍົກເລີກ” ແລ້ວເລືອກຕົວເລືອກກູ້ຄືນໃນ ການຕັ້ງຄ່າ &gt; ການເລີ່ມຕົ້ນ &gt; ເມື່ອເທີມິນັລເລີ່ມ. ວິທີນີ້ຈະບໍ່ສືບຕໍ່ການເຮັດວຽກຂອງ shell ຫຼື ຂະບວນການທີ່ກຳລັງເຮັດວຽກ.</value>
-    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+    <value>ການກູ້ຄືນຮູບແບບ ຫຼື ເນື້ອຫາ ຈະບໍ່ສືບຕໍ່ການເຮັດວຽກຂອງ shell ຫຼື ຂະບວນການທີ່ກຳລັງເຮັດວຽກ.</value>
+    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>ບໍ່ສາມາດກະກຽມການອັບເດດໄດ້. ເຊດຊັນຂອງທ່ານບໍ່ໄດ້ຖືກປິດ. ກະລຸນາລອງໃໝ່ພາຍຫຼັງ.</value>

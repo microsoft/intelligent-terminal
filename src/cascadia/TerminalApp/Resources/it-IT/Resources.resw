@@ -1769,8 +1769,8 @@ Per tutte le opzioni disponibili, esegui 'wt new-tab --help'.</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Per riaprire finestre, schede e riquadri al prossimo avvio, seleziona “Annulla” e scegli un'opzione di ripristino in Impostazioni &gt; Avvio &gt; All'avvio del terminale. Le shell e i processi in esecuzione non riprenderanno.</value>
-    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+    <value>Il ripristino del layout o del contenuto non riprenderà l'esecuzione delle shell o dei processi in corso.</value>
+    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Non è stato possibile preparare l'aggiornamento. Le sessioni non sono state chiuse. Riprova più tardi.</value>

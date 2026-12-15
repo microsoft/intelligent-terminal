@@ -1765,8 +1765,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>পরের বার আপনার উইন্ডো, ট্যাব ও ফলকগুলি আবার খুলতে “বাতিল করুন” বেছে নিন, তারপর সেটিংস &gt; সূচনা &gt; টার্মিনাল চালু হলে-এ পুনরুদ্ধারের একটি বিকল্প বেছে নিন। এতে চলমান শেল বা প্রক্রিয়াগুলির কাজ আবার শুরু হবে না।</value>
-    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+    <value>বিন্যাস বা বিষয়বস্তু পুনরুদ্ধার করলে চলমান শেল বা প্রক্রিয়াগুলির কাজ আবার শুরু হবে না।</value>
+    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>আপডেট প্রস্তুত করা যায়নি। আপনার সেশনগুলি বন্ধ করা হয়নি। পরে আবার চেষ্টা করুন।</value>

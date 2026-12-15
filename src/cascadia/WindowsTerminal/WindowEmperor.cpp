@@ -1566,7 +1566,12 @@ void WindowEmperor::_setupSessionPersistence(bool enabled)
     _persistStateTimer.Start();
 }
 
-void WindowEmperor::_persistState(const ApplicationState& state) const
+void WindowEmperor::UseStartupLayoutPreferenceForQuit(FirstWindowPreference preference) noexcept
+{
+    _startupLayoutPreferenceForQuit = preference;
+}
+
+void WindowEmperor::_persistState(const ApplicationState& state, std::optional<bool> persistLayout) const
 {
     if (_deferPersistedLayoutRestore)
     {
@@ -1574,7 +1579,7 @@ void WindowEmperor::_persistState(const ApplicationState& state) const
     }
 
     std::vector<::Microsoft::Terminal::WindowPersistence::Snapshot> windows;
-    const auto enabled = _app.Logic().Settings().GlobalSettings().ShouldUsePersistedLayout();
+    const auto enabled = persistLayout.value_or(_app.Logic().Settings().GlobalSettings().ShouldUsePersistedLayout());
     if (enabled)
     {
         for (size_t index = 0; index < _windows.size(); ++index)
@@ -1611,10 +1616,9 @@ void WindowEmperor::_finalizeSessionPersistence() const
 
     const auto state = ApplicationState::SharedInstance();
 
-    _persistState(state);
-
-    const auto firstWindowPreference = _app.Logic().Settings().GlobalSettings().FirstWindowPreference();
+    const auto firstWindowPreference = _startupLayoutPreferenceForQuit.value_or(_app.Logic().Settings().GlobalSettings().FirstWindowPreference());
     const auto wantsPersistence = firstWindowPreference != FirstWindowPreference::DefaultProfile;
+    _persistState(state, wantsPersistence);
 
     // If we neither need a cleanup nor want to persist, we can exit early.
     if (!_needsPersistenceCleanup && !wantsPersistence)

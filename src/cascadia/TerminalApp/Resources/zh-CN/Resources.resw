@@ -1786,8 +1786,8 @@
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>若要在下次启动时重新打开窗口、标签页和窗格，请选择“取消”，然后在“设置 &gt; 启动 &gt; 在终端启动时”中选择一个还原选项。这不会恢复正在运行的 Shell 或进程。</value>
-    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+    <value>还原布局或内容不会恢复正在运行的 Shell 或进程。</value>
+    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>无法准备更新。你的会话尚未关闭。请稍后重试。</value>

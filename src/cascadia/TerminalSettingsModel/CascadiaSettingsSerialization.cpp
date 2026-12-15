@@ -1695,6 +1695,61 @@ bool CascadiaSettings::WriteSettingsToDisk()
     return true;
 }
 
+bool CascadiaSettings::TryEnableStartupLayoutRestore(Model::FirstWindowPreference preference) noexcept
+try
+{
+    return TryEnableStartupLayoutRestoreForFile(_settingsPath(), preference);
+}
+catch (...)
+{
+    LOG_CAUGHT_EXCEPTION();
+    return false;
+}
+
+bool CascadiaSettings::TryEnableStartupLayoutRestoreForFile(const std::filesystem::path& path, Model::FirstWindowPreference preference) noexcept
+try
+{
+    using Preference = Model::FirstWindowPreference;
+    if (preference != Preference::PersistedLayout && preference != Preference::PersistedLayoutAndContent)
+    {
+        return false;
+    }
+
+    // Merge into the file on disk, not a possibly older Settings UI snapshot.
+    // Use the ordinary settings key, enum names, and atomic write without
+    // changing unrelated settings or persisting the default terminal handler.
+    constexpr auto key = "firstWindowPreference";
+    const auto text = til::io::read_file_as_utf8_string_if_exists(path);
+    Json::Value json{ Json::objectValue };
+    if (!text.empty())
+    {
+        std::string errors;
+        const std::unique_ptr<Json::CharReader> reader{ Json::CharReaderBuilder{}.newCharReader() };
+        if (!reader->parse(text.data(), text.data() + text.size(), &json, &errors) || !json.isObject())
+        {
+            return false;
+        }
+    }
+    auto current = Preference::DefaultProfile;
+    JsonUtils::GetValueForKey(json, key, current);
+    if (current != Preference::DefaultProfile)
+    {
+        return false;
+    }
+    JsonUtils::SetValueForKey(json, key, preference);
+    Json::StreamWriterBuilder writer;
+    writer.settings_["enableYAMLCompatibility"] = true;
+    writer.settings_["indentation"] = "    ";
+    writer.settings_["precision"] = 17;
+    til::io::write_utf8_string_to_file_atomic(path, Json::writeString(writer, json));
+    return true;
+}
+catch (...)
+{
+    LOG_CAUGHT_EXCEPTION();
+    return false;
+}
+
 bool CascadiaSettings::MigrateSidebarLayout(ApplicationState& state, const std::function<bool()>& save)
 {
     if (!state.PrepareSidebarRollout())

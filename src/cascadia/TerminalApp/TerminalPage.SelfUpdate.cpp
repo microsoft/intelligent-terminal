@@ -4,7 +4,9 @@
 #include "pch.h"
 #include "TerminalPage.h"
 #include "TabStrip.h"
+#include "SelfUpdateConfirmation.h"
 #include "SelfUpdateNoticeState.h"
+#include "SelfUpdateStartupChoice.h"
 #include "../inc/TerminalUpdateClient.h"
 
 using namespace winrt;
@@ -206,6 +208,7 @@ namespace winrt::TerminalApp::implementation
         });
 
         bool failed = false;
+        bool settingsWriteFailed = false;
         try
         {
             co_await winrt::resume_background();
@@ -234,22 +237,9 @@ namespace winrt::TerminalApp::implementation
                 co_return;
             }
 
-            ContentDialog confirmation;
-            confirmation.Title(box_value(RS_(L"SelfUpdateConfirmTitle")));
-            TextBlock message;
-            std::wstring messageText{ RS_(L"SelfUpdateConfirmMessage") };
-            if (!page->_settings.GlobalSettings().ShouldUsePersistedLayout())
-            {
-                messageText.append(L"\n\n");
-                messageText.append(RS_(L"SelfUpdateRestoreLayoutReminder"));
-            }
-            message.Text(winrt::hstring{ messageText });
-            message.TextWrapping(TextWrapping::Wrap);
-            confirmation.Content(message);
-            confirmation.PrimaryButtonText(RS_(L"AboutDialog_InstallUpdateButton/Content"));
-            confirmation.CloseButtonText(RS_(L"ConfirmCloseDialog_Cancel"));
-            confirmation.DefaultButton(ContentDialogButton::Close);
-            const auto result = co_await presenter.ShowDialog(confirmation);
+            const auto startupPreference = page->_settings.GlobalSettings().FirstWindowPreference();
+            ::TerminalApp::SelfUpdateConfirmation confirmation{ startupPreference };
+            const auto result = co_await presenter.ShowDialog(confirmation.Dialog);
             if (result != ContentDialogResult::Primary || page->_windowPanesShutdown ||
                 session.notice.Get() != ::TerminalApp::SelfUpdateNoticeState::State::Preparing)
             {
@@ -264,12 +254,24 @@ namespace winrt::TerminalApp::implementation
             {
                 co_return;
             }
-            // Commit is a local kernel signal, not a download or deployment.
-            // Explicit update consent replaces only the ordinary close prompt;
-            // the existing quit event retains all normal persistence/cleanup.
-            client->Commit();
-            committed = true;
-            page->QuitRequested.raise(nullptr, nullptr);
+            settingsWriteFailed = !::TerminalApp::CompleteUpdateStartupChoice(
+                result == ContentDialogResult::Primary, startupPreference, confirmation.Selection(),
+                [](const auto preference) {
+                    return winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings::TryEnableStartupLayoutRestore(preference);
+                },
+                [&](const auto preference) {
+                    // Pass the saved value to quit; the file watcher may not
+                    // have applied the new settings before shutdown begins.
+                    const winrt::Windows::Foundation::IInspectable quitPreference = preference ? box_value(*preference) : nullptr;
+                    client->Commit();
+                    committed = true;
+                    page->QuitRequested.raise(nullptr, quitPreference);
+                });
+            failed = settingsWriteFailed;
+            if (settingsWriteFailed)
+            {
+                client->Cancel();
+            }
         }
         catch (...)
         {
@@ -289,7 +291,7 @@ namespace winrt::TerminalApp::implementation
                     {
                         ContentDialog error;
                         error.Title(box_value(RS_(L"NoticeError")));
-                        error.Content(box_value(RS_(L"SelfUpdateFailed")));
+                        error.Content(box_value(settingsWriteFailed ? RS_(L"FailedToWriteToSettings") : RS_(L"SelfUpdateFailed")));
                         error.CloseButtonText(RS_(L"AboutDialog/CloseButtonText"));
                         co_await presenter.ShowDialog(error);
                     }

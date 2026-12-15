@@ -172,6 +172,8 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         void ResetApplicationState() const;
         void ResetToDefaultSettings();
         bool WriteSettingsToDisk();
+        static bool TryEnableStartupLayoutRestore(Model::FirstWindowPreference preference) noexcept;
+        static bool TryEnableStartupLayoutRestoreForFile(const std::filesystem::path& path, Model::FirstWindowPreference preference) noexcept;
         // Called under ApplicationState::LockSidebarState, after a valid load.
         bool MigrateSidebarLayout(ApplicationState& state, const std::function<bool()>& save);
         void WarnSidebarPersistenceFailure();

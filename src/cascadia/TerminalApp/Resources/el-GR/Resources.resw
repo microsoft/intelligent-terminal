@@ -1650,8 +1650,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Για να ανοίξετε ξανά τα παράθυρα, τις καρτέλες και τα πλαίσιά σας την επόμενη φορά, επιλέξτε «Άκυρο» και μετά μία επιλογή επαναφοράς στην ενότητα Ρυθμίσεις &gt; Εκκίνηση &gt; Κατά την εκκίνηση του Τερματικού. Τα κελύφη και οι διεργασίες που εκτελούνται δεν θα συνεχιστούν.</value>
-    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+    <value>Η επαναφορά της διάταξης ή του περιεχομένου δεν επαναφέρει σε λειτουργία τα κελύφη ή τις διεργασίες που εκτελούνται.</value>
+    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Δεν ήταν δυνατή η προετοιμασία της ενημέρωσης. Οι συνεδρίες σας δεν έχουν κλείσει. Δοκιμάστε ξανά αργότερα.</value>

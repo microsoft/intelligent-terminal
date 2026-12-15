@@ -3,6 +3,7 @@
 
 #include "pch.h"
 
+#include <til/io.h>
 #include <til/rand.h>
 #include <pcg_random.hpp>
 
@@ -40,6 +41,7 @@ using namespace winrt::Microsoft::Terminal::Control;
 // however, it relies on some of CascadiaSettings, ActionMap and
 // GlobalSettings' implementation details. Ugh.
 #include "../TerminalSettingsAppAdapterLib/TerminalSettings.h"
+#include "../TerminalApp/SelfUpdateStartupChoice.h"
 
 namespace SettingsModelUnitTests
 {
@@ -58,12 +60,114 @@ namespace SettingsModelUnitTests
         TEST_METHOD(TestCommandlineToTitlePromotion);
         TEST_METHOD(TestInitialPositionParsing);
         TEST_METHOD(StartupLayoutRestoreModes);
+        TEST_METHOD(UpdateStartupChoiceRequiresConsentAndSuccessfulWrite);
+        TEST_METHOD(UpdateStartupChoicePersistsBeforeQuit);
         TEST_METHOD(AgentProfileDirectCommandPrecedence);
         TEST_METHOD(AgentProfileCommandlineOverrides);
         TEST_METHOD(AgentProfileAppendRejectsEmbeddedNul);
         TEST_METHOD(AgentProfileAppendPreservesRawCommandline);
         TEST_METHOD(AgentProfileManagedLayoutOrphan);
     };
+
+    void TerminalSettingsTests::UpdateStartupChoiceRequiresConsentAndSuccessfulWrite()
+    {
+        using Preference = FirstWindowPreference;
+        using ::TerminalApp::CompleteUpdateStartupChoice;
+        for (const auto& [confirmed, current, selection, writeSucceeds, expectedWrite, expectedQuit] :
+             std::array{
+                 std::tuple{ true, Preference::DefaultProfile, Preference::DefaultProfile, true, false, true },
+                 std::tuple{ true, Preference::DefaultProfile, Preference::PersistedLayout, true, true, true },
+                 std::tuple{ true, Preference::DefaultProfile, Preference::PersistedLayoutAndContent, true, true, true },
+                 std::tuple{ false, Preference::DefaultProfile, Preference::PersistedLayout, true, false, false },
+                 std::tuple{ true, Preference::PersistedLayout, Preference::PersistedLayoutAndContent, true, false, true },
+                 std::tuple{ true, Preference::PersistedLayoutAndContent, Preference::PersistedLayout, true, false, true },
+                 std::tuple{ true, Preference::DefaultProfile, Preference::PersistedLayout, false, true, false },
+             })
+        {
+            std::vector<std::string_view> operations;
+            std::optional<Preference> saved;
+            const auto result = CompleteUpdateStartupChoice(
+                confirmed, current, selection,
+                [&](const auto preference) {
+                    operations.emplace_back("save");
+                    if (writeSucceeds)
+                    {
+                        saved = preference;
+                    }
+                    return writeSucceeds;
+                },
+                [&](const auto preference) {
+                    operations.emplace_back("commit and quit");
+                    VERIFY_IS_TRUE(preference == saved);
+                });
+            VERIFY_IS_TRUE(result == (!expectedWrite || writeSucceeds));
+            const auto expected = expectedWrite ?
+                                      (expectedQuit ? std::vector<std::string_view>{ "save", "commit and quit" } :
+                                                      std::vector<std::string_view>{ "save" }) :
+                                      (expectedQuit ? std::vector<std::string_view>{ "commit and quit" } :
+                                                      std::vector<std::string_view>{});
+            VERIFY_IS_TRUE(operations == expected);
+        }
+    }
+
+    void TerminalSettingsTests::UpdateStartupChoicePersistsBeforeQuit()
+    {
+        using Preference = FirstWindowPreference;
+        using Model = implementation::CascadiaSettings;
+        GUID id{};
+        THROW_IF_FAILED(CoCreateGuid(&id));
+        const auto root = std::filesystem::temp_directory_path() / std::wstring{ winrt::to_hstring(winrt::guid{ id }) };
+        VERIFY_IS_TRUE(std::filesystem::create_directory(root));
+        const auto cleanup = wil::scope_exit([&] {
+            std::error_code ignored;
+            std::filesystem::remove_all(root, ignored);
+        });
+        const auto path = root / L"settings.json";
+        const std::string original{ R"({
+            "firstWindowPreference": "defaultProfile",
+            "profiles": [{"name": "Private test"}],
+            "unrelated": "preserve this"
+        })" };
+        for (const auto& [preference, token] :
+             std::array{ std::pair{ Preference::PersistedLayout, "\"persistedLayout\"" },
+                         std::pair{ Preference::PersistedLayoutAndContent, "\"persistedLayoutAndContent\"" } })
+        {
+            til::io::write_utf8_string_to_file_atomic(path, original);
+            VERIFY_IS_TRUE(::TerminalApp::CompleteUpdateStartupChoice(
+                true, Preference::DefaultProfile, preference,
+                [&](const auto chosen) { return Model::TryEnableStartupLayoutRestoreForFile(path, chosen); },
+                [&](const auto saved) {
+                    VERIFY_IS_TRUE(saved == preference);
+                    const auto onDisk = til::io::read_file_as_utf8_string_if_exists(path);
+                    VERIFY_IS_TRUE(onDisk.find(token) != std::string::npos);
+                    VERIFY_IS_TRUE(onDisk.find("\"preserve this\"") != std::string::npos);
+                    const auto reloaded = winrt::make_self<Model>(std::string_view{ onDisk });
+                    VERIFY_IS_TRUE(reloaded->GlobalSettings().ShouldUsePersistedLayout());
+                    VERIFY_IS_TRUE(reloaded->GlobalSettings().FirstWindowPreference() == preference);
+                }));
+            const auto saved = til::io::read_file_as_utf8_string_if_exists(path);
+            VERIFY_IS_FALSE(Model::TryEnableStartupLayoutRestoreForFile(path, Preference::PersistedLayout));
+            VERIFY_IS_TRUE(til::io::read_file_as_utf8_string_if_exists(path) == saved);
+        }
+
+        til::io::write_utf8_string_to_file_atomic(path, original);
+        for (const auto consent : { false, true })
+        {
+            const auto selection = consent ? Preference::DefaultProfile : Preference::PersistedLayout;
+            VERIFY_IS_TRUE(::TerminalApp::CompleteUpdateStartupChoice(
+                consent, Preference::DefaultProfile, selection,
+                [&](const auto chosen) { return Model::TryEnableStartupLayoutRestoreForFile(path, chosen); },
+                [&](const auto saved) { VERIFY_IS_FALSE(saved.has_value()); }));
+            VERIFY_IS_TRUE(til::io::read_file_as_utf8_string_if_exists(path) == original);
+        }
+        bool quit = false;
+        // A directory cannot be read or replaced as a settings file.
+        VERIFY_IS_FALSE(::TerminalApp::CompleteUpdateStartupChoice(
+            true, Preference::DefaultProfile, Preference::PersistedLayout,
+            [&](const auto chosen) { return Model::TryEnableStartupLayoutRestoreForFile(root, chosen); },
+            [&](const auto) { quit = true; }));
+        VERIFY_IS_FALSE(quit);
+    }
 
     void TerminalSettingsTests::StartupLayoutRestoreModes()
     {
