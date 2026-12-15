@@ -1648,6 +1648,10 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ይህ ኦፊሴላዊውን የGitHub ልቀት ይጭናል፣ ሁሉንም የIntelligent Terminal መስኮቶች እና በእነሱ ውስጥ እየሄዱ ያሉ ክፍለ ጊዜዎችንም ይዘጋል። ከመቀጠልዎ በፊት ስራዎን ያስቀምጡ።</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>በሚቀጥለው ጊዜ መስኮቶችዎን፣ ትሮችዎንና ክፍለ መስኮቶችዎን እንደገና ለመክፈት «ሰርዝ» ን ይጫኑና በቅንብሮች &gt; ማስነሻ &gt; ተርሚናል ሲጀምር ስር የመመለሻ አማራጭ ይምረጡ። ይህ እየሰሩ ያሉ ሼሎችን ወይም ሂደቶችን አያስቀጥልም።</value>
+    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>ዝማኔውን ማዘጋጀት አልተቻለም። ክፍለ ጊዜዎችዎ አልተዘጉም። ቆይተው እንደገና ይሞክሩ።</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>

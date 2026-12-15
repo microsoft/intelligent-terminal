@@ -1649,6 +1649,10 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Dëst installéiert déi offiziell Versioun vu GitHub a mécht all Intelligent Terminal-Fënsteren an déi doranner lafend Sessiounen zou. Späichert Är Aarbecht, éier Dir weiderfuert.</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Wann Dir Är Fënsteren, Tabs a Panellen déi nächst Kéier nees opmaache wëllt, wielt „Ofbriechen“ an duerno eng Optioun fir d’Erëmhierstellung ënner Astellungen &gt; Start &gt; Wann den Terminal start. Shells a Prozesser, déi nach lafen, ginn net weidergefouert.</value>
+    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>D'Aktualiséierung konnt net virbereet ginn. Är Sessioune goufen net zougemaach. Probéiert et méi spéit nach eng Kéier.</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>

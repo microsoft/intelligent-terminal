@@ -1649,6 +1649,10 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Stàlaichidh seo an sgaoileadh oifigeil o GitHub agus dùinidh e a h-uile uinneag aig Intelligent Terminal agus na seiseanan a tha a’ ruith annta. Sàbhail d’ obair mus lean thu air adhart.</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Gus na h-uinneagan, na tabaichean is na panaichean agad fhosgladh a-rithist an ath thuras, tagh “Sguir dheth” agus an uair sin tagh roghainn aisig fo Roghainnean &gt; Tòiseachadh &gt; Nuair a thòisicheas an tèirmineal. Cha lean sligean no pròiseasan a tha a’ ruith air adhart.</value>
+    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Cha b’ urrainn dhuinn an t-ùrachadh ullachadh. Cha deach na seiseanan agad a dhùnadh. Feuch ris a-rithist an ceann greis.</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>

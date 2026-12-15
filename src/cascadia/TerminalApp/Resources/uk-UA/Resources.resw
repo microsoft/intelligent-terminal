@@ -1797,6 +1797,10 @@
     <value>Буде інстальовано офіційний випуск із GitHub і закрито всі вікна Intelligent Terminal та запущені в них сеанси. Збережіть свою роботу, перш ніж продовжити.</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Щоб наступного разу знову відкрити вікна, вкладки й панелі, виберіть «Скасувати», а потім виберіть варіант відновлення в розділі Налаштування &gt; Запуск &gt; Коли термінал запускається. Роботу запущених командних оболонок і процесів не буде продовжено.</value>
+    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Не вдалося підготувати оновлення. Ваші сеанси не було закрито. Спробуйте ще раз пізніше.</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>

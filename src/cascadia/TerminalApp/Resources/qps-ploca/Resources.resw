@@ -1758,6 +1758,10 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>[!!_GitHub の公式リリースをインストールし、Intelligent Terminal のすべてのウィンドウと実行中のセッションを終了します。続行する前に作業を保存してください。_!!]</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>[!!_Ｔｏ ｒｅｏｐｅｎ ｙｏｕｒ ｗｉｎｄｏｗｓ， ｔａｂｓ， ａｎｄ ｐａｎｅｓ ｎｅｘｔ ｔｉｍｅ， ｃｈｏｏｓｅ Ĉάйçэļ ! ａｎｄ ｐｉｃｋ ａ ｒｅｓｔｏｒｅ ｏｐｔｉｏｎ ｕｎｄｅｒ Śêŧťіňğŝ !! &gt; Ѕţâŕτűр !! &gt; Ẃђéñ Ţëгмїńªĺ ѕťářтš !!! !!!． Ｔｈｉｓ ｗｏｎ＇ｔ ｒｅｓｕｍｅ ｒｕｎｎｉｎｇ ｓｈｅｌｌｓ ｏｒ ｐｒｏｃｅｓｓｅｓ．_!!]</value>
+    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>[!!_更新を準備できませんでした。セッションは終了していません。後でもう一度お試しください。_!!]</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>

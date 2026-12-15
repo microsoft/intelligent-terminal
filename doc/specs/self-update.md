@@ -154,6 +154,12 @@ the notice or asking to close sessions.
 After preparation succeeds, show **Install update?** explaining that this installs
 the official GitHub release, all windows and their running sessions will close,
 and the user should save work.
+If **Settings > Startup > When Terminal starts** is not set to **Restore window
+layout** or **Restore window layout and content**, add an optional reminder to
+cancel and choose a restore option before installing. The updater does not
+change the setting. When restoration is enabled, ordinary quit attempts to
+save the window, tab, and pane layout. The second mode also attempts to save
+terminal buffer content. Neither mode resumes running shells or processes.
 **Cancel** is the default. Escape, cancellation, dialog failure, window disposal,
 helper startup failure, and trust failures leave sessions running. Retry remains
 possible unless the user dismissed the notice. A preparation/startup error is
@@ -373,7 +379,7 @@ refactor results. Do not describe a test added after working code as TDD.
 | U1 | Eligibility matrix: same stable family only; Store origin additionally requires Store-signed bundle; AppInstaller/dev/preview/unpackaged/unknown never converted. |
 | U2 | Strict numeric versions and stable asset selection; real differing wrapper/payload version accepted; malformed, old/equal, ambiguous, wrong architecture/product/repo or unsupported OS minimum rejected. |
 | U3 | Process-wide notice state: late check/download cannot undo dismissal; new window/layout does not reset it; only one preparation. |
-| U4 | Preparation failures never call quit, commit or deployment; cancel/default dialog leaves sessions alone. |
+| U4 | Preparation failures never call quit, commit or deployment; cancel/default dialog leaves sessions alone. Only default-profile startup shows the optional layout reminder; neither restore mode shows it. |
 | U5 | Both artifact trust calls required before start. Local helper matrix: signed/matching succeeds, signed/different or unsigned fails; unsigned caller/own unsigned or valid-signed helper succeeds; invalid/untrusted caller or helper always fails. Product/source-root/digest/replacement controls remain required. Downloaded unsigned/wrong-signer/product/modified/truncated bundles remain rejected. |
 | U6 | Real Windows adapter negative controls: file replacement, write, rename and ancestor redirection attempts fail or are detected. |
 | U7 | Real isolated child orchestration: commit alone does not deploy; abrupt exit alone does not deploy; commit plus normal or abrupt exit does; cancel/timeout/failed ready never deploy. |

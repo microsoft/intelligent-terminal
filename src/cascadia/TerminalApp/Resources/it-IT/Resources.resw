@@ -1768,6 +1768,10 @@ Per tutte le opzioni disponibili, esegui 'wt new-tab --help'.</value>
     <value>Verrà installata la versione ufficiale di GitHub e verranno chiuse tutte le finestre di Intelligent Terminal e le relative sessioni in esecuzione. Salva il lavoro prima di continuare.</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Per riaprire finestre, schede e riquadri al prossimo avvio, seleziona “Annulla” e scegli un'opzione di ripristino in Impostazioni &gt; Avvio &gt; All'avvio del terminale. Le shell e i processi in esecuzione non riprenderanno.</value>
+    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Non è stato possibile preparare l'aggiornamento. Le sessioni non sono state chiuse. Riprova più tardi.</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>

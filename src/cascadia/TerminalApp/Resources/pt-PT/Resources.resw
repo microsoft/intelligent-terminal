@@ -855,6 +855,10 @@
     <value>Esta ação irá instalar a versão oficial do GitHub e fechar todas as janelas do Intelligent Terminal e as respetivas sessões em execução. Guarde o seu trabalho antes de continuar.</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Para voltar a abrir as janelas, os separadores e os painéis da próxima vez, selecione «Cancelar» e escolha uma opção de restauro em Configurações &gt; Inicialização &gt; Quando o Terminal começa. Isto não retoma as shells nem os processos em execução.</value>
+    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Não foi possível preparar a atualização. As suas sessões não foram fechadas. Tente novamente mais tarde.</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>

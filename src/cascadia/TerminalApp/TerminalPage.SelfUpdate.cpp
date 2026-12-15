@@ -237,7 +237,13 @@ namespace winrt::TerminalApp::implementation
             ContentDialog confirmation;
             confirmation.Title(box_value(RS_(L"SelfUpdateConfirmTitle")));
             TextBlock message;
-            message.Text(RS_(L"SelfUpdateConfirmMessage"));
+            std::wstring messageText{ RS_(L"SelfUpdateConfirmMessage") };
+            if (!page->_settings.GlobalSettings().ShouldUsePersistedLayout())
+            {
+                messageText.append(L"\n\n");
+                messageText.append(RS_(L"SelfUpdateRestoreLayoutReminder"));
+            }
+            message.Text(winrt::hstring{ messageText });
             message.TextWrapping(TextWrapping::Wrap);
             confirmation.Content(message);
             confirmation.PrimaryButtonText(RS_(L"AboutDialog_InstallUpdateButton/Content"));

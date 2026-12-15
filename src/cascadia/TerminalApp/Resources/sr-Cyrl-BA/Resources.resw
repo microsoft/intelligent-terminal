@@ -722,6 +722,10 @@
     <value>Овим ће се инсталирати званично издање са платформе GitHub и затворити сви прозори апликације Intelligent Terminal и сесије које су у њима покренуте. Сачувајте свој рад прије него што наставите.</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Да бисте сљедећи пут поново отворили прозоре, картице и панеле, изаберите „Откажи“, а затим изаберите опцију обнављања у одјељку Подешавања &gt; Покретање &gt; Када се Терминал покрене. Извршавање активних командних љуски и процеса неће се наставити.</value>
+    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Ажурирање није било могуће припремити. Ваше сесије нису затворене. Покушајте поново касније.</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>

@@ -57,12 +57,27 @@ namespace SettingsModelUnitTests
         TEST_METHOD(TestLayerProfileOnColorScheme);
         TEST_METHOD(TestCommandlineToTitlePromotion);
         TEST_METHOD(TestInitialPositionParsing);
+        TEST_METHOD(StartupLayoutRestoreModes);
         TEST_METHOD(AgentProfileDirectCommandPrecedence);
         TEST_METHOD(AgentProfileCommandlineOverrides);
         TEST_METHOD(AgentProfileAppendRejectsEmbeddedNul);
         TEST_METHOD(AgentProfileAppendPreservesRawCommandline);
         TEST_METHOD(AgentProfileManagedLayoutOrphan);
     };
+
+    void TerminalSettingsTests::StartupLayoutRestoreModes()
+    {
+        const auto settings = winrt::make_self<implementation::CascadiaSettings>(std::string_view{ R"({
+            "profiles": [{"name": "Default"}]
+        })" });
+        const auto globals = settings->GlobalSettings();
+        globals.FirstWindowPreference(FirstWindowPreference::DefaultProfile);
+        VERIFY_IS_FALSE(globals.ShouldUsePersistedLayout());
+        globals.FirstWindowPreference(FirstWindowPreference::PersistedLayout);
+        VERIFY_IS_TRUE(globals.ShouldUsePersistedLayout());
+        globals.FirstWindowPreference(FirstWindowPreference::PersistedLayoutAndContent);
+        VERIFY_IS_TRUE(globals.ShouldUsePersistedLayout());
+    }
 
     void TerminalSettingsTests::AcrylicSettingsReachTerminal()
     {

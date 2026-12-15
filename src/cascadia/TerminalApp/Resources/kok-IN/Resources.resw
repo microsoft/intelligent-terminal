@@ -1766,6 +1766,10 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>हाका लागून GitHub ची अधिकृत आवृत्ती इन्स्टॉल जातली आनी Intelligent Terminal चीं सगळीं जनेलां आनी तातूंत चालू आशिल्लीं सत्रां बंद जातलीं. फुडें वचचे पयलीं तुमचें काम जतन करात.</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>फुडल्या खेपे तुमचीं जनेलां, टॅब आनी फलक परत उगडपाक “रद्द करात” वेंचात, मागीर मांडावळ &gt; सुरवात &gt; टर्मिनल सुरू जातना हांगा परत हाडपाचो एक पर्याय वेंचात. हाका लागून चालू आशिल्ले शेल वा प्रक्रिया परत चालू जावचे ना.</value>
+    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>अद्ययावत आवृत्ती तयार करूंक शकले ना. तुमचीं सत्रां बंद केल्लीं नात. मागीर परत यत्न करात.</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>

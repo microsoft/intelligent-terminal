@@ -1779,6 +1779,10 @@
     <value>Будет установлен официальный выпуск с GitHub, а все окна Intelligent Terminal и запущенные в них сеансы будут закрыты. Сохраните свою работу, прежде чем продолжить.</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Чтобы в следующий раз снова открыть окна, вкладки и области, нажмите «Отмена» и выберите вариант восстановления в разделе Параметры &gt; Запуск &gt; При запуске терминала. Работа запущенных оболочек и процессов не возобновится.</value>
+    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Не удалось подготовить обновление. Ваши сеансы не были закрыты. Повторите попытку позже.</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>

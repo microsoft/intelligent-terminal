@@ -1763,6 +1763,10 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Bus įdiegtas oficialus „GitHub“ leidimas ir uždaryti visi „Intelligent Terminal“ langai bei juose vykdomi seansai. Prieš tęsdami įrašykite savo darbą.</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Jei kitą kartą norite vėl atidaryti langus, skirtukus ir skydelius, pasirinkite „Atšaukti“, tada pasirinkite atkūrimo parinktį dalyje Parametrai &gt; Paleidimas &gt; Kai paleidžiamas terminalas. Vykdomų apvalkalų ar procesų darbas nebus tęsiamas.</value>
+    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Nepavyko paruošti naujinimo. Jūsų seansai neuždaryti. Bandykite dar kartą vėliau.</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>

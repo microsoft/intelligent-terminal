@@ -1649,6 +1649,10 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Instalarase a versión oficial de GitHub e pecharanse todas as ventás de Intelligent Terminal e as súas sesións en execución. Garde o traballo antes de continuar.</value>
     <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
   </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Para volver abrir as ventás, pestanas e paneis a próxima vez, selecciona «Cancelar» e escolle unha opción de restauración en Configuración &gt; Inicio &gt; Cando se inicia Terminal. Isto non continuará a execución dos intérpretes de ordes nin dos procesos en curso.</value>
+    <comment>Optional paragraph in the update confirmation, shown only when startup layout restoration is off. Use the existing localized path to the startup setting. A restore option reopens the layout, not live shell or process state. Cancel refers to the dialog button.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Non se puido preparar a actualización. Non se pecharon as súas sesións. Ténteo de novo máis tarde.</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
