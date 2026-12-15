@@ -1009,6 +1009,7 @@ fn build_delegate_launch_commandline(
     };
     let resolved_ref = with_session.as_str();
 
+    let use_cmd = needs_shell_launch(&resolved);
     let raw = match input {
         // Interactive (no prompt): launch the bare agent CLI regardless of
         // the configured prompt-delivery mode.
@@ -1017,43 +1018,51 @@ fn build_delegate_launch_commandline(
             DelegatePromptDelivery::LaunchThenSend => resolved_ref.to_string(),
             DelegatePromptDelivery::LaunchWithStartupPrompt => {
                 ensure_non_empty("input", input)?;
-                build_delegate_startup_prompt_commandline(resolved_ref, input)?
-            }
-        },
-    };
-    // .cmd/.bat shims (e.g. npm-installed CLIs) can't be launched directly via
-    // CreateProcess — normally we wrap with `cmd /c` so the interpreter resolves
-    // them. But `cmd /c` truncates a command-line argument at the first newline
-    // (#403), dropping the multi-line `## Terminal Context` block. For a
-    // multi-line prompt, prefer PowerShell 7 (`pwsh`) and otherwise invoke a
-    // known agent through Windows PowerShell just as a user would. Both paths
-    // keep the prompt base64-encoded until after the WT commandline transport.
-    // The Windows PowerShell fallback replaces its black-box-unsafe characters
-    // with ASCII HTML entities before handing the prompt to the agent.
-    if needs_shell_launch(&resolved) {
-        if let Some(input) = input {
-            if input.contains('\n')
-                && matches!(
-                    runtime.prompt_delivery,
-                    DelegatePromptDelivery::LaunchWithStartupPrompt
-                )
-            {
-                if is_direct_known_agent_command(commandline) {
-                    let commandline = build_shell_multiline_delegate_launch(
+                // Keep the existing multiline PowerShell transport for known
+                // agents (#403). Only prompts actually passed to cmd /c need
+                // normalization, including context added by direct delegation.
+                if use_cmd && input.contains('\n') && is_direct_known_agent_command(commandline) {
+                    return Ok(build_shell_multiline_delegate_launch(
                         commandline,
                         profile,
                         runtime.model.as_deref(),
                         session_id,
                         input,
                         pwsh_available(),
-                    );
-                    return Ok(commandline);
+                    ));
                 }
+                let prompt = if use_cmd {
+                    normalize_cmd_delegate_prompt(input)
+                } else {
+                    std::borrow::Cow::Borrowed(input)
+                };
+                build_delegate_startup_prompt_commandline(resolved_ref, &prompt)?
             }
-        }
+        },
+    };
+    if use_cmd {
         return Ok(format!("cmd /c {}", raw));
     }
     Ok(raw)
+}
+
+// Match CRLF as one break and other unsupported Unicode scalars individually.
+static UNSUPPORTED_DELEGATE_TEXT: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\r\n|[^\p{L}\p{N}\p{M} ',.?]").expect("valid delegate text pattern")
+    });
+
+pub(crate) fn is_supported_delegate_text(text: &str) -> bool {
+    !UNSUPPORTED_DELEGATE_TEXT.is_match(text)
+}
+
+fn normalize_cmd_delegate_prompt(input: &str) -> std::borrow::Cow<'_, str> {
+    UNSUPPORTED_DELEGATE_TEXT.replace_all(input, |captures: &regex::Captures<'_>| {
+        match &captures[0] {
+            "\r\n" | "\r" | "\n" | "\u{b}" | "\u{c}" | "\u{85}" | "\u{2028}" | "\u{2029}" => " ",
+            _ => "'",
+        }
+    })
 }
 
 fn is_direct_known_agent_command(commandline: &str) -> bool {
@@ -2858,6 +2867,62 @@ mod tests {
         .unwrap();
 
         assert!(commandline.contains("--session-id 11111111-2222-3333-4444-555555555555"));
+    }
+
+    #[test]
+    fn delegate_text_context_echo_is_not_a_session_title() {
+        use crate::session_registry::{title_is_displayable, TERMINAL_CONTEXT_TITLE_MARKER};
+
+        let prompt = format!("Check status\n\n{TERMINAL_CONTEXT_TITLE_MARKER}1)\n```\nReady\n```");
+        for exe in ["custom.exe", "custom.cmd"] {
+            let launch = build_delegate_launch_commandline_with_session(
+                &base64_runtime(exe),
+                Some(&prompt),
+                None,
+            )
+            .unwrap();
+            let args = super::split_windows_commandline(&launch);
+            assert!(!title_is_displayable(None, args.last().unwrap()), "{exe}");
+        }
+        assert!(title_is_displayable(
+            None,
+            "Check Terminal Context for pane 1"
+        ));
+    }
+
+    #[test]
+    fn delegate_text_normalizes_only_cmd_startup_prompts() {
+        let plain = "检查  版本２, cafe\u{301} Ⅲ. What's next?";
+        for executable in ["copilot.exe", "copilot.cmd", "copilot.bat"] {
+            let runtime = base64_runtime(executable);
+            for prompt in [plain, "Today's notes: “你好” 🙂\tDone!"] {
+                let launch =
+                    build_delegate_launch_commandline_with_session(&runtime, Some(prompt), None)
+                        .unwrap();
+                let expected = if executable == "copilot.exe" || prompt == plain {
+                    prompt
+                } else {
+                    "Today's notes' '你好' ''Done'"
+                };
+                assert_eq!(
+                    super::split_windows_commandline(&launch).last().unwrap(),
+                    expected
+                );
+            }
+        }
+        let multiline = "a\r\nb\rc\nd\u{85}e\u{2028}f\u{2029}g";
+        for (exe, expected) in [("custom.cmd", "a b c d e f g"), ("custom.exe", multiline)] {
+            let launch = build_delegate_launch_commandline_with_session(
+                &base64_runtime(exe),
+                Some(multiline),
+                None,
+            )
+            .unwrap();
+            assert_eq!(
+                super::split_windows_commandline(&launch).last().unwrap(),
+                expected
+            );
+        }
     }
 
     #[test]

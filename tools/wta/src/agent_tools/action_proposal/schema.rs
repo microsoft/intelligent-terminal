@@ -198,6 +198,8 @@ pub struct McpCreateWorkspaceWire {
     pub profile: Option<String>,
 }
 
+const DELEGATE_TASK_RULE: &str = "Write `task` on a single line using only Unicode letters (including Chinese), numbers, combining marks, ASCII spaces and these ASCII punctuation marks: apostrophe ('), comma (,), period (.) and question mark (?).";
+
 /// Payload for `delegate_task_in_new_workspace`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -454,6 +456,11 @@ pub fn parse_mcp_action_payload(
                 MAX_RATIONALE_CHARS,
             )?;
             validate_mcp_required_text("task", &wire.task, MAX_INPUT_CHARS)?;
+            if !crate::coordinator::is_supported_delegate_text(&wire.task) {
+                return Err(ProposalError::Malformed(format!(
+                    "{DELEGATE_TASK_RULE} Rephrase the task and retry. Put paths in `working_directory`."
+                )));
+            }
             validate_mcp_optional_nonempty_text(
                 "working_directory",
                 wire.working_directory.as_deref(),
@@ -649,7 +656,7 @@ pub fn mcp_action_input_schema(tool: McpActionTool) -> serde_json::Value {
                     "minLength": 1,
                     "pattern": r"\S",
                     "maxLength": MAX_INPUT_CHARS,
-                    "description": "Self-contained task for the configured delegate agent, including the goal, relevant context, constraints, and completion criteria."
+                    "description": format!("Self-contained task for the configured delegate agent, including the goal, relevant context, constraints, and completion criteria. {DELEGATE_TASK_RULE}")
                 }),
             );
             properties.extend(mcp_workspace_properties());

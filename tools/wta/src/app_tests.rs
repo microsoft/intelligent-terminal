@@ -29816,6 +29816,62 @@ mod five_file_projection_requirements {
             .await
             .unwrap()
         }
+        for task in [
+            "First\r\nNext",
+            "Check\tit",
+            "检查。",
+            "Check!",
+            "It’s ready",
+            "Try 🙂",
+        ] {
+            let mut app = test_app();
+            app.delegate_agents = Some(Arc::new(std::sync::Mutex::new(
+                crate::coordinator::default_delegate_agent_runtimes(Some("copilot"), None, None),
+            )));
+            stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+            submit_proposal_prompt(&mut app, DEFAULT_TAB_ID);
+            let manager = Arc::new(ProposalChannelManager::new());
+            app.set_proposal_channels(Arc::clone(&manager));
+            let channel = manager
+                .issue(DEFAULT_TAB_ID.into(), 99, Some("pane-9".into()), false)
+                .unwrap();
+            let response = dispatch(
+                &mut app,
+                &manager,
+                "delegate_task_in_new_workspace",
+                json!({"summary":"Investigate", "task":task, "placement":"new_tab"}),
+            )
+            .await;
+            let result = &response["result"];
+            assert_eq!(result["structuredContent"]["status"], "rejected");
+            assert_eq!(result["structuredContent"]["retryable"], true);
+            let reason = result["content"][0]["text"].as_str().unwrap();
+            assert!(reason.contains("single line") && reason.contains("Rephrase"));
+            assert!(app.current_tab().pending_terminal_action_proposal.is_none());
+            assert!(app.current_tab().turn.recommendations().is_none());
+            assert!(app
+                .test_recommendation_rx
+                .as_mut()
+                .unwrap()
+                .try_recv()
+                .is_err());
+            manager
+                .validate_permission(DEFAULT_TAB_ID, &channel)
+                .unwrap();
+            let corrected = dispatch(
+                &mut app,
+                &manager,
+                "delegate_task_in_new_workspace",
+                json!({"summary":"Investigate", "task":"检查 版本２.", "placement":"new_tab"}),
+            )
+            .await;
+            assert_eq!(
+                corrected["result"]["structuredContent"]["status"],
+                "accepted"
+            );
+            assert!(app.current_tab().turn.recommendations().is_some());
+        }
+
         let line_break_expected = "Terminal action request rejected: malformed payload: This command contains a line break. Provide a single-line command, or, if the task needs multiple steps and the tool is available, propose delegating it with `delegate_task_in_new_workspace`.";
         let control_expected = "Terminal action request rejected: malformed payload: shell commands must not contain ASCII control characters (U+0000–U+001F or U+007F)";
         let separators = ["\r", "\n", "\r\n"].into_iter().map(str::to_string).chain(
@@ -29905,7 +29961,7 @@ mod five_file_projection_requirements {
     }
 
     #[test]
-    fn visual_wrap_and_multiline_delegation_remain_valid() {
+    fn visual_wrap_and_unicode_delegate_text_remain_valid() {
         let _locale = crate::test_support::lock_locale();
         rust_i18n::set_locale("en-US");
         let mut app = test_app();
@@ -29942,7 +29998,7 @@ mod five_file_projection_requirements {
         assert!(matches!(&execution.choice.actions[0],
             crate::coordinator::RecommendedAction::Send { input, .. } if input == &command));
 
-        let task = "Investigate λ\r\nKeep **markdown**\nReturn findings";
+        let task = "检查 版本２, cafe\u{301} Ⅲ. What's next?";
         let wire = crate::agent_tools::action_proposal::schema::parse_mcp_action_payload(
             McpActionTool::DelegateTaskInNewWorkspace,
             json!({"summary":"Investigate", "task":task, "placement":"new_tab"})
