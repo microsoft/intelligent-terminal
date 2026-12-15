@@ -13671,12 +13671,9 @@ mod tests {
         assert!(applied, "still applied (activity heartbeat update)");
 
         let row = reg.lookup(&sid).await.unwrap();
-        assert_eq!(
-            row.pane_session_id.as_deref(),
-            Some("helper-pane"),
-            "agent-pane row's pane_session_id must NOT be clobbered by \
-             a hook from a different pane; got {:?}",
-            row.pane_session_id
+        assert!(
+            row.pane_session_id.as_deref() == Some("helper-pane"),
+            "a hook from a different pane must preserve the agent-pane binding"
         );
         assert_eq!(
             row.origin,

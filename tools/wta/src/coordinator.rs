@@ -2885,13 +2885,13 @@ mod tests {
             );
             assert!(
                 commandline.contains("--session-id 11111111-2222-3333-4444-555555555555"),
-                "pinned flag missing: {commandline}"
+                "pinned --session-id flag missing"
             );
             let agent_pos = commandline.find(executable).expect("agent name present");
             let flag_pos = commandline.find("--session-id").unwrap();
             assert!(
                 flag_pos > agent_pos,
-                "--session-id must follow the agent, not attach to a cmd wrapper: {commandline}"
+                "--session-id must follow the agent, not attach to a cmd wrapper"
             );
         }
     }
@@ -2923,7 +2923,7 @@ mod tests {
 
         assert!(
             commandline.contains("--session-id 11111111-2222-3333-4444-555555555555"),
-            "adapter launch must be identified as a pinnable agent: {commandline}"
+            "adapter launch must be identified as a pinnable agent"
         );
     }
 
@@ -4459,11 +4459,11 @@ mod tests {
 
             assert!(
                 launch.starts_with("pwsh ") || launch.starts_with("powershell.exe "),
-                "mixed-case known batch command must use a PowerShell builder: {launch}"
+                "mixed-case known batch command must use a PowerShell builder"
             );
             assert!(
                 !launch.starts_with("cmd /c "),
-                "multiline prompt must not use cmd /c: {launch}"
+                "multiline prompt must not use cmd /c"
             );
         }
     }
