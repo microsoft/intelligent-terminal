@@ -2558,8 +2558,7 @@ pub(crate) const TERMINAL_CONTEXT_TITLE_MARKER: &str = "## Terminal Context (pan
 /// but actively replace a good title, and be re-adopted on every 5 s poll until
 /// the summary lands.
 pub(crate) fn title_is_injected_context_echo(title: &str) -> bool {
-    // CMD startup prompts replace the heading's punctuation with apostrophes.
-    title.contains(TERMINAL_CONTEXT_TITLE_MARKER) || title.contains("'' Terminal Context 'pane ")
+    title.contains(TERMINAL_CONTEXT_TITLE_MARKER)
 }
 
 /// Whether a `session/list` title reported for `cli` is fit to become a

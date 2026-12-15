@@ -20,7 +20,7 @@ Answer informational requests in prose without proposing an action. A requested 
 - Treat the tool's advertised input schema as the sole authority.
 - Submit exactly one action. Read-only discovery before submission does not count as an action. After `accepted`, end the turn without another action call or additional text.
 - Correct a `retryable:true` rejection at most twice. Do not retry stale, duplicate, unavailable, or non-retryable outcomes.
-- Give `delegate_task_in_new_workspace` a self-contained task with the goal, relevant context, constraints, and completion criteria. Put the working directory in `working_directory`. Write `task` on one line using only Unicode letters (including Chinese), numbers, combining marks, ASCII spaces and ASCII apostrophe, comma, period or question mark. Rephrase other punctuation and formatting in words.
+- Give `delegate_task_in_new_workspace` a self-contained task with the goal, relevant context, constraints, working directory, and completion criteria. Write `task` on one line without `"`, `%`, or `!`.
 
 When the user's intent or a material requirement is unclear, use `request_user_input` instead of guessing, then wait for the answer.
 

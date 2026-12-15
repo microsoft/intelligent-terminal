@@ -19,7 +19,7 @@ pub struct SupportedDelegateAgent {
     pub description: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DelegateAgentRuntime {
     pub id: String,
     pub name: String,
@@ -329,7 +329,10 @@ pub async fn run_recommendation_executor(
     delegate_agents: Arc<std::sync::Mutex<Vec<DelegateAgentRuntime>>>,
 ) {
     while let Some(mut exec) = rx.recv().await {
-        let delegate_agents = delegate_agents.lock().unwrap().clone();
+        let delegate_agents = match exec.context.delegate.take() {
+            Some(runtime) => vec![*runtime],
+            None => delegate_agents.lock().unwrap().clone(),
+        };
         if let Some(run) = exec.run {
             // Emit both on the consumer: a successful send can wake this task
             // before the UI finishes finalizing the confirmation.
@@ -1031,38 +1034,80 @@ fn build_delegate_launch_commandline(
                         pwsh_available(),
                     ));
                 }
-                let prompt = if use_cmd {
-                    normalize_cmd_delegate_prompt(input)
-                } else {
-                    std::borrow::Cow::Borrowed(input)
-                };
-                build_delegate_startup_prompt_commandline(resolved_ref, &prompt)?
+                build_delegate_startup_prompt_commandline(resolved_ref, input, use_cmd)?
             }
         },
     };
     if use_cmd {
+        // When the batch path itself is quoted, CMD consumes the outer pair.
+        if raw.starts_with('"')
+            && input.is_some()
+            && runtime.prompt_delivery == DelegatePromptDelivery::LaunchWithStartupPrompt
+        {
+            return Ok(format!("cmd /c \"{raw}\""));
+        }
         return Ok(format!("cmd /c {}", raw));
     }
     Ok(raw)
 }
 
-// Match CRLF as one break and other unsupported Unicode scalars individually.
-static UNSUPPORTED_DELEGATE_TEXT: std::sync::LazyLock<regex::Regex> =
-    std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"\r\n|[^\p{L}\p{N}\p{M} ',.?]").expect("valid delegate text pattern")
-    });
+const CMD_PROMPT_REPLACEMENTS: [char; 10] = [
+    '"', '%', '!', '\r', '\n', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}',
+];
 
-pub(crate) fn is_supported_delegate_text(text: &str) -> bool {
-    !UNSUPPORTED_DELEGATE_TEXT.is_match(text)
+fn normalize_cmd_delegate_prompt(input: &str) -> String {
+    input
+        .replace("\r\n", "'")
+        .replace(CMD_PROMPT_REPLACEMENTS, "'")
 }
 
-fn normalize_cmd_delegate_prompt(input: &str) -> std::borrow::Cow<'_, str> {
-    UNSUPPORTED_DELEGATE_TEXT.replace_all(input, |captures: &regex::Captures<'_>| {
-        match &captures[0] {
-            "\r\n" | "\r" | "\n" | "\u{b}" | "\u{c}" | "\u{85}" | "\u{2028}" | "\u{2029}" => " ",
-            _ => "'",
+/// Stage the same text that the selected proposal chat displays and Enter dispatches.
+pub(crate) fn prepare_delegate_prompts(
+    set: &mut RecommendationSet,
+    runtime: Option<DelegateAgentRuntime>,
+) -> Result<Option<DelegateAgentRuntime>> {
+    let Some(mut runtime) = runtime else {
+        return Ok(None);
+    };
+    let mut prompts = set
+        .choices
+        .iter_mut()
+        .flat_map(|choice| &mut choice.actions)
+        .filter_map(|action| match action {
+            RecommendedAction::OpenAndSend {
+                agent: Some(_),
+                input,
+                ..
+            } => Some(input),
+            _ => None,
+        })
+        .peekable();
+    if prompts.peek().is_none() {
+        return Ok(None);
+    }
+    runtime.commandline = resolve_commandline_executable(runtime.commandline.trim());
+    if runtime.prompt_delivery == DelegatePromptDelivery::LaunchWithStartupPrompt
+        && needs_shell_launch(&runtime.commandline)
+    {
+        // Prepare a single-line proposal before approval. Direct delegation can
+        // still use the existing multiline PowerShell transport for known agents.
+        for input in prompts {
+            *input = normalize_cmd_delegate_prompt(input);
+            // Count the complete command, reserving the launch-time UUID for
+            // agents that support it. CMD's limit is in UTF-16 code units.
+            let launch = build_delegate_launch_commandline(
+                &runtime,
+                Some(input),
+                Some("00000000-0000-0000-0000-000000000000"),
+            )?;
+            if launch.encode_utf16().count() > 8191 {
+                bail!(
+                    "The CMD launch exceeds 8191 characters. Shorten the delegated task and retry."
+                );
+            }
         }
-    })
+    }
+    Ok(Some(runtime))
 }
 
 fn is_direct_known_agent_command(commandline: &str) -> bool {
@@ -1483,7 +1528,11 @@ pub fn join_windows_commandline(args: &[&str]) -> String {
         .join(" ")
 }
 
-fn build_delegate_startup_prompt_commandline(commandline: &str, input: &str) -> Result<String> {
+fn build_delegate_startup_prompt_commandline(
+    commandline: &str,
+    input: &str,
+    use_cmd: bool,
+) -> Result<String> {
     let tokens = split_windows_commandline(commandline);
     if tokens.is_empty() {
         bail!("delegate agent runtime commandline is empty");
@@ -1497,6 +1546,10 @@ fn build_delegate_startup_prompt_commandline(commandline: &str, input: &str) -> 
     let profile = agent_registry::lookup_profile(exe);
     if let PromptFlag::Flag(flag) = profile.delegate_prompt_flag {
         args.push(flag);
+    }
+    if use_cmd {
+        let prompt = always_quote_windows_arg(&normalize_cmd_delegate_prompt(input));
+        return Ok(format!("{} {prompt}", join_windows_commandline(&args)));
     }
     args.push(input);
     Ok(join_windows_commandline(&args))
@@ -1866,6 +1919,10 @@ pub(crate) fn quote_windows_commandline_arg(arg: &str) -> String {
         return arg.to_string();
     }
 
+    always_quote_windows_arg(arg)
+}
+
+fn always_quote_windows_arg(arg: &str) -> String {
     let mut quoted = String::with_capacity(arg.len() + 2);
     quoted.push('"');
     let mut backslashes = 0usize;
@@ -2892,26 +2949,30 @@ mod tests {
 
     #[test]
     fn delegate_text_normalizes_only_cmd_startup_prompts() {
-        let plain = "检查  版本２, cafe\u{301} Ⅲ. What's next?";
+        let plain = "检查  版本２, cafe\u{301} Ⅲ. What's next? (A&B) 🙂 src/main.rs";
         for executable in ["copilot.exe", "copilot.cmd", "copilot.bat"] {
             let runtime = base64_runtime(executable);
-            for prompt in [plain, "Today's notes: “你好” 🙂\tDone!"] {
+            for (prompt, expected) in [
+                (plain, plain),
+                (
+                    "Today's notes: “你好” 🙂\tDone!",
+                    "Today's notes: “你好” 🙂\tDone'",
+                ),
+                ("R&D(版本_1-2)", "R&D(版本_1-2)"),
+                ("50%!", "50''"),
+            ] {
                 let launch =
                     build_delegate_launch_commandline_with_session(&runtime, Some(prompt), None)
                         .unwrap();
-                let expected = if executable == "copilot.exe" || prompt == plain {
-                    prompt
+                if executable == "copilot.exe" {
+                    assert!(launch.ends_with(&super::quote_windows_commandline_arg(prompt)));
                 } else {
-                    "Today's notes' '你好' ''Done'"
-                };
-                assert_eq!(
-                    super::split_windows_commandline(&launch).last().unwrap(),
-                    expected
-                );
+                    assert!(launch.ends_with(&format!("\"{expected}\"")), "{launch}");
+                }
             }
         }
         let multiline = "a\r\nb\rc\nd\u{85}e\u{2028}f\u{2029}g";
-        for (exe, expected) in [("custom.cmd", "a b c d e f g"), ("custom.exe", multiline)] {
+        for (exe, expected) in [("custom.cmd", "a'b'c'd'e'f'g"), ("custom.exe", multiline)] {
             let launch = build_delegate_launch_commandline_with_session(
                 &base64_runtime(exe),
                 Some(multiline),
@@ -2923,6 +2984,45 @@ mod tests {
                 expected
             );
         }
+    }
+
+    #[test]
+    fn delegate_text_batch_forwards_one_literal_argument() {
+        let dir = std::env::temp_dir().join(format!("delegate text {}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let shim = dir.join("custom.cmd");
+        std::fs::write(
+            &shim,
+            "@powershell.exe -NoProfile -File \"%~dp0record.ps1\" %*\r\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("record.ps1"),
+            "[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'args.json'), (ConvertTo-Json -InputObject @($args) -Compress))",
+        )
+        .unwrap();
+        let runtime = base64_runtime(&format!("\"{}\"", shim.display()));
+        for (prompt, expected) in [
+            (r"C:\资料\R&D(v1)\", r"C:\资料\R&D(v1)\"),
+            (
+                "Check \"draft\" 50%!\r\nRelease_1-2",
+                "Check 'draft' 50'''Release_1-2",
+            ),
+        ] {
+            let launch =
+                build_delegate_launch_commandline_with_session(&runtime, Some(prompt), None)
+                    .unwrap();
+            let output = std::process::Command::new("cmd.exe")
+                .arg("/d")
+                .raw_arg(launch.strip_prefix("cmd ").unwrap())
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            let args: Vec<String> =
+                serde_json::from_slice(&std::fs::read(dir.join("args.json")).unwrap()).unwrap();
+            assert_eq!(args, ["-i", expected]);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

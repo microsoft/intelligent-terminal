@@ -526,6 +526,7 @@ impl App {
                 submitted_at_unix_s,
                 context: TurnContext {
                     target_pane_id: source.clone(),
+                    ..TurnContext::default()
                 },
                 autofix,
             };

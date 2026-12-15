@@ -4276,7 +4276,6 @@ dependencies = [
  "image",
  "notify",
  "ratatui",
- "regex",
  "reqwest",
  "rust-i18n",
  "rust-i18n-support",

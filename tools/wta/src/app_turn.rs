@@ -234,6 +234,7 @@ impl App {
     ) -> DirectProposalEvaluation {
         use crate::agent_tools::action_proposal::schema::{
             build_recommendation_set, parse_mcp_action_payload, parse_proposal_payload,
+            ProposalError,
         };
 
         if !self.session_to_tab.contains_key(session_id) {
@@ -289,21 +290,38 @@ impl App {
             Ok(wire) => wire,
             Err(error) => return DirectProposalEvaluation::Rejected(error),
         };
-        let configured_delegate_id = self
+        let configured_delegate = self
             .delegate_agents
             .as_ref()
             .and_then(|shared| shared.lock().ok())
-            .and_then(|guard| guard.first().map(|runtime| runtime.id.clone()));
-        let recommendations = match build_recommendation_set(
+            .and_then(|guard| guard.first().cloned());
+        let mut recommendations = match build_recommendation_set(
             &wire,
             is_autofix,
-            configured_delegate_id.as_deref(),
+            configured_delegate
+                .as_ref()
+                .map(|runtime| runtime.id.as_str()),
             active_target,
             self.pane_id.as_deref(),
         ) {
             Ok(set) => set,
             Err(error) => return DirectProposalEvaluation::Rejected(error),
         };
+
+        let delegate = match crate::coordinator::prepare_delegate_prompts(
+            &mut recommendations,
+            configured_delegate,
+        ) {
+            Ok(delegate) => delegate,
+            Err(error) => {
+                return DirectProposalEvaluation::Rejected(ProposalError::Malformed(
+                    error.to_string(),
+                ))
+            }
+        };
+        if let Some(prompt) = self.session_tab_mut(session_id).turn.prompt_mut() {
+            prompt.context.delegate = delegate.map(Box::new);
+        }
 
         self.session_tab_mut(session_id)
             .pending_terminal_action_proposal = Some(PendingTerminalActionProposal {
