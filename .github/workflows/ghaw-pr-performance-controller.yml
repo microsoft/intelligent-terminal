@@ -23,6 +23,8 @@ jobs:
     outputs:
       pr_number: ${{ steps.admission.outputs.pr_number }}
       head_sha: ${{ steps.admission.outputs.head_sha }}
+      base_sha: ${{ steps.admission.outputs.base_sha }}
+      base_ref: ${{ steps.admission.outputs.base_ref }}
       ci_run_id: ${{ steps.admission.outputs.ci_run_id }}
       ci_run_attempt: ${{ steps.admission.outputs.ci_run_attempt }}
       applicable: ${{ steps.plan.outputs.applicable }}
@@ -328,6 +330,8 @@ jobs:
           RUN_OUTCOME: ${{ needs.performance-review.result }}
           REVIEW_MODE: ${{ needs.performance-review.outputs.review_mode }}
           REVIEWED_HEAD_SHA: ${{ needs.performance-review.outputs.head_sha }}
+          EXPECTED_BASE_SHA: ${{ needs.performance-review.outputs.base_sha }}
+          EXPECTED_BASE_REF: ${{ needs.performance-review.outputs.base_ref }}
           COMPARISON_BASE_SHA: ${{ needs.performance-review.outputs.comparison_base_sha }}
           CONTROLLER_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           WORKER_RUN_URL: ${{ needs.performance-review.outputs.worker_run_url }}
@@ -346,8 +350,9 @@ jobs:
               const { data: pr } = await github.rest.pulls.get({
                 ...context.repo, pull_number: Number(process.env.PR_NUMBER)
               });
-              if (pr.head.sha !== process.env.REVIEWED_HEAD_SHA) {
-                core.warning("Incremental skip check not published: PR head changed.");
+              if (pr.head.sha !== process.env.REVIEWED_HEAD_SHA ||
+                  pr.base.sha !== process.env.EXPECTED_BASE_SHA || pr.base.ref !== process.env.EXPECTED_BASE_REF) {
+                core.warning("Incremental skip check not published: PR head or base changed.");
                 return;
               }
               const conclusion = process.env.RUN_OUTCOME;

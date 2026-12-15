@@ -238,7 +238,7 @@ test('preparation reads metadata only from the owning repository and preserves i
 async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead = 'a'.repeat(40),
     outcome = 'success', comments = [], failComment = false, commentSequence, headSequence,
     store = { comments: structuredClone(comments) }, runId = 100, runAttempt = '1',
-    workerRunId = '101', afterCommentRead, reviewMode = 'full' } = {}) {
+    workerRunId = '101', afterCommentRead, reviewMode = 'full', currentBase = 'b'.repeat(40), currentBaseRef = 'main' } = {}) {
     const root = temporaryDirectory('performance-delivery-');
     const checks = [];
     const posted = [];
@@ -272,7 +272,8 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
             updateComment: writeComment,
         },
         pulls: { async get() {
-            return { data: { head: { sha: headSequence?.[Math.min(headRead++, headSequence.length - 1)] ?? currentHead } } };
+            return { data: { head: { sha: headSequence?.[Math.min(headRead++, headSequence.length - 1)] ?? currentHead },
+                base: { sha: currentBase, ref: currentBaseRef } } };
         } },
     }, async paginate() {
         const snapshot = structuredClone(commentSequence?.[Math.min(commentRead, commentSequence.length - 1)] ?? store.comments);
@@ -300,6 +301,7 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
             env: { GITHUB_RUN_ATTEMPT: runAttempt, GITHUB_WORKSPACE: process.cwd(), RUNNER_TEMP: root,
                 PR_NUMBER: '42', WORKER_RUN_ID: workerRunId, RUN_OUTCOME: outcome, REVIEW_MODE: reviewMode,
                 REVIEWED_HEAD_SHA: 'a'.repeat(40), COMPARISON_BASE_SHA: 'c'.repeat(40),
+                EXPECTED_BASE_SHA: 'b'.repeat(40), EXPECTED_BASE_REF: 'main',
                 CI_RUN_ID: '99', CI_RUN_ATTEMPT: '3',
                 CONTROLLER_RUN_URL: `https://github.com/owner/repo/actions/runs/${runId}`,
                 WORKER_RUN_URL: workerRunId ? 'https://github.com/owner/repo/actions/runs/101' : '',
@@ -397,9 +399,11 @@ test('AI skip publishes current native status without changing the prior Convers
         assert.deepEqual(result.posted, []);
         assert.deepEqual(result.store.comments, comments);
     }
-    const stale = await reportRun(undefined, { reviewMode: 'skip', currentHead: 'b'.repeat(40) });
-    assert.equal(stale.check, undefined);
-    assert.match(stale.warnings[0], /PR head changed/);
+    for (const drift of [{ currentHead: 'b'.repeat(40) }, { currentBase: 'c'.repeat(40) }, { currentBaseRef: 'release' }]) {
+        const stale = await reportRun(undefined, { reviewMode: 'skip', ...drift });
+        assert.equal(stale.check, undefined);
+        assert.match(stale.warnings[0], /PR head or base changed/);
+    }
 });
 
 test('publication has its own trusted checkout and receives producer outputs rather than its own job status', () => {
