@@ -2924,6 +2924,17 @@ namespace winrt::TerminalApp::implementation
 
         const auto item = _tabItems.GetAt(from);
         const auto display = _displayItems.GetAt(from);
+        // The TreeView keeps selection on its own TreeViewNode, not on the
+        // TabViewItem. Removing the selected root item during a reorder destroys
+        // that node while WinUI's selected-node vector still references it.
+        // Clear native selection first; _syncViewportItems restores the tab
+        // after the root items have reached their new order.
+        if (SelectedItem())
+        {
+            const auto previousSync = std::exchange(_syncingViewportSelection, true);
+            const auto endSync = wil::scope_exit([&]() noexcept { _syncingViewportSelection = previousSync; });
+            SidebarTree().SelectedItem(nullptr);
+        }
         _syncingNativeReorder = true;
         auto endSync = wil::scope_exit([&]() noexcept {
             _syncingNativeReorder = false;

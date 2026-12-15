@@ -211,6 +211,8 @@
     <value>L’option de correction automatique est gérée par votre organisation.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Reprenez vos agents après le redémarrage de Terminal</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Restaurez la disposition précédente de vos fenêtres et vos sessions d’agents au démarrage de Terminal.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Sessions</value>
   </data>

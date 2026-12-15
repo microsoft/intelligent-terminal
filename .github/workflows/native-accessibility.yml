@@ -74,11 +74,13 @@ jobs:
             throw 'Trusted harness checkout does not match the immutable revision.'
           }
       - name: Download original build TestHost payload
+        id: payload
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: ci-accessibility-testhost-${{ github.run_id }}-${{ inputs.payload-attempt }}
           path: ${{ env.ACCESSIBILITY_PAYLOAD }}
       - name: Acquire pinned Axe.Windows CLI
+        id: axe
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -95,6 +97,7 @@ jobs:
           "AXE_WINDOWS_PATH=$(Join-Path $destination 'AxeWindowsCLI.exe')" |
             Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Install test host framework dependencies
+        id: dependencies
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -183,6 +186,48 @@ jobs:
             -AxePath $env:AXE_WINDOWS_PATH `
             -OutputDirectory "$env:ACCESSIBILITY_RESULTS" `
             -SourceSha $env:SOURCE_SHA
+      - name: Record native discovery outcomes
+        if: always()
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ inputs.head-sha }}
+          TRUSTED_SHA: ${{ inputs.trusted-sha }}
+          PAYLOAD_OUTCOME: ${{ steps.payload.outcome }}
+          AXE_OUTCOME: ${{ steps.axe.outcome }}
+          DEPENDENCIES_OUTCOME: ${{ steps.dependencies.outcome }}
+          FRE_OUTCOME: ${{ steps.fre.outcome }}
+          AGENTS_OUTCOME: ${{ steps.agents.outcome }}
+          FRE_SETTINGS_OUTCOME: ${{ steps.fre-settings.outcome }}
+          SIDEBAR_OUTCOME: ${{ steps.sidebar.outcome }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path $env:ACCESSIBILITY_RESULTS | Out-Null
+          $stages = [ordered]@{
+            payload = $env:PAYLOAD_OUTCOME
+            axe = $env:AXE_OUTCOME
+            dependencies = $env:DEPENDENCIES_OUTCOME
+          }
+          $scans = [ordered]@{
+            fre = $env:FRE_OUTCOME
+            agents = $env:AGENTS_OUTCOME
+            'fre-settings' = $env:FRE_SETTINGS_OUTCOME
+            sidebar = $env:SIDEBAR_OUTCOME
+          }
+          $incomplete = @(@($stages.Values) + @($scans.Values) |
+            Where-Object { $_ -ne 'success' })
+          [ordered]@{
+            version = 1
+            source_sha = $env:SOURCE_SHA
+            trusted_sha = $env:TRUSTED_SHA
+            run_id = $env:GITHUB_RUN_ID
+            attempt = $env:GITHUB_RUN_ATTEMPT
+            status = $(if ($incomplete.Count -gt 0) { 'incomplete' } else { 'scan-results-available' })
+            selection = 'Caller-selected Axe.Windows smoke; discovery only, not fix validation.'
+            selected_surfaces = @($scans.Keys)
+            stages = $stages
+            scans = $scans
+          } | ConvertTo-Json -Depth 5 |
+            Set-Content -LiteralPath (Join-Path $env:ACCESSIBILITY_RESULTS 'native-outcome.json') -Encoding utf8
       - name: Record native CI results
         id: results
         if: always()

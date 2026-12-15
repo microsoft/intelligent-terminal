@@ -998,6 +998,15 @@
     <value>在所有終端機視窗中使用側邊欄</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>變更索引標籤配置需要重新啟動</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>請重新啟動 Windows Terminal 以套用新的索引標籤配置。</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>索引標籤列</value>
+  </data>
   <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
     <value>您可以在進階設定檔設定中設定終止行為。</value>
   </data>
@@ -1270,6 +1279,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="FreOverlay_ErrorDetectionAutoFixOption.Content" xml:space="preserve"><value>偵測並修正錯誤</value><comment>Dropdown option that detects shell errors and automatically sends failed commands to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
   <data name="FreOverlay_ErrorDetectionOffOption.Content" xml:space="preserve"><value>關閉</value><comment>Dropdown option that disables automatic shell error detection.</comment></data>
   <data name="FreOverlay_ErrorDetectionAutoFixPolicyLocked" xml:space="preserve"><value>自動修正選項由您的組織管理。</value><comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment></data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>重新啟動 Terminal 後繼續使用智能體</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>啟動 Terminal 時還原先前的視窗配置和智能體工作階段。</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>工作階段</value>
   </data>

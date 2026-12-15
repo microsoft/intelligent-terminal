@@ -11,6 +11,8 @@ engine:
   model: auto
   bare: true
 timeout-minutes: 5
+imports:
+  - shared/review-evidence.md
 max-ai-credits: 100
 checkout:
   ref: ${{ github.workflow_sha }}

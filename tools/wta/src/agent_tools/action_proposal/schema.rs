@@ -23,8 +23,8 @@
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::coordinator::{
-    validate_recommendation_set, OpenTarget, RecommendationChoice, RecommendationSet,
-    RecommendedAction,
+    validate_recommendation_set, validate_shell_command_input, OpenTarget, RecommendationChoice,
+    RecommendationSet, RecommendedAction, ShellCommandInputError,
 };
 
 /// The only wire schema version this build understands. Bumped only on a
@@ -387,6 +387,7 @@ pub fn parse_mcp_action_payload(
                 MAX_RATIONALE_CHARS,
             )?;
             validate_mcp_required_text("command", &wire.command, MAX_INPUT_CHARS)?;
+            validate_proposal_shell_command(&wire.command)?;
             (
                 wire.summary,
                 wire.reason.unwrap_or_default(),
@@ -408,6 +409,9 @@ pub fn parse_mcp_action_payload(
                 wire.command.as_deref(),
                 MAX_INPUT_CHARS,
             )?;
+            if let Some(command) = wire.command.as_deref() {
+                validate_proposal_shell_command(command)?;
+            }
             validate_mcp_optional_nonempty_text(
                 "working_directory",
                 wire.working_directory.as_deref(),
@@ -560,7 +564,7 @@ fn mcp_command_property(destination: &str) -> serde_json::Value {
         "minLength": 1,
         "pattern": r"\S",
         "maxLength": MAX_INPUT_CHARS,
-        "description": format!("Exact shell command to run {destination}.")
+        "description": format!("Exact single-line shell command to run {destination}, without ASCII control characters (U+0000–U+001F or U+007F).")
     })
 }
 
@@ -570,7 +574,7 @@ fn mcp_create_workspace_command_property() -> serde_json::Value {
         "minLength": 1,
         "pattern": r"\S",
         "maxLength": MAX_INPUT_CHARS,
-        "description": "Command to run after creating the workspace. Omit only when the requested outcome is an empty workspace."
+        "description": "Single-line shell command without ASCII control characters (U+0000–U+001F or U+007F) to run after creating the workspace. Omit only when the requested outcome is an empty workspace."
     })
 }
 
@@ -739,6 +743,7 @@ pub fn build_recommendation_set(
         check_len("title", &choice.title, MAX_TITLE_CHARS)?;
         check_len("rationale", &choice.rationale, MAX_RATIONALE_CHARS)?;
         check_len("input", input, MAX_INPUT_CHARS)?;
+        validate_proposal_shell_command(input)?;
         let set = RecommendationSet {
             recommended_choice: Some(choice.choice),
             choices: vec![RecommendationChoice {
@@ -805,6 +810,7 @@ fn convert_terminal_agent_action(
     match action {
         ProposalActionWire::Send { input } => {
             check_len("input", input, MAX_INPUT_CHARS)?;
+            validate_proposal_shell_command(input)?;
             Ok(RecommendedAction::Send {
                 parent: require_active_target(trusted_active_target)?,
                 input: input.clone(),
@@ -834,6 +840,9 @@ fn convert_terminal_agent_action(
             profile,
         } => {
             check_len("input", input, MAX_INPUT_CHARS)?;
+            if !delegate {
+                validate_proposal_shell_command(input)?;
+            }
             Ok(RecommendedAction::OpenAndSend {
                 target: (*target).into(),
                 parent: panel_parent(*target, trusted_active_target)?,
@@ -846,6 +855,15 @@ fn convert_terminal_agent_action(
             })
         }
     }
+}
+
+fn validate_proposal_shell_command(input: &str) -> Result<(), ProposalError> {
+    validate_shell_command_input(input).map_err(|error| match error {
+        ShellCommandInputError::Empty => ProposalError::PolicyViolation(error.to_string()),
+        ShellCommandInputError::EmptyWithLineBreak
+        | ShellCommandInputError::LineBreak
+        | ShellCommandInputError::AsciiControl => ProposalError::Malformed(error.to_string()),
+    })
 }
 
 fn require_active_target(active_target: Option<&str>) -> Result<String, ProposalError> {
@@ -1885,6 +1903,77 @@ mod tests {
         }
         let err = build_recommendation_set(&wire, false, None, Some("pane-123"), None).unwrap_err();
         assert!(matches!(err, ProposalError::PolicyViolation(_)));
+    }
+
+    #[test]
+    fn shell_error_mapping_preserves_empty_and_control_diagnostics() {
+        let empty = "field 'input' must not be empty";
+        let line_break = "This command contains a line break. Provide a single-line command, or, if the task needs multiple steps and the tool is available, propose delegating it with `delegate_task_in_new_workspace`.";
+        let control =
+            "shell commands must not contain ASCII control characters (U+0000–U+001F or U+007F)";
+        for (input, malformed, expected) in [
+            ("", false, empty),
+            (" \t\u{b}\u{c} ", false, empty),
+            ("\r", true, empty),
+            ("\n", true, empty),
+            (" \r\n\t", true, empty),
+            (concat!("first", "\r\n", "second"), true, line_break),
+            (concat!("first", "\t", "second"), true, control),
+        ] {
+            let error = validate_proposal_shell_command(input).unwrap_err();
+            match error {
+                ProposalError::Malformed(message) => {
+                    assert!(malformed, "{input:?}");
+                    assert_eq!(message, expected);
+                }
+                ProposalError::PolicyViolation(message) => {
+                    assert!(!malformed, "{input:?}");
+                    assert_eq!(message, expected);
+                }
+                other => panic!("unexpected error for {input:?}: {other:?}"),
+            }
+        }
+        for input in ["  echo '你好 λ 👩‍💻 e\u{301}'  ", "echo a\u{2028}b\u{2029}c"] {
+            assert!(validate_proposal_shell_command(input).is_ok());
+        }
+    }
+
+    #[test]
+    fn shell_error_mapping_preserves_entry_length_and_empty_ordering() {
+        let too_long = "x".repeat(MAX_INPUT_CHARS + 1);
+        let too_long_with_line_break = format!("{}\n", "x".repeat(MAX_INPUT_CHARS));
+        let empty_too_long = " ".repeat(MAX_INPUT_CHARS + 1);
+        for input in [&too_long, &too_long_with_line_break, &empty_too_long] {
+            for mut wire in [terminal_agent_wire(), autofix_wire()] {
+                let is_autofix = wire.origin == ProposalOrigin::Autofix;
+                wire.choices[0].actions[0] = ProposalActionWire::Send {
+                    input: input.clone(),
+                };
+                assert!(matches!(
+                    build_recommendation_set(&wire, is_autofix, None, Some("pane"), None),
+                    Err(ProposalError::PolicyViolation(message))
+                        if message == format!("input exceeds {MAX_INPUT_CHARS} characters")
+                ));
+            }
+            for tool in [
+                McpActionTool::RunCommandInCurrentShell,
+                McpActionTool::CreateWorkspace,
+            ] {
+                let mut payload = json!({"summary":"Command", "command":input});
+                if tool == McpActionTool::CreateWorkspace {
+                    payload["placement"] = json!("new_tab");
+                }
+                let expected = if input.trim().is_empty() {
+                    "field `command` must not be empty or whitespace-only".to_string()
+                } else {
+                    format!("field `command` exceeds {MAX_INPUT_CHARS} characters")
+                };
+                assert!(matches!(
+                    parse_mcp_action_payload(tool, &serde_json::to_vec(&payload).unwrap(), false),
+                    Err(ProposalError::Malformed(message)) if message == expected
+                ));
+            }
+        }
     }
 
     #[test]

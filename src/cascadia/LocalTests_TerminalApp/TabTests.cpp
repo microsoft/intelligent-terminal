@@ -110,6 +110,11 @@ namespace TerminalAppLocalTests
         public winrt::TerminalApp::implementation::BasicPaneEvents
     {
     public:
+        TestSettingsPaneContent(const Media::Brush& background = nullptr) :
+            _background{ background }
+        {
+        }
+
         FrameworkElement GetRoot() { return _root; }
         void UpdateSettings(const CascadiaSettings&) {}
         winrt::Windows::Foundation::Size MinimumSize() { return { 1, 1 }; }
@@ -119,13 +124,14 @@ namespace TerminalAppLocalTests
         bool ReadOnly() { return false; }
         winrt::hstring Icon() { return L"\xE713"; }
         winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color> TabColor() { return nullptr; }
-        winrt::Windows::UI::Xaml::Media::Brush BackgroundBrush() { return nullptr; }
+        winrt::Windows::UI::Xaml::Media::Brush BackgroundBrush() { return _background; }
         INewContentArgs GetNewTerminalArgs(BuildStartupKind) { return BaseContentArgs{ L"settings" }; }
         void Focus(FocusState) {}
         void Close() {}
 
     private:
         Grid _root;
+        Media::Brush _background;
     };
 
     static FrameworkElement _findProgressElement(const FrameworkElement& root, const winrt::hstring& name)
@@ -631,6 +637,10 @@ namespace TerminalAppLocalTests
         TEST_METHOD(NativeAgentPreHookPersistenceRestoresTabAndSplit);
         TEST_METHOD(HorizontalNativeIconSelectionAppliesTemplateAgainWithReusableMasks);
         TEST_METHOD(VerticalTabThemeChangesDoNotReprojectPanes);
+        TEST_METHOD(TabThemeReevaluatesMutableTerminalBackground);
+        TEST_METHOD(TabThemeReevaluatesAccentResourcesAndRowContrast);
+        TEST_METHOD(TabThemeRestoresReplacedVisualResources);
+        TEST_METHOD(VerticalTabSelectionRetainsThemedPreviousAndCurrentColors);
         TEST_METHOD(VerticalTabColorsFollowSidebarTheme);
         TEST_METHOD(VerticalTabStripUsesNativeInteractionStates);
         TEST_METHOD(VerticalTabStripContrastsRenderedColors);
@@ -718,6 +728,8 @@ namespace TerminalAppLocalTests
         TEST_METHOD(VerticalTabHistoryRecyclingPreservesRowInsets);
         TEST_METHOD(VerticalTabHistoryWslDistroMetadata);
         TEST_METHOD(VerticalTabHistoryCurrentSessionTracksPane);
+        TEST_METHOD(VerticalTabSelectionCoalescesHistoryCurrentRefresh);
+        TEST_METHOD(VerticalTabSelectionHistoryRefreshRecoversAfterThemeFailure);
         TEST_METHOD(VerticalTabHistoryKeepRunningTracksOwningTab);
         TEST_METHOD(VerticalTabHistoryHeadlessRestoreChangesWindow);
         TEST_METHOD(VerticalTabHistoryKeepRunningFollowsPaneTransfer);
@@ -9408,7 +9420,6 @@ namespace TerminalAppLocalTests
                             L"C:\\Agent Tools\\" + std::wstring{ agent } + (batch ? L".cmd" : L".exe"),
                             agent,
                             L"model with spaces",
-                            L"plan",
                             L"--resume old-session");
                     }
                     NewTerminalArgs args;
@@ -10217,12 +10228,13 @@ namespace TerminalAppLocalTests
             const auto copy = settings.DuplicateProfile(profile);
             VERIFY_ARE_EQUAL(profile.AgentProfileId(), copy.AgentProfileId());
             VERIFY_ARE_EQUAL(profile.AgentProfileModel(), copy.AgentProfileModel());
-            VERIFY_ARE_EQUAL(profile.AgentProfilePermissionMode(), copy.AgentProfilePermissionMode());
             VERIFY_ARE_EQUAL(profile.AgentProfileArguments(), copy.AgentProfileArguments());
             VERIFY_ARE_EQUAL(profile.AgentProfileResumeArguments(), copy.AgentProfileResumeArguments());
             VERIFY_ARE_EQUAL(profile.DefaultSplitProfile(), copy.DefaultSplitProfile());
             VERIFY_IS_FALSE(copy.HasCommandline());
-            VERIFY_IS_TRUE(winrt::Microsoft::Terminal::Settings::TerminalSettings::CreateWithProfile(settings, copy).DefaultSettings()->UsesManagedAgentCommand());
+            const auto copiedSettings = winrt::Microsoft::Terminal::Settings::TerminalSettings::CreateWithProfile(settings, copy).DefaultSettings();
+            VERIFY_IS_TRUE(copiedSettings->UsesManagedAgentCommand());
+            VERIFY_IS_TRUE(std::wstring_view{ copiedSettings->Commandline() }.find(L"--permission-mode") == std::wstring_view::npos);
             const winrt::hstring edited{ L"claude --model handwritten --custom-option" };
             profile.Commandline(edited);
             const auto editedCopy = settings.DuplicateProfile(profile);
@@ -20301,6 +20313,169 @@ namespace TerminalAppLocalTests
         });
     }
 
+    void TabTests::VerticalTabSelectionCoalescesHistoryCurrentRefresh()
+    {
+        using Item = winrt::TerminalApp::TabStripHistoryItem;
+        struct CountingHistoryItems :
+            winrt::implements<CountingHistoryItems, IObservableVector<Item>, IVector<Item>, IVectorView<Item>, IIterable<Item>>,
+            winrt::observable_vector_base<CountingHistoryItems, Item>
+        {
+            std::vector<Item> values;
+            uint32_t firstItemReads = 0;
+            auto& get_container() noexcept { return values; }
+            const auto& get_container() const noexcept { return values; }
+            Item GetAt(const uint32_t index)
+            {
+                firstItemReads += index == 0;
+                return values.at(index);
+            }
+        };
+
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        const auto first = winrt::make_self<TestConnection>(winrt::guid{ L"{15a970e1-676f-440e-b250-e93717c1edc3}" }, State::Connected);
+        const auto second = winrt::make_self<TestConnection>(winrt::guid{ L"{15a970e1-676f-440e-b250-e93717c1edc4}" }, State::Connected);
+        const auto page = _commonSetup(*first, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto firstTab = page->_GetFocusedTabImpl();
+            const auto secondTab = page->_GetTabImpl(page->_CreateNewTabFromPane(
+                page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *second)));
+            const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
+            page->_tabStrip.HistoryActive(true);
+            strip->SetRepresentedHistorySessions({});
+            const auto makeItem = [](const winrt::guid& pane) {
+                auto item = winrt::make<winrt::TerminalApp::implementation::TabStripHistoryItem>();
+                item.SessionId(winrt::to_hstring(pane));
+                item.PaneSessionId(winrt::to_hstring(pane));
+                item.IsLive(true);
+                return item;
+            };
+            const auto firstItem = makeItem(first->SessionId());
+            const auto secondItem = makeItem(second->SessionId());
+            strip->CommitHistorySnapshot({ firstItem, secondItem });
+            const auto originalHistory = strip->_historyItems;
+            const auto history = winrt::make_self<CountingHistoryItems>();
+            for (const auto& item : originalHistory)
+            {
+                history->values.push_back(item);
+            }
+            strip->_historyItems = *history;
+            const auto restoreHistory = wil::scope_exit([&]() noexcept { strip->_historyItems = originalHistory; });
+            const auto display = strip->DisplayItemForTab(firstTab->TabViewItem());
+            const auto paneRow = display.PaneItems().GetAt(0);
+            uint32_t projections = 0;
+            const auto changed = display.PropertyChanged(winrt::auto_revoke, [&](auto&&, const auto& args) {
+                projections += args.PropertyName() == L"SearchText";
+            });
+            uint32_t colorNotifications = 0;
+            const auto observeColor = [&]() {
+                ++colorNotifications;
+                VERIFY_ARE_EQUAL(0u, history->firstItemReads);
+                VERIFY_IS_FALSE(page->_pendingSidebarUpdates);
+            };
+            const auto firstToken = firstTab->TabColorChanged(observeColor);
+            const auto secondToken = secondTab->TabColorChanged(observeColor);
+            auto revokeColors = wil::scope_exit([&]() noexcept {
+                firstTab->TabColorChanged(firstToken);
+                secondTab->TabColorChanged(secondToken);
+            });
+
+            for (const auto expanded : { false, true })
+            {
+                strip->_historyExpanded = expanded;
+                for (const auto& tab : { firstTab, secondTab })
+                {
+                    // Measure one real refresh for this target, then require exactly
+                    // the same history traversal count for the entire selection.
+                    page->_changingTabLayout = true;
+                    page->_selectedTabItem(tab->TabViewItem());
+                    page->_changingTabLayout = false;
+                    history->firstItemReads = 0;
+                    page->_UpdateSidebarHistoryCurrentSession();
+                    const auto singleRefreshReads = history->firstItemReads;
+                    VERIFY_IS_TRUE(singleRefreshReads > 0);
+                    strip->SetCurrentHistoryItem(tab == firstTab ? secondItem : firstItem,
+                                                 tab == firstTab ? secondTab->TabViewItem() : firstTab->TabViewItem());
+                    history->firstItemReads = 0;
+                    colorNotifications = 0;
+                    page->_UpdatedSelectedTab(*tab);
+                    VERIFY_ARE_EQUAL(page->_tabs.Size(), colorNotifications);
+                    VERIFY_ARE_EQUAL(singleRefreshReads, history->firstItemReads);
+                    VERIFY_ARE_EQUAL(tab == firstTab, firstItem.IsCurrent());
+                    VERIFY_ARE_EQUAL(tab == secondTab, secondItem.IsCurrent());
+                    VERIFY_IS_TRUE(strip->DisplayItemForTab(firstTab->TabViewItem()) == display);
+                    VERIFY_IS_TRUE(display.PaneItems().GetAt(0) == paneRow);
+                    VERIFY_ARE_EQUAL(0u, projections);
+                    VERIFY_IS_FALSE(page->_pendingSidebarUpdates);
+                    VERIFY_IS_FALSE(page->_sidebarUpdateFlushQueued);
+                    VERIFY_IS_FALSE(page->_deferSidebarHistoryCurrentSessionRefresh);
+                    VERIFY_IS_TRUE(history->values[0] == originalHistory.GetAt(0));
+                    VERIFY_IS_TRUE(history->values[1] == originalHistory.GetAt(1));
+                }
+            }
+
+            {
+                const auto restoreDeferral = wil::scope_exit([&]() noexcept { page->_deferSidebarHistoryCurrentSessionRefresh = false; });
+                page->_deferSidebarHistoryCurrentSessionRefresh = true;
+                history->firstItemReads = 0;
+                page->_UpdatedSelectedTab(*secondTab);
+                VERIFY_ARE_EQUAL(0u, history->firstItemReads);
+                VERIFY_IS_TRUE(page->_deferSidebarHistoryCurrentSessionRefresh);
+            }
+
+            firstTab->TabColorChanged(firstToken);
+            secondTab->TabColorChanged(secondToken);
+            revokeColors.release();
+            history->firstItemReads = 0;
+            secondTab->SetRuntimeTabColor(winrt::Windows::UI::Colors::DarkBlue());
+            VERIFY_IS_TRUE(history->firstItemReads > 0);
+            VERIFY_ARE_EQUAL(winrt::Windows::UI::Colors::DarkBlue(),
+                             secondItem.CurrentBackground().as<Media::SolidColorBrush>().Color());
+        });
+    }
+
+    void TabTests::VerticalTabSelectionHistoryRefreshRecoversAfterThemeFailure()
+    {
+        using RuntimeTab = winrt::TerminalApp::Tab;
+        struct FailingThemeTabs :
+            winrt::implements<FailingThemeTabs, IObservableVector<RuntimeTab>, IVector<RuntimeTab>, IVectorView<RuntimeTab>, IIterable<RuntimeTab>>,
+            winrt::observable_vector_base<FailingThemeTabs, RuntimeTab>
+        {
+            std::vector<RuntimeTab> values;
+            const bool* deferred = nullptr;
+            bool failedDuringTheme = false;
+            auto& get_container() noexcept { return values; }
+            const auto& get_container() const noexcept { return values; }
+            auto First()
+            {
+                if (deferred && *deferred)
+                {
+                    failedDuringTheme = true;
+                    throw winrt::hresult_error{ E_FAIL };
+                }
+                return winrt::observable_vector_base<FailingThemeTabs, RuntimeTab>::First();
+            }
+        };
+
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            const auto originalTabs = page->_tabs;
+            const auto failingTabs = winrt::make_self<FailingThemeTabs>();
+            for (const auto& value : originalTabs)
+            {
+                failingTabs->values.push_back(value);
+            }
+            failingTabs->deferred = &page->_deferSidebarHistoryCurrentSessionRefresh;
+            page->_tabs = *failingTabs;
+            const auto restoreTabs = wil::scope_exit([&]() noexcept { page->_tabs = originalTabs; });
+            page->_UpdatedSelectedTab(*tab);
+            VERIFY_IS_TRUE(failingTabs->failedDuringTheme);
+            VERIFY_IS_FALSE(page->_deferSidebarHistoryCurrentSessionRefresh);
+            tab->SetRuntimeTabColor(winrt::Windows::UI::Colors::DarkBlue());
+            VERIFY_IS_FALSE(page->_pendingSidebarUpdates);
+        });
+    }
+
     void TabTests::VerticalTabHistoryCurrentSessionColors()
     {
         HistoryTestView view;
@@ -27584,12 +27759,28 @@ namespace TerminalAppLocalTests
         TestOnUIThread([&]() {
             const auto tab = page->_GetFocusedTabImpl();
             VERIFY_IS_NOT_NULL(tab);
+            const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
+            page->_tabStrip.SelectedItem(tab->TabViewItem());
+            uint32_t selectionChanges = 0;
+            const auto selectionToken = page->_tabStrip.SelectionChanged([&](auto&&, auto&&) {
+                ++selectionChanges;
+            });
+            const auto revokeSelection = wil::scope_exit([&]() {
+                page->_tabStrip.SelectionChanged(selectionToken);
+            });
             for (uint32_t i = 0; i < 128; ++i)
             {
-                VERIFY_IS_TRUE(page->_MoveTab(tab, MoveTabArgs{ L"", MoveTabDirection::Backward }));
+                const auto forward = i % 2 == 0;
+                VERIFY_IS_TRUE(page->_MoveTab(tab, MoveTabArgs{ L"", forward ? MoveTabDirection::Forward : MoveTabDirection::Backward }));
+                VERIFY_ARE_EQUAL(forward ? 1u : 0u, page->_GetFocusedTabIndex().value());
+                const auto nativeSelection = strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>();
+                VERIFY_IS_TRUE(nativeSelection.Tab() == tab->TabViewItem());
+                VERIFY_ARE_EQUAL(0u, selectionChanges);
             }
             page->UpdateLayout();
             VERIFY_ARE_EQUAL(0u, page->_GetFocusedTabIndex().value());
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == tab->TabViewItem());
+
         });
 
         for (uint32_t i = 1; i < 32; ++i)
@@ -27625,6 +27816,41 @@ namespace TerminalAppLocalTests
             }
             page->UpdateLayout();
             VERIFY_ARE_EQUAL(31u, page->_GetFocusedTabIndex().value());
+        });
+
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            VERIFY_IS_NOT_NULL(tab);
+            const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
+            page->_tabStrip.SelectedItem(tab->TabViewItem());
+            uint32_t selectionChanges = 0;
+            const auto selectionToken = page->_tabStrip.SelectionChanged([&](auto&&, auto&&) {
+                ++selectionChanges;
+            });
+            const auto revokeSelection = wil::scope_exit([&]() {
+                page->_tabStrip.SelectionChanged(selectionToken);
+            });
+
+            // Moving the preceding tab past the selected row forces that row's node to be recreated.
+            VERIFY_ARE_EQUAL(31u, page->_GetFocusedTabIndex().value());
+            const auto movedTab = page->_tabs.GetAt(30);
+            page->_MoveTabToIndex(30, 31, false);
+            VERIFY_IS_TRUE(page->_tabs.GetAt(31) == movedTab);
+            VERIFY_ARE_EQUAL(30u, page->_GetFocusedTabIndex().value());
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == tab->TabViewItem());
+            VERIFY_ARE_EQUAL(0u, selectionChanges);
+
+            VERIFY_IS_TRUE(page->_SelectTab(0));
+            VERIFY_ARE_EQUAL(1u, selectionChanges);
+            const auto selected = page->_tabs.GetAt(0);
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == selected.TabViewItem());
+
+            NewTerminalArgs args;
+            VERIFY_SUCCEEDED(page->_OpenNewTab(args));
+            const auto newTab = page->_GetFocusedTabImpl();
+            VERIFY_IS_NOT_NULL(newTab);
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == newTab->TabViewItem());
+            VERIFY_ARE_EQUAL(2u, selectionChanges);
         });
     }
 
@@ -30576,6 +30802,217 @@ namespace TerminalAppLocalTests
             const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
             const auto display = strip->ItemsList().Items().GetAt(0).as<winrt::TerminalApp::TabStripDisplayItem>();
             VERIFY_ARE_EQUAL(2u, display.PaneItems().Size());
+        });
+    }
+
+    void TabTests::TabThemeReevaluatesMutableTerminalBackground()
+    {
+        TestOnUIThread([&]() {
+            const auto background = ThemeColor::FromTerminalBackground();
+            const auto verifyColors = [&](const Media::Brush& brush, const auto& mutateColor, const auto& mutateOpacity, const auto& expectedColor) {
+                const auto tab = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                    std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>(brush)));
+                const auto verify = [&]() {
+                    tab->ThemeColor(background, background, til::color{});
+                    VERIFY_IS_TRUE(tab->_BackgroundBrush() == brush);
+                    for (const auto name : { L"Light", L"Dark", L"HighContrast" })
+                    {
+                        const auto resources = tab->TabViewItem().Resources().ThemeDictionaries().Lookup(winrt::box_value(name)).as<ResourceDictionary>();
+                        const auto selected = resources.Lookup(winrt::box_value(L"TabViewItemHeaderBackgroundSelected"))
+                                                  .as<Media::SolidColorBrush>();
+                        VERIFY_ARE_EQUAL(expectedColor(), selected.Color());
+                        VERIFY_ARE_EQUAL(1.0, selected.Opacity());
+                        const auto expectedForeground = expectedColor() == winrt::Windows::UI::Colors::Black() ?
+                                                            winrt::Windows::UI::Colors::White() :
+                                                            winrt::Windows::UI::Colors::Black();
+                        const auto foreground = resources.Lookup(winrt::box_value(L"TabViewItemHeaderForegroundSelected"))
+                                                    .as<Media::SolidColorBrush>();
+                        VERIFY_ARE_EQUAL(expectedForeground, foreground.Color());
+                        const auto hover = resources.Lookup(winrt::box_value(L"TabViewItemHeaderBackgroundPointerOver"))
+                                               .as<Media::SolidColorBrush>();
+                        VERIFY_ARE_EQUAL(std::wstring_view{ name } == L"HighContrast" ? expectedForeground : expectedColor(),
+                                         hover.Color());
+                    }
+                    const auto inactive = tab->TabViewItem().Background().as<Media::SolidColorBrush>();
+                    VERIFY_ARE_EQUAL(til::color{ expectedColor() }.with_alpha(255), til::color{ inactive.Color() });
+                    VERIFY_ARE_EQUAL(static_cast<double>(77 / 255.f), inactive.Opacity());
+                };
+                verify();
+                mutateColor();
+                verify();
+                mutateOpacity();
+                verify();
+            };
+
+            const Media::SolidColorBrush solid{ winrt::Windows::UI::Colors::Black() };
+            verifyColors(solid, [&]() { solid.Color(winrt::Windows::UI::Colors::White()); }, [&]() { solid.Opacity(0.25); }, [&]() { return solid.Color(); });
+
+            Media::AcrylicBrush acrylic;
+            acrylic.TintColor(winrt::Windows::UI::Colors::White());
+            acrylic.TintOpacity(0.8);
+            verifyColors(acrylic, [&]() { acrylic.TintColor(winrt::Windows::UI::Colors::Black()); }, [&]() { acrylic.TintOpacity(0.25); }, [&]() { return acrylic.TintColor(); });
+        });
+    }
+
+    void TabTests::TabThemeReevaluatesAccentResourcesAndRowContrast()
+    {
+        TestOnUIThread([&]() {
+            const auto tab = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            const auto resources = Application::Current().Resources();
+            const auto accentKey = winrt::box_value(L"SystemAccentColor");
+            const auto hadAccent = resources.HasKey(accentKey);
+            const auto originalAccent = hadAccent ? resources.Lookup(accentKey) : nullptr;
+            const auto restoreAccent = wil::scope_exit([&]() {
+                if (hadAccent)
+                {
+                    resources.Insert(accentKey, originalAccent);
+                }
+                else
+                {
+                    resources.Remove(accentKey);
+                }
+            });
+            const auto accent = ThemeColor::FromAccent();
+            for (const auto color : { winrt::Windows::UI::Colors::Black(), winrt::Windows::UI::Colors::White() })
+            {
+                resources.Insert(accentKey, winrt::box_value(color));
+                tab->ThemeColor(accent, accent, til::color{});
+                for (const auto name : { L"Light", L"Dark", L"HighContrast" })
+                {
+                    const auto dictionary = tab->TabViewItem().Resources().ThemeDictionaries().Lookup(winrt::box_value(name)).as<ResourceDictionary>();
+                    const auto selected = dictionary.Lookup(winrt::box_value(L"TabViewItemHeaderBackgroundSelected"))
+                                              .as<Media::SolidColorBrush>();
+                    VERIFY_ARE_EQUAL(color, selected.Color());
+                }
+                VERIFY_ARE_EQUAL(static_cast<double>(77 / 255.f),
+                                 tab->TabViewItem().Background().Opacity());
+            }
+
+            const auto translucent = ThemeColor::FromColor(til::color{ 255, 255, 255, 128 });
+            for (const auto& unfocused : { translucent, accent })
+            {
+                tab->ThemeColor(accent, unfocused, til::color{});
+                const auto inactive = tab->TabViewItem().Background().as<Media::SolidColorBrush>();
+                VERIFY_ARE_EQUAL(winrt::Windows::UI::Colors::White(), inactive.Color());
+                VERIFY_ARE_EQUAL(static_cast<double>((unfocused == translucent ? 128 : 77) / 255.f), inactive.Opacity());
+            }
+
+            const auto transparent = ThemeColor::FromColor(til::color{});
+            for (const auto rowColor : { winrt::Windows::UI::Colors::Black(), winrt::Windows::UI::Colors::White() })
+            {
+                tab->ThemeColor(transparent, transparent, til::color{ rowColor });
+                const auto expectedForeground = rowColor == winrt::Windows::UI::Colors::Black() ?
+                                                    winrt::Windows::UI::Colors::White() :
+                                                    winrt::Windows::UI::Colors::Black();
+                for (const auto name : { L"Light", L"Dark", L"HighContrast" })
+                {
+                    const auto dictionary = tab->TabViewItem().Resources().ThemeDictionaries().Lookup(winrt::box_value(name)).as<ResourceDictionary>();
+                    for (const auto key : { L"TabViewItemHeaderForeground", L"TabViewItemHeaderForegroundSelected" })
+                    {
+                        VERIFY_ARE_EQUAL(expectedForeground,
+                                         dictionary.Lookup(winrt::box_value(key)).as<Media::SolidColorBrush>().Color());
+                    }
+                }
+            }
+            VERIFY_ARE_EQUAL(0.0, tab->TabViewItem().Background().Opacity());
+            tab->ThemeColor(nullptr, nullptr, til::color{});
+            VERIFY_ARE_EQUAL(uint8_t{ 0 }, tab->TabViewItem().Background().as<Media::SolidColorBrush>().Color().A);
+            for (const auto name : { L"Light", L"Dark", L"HighContrast" })
+            {
+                const auto dictionary = tab->TabViewItem().Resources().ThemeDictionaries().Lookup(winrt::box_value(name)).as<ResourceDictionary>();
+                VERIFY_IS_FALSE(dictionary.HasKey(winrt::box_value(L"TabViewItemHeaderBackgroundSelected")));
+            }
+        });
+    }
+
+    void TabTests::TabThemeRestoresReplacedVisualResources()
+    {
+        TestOnUIThread([&]() {
+            const auto tab = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            const auto focused = ThemeColor::FromColor(til::color{ winrt::Windows::UI::Colors::Black() });
+            const auto unfocused = ThemeColor::FromColor(til::color{ winrt::Windows::UI::Colors::White() });
+            const auto item = tab->TabViewItem();
+            const auto applyAndVerify = [&]() {
+                tab->ThemeColor(focused, unfocused, til::color{});
+                VERIFY_ARE_EQUAL(winrt::Windows::UI::Colors::White(), item.Background().as<Media::SolidColorBrush>().Color());
+                VERIFY_ARE_EQUAL(1.0, item.Background().Opacity());
+                for (const auto name : { L"Light", L"Dark", L"HighContrast" })
+                {
+                    const auto dictionary = item.Resources().ThemeDictionaries().Lookup(winrt::box_value(name)).as<ResourceDictionary>();
+                    VERIFY_ARE_EQUAL(winrt::Windows::UI::Colors::Black(),
+                                     dictionary.Lookup(winrt::box_value(L"TabViewItemHeaderBackgroundSelected")).as<Media::SolidColorBrush>().Color());
+                    VERIFY_ARE_EQUAL(winrt::Windows::UI::Colors::White(),
+                                     dictionary.Lookup(winrt::box_value(L"TabViewItemHeaderForegroundSelected")).as<Media::SolidColorBrush>().Color());
+                }
+            };
+            applyAndVerify();
+
+            // Equal evaluated inputs do not prove that the applied resources
+            // still exist or retain their original values.
+            const auto selectedKey = winrt::box_value(L"TabViewItemHeaderBackgroundSelected");
+            for (const auto name : { L"Light", L"Dark", L"HighContrast" })
+            {
+                const auto dictionary = item.Resources().ThemeDictionaries().Lookup(winrt::box_value(name)).as<ResourceDictionary>();
+                dictionary.Lookup(selectedKey).as<Media::SolidColorBrush>().Color(winrt::Windows::UI::Colors::Red());
+            }
+            applyAndVerify();
+            item.Background(Media::SolidColorBrush{ winrt::Windows::UI::Colors::Red() });
+            applyAndVerify();
+            item.Resources().ThemeDictionaries().Clear();
+            applyAndVerify();
+            item.Resources(ResourceDictionary{});
+            applyAndVerify();
+        });
+    }
+
+    void TabTests::VerticalTabSelectionRetainsThemedPreviousAndCurrentColors()
+    {
+        TestOnUIThread([&]() {
+            winrt::TerminalApp::TabStrip strip;
+            strip.Width(240);
+            strip.Height(320);
+            const auto first = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            const auto second = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            const auto background = ThemeColor::FromColor(til::color{ winrt::Windows::UI::Colors::Black() });
+            const auto inactive = ThemeColor::FromColor(til::color{ winrt::Windows::UI::Colors::White() });
+            for (const auto& tab : { first, second })
+            {
+                tab->ThemeColor(background, inactive, til::color{});
+                strip.TabItems().Append(tab->TabViewItem());
+            }
+            Window::Current().Content(strip);
+            Window::Current().Activate();
+            const auto impl = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(strip);
+            for (const auto theme : { ElementTheme::Light, ElementTheme::Dark })
+            {
+                strip.RequestedTheme(theme);
+                for (const auto highContrast : { false, true, false })
+                {
+                    impl->_setHighContrastMode(highContrast);
+                    for (const auto& selected : { first, second, first })
+                    {
+                        strip.SelectedItem(selected->TabViewItem());
+                        strip.UpdateLayout();
+                        for (const auto& tab : { first, second })
+                        {
+                            const auto isSelected = tab == selected;
+                            VERIFY_ARE_EQUAL(isSelected, tab->TabViewItem().IsSelected());
+                            const auto container = impl->ItemsList().ContainerFromItem(impl->DisplayItemForTab(tab->TabViewItem())).as<ListViewItem>();
+                            const auto grid = container.ContentTemplateRoot().as<StackPanel>().Children().GetAt(0).as<Grid>();
+                            const auto brush = grid.FindName(L"TabColorSelectionBackground").as<Border>().Background().as<Media::SolidColorBrush>();
+                            const auto expected = isSelected   ? winrt::Windows::UI::Colors::Black() :
+                                                  highContrast ? winrt::Windows::UI::Colors::Transparent() :
+                                                                 winrt::Windows::UI::Colors::White();
+                            VERIFY_ARE_EQUAL(expected, brush.Color());
+                            VERIFY_ARE_EQUAL(1.0, brush.Opacity());
+                        }
+                    }
+                }
+            }
         });
     }
 

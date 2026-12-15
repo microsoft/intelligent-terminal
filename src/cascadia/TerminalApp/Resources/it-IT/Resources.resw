@@ -998,6 +998,15 @@
     <value>Usa la barra laterale in tutte le finestre di Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>La modifica del layout delle schede richiede un riavvio</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Riavvia Windows Terminal per applicare il nuovo layout delle schede.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>barra delle schede</value>
+  </data>
   <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
     <value>È possibile configurare il comportamento di terminazione nelle impostazioni avanzate del profilo.</value>
   </data>
@@ -1287,6 +1296,8 @@
     <value>L'opzione di correzione automatica è gestita dalla tua organizzazione.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Riprendi i tuoi agenti dopo il riavvio di Terminal</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Ripristina la disposizione precedente delle finestre e le sessioni degli agenti all'avvio di Terminal.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Sessioni</value>
   </data>

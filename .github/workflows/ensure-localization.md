@@ -98,6 +98,7 @@ engine: copilot
 imports:
   - .github/agents/localization-expert.agent.md
   - shared/localization-summary.md
+  - shared/review-evidence.md
 
 
 checkout:
@@ -193,6 +194,8 @@ safe-outputs:
 
     base-branch: ${{ github.event.inputs.expected_head_sha }}
 
+    patch-format: am
+
     github-token-for-extra-empty-commit: "${{ '' }}"
 
     allowed-files:
@@ -212,6 +215,37 @@ safe-outputs:
 
 
 post-steps:
+  - name: Allocate an isolated verification checkout
+    id: verification-path
+    shell: pwsh
+    run: |
+      $ErrorActionPreference = 'Stop'
+      $path = ".localization-verify-$([guid]::NewGuid())"
+      New-Item -ItemType Directory -Path (Join-Path $env:GITHUB_WORKSPACE $path) | Out-Null
+      Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "path=$path"
+  - name: Check out trusted localization verification
+    uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    with:
+      ref: ${{ github.workflow_sha }}
+      fetch-depth: 0
+      persist-credentials: false
+      path: ${{ steps.verification-path.outputs.path }}
+  # The controller checks this step by name on the detached worker.
+  - name: Require complete localization outcome before publication
+    shell: bash
+    env:
+      GIT_NO_REPLACE_OBJECTS: '1'
+      GIT_CONFIG_GLOBAL: /dev/null
+      GIT_CONFIG_NOSYSTEM: '1'
+      VERIFICATION_PATH: ${{ steps.verification-path.outputs.path }}
+      EXPECTED_HEAD_SHA: ${{ github.event.inputs.expected_head_sha }}
+      COMPARISON_BASE_SHA: ${{ github.event.inputs.comparison_base_sha }}
+    run: |
+      set -euo pipefail
+      cd "$GITHUB_WORKSPACE/$VERIFICATION_PATH"
+      scripts=.github/skills/ensure-localization/scripts
+      pwsh -NoProfile -NonInteractive -File "$scripts/verify-localization.ps1" \
+        -ComparisonBase "$COMPARISON_BASE_SHA" -ExpectedHead "$EXPECTED_HEAD_SHA" -OutputDirectory /tmp/gh-aw
   - name: Reject stale worker output before publication
     shell: pwsh
     env:
@@ -322,7 +356,9 @@ guesses from unchanged source lines, file prefixes, samples, or PR summaries.
 
 Run the actual skill checks and assess their results directly. Before requesting
 a branch write or acknowledging success, require all final checks and the
-independent review to be `PASS`. Do not create an aggregate checker-report file.
+independent review to be `PASS`. The native post-step separately checks changed
+files against the PR comparison base, including the outbound patch for a push.
+It does not replace your original English-derived scope or language review.
 Write the human-readable Markdown summary using the shared template.
 
 - Use the shared skill's batching guidance for the final rerun.

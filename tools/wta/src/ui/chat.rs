@@ -524,9 +524,11 @@ pub fn estimated_block_height(app: &App, area_width: u16, max_height: u16) -> u1
 
     let streaming_index = tab.streaming_agent_message_index();
     let permission_tool_call_id = permission_tool_call_id(tab);
-    let mut height = pending_text
-        .map(|_| rendered_lines_height(&build_pending_stream_lines(app, wrap_width), wrap_width))
-        .unwrap_or(0);
+    let mut height = if pending_text.is_some() || tab.turn.recommendations().is_some() {
+        rendered_lines_height(&build_pending_stream_lines(app, wrap_width), wrap_width)
+    } else {
+        0
+    };
     // Welcome overlay sits above all chat content when `show_welcome_hint`
     // is on; must be counted here or else any pushed message will scroll
     // it off the top of the visible chat block. Always a single row —
@@ -1519,16 +1521,15 @@ pub fn render(frame: &mut Frame, app: &mut App, area: Rect, scrollbar_area: Rect
             position
         });
 
-    // Update the scroll bound only when the build saw all of history;
-    // otherwise the true max is still unknown and the stored value (possibly
-    // stale) is the best we have.
-    if !truncated {
-        app.current_tab_mut().chat_scroll.set_max(
-            total_lines
-                .saturating_add(effective_offset.saturating_sub(local_offset))
-                .saturating_sub(visible_height),
-        );
-    }
+    let known_max = total_lines
+        .saturating_add(effective_offset.saturating_sub(local_offset))
+        .saturating_sub(visible_height);
+    let previous_max = app.current_tab().chat_scroll.max;
+    app.current_tab_mut().chat_scroll.set_max(if truncated {
+        previous_max.max(known_max)
+    } else {
+        known_max
+    });
 
     let rendered_total_rows = total_lines.saturating_add(skipped_rows_below);
     let estimated_total_rows = if truncated {
@@ -2074,6 +2075,17 @@ fn build_pending_stream_lines<'a>(app: &App, wrap_width: usize) -> Vec<Line<'a>>
             wrap_width,
             theme::DOT_AGENT,
             theme::AGENT_TEXT,
+        );
+    }
+    if let Some(choice) = tab
+        .turn
+        .recommendations()
+        .and_then(|set| set.choices.get(tab.selected_recommendation))
+    {
+        let text = super::recommendations::recommendation_full_display_text(choice);
+        lines.extend(
+            text.split('\n')
+                .map(|line| Line::from(Span::styled(line.to_owned(), theme::CARD_CODE))),
         );
     }
     lines

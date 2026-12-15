@@ -14,7 +14,8 @@ Re-derive the original finding from the immutable comparison-base/head patch,
 then inspect the proposed final patch and planned reviewer-owned validation. Do not trust
 the repair agent's severity, confidence, selected lines, summary, or copied code.
 Use your own read-only native tools to fetch the FULL original diff with
-`read-security-diff`, base/head source and invariant context with
+`read-security-diff` (start at `offset: 0`, follow `nextOffset` with the same
+`paths_json` until `null`; do not stop after the first page), base/head source and invariant context with
 `read-security-source`, and FULL candidate patch with native digest and immutable
 head with `inspect-security-repair`. Compare that native head/digest to the
 expected values supplied by the trusted driver. Do not replace these calls with

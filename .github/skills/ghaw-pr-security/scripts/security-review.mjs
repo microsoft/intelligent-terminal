@@ -585,6 +585,34 @@ export function readSecurityDiff(scope, paths = [], workspace) {
     scope.baseSha, scope.headSha, '--', ...selected], workspace);
 }
 
+// Version 1 offsets count UTF-16 code units, not lines or UTF-8 bytes.
+// Bound the serialized native receipt as well as the text, including escaped
+// control characters. Never split a surrogate pair at a page boundary.
+export function securityDiffPage(scope, diff, offset = 0) {
+  if (!SHA.test(scope?.baseSha ?? '') || !SHA.test(scope?.headSha ?? '') ||
+      typeof diff !== 'string' || !Number.isSafeInteger(offset) || offset < 0 ||
+      offset > diff.length || (diff.length > 0 && offset === diff.length) ||
+      (offset > 0 && /[\uD800-\uDBFF]/.test(diff[offset - 1]) && /[\uDC00-\uDFFF]/.test(diff[offset]))) {
+    fail('immutable diff page offset or identity is invalid');
+  }
+  let end = Math.min(diff.length, offset + 4096);
+  const receipt = () => ({
+    version: 1, baseSha: scope.baseSha, headSha: scope.headSha,
+    offset, totalLength: diff.length, nextOffset: end < diff.length ? end : null,
+    diff: diff.slice(offset, end),
+  });
+  for (;;) {
+    if (end < diff.length && /[\uD800-\uDBFF]/.test(diff[end - 1]) && /[\uDC00-\uDFFF]/.test(diff[end])) end--;
+    const page = receipt();
+    if (Buffer.byteLength(JSON.stringify(page), 'utf8') <= 8192) return page;
+    end = offset + Math.floor((end - offset) / 2);
+  }
+}
+
+export function readSecurityDiffPage(scope, paths = [], offset = 0, workspace) {
+  return securityDiffPage(scope, readSecurityDiff(scope, paths, workspace), offset);
+}
+
 export function readSecuritySource(scope, revision, path, startLine = 1, endLine = 400, workspace) {
   const sha = revision === 'base' ? scope?.baseSha : revision === 'head' ? scope?.headSha : '';
   if (!SHA.test(sha ?? '') || !Number.isInteger(startLine) || startLine < 1 ||
