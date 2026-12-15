@@ -114,46 +114,67 @@ export function buildPhaseArguments(argv, phase, prompt = '', logDir) {
   return result;
 }
 
+// Only this parser constructs these errors, with a fixed diagnostic reason at each rejection site.
+class TranscriptValidationError extends Error {
+  constructor(reason, message) {
+    super(`security driver: ${message}`);
+    this.reason = reason;
+  }
+}
+
 export function parseTranscript(output, allowedTools) {
-  if (typeof output !== 'string' || Buffer.byteLength(output) > MAX_OUTPUT) fail('JSONL exceeds output limit');
+  if (typeof output !== 'string' || Buffer.byteLength(output) > MAX_OUTPUT) {
+    throw new TranscriptValidationError('invalid-output', 'JSONL exceeds output limit');
+  }
   const events = output.split(/\r?\n/).filter(line => line.trim()).map(line => {
+    let event;
     try {
-      const event = JSON.parse(line);
-      if (!event || typeof event !== 'object' || Array.isArray(event) || typeof event.type !== 'string') {
-        fail('malformed JSONL event');
-      }
-      return event;
+      event = JSON.parse(line);
     } catch {
-      fail('malformed JSONL event');
+      throw new TranscriptValidationError('malformed-jsonl', 'malformed JSONL event');
     }
+    if (!event || typeof event !== 'object' || Array.isArray(event) || typeof event.type !== 'string') {
+      throw new TranscriptValidationError('malformed-jsonl', 'malformed JSONL event');
+    }
+    return event;
   });
   const terminal = events.filter(event => event.type === 'result');
   if (terminal.length !== 1 || terminal[0] !== events.at(-1) ||
       terminal[0].exitCode !== 0 || typeof terminal[0].sessionId !== 'string' ||
-      terminal[0].sessionId.length === 0) fail('missing successful terminal CLI result');
+      terminal[0].sessionId.length === 0) {
+    throw new TranscriptValidationError('invalid-terminal-result', 'missing successful terminal CLI result');
+  }
   const starts = new Map();
   const completed = new Set();
   const calls = [];
   for (const event of events) {
-    if (event.type.startsWith('subagent.')) fail('unexpected subsidiary agent event');
+    if (event.type.startsWith('subagent.')) {
+      throw new TranscriptValidationError('unexpected-subagent-event', 'unexpected subsidiary agent event');
+    }
     if (event.type === 'tool.execution_start') {
       const data = event.data;
       if (!data || typeof data.toolCallId !== 'string' || starts.has(data.toolCallId) ||
-          !allowedTools.includes(data.toolName)) fail('unknown, recursive, or replayed tool invocation');
+          !allowedTools.includes(data.toolName)) {
+        throw new TranscriptValidationError('invalid-tool-invocation', 'unknown, recursive, or replayed tool invocation');
+      }
       if (data.toolName.startsWith('mcpscripts-') &&
           (data.mcpServerName !== 'mcpscripts' || `mcpscripts-${data.mcpToolName}` !== data.toolName)) {
-        fail('native tool identity mismatch');
+        throw new TranscriptValidationError('native-tool-identity-mismatch', 'native tool identity mismatch');
       }
       starts.set(data.toolCallId, data);
     } else if (event.type === 'tool.execution_complete') {
       const data = event.data;
       const start = starts.get(data?.toolCallId);
-      if (!start || completed.has(data.toolCallId)) fail('uncorrelated or replayed tool completion');
+      if (!start || completed.has(data.toolCallId)) {
+        throw new TranscriptValidationError('invalid-tool-completion', 'uncorrelated or replayed tool completion');
+      }
       completed.add(data.toolCallId);
       if (data.success === true) calls.push({ ...start, result: data.result });
     }
   }
-  if (starts.size !== completed.size) fail('unfinished tool invocation');
+  if (starts.size !== completed.size) {
+    throw new TranscriptValidationError('unfinished-tool-invocation', 'unfinished tool invocation');
+  }
   return { events, calls };
 }
 
@@ -552,8 +573,21 @@ export function runSecurityReviewDriver({
   const guidanceBaseline = protectedBaseline(root);
   const primary = launch('primary');
   logger('[security-review-driver] stage=protected-inputs');
-  verifyProtectedBaseline(root, guidanceBaseline);
-  const transcript = parseTranscript(primary, PRIMARY_TOOLS);
+  try {
+    verifyProtectedBaseline(root, guidanceBaseline);
+  } catch (error) {
+    logger('[security-review-driver] stage=protected-inputs reason=baseline-verification-failed');
+    throw error;
+  }
+  logger('[security-review-driver] stage=primary-transcript');
+  let transcript;
+  try {
+    transcript = parseTranscript(primary, PRIMARY_TOOLS);
+  } catch (error) {
+    const reason = error instanceof TranscriptValidationError ? error.reason : 'transcript-validation-failed';
+    logger(`[security-review-driver] stage=primary-transcript reason=${reason}`);
+    throw error;
+  }
   logger('[security-review-driver] stage=diff-coverage');
   validateCompleteDiffCoverage(transcript.calls, scope, paths => readDiff(scope, paths, root), logger);
   if (ciWarnings) {

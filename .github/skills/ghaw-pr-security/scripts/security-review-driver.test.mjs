@@ -797,6 +797,43 @@ test('fixed transition diagnostics precede each bounded child without exposing m
   });
 });
 
+const PRIVATE_INPUT = 'DUMMY_PRIVATE_INPUT_SENTINEL';
+for (const { changeProtectedInput, stdout, stage, reason, rejection } of [
+  { changeProtectedInput: true, stdout: PRIVATE_INPUT, stage: 'protected-inputs',
+    reason: 'baseline-verification-failed', rejection: /protected guidance changed/ },
+  { stdout: `{"data":"${PRIVATE_INPUT}"`, stage: 'primary-transcript',
+    reason: 'malformed-jsonl', rejection: /malformed JSONL event/ },
+  { stdout: output([{ ...terminal(), sessionId: PRIVATE_INPUT, exitCode: 1 }]), stage: 'primary-transcript',
+    reason: 'invalid-terminal-result', rejection: /missing successful terminal CLI result/ },
+  { stdout: output([...call(PRIVATE_INPUT, { content: PRIVATE_INPUT }), terminal()]), stage: 'primary-transcript',
+    reason: 'invalid-tool-invocation', rejection: /unknown, recursive, or replayed tool invocation/ },
+]) {
+  test(`early verification logs ${reason} without exposing private inputs or completing the review`, () => {
+    withFixture(fixture => {
+      const options = driverOptions(fixture);
+      const diagnostics = [];
+      options.logger = message => diagnostics.push(message);
+      options.runChild = () => {
+        if (changeProtectedInput) writeFileSync(join(fixture.workspace, 'AGENTS.md'), PRIVATE_INPUT);
+        return { status: 0, stdout, stderr: PRIVATE_INPUT };
+      };
+      options.emitPrimary = () => assert.fail('Rejected input must not emit a review');
+      const originalReport = readFileSync(fixture.reportPath, 'utf8');
+      assert.throws(() => runSecurityReviewDriver(options), rejection);
+      assert.deepEqual(diagnostics.slice(diagnostics.indexOf('[security-review-driver] stage=protected-inputs')), [
+        '[security-review-driver] stage=protected-inputs',
+        ...(stage === 'primary-transcript' ? ['[security-review-driver] stage=primary-transcript'] : []),
+        `[security-review-driver] stage=${stage} reason=${reason}`,
+      ]);
+      assert(!diagnostics.join('\n').includes(PRIVATE_INPUT));
+      assert(!diagnostics.join('\n').includes(fixture.workspace));
+      assert.equal(readFileSync(fixture.reportPath, 'utf8'), originalReport);
+      assert(!existsSync(resolve(dirname(fixture.reportPath), 'security-driver-completion.json')));
+      assert(!existsSync(resolve(dirname(fixture.reportPath), '..', 'sandbox', 'agent', 'logs', 'events.jsonl')));
+    });
+  });
+}
+
 for (const tool of ['task', 'bash', 'powershell', 'mcpscripts-write_security_repair',
   'mcpscripts-submit_security_report', 'safeoutputs-noop']) {
   test(`reviewer rejects ${tool} even if a child claims it succeeded`, () => {
