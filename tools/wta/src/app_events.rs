@@ -297,22 +297,31 @@ impl App {
         self.pressed_input_dialog = None;
     }
 
-    fn restore_completed_turn_click(&mut self, column: u16, row: u16) {
+    fn restore_completed_turn_click(
+        &mut self,
+        column: u16,
+        row: u16,
+    ) -> Option<crate::transcript_entities::Revision> {
         let active_tab_id = self.active_mouse_tab_id();
         let Some(click) = self.last_completed_turn_click.take().filter(|click| {
             click.tab_id == active_tab_id && click.column == column && click.row == row
         }) else {
-            return;
+            return None;
         };
         let tab = self.current_tab_mut();
-        let Some(turn) = tab.completed_turns.get(click.turn_index) else {
-            return;
-        };
+        let revision = tab.completed_turns.revision(click.turn_index)?;
+        if !click.revision.is_some_and(|expected| {
+            expected.id == revision.id && expected.version == revision.version
+        }) {
+            return None;
+        }
+        let turn = tab.completed_turns.get(click.turn_index)?;
         if turn.expanded != click.previous_expanded {
             tab.toggle_completed_turn(click.turn_index);
         }
         tab.selected_completed_turn_idx = click.previous_selected_index;
         tab.completed_turn_selection_visible_pending = click.previous_selection_pending;
+        tab.completed_turns.revision(click.turn_index)
     }
 
     fn chat_input_context_has_focus(&self) -> bool {
@@ -359,13 +368,14 @@ impl App {
     }
 
     fn copy_text_selection(&mut self, clear_selection: bool) -> std::io::Result<bool> {
+        self.text_selection.cancel_drag();
         let Some(text) = self.text_selection.selected_text() else {
             return Ok(false);
         };
         match crate::win32::copy_text_to_clipboard(&text) {
             Ok(()) => {
                 if clear_selection {
-                    self.text_selection.clear();
+                    self.clear_text_selection();
                 } else {
                     self.text_selection.mark_copied();
                 }
@@ -441,7 +451,7 @@ impl App {
             return None;
         }
         if copy_on_select {
-            self.text_selection.clear();
+            self.clear_text_selection();
         }
         let Some(request) = self.default_paste_request_for_current_tab() else {
             let tab = self.current_tab();
@@ -503,6 +513,39 @@ impl App {
     }
 
     pub(super) fn handle_event(&mut self, event: AppEvent) {
+        let validate_selection = !matches!(
+            &event,
+            AppEvent::Tick
+                | AppEvent::FocusChanged(_)
+                | AppEvent::Mouse(_)
+                | AppEvent::Key(_)
+                | AppEvent::Resize(_, _)
+        );
+        let changes_source = match &event {
+            AppEvent::Tick
+            | AppEvent::RevealTick
+            | AppEvent::AgentMessageChunk { .. }
+            | AppEvent::FocusChanged(_)
+            | AppEvent::Resize(_, _) => false,
+            AppEvent::Key(key) => key.code == KeyCode::Enter,
+            AppEvent::Mouse(mouse) => matches!(
+                mouse.kind,
+                crossterm::event::MouseEventKind::Down(_) | crossterm::event::MouseEventKind::Up(_)
+            ),
+            _ => true,
+        };
+        if changes_source && self.text_selection.transcript.is_none() {
+            if let Some(mut painted) = self.transcript_frame.take() {
+                if painted.matches(self) {
+                    if let Err(reason) = painted.capture(self) {
+                        tracing::warn!(target: "text_selection", ?reason,
+                            "could not retain the painted transcript");
+                        painted.invalidate();
+                    }
+                    self.transcript_frame = Some(painted);
+                }
+            }
+        }
         if self.context_menu_input_invalidates(&event) {
             self.invalidate_context_menu();
         }
@@ -523,6 +566,23 @@ impl App {
         };
         self.handle_event_inner(event);
         self.dispatch_prompt_queues();
+        if validate_selection {
+            self.sync_agent_markdown_selection();
+            crate::ui::chat::validate_live_selection(self);
+        }
+        if self.text_selection.has_released_transcript_click() {
+            self.pin_text_selection_reading_position();
+            self.text_selection.release_transcript_click();
+        }
+        self.sync_agent_markdown_selection();
+        if self
+            .transcript_frame
+            .as_ref()
+            .is_some_and(|painted| !painted.matches(self))
+        {
+            self.text_selection.clear();
+            self.transcript_frame = None;
+        }
         if let Some(owned_input) = owned_input {
             let owns_input = self.tab_sessions.get(self.active_tab_key()).map(|tab| {
                 self.chat_input_context_has_focus()
@@ -580,7 +640,7 @@ impl App {
                 if is_select_all {
                     self.close_pane_armed_at = None;
                     if self.chat_input_has_edit_focus() && !self.current_tab().input.is_empty() {
-                        self.text_selection.clear();
+                        self.clear_text_selection();
                         self.current_tab_mut().select_all_input();
                     } else {
                         self.current_tab_mut().input_all_selected = false;
@@ -619,7 +679,7 @@ impl App {
                     self.current_tab_mut().input_all_selected = false;
                     return;
                 }
-                self.text_selection.clear();
+                self.clear_text_selection();
                 self.handle_key(key);
                 if !self.chat_input_has_edit_focus() && !self.current_tab().paste_pending {
                     self.current_tab_mut().input_all_selected = false;
@@ -632,7 +692,7 @@ impl App {
                     if self.current_tab().current_view == View::Agents =>
                 {
                     self.cancel_completed_turn_click();
-                    self.text_selection.clear();
+                    self.clear_text_selection();
                     let code = if matches!(mouse.kind, crossterm::event::MouseEventKind::ScrollUp) {
                         KeyCode::Up
                     } else {
@@ -646,7 +706,7 @@ impl App {
                         && self.current_tab().current_view == View::Chat =>
                 {
                     self.cancel_completed_turn_click();
-                    self.text_selection.clear();
+                    self.clear_text_selection();
                     let lines = if mouse.modifiers.contains(KeyModifiers::ALT) {
                         1
                     } else {
@@ -674,13 +734,71 @@ impl App {
                     self.pressed_input_dialog = None;
                     self.current_tab_mut().input_all_selected = false;
                     self.current_tab_mut().input_vertical_goal = None;
+                    let held = self.text_selection.transcript.as_ref().map(|selection| {
+                        (
+                            selection.document.clone(),
+                            selection.area,
+                            selection
+                                .document
+                                .height()
+                                .saturating_sub(usize::from(selection.area.height) + selection.top),
+                        )
+                    });
+                    if held.as_ref().is_some_and(|(_, area, _)| {
+                        !area.contains((mouse.column, mouse.row).into())
+                    }) {
+                        self.clear_text_selection();
+                    }
                     self.text_selection.handle_mouse(mouse);
+                    if self.text_selection.click_count() == Some(2) {
+                        if let Some(revision) =
+                            self.restore_completed_turn_click(mouse.column, mouse.row)
+                        {
+                            self.text_selection
+                                .restore_transcript_click_revision(revision);
+                            if let Some(area) =
+                                self.transcript_frame.as_ref().map(|painted| painted.area)
+                            {
+                                let mut restored = crate::ui::chat::SelectionFrame::new(self, area);
+                                if let Err(reason) = restored.capture(self) {
+                                    tracing::warn!(target: "text_selection", ?reason, "could not restore the initial multiclick presentation");
+                                    restored.invalidate();
+                                }
+                                self.transcript_frame = Some(restored);
+                            }
+                        }
+                    }
+                    if !mouse.modifiers.contains(KeyModifiers::SHIFT) {
+                        if let Some((document, area, offset)) = held {
+                            self.text_selection.attach_transcript(
+                                document,
+                                area,
+                                offset,
+                                mouse.column,
+                                mouse.row,
+                            );
+                        } else if let Some(painted) = &self.transcript_frame {
+                            if painted.area.contains((mouse.column, mouse.row).into())
+                                && painted.document.is_none()
+                            {
+                                self.text_selection.clear();
+                                self.cancel_completed_turn_click();
+                                return;
+                            }
+                            if let Some(document) = &painted.document {
+                                self.text_selection.attach_transcript(
+                                    document.clone(),
+                                    painted.area,
+                                    painted.offset,
+                                    mouse.column,
+                                    mouse.row,
+                                );
+                            }
+                        }
+                    }
                     let click_count = self.text_selection.click_count().unwrap_or(1);
                     if click_count > 1 {
                         self.pressed_completed_turn = None;
-                        if click_count == 2 {
-                            self.restore_completed_turn_click(mouse.column, mouse.row);
-                        }
                         return;
                     }
                     self.last_completed_turn_click = None;
@@ -707,6 +825,16 @@ impl App {
                     self.text_selection.handle_mouse(mouse);
                 }
                 crossterm::event::MouseEventKind::Up(crossterm::event::MouseButton::Left) => {
+                    if self
+                        .text_selection
+                        .transcript
+                        .as_ref()
+                        .is_some_and(|selection| !selection.is_dragging())
+                    {
+                        self.cancel_completed_turn_click();
+                        self.pressed_input_dialog = None;
+                        return;
+                    }
                     let active_tab_id = self.active_mouse_tab_id();
                     let input_pressed = self.pressed_input_dialog.take();
                     if input_pressed
@@ -773,6 +901,8 @@ impl App {
                                 }
                         })
                     }) {
+                        self.text_selection.end_transcript_click_action();
+                        self.transcript_frame = None;
                         let active_tool_anchor = pressed.as_ref().and_then(|pressed| {
                             pressed
                                 .active_tool_ids
@@ -845,6 +975,7 @@ impl App {
                                 column: mouse.column,
                                 row: mouse.row,
                                 turn_index: hit.turn_index,
+                                revision: tab.completed_turns.revision(hit.turn_index),
                                 previous_selected_index,
                                 previous_selection_pending,
                                 previous_expanded,
@@ -934,12 +1065,14 @@ impl App {
             }
             AppEvent::RevealTick => {
                 self.advance_reveal();
+                self.text_selection.advance_transcript();
             }
             AppEvent::FocusChanged(focused) => {
                 self.cancel_completed_turn_click();
                 self.pressed_queue_control = None;
                 self.pane_focused = focused;
                 if !focused {
+                    self.text_selection.cancel_drag();
                     self.current_tab_mut().input_all_selected = false;
                     self.current_tab_mut().input_vertical_goal = None;
                 }
@@ -2326,7 +2459,9 @@ impl App {
                 }
                 // Update in-place in messages
                 tab.finish_thought();
-                for msg in &mut tab.messages {
+                tab.messages.edit_matching(
+                    |message| matches!(message, ChatMessage::ToolCall { id: mid, .. } if mid == &id),
+                    |msg| {
                     if let ChatMessage::ToolCall {
                         id: ref mid,
                         title: ref mut current_title,
@@ -2380,7 +2515,8 @@ impl App {
                             }
                         }
                     }
-                }
+                    },
+                );
             }
             AppEvent::ToolTerminalOutput {
                 session_id,
@@ -2426,19 +2562,22 @@ impl App {
                     }
                     contains_terminal
                 };
-                for message in &mut tab.messages {
+                let contains_terminal = |message: &ChatMessage| {
+                    matches!(message,
+                    ChatMessage::ToolCall { content, .. } if content.iter().any(|item| matches!(item,
+                        ToolCallContent::Terminal { id, .. } if id == &terminal_id)))
+                };
+                tab.messages.edit_matching(contains_terminal, |message| {
                     update_content(message);
-                }
-                let mut invalidated_turns = Vec::new();
-                for (index, turn) in tab.completed_turns.iter_mut().enumerate() {
-                    let mut changed = false;
-                    for message in &mut turn.details {
-                        changed |= update_content(message);
-                    }
-                    if changed {
-                        invalidated_turns.push(index);
-                    }
-                }
+                });
+                let invalidated_turns = tab.completed_turns.edit_matching(
+                    |turn| turn.details.iter().any(contains_terminal),
+                    |turn| {
+                        turn.details.edit_matching(contains_terminal, |message| {
+                            update_content(message);
+                        });
+                    },
+                );
                 for index in invalidated_turns {
                     tab.invalidate_completed_turn_height(index);
                 }
@@ -4036,11 +4175,13 @@ impl App {
                         == Some(crate::agent_sessions::SessionOrigin::Unknown)
                 {
                     if let Some(key) = self.agent_sessions.key_for_pane(&pane_id) {
-                        self.publish_session_hook(crate::agent_sessions::SessionEvent::ShellPrompt {
-                            pane_session_id: pane_id.clone(),
-                            key,
-                            context: params.get("foreground_retirement").cloned(),
-                        });
+                        self.publish_session_hook(
+                            crate::agent_sessions::SessionEvent::ShellPrompt {
+                                pane_session_id: pane_id.clone(),
+                                key,
+                                context: params.get("foreground_retirement").cloned(),
+                            },
+                        );
                     }
                 }
 

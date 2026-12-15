@@ -19,6 +19,11 @@ use unicode_width::UnicodeWidthStr;
 use crate::theme;
 
 #[cfg(test)]
+thread_local! {
+    static PROJECT_LINE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct WorkStats {
     pub submitted_jobs: u64,
@@ -60,12 +65,15 @@ impl Default for AgentMarkdownCache {
 
 struct Response {
     sources: Arc<[Arc<str>]>,
+    source_revision: Option<Vec<(crate::transcript_entities::EntityId, u64)>>,
     width: usize,
     generation: u64,
     queued: bool,
     seen: bool,
     requested: bool,
     snapshot: Snapshot,
+    pending_selection: Vec<Option<Arc<crate::transcript_selection::Block>>>,
+    published_selection: Vec<Option<Arc<crate::transcript_selection::Block>>>,
 }
 
 enum Snapshot {
@@ -85,13 +93,15 @@ struct BatchResult {
     generation: u64,
     completed_batch_calls: u64,
     rows: Result<Vec<Vec<Line<'static>>>, ProjectionLimit>,
+    selection: Vec<Option<Arc<crate::transcript_selection::Block>>>,
 }
 
 #[derive(Debug)]
-enum ProjectionLimit {
+pub(crate) enum ProjectionLimit {
     GraphemeTooWide,
     CoordinateRange,
     OverwideRow,
+    SourceMapping,
 }
 
 struct Worker {
@@ -139,21 +149,29 @@ impl AgentMarkdownCache {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn request<'a>(
         &mut self,
         turn: usize,
         width: usize,
         sources: impl Iterator<Item = &'a str>,
     ) {
-        self.request_for(ResponseKey::Completed(turn), width, sources);
+        self.request_for(ResponseKey::Completed(turn), width, sources, None);
     }
 
-    pub(crate) fn request_current<'a>(
+    pub(crate) fn request_versioned<'a>(
         &mut self,
+        turn: Option<usize>,
         width: usize,
         sources: impl Iterator<Item = &'a str>,
+        revisions: Vec<(crate::transcript_entities::EntityId, u64)>,
     ) {
-        self.request_for(ResponseKey::Current, width, sources);
+        self.request_for(
+            turn.map_or(ResponseKey::Current, ResponseKey::Completed),
+            width,
+            sources,
+            Some(revisions),
+        );
     }
 
     fn request_for<'a>(
@@ -161,6 +179,7 @@ impl AgentMarkdownCache {
         key: ResponseKey,
         width: usize,
         sources: impl Iterator<Item = &'a str>,
+        source_revision: Option<Vec<(crate::transcript_entities::EntityId, u64)>>,
     ) {
         if !self.enabled {
             if let Some(response) = self.entries.get_mut(&key) {
@@ -174,15 +193,21 @@ impl AgentMarkdownCache {
         if let Some(response) = self.entries.get_mut(&key) {
             response.seen = true;
             response.requested = true;
-            if response.width == width {
+            if response.width == width && response.source_revision == source_revision {
                 self.dispatch();
                 return;
             }
             self.generation = self.generation.wrapping_add(1);
+            if response.source_revision != source_revision {
+                response.sources = sources.map(Arc::from).collect::<Vec<_>>().into();
+                response.source_revision = source_revision;
+            }
             response.width = width;
             response.generation = self.generation;
             response.queued = true;
             response.snapshot = Snapshot::Pending;
+            response.pending_selection.clear();
+            response.published_selection.clear();
         } else {
             let sources: Vec<Arc<str>> = sources.map(Arc::from).collect();
             if sources.is_empty() {
@@ -193,12 +218,15 @@ impl AgentMarkdownCache {
                 key,
                 Response {
                     sources: sources.into(),
+                    source_revision,
                     width,
                     generation: self.generation,
                     queued: true,
                     seen: true,
                     requested: true,
                     snapshot: Snapshot::Pending,
+                    pending_selection: Vec::new(),
+                    published_selection: Vec::new(),
                 },
             );
         }
@@ -216,6 +244,40 @@ impl AgentMarkdownCache {
 
     pub(crate) fn current_rows(&self, segment: usize, width: usize) -> Option<&[Line<'static>]> {
         self.rows_for(ResponseKey::Current, segment, width)
+    }
+
+    pub(crate) fn selection_block(
+        &self,
+        turn: Option<usize>,
+        segment: usize,
+        width: usize,
+    ) -> Option<Arc<crate::transcript_selection::Block>> {
+        let key = turn.map_or(ResponseKey::Current, ResponseKey::Completed);
+        let response = self
+            .entries
+            .get(&key)
+            .filter(|entry| entry.width == width)?;
+        if !matches!(response.snapshot, Snapshot::Published(_)) {
+            return None;
+        }
+        response.published_selection.get(segment).cloned().flatten()
+    }
+
+    pub(crate) fn has_published(&self, turn: Option<usize>) -> bool {
+        self.entries
+            .get(&turn.map_or(ResponseKey::Current, ResponseKey::Completed))
+            .is_some_and(|response| matches!(response.snapshot, Snapshot::Published(_)))
+    }
+
+    pub(crate) fn source_matches(
+        &self,
+        turn: Option<usize>,
+        revisions: impl Iterator<Item = (crate::transcript_entities::EntityId, u64)>,
+    ) -> bool {
+        self.entries
+            .get(&turn.map_or(ResponseKey::Current, ResponseKey::Completed))
+            .and_then(|response| response.source_revision.as_ref())
+            .is_some_and(|stored| revisions.eq(stored.iter().copied()))
     }
 
     fn rows_for(&self, key: ResponseKey, segment: usize, width: usize) -> Option<&[Line<'static>]> {
@@ -253,6 +315,8 @@ impl AgentMarkdownCache {
                         std::mem::replace(&mut response.snapshot, Snapshot::Pending)
                     {
                         response.snapshot = Snapshot::Published(rows);
+                        response.published_selection =
+                            std::mem::take(&mut response.pending_selection);
                         if let ResponseKey::Completed(turn) = key {
                             changed.push(turn);
                         }
@@ -344,6 +408,7 @@ impl AgentMarkdownCache {
             "Markdown result received"
         );
         if let Some(response) = response {
+            response.pending_selection = result.selection;
             response.snapshot = match result.rows {
                 Ok(rows) => Snapshot::Ready(rows),
                 Err(_) => Snapshot::Unavailable,
@@ -530,22 +595,44 @@ fn body_width(width: usize) -> u16 {
     }
 }
 
+pub(crate) fn project_selected_source(
+    source: &str,
+    width: usize,
+) -> Result<Arc<crate::transcript_selection::Block>, ProjectionLimit> {
+    Ok(Arc::new(
+        project_source(source, width)?.selection?.with_blank(),
+    ))
+}
+
+fn project_source(source: &str, width: usize) -> Result<ProjectedText, ProjectionLimit> {
+    let options = Options::new(PaneStyles).table_width(body_width(width));
+    // Upstream's debug spans include parsed text and link destinations.
+    let parser_dispatch = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
+    let text = tracing::dispatcher::with_default(&parser_dispatch, || {
+        from_str_with_options(source, &options)
+    });
+    project_text(&text, width)
+}
+
 fn render_batch(job: BatchJob) -> BatchResult {
     let started = Instant::now();
-    let options = Options::new(PaneStyles).table_width(body_width(job.width));
-    // Upstream's debug spans include parsed text and link destinations. Keep
-    // diagnostics at the host boundary without recording response content.
-    let parser_dispatch = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
     let mut completed_batch_calls = 0;
+    let mut selection = Vec::new();
     let rows = job
         .sources
         .iter()
         .map(|source| {
-            let text = tracing::dispatcher::with_default(&parser_dispatch, || {
-                from_str_with_options(source, &options)
-            });
             completed_batch_calls += 1;
-            project_text(&text, job.width)
+            let projected = project_source(source, job.width)?;
+            match projected.selection {
+                Ok(block) => selection.push(Some(Arc::new(block.with_blank()))),
+                Err(reason) => {
+                    tracing::warn!(target: "agent_markdown", ?reason,
+                        "display text could not be mapped to selection anchors");
+                    selection.push(None);
+                }
+            }
+            Ok(projected.rows)
         })
         .collect::<Result<Vec<_>, _>>();
     let source_bytes: usize = job.sources.iter().map(|source| source.len()).sum();
@@ -573,10 +660,57 @@ fn render_batch(job: BatchJob) -> BatchResult {
         generation: job.generation,
         completed_batch_calls,
         rows,
+        selection,
     }
 }
 
-fn project_text(text: &Text<'_>, width: usize) -> Result<Vec<Line<'static>>, ProjectionLimit> {
+struct ProjectedText {
+    rows: Vec<Line<'static>>,
+    selection: Result<crate::transcript_selection::Block, ProjectionLimit>,
+}
+
+fn project_text(text: &Text<'_>, width: usize) -> Result<ProjectedText, ProjectionLimit> {
+    let mut lines = Vec::with_capacity(text.lines.len());
+    let mut rows = Vec::new();
+    let mut marked = false;
+    for line in &text.lines {
+        let line = prepare_line(line, text.style, text.alignment);
+        let projected = project_line(line.clone(), body_width(width))?;
+        for mut row in projected.iter().cloned() {
+            if row.spans.iter().any(|span| !span.content.trim().is_empty()) {
+                if !marked {
+                    marked = true;
+                    if width <= 2 {
+                        rows.push(Line::from(Span::styled("●", theme::DOT_AGENT)));
+                    } else {
+                        row.spans.insert(0, Span::styled("● ", theme::DOT_AGENT));
+                    }
+                } else if width > 2 {
+                    row.spans.insert(0, Span::raw("  "));
+                }
+            }
+            rows.push(row);
+        }
+        let line = Line::from(
+            line.spans
+                .into_iter()
+                .map(|span| Span::styled(span.content.into_owned(), span.style))
+                .collect::<Vec<_>>(),
+        )
+        .style(line.style);
+        lines.push((line, projected));
+    }
+    Ok(ProjectedText {
+        rows,
+        selection: crate::transcript_selection::Block::projected(lines, width > 2),
+    })
+}
+
+#[cfg(test)]
+fn legacy_project_text(
+    text: &Text<'_>,
+    width: usize,
+) -> Result<Vec<Line<'static>>, ProjectionLimit> {
     let body = body_width(width);
     let mut rows = Vec::new();
     let mut marked = false;
@@ -660,7 +794,12 @@ fn prepare_line<'a>(
     }
 }
 
-fn project_line(line: Line<'_>, width: u16) -> Result<Vec<Line<'static>>, ProjectionLimit> {
+pub(crate) fn project_line(
+    line: Line<'_>,
+    width: u16,
+) -> Result<Vec<Line<'static>>, ProjectionLimit> {
+    #[cfg(test)]
+    PROJECT_LINE_CALLS.with(|calls| calls.set(calls.get() + 1));
     if line
         .styled_graphemes(Style::default())
         .any(|grapheme| grapheme.symbol.width() > usize::from(width))
@@ -714,6 +853,29 @@ mod tests {
     use std::io::{self, Write};
     use std::sync::Mutex;
 
+    #[test]
+    fn agent_markdown_projects_each_parsed_line_once_for_display_and_selection() {
+        let source = "# Heading\n\nA **styled** reply that wraps across several rows.\n\n```text\n  indented code\n\nlast\n```\n\n| key | value |\n| --- | --- |\n| one | two |";
+        for width in [3, 8, 24, 90] {
+            let options = Options::new(PaneStyles).table_width(body_width(width));
+            let parsed = from_str_with_options(source, &options);
+            let expected = legacy_project_text(&parsed, width).unwrap();
+            PROJECT_LINE_CALLS.with(|calls| calls.set(0));
+            let result = render_batch(BatchJob {
+                sources: vec![Arc::from(source)].into(),
+                width,
+                generation: 1,
+            });
+            assert_eq!(result.rows.unwrap(), vec![expected], "width={width}");
+            assert!(result.selection[0].is_some(), "width={width}");
+            assert_eq!(
+                PROJECT_LINE_CALLS.with(std::cell::Cell::get),
+                parsed.lines.len(),
+                "display and semantic anchors must consume the same line projection, width={width}",
+            );
+        }
+    }
+
     #[derive(Clone)]
     struct LogWriter(Arc<Mutex<Vec<u8>>>);
 
@@ -751,6 +913,103 @@ mod tests {
         assert!(
             !log.contains(marker),
             "Markdown source reached diagnostics:\n{log}"
+        );
+    }
+
+    #[test]
+    fn unavailable_markdown_selection_does_not_fall_back_to_hidden_source() {
+        let mut app = crate::app::tests::test_app();
+        app.state = crate::app::ConnectionState::Connected;
+        app.show_welcome_hint = false;
+        app.render_agent_markdown = true;
+        let source = "**VISIBLE_MARKDOWN**";
+        app.current_tab_mut()
+            .messages
+            .push(crate::app::ChatMessage::Agent(source.into()));
+        {
+            let revision = app.current_tab().messages.revision(0).unwrap();
+            let mut cache = app.current_tab().agent_markdown.borrow_mut();
+            cache.request_versioned(
+                None,
+                58,
+                std::iter::once(source),
+                vec![(revision.id, revision.version)],
+            );
+            cache.finish_jobs();
+            assert!(cache.current_rows(0, 58).is_some());
+            cache
+                .entries
+                .get_mut(&ResponseKey::Current)
+                .unwrap()
+                .published_selection[0] = None;
+        }
+        let backend = ratatui::backend::TestBackend::new(60, 16);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                crate::ui::render(frame, &mut app);
+                app.text_selection.snapshot_and_render(frame.buffer_mut());
+            })
+            .unwrap();
+        app.handle_event(crate::app::AppEvent::Mouse(crossterm::event::MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: 3,
+            row: 0,
+            modifiers: crossterm::event::KeyModifiers::NONE,
+        }));
+        assert!(
+            app.text_selection.transcript.is_none()
+                && !app.text_selection.has_selection_or_gesture(),
+            "a published display with unavailable anchors must not select hidden Markdown source"
+        );
+    }
+
+    #[test]
+    fn selection_projection_renders_the_published_markdown_cells() {
+        for source in [
+            "# Heading\n\n**bold** and [visible](https://example.invalid/hidden)",
+            "```text\n  indented  \n\nlast\n```",
+            "| Name | Value |\n| :--- | ---: |\n| wide | **bold** |",
+            "Unicode: 中文 e\u{301} 👩‍💻 🌍",
+        ] {
+            for width in [24, 90] {
+                let result = render_batch(BatchJob {
+                    sources: vec![Arc::from(source)].into(),
+                    width,
+                    generation: 1,
+                });
+                let rows = result.rows.unwrap();
+                let projection = result.selection[0].as_ref().expect("display projection");
+                let mut projected = projection.lines_for_render();
+                projected.pop();
+                let area = Rect::new(0, 0, width as u16, rows[0].len() as u16);
+                let mut expected = Buffer::empty(area);
+                let mut actual = Buffer::empty(area);
+                Paragraph::new(rows.into_iter().next().unwrap()).render(area, &mut expected);
+                Paragraph::new(projected).render(area, &mut actual);
+                assert_eq!(actual, expected, "source={source:?}, width={width}");
+            }
+        }
+    }
+
+    #[test]
+    fn markdown_selection_copies_published_text_without_soft_wraps_or_source_delimiters() {
+        let source = "**alpha beta gamma delta epsilon zeta eta theta iota** [visible](https://example.invalid/hidden)\n\nEND";
+        let result = render_batch(BatchJob {
+            sources: vec![Arc::from(source)].into(),
+            width: 24,
+            generation: 1,
+        });
+        assert!(result.rows.is_ok());
+        let block = result.selection[0].clone().expect("display projection");
+        let document = Arc::new(crate::transcript_selection::Document::new(vec![block]));
+        let area = Rect::new(0, 0, 24, document.height() as u16);
+        let mut selection = crate::transcript_selection::Selection::new(document, area, 0, 2, 0)
+            .expect("first displayed grapheme");
+        selection.update(0, area.bottom());
+        assert_eq!(
+            selection.selected_text().as_deref(),
+            Some("alpha beta gamma delta epsilon zeta eta theta iota visible (https://example.invalid/hidden)\r\n\r\nEND"),
         );
     }
 

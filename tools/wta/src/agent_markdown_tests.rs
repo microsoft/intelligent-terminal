@@ -254,6 +254,142 @@ fn agent_markdown_streams_raw_and_formats_completed_reply() {
 }
 
 #[test]
+fn agent_markdown_same_width_source_revision_rejects_the_previous_projection() {
+    let mut app = replying_app("**OLD_DISPLAY**");
+    app.handle_event(AppEvent::AgentMessageEnd {
+        session_id: DEFAULT_TAB_ID.into(),
+    });
+    wait_for_render(&mut app, |text| {
+        text.contains("OLD_DISPLAY") && !text.contains("**OLD_DISPLAY**")
+    });
+    let ChatMessage::Agent(source) = &mut app.current_tab_mut().completed_turns[0].details[0]
+    else {
+        panic!("agent fixture");
+    };
+    *source = "**LATEST_DISPLAY**".into();
+    let latest = wait_for_render(&mut app, |text| {
+        text.contains("LATEST_DISPLAY") && !text.contains("**LATEST_DISPLAY**")
+    });
+    assert!(!plain(&latest).contains("OLD_DISPLAY"));
+}
+
+#[test]
+fn agent_markdown_selected_published_source_update_preserves_only_compatible_display() {
+    for replace_selected in [false, true] {
+        let mut app = replying_app("**KEEP_SELECTED**\n\noriginal tail");
+        app.current_tab_mut().copy_on_select = false;
+        app.handle_event(AppEvent::AgentMessageEnd {
+            session_id: DEFAULT_TAB_ID.into(),
+        });
+        wait_for_render(&mut app, |text| {
+            text.contains("KEEP_SELECTED") && !text.contains("**KEEP_SELECTED**")
+        });
+        select_text(&mut app, "KEEP_SELECTED");
+        let ChatMessage::Agent(source) = &mut app.current_tab_mut().completed_turns[0].details[0]
+        else {
+            panic!("agent fixture");
+        };
+        if replace_selected {
+            *source = "**REPLACED_SELECTED**\n\noriginal tail\n\n**LATEST_TAIL**".into();
+        } else {
+            source.push_str("\n\n**LATEST_TAIL**");
+        }
+        app.handle_event(AppEvent::RevealTick);
+        let expected = (!replace_selected).then_some("KEEP_SELECTED");
+        assert_eq!(app.text_selection.selected_text().as_deref(), expected);
+        if !replace_selected {
+            let immediate = render(&mut app, 90, 30);
+            assert!(plain(&immediate).contains("LATEST_TAIL"));
+            assert!(!plain(&immediate).contains("**LATEST_TAIL**"));
+            let area = app.transcript_frame.as_ref().unwrap().area;
+            let highlighted = (area.y..area.bottom())
+                .flat_map(|row| (area.x..area.right()).map(move |column| (column, row)))
+                .filter(|cell| {
+                    immediate[*cell]
+                        .modifier
+                        .contains(ratatui::style::Modifier::REVERSED)
+                })
+                .map(|cell| immediate[cell].symbol())
+                .collect::<String>();
+            assert_eq!(highlighted, "KEEP_SELECTED");
+        }
+        let latest = wait_for_render(&mut app, |text| {
+            text.contains("LATEST_TAIL") && !text.contains("**LATEST_TAIL**")
+        });
+        assert_eq!(app.text_selection.selected_text().as_deref(), expected);
+        assert!(!plain(&latest).contains("**KEEP_SELECTED**"));
+        assert!(!app.text_selection.was_copied());
+    }
+}
+
+#[test]
+fn agent_markdown_unrelated_terminal_output_does_not_invalidate_selected_presentation() {
+    let mut app = replying_app("**KEEP_SELECTED**");
+    app.handle_event(AppEvent::AgentMessageEnd {
+        session_id: DEFAULT_TAB_ID.into(),
+    });
+    wait_for_render(&mut app, |text| {
+        text.contains("KEEP_SELECTED") && !text.contains("**KEEP_SELECTED**")
+    });
+    select_text(&mut app, "KEEP_SELECTED");
+    app.handle_event(AppEvent::ToolTerminalOutput {
+        session_id: DEFAULT_TAB_ID.into(),
+        terminal_id: "unrelated-terminal".into(),
+        output: ToolCallOutput {
+            text: "unrelated output".into(),
+            truncated: false,
+        },
+        exit_code: Some(0),
+    });
+    assert_eq!(
+        app.text_selection.selected_text().as_deref(),
+        Some("KEEP_SELECTED")
+    );
+    let text = plain(&render(&mut app, 90, 30));
+    assert!(!text.contains("**KEEP_SELECTED**"), "{text}");
+}
+
+#[test]
+fn agent_markdown_only_holds_the_selected_raw_message_mode() {
+    let mut app = replying_app("**KEEP_RAW**");
+    select_text(&mut app, "**KEEP_RAW**");
+    app.handle_event(AppEvent::Plan {
+        session_id: DEFAULT_TAB_ID.into(),
+        entries: Vec::new(),
+    });
+    app.handle_event(AppEvent::AgentMessageChunk {
+        session_id: DEFAULT_TAB_ID.into(),
+        text: "**OTHER_FORMATS**".into(),
+    });
+    app.current_tab_mut().reveal_chars = usize::MAX;
+    app.handle_event(AppEvent::AgentMessageEnd {
+        session_id: DEFAULT_TAB_ID.into(),
+    });
+    let formatted = wait_for_render(&mut app, |text| {
+        text.contains("**KEEP_RAW**")
+            && text.contains("OTHER_FORMATS")
+            && !text.contains("**OTHER_FORMATS**")
+    });
+    assert_eq!(
+        app.text_selection.selected_text().as_deref(),
+        Some("**KEEP_RAW**")
+    );
+    assert!(
+        formatted
+            .content
+            .iter()
+            .any(|cell| cell.symbol() == "O"
+                && cell.modifier.contains(ratatui::style::Modifier::BOLD))
+    );
+    clear_selection(&mut app);
+    let released = plain(&render(&mut app, 90, 30));
+    assert!(
+        released.contains("KEEP_RAW") && !released.contains("**KEEP_RAW**"),
+        "{released}"
+    );
+}
+
+#[test]
 fn agent_markdown_formats_failed_partial_response() {
     let _locale = crate::test_support::lock_locale();
     rust_i18n::set_locale("en-US");
@@ -352,7 +488,7 @@ fn agent_markdown_restores_history_with_heading_tasks_and_code_fences() {
     let source = "# Heading\r\n- [x] **DONE**\r\n\r\n```rust\r\nlet value = 1;\r\n```\r\n";
     let original = vec![CompletedTurn {
         prompt: "**USER_LITERAL**".into(),
-        details: vec![ChatMessage::Agent(source.into())],
+        details: vec![ChatMessage::Agent(source.into())].into(),
         expanded: true,
         trailing_marker: None,
     }];
@@ -622,7 +758,7 @@ fn agent_markdown_does_not_render_turns_outside_the_viewport() {
     for index in 0..25 {
         app.current_tab_mut().completed_turns.push(CompletedTurn {
             prompt: format!("PROMPT_{index:02}"),
-            details: vec![ChatMessage::Agent(format!("**BODY_{index:02}**"))],
+            details: vec![ChatMessage::Agent(format!("**BODY_{index:02}**"))].into(),
             expanded: true,
             trailing_marker: None,
         });
@@ -676,7 +812,7 @@ fn agent_markdown_eviction_invalidates_height_and_reexpansion_reuses_visible_out
     for index in 0..5 {
         app.current_tab_mut().completed_turns.push(CompletedTurn {
             prompt: format!("newer {index}"),
-            details: vec![ChatMessage::Agent("new paragraph\n\n".repeat(40))],
+            details: vec![ChatMessage::Agent("new paragraph\n\n".repeat(40))].into(),
             expanded: true,
             trailing_marker: None,
         });

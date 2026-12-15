@@ -653,7 +653,7 @@ impl App {
         let prompt = tab.turn.prompt().cloned().expect("prompt set");
         let details = tab.take_current_turn_details();
         if !details.is_empty() {
-            tab.completed_turns.push(CompletedTurn {
+            tab.push_completed_turn(CompletedTurn {
                 prompt: t!("chat.autofix_prompt_label").into_owned(),
                 details,
                 expanded: true,
@@ -682,7 +682,7 @@ impl App {
         let tab = self.session_tab_mut(session_id);
         let prompt = tab.turn.prompt().cloned().expect("prompt set");
         let details = tab.take_current_turn_details();
-        tab.completed_turns.push(CompletedTurn {
+        tab.push_completed_turn(CompletedTurn {
             prompt: prompt.text.clone(),
             details,
             expanded: true,
@@ -714,7 +714,7 @@ impl App {
         if let Some(summary) = summary {
             details.push(ChatMessage::Agent(summary));
         }
-        tab.completed_turns.push(CompletedTurn {
+        tab.push_completed_turn(CompletedTurn {
             prompt: prompt_label,
             details,
             expanded: true,
@@ -873,7 +873,8 @@ impl App {
             }
         } else {
             // AgentMessageEnd committed prose/tools, not unresolved choices.
-            if let Some((index, last)) = tab.completed_turns.iter_mut().enumerate().next_back() {
+            let index = tab.completed_turns.len().saturating_sub(1);
+            if let Some(last) = tab.completed_turns.last_mut() {
                 last.details.push(ChatMessage::Agent(executed_summary));
                 tab.agent_markdown.borrow_mut().invalidate(index);
                 last.trailing_marker = None;
@@ -1063,14 +1064,15 @@ impl App {
             if let Some(summary) = summary {
                 details.push(ChatMessage::Agent(summary));
             }
-            tab.completed_turns.push(CompletedTurn {
+            tab.push_completed_turn(CompletedTurn {
                 prompt: prompt_label,
                 details,
                 expanded: true,
                 trailing_marker,
             });
         } else if let Some(canceled_summary) = canceled_card_summary {
-            if let Some((index, last)) = tab.completed_turns.iter_mut().enumerate().next_back() {
+            let index = tab.completed_turns.len().saturating_sub(1);
+            if let Some(last) = tab.completed_turns.last_mut() {
                 last.details.push(ChatMessage::Agent(canceled_summary));
                 tab.agent_markdown.borrow_mut().invalidate(index);
                 last.trailing_marker = None;
@@ -1309,7 +1311,7 @@ impl App {
             // clicks the Suggested pill they came here specifically to
             // read the explanation, so showing the collapsed preview
             // would force a second click.
-            tab.completed_turns.push(CompletedTurn {
+            tab.push_completed_turn(CompletedTurn {
                 prompt: turn_prompt_label,
                 details,
                 expanded: true,

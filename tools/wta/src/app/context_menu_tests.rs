@@ -71,6 +71,7 @@ fn right_click_context_menu_freezes_partial_unicode_output_across_redraws() {
             column: 8,
             row: 0,
             turn_index: 0,
+            revision: None,
             previous_selected_index: None,
             previous_selection_pending: false,
             previous_expanded: false,

@@ -61,7 +61,7 @@ impl App {
         );
     }
 
-    pub(super) fn invalidate_context_menu(&mut self) {
+    pub(crate) fn invalidate_context_menu(&mut self) {
         self.agent_context_menu.snapshot = None;
     }
 
@@ -70,6 +70,7 @@ impl App {
             return false;
         };
         self.cancel_completed_turn_click();
+        self.text_selection.cancel_drag();
         self.agent_context_menu.sequence += 1;
         let sequence = self.agent_context_menu.sequence;
         // VT RightDown follows the drag in the same input stream; a host-side
@@ -165,7 +166,7 @@ impl App {
                     Ok(()) => {
                         self.close_pane_armed_at = None;
                         if !snapshot.input {
-                            self.text_selection.clear();
+                            self.clear_text_selection();
                         }
                         self.transient_hint = Some((
                             t!("system.selection_copied").into_owned(),
@@ -182,7 +183,7 @@ impl App {
         }
         if success && action == "direct" && (copy_on_select || !should_copy) {
             if copy_on_select {
-                self.text_selection.clear();
+                self.clear_text_selection();
             }
             if let Some(request) = self.default_paste_request_for_current_tab() {
                 self.current_tab_mut().clear_completed_turn_selection();

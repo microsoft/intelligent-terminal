@@ -15,10 +15,16 @@ use crate::app::{
     ToolCallOutput,
 };
 use crate::theme;
+use crate::transcript_selection::LineSource;
 use crate::ui::line_diff::{self, DiffLineKind};
 use crate::ui::shimmer;
 use crate::ui::tool_presentation::{ToolPhase, ToolPresentation};
 use crate::ui_trace;
+
+#[path = "chat_selection.rs"]
+mod selection;
+pub(crate) use selection::validate_live_selection;
+pub(crate) use selection::SelectionFrame;
 
 fn activity_label() -> String {
     t!("chat.activity_thinking").into_owned()
@@ -247,22 +253,39 @@ fn tool_output_lines(output: &ToolCallOutput) -> Vec<String> {
     lines
 }
 
+#[cfg(test)]
 fn full_output_lines(output: &ToolCallOutput, prefix: &str, wrap_width: usize) -> Vec<String> {
+    full_output_rows(output, prefix, wrap_width, false)
+        .into_iter()
+        .map(|line| line.text)
+        .collect()
+}
+
+fn full_output_rows(
+    output: &ToolCallOutput,
+    prefix: &str,
+    wrap_width: usize,
+    capture: bool,
+) -> Vec<ToolDetailLine> {
     let mut lines = if output.text.is_empty() {
         Vec::new()
     } else {
-        wrapped_tool_text_lines(&output.text, prefix, wrap_width, usize::MAX, false)
+        wrapped_tool_text_rows(&output.text, prefix, wrap_width, usize::MAX, false, capture)
     };
     let omitted = output.truncated || lines.len() > MAX_TOOL_DETAIL_OUTPUT_LINES;
     if lines.len() > MAX_TOOL_DETAIL_OUTPUT_LINES {
         lines.drain(..lines.len() - MAX_TOOL_DETAIL_OUTPUT_LINES);
     }
     if omitted {
-        lines.insert(0, format!("{prefix}…"));
+        lines.insert(
+            0,
+            ToolDetailLine::prefixed(format!("{prefix}…"), prefix.len()),
+        );
     }
     lines
 }
 
+#[cfg(test)]
 fn wrapped_tool_text_lines(
     text: &str,
     prefix: &str,
@@ -270,22 +293,60 @@ fn wrapped_tool_text_lines(
     max_lines: usize,
     truncated: bool,
 ) -> Vec<String> {
+    wrapped_tool_text_rows(text, prefix, wrap_width, max_lines, truncated, false)
+        .into_iter()
+        .map(|line| line.text)
+        .collect()
+}
+
+fn wrapped_tool_text_rows(
+    text: &str,
+    prefix: &str,
+    wrap_width: usize,
+    max_lines: usize,
+    truncated: bool,
+    capture: bool,
+) -> Vec<ToolDetailLine> {
     let width = wrap_width.saturating_sub(prefix.width()).max(1);
     let mut lines = Vec::new();
     let mut omitted = truncated;
+    let source = capture.then(|| std::sync::Arc::<str>::from(text));
+    let mut paragraph_start = 0;
     'source: for paragraph in text.split('\n') {
+        let paragraph_length = paragraph.len();
         let paragraph = paragraph.strip_suffix('\r').unwrap_or(paragraph);
         let pieces = textwrap::wrap(paragraph, width);
+        let mut consumed = Some(0);
         for piece in pieces {
             if lines.len() == max_lines {
                 omitted = true;
                 break 'source;
             }
-            lines.push(format!("{prefix}{piece}"));
+            let range = source.as_ref().and_then(|_| {
+                consumed.and_then(|from| {
+                    paragraph[from..].find(piece.as_ref()).map(|offset| {
+                        let start = from + offset;
+                        start..start + piece.len()
+                    })
+                })
+            });
+            consumed = range.as_ref().map(|range| range.end);
+            lines.push(ToolDetailLine {
+                text: format!("{prefix}{piece}"),
+                style: theme::DIM,
+                source: LineSource {
+                    source: source.clone(),
+                    range: range
+                        .map(|range| paragraph_start + range.start..paragraph_start + range.end),
+                    gutter: prefix.len(),
+                    field: None,
+                },
+            });
         }
+        paragraph_start += paragraph_length + 1;
     }
     if omitted {
-        lines.push(format!("{prefix}…"));
+        lines.push(ToolDetailLine::prefixed(format!("{prefix}…"), prefix.len()));
     }
     lines
 }
@@ -326,14 +387,31 @@ fn truncate_tool_detail_text(text: &str) -> Cow<'_, str> {
 struct ToolDetailLine {
     text: String,
     style: Style,
+    source: LineSource,
 }
 
 impl ToolDetailLine {
     fn dim(text: String) -> Self {
+        Self::styled(text, theme::DIM)
+    }
+
+    fn styled(text: String, style: Style) -> Self {
         Self {
             text,
-            style: theme::DIM,
+            style,
+            source: LineSource {
+                source: None,
+                range: None,
+                gutter: 4,
+                field: None,
+            },
         }
+    }
+
+    fn prefixed(text: String, gutter: usize) -> Self {
+        let mut line = Self::dim(text);
+        line.source.gutter = gutter;
+        line
     }
 }
 
@@ -347,10 +425,10 @@ fn diff_detail_lines(
     if max_lines == 0 {
         return Vec::new();
     }
-    let mut lines = vec![ToolDetailLine {
-        text: format!("    Δ {}", truncate_tool_detail_text(path)),
-        style: theme::TOOL_DIFF_HEADER,
-    }];
+    let mut lines = vec![ToolDetailLine::styled(
+        format!("    Δ {}", truncate_tool_detail_text(path)),
+        theme::TOOL_DIFF_HEADER,
+    )];
     if !detailed || max_lines == 1 {
         return lines;
     }
@@ -379,10 +457,7 @@ fn diff_detail_lines(
                 ),
                 DiffLineKind::Omitted => ("│ ", Cow::Borrowed("…"), theme::DIM),
             };
-            ToolDetailLine {
-                text: format!("    {marker}{text}"),
-                style,
-            }
+            ToolDetailLine::styled(format!("    {marker}{text}"), style)
         }),
     );
     lines
@@ -397,11 +472,22 @@ fn tool_detail_lines(
     tool_detail_lines_with_width(content, locations, detailed, MAX_TOOL_OUTPUT_LINE_CHARS + 6)
 }
 
+#[cfg(test)]
 fn tool_detail_lines_with_width<'a>(
     content: impl IntoIterator<Item = &'a ToolCallContent>,
     locations: &[ToolCallLocation],
     detailed: bool,
     wrap_width: usize,
+) -> Vec<ToolDetailLine> {
+    tool_detail_rows(content, locations, detailed, wrap_width, false)
+}
+
+fn tool_detail_rows<'a>(
+    content: impl IntoIterator<Item = &'a ToolCallContent>,
+    locations: &[ToolCallLocation],
+    detailed: bool,
+    wrap_width: usize,
+    capture: bool,
 ) -> Vec<ToolDetailLine> {
     #[cfg(test)]
     TOOL_DETAIL_BUILD_COUNT.with(|count| count.set(count.get() + 1));
@@ -428,16 +514,12 @@ fn tool_detail_lines_with_width<'a>(
         match item {
             ToolCallContent::Text(output) => {
                 if detailed {
-                    lines.extend(
-                        full_output_lines(output, "    │ ", wrap_width)
-                            .into_iter()
-                            .map(ToolDetailLine::dim),
-                    );
+                    lines.extend(full_output_rows(output, "    │ ", wrap_width, capture));
                 } else {
                     lines.extend(
                         preview_output_lines(output, "    │ ")
                             .into_iter()
-                            .map(ToolDetailLine::dim),
+                            .map(|text| ToolDetailLine::prefixed(text, "    │ ".len())),
                     );
                 }
             }
@@ -463,11 +545,7 @@ fn tool_detail_lines_with_width<'a>(
                 lines.push(ToolDetailLine::dim(format!("    $ {id}{status}")));
                 if detailed {
                     if let Some(output) = output {
-                        lines.extend(
-                            full_output_lines(output, "    │ ", wrap_width)
-                                .into_iter()
-                                .map(ToolDetailLine::dim),
-                        );
+                        lines.extend(full_output_rows(output, "    │ ", wrap_width, capture));
                     }
                 }
             }
@@ -501,10 +579,13 @@ fn restyle_tool_detail_lines(lines: &mut [ToolDetailLine], has_prior_child: bool
     let mut needs_branch = !has_prior_child;
     for line in lines {
         if let Some(content) = line.text.strip_prefix("    │ ").map(str::to_string) {
-            line.text = format!("{}{content}", if needs_branch { "  └ " } else { "    " });
+            let prefix = if needs_branch { "  └ " } else { "    " };
+            line.text = format!("{prefix}{content}");
+            line.source.gutter = prefix.len();
         } else if needs_branch {
             if let Some(content) = line.text.strip_prefix("    ").map(str::to_string) {
                 line.text = format!("  └ {content}");
+                line.source.gutter = "  └ ".len();
             }
         }
         needs_branch = false;
@@ -525,7 +606,7 @@ pub fn estimated_block_height(app: &App, area_width: u16, max_height: u16) -> u1
     let streaming_index = tab.streaming_agent_message_index();
     let permission_tool_call_id = permission_tool_call_id(tab);
     let mut height = if pending_text.is_some() || tab.turn.recommendations().is_some() {
-        rendered_lines_height(&build_pending_stream_lines(app, wrap_width), wrap_width)
+        rendered_lines_height(&build_pending_stream_lines(tab, wrap_width), wrap_width)
     } else {
         0
     };
@@ -1044,6 +1125,7 @@ fn plan_completed_turn_viewport(
 }
 
 pub fn render(frame: &mut Frame, app: &mut App, area: Rect, scrollbar_area: Rect) {
+    selection::prepare(app, area);
     let render_started = std::time::Instant::now();
 
     let inner = Block::default().borders(Borders::NONE);
@@ -1062,9 +1144,10 @@ pub fn render(frame: &mut Frame, app: &mut App, area: Rect, scrollbar_area: Rect
         .current_tab()
         .markdown_reading_position()
         .filter(|position| {
-            (preserve_selection
-                || (app.current_tab().chat_scroll.offset > 0
-                    && position.scroll_offset == app.current_tab().chat_scroll.offset))
+            app.text_selection.transcript.is_none()
+                && (preserve_selection
+                    || (app.current_tab().chat_scroll.offset > 0
+                        && position.scroll_offset == app.current_tab().chat_scroll.offset))
                 && !selection_pending
                 && viewport_anchor.is_none()
                 && active_anchor.is_none()
@@ -1081,7 +1164,7 @@ pub fn render(frame: &mut Frame, app: &mut App, area: Rect, scrollbar_area: Rect
     let mut reading_regions = Vec::new();
     let mut skipped_rows_below = 0;
 
-    let mut pending_lines = build_pending_stream_lines(app, wrap_width);
+    let mut pending_lines = build_pending_stream_lines(app.current_tab(), wrap_width);
     let mut newer_rows = rendered_lines_height(&pending_lines, wrap_width);
     reversed_lines.extend(pending_lines.drain(..).rev());
 
@@ -1563,6 +1646,10 @@ pub fn render(frame: &mut Frame, app: &mut App, area: Rect, scrollbar_area: Rect
         frame.render_stateful_widget(scrollbar, scrollbar_area, &mut scrollbar_state);
     }
 
+    app.transcript_frame = Some(SelectionFrame::new(app, inner_area));
+    if let Some(selection) = &app.text_selection.transcript {
+        selection.render(frame.buffer_mut());
+    }
     ui_trace::log_slow("chat_render", render_started.elapsed(), || {
         format!(
             "messages={} pending_chars={} requested_rows={} visible_height={} area={}x{}",
@@ -2055,27 +2142,41 @@ pub(crate) fn pending_render_text(tab: &crate::app::TabSession) -> Option<Cow<'_
         .and_then(user_visible_stream_text)
 }
 
-fn build_pending_stream_lines<'a>(app: &App, wrap_width: usize) -> Vec<Line<'a>> {
-    let tab = app.current_tab();
+fn build_pending_stream_lines<'a>(
+    tab: &crate::app::TabSession,
+    wrap_width: usize,
+) -> Vec<Line<'a>> {
     let agent_text = tab
         .streaming_agent_text()
         .and_then(user_visible_stream_text);
     let mut lines = Vec::new();
     if let Some(text) = agent_text.as_ref() {
-        let total = text.chars().count();
-        let shown = tab.reveal_chars.max(1).min(total);
-        let revealed = if shown >= total {
-            Cow::Borrowed(text.as_ref())
+        let shown_bytes = text
+            .char_indices()
+            .nth(tab.reveal_chars.max(1))
+            .map_or(text.len(), |(byte, _)| byte);
+        let cached = tab.streaming_agent_message_index().and_then(|index| {
+            tab.cached_active_selection_block(index, wrap_width, true, shown_bytes)
+        });
+        if let Some(block) = cached {
+            let mut projected = block.display_rows();
+            for line in &mut projected {
+                for span in &mut line.spans {
+                    if let Cow::Owned(text) = truncate_render_text(span.content.as_ref()) {
+                        span.content = Cow::Owned(text);
+                    }
+                }
+            }
+            lines.extend(projected);
         } else {
-            Cow::Owned(text.chars().take(shown).collect())
-        };
-        push_dot_prefixed_lines(
-            &mut lines,
-            &revealed,
-            wrap_width,
-            theme::DOT_AGENT,
-            theme::AGENT_TEXT,
-        );
+            push_dot_prefixed_lines(
+                &mut lines,
+                &text[..shown_bytes],
+                wrap_width,
+                theme::DOT_AGENT,
+                theme::AGENT_TEXT,
+            );
+        }
     }
     if let Some(choice) = tab
         .turn
@@ -2212,6 +2313,27 @@ fn thought_source_rows(
         .collect()
 }
 
+fn notice_presentation(kind: &NoticeKind) -> (&'static str, Style) {
+    match kind {
+        NoticeKind::Success => ("✓", theme::NOTICE_SUCCESS),
+        NoticeKind::Info => ("i", theme::NOTICE_INFO),
+        NoticeKind::Warning => ("!", theme::NOTICE_WARNING),
+        NoticeKind::Error => ("×", theme::NOTICE_ERROR),
+    }
+}
+
+fn thought_header_line(expanded: bool, duration_ms: Option<u64>) -> Line<'static> {
+    let style = theme::DIM.add_modifier(Modifier::ITALIC);
+    let marker = if expanded { "▼" } else { "▶" };
+    let duration = duration_ms
+        .map(|ms| format!(" · {:.1}s", ms as f64 / 1000.0))
+        .unwrap_or_default();
+    Line::from(Span::styled(
+        format!("{marker} {}{duration}", t!("chat.tool_kind.think")),
+        style,
+    ))
+}
+
 fn build_message_lines_with_details<'a>(
     msg: &'a ChatMessage,
     is_last_message: bool,
@@ -2221,6 +2343,28 @@ fn build_message_lines_with_details<'a>(
     wrap_width: usize,
     tool_display: ToolDisplay,
 ) -> Vec<Line<'a>> {
+    build_message_lines_with_sources(
+        msg,
+        (is_last_message, agent_streaming),
+        permission_tool_call_id,
+        activity_frame,
+        wrap_width,
+        tool_display,
+        None,
+    )
+}
+
+fn build_message_lines_with_sources<'a>(
+    msg: &'a ChatMessage,
+    last_and_streaming: (bool, bool),
+    permission_tool_call_id: Option<&str>,
+    activity_frame: usize,
+    wrap_width: usize,
+    tool_display: ToolDisplay,
+    mut mappings: Option<&mut Vec<(usize, LineSource)>>,
+) -> Vec<Line<'a>> {
+    let (is_last_message, agent_streaming) = last_and_streaming;
+    let capture = mappings.is_some();
     let mut lines = Vec::new();
     match msg {
         ChatMessage::Thought {
@@ -2233,14 +2377,7 @@ fn build_message_lines_with_details<'a>(
                 return lines;
             }
             let style = theme::DIM.add_modifier(Modifier::ITALIC);
-            let marker = if *expanded { "▼" } else { "▶" };
-            let duration = duration_ms
-                .map(|ms| format!(" · {:.1}s", ms as f64 / 1000.0))
-                .unwrap_or_default();
-            lines.push(Line::from(Span::styled(
-                format!("{marker} {}{duration}", t!("chat.tool_kind.think")),
-                style,
-            )));
+            lines.push(thought_header_line(*expanded, *duration_ms));
             if *expanded {
                 for (_, piece) in wrap_thought_text(text, wrap_width) {
                     lines.push(Line::from(vec![
@@ -2276,12 +2413,7 @@ fn build_message_lines_with_details<'a>(
             lines.push(Line::default());
         }
         ChatMessage::Notice { kind, text } => {
-            let (marker, style) = match kind {
-                NoticeKind::Success => ("✓", theme::NOTICE_SUCCESS),
-                NoticeKind::Info => ("i", theme::NOTICE_INFO),
-                NoticeKind::Warning => ("!", theme::NOTICE_WARNING),
-                NoticeKind::Error => ("×", theme::NOTICE_ERROR),
-            };
+            let (marker, style) = notice_presentation(kind);
             push_prefixed_lines(&mut lines, marker, text, wrap_width, style);
             lines.push(Line::default());
         }
@@ -2370,6 +2502,17 @@ fn build_message_lines_with_details<'a>(
                         .enumerate()
                     {
                         rendered_command = true;
+                        if let Some(mappings) = mappings.as_deref_mut() {
+                            mappings.push((
+                                lines.len(),
+                                LineSource {
+                                    source: None,
+                                    range: None,
+                                    gutter: if index == 0 { "  └ ".len() } else { 4 },
+                                    field: Some(crate::transcript_selection::DisplayField::Command),
+                                },
+                            ));
+                        }
                         lines.push(Line::from(Span::styled(
                             entry.rendered_text(if index == 0 { "  └ " } else { "    " }),
                             theme::CARD_CODE,
@@ -2384,6 +2527,21 @@ fn build_message_lines_with_details<'a>(
                 if let Some(output) = output {
                     for (index, line) in tool_output_lines(output).into_iter().enumerate() {
                         rendered_output = true;
+                        if let Some(mappings) = mappings.as_deref_mut() {
+                            mappings.push((
+                                lines.len(),
+                                LineSource {
+                                    source: None,
+                                    range: None,
+                                    gutter: if index == 0 && !rendered_command {
+                                        "  └ ".len()
+                                    } else {
+                                        4
+                                    },
+                                    field: Some(crate::transcript_selection::DisplayField::Output),
+                                },
+                            ));
+                        }
                         lines.push(Line::from(Span::styled(
                             format!(
                                 "{}{line}",
@@ -2410,26 +2568,30 @@ fn build_message_lines_with_details<'a>(
             let mut detail_lines = match detail_level {
                 ToolDetailLevel::Compact => Vec::new(),
                 ToolDetailLevel::Preview => {
-                    tool_detail_lines_with_width(visible_content(), locations, false, wrap_width)
+                    tool_detail_rows(visible_content(), locations, false, wrap_width, capture)
                 }
                 ToolDetailLevel::Detailed => {
-                    tool_detail_lines_with_width(visible_content(), locations, true, wrap_width)
+                    tool_detail_rows(visible_content(), locations, true, wrap_width, capture)
                 }
             };
+            for line in &mut detail_lines {
+                line.source.field = Some(crate::transcript_selection::DisplayField::Details);
+            }
             if !has_text_content && detail_level != ToolDetailLevel::Compact {
                 if let Some(output) = output {
+                    let start = detail_lines.len();
                     if detail_level == ToolDetailLevel::Detailed {
-                        detail_lines.extend(
-                            full_output_lines(output, "    │ ", wrap_width)
-                                .into_iter()
-                                .map(ToolDetailLine::dim),
-                        );
+                        detail_lines
+                            .extend(full_output_rows(output, "    │ ", wrap_width, capture));
                     } else if *kind != ToolCallKind::Execute && !*location_is_command {
                         detail_lines.extend(
                             preview_output_lines(output, "    │ ")
                                 .into_iter()
-                                .map(ToolDetailLine::dim),
+                                .map(|text| ToolDetailLine::prefixed(text, "    │ ".len())),
                         );
+                    }
+                    for line in &mut detail_lines[start..] {
+                        line.source.field = Some(crate::transcript_selection::DisplayField::Output);
                     }
                 }
             }
@@ -2440,22 +2602,26 @@ fn build_message_lines_with_details<'a>(
                     || truncate_render_text(title),
                     |query| Cow::Borrowed(query.text.as_str()),
                 );
-                let mut query_lines = wrapped_tool_text_lines(
+                let mut query_lines = wrapped_tool_text_rows(
                     &text,
                     "    │ ",
                     wrap_width,
                     usize::MAX,
                     query.as_ref().is_some_and(|query| query.truncated),
-                )
-                .into_iter()
-                .map(ToolDetailLine::dim)
-                .collect::<Vec<_>>();
+                    capture,
+                );
+                for line in &mut query_lines {
+                    line.source.field = Some(crate::transcript_selection::DisplayField::Query);
+                }
                 query_lines.append(&mut detail_lines);
                 detail_lines = query_lines;
             }
             restyle_tool_detail_lines(&mut detail_lines, rendered_command || rendered_output);
             let rendered_details = !detail_lines.is_empty();
             for line in detail_lines {
+                if let Some(mappings) = mappings.as_deref_mut() {
+                    mappings.push((lines.len(), line.source));
+                }
                 lines.push(Line::from(Span::styled(line.text, line.style)));
             }
             if rendered_command || rendered_output || rendered_details {
@@ -2564,38 +2730,20 @@ fn push_dot_prefixed_lines<'a>(
     dot_style: Style,
     text_style: Style,
 ) {
-    // Reserve 2 cells for either "● " or the continuation indent.
-    let body_width = wrap_width.saturating_sub(2).max(1);
-    let mut first_row = true;
-
-    for paragraph in text.trim_end_matches(['\r', '\n']).split('\n') {
-        if paragraph.is_empty() {
-            // Skip leading blanks so the dot lands on the first content row
-            // — many models prefix prose with `\n` / `\n\n`, which would
-            // otherwise burn the dot on an empty line. Blank lines between
-            // paragraphs are still preserved.
-            if first_row {
-                continue;
-            }
+    for row in
+        crate::transcript_selection::prose_rows(text, wrap_width.saturating_sub(2), false, true).1
+    {
+        if row.text.is_empty() && !row.first {
             lines.push(Line::default());
-            continue;
-        }
-
-        let wrapped = textwrap::wrap(paragraph, body_width);
-        for piece in wrapped {
-            let piece_str = truncate_render_text(&piece).into_owned();
-            if first_row {
-                lines.push(Line::from(vec![
-                    Span::styled("● ", dot_style),
-                    Span::styled(piece_str, text_style),
-                ]));
-                first_row = false;
-            } else {
-                lines.push(Line::from(vec![
-                    Span::raw("  "),
-                    Span::styled(piece_str, text_style),
-                ]));
-            }
+        } else {
+            lines.push(Line::from(vec![
+                if row.first {
+                    Span::styled("● ", dot_style)
+                } else {
+                    Span::raw("  ")
+                },
+                Span::styled(truncate_render_text(&row.text).into_owned(), text_style),
+            ]));
         }
     }
 }
@@ -2607,32 +2755,20 @@ fn push_prefixed_lines<'a>(
     wrap_width: usize,
     style: Style,
 ) {
-    let body_width = wrap_width.saturating_sub(2).max(1);
-    let mut first_row = true;
-
-    for paragraph in text.split('\n') {
-        if paragraph.is_empty() {
-            if first_row {
-                continue;
-            }
+    for row in
+        crate::transcript_selection::prose_rows(text, wrap_width.saturating_sub(2), false, false).1
+    {
+        if row.text.is_empty() && !row.first {
             lines.push(Line::default());
-            continue;
-        }
-
-        for piece in textwrap::wrap(paragraph, body_width) {
-            let piece_str = truncate_render_text(&piece).into_owned();
-            if first_row {
-                lines.push(Line::from(vec![
-                    Span::styled(format!("{marker} "), style),
-                    Span::styled(piece_str, style),
-                ]));
-                first_row = false;
-            } else {
-                lines.push(Line::from(vec![
-                    Span::raw("  "),
-                    Span::styled(piece_str, style),
-                ]));
-            }
+        } else {
+            lines.push(Line::from(vec![
+                if row.first {
+                    Span::styled(format!("{marker} "), style)
+                } else {
+                    Span::raw("  ")
+                },
+                Span::styled(truncate_render_text(&row.text).into_owned(), style),
+            ]));
         }
     }
 }
@@ -2647,44 +2783,20 @@ fn push_prefixed_lines<'a>(
 /// matching 2-cell indent. Height measurement consumes these same rendered
 /// lines and counts their terminal display width.
 fn push_prompt_prefixed_lines<'a>(lines: &mut Vec<Line<'a>>, text: &'a str, wrap_width: usize) {
-    let body_width = wrap_width.saturating_sub(2).max(1);
-    let mut first_row = true;
-
-    for paragraph in text.split('\n') {
-        if paragraph.is_empty() {
-            // Unlike `push_dot_prefixed_lines`, the prompt marker must never
-            // be dropped: an empty submitted prompt, or one starting with a
-            // newline, still needs a "> " row so the transcript shows the
-            // user turn happened at all.
-            if first_row {
-                lines.push(Line::from(Span::styled("> ", theme::USER_PROMPT)));
-                first_row = false;
-            } else {
-                lines.push(Line::default());
-            }
-            continue;
-        }
-
-        // `textwrap::wrap` borrows from `paragraph` (itself borrowed from the
-        // `'a` input) whenever a piece needs no reflowing, so the typical
-        // short single-line prompt renders with zero allocations here;
-        // `truncate_render_cow` preserves that borrow unless the piece is
-        // actually rewrapped or exceeds `MAX_RENDER_LINE_CHARS`.
-        let wrapped = textwrap::wrap(paragraph, body_width);
-        for piece in wrapped {
-            let piece_str = truncate_render_cow(piece);
-            if first_row {
-                lines.push(Line::from(vec![
-                    Span::styled("> ", theme::USER_PROMPT),
-                    Span::styled(piece_str, theme::USER_PROMPT),
-                ]));
-                first_row = false;
-            } else {
-                lines.push(Line::from(vec![
-                    Span::raw("  "),
-                    Span::styled(piece_str, theme::USER_PROMPT),
-                ]));
-            }
+    for row in
+        crate::transcript_selection::prose_rows(text, wrap_width.saturating_sub(2), true, false).1
+    {
+        if row.text.is_empty() && !row.first {
+            lines.push(Line::default());
+        } else {
+            lines.push(Line::from(vec![
+                if row.first {
+                    Span::styled("> ", theme::USER_PROMPT)
+                } else {
+                    Span::raw("  ")
+                },
+                Span::styled(truncate_render_cow(row.text), theme::USER_PROMPT),
+            ]));
         }
     }
 }
@@ -3008,6 +3120,91 @@ mod tests {
     }
 
     #[test]
+    fn tool_selection_projection_keeps_rendered_cells_and_styles() {
+        let message = ChatMessage::ToolCall {
+            id: "mapped-tool".into(),
+            title: "Inspect".into(),
+            status: "Completed".into(),
+            kind: ToolCallKind::Read,
+            query: None,
+            location: None,
+            location_is_command: false,
+            cwd: None,
+            output: None,
+            exit_code: None,
+            content: vec![
+                ToolCallContent::Text(ToolCallOutput {
+                    text: "Unicode 中文 e\u{301} 👩‍💻 and a wrapped paragraph\n\n  spaces  ".into(),
+                    truncated: false,
+                }),
+                ToolCallContent::Diff {
+                    path: "example.txt".into(),
+                    old_text: Some(ToolCallOutput {
+                        text: "old\nsame".into(),
+                        truncated: false,
+                    }),
+                    new_text: ToolCallOutput {
+                        text: "new\nsame".into(),
+                        truncated: false,
+                    },
+                },
+                ToolCallContent::Terminal {
+                    id: "term".into(),
+                    output: Some(ToolCallOutput {
+                        text: "terminal output with another wrapped paragraph".into(),
+                        truncated: false,
+                    }),
+                    exit_code: None,
+                },
+                ToolCallContent::Attachment {
+                    label: "artifact".into(),
+                    uri: Some("file:///example.txt".into()),
+                },
+            ],
+            locations: Vec::new(),
+        };
+        for width in [12, 24, 48] {
+            let lines = build_message_lines_with_details(
+                &message,
+                false,
+                false,
+                None,
+                0,
+                width,
+                ToolDisplay::Completed { expanded: true },
+            );
+            let mut mappings = Vec::new();
+            let mapped = build_message_lines_with_sources(
+                &message,
+                (false, false),
+                None,
+                0,
+                width,
+                ToolDisplay::Completed { expanded: true },
+                Some(&mut mappings),
+            );
+            let projection = crate::transcript_selection::Block::mapped_lines(
+                selection::owned(mapped),
+                mappings,
+                width,
+            )
+            .unwrap();
+            let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
+            let area = Rect::new(
+                0,
+                0,
+                width as u16,
+                paragraph.line_count(width as u16) as u16,
+            );
+            let mut expected = Buffer::empty(area);
+            let mut actual = Buffer::empty(area);
+            paragraph.render(area, &mut expected);
+            Paragraph::new(projection.lines_for_render()).render(area, &mut actual);
+            assert_eq!(actual, expected, "width={width}");
+        }
+    }
+
+    #[test]
     fn empty_expanded_tool_output_has_no_placeholder_but_preserves_truncation() {
         let mut output = ToolCallOutput {
             text: String::new(),
@@ -3179,7 +3376,7 @@ mod tests {
             ]);
             let turn = CompletedTurn {
                 prompt: "history".into(),
-                details,
+                details: details.into(),
                 expanded: true,
                 trailing_marker: Some("MARKER".repeat(4)),
             };
@@ -3256,7 +3453,7 @@ mod tests {
             for prompt in ["short".into(), "界".repeat(16)] {
                 let turn = CompletedTurn {
                     prompt,
-                    details: details.clone(),
+                    details: details.clone().into(),
                     expanded,
                     trailing_marker: Some("MARKER".into()),
                 };
@@ -3403,7 +3600,7 @@ mod tests {
         for (name, details) in cases {
             let turn = CompletedTurn {
                 prompt: "What changed?".into(),
-                details,
+                details: details.into(),
                 expanded: true,
                 trailing_marker: None,
             };
@@ -3420,7 +3617,7 @@ mod tests {
     fn expanded_completed_turn_restores_multiline_prompt() {
         let mut turn = CompletedTurn {
             prompt: ["line one", "line two"].join("\n"),
-            details: Vec::new(),
+            details: Vec::new().into(),
             expanded: false,
             trailing_marker: None,
         };
@@ -4603,6 +4800,67 @@ mod tests {
         }
         tab.reveal_chars = reveal_chars;
         tab
+    }
+
+    #[test]
+    fn streaming_layout_reuse_matches_fresh_cells_at_each_reveal_prefix() {
+        for source in [
+            "OK several words that wrap differently as the paragraph grows",
+            "\n\nOK\n\n  indented  \r\n中文 e\u{301} 👩‍💻\nlast\n",
+            " \nOK trailing spaces   \n\n",
+        ] {
+            for width in [3, 8, 26, 60] {
+                for shown in [1, source.chars().count() / 2, usize::MAX] {
+                    let mut tab = streaming_tab(source, shown);
+                    let expected = build_pending_stream_lines(&tab, width);
+                    let bytes = source
+                        .char_indices()
+                        .nth(shown.max(1))
+                        .map_or(source.len(), |(byte, _)| byte);
+                    let block = crate::transcript_selection::Block::prefixed(
+                        &source[..bytes],
+                        "● ",
+                        theme::DOT_AGENT,
+                        theme::AGENT_TEXT,
+                        width,
+                        false,
+                        false,
+                    )
+                    .unwrap();
+                    let revision = tab.messages.revision(0).unwrap();
+                    tab.active_selection_blocks.borrow_mut().insert(
+                        revision.id,
+                        (
+                            (revision.version, width, true, bytes),
+                            std::sync::Arc::new(block),
+                        ),
+                    );
+                    let actual = build_pending_stream_lines(&tab, width);
+                    let height = rendered_lines_height(&expected, width);
+                    let area = Rect::new(0, 0, width as u16, height as u16);
+                    let mut expected_cells = ratatui::buffer::Buffer::empty(area);
+                    let mut actual_cells = ratatui::buffer::Buffer::empty(area);
+                    Paragraph::new(expected)
+                        .wrap(Wrap { trim: false })
+                        .render(area, &mut expected_cells);
+                    Paragraph::new(actual)
+                        .wrap(Wrap { trim: false })
+                        .render(area, &mut actual_cells);
+                    assert_eq!(
+                        actual_cells, expected_cells,
+                        "width={width}, shown={shown}, source={source:?}"
+                    );
+                    tab.reveal_chars = usize::MAX;
+                    let stale = build_pending_stream_lines(&tab, width + 1);
+                    tab.active_selection_blocks.get_mut().clear();
+                    assert_eq!(
+                        stale,
+                        build_pending_stream_lines(&tab, width + 1),
+                        "stale width/reveal keys must not reuse rows"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
