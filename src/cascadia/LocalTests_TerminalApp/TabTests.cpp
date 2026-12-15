@@ -981,6 +981,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(HiddenAgentPrewarmPreservesFullSize);
         TEST_METHOD(StashingAgentPanePreservesTabFocus);
         TEST_METHOD(StashingAgentPaneRestoresFocusWithoutStealingIt);
+        TEST_METHOD(SplitTabPrewarmPreservesKeyboardFocus);
         TEST_METHOD(VisibleRootSplitKeepsEntranceAnimation);
         TEST_METHOD(ClosingLastNormalPaneWithAgentSkipsAnimation);
         TEST_METHOD(ClosingNormalPanePreservesSurvivingPaneAnimation);
@@ -32398,6 +32399,60 @@ namespace TerminalAppLocalTests
                 });
             }
         }
+    }
+
+    void TabTests::SplitTabPrewarmPreservesKeyboardFocus()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        using winrt::Microsoft::Terminal::Control::TermControl;
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        const auto first = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto second = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto helper = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        auto page = _commonSetup(*first, host);
+        winrt::com_ptr<winrt::TerminalApp::implementation::Tab> tab;
+        TermControl expected{ nullptr };
+        const auto cleanup = wil::scope_exit([&]() {
+            LOG_IF_FAILED(RunOnUIThread([&]() {
+                host.Children().Clear();
+                expected = nullptr;
+                tab = nullptr;
+                page = nullptr;
+                host = nullptr;
+            }));
+        });
+        const auto initialized = std::make_shared<::details::Event>();
+        TestOnUIThread([&]() {
+            tab = page->_GetFocusedTabImpl();
+            const auto pane = page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *second);
+            expected = pane->GetTerminalControl();
+            expected.Initialized([initialized](auto&&, auto&&) { initialized->Set(); });
+            VERIFY_IS_TRUE(page->_SplitPane(tab, SplitDirection::Right, 0.5f, pane));
+            page->UpdateLayout();
+        });
+        VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(initialized->m_handle, 10000));
+        TestOnUIThread([&]() {
+            VERIFY_IS_TRUE(expected.Focus(FocusState::Programmatic));
+        });
+        const auto focusMatches = [&]() {
+            return page->_GetFocusedTabImpl() == tab && tab->IsFocused() &&
+                   tab->GetActiveTerminalControl() == expected && expected.FocusState() != FocusState::Unfocused;
+        };
+        _waitForContentTransferReviewUI(focusMatches);
+        const auto helperInitialized = std::make_shared<::details::Event>();
+        TestOnUIThread([&]() {
+            VERIFY_IS_TRUE(focusMatches());
+            const auto pane = page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *helper);
+            pane->IsAgentPane(true);
+            pane->GetTerminalControl().Initialized([helperInitialized](auto&&, auto&&) { helperInitialized->Set(); });
+            tab->SplitPaneAtRoot(SplitDirection::Down, pane, 0.5f, false);
+            pane->GetRootElement().UpdateLayout();
+            tab->StashAgentPane();
+            VERIFY_IS_TRUE(tab->HasStashedAgentPane());
+        });
+        VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(helperInitialized->m_handle, 10000));
+        _waitForContentTransferReviewUI(focusMatches);
     }
 
     void TabTests::VisibleRootSplitKeepsEntranceAnimation()
