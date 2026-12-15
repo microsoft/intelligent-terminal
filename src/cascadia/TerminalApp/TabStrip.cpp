@@ -4984,6 +4984,10 @@ namespace winrt::TerminalApp::implementation
         {
             _pressedHeaderTab = {};
             _pressedHeaderWasSelected = false;
+            if (_isRailCollapsed && properties.IsRightButtonPressed())
+            {
+                e.Handled(true);
+            }
         }
     }
 

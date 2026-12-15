@@ -522,6 +522,9 @@ namespace TerminalAppLocalTests
         TEST_METHOD(AgentChromeMirrorsWithoutChangingTerminalFlowDirection);
         TEST_METHOD(VerticalRailVisibilityRestoresWidth);
         TEST_METHOD(VerticalRailCollapseRestoresWidth);
+        TEST_METHOD(CollapsedTabContextMenuPreservesStructureAndGatesActions);
+        TEST_METHOD(CollapsedTabContextMenuTracksContextAndRestores);
+        TEST_METHOD(CollapsedTabDuplicateUsesOwningTab);
         TEST_METHOD(SidebarCollapsedRestoresFromSettingsOrWindowLayout);
         TEST_METHOD(SidebarCollapsedSaveFailureRollsBack);
         TEST_METHOD(SidebarToggleBackgroundTracksCollapseAndPointerStates);
@@ -8210,6 +8213,7 @@ namespace TerminalAppLocalTests
             page->_SetVerticalRailVisibility(true);
             const auto firstTabItem = page->_tabs.GetAt(0).TabViewItem();
             VERIFY_IS_NOT_NULL(firstTabItem.ContextFlyout());
+            const auto contextMenu = firstTabItem.ContextFlyout();
 
             page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
 
@@ -8239,7 +8243,8 @@ namespace TerminalAppLocalTests
             VERIFY_IS_FALSE(tabStrip->ItemsList().AllowDrop());
             VERIFY_IS_FALSE(tabStrip->ItemsList().CanDragItems());
             VERIFY_IS_FALSE(tabStrip->ItemsList().CanReorderItems());
-            VERIFY_IS_NULL(firstTabItem.ContextFlyout());
+            VERIFY_IS_TRUE(firstTabItem.ContextFlyout() == contextMenu);
+            VERIFY_IS_TRUE(tabStrip->DisplayItemAt(0).ContextFlyout() == contextMenu);
             VERIFY_ARE_EQUAL(46.0, page->VerticalRailColumn().Width().Value);
             VERIFY_ARE_EQUAL(Visibility::Collapsed, page->_verticalRailSplitter.Visibility());
             VERIFY_IS_FALSE(page->_verticalRailSplitter.IsHitTestVisible());
@@ -8255,13 +8260,21 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(tabStrip->SearchTabsButton().IsHitTestVisible());
             VERIFY_ARE_EQUAL(Visibility::Visible, tabStrip->FilterTabsButton().Visibility());
             VERIFY_IS_TRUE(tabStrip->FilterTabsButton().IsHitTestVisible());
-            VERIFY_IS_TRUE(tabStrip->ItemsList().AllowDrop());
-            VERIFY_ARE_EQUAL(page->CanDragDrop(), tabStrip->ItemsList().CanDragItems());
-            VERIFY_ARE_EQUAL(page->CanDragDrop(), tabStrip->ItemsList().CanReorderItems());
+            VERIFY_IS_FALSE(tabStrip->ItemsList().AllowDrop());
+            VERIFY_IS_FALSE(tabStrip->ItemsList().CanDragItems());
+            VERIFY_IS_FALSE(tabStrip->ItemsList().CanReorderItems());
             VERIFY_IS_NOT_NULL(firstTabItem.ContextFlyout());
             VERIFY_ARE_EQUAL(333.0, page->VerticalRailColumn().Width().Value);
             VERIFY_ARE_EQUAL(Visibility::Visible, page->_verticalRailSplitter.Visibility());
             VERIFY_IS_TRUE(page->_verticalRailSplitter.IsHitTestVisible());
+
+            tabStrip->SearchTabsButton().IsChecked(false);
+            tabStrip->OnSearchToggleClick(nullptr, nullptr);
+            VERIFY_IS_FALSE(page->_tabSearchActive);
+            VERIFY_IS_FALSE(page->_tabStrip.SearchActive());
+            VERIFY_IS_TRUE(tabStrip->ItemsList().AllowDrop());
+            VERIFY_ARE_EQUAL(page->CanDragDrop(), tabStrip->ItemsList().CanDragItems());
+            VERIFY_ARE_EQUAL(page->CanDragDrop(), tabStrip->ItemsList().CanReorderItems());
 
             page->_tabFilterMode = winrt::TerminalApp::TabStripFilterMode::AgentsOnly;
             page->_ApplyTabListProjection();
@@ -8273,6 +8286,165 @@ namespace TerminalAppLocalTests
             VERIFY_IS_FALSE(page->_isVerticalRailCollapsed);
             VERIFY_IS_FALSE(tabStrip->ItemsList().CanDragItems());
             VERIFY_IS_FALSE(tabStrip->ItemsList().CanReorderItems());
+        });
+    }
+
+    void TabTests::CollapsedTabContextMenuPreservesStructureAndGatesActions()
+    {
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            const auto menu = tab->TabViewItem().ContextFlyout().as<MenuFlyout>();
+            MenuFlyoutItem futureAction;
+            MenuFlyoutItem unavailableFutureAction;
+            unavailableFutureAction.IsEnabled(false);
+            menu.Items().Append(futureAction);
+            menu.Items().Append(unavailableFutureAction);
+            const auto cleanup = wil::scope_exit([&]() {
+                menu.Items().RemoveAtEnd();
+                menu.Items().RemoveAtEnd();
+            });
+            struct ItemState
+            {
+                MenuFlyoutItemBase item;
+                winrt::hstring text;
+                Visibility visibility;
+                bool enabled;
+            };
+            std::vector<ItemState> original;
+            const auto capture = [&](const auto& self, const auto& items) -> void {
+                for (const auto& item : items)
+                {
+                    if (const auto action = item.template try_as<MenuFlyoutItem>())
+                    {
+                        original.push_back({ item, action.Text(), item.Visibility(), item.IsEnabled() });
+                    }
+                    else if (const auto group = item.template try_as<MenuFlyoutSubItem>())
+                    {
+                        original.push_back({ item, group.Text(), item.Visibility(), item.IsEnabled() });
+                        self(self, group.Items());
+                    }
+                    else
+                    {
+                        original.push_back({ item, {}, item.Visibility(), item.IsEnabled() });
+                    }
+                }
+            };
+            capture(capture, menu.Items());
+            const auto color = menu.Items().GetAt(2);
+            const auto allowed = [&](const auto& item) {
+                return item == color || item == tab->_duplicateTabMenuItem ||
+                       item == tab->_splitTabMenuItem || item == tab->_exportTabMenuItem ||
+                       item == tab->_findMenuItem || item == tab->_switchTabLayoutMenuItem;
+            };
+            page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
+            std::vector<MenuFlyoutItemBase> collapsed;
+            const auto flatten = [&](const auto& self, const auto& items) -> void {
+                for (const auto& item : items)
+                {
+                    collapsed.push_back(item);
+                    if (const auto group = item.template try_as<MenuFlyoutSubItem>())
+                    {
+                        self(self, group.Items());
+                    }
+                }
+            };
+            flatten(flatten, menu.Items());
+            VERIFY_ARE_EQUAL(original.size(), collapsed.size());
+            for (size_t i = 0; i < original.size(); ++i)
+            {
+                const ItemState& before = original[i];
+                VERIFY_IS_TRUE(before.item == collapsed[i]);
+                VERIFY_ARE_EQUAL(before.visibility, before.item.Visibility());
+                if (const auto action = before.item.template try_as<MenuFlyoutItem>())
+                {
+                    VERIFY_ARE_EQUAL(before.text, action.Text());
+                    VERIFY_ARE_EQUAL(before.enabled && allowed(before.item), action.IsEnabled());
+                }
+                else if (const auto group = before.item.template try_as<MenuFlyoutSubItem>())
+                {
+                    VERIFY_ARE_EQUAL(before.text, group.Text());
+                    VERIFY_IS_FALSE(group.IsEnabled());
+                }
+            }
+            VERIFY_IS_FALSE(futureAction.IsEnabled());
+            VERIFY_IS_FALSE(unavailableFutureAction.IsEnabled());
+            page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
+            for (const auto& before : original)
+            {
+                VERIFY_ARE_EQUAL(before.enabled, before.item.IsEnabled());
+            }
+        });
+    }
+
+    void TabTests::CollapsedTabContextMenuTracksContextAndRestores()
+    {
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            const auto menu = tab->TabViewItem().ContextFlyout();
+            const auto activePane = tab->_activePane;
+            for (const auto round : { 0, 1 })
+            {
+                static_cast<void>(round);
+                tab->SetTabPointerInteractionRestricted(true);
+                tab->_activePane = nullptr;
+                tab->_UpdateMenuItemStates();
+                VERIFY_IS_FALSE(tab->_duplicateTabMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_splitTabMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_exportTabMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_findMenuItem.IsEnabled());
+                tab->UpdateTabViewIndex(0, 3, 0);
+                tab->SetVisibleMoveTargets(std::pair{ true, true });
+                tab->SetTabListPositionOperationsRestricted(false, false);
+                tab->_UpdateKeepRunningMenuItem();
+                VERIFY_IS_FALSE(tab->_keepRunningMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_pinMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_moveLeftMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_moveRightMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_closeOtherTabsMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_closeTabsAfterMenuItem.IsEnabled());
+                tab->SetTabPointerInteractionRestricted(false);
+                VERIFY_IS_FALSE(tab->_findMenuItem.IsEnabled());
+                VERIFY_IS_TRUE(tab->_moveLeftMenuItem.IsEnabled());
+                VERIFY_IS_TRUE(tab->_moveRightMenuItem.IsEnabled());
+                VERIFY_IS_TRUE(tab->_closeOtherTabsMenuItem.IsEnabled());
+                tab->_activePane = activePane;
+                tab->_UpdateMenuItemStates();
+                VERIFY_IS_TRUE(tab->_findMenuItem.IsEnabled());
+                tab->SetTabPointerInteractionRestricted(true);
+                VERIFY_IS_TRUE(tab->_findMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_restartConnectionMenuItem.IsEnabled());
+                tab->SetVerticalTabLayout(false);
+                tab->SetTabPointerInteractionRestricted(false);
+                VERIFY_IS_FALSE(tab->_pinMenuItem.IsEnabled());
+                VERIFY_ARE_EQUAL(Visibility::Collapsed, tab->_pinMenuItem.Visibility());
+                VERIFY_IS_TRUE(tab->_restartConnectionMenuItem.IsEnabled());
+                VERIFY_IS_TRUE(tab->TabViewItem().ContextFlyout() == menu);
+                tab->SetVerticalTabLayout(true);
+            }
+        });
+    }
+
+    void TabTests::CollapsedTabDuplicateUsesOwningTab()
+    {
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto owner = page->_GetFocusedTabImpl();
+            owner->SetTabText(L"Context owner");
+            page->_DuplicateFocusedTab();
+            const auto selected = page->_GetFocusedTabImpl();
+            selected->SetTabText(L"Selected tab");
+            page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == selected);
+            const Automation::Peers::MenuFlyoutItemAutomationPeer peer{ owner->_duplicateTabMenuItem };
+            peer.GetPattern(Automation::Peers::PatternInterface::Invoke).as<Automation::Provider::IInvokeProvider>().Invoke();
+            VERIFY_ARE_EQUAL(3u, page->_tabs.Size());
+            VERIFY_ARE_EQUAL(winrt::hstring{ L"Context owner" }, page->_GetFocusedTabImpl()->GetTabText());
+            ActionEventArgs args;
+            page->_HandleDuplicateTab(nullptr, args);
+            VERIFY_ARE_EQUAL(4u, page->_tabs.Size());
+            VERIFY_ARE_EQUAL(winrt::hstring{ L"Context owner" }, page->_GetFocusedTabImpl()->GetTabText());
         });
     }
 
