@@ -30,8 +30,10 @@ description: 'Shared evidence and reporting method for agentic reviews.'
 
 ## Report format
 
-Use this format for agent-authored PR review comments. Keep required artifact
-formats, native outcomes and publisher-generated text unchanged.
+Use this format when the agent writes the PR comment body itself. It does not
+apply to controller-wrapped reports (such as Security and Performance), even
+to their agent-written sections. Keep their report templates, other required
+artifact formats and native outcomes unchanged.
 
 - Put the verdict on the first visible line, before any heading. For zero
   findings, use `✅ No action needed`. Show only the verdict and a short scope

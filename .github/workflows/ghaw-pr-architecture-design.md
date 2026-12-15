@@ -241,9 +241,10 @@ Counting exclusions are not review exclusions; inspect supporting excluded
 changes where they affect a traced design consequence.
 
 Request exactly one `add_comment` on the triggering PR with the skill's report.
-Use the shared Report format for the comment layout and the skill for the
-review content. Identify the architecture and design review in the scope.
-Include the full comparison
+For this PR comment only, the shared Report format takes precedence over the
+imported agent and skill's layout guidance. Keep the skill's review content
+and evidence requirements. Identify the architecture and design review in the
+scope. Include the full comparison
 base and reviewed head SHAs and immutable source links using
 `${{ github.server_url }}/${{ github.repository }}/blob/<revision>/<path>#L<line>`.
 This workflow provides advice, not approval, repairs or build/test validation.
