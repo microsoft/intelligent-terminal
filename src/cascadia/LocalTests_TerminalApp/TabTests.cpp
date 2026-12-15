@@ -942,6 +942,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(MoveNormalPaneGroupPreservesDestinationAgent);
         TEST_METHOD(MovePaneToAgentFocusedWindowPreservesAgent);
 
+        TEST_METHOD(CollapsedTabSplitPreservesSelectedZoom);
         TEST_METHOD(TryZoomPane);
         TEST_METHOD(MoveFocusFromZoomedPane);
         TEST_METHOD(CloseZoomedPane);
@@ -35965,6 +35966,88 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(manager->NativeAgentProviderId(shellTab->GetActiveTerminalControl().ContentId()).empty());
             VERIFY_ARE_EQUAL(shellProfile.Icon().Resolved(), shellTab->Icon());
         });
+    }
+
+    void TabTests::CollapsedTabSplitPreservesSelectedZoom()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        for (const auto selectedZoomed : { true, false })
+        {
+            for (const auto ownerZoomed : { false, true })
+            {
+                Grid host{ nullptr };
+                TestOnUIThread([&]() { host = Grid{}; });
+                const auto connection = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+                const auto page = _commonSetup(*connection, host, std::nullopt, true);
+                const auto cleanup = wil::scope_exit([&]() {
+                    TestOnUIThread([&]() {
+                        page->ShutdownPanes();
+                        Window::Current().Content(nullptr);
+                    });
+                });
+                TestOnUIThread([&]() {
+                    const auto makePane = []() {
+                        return std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>());
+                    };
+                    const auto selected = page->_GetFocusedTabImpl();
+                    VERIFY_IS_TRUE(page->_SplitPane(selected, SplitDirection::Right, .5f, makePane()));
+                    if (selectedZoomed)
+                    {
+                        selected->ToggleZoom();
+                    }
+
+                    const auto ownerConnection = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+                    const auto owner = page->_GetTabImpl(page->_CreateNewTabFromPane(
+                        page->_MakePane(nullptr, nullptr, *ownerConnection)));
+                    owner->SuppressAgentPrewarm();
+                    if (ownerZoomed)
+                    {
+                        VERIFY_IS_TRUE(page->_SplitPane(owner, SplitDirection::Right, .5f, makePane()));
+                        owner->ToggleZoom();
+                    }
+                    VERIFY_IS_TRUE(page->_SelectTab(0));
+                    page->_isVerticalRailCollapsed = true;
+                    page->_SetVerticalRailVisibility(true);
+                    host.UpdateLayout();
+                    VERIFY_ARE_EQUAL(selectedZoomed, selected->IsZoomed());
+                    VERIFY_ARE_EQUAL(ownerZoomed, owner->IsZoomed());
+                    const auto selectedContent = selected->Content();
+                    const auto selectedPane = selected->GetActivePane();
+                    const auto selectedZoom = selected->GetZoomedPane();
+                    const auto ownerPaneCount = owner->GetLeafPaneCount();
+                    VERIFY_ARE_EQUAL(1u, page->_tabContent.Children().Size());
+                    VERIFY_IS_TRUE(page->_tabContent.Children().GetAt(0) == selectedContent);
+
+                    VERIFY_IS_TRUE(page->_SplitPane(owner, SplitDirection::Right, .5f, makePane()));
+
+                    VERIFY_ARE_EQUAL(selectedZoomed, selected->IsZoomed());
+                    VERIFY_IS_TRUE(selected->GetZoomedPane() == selectedZoom);
+                    VERIFY_IS_TRUE(selected->GetActivePane() == selectedPane);
+                    VERIFY_IS_TRUE(selected->Content() == selectedContent);
+                    VERIFY_ARE_EQUAL(2, selected->GetLeafPaneCount());
+                    VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == selected);
+                    VERIFY_ARE_EQUAL(1u, page->_tabContent.Children().Size());
+                    VERIFY_IS_TRUE(page->_tabContent.Children().GetAt(0) == selectedContent);
+                    VERIFY_ARE_EQUAL(ownerPaneCount + 1, owner->GetLeafPaneCount());
+                    VERIFY_IS_FALSE(owner->IsZoomed());
+                    VERIFY_IS_TRUE(page->_isVerticalRailCollapsed);
+                    VERIFY_IS_TRUE(page->_tabStrip.IsRailCollapsed());
+
+                    if (!selectedZoomed)
+                    {
+                        selected->ToggleZoom();
+                    }
+                    VERIFY_IS_TRUE(selected->IsZoomed());
+                    VERIFY_IS_TRUE(page->_SplitPane(selected, SplitDirection::Right, .5f, makePane()));
+                    VERIFY_IS_FALSE(selected->IsZoomed());
+                    VERIFY_ARE_EQUAL(3, selected->GetLeafPaneCount());
+                    VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == selected);
+                    VERIFY_ARE_EQUAL(1u, page->_tabContent.Children().Size());
+                    VERIFY_IS_TRUE(page->_tabContent.Children().GetAt(0) == selected->Content());
+                    VERIFY_IS_TRUE(selected->Content() == selected->GetRootPane()->GetRootElement());
+                });
+            }
+        }
     }
 
     void TabTests::TryZoomPane()
