@@ -71,6 +71,16 @@ escalate-to-user threads if `OpenThreadCount > 0`) in the
 
 ## Notes
 
+- **Check gh-aw PR conversation comments every round.** At step 3, inspect
+  workflow comments as well as GraphQL `reviewThreads`. Bring findings from
+  comments with a `⚠️ Action needed` verdict into the same triage. If a fixed
+  workflow wrapper has no verdict, check its findings section instead. Check
+  that findings still apply to the current head and count linked inline threads
+  only once.
+  Record each comment finding's disposition in a PR conversation reply; only
+  inline review threads can be resolved. Before declaring convergence, verify
+  that each current finding has a disposition; the thread scripts do not check
+  conversation comments.
 - **Re-request is first-class.** `01-request-review.ps1` does not
   silently skip when Copilot has already reviewed; it issues the
   same mutation and verifies via a new `copilot_work_started` event.
