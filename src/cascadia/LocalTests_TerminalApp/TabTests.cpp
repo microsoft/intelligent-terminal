@@ -23,6 +23,7 @@
 #include "../TerminalApp/AgentPaneDragStash.h"
 #include "../TerminalApp/Tab.h"
 #include "../TerminalApp/CommandPalette.h"
+#include "../TerminalApp/ColorPickupFlyout.h"
 #include "../TerminalApp/ContentManager.h"
 #include "../TerminalApp/ContentTransfer.h"
 #include "../TerminalApp/BasicPaneEvents.h"
@@ -522,6 +523,12 @@ namespace TerminalAppLocalTests
         TEST_METHOD(AgentChromeMirrorsWithoutChangingTerminalFlowDirection);
         TEST_METHOD(VerticalRailVisibilityRestoresWidth);
         TEST_METHOD(VerticalRailCollapseRestoresWidth);
+        TEST_METHOD(CollapsedTabContextMenuPreservesStructureAndGatesActions);
+        TEST_METHOD(CollapsedTabContextMenuTracksContextAndRestores);
+        TEST_METHOD(CollapsedTabDuplicateUsesOwningTab);
+        TEST_METHOD(CollapsedTabColorPickerKeepsRailAndOwner);
+        TEST_METHOD(CollapsedTabColorPickerRejectsUnavailableOwner);
+        TEST_METHOD(TabColorPickerPreservesLayoutAnchors);
         TEST_METHOD(SidebarCollapsedRestoresFromSettingsOrWindowLayout);
         TEST_METHOD(SidebarCollapsedSaveFailureRollsBack);
         TEST_METHOD(SidebarToggleBackgroundTracksCollapseAndPointerStates);
@@ -935,6 +942,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(MoveNormalPaneGroupPreservesDestinationAgent);
         TEST_METHOD(MovePaneToAgentFocusedWindowPreservesAgent);
 
+        TEST_METHOD(CollapsedTabSplitPreservesSelectedZoom);
         TEST_METHOD(TryZoomPane);
         TEST_METHOD(MoveFocusFromZoomedPane);
         TEST_METHOD(CloseZoomedPane);
@@ -8210,6 +8218,7 @@ namespace TerminalAppLocalTests
             page->_SetVerticalRailVisibility(true);
             const auto firstTabItem = page->_tabs.GetAt(0).TabViewItem();
             VERIFY_IS_NOT_NULL(firstTabItem.ContextFlyout());
+            const auto contextMenu = firstTabItem.ContextFlyout();
 
             page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
 
@@ -8239,7 +8248,8 @@ namespace TerminalAppLocalTests
             VERIFY_IS_FALSE(tabStrip->ItemsList().AllowDrop());
             VERIFY_IS_FALSE(tabStrip->ItemsList().CanDragItems());
             VERIFY_IS_FALSE(tabStrip->ItemsList().CanReorderItems());
-            VERIFY_IS_NULL(firstTabItem.ContextFlyout());
+            VERIFY_IS_TRUE(firstTabItem.ContextFlyout() == contextMenu);
+            VERIFY_IS_TRUE(tabStrip->DisplayItemAt(0).ContextFlyout() == contextMenu);
             VERIFY_ARE_EQUAL(46.0, page->VerticalRailColumn().Width().Value);
             VERIFY_ARE_EQUAL(Visibility::Collapsed, page->_verticalRailSplitter.Visibility());
             VERIFY_IS_FALSE(page->_verticalRailSplitter.IsHitTestVisible());
@@ -8255,13 +8265,21 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(tabStrip->SearchTabsButton().IsHitTestVisible());
             VERIFY_ARE_EQUAL(Visibility::Visible, tabStrip->FilterTabsButton().Visibility());
             VERIFY_IS_TRUE(tabStrip->FilterTabsButton().IsHitTestVisible());
-            VERIFY_IS_TRUE(tabStrip->ItemsList().AllowDrop());
-            VERIFY_ARE_EQUAL(page->CanDragDrop(), tabStrip->ItemsList().CanDragItems());
-            VERIFY_ARE_EQUAL(page->CanDragDrop(), tabStrip->ItemsList().CanReorderItems());
+            VERIFY_IS_FALSE(tabStrip->ItemsList().AllowDrop());
+            VERIFY_IS_FALSE(tabStrip->ItemsList().CanDragItems());
+            VERIFY_IS_FALSE(tabStrip->ItemsList().CanReorderItems());
             VERIFY_IS_NOT_NULL(firstTabItem.ContextFlyout());
             VERIFY_ARE_EQUAL(333.0, page->VerticalRailColumn().Width().Value);
             VERIFY_ARE_EQUAL(Visibility::Visible, page->_verticalRailSplitter.Visibility());
             VERIFY_IS_TRUE(page->_verticalRailSplitter.IsHitTestVisible());
+
+            tabStrip->SearchTabsButton().IsChecked(false);
+            tabStrip->OnSearchToggleClick(nullptr, nullptr);
+            VERIFY_IS_FALSE(page->_tabSearchActive);
+            VERIFY_IS_FALSE(page->_tabStrip.SearchActive());
+            VERIFY_IS_TRUE(tabStrip->ItemsList().AllowDrop());
+            VERIFY_ARE_EQUAL(page->CanDragDrop(), tabStrip->ItemsList().CanDragItems());
+            VERIFY_ARE_EQUAL(page->CanDragDrop(), tabStrip->ItemsList().CanReorderItems());
 
             page->_tabFilterMode = winrt::TerminalApp::TabStripFilterMode::AgentsOnly;
             page->_ApplyTabListProjection();
@@ -8274,6 +8292,487 @@ namespace TerminalAppLocalTests
             VERIFY_IS_FALSE(tabStrip->ItemsList().CanDragItems());
             VERIFY_IS_FALSE(tabStrip->ItemsList().CanReorderItems());
         });
+    }
+
+    void TabTests::CollapsedTabContextMenuPreservesStructureAndGatesActions()
+    {
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            const auto menu = tab->TabViewItem().ContextFlyout().as<MenuFlyout>();
+            MenuFlyoutItem futureAction;
+            MenuFlyoutItem unavailableFutureAction;
+            unavailableFutureAction.IsEnabled(false);
+            menu.Items().Append(futureAction);
+            menu.Items().Append(unavailableFutureAction);
+            const auto cleanup = wil::scope_exit([&]() {
+                menu.Items().RemoveAtEnd();
+                menu.Items().RemoveAtEnd();
+            });
+            struct ItemState
+            {
+                MenuFlyoutItemBase item;
+                winrt::hstring text;
+                Visibility visibility;
+                bool enabled;
+            };
+            std::vector<ItemState> original;
+            const auto capture = [&](const auto& self, const auto& items) -> void {
+                for (const auto& item : items)
+                {
+                    if (const auto action = item.template try_as<MenuFlyoutItem>())
+                    {
+                        original.push_back({ item, action.Text(), item.Visibility(), item.IsEnabled() });
+                    }
+                    else if (const auto group = item.template try_as<MenuFlyoutSubItem>())
+                    {
+                        original.push_back({ item, group.Text(), item.Visibility(), item.IsEnabled() });
+                        self(self, group.Items());
+                    }
+                    else
+                    {
+                        original.push_back({ item, {}, item.Visibility(), item.IsEnabled() });
+                    }
+                }
+            };
+            capture(capture, menu.Items());
+            const auto color = menu.Items().GetAt(2);
+            const auto allowed = [&](const auto& item) {
+                return item == color || item == tab->_duplicateTabMenuItem ||
+                       item == tab->_splitTabMenuItem || item == tab->_exportTabMenuItem ||
+                       item == tab->_findMenuItem || item == tab->_switchTabLayoutMenuItem;
+            };
+            page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
+            std::vector<MenuFlyoutItemBase> collapsed;
+            const auto flatten = [&](const auto& self, const auto& items) -> void {
+                for (const auto& item : items)
+                {
+                    collapsed.push_back(item);
+                    if (const auto group = item.template try_as<MenuFlyoutSubItem>())
+                    {
+                        self(self, group.Items());
+                    }
+                }
+            };
+            flatten(flatten, menu.Items());
+            VERIFY_ARE_EQUAL(original.size(), collapsed.size());
+            for (size_t i = 0; i < original.size(); ++i)
+            {
+                const ItemState& before = original[i];
+                VERIFY_IS_TRUE(before.item == collapsed[i]);
+                VERIFY_ARE_EQUAL(before.visibility, before.item.Visibility());
+                if (const auto action = before.item.template try_as<MenuFlyoutItem>())
+                {
+                    VERIFY_ARE_EQUAL(before.text, action.Text());
+                    VERIFY_ARE_EQUAL(before.enabled && allowed(before.item), action.IsEnabled());
+                }
+                else if (const auto group = before.item.template try_as<MenuFlyoutSubItem>())
+                {
+                    VERIFY_ARE_EQUAL(before.text, group.Text());
+                    VERIFY_IS_FALSE(group.IsEnabled());
+                }
+            }
+            VERIFY_IS_FALSE(futureAction.IsEnabled());
+            VERIFY_IS_FALSE(unavailableFutureAction.IsEnabled());
+            page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
+            for (const auto& before : original)
+            {
+                VERIFY_ARE_EQUAL(before.enabled, before.item.IsEnabled());
+            }
+        });
+    }
+
+    void TabTests::CollapsedTabContextMenuTracksContextAndRestores()
+    {
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            const auto menu = tab->TabViewItem().ContextFlyout();
+            const auto activePane = tab->_activePane;
+            for (const auto round : { 0, 1 })
+            {
+                static_cast<void>(round);
+                tab->SetTabPointerInteractionRestricted(true);
+                tab->_activePane = nullptr;
+                tab->_UpdateMenuItemStates();
+                VERIFY_IS_FALSE(tab->_duplicateTabMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_splitTabMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_exportTabMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_findMenuItem.IsEnabled());
+                tab->UpdateTabViewIndex(0, 3, 0);
+                tab->SetVisibleMoveTargets(std::pair{ true, true });
+                tab->SetTabListPositionOperationsRestricted(false, false);
+                tab->_UpdateKeepRunningMenuItem();
+                VERIFY_IS_FALSE(tab->_keepRunningMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_pinMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_moveLeftMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_moveRightMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_closeOtherTabsMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_closeTabsAfterMenuItem.IsEnabled());
+                tab->SetTabPointerInteractionRestricted(false);
+                VERIFY_IS_FALSE(tab->_findMenuItem.IsEnabled());
+                VERIFY_IS_TRUE(tab->_moveLeftMenuItem.IsEnabled());
+                VERIFY_IS_TRUE(tab->_moveRightMenuItem.IsEnabled());
+                VERIFY_IS_TRUE(tab->_closeOtherTabsMenuItem.IsEnabled());
+                tab->_activePane = activePane;
+                tab->_UpdateMenuItemStates();
+                VERIFY_IS_TRUE(tab->_findMenuItem.IsEnabled());
+                tab->SetTabPointerInteractionRestricted(true);
+                VERIFY_IS_TRUE(tab->_findMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_restartConnectionMenuItem.IsEnabled());
+                tab->SetVerticalTabLayout(false);
+                tab->SetTabPointerInteractionRestricted(false);
+                VERIFY_IS_FALSE(tab->_pinMenuItem.IsEnabled());
+                VERIFY_ARE_EQUAL(Visibility::Collapsed, tab->_pinMenuItem.Visibility());
+                VERIFY_IS_TRUE(tab->_restartConnectionMenuItem.IsEnabled());
+                VERIFY_IS_TRUE(tab->TabViewItem().ContextFlyout() == menu);
+                tab->SetVerticalTabLayout(true);
+            }
+        });
+    }
+
+    void TabTests::CollapsedTabDuplicateUsesOwningTab()
+    {
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto owner = page->_GetFocusedTabImpl();
+            owner->SetTabText(L"Context owner");
+            page->_DuplicateFocusedTab();
+            const auto selected = page->_GetFocusedTabImpl();
+            selected->SetTabText(L"Selected tab");
+            page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == selected);
+            const Automation::Peers::MenuFlyoutItemAutomationPeer peer{ owner->_duplicateTabMenuItem };
+            peer.GetPattern(Automation::Peers::PatternInterface::Invoke).as<Automation::Provider::IInvokeProvider>().Invoke();
+            VERIFY_ARE_EQUAL(3u, page->_tabs.Size());
+            VERIFY_ARE_EQUAL(winrt::hstring{ L"Context owner" }, page->_GetFocusedTabImpl()->GetTabText());
+            ActionEventArgs args;
+            page->_HandleDuplicateTab(nullptr, args);
+            VERIFY_ARE_EQUAL(4u, page->_tabs.Size());
+            VERIFY_ARE_EQUAL(winrt::hstring{ L"Context owner" }, page->_GetFocusedTabImpl()->GetTabText());
+        });
+    }
+
+    void TabTests::CollapsedTabColorPickerKeepsRailAndOwner()
+    {
+        bool physicalInput = false;
+        RuntimeParameters::TryGetValue(L"ColorPickerPhysicalInput", physicalInput);
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"WindowsTerminal.TestHost" }, winrt::Windows::ApplicationModel::Package::Current().Id().Name());
+        const auto settingsPath = std::filesystem::path{ std::wstring_view{ CascadiaSettings::SettingsPath() } };
+        VERIFY_ARE_EQUAL(std::filesystem::path{ std::wstring_view{ winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path() } }, settingsPath.parent_path());
+        const auto hadSettings = std::filesystem::exists(settingsPath);
+        const auto originalSettings = til::io::read_file_as_utf8_string_if_exists(settingsPath);
+        const auto restoreSettings = wil::scope_exit([&]() {
+            if (hadSettings)
+            {
+                std::ofstream file{ settingsPath, std::ios::binary | std::ios::trunc };
+                file << originalSettings;
+                VERIFY_IS_TRUE(file.good());
+            }
+            else
+            {
+                std::filesystem::remove(settingsPath);
+            }
+        });
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        const auto connection = winrt::make_self<TestConnection>(
+            winrt::guid{}, winrt::Microsoft::Terminal::TerminalConnection::ConnectionState::Connected);
+        auto page = _commonSetup(*connection, host, std::nullopt, true);
+        winrt::com_ptr<winrt::TerminalApp::implementation::Tab> owner;
+        winrt::com_ptr<winrt::TerminalApp::implementation::Tab> selected;
+        winrt::TerminalApp::ColorPickupFlyout picker{ nullptr };
+        winrt::event_token collapseToken{}, selectionToken{}, layoutToken{}, openedToken{}, closedToken{};
+        uint32_t collapseRequests = 0;
+        uint32_t selectionChanges = 0;
+        bool layoutChanged = false;
+        double railWidth = 0;
+        std::string collapsedSettings;
+        ::details::Event pickerOpened;
+        ::details::Event pickerClosed;
+        uint32_t inputStep = 0;
+        const auto requestInput = [&](const wchar_t* action) {
+            Automation::AutomationProperties::SetItemStatus(page->_tabStrip, winrt::to_hstring(++inputStep) + L":" + action);
+        };
+        const auto cleanup = wil::scope_exit([&]() {
+            RunOnUIThread([&]() {
+                if (picker)
+                {
+                    picker.Opened(openedToken);
+                    picker.Closed(closedToken);
+                    picker.Hide();
+                }
+                page->_tabStrip.RailCollapseRequested(collapseToken);
+                page->_tabStrip.SelectionChanged(selectionToken);
+                page->LayoutUpdated(layoutToken);
+                Window::Current().Content(nullptr);
+                page = nullptr;
+                owner = nullptr;
+                selected = nullptr;
+            });
+        });
+        TestOnUIThread([&]() {
+            owner = page->_GetFocusedTabImpl();
+            const auto other = page->_CreateNewTabFromPane(std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            selected = page->_GetTabImpl(other);
+            page->_UpdatedSelectedTab(other);
+            page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
+            host.UpdateLayout();
+            VERIFY_IS_TRUE(page->_isVerticalRailCollapsed);
+            railWidth = page->_tabStrip.ActualWidth();
+            VERIFY_IS_TRUE(railWidth > 0);
+            collapsedSettings = til::io::read_file_as_utf8_string_if_exists(settingsPath);
+            picker = winrt::make<winrt::TerminalApp::implementation::ColorPickupFlyout>();
+            page->_tabColorPicker = picker;
+            openedToken = picker.Opened([&](auto&&, auto&&) { pickerOpened.Set(); });
+            closedToken = picker.Closed([&](auto&&, auto&&) { pickerClosed.Set(); });
+            collapseToken = page->_tabStrip.RailCollapseRequested([&](auto&&, auto&&) { ++collapseRequests; });
+            selectionToken = page->_tabStrip.SelectionChanged([&](auto&&, auto&&) { ++selectionChanges; });
+            layoutToken = page->LayoutUpdated([&](auto&&, auto&&) {
+                layoutChanged = layoutChanged || !page->_isVerticalRailCollapsed ||
+                                page->_tabStrip.ActualWidth() != railWidth;
+            });
+            Automation::AutomationProperties::SetAutomationId(page->_tabStrip, L"ColorPickerFixture");
+        });
+        const auto verifyStable = [&]() {
+            VERIFY_ARE_EQUAL(0u, collapseRequests);
+            VERIFY_ARE_EQUAL(0u, selectionChanges);
+            VERIFY_IS_FALSE(layoutChanged);
+            VERIFY_IS_TRUE(page->_isVerticalRailCollapsed);
+            VERIFY_IS_TRUE(page->_tabStrip.IsRailCollapsed());
+            VERIFY_ARE_EQUAL(railWidth, page->_tabStrip.ActualWidth());
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == selected);
+            VERIFY_IS_TRUE(page->_settings.GlobalSettings().SidebarCollapsed());
+            VERIFY_ARE_EQUAL(collapsedSettings, til::io::read_file_as_utf8_string_if_exists(settingsPath));
+        };
+        const auto open = [&](const winrt::com_ptr<winrt::TerminalApp::implementation::Tab>& target) {
+            ResetEvent(pickerOpened.m_handle);
+            ResetEvent(pickerClosed.m_handle);
+            ::details::Event menuOpened;
+            ::details::Event menuClosed;
+            MenuFlyout menu{ nullptr };
+            FrameworkElement anchor{ nullptr };
+            winrt::event_token menuOpenedToken{}, menuClosedToken{};
+            const auto revoke = wil::scope_exit([&]() {
+                RunOnUIThread([&]() {
+                    if (menu)
+                    {
+                        menu.Opened(menuOpenedToken);
+                        menu.Closed(menuClosedToken);
+                        menu.Hide();
+                    }
+                });
+            });
+            TestOnUIThread([&]() {
+                anchor = _sidebarProgressRoot(page->_tabStrip, target->TabViewItem()).FindName(L"TabHeaderGrid").as<FrameworkElement>();
+                VERIFY_IS_TRUE(anchor.IsLoaded());
+                VERIFY_IS_TRUE(anchor.ActualWidth() > 0 && anchor.ActualHeight() > 0);
+                menu = target->TabViewItem().ContextFlyout().as<MenuFlyout>();
+                menuOpenedToken = menu.Opened([&](auto&&, auto&&) { menuOpened.Set(); });
+                menuClosedToken = menu.Closed([&](auto&&, auto&&) { menuClosed.Set(); });
+                if (physicalInput)
+                {
+                    const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
+                    for (const auto& tab : { owner, selected })
+                    {
+                        const auto container = strip->ItemsList().ContainerFromItem(strip->DisplayItemForTab(tab->TabViewItem()));
+                        Automation::AutomationProperties::SetAutomationId(container.as<DependencyObject>(), tab == target ? L"ColorPickerTarget" : L"");
+                    }
+                    requestInput(L"open-menu");
+                }
+                else
+                {
+                    menu.ShowAt(anchor);
+                }
+            });
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(menuOpened.m_handle, 10000));
+            TestOnUIThread([&]() {
+                if (physicalInput)
+                {
+                    requestInput(L"invoke-color");
+                }
+                else
+                {
+                    const Automation::Peers::MenuFlyoutItemAutomationPeer peer{ target->_chooseColorMenuItem };
+                    peer.GetPattern(Automation::Peers::PatternInterface::Invoke).as<Automation::Provider::IInvokeProvider>().Invoke();
+                }
+            });
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(menuClosed.m_handle, 10000));
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(pickerOpened.m_handle, 10000));
+            TestOnUIThread([&]() {
+                verifyStable();
+                VERIFY_IS_TRUE(picker.Target() == anchor);
+                VERIFY_IS_TRUE(target->_tabColorPickup == picker);
+                VERIFY_IS_TRUE(picker.Content().as<FrameworkElement>().IsLoaded());
+            });
+        };
+        const auto invoke = [](const Button& button) {
+            const Automation::Peers::ButtonAutomationPeer peer{ button };
+            peer.GetPattern(Automation::Peers::PatternInterface::Invoke).as<Automation::Provider::IInvokeProvider>().Invoke();
+        };
+        const auto waitClosed = [&]() {
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(pickerClosed.m_handle, 10000));
+            TestOnUIThread([&]() {
+                verifyStable();
+                VERIFY_IS_NULL(owner->_tabColorPickup);
+                VERIFY_IS_NULL(selected->_tabColorPickup);
+            });
+        };
+        open(owner);
+        TestOnUIThread([&]() {
+            if (physicalInput)
+            {
+                requestInput(L"preset");
+            }
+            else
+            {
+                const auto colors = picker.Content().as<StackPanel>().Children().GetAt(0).as<StackPanel>().Children().GetAt(0).as<Grid>().Children().GetAt(0).as<VariableSizedWrapGrid>();
+                invoke(colors.Children().GetAt(0).as<Button>());
+            }
+        });
+        waitClosed();
+        TestOnUIThread([&]() {
+            VERIFY_IS_TRUE(owner->_runtimeTabColor == winrt::Windows::UI::Colors::Crimson());
+            VERIFY_IS_FALSE(selected->_runtimeTabColor.has_value());
+        });
+        open(selected);
+        TestOnUIThread([&]() {
+            if (physicalInput)
+            {
+                requestInput(L"custom");
+            }
+            else
+            {
+                const auto content = picker.Content().as<FrameworkElement>();
+                const auto custom = content.FindName(L"CustomColorButton").as<Primitives::ToggleButton>();
+                const Automation::Peers::ToggleButtonAutomationPeer peer{ custom };
+                peer.GetPattern(Automation::Peers::PatternInterface::Toggle).as<Automation::Provider::IToggleProvider>().Toggle();
+                content.FindName(L"customColorPicker").as<winrt::MUX::Controls::ColorPicker>().Color(winrt::Windows::UI::Colors::DodgerBlue());
+                invoke(content.FindName(L"OkButton").as<Button>());
+            }
+        });
+        waitClosed();
+        TestOnUIThread([&]() {
+            VERIFY_IS_TRUE(selected->_runtimeTabColor == winrt::Windows::UI::Colors::DodgerBlue());
+            VERIFY_IS_TRUE(owner->_runtimeTabColor == winrt::Windows::UI::Colors::Crimson());
+        });
+        open(owner);
+        TestOnUIThread([&]() {
+            if (physicalInput)
+            {
+                requestInput(L"clear");
+            }
+            else
+            {
+                invoke(picker.Content().as<FrameworkElement>().FindName(L"ClearColorButton").as<Button>());
+            }
+        });
+        waitClosed();
+        TestOnUIThread([&]() {
+            VERIFY_IS_FALSE(owner->_runtimeTabColor.has_value());
+            VERIFY_IS_TRUE(selected->_runtimeTabColor == winrt::Windows::UI::Colors::DodgerBlue());
+        });
+        open(owner);
+        TestOnUIThread([&]() {
+            if (physicalInput)
+            {
+                requestInput(L"dismiss");
+            }
+            else
+            {
+                picker.Hide();
+            }
+        });
+        waitClosed();
+        open(owner);
+        TestOnUIThread([&]() {
+            if (physicalInput)
+            {
+                requestInput(L"light-dismiss");
+            }
+            else
+            {
+                picker.Hide();
+            }
+        });
+        waitClosed();
+    }
+
+    void TabTests::CollapsedTabColorPickerRejectsUnavailableOwner()
+    {
+        const auto connection = winrt::make_self<TestConnection>(
+            winrt::guid{}, winrt::Microsoft::Terminal::TerminalConnection::ConnectionState::Connected);
+        auto page = _commonSetup(*connection, nullptr, std::nullopt, true);
+        const auto cleanup = wil::scope_exit([&]() {
+            RunOnUIThread([&]() { page = nullptr; });
+        });
+        TestOnUIThread([&]() {
+            const auto owner = page->_GetFocusedTabImpl();
+            page->_isVerticalRailCollapsed = true;
+            page->_tabStrip.IsRailCollapsed(true);
+            uint32_t collapseRequests = 0;
+            const auto observer = page->_tabStrip.RailCollapseRequested(winrt::auto_revoke, [&](auto&&, auto&&) { ++collapseRequests; });
+            ActionEventArgs args;
+            page->_HandleOpenTabColorPicker(owner.as<winrt::Windows::Foundation::IInspectable>(), args);
+            VERIFY_IS_FALSE(args.Handled());
+            VERIFY_ARE_EQUAL(0u, collapseRequests);
+            VERIFY_IS_TRUE(page->_isVerticalRailCollapsed);
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == owner);
+            VERIFY_IS_NULL(page->_tabColorPicker);
+            VERIFY_IS_NULL(owner->_tabColorPickup);
+
+            const auto removed = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            ActionEventArgs removedArgs;
+            page->_HandleOpenTabColorPicker(removed.as<winrt::Windows::Foundation::IInspectable>(), removedArgs);
+            VERIFY_IS_FALSE(removedArgs.Handled());
+            VERIFY_IS_NULL(page->_tabColorPicker);
+            VERIFY_IS_NULL(removed->_tabColorPickup);
+        });
+    }
+
+    void TabTests::TabColorPickerPreservesLayoutAnchors()
+    {
+        for (const auto vertical : { false, true })
+        {
+            Grid host{ nullptr };
+            TestOnUIThread([&]() { host = Grid{}; });
+            const auto connection = winrt::make_self<TestConnection>(
+                winrt::guid{}, winrt::Microsoft::Terminal::TerminalConnection::ConnectionState::Connected);
+            auto page = _commonSetup(*connection, host, std::nullopt, vertical);
+            ::details::Event opened;
+            ::details::Event closed;
+            winrt::event_token openedToken{}, closedToken{};
+            const auto cleanup = wil::scope_exit([&]() {
+                RunOnUIThread([&]() {
+                    if (page->_tabColorPicker)
+                    {
+                        page->_tabColorPicker.Opened(openedToken);
+                        page->_tabColorPicker.Closed(closedToken);
+                        page->_tabColorPicker.Hide();
+                    }
+                    Window::Current().Content(nullptr);
+                    page = nullptr;
+                });
+            });
+            TestOnUIThread([&]() {
+                host.UpdateLayout();
+                const auto tab = page->_GetFocusedTabImpl();
+                const auto expected = tab->_HeaderControl();
+                VERIFY_IS_NOT_NULL(expected);
+                page->_tabColorPicker = winrt::make<winrt::TerminalApp::implementation::ColorPickupFlyout>();
+                openedToken = page->_tabColorPicker.Opened([&](auto&&, auto&&) { opened.Set(); });
+                closedToken = page->_tabColorPicker.Closed([&](auto&&, auto&&) { closed.Set(); });
+                ActionEventArgs args;
+                page->_HandleOpenTabColorPicker(tab.as<winrt::Windows::Foundation::IInspectable>(), args);
+                VERIFY_IS_TRUE(args.Handled());
+                VERIFY_IS_TRUE(page->_tabColorPicker.Target() == expected);
+                VERIFY_IS_FALSE(page->_isVerticalRailCollapsed);
+            });
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(opened.m_handle, 10000));
+            TestOnUIThread([&]() { page->_tabColorPicker.Hide(); });
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(closed.m_handle, 10000));
+        }
     }
 
     void TabTests::VerticalNewTabTouchKeepsActionsSeparate()
@@ -35467,6 +35966,88 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(manager->NativeAgentProviderId(shellTab->GetActiveTerminalControl().ContentId()).empty());
             VERIFY_ARE_EQUAL(shellProfile.Icon().Resolved(), shellTab->Icon());
         });
+    }
+
+    void TabTests::CollapsedTabSplitPreservesSelectedZoom()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        for (const auto selectedZoomed : { true, false })
+        {
+            for (const auto ownerZoomed : { false, true })
+            {
+                Grid host{ nullptr };
+                TestOnUIThread([&]() { host = Grid{}; });
+                const auto connection = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+                const auto page = _commonSetup(*connection, host, std::nullopt, true);
+                const auto cleanup = wil::scope_exit([&]() {
+                    TestOnUIThread([&]() {
+                        page->ShutdownPanes();
+                        Window::Current().Content(nullptr);
+                    });
+                });
+                TestOnUIThread([&]() {
+                    const auto makePane = []() {
+                        return std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>());
+                    };
+                    const auto selected = page->_GetFocusedTabImpl();
+                    VERIFY_IS_TRUE(page->_SplitPane(selected, SplitDirection::Right, .5f, makePane()));
+                    if (selectedZoomed)
+                    {
+                        selected->ToggleZoom();
+                    }
+
+                    const auto ownerConnection = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+                    const auto owner = page->_GetTabImpl(page->_CreateNewTabFromPane(
+                        page->_MakePane(nullptr, nullptr, *ownerConnection)));
+                    owner->SuppressAgentPrewarm();
+                    if (ownerZoomed)
+                    {
+                        VERIFY_IS_TRUE(page->_SplitPane(owner, SplitDirection::Right, .5f, makePane()));
+                        owner->ToggleZoom();
+                    }
+                    VERIFY_IS_TRUE(page->_SelectTab(0));
+                    page->_isVerticalRailCollapsed = true;
+                    page->_SetVerticalRailVisibility(true);
+                    host.UpdateLayout();
+                    VERIFY_ARE_EQUAL(selectedZoomed, selected->IsZoomed());
+                    VERIFY_ARE_EQUAL(ownerZoomed, owner->IsZoomed());
+                    const auto selectedContent = selected->Content();
+                    const auto selectedPane = selected->GetActivePane();
+                    const auto selectedZoom = selected->GetZoomedPane();
+                    const auto ownerPaneCount = owner->GetLeafPaneCount();
+                    VERIFY_ARE_EQUAL(1u, page->_tabContent.Children().Size());
+                    VERIFY_IS_TRUE(page->_tabContent.Children().GetAt(0) == selectedContent);
+
+                    VERIFY_IS_TRUE(page->_SplitPane(owner, SplitDirection::Right, .5f, makePane()));
+
+                    VERIFY_ARE_EQUAL(selectedZoomed, selected->IsZoomed());
+                    VERIFY_IS_TRUE(selected->GetZoomedPane() == selectedZoom);
+                    VERIFY_IS_TRUE(selected->GetActivePane() == selectedPane);
+                    VERIFY_IS_TRUE(selected->Content() == selectedContent);
+                    VERIFY_ARE_EQUAL(2, selected->GetLeafPaneCount());
+                    VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == selected);
+                    VERIFY_ARE_EQUAL(1u, page->_tabContent.Children().Size());
+                    VERIFY_IS_TRUE(page->_tabContent.Children().GetAt(0) == selectedContent);
+                    VERIFY_ARE_EQUAL(ownerPaneCount + 1, owner->GetLeafPaneCount());
+                    VERIFY_IS_FALSE(owner->IsZoomed());
+                    VERIFY_IS_TRUE(page->_isVerticalRailCollapsed);
+                    VERIFY_IS_TRUE(page->_tabStrip.IsRailCollapsed());
+
+                    if (!selectedZoomed)
+                    {
+                        selected->ToggleZoom();
+                    }
+                    VERIFY_IS_TRUE(selected->IsZoomed());
+                    VERIFY_IS_TRUE(page->_SplitPane(selected, SplitDirection::Right, .5f, makePane()));
+                    VERIFY_IS_FALSE(selected->IsZoomed());
+                    VERIFY_ARE_EQUAL(3, selected->GetLeafPaneCount());
+                    VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == selected);
+                    VERIFY_ARE_EQUAL(1u, page->_tabContent.Children().Size());
+                    VERIFY_IS_TRUE(page->_tabContent.Children().GetAt(0) == selected->Content());
+                    VERIFY_IS_TRUE(selected->Content() == selected->GetRootPane()->GetRootElement());
+                });
+            }
+        }
     }
 
     void TabTests::TryZoomPane()
