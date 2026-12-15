@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -1055,10 +1056,15 @@ const CMD_PROMPT_REPLACEMENTS: [char; 10] = [
     '"', '%', '!', '\r', '\n', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}',
 ];
 
-fn normalize_cmd_delegate_prompt(input: &str) -> String {
-    input
-        .replace("\r\n", "'")
-        .replace(CMD_PROMPT_REPLACEMENTS, "'")
+fn normalize_cmd_delegate_prompt(input: &str) -> Cow<'_, str> {
+    if !input.contains(CMD_PROMPT_REPLACEMENTS) {
+        return Cow::Borrowed(input);
+    }
+    Cow::Owned(
+        input
+            .replace("\r\n", "'")
+            .replace(CMD_PROMPT_REPLACEMENTS, "'"),
+    )
 }
 
 /// Stage the same text that the selected proposal chat displays and Enter dispatches.
@@ -1092,7 +1098,9 @@ pub(crate) fn prepare_delegate_prompts(
         // Prepare a single-line proposal before approval. Direct delegation can
         // still use the existing multiline PowerShell transport for known agents.
         for input in prompts {
-            *input = normalize_cmd_delegate_prompt(input);
+            if let Cow::Owned(normalized) = normalize_cmd_delegate_prompt(input) {
+                *input = normalized;
+            }
             // Count the complete command, reserving the launch-time UUID for
             // agents that support it. CMD's limit is in UTF-16 code units.
             let launch = build_delegate_launch_commandline(
@@ -2950,6 +2958,10 @@ mod tests {
     #[test]
     fn delegate_text_normalizes_only_cmd_startup_prompts() {
         let plain = "检查  版本２, cafe\u{301} Ⅲ. What's next? (A&B) 🙂 src/main.rs";
+        assert!(matches!(
+            super::normalize_cmd_delegate_prompt(plain),
+            std::borrow::Cow::Borrowed(text) if std::ptr::eq(text, plain)
+        ));
         for executable in ["copilot.exe", "copilot.cmd", "copilot.bat"] {
             let runtime = base64_runtime(executable);
             for (prompt, expected) in [
@@ -2971,8 +2983,8 @@ mod tests {
                 }
             }
         }
-        let multiline = "a\r\nb\rc\nd\u{85}e\u{2028}f\u{2029}g";
-        for (exe, expected) in [("custom.cmd", "a'b'c'd'e'f'g"), ("custom.exe", multiline)] {
+        let multiline = "1\r\n2\r3\n4\u{85}5\u{2028}6\u{2029}7";
+        for (exe, expected) in [("custom.cmd", "1'2'3'4'5'6'7"), ("custom.exe", multiline)] {
             let launch = build_delegate_launch_commandline_with_session(
                 &base64_runtime(exe),
                 Some(multiline),

@@ -314,14 +314,6 @@ mod tests {
             .contains("A requested destination alone never implies delegation"));
         assert!(EMBEDDED_DEFAULT_PROMPT.contains("running a command in a new tab or split"));
         assert!(EMBEDDED_DEFAULT_PROMPT.contains("only when another agent should own the work"));
-        use crate::agent_tools::action_proposal::schema::{mcp_action_input_schema, McpActionTool};
-        let task_rule = r#"Write `task` on one line without `"`, `%`, or `!`."#;
-        assert!(EMBEDDED_DEFAULT_PROMPT.contains(task_rule));
-        let schema = mcp_action_input_schema(McpActionTool::DelegateTaskInNewWorkspace);
-        assert!(schema["properties"]["task"]["description"]
-            .as_str()
-            .unwrap()
-            .ends_with(task_rule));
         // Autofix is deliberately restricted to `run_command_in_current_shell` — the Helper
         // rejects any other action for an autofix turn — so naming workspace
         // or delegation tools there would invite a call that cannot be accepted.
