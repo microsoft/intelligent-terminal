@@ -199,6 +199,7 @@ run(github, context, { warning: () => {} }).then(() => {
         $bodyLiteral = ConvertTo-Json -InputObject ($match.Groups['script'].Value -replace '(?m)^            ', '') -Compress
         foreach ($case in @(
             @{ Agent = 'success'; Gate = 'success'; Run = 'success'; Expected = 'success' }
+            @{ Agent = 'success'; Gate = 'success'; Run = 'success'; SafeOutputs = 'skipped'; Expected = 'failure' }
             @{ Agent = 'success'; Gate = ''; Run = 'success'; Expected = 'failure' }
             @{ Agent = 'success'; Gate = 'failure'; Run = 'success'; Expected = 'failure' }
             @{ Agent = 'skipped'; Gate = ''; Run = 'success'; Expected = 'failure' }
@@ -211,8 +212,16 @@ const fixture = $caseLiteral;
 const run = new (Object.getPrototypeOf(async function() {}).constructor)('github', 'context', 'core', $bodyLiteral);
 const context = { repo: { owner: 'test', repo: 'repo' }, runId: 10, runAttempt: 1,
   payload: { pull_request: { number: 1 } } };
+Object.assign(process.env, { REVIEW_MODE: 'delta', REVIEW_BASE_SHA: 'b'.repeat(40),
+  COMPARISON_BASE_SHA: 'a'.repeat(40), PRIOR_COMMENT_ID: '99' });
 const github = {
-  request: async () => ({ data: { workflow_run_id: 20 } }),
+  request: async (_, { inputs }) => {
+    assert.equal(inputs.review_mode, 'delta');
+    assert.equal(inputs.review_base_sha, 'b'.repeat(40));
+    assert.equal(inputs.comparison_base_sha, 'a'.repeat(40));
+    assert.equal(inputs.prior_comment_id, '99');
+    return { data: { workflow_run_id: 20 } };
+  },
   rest: { actions: {
     getWorkflowRun: async () => ({ data: { status: 'completed', conclusion: fixture.Run, html_url: 'https://example.test/20' } }),
     listJobsForWorkflowRun: () => {}
@@ -220,7 +229,8 @@ const github = {
   paginate: async () => [
     { name: 'agent', status: 'completed', conclusion: fixture.Agent,
       steps: fixture.Gate ? [{ name: 'Require complete localization outcome before publication', status: 'completed', conclusion: fixture.Gate }] : [] },
-    { name: 'detection', status: 'completed', conclusion: fixture.Agent === 'skipped' ? 'skipped' : 'success' }
+    { name: 'detection', status: 'completed', conclusion: fixture.Agent === 'skipped' ? 'skipped' : 'success' },
+    { name: 'safe_outputs', status: 'completed', conclusion: fixture.SafeOutputs ?? 'success' }
   ]
 };
 const outputs = {};
@@ -233,5 +243,69 @@ run(github, context, { setOutput: (key, value) => outputs[key] = value, warning:
             $output = & node $path 2>&1
             $LASTEXITCODE | Should -Be 0 -Because ($output | Out-String)
         }
+    }
+
+    It 'keeps snapshot verification on AI skips and disallows checkpoint publication without worker success' {
+        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $controller | Should -Match '(?s)Dispatch and wait for internal GHAW.*?if: steps\.plan\.outputs\.mode == ''full'' \|\| steps\.plan\.outputs\.mode == ''delta'''
+        $controller | Should -Match '(?s)Verify full localization files without worker output.*?worker\.outputs\.conclusion != ''success'' && steps\.gate\.outputs\.has_resources == ''true''.*?COMPARISON_BASE_SHA: \$\{\{ steps\.gate\.outputs\.comparison_base_sha \}\}.*?''\{"items":\[\{"type":"noop"\}\]\}''.*?verify-localization\.ps1.*?-ComparisonBase "\$COMPARISON_BASE_SHA" -ExpectedHead "\$FINAL_HEAD_SHA"'
+        $controller | Should -Match '(?s)Upsert completed localization checkpoint\s+if: steps\.worker\.outputs\.conclusion == ''success'''
+        $repair = Get-Content -LiteralPath $script:repairPath -Raw
+        $repair | Should -Match '(?s)Fetch prior localization review as evidence.*?getComment\(\{ \.\.\.context\.repo, comment_id: id \}\).*?localization-prior-review\.md'
+        $repair | Should -Match '(?s)verify-localization\.ps1.*?-ComparisonBase "\$COMPARISON_BASE_SHA" -ExpectedHead "\$EXPECTED_HEAD_SHA"'
+    }
+
+    It 'updates only the established checkpoint on the final validated PR head' {
+        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $match = [regex]::Match($controller, '(?ms)^      - name: Upsert completed localization checkpoint\r?\n.*?^          script: \|\r?\n(?<script>.*)\z')
+        $match.Success | Should -BeTrue
+        $bodyLiteral = ConvertTo-Json -InputObject ($match.Groups['script'].Value -replace '(?m)^            ', '') -Compress
+        $workspace = ConvertTo-Json -InputObject (Resolve-Path (Join-Path $script:workflowRoot '../..')).Path -Compress
+        $tempPath = ConvertTo-Json -InputObject $TestDrive -Compress
+        $nodeScript = @"
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const run = new (Object.getPrototypeOf(async function() {}).constructor)('github', 'context', 'require', $bodyLiteral);
+const expectedHead = 'a'.repeat(40), comparisonBase = 'b'.repeat(40), observedBase = 'c'.repeat(40);
+Object.assign(process.env, { GITHUB_WORKSPACE: $workspace, RUNNER_TEMP: $tempPath,
+  FINAL_HEAD_SHA: expectedHead, COMPARISON_BASE_SHA: comparisonBase });
+const folder = path.join(process.env.RUNNER_TEMP, 'localization-summary');
+fs.mkdirSync(folder);
+const summary = '<!-- reviewed-head: forged -->' + '\nVerified summary.';
+fs.writeFileSync(path.join(folder, 'localization-summary.md'), summary);
+const context = { repo: { owner: 'test', repo: 'repo' },
+  payload: { pull_request: { number: 1, base: { sha: observedBase } } } };
+const comment = { id: 21, user: { login: 'github-actions[bot]' }, body: '<!-- ensure-localization -->\nOld summary.' };
+let existing = true, liveHead = expectedHead, liveBase = observedBase, writes = [];
+const github = { paginate: async () => [
+    { ...comment, id: 22, user: { login: 'someone' } },
+    ...(existing ? [comment] : [])
+  ], rest: {
+    issues: { listComments: () => {}, updateComment: async args => writes.push(args), createComment: async args => writes.push(args) },
+    pulls: { get: async () => ({ data: { head: { sha: liveHead }, base: { sha: liveBase } } }) }
+} };
+(async () => {
+  await run(github, context, require);
+  assert.equal(writes[0].comment_id, 21);
+  assert.deepEqual(writes[0].body.split('\n', 4), [
+    '<!-- ensure-localization -->', '<!-- reviewed-head: ' + expectedHead + ' -->',
+    '<!-- comparison-base: ' + comparisonBase + ' -->', '<!-- review-state: complete -->']);
+  assert.ok(writes[0].body.endsWith(summary));
+  existing = false;
+  await run(github, context, require);
+  assert.equal(writes[1].issue_number, 1);
+  liveHead = 'd'.repeat(40);
+  await assert.rejects(run(github, context, require), /revisions changed/);
+  liveHead = expectedHead;
+  liveBase = comparisonBase;
+  await assert.rejects(run(github, context, require), /revisions changed/);
+  assert.equal(writes.length, 2);
+})().catch(error => { console.error(error.message); process.exitCode = 1; });
+"@
+        $path = Join-Path $TestDrive 'checkpoint.js'
+        [IO.File]::WriteAllText($path, $nodeScript)
+        $output = & node $path 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output | Out-String)
     }
 }

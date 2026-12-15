@@ -530,11 +530,15 @@ test('actual PR report publisher verifies per-finding parent chains, idempotence
   const script = "const fs = require('node:fs');" + controller.split("            const fs = require('node:fs');")[1]
     .split('\n  review-status:')[0];
   const execute = new (Object.getPrototypeOf(async function () {}).constructor)('require', 'github', 'context', 'process', script);
+  const comparisonBase = '5'.repeat(40);
+  const header = ['<!-- ghaw-pr-security -->', `<!-- reviewed-head: ${HEAD} -->`,
+    `<!-- comparison-base: ${comparisonBase} -->`, '<!-- review-state: complete -->'];
   for (const mode of ['fork', 'same-no-patch', 'same-unpublished', 'same-repair']) {
   for (const existing of [false, true]) {
-    for (const variant of ['current', 'same-body', 'initial-stale', 'closing-stale', ...(mode === 'same-repair'
+    for (const variant of ['current', 'same-body', 'initial-stale', 'closing-stale',
+      'wrong-comparison', 'wrong-report-base', 'wrong-scope', ...(mode === 'same-repair'
       ? ['wrong-parent', 'missing-finding', 'duplicate-finding', 'wrong-final-head', 'extra-parent',
-        'wrong-order', 'wrong-digest', 'wrong-scope', 'changed-markdown', 'missing-token', 'duplicate-token', 'unknown-token'] : [])]) {
+        'wrong-order', 'wrong-digest', 'changed-markdown', 'missing-token', 'duplicate-token', 'unknown-token'] : [])]) {
       let reads = 0;
       let writes = 0;
       let authored = ['same-repair', 'same-unpublished'].includes(mode)
@@ -549,7 +553,7 @@ test('actual PR report publisher verifies per-finding parent chains, idempotence
         : mode === 'same-unpublished' ? authored.replace('{{commit:1}}', 'Not committed').replace('{{commit:2}}', 'Not committed') : authored;
       const publish = async args => {
         writes++;
-        assert(args.body.includes(`reviewed-head: ${HEAD}`));
+        assert.deepEqual(args.body.split('\n', 4), header);
         assert(args.body.includes(bound), 'agent Markdown survives publication except for literal commit-token binding');
         assert(!args.body.includes('{{commit:'));
         assert(!args.body.includes('Fixed and validated'));
@@ -570,7 +574,7 @@ test('actual PR report publisher verifies per-finding parent chains, idempotence
         },
         paginate: async () => existing ? [{ id: 7, user: { login: 'github-actions[bot]' },
           body: variant === 'same-body'
-            ? `<!-- ghaw-pr-security -->\n<!-- reviewed-head: ${HEAD} -->\n${mode === 'same-repair' ? '**Outcome: proposed fixes committed.**' : '**Outcome: review completed; findings are reported below.**'}\n\n${bound}\n\nReviewed commit: \`${HEAD}\`\n\nWorkflow: https://github.com/owner/repo/actions/runs/123`
+            ? `${header.join('\n')}\n${mode === 'same-repair' ? '**Outcome: proposed fixes committed.**' : '**Outcome: review completed; findings are reported below.**'}\n\n${bound}\n\nReviewed commit: \`${HEAD}\`\n\nWorkflow: https://github.com/owner/repo/actions/runs/123`
             : '<!-- ghaw-pr-security --> old report' }] : [],
       };
       const run = () => execute(name => {
@@ -585,27 +589,33 @@ test('actual PR report publisher verifies per-finding parent chains, idempotence
             ].slice(0, variant === 'missing-finding' ? 1 : 2),
           });
           if (path.endsWith('security-findings.json')) return JSON.stringify({
-            headSha: HEAD, baseSha: BASE, scopeSha256: 'a'.repeat(64), summaryMarkdown: variant === 'changed-markdown' ? SUMMARY_MD : authored,
+            headSha: HEAD, baseSha: variant === 'wrong-report-base' ? BASE : comparisonBase,
+            scopeSha256: 'a'.repeat(64), summaryMarkdown: variant === 'changed-markdown' ? SUMMARY_MD : authored,
             findings: ['same-repair', 'same-unpublished'].includes(mode)
               ? ['ITSEC-FIRST', 'ITSEC-SECOND'].map(id => ({ id, fixDisposition: { state: 'proposed' } }))
                 .concat(mode === 'same-unpublished' ? [{ id: 'ITSEC-BLOCKED', fixDisposition: { state: 'blocked' } }] : [])
               : [],
           });
           if (path.endsWith('security-scope.json')) return JSON.stringify({
-            headSha: variant === 'wrong-scope' ? BASE : HEAD, baseSha: BASE, observedBaseSha: BASE,
-            scopeSha256: 'a'.repeat(64), prNumber: 17, mode: 'repair', repositoryRelation: 'same-repo',
+            headSha: variant === 'wrong-scope' ? BASE : HEAD,
+            baseSha: variant === 'wrong-comparison' ? BASE : comparisonBase, observedBaseSha: BASE,
+            scopeSha256: 'a'.repeat(64), prNumber: 17, mode: mode === 'fork' ? 'guide' : 'repair',
+            repositoryRelation: mode === 'fork' ? 'fork' : 'same-repo',
           });
           assert(path.endsWith('security-summary.md'));
           return authored;
         } };
       }, github, { repo: { owner: 'owner', repo: 'repo' }, runId: 123, payload: { repository: { id: 1 } } },
       { env: { EXPECTED_HEAD_SHA: HEAD, EXPECTED_BASE_SHA: BASE, PR_NUMBER: '17', RUNNER_TEMP: 'owned-proof',
+        COMPARISON_BASE_SHA: comparisonBase,
         SAME_REPO: String(mode !== 'fork'), PUBLICATION: mode === 'same-repair' ? 'push' : mode === 'fork' ? 'comment' : 'none',
         PATCH_SHA256,
         PUBLISHED_HEAD_SHA: mode === 'same-repair' ? '3'.repeat(40) : '' } });
       if (['current', 'same-body'].includes(variant)) await run();
       else if (['missing-token', 'duplicate-token', 'unknown-token'].includes(variant)) await assert.rejects(run, /commit placeholder/);
-      else await assert.rejects(run, /Stale|base changed|reviewed-head chain|per-finding commit receipt|commit placeholder|Canonical Markdown/);
+      else if (['wrong-comparison', 'wrong-report-base', 'wrong-scope'].includes(variant)) {
+        await assert.rejects(run, /Invalid canonical report identity/);
+      } else await assert.rejects(run, /Stale|base changed|reviewed-head chain|per-finding commit receipt|Canonical Markdown/);
       assert.equal(writes, variant === 'current' || (variant === 'same-body' && !existing) ? 1 : 0);
     }
   }
@@ -1289,14 +1299,27 @@ test('worker entry executes default-branch, draft, typed retarget provenance and
       GITHUB_WORKSPACE: workspace });
     mutate(f);
     const github = { rest: { repos: { get: async () => ({ data: f.responses[''] }) },
-      pulls: { get: async () => ({ data: f.pull }), listFiles: 'files' } },
+      pulls: { get: async () => ({ data: f.pull }), listFiles: 'files' },
+      issues: { listComments: 'comments' } },
     graphql: async query => {
       assert(query.includes('itemTypes:[BASE_REF_CHANGED_EVENT,BASE_REF_FORCE_PUSHED_EVENT]'));
       return { repository: { pullRequest: { timelineItems: f.events } } };
     },
-    paginate: async method => { assert.equal(method, 'files'); return f.files; } };
+    paginate: async method => {
+      if (method === 'comments') return [];
+      assert.equal(method, 'files');
+      return f.files;
+    } };
     const previous = Object.fromEntries(Object.keys(f.environment).map(key => [key, process.env[key]]));
     const command = t.mock.method(childProcess, 'execFileSync', (program, args) => {
+      if (program === 'git') {
+        if (args[0] === '--no-replace-objects') {
+          assert.deepEqual(args.slice(1), ['merge-base', BASE, HEAD]);
+          return `${BASE}\n`;
+        }
+        assert.deepEqual(args.slice(-3), ['origin', HEAD, BASE]);
+        return Buffer.alloc(0);
+      }
       assert.equal(program, 'gh');
       assert.equal(args[0], 'api');
       const root = '/repos/owner/repo';
@@ -1307,10 +1330,15 @@ test('worker entry executes default-branch, draft, typed retarget provenance and
     syncBuiltinESMExports();
     try {
       const run = executeAccessibilityScript(script)(github, f.context, { env: f.environment },
-        { setOutput: (key, value) => { outputs[key] = value; } }, workflowRequire);
+        { info: () => {}, setOutput: (key, value) => { outputs[key] = value; } }, workflowRequire);
       if (failure) await assert.rejects(run, failure);
       else await run;
       assert.equal(outputs.applicable, applicable);
+      if (applicable === 'true') {
+        assert.equal(outputs.comparison_base_sha, BASE);
+        assert.equal(outputs.mode, 'full');
+        assert.equal(outputs.triage_mode, 'full');
+      }
     } finally {
       for (const [key, value] of Object.entries(previous)) {
         if (value === undefined) delete process.env[key];
@@ -1320,6 +1348,35 @@ test('worker entry executes default-branch, draft, typed retarget provenance and
       syncBuiltinESMExports();
     }
   });
+});
+
+test('accessibility checkpoints require confirmed repair delivery or successful report-only review', async () => {
+  const script = accessibilityScript('ghaw-pr-accessibility.md',
+    '      - name: Upsert current accessibility checkpoints after publication');
+  const pushed = '5'.repeat(40);
+  for (const [success, requested, receipt, visible, count] of [
+    [false, true, '', HEAD, 0],
+    [true, true, '', HEAD, 0],
+    [true, false, '', HEAD, 1],
+    [true, true, pushed, pushed, 1],
+  ]) {
+    const writes = [];
+    const github = { paginate: async () => [], rest: {
+      issues: { createComment: async request => writes.push(request) },
+      pulls: { get: async () => ({ data: { state: 'open', draft: false,
+        head: { sha: visible }, base: { sha: BASE } } }) },
+    } };
+    const context = { repo: { owner: 'owner', repo: 'repo' }, runId: 123 };
+    const env = { GITHUB_WORKSPACE: workspace, PR_NUMBER: '17', EXPECTED_HEAD_SHA: HEAD,
+      EXPECTED_BASE_SHA: BASE, COMPARISON_BASE_SHA: BASE, PUBLISH_DEEP: String(success),
+      PUSH_REQUESTED: String(requested), PUSHED_SHA: receipt, DEEP_MODE: 'delta' };
+    const require = module => module === 'node:fs' ? {
+      lstatSync: () => ({ isFile: () => true, size: 12 }), readFileSync: () => 'Deep review',
+    } : workflowRequire(module);
+    await executeAccessibilityScript(script)(github, context, { env }, {}, require);
+    assert.equal(writes.length, count);
+    if (count) assert.match(writes[0].body, new RegExp(`<!-- reviewed-head: ${HEAD} -->`));
+  }
 });
 
 test('publication native API adapter reaches CI validation through the canonical repository endpoint', t => {

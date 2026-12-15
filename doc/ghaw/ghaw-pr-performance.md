@@ -126,7 +126,8 @@ checks. `clippy::correctness` remains fatal; normal build/test checks are
 unchanged. Rust compiler diagnostics may still accompany the lint output and
 are not automatically performance findings. Compiler/parser errors, missing
 tools and analyzer execution failures still fail CI and prevent review kickoff.
-There is no second native build job in the performance reviewer.
+The separate original-source analysis job described below does not rebuild or
+test proposed fixes.
 
 The worker checks CI identity again and downloads only matching performance artifacts
 before inference, then confirms run/attempt identity again. Missing, stale,
@@ -151,6 +152,15 @@ Review coverage includes relevant C++, XAML and Rust changes; the Rust-only
 proposal allowlist restricts edits, not investigation. Findings require an
 introduced, unintended cost in an affected scenario. Negligible or intentional
 work belongs in checks/exclusions, not filler finding rows.
+
+After a completed report, AI source review can start at its reviewed head
+when the comparison base is unchanged and the checkpoint is ancestral.
+The agent reads the prior report as evidence and carries forward findings and
+coverage gaps that still apply, and reads current CI diagnostics rather than
+limiting evidence to changed lines in the incremental patch. A head with no
+in-scope diff skips AI and retains the published verdict. Native preparation
+and applicable analysis still run against the full PR. Missing, incomplete or
+incompatible checkpoints use full AI review.
 
 The controller retries transient 502/503/504 responses from read operations at
 most twice and briefly re-reads delayed completed agent-step metadata. It does
@@ -208,6 +218,9 @@ Numeric run/attempt markers prevent an older rerun from replacing a newer
 report, including when duplicate marked comments exist: the greatest recorded
 run/attempt determines freshness and the update target. It checks the live head against the worker's recorded head before
 delivery and suppresses mentions in the Conversation copy.
+The checkpoint records the immutable source actually reviewed, not the tip of
+any proposed fix commits. Failed review or missing summary publishes an
+incomplete checkpoint rather than permitting delta reuse.
 
 Summary artifacts must be bounded, regular UTF-8 files, not symlinks/reparse
 paths. Missing or unreadable required summaries and failed delivery do not

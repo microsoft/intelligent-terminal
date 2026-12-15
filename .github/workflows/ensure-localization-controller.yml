@@ -16,7 +16,7 @@ permissions:
   actions: write
   checks: write
   contents: read
-  pull-requests: read
+  pull-requests: write
 
 concurrency:
   group: localization-review-${{ github.event.pull_request.number }}
@@ -148,29 +148,18 @@ jobs:
           }
           Write-OutputValue -Name 'comparison_base_sha' -Value $comparisonBase
 
-          if ((git log -1 --pretty=%s $env:HEAD_SHA) -match '\[localization-expert\]$') {
-            $commit = Get-WorkflowCommitMetadata -Repository $env:REPOSITORY -Revision $env:HEAD_SHA
-            if ($commit.authorLogin -eq 'github-actions[bot]' -and $commit.committerLogin -eq 'web-flow' -and $commit.parentCount -eq 1 -and $commit.verified -eq $true) {
-              Write-OutputValue -Name 'should_run' -Value 'false'
-              Write-OutputValue -Name 'reason' -Value 'workflow-completion'
-              Write-OutputValue -Name 'gate_status' -Value 'PASS'
-              Write-OutputValue -Name 'gate_action' -Value 'NONE'
-              Write-Host 'Skipping AI: the current head is the verified workflow localization completion commit.'
-              exit 0
-            }
-          }
-
-          $candidatePaths = @(
-            git diff --name-only --diff-filter=ACDMRT $comparisonBase $fetchedHead |
-              ForEach-Object { $_.Trim().Replace('\', '/') } |
-              Where-Object {
-                $_ -match '^src/cascadia/.+/Resources/(?:.+/)?[^/]+\.resw$' -or
-                $_ -match '^tools/wta/locales/[^/]+\.yml$'
-              }
-          )
+          $changedPaths = git diff --name-only --no-renames -z $comparisonBase $fetchedHead --
           if ($LASTEXITCODE -ne 0) {
             throw 'Failed to enumerate localization paths in the pull request diff.'
           }
+          $candidatePaths = @(
+            ($changedPaths -join "`n").Split([char]0, [StringSplitOptions]::RemoveEmptyEntries) |
+              Where-Object {
+                $_ -cmatch '^src/cascadia/.+/Resources/.+\.resw$' -or
+                $_ -cmatch '^tools/wta/locales/[^/]+\.yml$'
+              }
+          )
+          Write-OutputValue -Name 'has_resources' -Value $(if ($candidatePaths.Count) { 'true' } else { 'false' })
 
           $semanticPaths = [System.Collections.Generic.List[string]]::new()
           $blockingBundles = [System.Collections.Generic.List[object]]::new()
@@ -237,6 +226,18 @@ jobs:
             exit 0
           }
 
+          if ((git log -1 --pretty=%s $fetchedHead) -match '\[localization-expert\]$') {
+            $commit = Get-WorkflowCommitMetadata -Repository $env:REPOSITORY -Revision $fetchedHead
+            if ($commit.authorLogin -eq 'github-actions[bot]' -and $commit.committerLogin -eq 'web-flow' -and $commit.parentCount -eq 1 -and $commit.verified -eq $true) {
+              Write-OutputValue -Name 'should_run' -Value 'false'
+              Write-OutputValue -Name 'reason' -Value 'workflow-completion'
+              Write-OutputValue -Name 'gate_status' -Value 'PASS'
+              Write-OutputValue -Name 'gate_action' -Value 'NONE'
+              Write-Host 'Skipping AI: the current head is the verified workflow localization completion commit.'
+              exit 0
+            }
+          }
+
           if ($semanticPaths.Count -eq 0) {
             Write-OutputValue -Name 'should_run' -Value 'false'
             Write-OutputValue -Name 'reason' -Value 'no-semantic-change'
@@ -259,14 +260,38 @@ jobs:
           echo "::error::Deterministic localization file checks failed; AI dispatch was blocked."
           exit 1
 
+      - name: Plan incremental localization review
+        id: plan
+        if: steps.gate.outputs.should_run == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          COMPARISON_BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const { planReview } = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/incremental-review.mjs`));
+            await planReview(github, context, core, {
+              workflow: 'ensure-localization',
+              number: context.payload.pull_request.number,
+              base: process.env.COMPARISON_BASE_SHA,
+              head: process.env.HEAD_SHA,
+              inScope: path => /^src\/cascadia\/.+\/Resources\/.+\.resw$/.test(path) ||
+                /^tools\/wta\/locales\/[^/]+\.yml$/.test(path)
+            });
+
       - name: Dispatch and wait for internal GHAW
         id: worker
-        if: steps.gate.outputs.should_run == 'true'
+        if: steps.plan.outputs.mode == 'full' || steps.plan.outputs.mode == 'delta'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           EXPECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           COMPARISON_BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}
+          REVIEW_MODE: ${{ steps.plan.outputs.mode }}
+          REVIEW_BASE_SHA: ${{ steps.plan.outputs.review_base_sha }}
+          PRIOR_COMMENT_ID: ${{ steps.plan.outputs.prior_comment_id }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -298,6 +323,9 @@ jobs:
               expected_head_sha: process.env.EXPECTED_HEAD_SHA,
               expected_base_sha: process.env.EXPECTED_BASE_SHA,
               comparison_base_sha: process.env.COMPARISON_BASE_SHA,
+              review_mode: process.env.REVIEW_MODE,
+              review_base_sha: process.env.REVIEW_BASE_SHA,
+              prior_comment_id: process.env.PRIOR_COMMENT_ID,
               head_ref: process.env.HEAD_REF,
               base_ref: process.env.BASE_REF,
               head_repo: process.env.HEAD_REPO,
@@ -350,6 +378,7 @@ jobs:
               if (run.status === "completed") {
                 let inferenceSkipped = false;
                 let completionPassed = false;
+                let repairVerified = false;
                 if ((run.conclusion || "failure") === "success") {
                   const jobs = await github.paginate(
                     github.rest.actions.listJobsForWorkflowRun,
@@ -362,13 +391,17 @@ jobs:
                   );
                   const agentJob = jobs.find(job => job.name === "agent");
                   const detectionJob = jobs.find(job => job.name === "detection");
+                  const safeOutputsJob = jobs.find(job => job.name === "safe_outputs");
                   completionPassed = Boolean(
                     agentJob?.conclusion === "success" &&
+                    safeOutputsJob?.conclusion === "success" &&
                     agentJob.steps?.some(step =>
                       step.name === "Require complete localization outcome before publication" &&
                       step.status === "completed" &&
                       step.conclusion === "success")
                   );
+                  repairVerified = completionPassed && agentJob.steps.some(step =>
+                    step.name === "Record verified localization repair" && step.conclusion === "success");
                   inferenceSkipped = Boolean(
                     agentJob &&
                     detectionJob &&
@@ -386,6 +419,7 @@ jobs:
                 core.setOutput("conclusion", run.conclusion === "success" && completionPassed ? "success" : "failure");
                 core.setOutput("worker", worker);
                 core.setOutput("inference_skipped", inferenceSkipped ? "true" : "false");
+                core.setOutput("repair_verified", repairVerified ? "true" : "false");
                 return;
               }
               await new Promise(resolve => setTimeout(resolve, 15000));
@@ -393,7 +427,7 @@ jobs:
             throw new Error(`Internal GHAW run ${runId} did not complete within 55 minutes.`);
 
       - name: Cancel unfinished detached worker
-        if: always() && steps.gate.outputs.should_run == 'true' && steps.worker.outputs.conclusion == ''
+        if: always() && (steps.plan.outputs.mode == 'full' || steps.plan.outputs.mode == 'delta') && steps.worker.outputs.conclusion == ''
         timeout-minutes: 3
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
@@ -458,7 +492,7 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, fs.readFileSync(file));
 
       - name: Enforce internal worker success
-        if: always() && steps.gate.outputs.should_run == 'true'
+        if: always() && (steps.plan.outputs.mode == 'full' || steps.plan.outputs.mode == 'delta')
         shell: bash
         env:
           WORKER_CONCLUSION: ${{ steps.worker.outputs.conclusion }}
@@ -473,7 +507,8 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          SHOULD_RUN: ${{ steps.gate.outputs.should_run }}
+          WORKER_CONCLUSION: ${{ steps.worker.outputs.conclusion }}
+          REPAIR_VERIFIED: ${{ steps.worker.outputs.repair_verified }}
         with:
           script: |
             const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -481,22 +516,23 @@ jobs:
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const expectedHeadSha = process.env.EXPECTED_HEAD_SHA;
-            const shouldRun = process.env.SHOULD_RUN === "true";
+            const repairVerified = process.env.REPAIR_VERIFIED === "true";
+            const noEditGrace = process.env.WORKER_CONCLUSION === "success" && !repairVerified;
 
-            if (!shouldRun) {
-              core.setOutput("final_head_sha", expectedHeadSha);
-              core.setOutput("create_completion_check", "false");
-              core.setOutput("verified_completion", "false");
-              return;
-            }
-
-            const noEditGraceDeadline = Date.now() + 60 * 1000;
+            const noEditGraceDeadline = Date.now() + (noEditGrace ? 60 * 1000 : 0);
             const deadline = Date.now() + 5 * 60 * 1000;
             while (Date.now() < deadline) {
               const pull = await github.rest.pulls.get({ owner, repo, pull_number: pullNumber });
               const currentHeadSha = pull.data.head.sha;
+              if (pull.data.base.sha !== context.payload.pull_request.base.sha) {
+                throw new Error("PR base changed during localization review.");
+              }
 
               if (currentHeadSha === expectedHeadSha) {
+                if (repairVerified) {
+                  await delay(5000);
+                  continue;
+                }
                 if (Date.now() < noEditGraceDeadline) {
                   await delay(5000);
                   continue;
@@ -508,6 +544,7 @@ jobs:
                 return;
               }
 
+              if (!repairVerified) throw new Error(`PR head changed during localization review to ${currentHeadSha}.`);
               const commit = await github.rest.repos.getCommit({ owner, repo, ref: currentHeadSha });
               const verification = commit.data.commit.verification || {};
               const message = commit.data.commit.message || "";
@@ -539,6 +576,35 @@ jobs:
               throw new Error(`Current head ${currentHeadSha} is not a verified Localization Expert completion commit.`);
             }
             throw new Error(`Timed out waiting for a verified completion commit to become visible for PR #${pullNumber}.`);
+
+      - name: Verify full localization files without worker output
+        # A net-empty resource diff has no files to pass to the verifier.
+        if: steps.resolve_final_head.outputs.verified_completion == 'true' || (steps.worker.outputs.conclusion != 'success' && steps.gate.outputs.has_resources == 'true')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_NO_REPLACE_OBJECTS: '1'
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_NOSYSTEM: '1'
+          COMPARISON_BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}
+          FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha }}
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$FINAL_HEAD_SHA" != "$EXPECTED_HEAD_SHA" ]; then
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+            test "$(git rev-parse FETCH_HEAD)" = "$FINAL_HEAD_SHA"
+          fi
+          # A controller-owned no-patch input selects snapshot verification only.
+          # Never download or reuse the model's receipt in this job.
+          evidence="$RUNNER_TEMP/localization-controller-verification"
+          mkdir -m 700 "$evidence"
+          printf '%s\n' '{"items":[{"type":"noop"}]}' > "$evidence/agent_output.json"
+          pwsh -NoProfile -NonInteractive -File .github/skills/ensure-localization/scripts/verify-localization.ps1 \
+            -ComparisonBase "$COMPARISON_BASE_SHA" -ExpectedHead "$FINAL_HEAD_SHA" -OutputDirectory "$evidence"
+          test "$(gh api "/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha + " " + .base.sha')" = "$FINAL_HEAD_SHA $EXPECTED_BASE_SHA"
 
       - name: Create completion check on pushed head
         if: steps.resolve_final_head.outputs.create_completion_check == 'true'
@@ -576,3 +642,44 @@ jobs:
                 summary
               }
             });
+
+      - name: Upsert completed localization checkpoint
+        if: steps.worker.outputs.conclusion == 'success'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          COMPARISON_BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}
+          FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const { pathToFileURL } = require('node:url');
+            const { selectReviewComment } = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/incremental-review.mjs`));
+            const issue = { ...context.repo, issue_number: context.payload.pull_request.number };
+            const head = process.env.FINAL_HEAD_SHA;
+            const base = process.env.COMPARISON_BASE_SHA;
+            if (![head, base].every(value => /^[0-9a-f]{40}$/.test(value))) {
+              throw new Error('Localization checkpoint requires validated revisions.');
+            }
+            const summary = fs.readFileSync(
+              path.join(process.env.RUNNER_TEMP, 'localization-summary', 'localization-summary.md'), 'utf8');
+            const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
+            const prior = selectReviewComment(comments, 'ensure-localization', `${issue.owner}/${issue.repo}`);
+            const pull = await github.rest.pulls.get({ ...context.repo, pull_number: issue.issue_number });
+            if (pull.data.head.sha !== head || pull.data.base.sha !== context.payload.pull_request.base.sha) {
+              throw new Error('Localization checkpoint rejected because the PR revisions changed.');
+            }
+            const body = [
+              '<!-- ensure-localization -->',
+              `<!-- reviewed-head: ${head} -->`,
+              `<!-- comparison-base: ${base} -->`,
+              '<!-- review-state: complete -->',
+              '',
+              summary.slice(0, 64000)
+            ].join('\n');
+            if (prior) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: prior.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...issue, body });
+            }
