@@ -504,6 +504,7 @@ jobs:
 
       - name: Resolve final head for validation
         id: resolve_final_head
+        if: steps.worker.outputs.conclusion == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -579,7 +580,7 @@ jobs:
 
       - name: Verify full localization files without worker output
         # A net-empty resource diff has no files to pass to the verifier.
-        if: steps.resolve_final_head.outputs.verified_completion == 'true' || (steps.worker.outputs.conclusion != 'success' && steps.gate.outputs.has_resources == 'true')
+        if: steps.resolve_final_head.outputs.verified_completion == 'true' || (steps.gate.outputs.has_resources == 'true' && (steps.plan.outputs.mode == 'skip' || steps.gate.outputs.should_run == 'false'))
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -587,7 +588,7 @@ jobs:
           GIT_CONFIG_GLOBAL: /dev/null
           GIT_CONFIG_NOSYSTEM: '1'
           COMPARISON_BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}
-          FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha }}
+          FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha || github.event.pull_request.head.sha }}
           EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           EXPECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -606,11 +607,13 @@ jobs:
             -ComparisonBase "$COMPARISON_BASE_SHA" -ExpectedHead "$FINAL_HEAD_SHA" -OutputDirectory "$evidence"
           test "$(gh api "/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha + " " + .base.sha')" = "$FINAL_HEAD_SHA $EXPECTED_BASE_SHA"
 
-      - name: Create completion check on pushed head
-        if: steps.resolve_final_head.outputs.create_completion_check == 'true'
+      - name: Create completion check for retained verdict or pushed head
+        if: steps.plan.outputs.mode == 'skip' || steps.resolve_final_head.outputs.create_completion_check == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
-          FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha }}
+          FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha || github.event.pull_request.head.sha }}
+          REVIEW_MODE: ${{ steps.plan.outputs.mode }}
+          HAS_RESOURCES: ${{ steps.gate.outputs.has_resources }}
           CONTROLLER_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
           script: |
@@ -619,14 +622,23 @@ jobs:
             const pullNumber = context.payload.pull_request.number;
             const finalHeadSha = process.env.FINAL_HEAD_SHA;
             const pull = await github.rest.pulls.get({ owner, repo, pull_number: pullNumber });
-            if (pull.data.head.sha !== finalHeadSha) {
-              throw new Error(`Current head ${pull.data.head.sha} no longer matches validated head ${finalHeadSha}.`);
+            if (pull.data.head.sha !== finalHeadSha || pull.data.base.sha !== context.payload.pull_request.base.sha) {
+              throw new Error('PR head or base changed before localization check publication.');
             }
 
-            const fs = require('fs');
-            const path = require('path');
-            const summary = fs.readFileSync(
-              path.join(process.env.RUNNER_TEMP, 'localization-summary', 'localization-summary.md'), 'utf8');
+            const skipped = process.env.REVIEW_MODE === 'skip';
+            let summary;
+            if (skipped) {
+              const native = process.env.HAS_RESOURCES === 'true'
+                ? 'Full PR localization verification passed.'
+                : 'No localization files changed in the full PR diff.';
+              summary = `AI review skipped: no in-scope files changed since the last completed review. Prior AI verdict retained. ${native}`;
+            } else {
+              const fs = require('fs');
+              const path = require('path');
+              summary = fs.readFileSync(
+                path.join(process.env.RUNNER_TEMP, 'localization-summary', 'localization-summary.md'), 'utf8');
+            }
 
             await github.rest.checks.create({
               owner,
@@ -642,6 +654,7 @@ jobs:
                 summary
               }
             });
+            if (skipped) await core.summary.addRaw(summary).write();
 
       - name: Upsert completed localization checkpoint
         if: steps.worker.outputs.conclusion == 'success'
