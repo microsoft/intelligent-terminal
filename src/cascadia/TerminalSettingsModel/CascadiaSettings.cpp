@@ -378,7 +378,6 @@ Model::Profile CascadiaSettings::DuplicateProfile(const Model::Profile& source)
     {
         duplicated->AgentProfileId(source.AgentProfileId());
         duplicated->AgentProfileModel(source.AgentProfileModel());
-        duplicated->AgentProfilePermissionMode(source.AgentProfilePermissionMode());
         duplicated->AgentProfileArguments(source.AgentProfileArguments());
         duplicated->AgentProfileResumeArguments(source.AgentProfileResumeArguments());
         duplicated->DefaultSplitProfile(source.DefaultSplitProfile());

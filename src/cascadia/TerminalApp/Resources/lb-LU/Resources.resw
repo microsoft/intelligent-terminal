@@ -113,6 +113,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>D'Optioun fir automatesch Korrekture gëtt vun Ärer Organisatioun verwalt.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Setzt Är Agente nom Neistart vun Terminal fort</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Stellt Äre viregte Fënsterlayout an Är Agentessessiounen erëm hier, wann Terminal start.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Sessiounen</value>
   </data>

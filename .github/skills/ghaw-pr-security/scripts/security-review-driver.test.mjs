@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import {
   buildScope, createReportTemplate, submitSecurityReport, validateCandidate, validateProposal, validateReport,
   SECURITY_REPORT_MAX_BYTES, serializeSecurityReport, readSecurityDiff, readSecuritySource,
-  readImmutableHunks, inspectSecurityRepair, writeSecurityRepair,
+  readImmutableHunks, inspectSecurityRepair, writeSecurityRepair, securityDiffPage,
 } from './security-review.mjs';
 import { restoreTrustedInputs } from './restore-security-review-trusted-inputs.mjs';
 import { proposeWarningDecisions, readWarningPage } from './ci-security.mjs';
@@ -60,12 +60,26 @@ function candidate() {
   };
 }
 
+function nativeResponse(value) {
+  const text = JSON.stringify(value);
+  return { content: text, contents: [{ type: 'text', text }] };
+}
+
+function diffReceipt(value) {
+  return { version: 1, offset: 0, totalLength: value.diff.length, nextOffset: null, ...value };
+}
+
+function setNativeResult(event, value, diff = false) {
+  event.data.result = nativeResponse(diff ? diffReceipt(value) : value);
+}
+
 function call(name, value, args = {}, success = true, id = name) {
+  if (name === 'mcpscripts-read_security_diff') value = diffReceipt(value);
   return [
     { type: 'tool.execution_start', data: { toolCallId: id, toolName: name, arguments: args,
       ...(name.startsWith('mcpscripts-') ? { mcpServerName: 'mcpscripts', mcpToolName: name.slice('mcpscripts-'.length) } : {}),
     } },
-    { type: 'tool.execution_complete', data: { toolCallId: id, success, result: { content: JSON.stringify(value) } } },
+    { type: 'tool.execution_complete', data: { toolCallId: id, success, result: nativeResponse(value) } },
   ];
 }
 
@@ -107,7 +121,7 @@ test('line-one native reads plus view cannot authorize a finding at line twenty'
 function rangeEvents(ranges, diff = DIFF) {
   const events = reviewerEvents().filter(event => !['mcpscripts-read_security_source', 'head-source']
     .includes(event.data?.toolCallId));
-  events[1].data.result.content = JSON.stringify({ baseSha: BASE, headSha: HEAD, diff });
+  setNativeResult(events[1], { baseSha: BASE, headSha: HEAD, diff }, true);
   ranges.forEach(([revision, start, end], index) => {
     const pair = call('mcpscripts-read_security_source', {
       path: PATH, revision, source: sourceForRange(revision, PATH, start, end),
@@ -229,7 +243,7 @@ function sourceFixtureEvents(current, diff, ranges) {
         data.source = ranges.find(([revision, first, last]) => revision === start.arguments.revision &&
           first === start.arguments.start_line && last === start.arguments.end_line)[3];
       } else if (start.toolName === 'mcpscripts-inspect_security_repair') data.headSha = current.headSha;
-      event.data.result.content = JSON.stringify(data);
+      setNativeResult(event, data);
     }
     if (event.type === 'assistant.message') {
       const response = JSON.parse(event.data.content);
@@ -570,7 +584,8 @@ test('a submitted report and noop cannot authorize publication after driver cove
       return result;
     };
     assert.throws(() => runSecurityReviewDriver(options), /complete immutable original diff/);
-    assert.equal(stages.at(-1), '[security-review-driver] stage=diff-coverage');
+    assert.equal(stages.at(-2), '[security-review-driver] stage=diff-coverage');
+    assert(stages.at(-1).startsWith('[security-review-driver] diff-coverage-rejected '));
     assert.equal(validateProposal(JSON.parse(readFileSync(fixture.reportPath, 'utf8')), scope).patch.length, 0);
     const completion = join(fixture.reportPath, '..', 'security-driver-completion.json');
     assert.equal(existsSync(completion), false);
@@ -782,6 +797,43 @@ test('fixed transition diagnostics precede each bounded child without exposing m
   });
 });
 
+const PRIVATE_INPUT = 'DUMMY_PRIVATE_INPUT_SENTINEL';
+for (const { changeProtectedInput, stdout, stage, reason, rejection } of [
+  { changeProtectedInput: true, stdout: PRIVATE_INPUT, stage: 'protected-inputs',
+    reason: 'baseline-verification-failed', rejection: /protected guidance changed/ },
+  { stdout: `{"data":"${PRIVATE_INPUT}"`, stage: 'primary-transcript',
+    reason: 'malformed-jsonl', rejection: /malformed JSONL event/ },
+  { stdout: output([{ ...terminal(), sessionId: PRIVATE_INPUT, exitCode: 1 }]), stage: 'primary-transcript',
+    reason: 'invalid-terminal-result', rejection: /missing successful terminal CLI result/ },
+  { stdout: output([...call(PRIVATE_INPUT, { content: PRIVATE_INPUT }), terminal()]), stage: 'primary-transcript',
+    reason: 'invalid-tool-invocation', rejection: /unknown, recursive, or replayed tool invocation/ },
+]) {
+  test(`early verification logs ${reason} without exposing private inputs or completing the review`, () => {
+    withFixture(fixture => {
+      const options = driverOptions(fixture);
+      const diagnostics = [];
+      options.logger = message => diagnostics.push(message);
+      options.runChild = () => {
+        if (changeProtectedInput) writeFileSync(join(fixture.workspace, 'AGENTS.md'), PRIVATE_INPUT);
+        return { status: 0, stdout, stderr: PRIVATE_INPUT };
+      };
+      options.emitPrimary = () => assert.fail('Rejected input must not emit a review');
+      const originalReport = readFileSync(fixture.reportPath, 'utf8');
+      assert.throws(() => runSecurityReviewDriver(options), rejection);
+      assert.deepEqual(diagnostics.slice(diagnostics.indexOf('[security-review-driver] stage=protected-inputs')), [
+        '[security-review-driver] stage=protected-inputs',
+        ...(stage === 'primary-transcript' ? ['[security-review-driver] stage=primary-transcript'] : []),
+        `[security-review-driver] stage=${stage} reason=${reason}`,
+      ]);
+      assert(!diagnostics.join('\n').includes(PRIVATE_INPUT));
+      assert(!diagnostics.join('\n').includes(fixture.workspace));
+      assert.equal(readFileSync(fixture.reportPath, 'utf8'), originalReport);
+      assert(!existsSync(resolve(dirname(fixture.reportPath), 'security-driver-completion.json')));
+      assert(!existsSync(resolve(dirname(fixture.reportPath), '..', 'sandbox', 'agent', 'logs', 'events.jsonl')));
+    });
+  });
+}
+
 for (const tool of ['task', 'bash', 'powershell', 'mcpscripts-write_security_repair',
   'mcpscripts-submit_security_report', 'safeoutputs-noop']) {
   test(`reviewer rejects ${tool} even if a child claims it succeeded`, () => {
@@ -898,6 +950,80 @@ test('rename coverage requires both endpoints and empty scopes still require one
     }) } }], empty, () => ''), /complete immutable/);
 });
 
+test('diff coverage failure metadata distinguishes rejections without exposing untrusted bytes', () => {
+  const secret = 'PRIVATE_SOURCE_SENTINEL';
+  const current = buildScope(BASE, HEAD, 17, 'fork', `M\0${secret}.rs\0`, BASE, 'guide');
+  const read = (data, args = {}) => ({ toolName: 'mcpscripts-read_security_diff',
+    arguments: args, result: nativeResponse(diffReceipt(data)) });
+  const valid = { baseSha: BASE, headSha: HEAD, diff: secret };
+  const logs = [];
+  assert.throws(() => validateCompleteDiffCoverage([
+    { toolName: 'view', result: { content: secret } },
+    { ...read(valid), result: { content: secret } },
+    read({ ...valid, headSha: secret }),
+    read(valid, { paths_json: secret }),
+    read(valid, { paths_json: '{}' }),
+    read(valid, { paths_json: JSON.stringify(Array(21).fill(secret)) }),
+    read(valid, { paths_json: '["../PRIVATE_SOURCE_SENTINEL"]' }),
+    read(valid, { paths_json: '["reader-error"]' }),
+    read({ ...valid, diff: 'truncated' }),
+  ], current, paths => {
+    if (paths.includes('reader-error')) throw new Error(secret);
+    return 'complete immutable bytes';
+  }, line => logs.push(line)), /complete immutable/);
+  assert.equal(logs.length, 1);
+  assert(!logs[0].includes(secret));
+  assert(!logs[0].includes(BASE));
+  assert(!logs[0].includes('truncated'));
+  const metadata = JSON.parse(logs[0].split('diff-coverage-rejected ')[1]);
+  assert.deepEqual(metadata, {
+    successfulDiffToolCompletions: 8, completeReads: 0,
+    rejected: { unreadableResults: 1, identityMismatches: 1, invalidSelections: 4, diffReadErrors: 1, contentMismatches: 1 },
+    requiredEndpoints: 1, coveredEndpoints: 0,
+    missingEndpoints: [{ file: 1, endpoint: 'path' }], omittedEndpoints: 0,
+  });
+});
+
+test('diff coverage failure metadata caps ordinal gaps and preserves rename and empty-scope semantics', () => {
+  const current = buildScope(BASE, HEAD, 17, 'fork',
+    `R100\0old.rs\0new.rs\0${Array.from({ length: 100 }, (_, i) => `M\0file-${i}.rs\0`).join('')}`, BASE, 'guide');
+  const logs = [];
+  const validate = (calls, scope = current) => validateCompleteDiffCoverage(calls, scope,
+    paths => paths.join('\n'), line => logs.push(line));
+  const read = paths => ({ toolName: 'mcpscripts-read_security_diff',
+    arguments: { paths_json: JSON.stringify(paths) },
+    result: nativeResponse(diffReceipt({ baseSha: BASE, headSha: HEAD, diff: paths.join('\n') })) });
+  assert.throws(() => validate([read(['new.rs'])]), /complete immutable/);
+  let metadata = JSON.parse(logs.pop().split('diff-coverage-rejected ')[1]);
+  assert.equal(metadata.successfulDiffToolCompletions, 1);
+  assert.equal(metadata.completeReads, 1);
+  assert.equal(metadata.requiredEndpoints, 102);
+  assert.equal(metadata.coveredEndpoints, 1);
+  assert.equal(metadata.missingEndpoints.length, 20);
+  assert.deepEqual(metadata.missingEndpoints[0], { file: 1, endpoint: 'oldPath' });
+  assert.equal(metadata.omittedEndpoints, 81);
+  assert(Buffer.byteLength(JSON.stringify(metadata)) < 2048);
+  // A later complete read still accepts the same scope without failure logging.
+  validate([read(['new.rs']), read([])]);
+  assert.deepEqual(logs, []);
+  const empty = buildScope(BASE, HEAD, 17, 'fork', '', BASE, 'guide');
+  assert.throws(() => validate([], empty), /complete immutable/);
+  metadata = JSON.parse(logs.pop().split('diff-coverage-rejected ')[1]);
+  assert.equal(metadata.requiredEndpoints, 0);
+  assert.equal(metadata.completeReads, 0);
+  assert.deepEqual(metadata.missingEndpoints, []);
+  validate([read([])], empty);
+  assert.deepEqual(logs, []);
+});
+
+test('reviewer diff coverage rejection uses the same bounded diagnostic logger', () => {
+  const logs = [];
+  assert.throws(() => validateTranscript(output([terminal()]), scope, inspection, DIFF,
+    [PATH], () => DIFF, [], () => '', line => logs.push(line)), /complete immutable/);
+  assert.equal(logs.length, 1);
+  assert(logs[0].startsWith('[security-review-driver] diff-coverage-rejected '));
+});
+
 test('primary guide and repair no-patch coverage is enforced before accepting or emitting reports', () => {
   for (const mode of ['guide', 'repair']) {
     for (const complete of [false, true]) {
@@ -906,6 +1032,8 @@ test('primary guide and repair no-patch coverage is enforced before accepting or
           `M\0${PATH}\0`, BASE, mode);
         writeFileSync(fixture.scopePath, JSON.stringify(current));
         const options = driverOptions(fixture);
+        const logs = [];
+        options.logger = line => logs.push(line);
         let emitted = false;
         options.emitPrimary = () => { emitted = true; };
         options.inspect = () => ({ headSha: HEAD, patch: '', paths: [],
@@ -924,6 +1052,8 @@ test('primary guide and repair no-patch coverage is enforced before accepting or
         if (complete) assert.equal(runSecurityReviewDriver(options).reviewed, false);
         else assert.throws(() => runSecurityReviewDriver(options), /complete immutable/);
         assert.equal(emitted, complete);
+        assert.equal(logs.filter(line => line.includes('diff-coverage-rejected ')).length, complete ? 0 : 1);
+        assert.equal(existsSync(resolve(dirname(fixture.reportPath), 'security-driver-completion.json')), complete);
       });
     }
   }
@@ -1301,7 +1431,7 @@ test('source-bearing transcripts stay in memory across repair, guide, no-patch, 
         const result = originalRun(...args);
         if (launches === 1) {
           const events = JSON.parse(`[${result.stdout.trim().split('\n').join(',')}]`);
-          events[1].data.result.content = JSON.stringify({ baseSha: BASE, headSha: HEAD, diff });
+          setNativeResult(events[1], { baseSha: BASE, headSha: HEAD, diff }, true);
           events.splice(0, 0, { type: 'assistant.message', data: { content: sentinel } });
           events.at(-1).sessionId = sentinel;
           events.at(-1).usage = { inputTokens: 7, extra: sentinel, outputTokens: sentinel };
@@ -1309,12 +1439,12 @@ test('source-bearing transcripts stay in memory across repair, guide, no-patch, 
           if (scenario === 'primary-failure') result.status = 1;
         } else {
           const events = reviewerEvents();
-          events[1].data.result.content = JSON.stringify({ baseSha: BASE, headSha: HEAD, diff });
+          setNativeResult(events[1], { baseSha: BASE, headSha: HEAD, diff }, true);
           for (const [index, revision] of [[3, 'base'], [5, 'head']]) {
-            events[index].data.result.content = JSON.stringify({ revision, path: PATH,
+            setNativeResult(events[index], { revision, path: PATH,
               source: options.readSource(scope, revision, PATH, 1, 2) });
           }
-          events[7].data.result.content = JSON.stringify(nativeInspection);
+          setNativeResult(events[7], nativeInspection);
           const response = JSON.parse(events[8].data.content);
           response.patchSha256 = nativeInspection.patchSha256;
           if (scenario === 'reviewer-rejection') response.status = 'FAIL';

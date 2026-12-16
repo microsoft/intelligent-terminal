@@ -435,12 +435,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                 {
                     menu.PrimaryCommands().Append(e);
                 }
-                if (!control->_agentRightClickContextMenuEnabled)
+                for (const auto& e : control->_originalSecondaryElements)
                 {
-                    for (const auto& e : control->_originalSecondaryElements)
-                    {
-                        menu.SecondaryCommands().Append(e);
-                    }
+                    menu.SecondaryCommands().Append(e);
                 }
             }
         });
@@ -455,12 +452,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                 {
                     menu.PrimaryCommands().Append(e);
                 }
-                if (!control->_agentRightClickContextMenuEnabled)
+                for (const auto& e : control->_originalSelectedSecondaryElements)
                 {
-                    for (const auto& e : control->_originalSelectedSecondaryElements)
-                    {
-                        menu.SecondaryCommands().Append(e);
-                    }
+                    menu.SecondaryCommands().Append(e);
                 }
             }
         });
@@ -2767,19 +2761,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::EnableAgentRightClickContextMenu(bool enabled)
     {
-        if (!enabled && _agentRightClickContextMenuEnabled)
-        {
-            const auto restoreSecondary = [](const auto& menu, const auto& originalElements) {
-                menu.SecondaryCommands().Clear();
-                for (const auto& element : originalElements)
-                {
-                    menu.SecondaryCommands().Append(element);
-                }
-            };
-            restoreSecondary(ContextMenu(), _originalSecondaryElements);
-            restoreSecondary(SelectionContextMenu(), _originalSelectedSecondaryElements);
-        }
-        _agentRightClickContextMenuEnabled = enabled;
+        // Avoid toggling the overflow while an agent selection is active (#1411).
+        // Standard mode already opens expanded; keep Find and pane actions available.
+        SelectionContextMenu().AlwaysExpanded(enabled);
         get_self<ControlInteractivity>(_interactivity)->EnableAgentRightClickContextMenu(enabled);
     }
 
@@ -4343,13 +4327,6 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         {
             _agentContextFlyout = menu;
             _agentContextMenuVisible = true;
-        }
-        if (_agentRightClickContextMenuEnabled)
-        {
-            // Agent panes do not use the shell-specific secondary commands.
-            // Hiding them also avoids the CommandBarFlyout overflow flyout,
-            // which can crash when opened from a text selection.
-            menu.SecondaryCommands().Clear();
         }
         menu.ShowAt(*this, myOption);
     }

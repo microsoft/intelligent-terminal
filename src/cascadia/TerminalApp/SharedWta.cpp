@@ -719,7 +719,7 @@ namespace winrt::TerminalApp::implementation
     bool SharedWta::CanStart() const noexcept
     {
         std::lock_guard lock{ _mtx };
-        return !_process.is_valid() && !_serviceRequested && _serviceEnabled && !_shuttingDown && !_spawnSuppressed;
+        return !_process.is_valid() && !_serviceRequested && _serviceEnabled && !_IsShuttingDownLocked() && !_spawnSuppressed;
     }
 
     bool SharedWta::EnsureStarted(
@@ -737,7 +737,7 @@ namespace winrt::TerminalApp::implementation
         std::span<const std::pair<std::wstring, std::wstring>> environment,
         const bool explicitRetry)
     {
-        if (wtaPath.empty() || !_serviceEnabled || _shuttingDown || _spawnSuppressed)
+        if (wtaPath.empty() || !_serviceEnabled || _IsShuttingDownLocked() || _spawnSuppressed)
         {
             return false;
         }
@@ -769,6 +769,15 @@ namespace winrt::TerminalApp::implementation
         _shuttingDown = true;
         _serviceRequested = false;
         _StopLocked();
+    }
+
+    bool SharedWta::_IsShuttingDownLocked() const noexcept
+    {
+        // Windows may end the windowless master before Terminal receives
+        // WM_ENDSESSION. Do not recover it (or launch it for a late request)
+        // into a session whose DLL initialization is already shutting down.
+        // Do not latch the system metric: a canceled shutdown must allow retry.
+        return _shuttingDown || _getSystemMetrics(SM_SHUTTINGDOWN) != 0;
     }
 
     void SharedWta::_StopLocked() noexcept
@@ -840,7 +849,7 @@ namespace winrt::TerminalApp::implementation
     bool SharedWta::Restart()
     {
         std::lock_guard lock{ _mtx };
-        if (!_serviceEnabled || _shuttingDown || _spawnSuppressed)
+        if (!_serviceEnabled || _IsShuttingDownLocked() || _spawnSuppressed)
         {
             return false;
         }
@@ -876,7 +885,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         std::lock_guard lock{ _mtx };
-        if (!_serviceEnabled || _shuttingDown || _spawnSuppressed)
+        if (!_serviceEnabled || _IsShuttingDownLocked() || _spawnSuppressed)
         {
             return false;
         }
@@ -946,6 +955,16 @@ namespace winrt::TerminalApp::implementation
         std::span<const std::pair<std::wstring, std::wstring>> environment,
         const bool armUnexpectedExitRecovery)
     {
+        // Recheck at the common launch boundary, including the process-wait
+        // recovery path and a restart that waited for the old process to exit.
+        if (_IsShuttingDownLocked())
+        {
+            // This launch was deferred, not a failed crash recovery. If Windows
+            // cancels shutdown, ordinary service demand may try again.
+            _serviceRequested = false;
+            return false;
+        }
+
         // Lazily allocate the master pipe name once per process. We
         // intentionally keep it across master respawns: helpers
         // spawned earlier may still hold the original pipe path on
@@ -1056,7 +1075,14 @@ namespace winrt::TerminalApp::implementation
         }
 
         std::wstring mutableCmdLine{ commandline };
-        if (!CreateProcessW(
+        // Environment/path preparation above can race the start of shutdown.
+        // Sample again immediately before creating a new process.
+        if (_IsShuttingDownLocked())
+        {
+            _serviceRequested = false;
+            return false;
+        }
+        if (!_createProcess(
                 /* lpApplicationName    */ nullptr,
                 /* lpCommandLine        */ mutableCmdLine.data(),
                 /* lpProcessAttributes  */ nullptr,

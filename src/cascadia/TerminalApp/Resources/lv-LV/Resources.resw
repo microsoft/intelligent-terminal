@@ -226,6 +226,8 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Automātiskās labošanas opciju pārvalda jūsu organizācija.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Turpiniet aģentu darbu pēc Terminal restartēšanas</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Atjaunojiet iepriekšējo logu izkārtojumu un aģentu sesijas, kad tiek startēta lietotne Terminal.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Sesijas</value>
   </data>

@@ -379,6 +379,7 @@ namespace winrt::TerminalApp::implementation
         bool _pendingSidebarUpdates{ false };
         bool _flushingSidebarUpdates{ false };
         bool _sidebarUpdateFlushQueued{ false };
+        bool _deferSidebarHistoryCurrentSessionRefresh{ false };
         bool _mutatingTabCollections{ false };
         bool _suppressTabFocusRequests{ false };
         uint64_t _historyRequestGeneration{ 0 };

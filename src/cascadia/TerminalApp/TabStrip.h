@@ -367,6 +367,7 @@ namespace winrt::TerminalApp::implementation
                           bool isGroup,
                           bool headerProgressProjectedToPaneRows);
         winrt::Windows::Foundation::IInspectable HeaderForTab(winrt::Windows::Foundation::IInspectable const& item, bool realize = false);
+        winrt::Windows::UI::Xaml::FrameworkElement ColorPickerAnchorForTab(winrt::Windows::Foundation::IInspectable const& item);
         void BringTabHeaderIntoView(winrt::Windows::Foundation::IInspectable const& item);
         TerminalApp::TabStripDisplayItem DisplayItemForTab(winrt::Windows::Foundation::IInspectable const& item) const;
         TerminalApp::TabStripDisplayItem DisplayItemAt(uint32_t index) const;

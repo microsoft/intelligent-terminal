@@ -37,29 +37,6 @@ Describe 'Localization workflow contracts' -Tag 'Unit' {
             }
         }
 
-            function Invoke-CompletionGate {
-                param(
-                    [object[]]$Items = @(@{ type = 'noop' }),
-                    [string]$Checks = 'PASS',
-                    [string]$Review = 'PASS',
-                    [object[]]$Errors = @(),
-                    [switch]$MissingSummary
-                )
-                $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
-                [IO.Directory]::CreateDirectory((Join-Path $root 'agent')) | Out-Null
-                @{ items = $Items; errors = $Errors } | ConvertTo-Json -Depth 10 |
-                    Set-Content -LiteralPath (Join-Path $root 'agent_output.json')
-                if (-not $MissingSummary) {
-                    "**Final checks:** $Checks`n**Independent review:** $Review" |
-                        Set-Content -LiteralPath (Join-Path $root 'agent/localization-summary.md')
-                }
-                $template = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'shared/localization-summary.md') -Raw
-                $match = [regex]::Match($template, '(?s)- name: Require complete localization outcome before publication.*?run: \|\r?\n(?<script>.*?)  - name: Upload agent-authored')
-                if (-not $match.Success) { throw 'Cannot locate the native completion gate.' }
-                $body = ($match.Groups['script'].Value -replace '(?m)^      ', '').Replace('/tmp/gh-aw', $root.Replace('\', '/'))
-                & ([scriptblock]::Create($body))
-            }
-
             function Invoke-WorkerCancellation {
                 param(
                     [switch]$KnownRun,
@@ -118,15 +95,13 @@ run(github, context, { warning: () => {} }).then(() => {
             }
     }
 
-    It 'does not require an aggregate checker report in the source or compiled worker' {
-        foreach ($path in @(
-            $script:repairPath
-            (Join-Path $script:workflowRoot 'ensure-localization.lock.yml')
-            (Join-Path $script:workflowRoot 'shared\localization-summary.md')
-            (Join-Path $PSScriptRoot '..\SKILL.md')
-        )) {
-            Get-Content -LiteralPath $path -Raw |
-                Should -Not -Match 'localization-final-checks|Validate final localization checker report|Upload final localization checker report'
+    It 'shares evidence guidance across all six sources and compiled workflows' {
+        $workflows = @(Get-ChildItem -LiteralPath $script:workflowRoot -Filter '*.md')
+        $workflows.Count | Should -Be 6
+        foreach ($workflow in $workflows) {
+            Get-Content -LiteralPath $workflow.FullName -Raw | Should -Match 'shared/review-evidence\.md'
+            Get-Content -LiteralPath (Join-Path $script:workflowRoot "$($workflow.BaseName).lock.yml") -Raw |
+                Should -Match 'runtime-import \.github/workflows/shared/review-evidence\.md|Keep native checks, model judgments, and human-facing prose separate'
         }
     }
 
@@ -134,7 +109,6 @@ run(github, context, { warning: () => {} }).then(() => {
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
         $lock = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization.lock.yml') -Raw
         $repair | Should -Match '\.github/skills/ensure-localization/SKILL\.md'
-        $repair | Should -Match 'Do not create an aggregate checker-report file'
         $repair | Should -Match 'appropriate native incomplete outcome'
         $repair | Should -Match 'shared/localization-summary\.md'
         $repair | Should -Match 'independent review'
@@ -146,7 +120,7 @@ run(github, context, { warning: () => {} }).then(() => {
         $repair | Should -Match 'protected-files: blocked'
         $repair | Should -Match 'fallback-as-pull-request: false'
         $repair | Should -Match 'needs\.agent\.result == ''success'''
-        $lock | Should -Match '(?ms)safe_outputs:.*?permissions:\s+contents:\s+write\s+issues:\s+write\s+pull-requests:\s+read'
+        $lock | Should -Match '(?ms)^  safe_outputs:.*?permissions:\s+contents:\s+write\s+pull-requests:\s+read'
     }
 
     It 'retains same-repository dispatch and does not restore fork workers' {
@@ -178,24 +152,19 @@ run(github, context, { warning: () => {} }).then(() => {
         $repair | Should -Match 'Localized-only edits or deletions do not independently create'
     }
 
-    It 'accepts only unambiguous successful native outcomes with both required PASS attestations' {
-        { Invoke-CompletionGate } | Should -Not -Throw
-        { Invoke-CompletionGate -Items @(@{ type = 'push_to_pull_request_branch' }) } | Should -Not -Throw
-        foreach ($type in @('report_incomplete', 'missing_tool', 'missing_data', 'unknown')) {
-            { Invoke-CompletionGate -Items @(@{ type = $type }) } | Should -Throw '*Localization did not complete*'
-        }
-        { Invoke-CompletionGate -Items @() } | Should -Throw '*Localization did not complete*'
-        { Invoke-CompletionGate -Items @(@{ type = 'noop' }, @{ type = 'report_incomplete' }) } | Should -Throw '*Localization did not complete*'
-        { Invoke-CompletionGate -Items @(@{ type = 'noop' }, @{ type = 'noop' }) } | Should -Throw '*Localization did not complete*'
-        { Invoke-CompletionGate -Errors @('tool failed') } | Should -Throw '*Localization did not complete*'
-    }
-
-    It 'rejects denied or failed checks, unrun reviews, and missing summaries rather than promoting prose to PASS' {
-        foreach ($status in @('BLOCKED', 'FIXABLE', 'INVALID_INPUT', '', 'PASS but not executed')) {
-            { Invoke-CompletionGate -Checks $status } | Should -Throw '*Final checks must explicitly be PASS*'
-            { Invoke-CompletionGate -Review $status } | Should -Throw '*Independent review must explicitly be PASS*'
-        }
-        { Invoke-CompletionGate -MissingSummary } | Should -Throw
+    It 'runs trusted native verification before freshness and gates safe outputs on job success' {
+        $lock = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization.lock.yml') -Raw
+        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $gate = [regex]::Match($controller, 'step\.name === "([^"]+)"\s*&&').Groups[1].Value
+        $gate | Should -Not -BeNullOrEmpty
+        ($lock -match "(?s)Ingest agent output.*Allocate an isolated verification checkout.*?Check out trusted localization verification.*?actions/checkout@.*?\bref: [$]\{\{ github\.workflow_sha \}\}.*?GIT_NO_REPLACE_OBJECTS: ['""]1['""].*?name: $([regex]::Escape($gate)).*?verify-localization\.ps1.*?Reject stale worker output before publication") |
+            Should -BeTrue
+        $lock | Should -Match '(?s)  safe_outputs:.*?needs\.agent\.result == ''success'''
+        $repair = Get-Content -LiteralPath $script:repairPath -Raw
+        $repair | Should -Match 'path: \$\{\{ steps\.verification-path\.outputs\.path \}\}'
+        $repair | Should -Match 'patch-format: am'
+        Get-Content -LiteralPath (Join-Path $script:workflowRoot 'shared/localization-summary.md') -Raw |
+            Should -Not -Match '\[regex\]|ReadAllText'
     }
 
     It 'executes the documented preflight and fails on unavailable PowerShell cmdlets' {
@@ -230,6 +199,7 @@ run(github, context, { warning: () => {} }).then(() => {
         $bodyLiteral = ConvertTo-Json -InputObject ($match.Groups['script'].Value -replace '(?m)^            ', '') -Compress
         foreach ($case in @(
             @{ Agent = 'success'; Gate = 'success'; Run = 'success'; Expected = 'success' }
+            @{ Agent = 'success'; Gate = 'success'; Run = 'success'; SafeOutputs = 'skipped'; Expected = 'failure' }
             @{ Agent = 'success'; Gate = ''; Run = 'success'; Expected = 'failure' }
             @{ Agent = 'success'; Gate = 'failure'; Run = 'success'; Expected = 'failure' }
             @{ Agent = 'skipped'; Gate = ''; Run = 'success'; Expected = 'failure' }
@@ -242,8 +212,16 @@ const fixture = $caseLiteral;
 const run = new (Object.getPrototypeOf(async function() {}).constructor)('github', 'context', 'core', $bodyLiteral);
 const context = { repo: { owner: 'test', repo: 'repo' }, runId: 10, runAttempt: 1,
   payload: { pull_request: { number: 1 } } };
+Object.assign(process.env, { REVIEW_MODE: 'delta', REVIEW_BASE_SHA: 'b'.repeat(40),
+  COMPARISON_BASE_SHA: 'a'.repeat(40), PRIOR_COMMENT_ID: '99' });
 const github = {
-  request: async () => ({ data: { workflow_run_id: 20 } }),
+  request: async (_, { inputs }) => {
+    assert.equal(inputs.review_mode, 'delta');
+    assert.equal(inputs.review_base_sha, 'b'.repeat(40));
+    assert.equal(inputs.comparison_base_sha, 'a'.repeat(40));
+    assert.equal(inputs.prior_comment_id, '99');
+    return { data: { workflow_run_id: 20 } };
+  },
   rest: { actions: {
     getWorkflowRun: async () => ({ data: { status: 'completed', conclusion: fixture.Run, html_url: 'https://example.test/20' } }),
     listJobsForWorkflowRun: () => {}
@@ -251,7 +229,8 @@ const github = {
   paginate: async () => [
     { name: 'agent', status: 'completed', conclusion: fixture.Agent,
       steps: fixture.Gate ? [{ name: 'Require complete localization outcome before publication', status: 'completed', conclusion: fixture.Gate }] : [] },
-    { name: 'detection', status: 'completed', conclusion: fixture.Agent === 'skipped' ? 'skipped' : 'success' }
+    { name: 'detection', status: 'completed', conclusion: fixture.Agent === 'skipped' ? 'skipped' : 'success' },
+    { name: 'safe_outputs', status: 'completed', conclusion: fixture.SafeOutputs ?? 'success' }
   ]
 };
 const outputs = {};
@@ -264,5 +243,124 @@ run(github, context, { setOutput: (key, value) => outputs[key] = value, warning:
             $output = & node $path 2>&1
             $LASTEXITCODE | Should -Be 0 -Because ($output | Out-String)
         }
+    }
+
+    It 'keeps the worker gate and checkpoint publication tied to actual AI completion' {
+        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $controller | Should -Match '(?s)Dispatch and wait for internal GHAW.*?if: steps\.plan\.outputs\.mode == ''full'' \|\| steps\.plan\.outputs\.mode == ''delta'''
+        $controller | Should -Match '(?s)Upsert completed localization checkpoint\s+if: steps\.worker\.outputs\.conclusion == ''success'''
+        $repair = Get-Content -LiteralPath $script:repairPath -Raw
+        $repair | Should -Match '(?s)Fetch prior localization review as evidence.*?getComment\(\{ \.\.\.context\.repo, comment_id: id \}\).*?localization-prior-review\.md'
+        $repair | Should -Match '(?s)verify-localization\.ps1.*?-ComparisonBase "\$COMPARISON_BASE_SHA" -ExpectedHead "\$EXPECTED_HEAD_SHA"'
+    }
+
+    It 'verifies the observed PR head on an AI skip and publishes a retained-verdict check without worker artifacts' {
+        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $controller | Should -Match "id: resolve_final_head\s+if: steps\.worker\.outputs\.conclusion == 'success'"
+        $verify = [regex]::Match($controller, '(?ms)^      - name: Verify full localization files without worker output\r?\n(?<step>.*?)(?=^      - name:)').Groups['step'].Value
+        $verify | Should -Match "steps\.gate\.outputs\.has_resources == 'true' && \(steps\.plan\.outputs\.mode == 'skip'"
+        $verify | Should -Match 'COMPARISON_BASE_SHA: \$\{\{ steps\.gate\.outputs\.comparison_base_sha \}\}'
+        $verify | Should -Match '(?s)FINAL_HEAD_SHA: \$\{\{ steps\.resolve_final_head\.outputs\.final_head_sha \|\| github\.event\.pull_request\.head\.sha \}\}.*?verify-localization\.ps1.*?-ComparisonBase "\$COMPARISON_BASE_SHA" -ExpectedHead "\$FINAL_HEAD_SHA"'
+        $check = [regex]::Match($controller, '(?ms)^      - name: Create completion check for retained verdict or pushed head\r?\n(?<step>.*?)(?=^      - name:)').Groups['step'].Value
+        $check | Should -Match "if: steps\.plan\.outputs\.mode == 'skip' \|\|"
+        $check | Should -Match 'FINAL_HEAD_SHA: \$\{\{ steps\.resolve_final_head\.outputs\.final_head_sha \|\| github\.event\.pull_request\.head\.sha \}\}'
+        $body = ($check -split 'script: \|\r?\n', 2)[1] -replace '(?m)^            ', ''
+        $bodyLiteral = ConvertTo-Json -InputObject $body -Compress
+        $nodeScript = @"
+const assert = require('node:assert/strict');
+const run = new (Object.getPrototypeOf(async function() {}).constructor)('github', 'context', 'core', 'process', 'require', $bodyLiteral);
+const head = 'a'.repeat(40), base = 'b'.repeat(40);
+const context = { repo: { owner: 'test', repo: 'repo' }, runId: 10,
+  payload: { pull_request: { number: 1, base: { sha: base } } } };
+const pull = { head: { sha: head }, base: { sha: base } };
+const checks = [], summaries = [];
+const github = { rest: { pulls: { get: async () => ({ data: pull }) },
+  checks: { create: async check => checks.push(check) } } };
+const core = { summary: { addRaw(text) { summaries.push(text); return this; }, async write() {} } };
+const env = { FINAL_HEAD_SHA: head, REVIEW_MODE: 'skip', HAS_RESOURCES: 'true' };
+const publish = () => run(github, context, core, { env }, () => assert.fail('Skip must not read a worker artifact'));
+(async () => {
+  await publish();
+  assert.equal(checks[0].head_sha, head);
+  assert.equal(checks[0].conclusion, 'success');
+  assert.equal(checks[0].output.summary, summaries[0]);
+  assert.match(summaries[0], /Prior AI verdict retained.*Full PR localization verification passed/);
+  env.HAS_RESOURCES = 'false';
+  await publish();
+  assert.match(summaries[1], /Prior AI verdict retained.*No localization files changed/);
+  pull.head.sha = 'd'.repeat(40);
+  await assert.rejects(publish(), /head or base changed/);
+  pull.head.sha = head;
+  pull.base.sha = 'c'.repeat(40);
+  await assert.rejects(publish(), /head or base changed/);
+  assert.equal(checks.length, 2);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"@
+        $path = Join-Path $TestDrive 'skip-check.js'
+        [IO.File]::WriteAllText($path, $nodeScript)
+        $output = & node $path 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output | Out-String)
+    }
+
+    It 'updates only the established checkpoint on the final validated PR head' {
+        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $match = [regex]::Match($controller, '(?ms)^      - name: Upsert completed localization checkpoint\r?\n.*?^          script: \|\r?\n(?<script>.*)\z')
+        $match.Success | Should -BeTrue
+        $bodyLiteral = ConvertTo-Json -InputObject ($match.Groups['script'].Value -replace '(?m)^            ', '') -Compress
+        $workspace = ConvertTo-Json -InputObject (Resolve-Path (Join-Path $script:workflowRoot '../..')).Path -Compress
+        $tempPath = ConvertTo-Json -InputObject $TestDrive -Compress
+        $nodeScript = @"
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const run = new (Object.getPrototypeOf(async function() {}).constructor)('github', 'context', 'require', $bodyLiteral);
+const expectedHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: $workspace, encoding: 'utf8' }).trim();
+const comparisonBase = 'b'.repeat(40), observedBase = 'c'.repeat(40);
+Object.assign(process.env, { GITHUB_WORKSPACE: $workspace, RUNNER_TEMP: $tempPath,
+  FINAL_HEAD_SHA: expectedHead, COMPARISON_BASE_SHA: comparisonBase });
+const folder = path.join(process.env.RUNNER_TEMP, 'localization-summary');
+fs.mkdirSync(folder);
+const summary = '<!-- reviewed-head: forged -->' + '\n' + 'x'.repeat(64800) + '\nVerified summary.';
+fs.writeFileSync(path.join(folder, 'localization-summary.md'), summary);
+const context = { repo: { owner: 'test', repo: 'repo' },
+  payload: { pull_request: { number: 1, base: { sha: observedBase } } } };
+const comment = { id: 21, user: { login: 'github-actions[bot]' }, body: '<!-- ensure-localization -->\nOld summary.' };
+let existing = true, liveHead = expectedHead, liveBase = observedBase, writes = [];
+const github = { paginate: async () => [
+    { ...comment, id: 22, user: { login: 'someone' } },
+    ...(existing ? [comment] : [])
+  ], rest: {
+    issues: { listComments: () => {}, updateComment: async args => writes.push(args), createComment: async args => writes.push(args) },
+    pulls: { get: async () => ({ data: { head: { sha: liveHead }, base: { sha: liveBase } } }) }
+} };
+(async () => {
+  await run(github, context, require);
+  assert.equal(writes[0].comment_id, 21);
+  assert.deepEqual(writes[0].body.split('\n', 4), [
+    '<!-- ensure-localization -->', '<!-- reviewed-head: ' + expectedHead + ' -->',
+    '<!-- comparison-base: ' + comparisonBase + ' -->', '<!-- review-state: complete -->']);
+  assert.ok(writes[0].body.endsWith(summary));
+  const { decideReview } = await import(pathToFileURL(path.join($workspace, '.github/workflows/shared/incremental-review.mjs')));
+  assert.equal(decideReview({ workflow: 'ensure-localization', cwd: $workspace, head: expectedHead,
+    base: comparisonBase, comment: { id: 21, body: writes[0].body } }).mode, 'skip');
+  existing = false;
+  await run(github, context, require);
+  assert.equal(writes[1].issue_number, 1);
+  fs.writeFileSync(path.join(folder, 'localization-summary.md'), 'x'.repeat(65536));
+  await assert.rejects(run(github, context, require), /comment limit/);
+  liveHead = 'd'.repeat(40);
+  await assert.rejects(run(github, context, require), /revisions changed/);
+  liveHead = expectedHead;
+  liveBase = comparisonBase;
+  await assert.rejects(run(github, context, require), /revisions changed/);
+  assert.equal(writes.length, 2);
+})().catch(error => { console.error(error.message); process.exitCode = 1; });
+"@
+        $path = Join-Path $TestDrive 'checkpoint.js'
+        [IO.File]::WriteAllText($path, $nodeScript)
+        $output = & node $path 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output | Out-String)
     }
 }

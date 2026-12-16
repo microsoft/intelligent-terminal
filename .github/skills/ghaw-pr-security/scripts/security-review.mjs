@@ -585,6 +585,34 @@ export function readSecurityDiff(scope, paths = [], workspace) {
     scope.baseSha, scope.headSha, '--', ...selected], workspace);
 }
 
+// Version 1 offsets count UTF-16 code units, not lines or UTF-8 bytes.
+// Bound the serialized native receipt as well as the text, including escaped
+// control characters. Never split a surrogate pair at a page boundary.
+export function securityDiffPage(scope, diff, offset = 0) {
+  if (!SHA.test(scope?.baseSha ?? '') || !SHA.test(scope?.headSha ?? '') ||
+      typeof diff !== 'string' || !Number.isSafeInteger(offset) || offset < 0 ||
+      offset > diff.length || (diff.length > 0 && offset === diff.length) ||
+      (offset > 0 && /[\uD800-\uDBFF]/.test(diff[offset - 1]) && /[\uDC00-\uDFFF]/.test(diff[offset]))) {
+    fail('immutable diff page offset or identity is invalid');
+  }
+  let end = Math.min(diff.length, offset + 4096);
+  const receipt = () => ({
+    version: 1, baseSha: scope.baseSha, headSha: scope.headSha,
+    offset, totalLength: diff.length, nextOffset: end < diff.length ? end : null,
+    diff: diff.slice(offset, end),
+  });
+  for (;;) {
+    if (end < diff.length && /[\uD800-\uDBFF]/.test(diff[end - 1]) && /[\uDC00-\uDFFF]/.test(diff[end])) end--;
+    const page = receipt();
+    if (Buffer.byteLength(JSON.stringify(page), 'utf8') <= 8192) return page;
+    end = offset + Math.floor((end - offset) / 2);
+  }
+}
+
+export function readSecurityDiffPage(scope, paths = [], offset = 0, workspace) {
+  return securityDiffPage(scope, readSecurityDiff(scope, paths, workspace), offset);
+}
+
 export function readSecuritySource(scope, revision, path, startLine = 1, endLine = 400, workspace) {
   const sha = revision === 'base' ? scope?.baseSha : revision === 'head' ? scope?.headSha : '';
   if (!SHA.test(sha ?? '') || !Number.isInteger(startLine) || startLine < 1 ||
@@ -946,6 +974,49 @@ export const CI_DEFINITION_PATHS = [
   'test/accessibility/Invoke-AxeWindowsScan.ps1',
   'build/scripts/Get-DependenciesFromAppxRecipe.ps1',
 ];
+
+export function nativeCiReference(run, repository) {
+  const matches = run.referenced_workflows?.filter(item =>
+    item.path?.split('@')[0] === `${repository}/.github/workflows/pr-ci-native.yml`);
+  if (matches?.length !== 1 || !SHA.test(matches[0].sha ?? ''))
+    fail('CI has no unambiguous immutable native-workflow provenance');
+  return matches[0];
+}
+
+// This is a no-dispatch decision only. It never admits a run to artifact readers.
+export async function nativeBuildsSkipped(github, repo, run, trustedSha, jobs) {
+  if (!jobs) {
+    try {
+      jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+        ...repo, run_id: run.id, per_page: 100,
+      });
+    } catch {
+      console.warn('CI jobs unavailable; falling back to strict native-artifact admission.');
+      return false;
+    }
+  }
+  const scope = jobs.filter(job => job.name === 'native / performance-scope');
+  const sameAttempt = job => job.run_id === run.id && job.run_attempt === run.run_attempt &&
+    job.status === 'completed';
+  const succeeded = name => scope[0].steps?.filter(step =>
+    step.name === name && step.status === 'completed' && step.conclusion === 'success').length === 1;
+  if (scope.length !== 1 || !sameAttempt(scope[0]) || scope[0].conclusion !== 'success' ||
+      !succeeded('Confirm builds not required') || !succeeded('Confirm default-target CI origin')) return false;
+  for (const name of ['native / C++ build', 'native / C++ unit tests', 'native / Rust build and unit tests']) {
+    const matches = jobs.filter(job => job.name === name);
+    if (matches.length !== 1 || !sameAttempt(matches[0]) || matches[0].conclusion !== 'skipped')
+      fail('Native CI job results do not confirm the scope decision');
+  }
+  const reference = nativeCiReference(run, `${repo.owner}/${repo.repo}`);
+  const commit = (await github.rest.git.getCommit({ ...repo, commit_sha: reference.sha })).data;
+  if (commit.sha !== reference.sha || commit.parents?.length !== 2 || commit.parents[1].sha !== run.head_sha)
+    fail('Native CI scope revision does not bind the reviewed head');
+  if (!SHA.test(trustedSha ?? '')) fail('Missing trusted CI revision');
+  const trees = await Promise.all([reference.sha, trustedSha].map(async tree_sha =>
+    (await github.rest.git.getTree({ ...repo, tree_sha, recursive: '1' })).data));
+  validateCiDefinition(...trees);
+  return true;
+}
 
 export function validateCiDefinition(sourceTree, comparisonBaseTree) {
   const trees = [sourceTree, comparisonBaseTree];

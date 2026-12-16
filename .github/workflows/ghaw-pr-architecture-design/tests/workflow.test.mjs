@@ -22,13 +22,15 @@ test('compiled dependency graph gates inference and detection before publication
     assert.match(job(compiled, 'activation'), /needs\.prepare\.outputs\.admitted == 'true'/);
     const agent = job(compiled, 'agent');
     assert.match(agent, /needs:[\s\S]*?- prepare/);
-    const condition = agent.match(/^ {4}if: (.+)$/m)?.[1];
+    const condition = agent.match(/^ {4}if: >\r?\n([\s\S]*?)(?=^ {4}\S)/m)?.[1].trim();
     assert.ok(condition);
     const evaluate = new Function('needs', `return ${condition};`);
     for (const admitted of ['false', '', undefined]) {
         assert.equal(evaluate({ activation: { outputs: {} }, prepare: { outputs: { admitted } } }), false);
     }
     assert.equal(evaluate({ activation: { outputs: {} }, prepare: { outputs: { admitted: 'true' } } }), true);
+    assert.equal(evaluate({ activation: { outputs: {} },
+        prepare: { outputs: { admitted: 'true', mode: 'skip' } } }), false);
     assert.match(job(compiled, 'detection'), /needs\.agent\.result != 'skipped'/);
     const publisher = job(compiled, 'safe_outputs');
     assert.match(publisher, /runs-on: ubuntu-latest/);
@@ -48,7 +50,8 @@ test('compiled dependency graph gates inference and detection before publication
 });
 
 test('activation renders the admitted comparison base into the imported prompt', async () => {
-    const needs = { prepare: { outputs: { comparison_base: 'c'.repeat(40) } } };
+    const needs = { prepare: { outputs: { comparison_base: 'c'.repeat(40),
+        review_base_sha: 'b'.repeat(40), mode: 'delta' } } };
     const steps = job(compiled, 'activation').split(/^      - /m);
     const binding = steps.findIndex(step => step.startsWith('name: Bind admitted comparison base'));
     const rendering = steps.findIndex(step => step.startsWith('name: Interpolate variables'));
@@ -60,12 +63,14 @@ test('activation renders the admitted comparison base into the imported prompt',
     const environment = {};
     await new AsyncFunction('core', 'process', script)(
         { exportVariable: (name, value) => { environment[name] = value; } },
-        { env: { COMPARISON_BASE: value } });
+        { env: { COMPARISON_BASE: value, REVIEW_BASE: needs.prepare.outputs.review_base_sha,
+            REVIEW_MODE: needs.prepare.outputs.mode } });
     const prompt = source.slice(source.lastIndexOf('\n---') + 4)
         .replace(/\$\{\{\s*(needs\.[\w.]+)\s*\}\}/g, (original, expression) =>
             environment[`GH_AW_${expression.replaceAll('.', '_').toUpperCase()}`] ?? original);
     assert.ok(prompt.includes(`comparison base \`${needs.prepare.outputs.comparison_base}\``),
         'The imported prompt must contain the admitted SHA, not an unresolved needs expression.');
+    assert.ok(prompt.includes(`\`${needs.prepare.outputs.review_base_sha}\``));
     assert.doesNotMatch(prompt, /\$\{\{\s*needs\./);
 });
 
@@ -90,7 +95,7 @@ test('hosted research prepares pinned source before inference without model shel
     const agent = job(compiled, 'agent');
     const prepare = agent.indexOf('name: Prepare the PR diff and source');
     assert.ok(prepare > 0 && prepare < agent.indexOf('name: Execute GitHub Copilot CLI'));
-    assert.match(agent, /BASE: \$\{\{ needs.prepare.outputs.comparison_base \}\}/);
+    assert.match(agent, /BASE: \$\{\{ needs.prepare.outputs.review_base_sha \}\}/);
     assert.match(agent, /HEAD_SHA: \$\{\{ github.event.pull_request.head.sha \}\}/);
     const execution = agent.split(/^      - /m).find(step => step.startsWith('name: Execute GitHub Copilot CLI'));
     assert.doesNotMatch(execution, /--allow-all-tools|--allow-tool shell[\s(]/);
@@ -223,15 +228,22 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
         base: { sha: 'b'.repeat(40), ref: 'main', repo },
         head: { sha: 'a'.repeat(40), ref: 'feature', repo } };
     const context = { payload: { pull_request: expected, repository: repo }, repo: { owner: 'example', repo: 'project' } };
-    const environment = { env: { GITHUB_WORKSPACE: fileURLToPath(new URL('../../../../', import.meta.url)) } };
+    const environment = { env: { GITHUB_WORKSPACE: fileURLToPath(new URL('../../../../', import.meta.url)),
+        COMPARISON_BASE: expected.base.sha } };
     const require = createRequire(import.meta.url);
-    for (const mutation of [null, 'head', 'base', 'closed', 'draft', 'incomplete', 'missing', 'mixed']) {
+    for (const mutation of [null, 'existing', 'head', 'base', 'closed', 'draft', 'incomplete', 'missing', 'mixed']) {
         const pr = structuredClone(expected);
         if (mutation === 'head') pr.head.sha = 'c'.repeat(40);
         if (mutation === 'base') pr.base.sha = 'c'.repeat(40);
         if (mutation === 'closed') pr.state = 'closed';
         if (mutation === 'draft') pr.draft = true;
-        const github = { rest: { pulls: { get: async request => {
+        const published = [];
+        const github = { paginate: async () => mutation === 'existing' ? [{
+            id: 100, user: { login: 'github-actions[bot]' }, body: '<!-- ghaw-pr-architecture-design -->',
+        }] : [], rest: { issues: {
+            createComment: request => published.push(request),
+            updateComment: request => published.push(request),
+        }, pulls: { get: async request => {
             assert.equal(request.pull_number, 2);
             return { data: pr };
         } } } };
@@ -239,15 +251,21 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
         const incomplete = { type: 'report_incomplete', reason: 'Source unavailable' };
         const items = mutation === 'incomplete' ? [incomplete] : mutation === 'missing' ? [] :
             mutation === 'mixed' ? [report, incomplete] : [report];
-        const read = module => module === 'node:fs' ? { readFileSync: () => JSON.stringify({ items }) } :
+        let consumed = false;
+        const read = module => module === 'node:fs' ? { readFileSync: () => JSON.stringify({ items }),
+            writeFileSync: (_, data) => { consumed = JSON.parse(data).items.length === 0; } } :
             require(module);
-        let published = false;
-        const publishAfterDetection = async () => {
-            await execute(github, context, environment, read);
-            published = true;
-        };
-        if (mutation) await assert.rejects(publishAfterDetection(), /stale|complete report/);
-        else await publishAfterDetection();
-        assert.equal(published, mutation === null);
+        const publishAfterDetection = () => execute(github, context, environment, read);
+        if (mutation && mutation !== 'existing') {
+            await assert.rejects(publishAfterDetection(), /stale|complete report/);
+            assert.deepEqual(published, []);
+            assert.equal(consumed, false);
+        } else {
+            await publishAfterDetection();
+            assert.equal(published.length, 1);
+            assert.equal(published[0].comment_id, mutation === 'existing' ? 100 : undefined);
+            assert.match(published[0].body, new RegExp(`^<!-- ghaw-pr-architecture-design -->\\n<!-- reviewed-head: ${expected.head.sha} -->\\n<!-- comparison-base: ${expected.base.sha} -->\\n<!-- review-state: complete -->`));
+            assert.equal(consumed, true);
+        }
     }
 });

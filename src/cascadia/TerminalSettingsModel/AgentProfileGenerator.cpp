@@ -95,7 +95,7 @@ void AgentProfileGenerator::GenerateProfiles(std::vector<winrt::com_ptr<implemen
                             agent.id == L"antigravity" ? L"--conversation" :
                                                          L"--resume";
         profile->AgentProfileResumeArguments(resume);
-        profile->Commandline(winrt::hstring{ AgentProfiles::BuildCommand(found->second.native(), agent.id, {}, {}, {}) });
+        profile->Commandline(winrt::hstring{ AgentProfiles::BuildCommand(found->second.native(), agent.id, {}, {}) });
         profiles.emplace_back(std::move(profile));
     }
     if (::Microsoft::Terminal::Settings::Model::AgentPolicy::IsCustomAgentAllowed())

@@ -63,8 +63,10 @@ review reasoning and the structured report.
    relation, and scope hash exactly.
 2. Review one changed file at a time from the scope manifest. Use
    `read-security-diff` with that file's path in `paths_json`, including its old
-   path for a rename or copy. Do not request the whole PR diff at once. If a
-   file's diff is too large to read in full, record it as unreviewed and
+   path for a rename or copy. Start at `offset: 0` and follow each page's
+   `nextOffset` with the SAME `paths_json` until it is `null`. A first page is
+   not a complete file read. Do not request the whole PR diff at once. If a
+   file's pages cannot all be reviewed, record it as unreviewed and
    continue with the remaining files. If any file remains unreviewed, finish
    as incomplete: name the unreviewed files and ask the author to split oversized
    changes into smaller PRs. Do not submit a completed report, emit the
@@ -473,3 +475,6 @@ node --test .github\skills\ghaw-pr-security\scripts\prepare-security-review-priv
 
 Driver tests inject fake child processes to verify contracts, routing, evidence,
 and fail-closed behavior. They do not prove real-model or hosted execution.
+For the pinned machine schema, versioned native pages and credential-free
+released-producer integration check, see
+[the diff evidence contract](references/diff-evidence-contract.md).

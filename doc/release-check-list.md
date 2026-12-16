@@ -51,7 +51,7 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 
 ## 0. First-run experience (FRE)
 
-**Feature definition:** FRE guides first-time users through agent selection, automatic approval, pane position, automatic error detection, automatic error suggestion, and session-management hook setup. Display preferences remain available in normal Settings.
+**Feature definition:** FRE guides first-time users through agent selection, automatic approval, pane position, automatic error detection, automatic error suggestion, startup restoration, and session-management hook setup. Display preferences remain available in normal Settings.
 
 - [ ] `C007` `[E2E]` **FRE opens correctly:** A clean user profile launches the FRE instead of skipping directly to the terminal. The Sidebar/session illustration and its caption precede the Autofix/error-detection illustration; RTL mirrors their positions and images retain their aspect ratios.
 - [ ] `C347` `[new]` `[UT~]` `[MANUAL]` **FRE screenshot theme follows the application:** Light, Dark and Use Windows theme select the corresponding illustrations, including while FRE is open. The wizard's existing background, text and control colors stay unchanged. _(UT: `FreIllustrationsFollowThemeWithoutChangingChrome`; inspect original rendered images.)_
@@ -68,6 +68,11 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 - [ ] `C309` `[new]` `[UT✓]` `[E2E]` **FRE hides policy-blocked automatic approval:** `AllowAutomaticApproval=0` hides the disabled first-run control and startup normalization clears the stored preference. _(UT: policy availability/normalization; E2E: `Feature.AgentPolicy`.)_
 
 ### FRE display preferences
+
+- [ ] `C507` `[new]` `[E2E]` **Fresh FRE defaults to restoring window layout and content:** With no saved startup preference, the accessible first-run selector is the final setup choice, inline beside its copy (mirrored in RTL), and selects Restore window layout and content; Save persists the choice through restart. _(E2E: `Feature.FreFlow`, `FreStartup` / `FreStartupLayout`; custom mock agent, hook settings disabled and saved layouts cleared.)_
+- [ ] `C508` `[new]` `[E2E]` **FRE preserves every saved startup choice:** Each explicit startup preference is selected unchanged and survives Save and restart. _(E2E: `Feature.FreFlow`, `FreStartup`.)_
+- [ ] `C509` `[new]` `[E2E]` **FRE saves a changed startup choice and reopens it:** Selecting another native dropdown option changes the offered default; Save persists it and reopening first-run setup restores the chosen selection. _(E2E: `Feature.FreFlow`, `FreStartup`.)_
+- [ ] `C510` `[new]` `[E2E]` **Completed FRE never introduces or rewrites startup preferences:** Existing completed installations retain absent or explicit startup preferences across launches without showing FRE. _(E2E: `Feature.FreFlow`, `FreStartup`.)_
 
 - [ ] `C345` `[new]` `[E2E]` **FRE omits advanced display choices:** Tab Mode, Markdown formatting, and token usage/cost rows are absent, including accessibility stops. Retained controls remain named, visible, and keyboard-reachable in LTR and RTL. Closing without Save leaves settings unchanged. _(E2E: `Feature.FreFlow`.)_
 - [ ] `C346` `[new]` `[E2E]` **FRE preserves display preferences on Save and restart:** Explicit Horizontal/Sidebar and Markdown/usage values survive completion and restart. Absent keys remain absent with Sidebar, Markdown on, and usage on model defaults. _(E2E: `Feature.FreFlow`.)_

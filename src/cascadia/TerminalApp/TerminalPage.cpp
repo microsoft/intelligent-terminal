@@ -7484,7 +7484,10 @@ namespace winrt::TerminalApp::implementation
 
     void TerminalPage::_UpdateSidebarHistoryCurrentSession()
     {
-        if (!_DeferSidebarUpdates())
+        // During selection's theme sweep, drop history refresh requests without
+        // marking broad sidebar updates pending (which would force a full projection).
+        // Successful selection requests the final refresh after restoring the flag.
+        if (!_deferSidebarHistoryCurrentSessionRefresh && !_DeferSidebarUpdates())
         {
             _UpdateSidebarHistoryCurrentSessionCore();
         }
@@ -18109,7 +18112,14 @@ namespace winrt::TerminalApp::implementation
             return false;
         }
 
-        _UnZoomIfNeeded();
+        if (activeTab->IsZoomed())
+        {
+            if (activeTab == _GetFocusedTabImpl())
+            {
+                _tabContent.Children().Clear();
+            }
+            activeTab->ExitZoom();
+        }
         if (_receivingContentTransfer)
         {
             const auto control = newPane->GetTerminalControl();
@@ -21419,7 +21429,7 @@ namespace winrt::TerminalApp::implementation
         // withSelection can be used to add actions that only appear if there's
         // selected text, like "search the web"
 
-        if (!control || !menu || control.IsAgentPaneContextMenuEnabled())
+        if (!control || !menu)
         {
             return;
         }

@@ -45,6 +45,8 @@ mod telemetry;
 mod test_support;
 mod text_selection;
 mod theme;
+mod transcript_entities;
+mod transcript_selection;
 mod turn_context;
 mod ui;
 mod ui_trace;
