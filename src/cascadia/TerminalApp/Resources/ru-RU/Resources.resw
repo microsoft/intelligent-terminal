@@ -1778,12 +1778,12 @@
     <value>Установить обновление?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Будет установлен официальный выпуск с GitHub, а все окна Intelligent Terminal и запущенные в них сеансы будут закрыты. Сохраните свою работу, прежде чем продолжить.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Сохраните свою работу. Терминал закроется, и выполнение команд будет прервано.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Восстановление макета или содержимого не возобновит работу запущенных оболочек и процессов.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>При запуске</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Не удалось подготовить обновление. Ваши сеансы не были закрыты. Повторите попытку позже.</value>

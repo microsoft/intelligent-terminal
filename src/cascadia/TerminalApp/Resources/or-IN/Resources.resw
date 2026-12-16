@@ -1765,12 +1765,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ଅଦ୍ୟତନ ଇନ୍‌ଷ୍ଟଲ୍ କରିବେ?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>ଏହା GitHub ର ଅଧିକୃତ ସଂସ୍କରଣ ଇନ୍‌ଷ୍ଟଲ୍ କରିବ ଏବଂ ସମସ୍ତ Intelligent Terminal ୱିଣ୍ଡୋ ଓ ସେଗୁଡ଼ିକରେ ଚାଲୁଥିବା ଅଧିବେଶନ ବନ୍ଦ କରିବ। ଆଗକୁ ବଢ଼ିବା ପୂର୍ବରୁ ଆପଣଙ୍କ କାମ ସଞ୍ଚୟ କରନ୍ତୁ।</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>ଆପଣଙ୍କ କାମ ସଞ୍ଚୟ କରନ୍ତୁ। ଟର୍ମିନାଲ୍ ବନ୍ଦ ହେବ ଏବଂ ଚାଲୁଥିବା କମାଣ୍ଡଗୁଡ଼ିକ ଅଟକିଯିବ।</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>ବିନ୍ୟାସ କିମ୍ବା ବିଷୟବସ୍ତୁ ପୁନରୁଦ୍ଧାର କଲେ ଚାଲୁଥିବା ଶେଲ୍ କିମ୍ବା ପ୍ରକ୍ରିୟା ପୁନଃ ଚାଲୁ ହେବ ନାହିଁ।</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>ଆରମ୍ଭରେ</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>ଅଦ୍ୟତନ ପ୍ରସ୍ତୁତ କରାଯାଇପାରିଲା ନାହିଁ। ଆପଣଙ୍କ ଅଧିବେଶନଗୁଡ଼ିକ ବନ୍ଦ କରାଯାଇନାହିଁ। ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।</value>

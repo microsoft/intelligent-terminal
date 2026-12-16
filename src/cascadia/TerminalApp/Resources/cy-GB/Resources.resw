@@ -1647,12 +1647,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Gosod y diweddariad?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Bydd hyn yn gosod y fersiwn swyddogol o GitHub ac yn cau holl ffenestri Intelligent Terminal a'r sesiynau sy'n rhedeg ynddynt. Cadwch eich gwaith cyn parhau.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Cadwch eich gwaith. Bydd y Derfynell yn cau ac yn atal y gorchmynion sy'n rhedeg.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Ar ôl adfer y cynllun neu'r cynnwys, ni fydd unrhyw blisgyn na phroses sydd eisoes yn rhedeg yn parhau i redeg.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>Wrth gychwyn</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Nid oedd modd paratoi'r diweddariad. Nid yw eich sesiynau wedi cau. Rhowch gynnig arall arni yn nes ymlaen.</value>

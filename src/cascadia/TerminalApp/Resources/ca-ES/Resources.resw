@@ -1647,12 +1647,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Voleu instal·lar l'actualització?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>S'instal·larà la versió oficial del GitHub i es tancaran totes les finestres de l'Intelligent Terminal i les sessions que s'hi estiguin executant. Deseu la feina abans de continuar.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Deseu la feina. El Terminal es tancarà i aturarà les ordres en execució.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Restaurar la disposició o el contingut no reprendrà els intèrprets d'ordres ni els processos en execució.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>En iniciar</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>No s'ha pogut preparar l'actualització. Les sessions no s'han tancat. Torneu-ho a provar més tard.</value>

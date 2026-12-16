@@ -1744,12 +1744,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>اپ ڈیٹ انسٹال کریں؟</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>اس سے GitHub کی باضابطہ ریلیز انسٹال ہو گی اور Intelligent Terminal کی تمام ونڈوز اور ان میں چلنے والے سیشن بند ہو جائیں گے۔ جاری رکھنے سے پہلے اپنا کام محفوظ کر لیں۔</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>اپنا کام محفوظ کریں۔ ٹرمینل بند ہو جائے گا اور چلنے والی کمانڈز رک جائیں گی۔</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>ترتیب یا مواد بحال کرنے سے چل رہے شیلز یا عمل دوبارہ جاری نہیں ہوں گے۔</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>آغاز پر</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>اپ ڈیٹ تیار نہیں کی جا سکی۔ آپ کے سیشن بند نہیں کیے گئے ہیں۔ بعد میں دوبارہ کوشش کریں۔</value>

@@ -1648,12 +1648,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Musuqyachiyta churankichu?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Kayqa GitHub nisqamanta chiqap kacharisqata churanqa, llapan Intelligent Terminal t'uqukunatapas chaypi purichkaq llamk'ay mit'akunatapas wichq'anqa. Manaraq qatiyta ruwachkaspa llamk'asqaykita waqaychay.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Llamk'ayniykita waqaychay. Terminal wisq'akunqa, purichkasqa kamachiykunapas sayanqaku.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Churanata utaq kaqninta kutichiptipas, llamk'achkaq shellkuna utaq ruwaykunaqa manam llamk'ayninkuta qatipankuchu.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>Qallariqtin</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Musuqyachiyta mana wakichiyta atikurqanchu. Llamk'ay mit'aykikuna mana wichq'asqachu kachkan. Qhipaman hukmanta kallpachakuy.</value>

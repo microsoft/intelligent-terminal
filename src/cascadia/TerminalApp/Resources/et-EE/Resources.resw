@@ -1761,12 +1761,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Kas installida värskendus?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>See installib GitHubist ametliku väljalaske ning sulgeb kõik Intelligent Terminali aknad ja neis töötavad seansid. Enne jätkamist salvestage oma töö.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Salvestage oma töö. Terminal sulgub ja töötavad käsud peatatakse.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Paigutuse või sisu taastamine ei jätka töötavate käsukestade ega protsesside tööd.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>Käivitamisel</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Värskendust ei saanud ette valmistada. Teie seansse pole suletud. Proovige hiljem uuesti.</value>

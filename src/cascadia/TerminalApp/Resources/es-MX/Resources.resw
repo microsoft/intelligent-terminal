@@ -853,12 +853,12 @@
     <value>¿Instalar la actualización?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Se instalará la versión oficial de GitHub y se cerrarán todas las ventanas de Intelligent Terminal y sus sesiones en ejecución. Guarda tu trabajo antes de continuar.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Guarda tu trabajo. La terminal se cerrará y se detendrán los comandos en ejecución.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Restaurar el diseño o el contenido no reanudará los shells ni los procesos en ejecución.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>Al iniciar</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>No se pudo preparar la actualización. Tus sesiones no se han cerrado. Inténtalo de nuevo más tarde.</value>

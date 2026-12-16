@@ -1762,12 +1762,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Telepíti a frissítést?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Ezzel telepíti a GitHub hivatalos kiadását, és bezárja az Intelligent Terminal összes ablakát és a bennük futó munkameneteket. A folytatás előtt mentse a munkáját.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Mentse a munkáját. A Terminál bezárul, és a futó parancsok leállnak.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Az elrendezés vagy a tartalom visszaállítása után a futó parancshéjak és folyamatok nem folytatják a működésüket.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>Indításkor</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Nem sikerült előkészíteni a frissítést. A munkamenetek nem lettek bezárva. Próbálkozzon újra később.</value>

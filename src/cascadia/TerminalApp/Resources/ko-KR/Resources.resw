@@ -1800,12 +1800,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>업데이트를 설치하시겠습니까?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>GitHub의 공식 릴리스가 설치되며 모든 Intelligent Terminal 창과 해당 창에서 실행 중인 세션이 종료됩니다. 계속하기 전에 작업 내용을 저장하세요.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>작업을 저장하세요. 터미널이 닫히고 실행 중인 명령이 중지됩니다.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>레이아웃이나 콘텐츠를 복원해도 실행 중인 셸이나 프로세스는 재개되지 않습니다.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>시작 시</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>업데이트를 준비할 수 없습니다. 세션은 종료되지 않았습니다. 나중에 다시 시도하세요.</value>

@@ -1768,12 +1768,12 @@ Pour toutes les options disponibles, exécutez « wt new-tab --help ».</value
     <value>Installer la mise à jour ?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>La version officielle de GitHub sera installée, et toutes les fenêtres d’Intelligent Terminal et leurs sessions en cours seront fermées. Enregistrez votre travail avant de continuer.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Enregistrez votre travail. Le terminal se fermera et les commandes en cours d’exécution seront arrêtées.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Les shells et les processus en cours d’exécution ne reprendront pas après la restauration de la disposition ou du contenu.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>Au démarrage</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>La mise à jour n’a pas pu être préparée. Vos sessions n’ont pas été fermées. Réessayez ultérieurement.</value>

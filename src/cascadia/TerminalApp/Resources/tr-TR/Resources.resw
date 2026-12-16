@@ -1741,12 +1741,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Güncelleştirme yüklensin mi?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Bu işlem, GitHub üzerindeki resmî sürümü yükleyecek ve tüm Intelligent Terminal pencereleri ile bu pencerelerde çalışan oturumları kapatacaktır. Devam etmeden önce çalışmanızı kaydedin.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Çalışmanızı kaydedin. Terminal kapanacak ve çalışmakta olan komutlar durdurulacak.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Düzeni veya içeriği geri yüklemek, çalışan kabukların veya işlemlerin kaldıkları yerden devam etmesini sağlamaz.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>Başlangıçta</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Güncelleştirme hazırlanamadı. Oturumlarınız kapatılmadı. Daha sonra yeniden deneyin.</value>

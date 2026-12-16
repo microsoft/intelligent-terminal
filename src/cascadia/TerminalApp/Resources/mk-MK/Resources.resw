@@ -1762,12 +1762,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Да се инсталира ажурирањето?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Ќе се инсталира официјалното издание од GitHub и ќе се затворат сите прозорци на Intelligent Terminal и нивните активни сесии. Зачувајте ја работата пред да продолжите.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Зачувајте ја работата. Терминалот ќе се затвори и ќе ги прекине командите што се извршуваат.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Со враќањето на распоредот или содржината нема да продолжат со работа командните обвивки или процесите што се извршуваат.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>При стартување</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Ажурирањето не можеше да се подготви. Вашите сесии не се затворени. Обидете се повторно подоцна.</value>

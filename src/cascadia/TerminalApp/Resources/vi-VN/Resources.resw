@@ -1740,12 +1740,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Cài đặt bản cập nhật?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Thao tác này sẽ cài đặt bản phát hành chính thức từ GitHub và đóng tất cả cửa sổ Intelligent Terminal cùng các phiên đang chạy trong đó. Hãy lưu công việc trước khi tiếp tục.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Hãy lưu công việc của bạn. Terminal sẽ đóng và các lệnh đang chạy sẽ dừng.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Khôi phục bố trí hoặc nội dung sẽ không làm cho các shell hoặc tiến trình đang chạy tiếp tục hoạt động.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>Khi khởi động</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Không thể chuẩn bị bản cập nhật. Các phiên của bạn chưa bị đóng. Hãy thử lại sau.</value>

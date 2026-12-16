@@ -1764,12 +1764,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ನವೀಕರಣವನ್ನು ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಬೇಕೇ?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>ಇದು GitHub ನ ಅಧಿಕೃತ ಬಿಡುಗಡೆಯನ್ನು ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡುತ್ತದೆ ಮತ್ತು ಎಲ್ಲಾ Intelligent Terminal ವಿಂಡೋಗಳನ್ನು ಹಾಗೂ ಅವುಗಳಲ್ಲಿ ಚಾಲನೆಯಲ್ಲಿರುವ ಸೆಷನ್‌ಗಳನ್ನು ಮುಚ್ಚುತ್ತದೆ. ಮುಂದುವರಿಯುವ ಮೊದಲು ನಿಮ್ಮ ಕೆಲಸವನ್ನು ಉಳಿಸಿ.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>ನಿಮ್ಮ ಕೆಲಸವನ್ನು ಉಳಿಸಿ. ಟರ್ಮಿನಲ್ ಮುಚ್ಚುತ್ತದೆ ಮತ್ತು ಚಾಲನೆಯಲ್ಲಿರುವ ಕಮಾಂಡ್‌ಗಳು ನಿಲ್ಲುತ್ತವೆ.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>ವಿನ್ಯಾಸ ಅಥವಾ ವಿಷಯವನ್ನು ಮರುಸ್ಥಾಪಿಸಿದರೂ ಚಾಲನೆಯಲ್ಲಿರುವ ಶೆಲ್‌ಗಳು ಅಥವಾ ಪ್ರಕ್ರಿಯೆಗಳು ಮುಂದುವರಿಯುವುದಿಲ್ಲ.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>ಪ್ರಾರಂಭದಲ್ಲಿ</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>ನವೀಕರಣವನ್ನು ಸಿದ್ಧಪಡಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಸೆಷನ್‌ಗಳನ್ನು ಮುಚ್ಚಲಾಗಿಲ್ಲ. ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</value>

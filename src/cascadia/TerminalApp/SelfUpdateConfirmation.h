@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../WinRTUtils/inc/ScopedResourceLoader.h"
+#include <limits>
 #include <utility>
 #include <winrt/Microsoft.Terminal.Settings.Model.h>
 #include <winrt/Windows.UI.Xaml.Automation.h>
@@ -35,13 +36,31 @@ namespace TerminalApp
             {
                 const ScopedResourceLoader settings{ L"Microsoft.Terminal.Settings.Editor/Resources" };
                 StackPanel content;
-                content.Spacing(8);
+                content.Spacing(16);
                 content.Children().Append(warning);
+                Grid choice;
+                choice.ColumnSpacing(12);
+                ColumnDefinition labelColumn;
+                labelColumn.Width(GridLength{ 1, GridUnitType::Auto });
+                choice.ColumnDefinitions().Append(labelColumn);
+                choice.ColumnDefinitions().Append(ColumnDefinition{});
+                choice.RowDefinitions().Append(RowDefinition{});
+                choice.RowDefinitions().Append(RowDefinition{});
+                for (const auto& row : choice.RowDefinitions())
+                {
+                    row.Height(GridLength{ 1, GridUnitType::Auto });
+                }
+
+                TextBlock label;
+                label.Text(app.GetLocalizedString(L"SelfUpdateRestoreLayoutReminder"));
+                label.TextWrapping(TextWrapping::Wrap);
+                label.VerticalAlignment(VerticalAlignment::Center);
+                choice.Children().Append(label);
                 StartupChoice = ComboBox{};
-                const auto title = settings.GetLocalizedString(L"Globals_FirstWindowPreference/Header");
-                StartupChoice.Header(box_value(title));
-                StartupChoice.HorizontalAlignment(HorizontalAlignment::Stretch);
-                Automation::AutomationProperties::SetName(StartupChoice, title);
+                StartupChoice.HorizontalAlignment(HorizontalAlignment::Left);
+                StartupChoice.MaxWidth(340);
+                Automation::AutomationProperties::SetLabeledBy(StartupChoice, label);
+                Automation::AutomationProperties::SetName(StartupChoice, label.Text());
                 for (const auto& [mode, key] : {
                          std::pair{ Preference::DefaultProfile, L"Globals_FirstWindowPreferenceDefaultProfile/Content" },
                          std::pair{ Preference::PersistedLayout, L"Globals_FirstWindowPreferencePersistedLayout/Content" },
@@ -49,20 +68,36 @@ namespace TerminalApp
                      })
                 {
                     ComboBoxItem item;
-                    TextBlock label;
-                    label.Text(settings.GetLocalizedString(key));
-                    label.TextWrapping(TextWrapping::Wrap);
-                    Automation::AutomationProperties::SetName(item, label.Text());
-                    item.Content(label);
+                    TextBlock text;
+                    text.Text(settings.GetLocalizedString(key));
+                    text.TextWrapping(TextWrapping::Wrap);
+                    Automation::AutomationProperties::SetName(item, text.Text());
+                    item.Content(text);
                     item.Tag(box_value(mode));
                     StartupChoice.Items().Append(item);
                 }
                 StartupChoice.SelectedIndex(0);
-                content.Children().Append(StartupChoice);
-                TextBlock guidance;
-                guidance.Text(app.GetLocalizedString(L"SelfUpdateRestoreLayoutReminder"));
-                guidance.TextWrapping(TextWrapping::Wrap);
-                content.Children().Append(guidance);
+                const auto arrange = [weakLabel = make_weak(label), weakChoice = make_weak(StartupChoice)](const Grid& grid, const double width) {
+                    if (const auto caption = weakLabel.get(); caption)
+                    {
+                        if (const auto input = weakChoice.get())
+                        {
+                            caption.Measure({ static_cast<float>(width), std::numeric_limits<float>::infinity() });
+                            const auto stack = width < caption.DesiredSize().Width + 252;
+                            Grid::SetColumn(input, stack ? 0 : 1);
+                            Grid::SetRow(input, stack ? 1 : 0);
+                            Grid::SetColumnSpan(caption, stack ? 2 : 1);
+                            Grid::SetColumnSpan(input, stack ? 2 : 1);
+                            grid.RowSpacing(stack ? 6 : 0);
+                        }
+                    }
+                };
+                choice.Children().Append(StartupChoice);
+                arrange(choice, 0);
+                choice.SizeChanged([arrange](const winrt::Windows::Foundation::IInspectable& sender, const SizeChangedEventArgs& args) {
+                    arrange(sender.as<Grid>(), args.NewSize().Width);
+                });
+                content.Children().Append(choice);
                 Dialog.Content(content);
             }
             else

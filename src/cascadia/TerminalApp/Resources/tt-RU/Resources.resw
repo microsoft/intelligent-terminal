@@ -1740,12 +1740,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Яңартуны урнаштырыргамы?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Бу GitHub сайтындагы рәсми чыгарылышны урнаштырачак һәм барлык Intelligent Terminal тәрәзәләрен, аларда эшләүче сеансларны япачак. Дәвам итәр алдыннан эшегезне саклагыз.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Эшегезне саклагыз. Терминал ябылачак һәм үтәлеп яткан боерыклар туктатылачак.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Урнаштырылышны яки эчтәлекне кайтару эшләп торган боерык кабыкларының һәм процессларның эшен дәвам иттермәячәк.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>Башланганда</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Яңартуны әзерләп булмады. Сеансларыгыз ябылмады. Соңрак кабатлап карагыз.</value>

@@ -1797,12 +1797,12 @@
     <value>Инсталирати ажурирање?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Овим ће се инсталирати званично издање са платформе GitHub и затворити сви прозори апликације Intelligent Terminal и сесије које су у њима покренуте. Сачувајте свој рад пре него што наставите.</value>
-    <comment>{Locked="GitHub"} {Locked="Intelligent Terminal"} Confirmation before closing the application to update it. Running terminal processes end; this does not promise to restore live sessions.</comment>
+    <value>Сачувајте рад. Терминал ће се затворити и зауставити команде које се извршавају.</value>
+    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Обнављањем распореда или садржаја неће се наставити извршавање активних командних љуски и процеса.</value>
-    <comment>Shown below the startup choice in the update confirmation. Layout reopens windows, tabs, and panes; content can restore terminal output, never live shell or process state.</comment>
+    <value>При покретању</value>
+    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Ажурирање није било могуће припремити. Ваше сесије нису затворене. Покушајте поново касније.</value>
