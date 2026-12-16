@@ -15,5 +15,7 @@ criteria.
 Use available native session/history reads. Do not use a shell, edit worker
 artifacts, or take over remediation. The host tool list is not an authority
 grant.
-Verify receipt and do not repeat an unresolved send. If observation or safe
-delivery is unavailable, state the limitation.
+
+This shared profile is observation-only. Return advice in your own response,
+including on an explicit reminder request. Do not send it to the worker.
+If observation is unavailable, state what you could not verify.
