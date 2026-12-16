@@ -7,18 +7,18 @@ available to the coach. Do not launch a client or a Terminal server to look
 for an absent binding. The coach has no general shell access; `wtcli` pane
 queries can activate a replacement server and are not an observation fallback.
 
-- **Native pane:** Corroborate the known pane GUID with existing
-  runtime or launch metadata. Pane metadata alone does not establish
-  the worker's conversation or prove progress.
-- **ACP helper:** Resolve the actual running host's
-  [runtime state directory](../../../../AGENTS.md#runtime-data-and-diagnostics).
-  Bind the current helper pane GUID to the live agent instance using trusted
-  session or attachment evidence. Use the full history key (provider,
+- **Native pane:** Treat pane metadata and hook-derived associations as
+  lookup hints, not proof of the worker's conversation. Before reading
+  history, corroborate the association with independent, trusted session
+  or launch evidence. A registry row derived from the same hook is not
+  independent evidence.
+- **ACP helper:** Bind the current helper pane GUID to the live agent instance
+  using trusted session or attachment evidence. Use the full history key (provider,
   execution location, ACP `session_id`, and `session_universe` where present)
   for history and receipt reads. Do not guess the history store or fall back
   to a raw session ID when the full identity is unresolved.
-  A bounded read of `agent-pane-sessions.jsonl` may locate a candidate, but
-  the index can be stale after resume and is not required. Pane liveness
+  Do not read the shared origin index to locate a worker: it can contain
+  unrelated sessions and can be stale after resume. Pane liveness
   does not establish which conversation it hosts. If the live association
   cannot be verified, report that limitation. Do not substitute the source
   pane or pick the newest session.
