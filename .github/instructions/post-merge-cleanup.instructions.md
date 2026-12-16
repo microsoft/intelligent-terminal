@@ -1,11 +1,12 @@
 ---
 description: 'Uninstall packages registered from a completed PR worktree, then remove that worktree and its local branch.'
-applyTo: '**'
+applyTo: '.github/instructions/post-merge-cleanup.instructions.md'
 ---
 
 # Post-merge cleanup
 
-Run when asked to clean up a worktree after its PR is merged.
+Run only when asked to clean up a worktree. Confirm the PR is merged and
+identify its worktree and branch before making changes.
 
 ## 1. Uninstall packages from the worktree
 

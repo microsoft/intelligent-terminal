@@ -162,9 +162,9 @@ Once you've discussed your proposed feature/fix/etc. with a team member, and you
 
 ### Testing
 
-Testing is a key component in the development workflow. The C++ Terminal and Console code uses TAEF (the Test Authoring and Execution Framework); the Rust WTA crate uses standard `cargo test`.
-
-If your changes affect existing test cases, or you're working on brand new features and also the accompanying test cases, see [TAEF](./doc/TAEF.md) for more information about how to validate the C++ side locally, and run `cargo test --manifest-path tools/wta/Cargo.toml` for the Rust side.
+For C++ Terminal and Console changes, follow the [TAEF guide](./doc/TAEF.md).
+For Rust WTA changes, run the [explicit-target Cargo tests](./AGENTS.md#wta)
+from the repository root so the tests and package use the same target.
 
 ### Code Review
 

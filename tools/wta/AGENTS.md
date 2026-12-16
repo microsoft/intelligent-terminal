@@ -1,27 +1,23 @@
 # WTA development
 
-These rules apply to `tools/wta/`. The repo-level `AGENTS.md` is the canonical
-source for build, deployment, supported providers, runtime paths, and log names.
-Do not duplicate those facts here.
+These rules apply to `tools/wta/`. Paths under `src/` below are crate-relative
+unless marked as repository paths. See [the root guide](../../AGENTS.md#wta)
+for Cargo commands, packaging and process safety.
 
 ## Roles and ownership
 
 WTA is a Rust binary with three launch modes:
 
-- **Master** (`--master <pipe>`): owns a pool of agent CLI subprocesses
-  and their ACP stdio connections, accepts helper named-pipe connections, and
-  routes each ACP SessionId to its owning helper. Helpers with the same
-  master-derived agent key share a process. Installed, policy-allowed native
-  host agents other than Gemini and Antigravity initialize in the background at
+- **Master** (`--master <pipe>`, `src/master/mod.rs`): multiplexes helpers
+  over pooled CLI processes. Use [agent_key](src/agent_lifecycle.rs) to
+  preserve agent identity, execution source, command, provider binding and
+  model lifecycle. Installed, policy-allowed native host agents other than
+  Gemini and Antigravity initialize in the background at
   startup and remain resident. Gemini and Antigravity are excluded from automatic
   sidebar discovery; explicit selections initialize on demand.
-  Implementation: `src/master/mod.rs`.
-- **Helper** (`--connect-master <pipe>`): one ratatui UI per agent pane. It is
-  an ACP client of master and owns pane-local UI state and `ShellManager`.
-  Implementation: `src/helper/mod.rs` and `src/app.rs`.
-- **CLI command**: one-shot commands such as `list-panes`, `capture-pane`,
-  `resolve-command`, `delegate`, `hooks`, and `sessions`. Dispatch:
-  `src/cli/`.
+- **Helper** (`--connect-master <pipe>`, `src/helper/mod.rs`, `src/app.rs`):
+  one ratatui UI per pane. Owns pane-local state and `ShellManager`.
+- **CLI command** (`src/cli/`): one-shot commands such as `delegate` and `sessions`.
 
 Bare `wta` without a role flag or subcommand is invalid. The session MCP
 listener is a master-owned service, not a fourth launch mode.
@@ -30,15 +26,10 @@ listener is a master-owned service, not a fourth launch mode.
 
 ### ACP
 
-ACP means Agent Client Protocol and is used on two hops:
-
-1. Master is the ACP client of the agent CLI over stdio.
-2. Helper is an ACP client of master over the named pipe; master acts as the
-   ACP agent and multiplexes requests.
-
-The owning helper services ACP client requests such as permission and
-`terminal/*` operations. Ordinary agent-reported tool calls are display-only:
-WTA does not own those processes or invent process controls for them.
+Master is the ACP client of the CLI and the ACP agent for helpers. Route
+permissions and `terminal/*` requests through `session_to_helper` to the
+owning helper. `ShellManager` owns ACP client terminals. Ordinary tool calls
+reported by the agent are display-only; do not add process controls for them.
 
 ### Session MCP
 
@@ -60,10 +51,10 @@ endpoint must not execute terminal actions.
 All Windows Terminal operations use `CliChannel`, which invokes `wtcli.exe`;
 `wtcli` activates the COM `IProtocolServer` discovered through `WT_COM_CLSID`.
 
-- WTA wrapper: `src/shell/wt_channel/cli_channel.rs`
-- CLI client: `src/tools/wtcli/main.cpp`
-- IDL: `src/cascadia/TerminalProtocol/TerminalProtocol.idl`
-- COM server: `src/cascadia/WindowsTerminal/TerminalProtocolComServer.cpp`
+Follow `src/shell/wt_channel/cli_channel.rs` into the repository's
+[CLI client](../../src/tools/wtcli/main.cpp),
+[IDL](../../src/cascadia/TerminalProtocol/TerminalProtocol.idl) and
+[COM server](../../src/cascadia/WindowsTerminal/TerminalProtocolComServer.cpp).
 
 Do not treat `WT_COM_CLSID`, `pipe-id`, or `set-env` as security boundaries.
 The human-facing WTA CLI intentionally does not expose direct keystroke
@@ -72,7 +63,7 @@ injection; internal `ShellManager::wt_send_input` uses `wtcli send-keys`.
 ## Agent commands
 
 The Terminal settings layer resolves built-in IDs to ACP command lines.
-`src/cascadia/inc/AcpModelUtils.h` is authoritative for those commands and
+[AcpModelUtils.h](../../src/cascadia/inc/AcpModelUtils.h) is authoritative for those commands and
 adapter versions; do not copy them into WTA code or documentation.
 
 Custom agents arrive as a resolved `--agent` command plus their canonical
@@ -93,16 +84,14 @@ A current catalog binding takes precedence for shared history.
 
 ## State and routing invariants
 
-- `session_to_helper` is the authoritative ACP SessionId routing map.
-- Per-tab state mutations must preserve both tab and window identity.
+- Preserve both window and tab identity. For registry lookups and reductions,
+  keep the qualified `SessionIdentity` when available. Raw session IDs can
+  collide across providers, locations and session universes.
 - Helper disconnect, agent exit, pane close, and master restart are distinct
   lifecycle events; do not collapse them into one generic failure.
-- `ShellManager` owns ACP client terminals. Agent-reported ordinary tool calls
-  remain agent-owned.
 - Command resolution must preserve the active pane's cwd, host PATH, shell,
   and PowerShell profile behavior. Return `exists`, `not_found`,
   `indeterminate`, or `unsupported` precisely.
-- Runtime state and cache paths must go through `runtime_paths.rs`.
 
 ## Session management
 
@@ -119,38 +108,15 @@ The picker currently defaults to shell-pane sessions through
 `MVP_SESSIONS_ORIGIN_FILTER`; `WTA_SESSIONS_SHOW_AGENT_PANE=1` is the debug
 override. Do not change that product behavior incidentally.
 
-Detailed tracking and resume behavior belongs in:
-
-- `doc/specs/hybrid-agent-session-tracking.md`
-- `doc/specs/per-cli-history-filtering.md`
-- `doc/specs/wsl-session-management.md`
-
-## Build and test
-
-Run the explicit-target commands in the repo-level `AGENTS.md` from the
-repository root. Do not alternate between host-target and explicit-target Cargo
-outputs in one worktree because the package project prefers the explicit-target
-binary.
-
-Run the WTA test suite for every behavior change covered by, or deserving,
-unit tests. A successful Cargo build or C++ build does not compile
-`#[cfg(test)]` code.
-
-Use the smallest relevant test while iterating, then run:
-
-```powershell
-cargo test --target x86_64-pc-windows-msvc --manifest-path tools/wta/Cargo.toml
-```
-
-If live processes lock the output, stop only PIDs whose executable paths exactly
-match the target being rebuilt. Do not kill all WTA processes by name.
+See [tracking](../../doc/specs/hybrid-agent-session-tracking.md),
+[history filtering](../../doc/specs/per-cli-history-filtering.md) and
+[WSL resume](../../doc/specs/wsl-session-management.md) for details.
 
 ## Dependencies and generated notices
 
-CI resolves the `ms-prod-1.93` pin in `rust-toolchain.toml` through MSRustup.
-The documented repo-root local commands use the installed active Rust toolchain
-while still loading the repo's static-CRT target configuration. Keep code
-compatible with Rust 1.93 and avoid dependencies that do not support static CRT.
+Keep code compatible with the [CI toolchain pin](rust-toolchain.toml) and
+Windows static CRT. Change the pin only for an explicit toolchain update.
+CI uses MSRustup; repo-root local commands use the installed active toolchain.
 
 When `Cargo.toml`, Cargo features, or `Cargo.lock` changes the shipped
 dependency graph, regenerate and commit both `tools/wta/cgmanifest.json` and the
@@ -164,18 +130,9 @@ pwsh -File .\build\scripts\Generate-WtaThirdPartyNotices.ps1
 The generator requires PowerShell 7+. Generated artifacts are not edited by
 hand.
 
-## Rust implementation conventions
+## Rust changes
 
-- Localize user-facing strings through `t!(...)`.
-- Use structured `tracing` fields and stable targets; do not log credentials,
-  bearer capabilities, or full provider configuration.
-- Initialize logging once near process startup and flush it before any
-  `std::process::exit`.
-- Preserve explicit error context across async/process/protocol boundaries.
-- Add tests around reducers, routing decisions, protocol translation, and
-  parsing rather than testing private implementation details.
-- Format with `cargo fmt`; address relevant Clippy findings without broad,
-  unrelated cleanup.
-
-See `.github/instructions/rust-wta.instructions.md` for file-scoped coding
-rules and `tools/wta/README.md` for human-facing CLI and diagnostics.
+Follow the [Rust](../../.github/instructions/rust.instructions.md) and
+[WTA](../../.github/instructions/rust-wta.instructions.md) rules for runtime
+paths, logging, localization and tests. See [README.md](README.md) for CLI
+usage and diagnostics.

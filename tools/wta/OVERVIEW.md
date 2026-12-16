@@ -24,9 +24,8 @@ terminal. WTA fills that gap:
 
 ## Architecture in one sentence
 
-WTA runs as a **helper + master** pair, never as a standalone process: Windows
-Terminal spawns one **`wta-master`** singleton that owns the single connection to
-the agent CLI, and one **`wta-helper`** per agent pane that renders the TUI and
+Windows Terminal starts a shared **`wta-master`** that owns the agent CLI pool
+and one **`wta-helper`** per agent pane that renders the TUI and
 talks ACP to master over a named pipe. Stateless **CLI helpers** provide one-shot
 WT control, and the master-owned **session MCP endpoint** accepts typed terminal
 action and user-input requests with per-session capabilities.
@@ -47,9 +46,8 @@ wta --master \\.\pipe\wta-master-<GUID>
 
 Spawned **once** by the C++ `SharedWta` singleton (`WindowEmperor` side). It:
 
-1. Spawns the agent CLI subprocess (copilot / claude / gemini / codex) and wraps
-   its stdio in an `acp::ClientSideConnection` — master is the *client* of the
-   agent CLI.
+1. Manages the agent CLI pool. Master is the ACP *client* on each CLI's
+   stdio connection.
 2. Listens on the named pipe; accepts one `wta-helper` per connect.
 3. For each helper, runs an `acp::AgentSideConnection` (master plays the *agent*
    role), forwards helper requests to the agent CLI, and routes inbound
@@ -157,7 +155,7 @@ tools.
 | Module | File | Responsibility |
 |------|------|------|
 | **Entry / CLI** | `src/main.rs` | clap parsing, role/subcommand dispatch, protocol discovery, locale normalization |
-| **Master** | `src/master/mod.rs` | ACP multiplexer singleton: owns the lazy agent CLI pool, serves helpers over the pipe, routes per-session notifications |
+| **Master** | `src/master/mod.rs` | ACP multiplexer singleton: owns the agent CLI pool, serves helpers over the pipe, routes per-session notifications |
 | **Helper** | `src/helper/mod.rs` | Thin per-pane entry; reuses `run_default_tui_over_pipe` with the pipe as ACP transport |
 | **App / TUI** | `src/app.rs` (+ `src/app/*.rs`) | TUI state machine and event loop; per-tab sessions, autofix, permission, session-management view |
 | **ACP client** | `src/protocol/acp/client.rs` | Agent-CLI client + helper-side `WtaClient`; prompt templating, model select, probe, failure handling |
@@ -176,8 +174,9 @@ tools.
 
 ACP (`agent-client-protocol = "1.3.0"`, JSON-RPC 2.0) is spoken on two hops:
 
-- **master ↔ agent CLI** (stdio): master is the ACP **client**; it lazily
-  spawns and owns one process per distinct agent key.
+- **master ↔ agent CLI** (stdio): master is the ACP **client**. It owns one
+  process per distinct agent key, initialized at startup or on demand
+  according to the [provider discovery rules](AGENTS.md#roles-and-ownership).
 - **helper ↔ master** (named pipe): master is the ACP **agent** (server), the
   helper is the **client**. Master forwards helper requests to the agent CLI and
   fans notifications back to the owning helper.
@@ -209,17 +208,9 @@ ACP (`agent-client-protocol = "1.3.0"`, JSON-RPC 2.0) is spoken on two hops:
 
 ## Build & run
 
-```bash
-cd tools/wta
-
-# Kill any live wta.exe first (a running shared-host locks target/debug/wta.exe)
-#   PowerShell: Get-Process wta -ErrorAction SilentlyContinue | Stop-Process -Force
-cargo build
-# Output binary: tools/wta/target/debug/wta.exe
-
-# Run the WTA test suite (cargo build does NOT compile #[cfg(test)] code)
-cargo test
-```
+From the repository root, use the [explicit-target build and test commands](../../AGENTS.md#wta).
+The package prefers that output over `target/debug/wta.exe`. If the binary
+is locked, identify the exact executable path and PID; never stop WTA by name.
 
 WTA is normally launched **by Windows Terminal** (master + helper), not run by
 hand. For ad-hoc inspection, the CLI helpers work standalone inside a WT pane:
@@ -245,9 +236,8 @@ tree. It is an independent Rust project but a **companion** to Windows Terminal:
   hosts its `TermControl` inside `AgentPaneContent`.
 - The Rust side reaches WT only indirectly, by shelling out to `wtcli.exe`.
 
-See `doc/specs/Multi-window-agent-pane.md` for the full helper+master design, and
-`tools/wta/AGENTS.md` for the per-crate conventions (logging layout, session
-liveness model, hooks reconciliation, third-party notice generation).
+See the [helper and master design](../../doc/specs/Multi-window-agent-pane.md)
+and [crate conventions](AGENTS.md) for routing, session liveness and dependency notices.
 
 ---
 
@@ -260,7 +250,7 @@ liveness model, hooks reconciliation, third-party notice generation).
 | **Windows Terminal** | `WindowsTerminal.exe` | User-launched, long-lived | Window manager + renderer; hosts `TerminalProtocolComServer`; spawns master + helpers |
 | **wta-master** | `wta.exe --master` | Spawned once by `SharedWta` | Owns the agent CLI pool; multiplexes ACP sessions for all helpers |
 | **wta-helper** | `wta.exe --connect-master` | One per agent pane | TUI + per-pane side effects; ACP client of master |
-| **Agent CLI** | `copilot`, `claude`, `gemini`, `codex`, `opencode` | Spawned lazily by master | One warm process per agent key; shared by helpers using that key |
+| **Agent CLI** | [Registered providers](../../src/cascadia/inc/AgentRegistry.h) or custom commands | Started by master at startup or on demand | One warm process per agent key; shared by helpers using that key |
 | **wtcli** | `wtcli.exe` | Per call (or long-running for `listen`) | COM client for `IProtocolServer`; bridges wta → WT |
 | **Shell commands** | `pwsh`, `cargo`, `git`, … | Spawned by WT; exit when done | The actual tools doing the work |
 
@@ -268,9 +258,8 @@ liveness model, hooks reconciliation, third-party notice generation).
 
 - One agent CLI is shared by panes/tabs with the **same agent key**. A helper's
   `session/new` round-trips to that CLI; `initialize` is cached per process.
-- Helpers are **pre-warmed per tab** at tab creation (`--start-stashed`), so the
-  ACP session connects in the background even before the user opens the pane —
-  this is what lets autofix work on a stashed pane.
+- Eligible tabs **pre-warm a stashed helper** (`--start-stashed`). Once
+  subscribed, it can detect failures and queue fixes before ACP connects.
 - Toggling an agent pane **stashes** it (helper + conpty + ACP session survive);
   the pane is only destroyed on tab close or `Ctrl+C ×2` in the TUI.
 - If master dies, helpers exit on pipe EOF and `closeOnExit:"always"` closes

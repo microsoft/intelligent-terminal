@@ -824,8 +824,8 @@ single package and is therefore ambiguous in that scenario — it is kept only a
 last-resort fallback.)
 
 To make a build selectable:
-- **Dev**: build + deploy it once, e.g. `cd src/cascadia/CascadiaPackage; bx` then
-  `DeployAppRecipe.exe bin\x64\Debug\CascadiaPackage.build.appxrecipe`.
+- **Dev**: [build the package](../../AGENTS.md#terminal) and use the
+  [guarded Debug deployment](../../AGENTS.md#deployment-and-isolation).
 - **Store**: install the shipped MSIX.
 
 `Start-Terminal -Package Dev` may close an existing Dev window or helper, including
