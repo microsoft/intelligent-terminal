@@ -32,9 +32,11 @@ publication limits; do not assume every worker is delivering a PR.
   and results through available native session history or authorized artifacts.
   Use task records as pointers, not proof. Track the current approach, latest
   meaningful result, next action, owner, and active dependency. If the parent
-  is waiting on a relevant delegate, inspect that delegate's evidence where
-  accessible; the parent remains the coaching target unless the human also
-  authorized coaching the child and its target is verified.
+  is waiting on a relevant delegate, open child history only after verifying
+  the parent-child link and that observation scope covers the child. Otherwise
+  use the results visible in the parent session. The parent remains the
+  coaching target unless the human also authorized contacting the child and
+  its target is verified.
 - Choose **suggest** when a concrete observation supports a bounded next
   action with a useful intervention window. Check whether it is already
   attempted, owned, or ruled out. Explain the observed basis, benefit, and

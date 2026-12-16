@@ -2,8 +2,11 @@
 
 ## Resolve the worker in Intelligent Terminal
 
-Use bounded, read-only queries through the agent-owned shell. Verify the
-installed `wtcli` help and always use a known, explicit target.
+Use bounded, read-only queries through the agent-owned shell. Before running
+even a help command, verify the client belongs to the selected Terminal
+installation or an approved development build. Use that absolute executable
+path for the examples below, never a command found only on `PATH`. If the
+client cannot be verified, skip WT queries. Use known, explicit targets.
 
 - **Native pane:** `wtcli --json get-pane-context -t <pane-guid> --max-lines 12 --max-chars 1600`
   can corroborate an authorized binding. Pane output alone does not establish

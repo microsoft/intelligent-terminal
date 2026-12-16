@@ -64,7 +64,7 @@ goal, and finishing it does not mean the whole change is delivered.
 | Native UI, keyboard, focus, or automation | [Accessibility](../pr-accessibility/SKILL.md) |
 | Customer-facing resources | [Localization](../ensure-localization/SKILL.md) |
 | Hot paths, responsiveness, or resource use | [Performance review](../performance-review/SKILL.md) |
-| Terminal, trust, or automation security boundaries | [PR security review](../ghaw-pr-security/SKILL.md) |
+| Terminal, trust, or automation security boundaries | Read-only review of the exact local diff and affected authorization boundaries; use an available security-review specialist if appropriate. After publication, consume [hosted security review](../ghaw-pr-security/SKILL.md) only when applicable and tied to the published head. |
 | Requested Copilot review rounds | [Copilot PR review loop](../copilot-pr-review-loop/SKILL.md) |
 
 These are routes to existing procedures, not blanket gates. Use focused static
