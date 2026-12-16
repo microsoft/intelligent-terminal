@@ -1297,7 +1297,14 @@
             <mux:InfoBar.ActionButton>
                 <Button x:Name="SelfUpdateButton"
                         x:Uid="AboutDialog_InstallUpdateButton"
-                        AutomationProperties.AutomationId="SelfUpdateButton" />
+                        AutomationProperties.AutomationId="SelfUpdateButton">
+                    <Button.ContentTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}"
+                                       TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </Button.ContentTemplate>
+                </Button>
             </mux:InfoBar.ActionButton>
         </mux:InfoBar>
         <!--  The TeachingTip's top aligns with this target, 71 DIPs below the rail's top.  -->
