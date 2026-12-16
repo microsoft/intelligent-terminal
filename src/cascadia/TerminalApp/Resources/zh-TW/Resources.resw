@@ -1750,12 +1750,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>要安裝更新嗎？</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>請儲存您的工作。終端機將關閉，執行中的命令將停止。</value>
-    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
+    <value>終端機將關閉。執行中的命令將停止。</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>啟動時</value>
-    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
+    <value>當您再次啟動終端機時，要重新開啟哪些項目？</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>無法準備更新。您的工作階段尚未關閉。請稍後再試。</value>

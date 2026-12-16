@@ -1647,12 +1647,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Gosod y diweddariad?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Cadwch eich gwaith. Bydd y Derfynell yn cau ac yn atal y gorchmynion sy'n rhedeg.</value>
-    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
+    <value>Bydd y Derfynell yn cau. Bydd unrhyw orchmynion sy'n rhedeg yn stopio.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Wrth gychwyn</value>
-    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
+    <value>Beth ddylai ailagor pan fyddwch chi'n cychwyn y Derfynell eto?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Nid oedd modd paratoi'r diweddariad. Nid yw eich sesiynau wedi cau. Rhowch gynnig arall arni yn nes ymlaen.</value>

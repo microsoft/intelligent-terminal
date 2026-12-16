@@ -1740,12 +1740,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Instalați actualizarea?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Salvați lucrul. Terminalul se va închide, iar comenzile în curs de executare se vor opri.</value>
-    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
+    <value>Terminalul se va închide. Comenzile în curs de executare se vor opri.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>La pornire</value>
-    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
+    <value>Ce ar trebui să se redeschidă când porniți din nou Terminalul?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Actualizarea nu a putut fi pregătită. Sesiunile dvs. nu au fost închise. Încercați din nou mai târziu.</value>

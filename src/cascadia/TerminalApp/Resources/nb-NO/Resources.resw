@@ -1761,12 +1761,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Installere oppdateringen?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Lagre arbeidet ditt. Terminal lukkes, og kommandoer som kjører, stoppes.</value>
-    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
+    <value>Terminal lukkes. Kommandoer som kjører, stoppes.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Ved oppstart</value>
-    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
+    <value>Hva skal åpnes på nytt når du starter Terminal igjen?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Oppdateringen kunne ikke klargjøres. Øktene dine er ikke lukket. Prøv på nytt senere.</value>

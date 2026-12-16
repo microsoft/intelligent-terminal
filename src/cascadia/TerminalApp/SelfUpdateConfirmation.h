@@ -76,7 +76,7 @@ namespace TerminalApp
                     item.Tag(box_value(mode));
                     StartupChoice.Items().Append(item);
                 }
-                StartupChoice.SelectedIndex(0);
+                StartupChoice.SelectedIndex(2);
                 const auto arrange = [weakLabel = make_weak(label), weakChoice = make_weak(StartupChoice)](const Grid& grid, const double width) {
                     if (const auto caption = weakLabel.get(); caption)
                     {

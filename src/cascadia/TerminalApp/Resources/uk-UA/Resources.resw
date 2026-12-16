@@ -1796,12 +1796,12 @@
     <value>Інсталювати оновлення?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Збережіть свою роботу. Термінал закриється, а виконання команд буде припинено.</value>
-    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
+    <value>Термінал закриється. Виконання запущених команд буде припинено.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Під час запуску</value>
-    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
+    <value>Що має відкритися знову, коли ви знову запустите Термінал?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Не вдалося підготувати оновлення. Ваші сеанси не було закрито. Спробуйте ще раз пізніше.</value>

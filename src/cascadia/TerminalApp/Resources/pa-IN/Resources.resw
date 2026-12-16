@@ -1764,12 +1764,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ਅੱਪਡੇਟ ਇੰਸਟਾਲ ਕਰਨਾ ਹੈ?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>ਆਪਣਾ ਕੰਮ ਸੰਭਾਲੋ। ਟਰਮੀਨਲ ਬੰਦ ਹੋ ਜਾਵੇਗਾ ਅਤੇ ਚੱਲ ਰਹੀਆਂ ਕਮਾਂਡਾਂ ਰੁਕ ਜਾਣਗੀਆਂ।</value>
-    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
+    <value>ਟਰਮੀਨਲ ਬੰਦ ਹੋ ਜਾਵੇਗਾ। ਚੱਲ ਰਹੀਆਂ ਕਮਾਂਡਾਂ ਰੁਕ ਜਾਣਗੀਆਂ।</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>ਸ਼ੁਰੂਆਤ ਵੇਲੇ</value>
-    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
+    <value>ਜਦੋਂ ਤੁਸੀਂ ਟਰਮੀਨਲ ਮੁੜ ਚਾਲੂ ਕਰੋਗੇ, ਤਾਂ ਕੀ ਦੁਬਾਰਾ ਖੁੱਲ੍ਹਣਾ ਚਾਹੀਦਾ ਹੈ?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>ਅੱਪਡੇਟ ਤਿਆਰ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਿਆ। ਤੁਹਾਡੇ ਸੈਸ਼ਨ ਬੰਦ ਨਹੀਂ ਕੀਤੇ ਗਏ ਹਨ। ਬਾਅਦ ਵਿੱਚ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।</value>

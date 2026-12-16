@@ -1743,12 +1743,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>నవీకరణను ఇన్‌స్టాల్ చేయాలా?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>మీ పనిని సేవ్ చేయండి. టెర్మినల్ మూసివేయబడుతుంది, అమలవుతున్న కమాండ్‌లు ఆగిపోతాయి.</value>
-    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
+    <value>టెర్మినల్ మూసివేయబడుతుంది. అమలవుతున్న కమాండ్‌లు ఆగిపోతాయి.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>ప్రారంభంలో</value>
-    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
+    <value>మీరు టెర్మినల్‌ను మళ్లీ ప్రారంభించినప్పుడు ఏమి తిరిగి తెరవాలి?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>నవీకరణను సిద్ధం చేయలేకపోయింది. మీ సెషన్‌లు మూసివేయబడలేదు. తర్వాత మళ్లీ ప్రయత్నించండి.</value>

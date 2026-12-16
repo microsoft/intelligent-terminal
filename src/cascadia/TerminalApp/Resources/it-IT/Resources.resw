@@ -1767,12 +1767,12 @@ Per tutte le opzioni disponibili, esegui 'wt new-tab --help'.</value>
     <value>Installare l'aggiornamento?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>Salva il lavoro. Il terminale si chiuderà e interromperà i comandi in esecuzione.</value>
-    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
+    <value>Il terminale si chiuderà. I comandi in esecuzione verranno interrotti.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>All’avvio</value>
-    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
+    <value>Cosa vuoi che si riapra quando avvii di nuovo il terminale?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Non è stato possibile preparare l'aggiornamento. Le sessioni non sono state chiuse. Riprova più tardi.</value>

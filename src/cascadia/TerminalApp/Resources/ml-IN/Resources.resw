@@ -1764,12 +1764,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>അപ്‌ഡേറ്റ് ഇൻസ്റ്റാൾ ചെയ്യണോ?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>നിങ്ങളുടെ ജോലി സംരക്ഷിക്കുക. ടെർമിനൽ അടയ്ക്കും, പ്രവർത്തിക്കുന്ന കമാൻഡുകൾ നിർത്തും.</value>
-    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
+    <value>ടെർമിനൽ അടയ്ക്കും. പ്രവർത്തിക്കുന്ന കമാൻഡുകൾ നിർത്തും.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>ആരംഭിക്കുമ്പോൾ</value>
-    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
+    <value>നിങ്ങൾ ടെർമിനൽ വീണ്ടും ആരംഭിക്കുമ്പോൾ എന്താണ് വീണ്ടും തുറക്കേണ്ടത്?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>അപ്‌ഡേറ്റ് തയ്യാറാക്കാനായില്ല. നിങ്ങളുടെ സെഷനുകൾ അടച്ചിട്ടില്ല. പിന്നീട് വീണ്ടും ശ്രമിക്കുക.</value>

@@ -1648,12 +1648,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ຕິດຕັ້ງການອັບເດດບໍ?</value>
   </data>
   <data name="SelfUpdateConfirmMessage" xml:space="preserve">
-    <value>ບັນທຶກວຽກຂອງທ່ານ. ເທີມິນັລຈະປິດ ແລະຄຳສັ່ງທີ່ກຳລັງເຮັດວຽກຈະຢຸດ.</value>
-    <comment>Warning in the install confirmation. Terminal is the application; its windows close and commands that are already running end.</comment>
+    <value>ເທີມິນັລຈະປິດ. ຄຳສັ່ງທີ່ກຳລັງເຮັດວຽກຈະຢຸດ.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>ເມື່ອເລີ່ມ</value>
-    <comment>Short label for the startup preference dropdown in the update confirmation. An explicit restore choice applies to future launches and never restarts Terminal automatically.</comment>
+    <value>ເມື່ອທ່ານເລີ່ມເທີມິນັລອີກຄັ້ງ ຄວນເປີດຫຍັງຄືນໃໝ່?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>ບໍ່ສາມາດກະກຽມການອັບເດດໄດ້. ເຊດຊັນຂອງທ່ານບໍ່ໄດ້ຖືກປິດ. ກະລຸນາລອງໃໝ່ພາຍຫຼັງ.</value>
