@@ -3818,6 +3818,86 @@ async fn setup_unwind_still_publishes_transport_retired() {
 }
 
 #[tokio::test]
+async fn bootstrap_gate_rejects_reset_queued_during_origin_append_on_live_transport() {
+    use super::{bootstrap_tab_was_dropped, record_agent_pane_origin};
+    use crate::agent_pane_origin::{load_index_from, OriginScope};
+    use crate::agent_sessions::SessionLocation;
+
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let h = connect_for_dispatch(MockBehavior::Reply);
+            let scope = OriginScope::new("copilot", SessionLocation::Host, None).unwrap();
+            h.client.state.origin_scope.set(scope.clone()).unwrap();
+            let path = std::env::current_dir().unwrap().join(format!(
+                "bootstrap-origin-test-{}.jsonl",
+                uuid::Uuid::new_v4()
+            ));
+            let lock = std::fs::File::create(&path).unwrap();
+            lock.lock().unwrap();
+            let started = Arc::new(tokio::sync::Notify::new());
+            h.client
+                .state
+                .origin_append_probe
+                .set((path.clone(), Arc::clone(&started)))
+                .unwrap();
+            let (drop_tx, mut drop_rx) = mpsc::unbounded_channel();
+            let aliases = Arc::new(Mutex::new(HashMap::from([(
+                "before-drag".into(),
+                "owner".into(),
+            )])));
+            let mut pending = std::collections::VecDeque::new();
+            drop_tx
+                .send(DropSessionRequest {
+                    tab_id: "sibling".into(),
+                    notify_master: true,
+                })
+                .unwrap();
+            assert!(!bootstrap_tab_was_dropped(
+                "owner",
+                &aliases,
+                &mut drop_rx,
+                &mut pending
+            ));
+            let sid = h
+                .conn
+                .new_session(acp::schema::v1::NewSessionRequest::new("."))
+                .await
+                .unwrap()
+                .session_id;
+            let ((), ()) = tokio::join!(
+                record_agent_pane_origin(&h.client.state, sid.0.as_ref(), None),
+                async {
+                    tokio::time::timeout(std::time::Duration::from_secs(5), started.notified())
+                        .await
+                        .expect("bootstrap append did not start");
+                    drop_tx
+                        .send(DropSessionRequest {
+                            tab_id: "before-drag".into(),
+                            notify_master: false,
+                        })
+                        .unwrap();
+                    drop(lock);
+                }
+            );
+            assert!(
+                !h.conn.transport_ended(),
+                "reset must not close the transport"
+            );
+            assert!(bootstrap_tab_was_dropped(
+                "owner",
+                &aliases,
+                &mut drop_rx,
+                &mut pending
+            ));
+            assert!(load_index_from(&path).contains_key(&scope.row_key(sid.0.as_ref()).unwrap()));
+            assert_eq!(pending.pop_front().unwrap().tab_id, "sibling");
+            assert_eq!(pending.pop_front().unwrap().tab_id, "before-drag");
+            std::fs::remove_file(path).unwrap();
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn new_session_waits_for_origin_append_and_rechecks_tab_binding() {
     use crate::agent_pane_origin::{load_index_from, OriginScope};
     use crate::agent_sessions::SessionLocation;

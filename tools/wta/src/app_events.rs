@@ -1333,13 +1333,15 @@ impl App {
                     .tab_sessions
                     .get(&bind_tab)
                     .is_some_and(|tab| tab.loading_session);
-                if session_capabilities_ready && !loading_session {
+                if session_id.is_empty() || (session_capabilities_ready && !loading_session) {
                     self.pending_yolo_session_tabs.remove(&bind_tab);
                 } else {
                     self.pending_yolo_session_tabs.insert(bind_tab.clone());
                 }
-                self.session_to_tab
-                    .insert(session_id.clone(), bind_tab.clone());
+                if !session_id.is_empty() {
+                    self.session_to_tab
+                        .insert(session_id.clone(), bind_tab.clone());
+                }
                 let tab = self.tab_mut(&bind_tab);
                 if session_capabilities_ready && !loading_session {
                     if let Some(binding) = tab
@@ -1350,7 +1352,8 @@ impl App {
                         tab.telemetry_observation = Some(binding);
                     }
                 }
-                if tab.session_id.as_deref() != Some(session_id.as_str()) {
+                let connected_session_id = (!session_id.is_empty()).then_some(session_id.as_str());
+                if tab.session_id.as_deref() != connected_session_id {
                     if tab.session_id.is_some() {
                         tab.pending_queue_action = None;
                         tab.invalidate_pending_prompt_session();
@@ -1359,7 +1362,7 @@ impl App {
                     tab.usage_staleness = crate::usage::UsageStaleness::default();
                     tab.reattached_session_id = None;
                 }
-                tab.session_id = Some(session_id.clone());
+                tab.session_id = connected_session_id.map(str::to_owned);
                 let has_real_content = !tab.completed_turns.is_empty()
                     || tab
                         .messages

@@ -477,6 +477,22 @@ pub struct DropSessionRequest {
     pub notify_master: bool,
 }
 
+// Startup has not begun dispatching drops yet. Retain them for normal
+// processing, but don't publish a session whose tab was reset or closed.
+fn bootstrap_tab_was_dropped(
+    tab_id: &str,
+    aliases: &SharedTabAliases,
+    rx: &mut mpsc::UnboundedReceiver<DropSessionRequest>,
+    pending: &mut std::collections::VecDeque<DropSessionRequest>,
+) -> bool {
+    let mut dropped = false;
+    while let Ok(req) = rx.try_recv() {
+        dropped |= resolve_tab_alias(aliases, &req.tab_id) == tab_id;
+        pending.push_back(req);
+    }
+    dropped
+}
+
 /// Rekey the `tab_to_session` binding when WT mints a new stable tab id
 /// for an existing tab (cross-window tab drag — see
 /// `App::rename_tab_session`). The chat-history side rekeys in `app.rs`,
@@ -3942,8 +3958,49 @@ pub async fn run_acp_client_over_pipe(
         "Agent capabilities (over pipe): loadSession={} image={}",
         load_session_supported, image_supported
     ));
-    let initial_tab_key = owner_tab_id.clone().unwrap_or_else(|| "0".to_string());
+    let initial_tab_key = owner_tab_id.unwrap_or_else(|| "0".to_string());
+    let tab_to_session: Arc<tokio::sync::Mutex<HashMap<String, acp::schema::v1::SessionId>>> =
+        Arc::new(tokio::sync::Mutex::new(HashMap::new()));
+    let in_flight_tabs: SharedInFlightPrompts = Arc::new(std::sync::Mutex::new(HashMap::new()));
+    let tab_aliases: SharedTabAliases = Arc::new(std::sync::Mutex::new(HashMap::new()));
+    let tab_binding_generations: SharedTabBindingGenerations =
+        Arc::new(std::sync::Mutex::new(HashMap::new()));
+    let mut startup_drops = std::collections::VecDeque::new();
     if has_bootstrap {
+        // A tab may have moved before the reset arrived. Apply queued aliases
+        // before checking drops, as the normal dispatcher would.
+        while let Ok(req) = rename_session_rx.try_recv() {
+            dispatch_rename_session_with_aliases(
+                req,
+                &tab_to_session,
+                &in_flight_tabs,
+                &tab_aliases,
+                &tab_binding_generations,
+            )
+            .await;
+        }
+    }
+    let mut startup_bindings = tab_to_session.lock().await;
+    let initial_tab_key = resolve_tab_alias(&tab_aliases, &initial_tab_key);
+    let dropped_bootstrap = has_bootstrap
+        && bootstrap_tab_was_dropped(
+            &initial_tab_key,
+            &tab_aliases,
+            &mut drop_session_rx,
+            &mut startup_drops,
+        );
+    let session_id = if dropped_bootstrap {
+        state.native_yolo.forget_session(&session_id);
+        available_models.clear();
+        current_model_id = None;
+        session_config.clear();
+        acp::schema::v1::SessionId::new("")
+    } else {
+        session_id
+    };
+    let has_bootstrap = has_bootstrap && !dropped_bootstrap;
+    if has_bootstrap {
+        startup_bindings.insert(initial_tab_key.clone(), session_id.clone());
         publish_session_telemetry_binding(
             &event_tx,
             &prompt_timing,
@@ -3951,6 +4008,7 @@ pub async fn run_acp_client_over_pipe(
             session_id.0.as_ref(),
         );
     }
+    drop(startup_bindings);
     let _ = event_tx.send(AppEvent::AgentConnected {
         name: agent_name,
         // We have no `--agent` cmdline to mine a model identifier
@@ -3970,33 +4028,34 @@ pub async fn run_acp_client_over_pipe(
             .native_yolo
             .is_native_config_option(&session_id, &option.id);
     }
-    let _ = event_tx.send(AppEvent::SessionConfigUpdated {
-        session_id: session_id.to_string(),
-        options: session_config,
-    });
-    // Per-tab session cache. Only
-    // prepopulate the owner-tab binding when we actually have a
-    // bootstrap session — otherwise the `load_session_rx` arm would
-    // see the placeholder sid as a prior session, try to `cancel` it,
-    // and the agent CLI would reject the cancel for an unknown sid.
-    // With no entry, the load arm sees `old_sid = None` and loads
-    // cleanly.
-    let tab_to_session: Arc<tokio::sync::Mutex<HashMap<String, acp::schema::v1::SessionId>>> =
-        Arc::new(tokio::sync::Mutex::new(HashMap::new()));
-    if has_bootstrap {
-        let mut g = tab_to_session.lock().await;
-        g.insert(initial_tab_key, session_id.clone());
+    if !session_id.0.is_empty() {
+        let _ = event_tx.send(AppEvent::SessionConfigUpdated {
+            session_id: session_id.to_string(),
+            options: session_config,
+        });
     }
 
     let template_memo = TemplateMemo::default();
-    let in_flight_tabs: SharedInFlightPrompts = Arc::new(std::sync::Mutex::new(HashMap::new()));
-    let tab_aliases: SharedTabAliases = Arc::new(std::sync::Mutex::new(HashMap::new()));
-    let tab_binding_generations: SharedTabBindingGenerations =
-        Arc::new(std::sync::Mutex::new(HashMap::new()));
     let mut prompt_tasks: Vec<PromptTask> = Vec::new();
     let mut lifecycle_tasks: Vec<LifecycleTask> = Vec::new();
 
     let conn = Arc::new(conn);
+
+    for req in startup_drops {
+        if let Some(task) = dispatch_drop_session_with_aliases(
+            req,
+            &conn,
+            &tab_to_session,
+            &tab_aliases,
+            &tab_binding_generations,
+            &template_memo,
+            &state,
+        )
+        .await
+        {
+            lifecycle_tasks.push(task);
+        }
+    }
 
     // The app applies this fallback only to open helper session views in
     // nonvertical layouts. Master notifications remain independent of layout.
