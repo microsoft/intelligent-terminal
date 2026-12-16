@@ -38,7 +38,75 @@ struct AgentReconnectWire {
     yolo_policy_blocked: Option<bool>,
 }
 
+#[derive(PartialEq, Eq)]
+pub(super) struct AgentPaneOriginLookup {
+    pane_id: String,
+    tab_id: Option<String>,
+    window_id: Option<String>,
+    key: crate::session_registry::HistoryRowKey,
+}
+
 impl App {
+    fn agent_pane_origin_lookup(&self) -> Option<AgentPaneOriginLookup> {
+        let pane_id = self.pane_id.as_deref()?;
+        let row = self.agent_sessions.owner_for_pane(pane_id)?;
+        let key = row.identity().history_key?;
+        if row.origin == crate::agent_sessions::SessionOrigin::AgentPane
+            || !key.provider_id.eq_ignore_ascii_case(&self.current_agent_id)
+            || key.location != self.current_agent_source.session_location()
+        {
+            return None;
+        }
+        Some(AgentPaneOriginLookup {
+            pane_id: pane_id.to_owned(),
+            tab_id: self.agent_routing_tab_id().map(str::to_owned),
+            window_id: self.window_id.clone(),
+            key,
+        })
+    }
+
+    fn refresh_agent_pane_origin(&mut self) {
+        let (Some(lookup), Some(tx)) = (self.agent_pane_origin_lookup(), self.event_tx.clone())
+        else {
+            return;
+        };
+        if self.origin_lookup.is_some() {
+            self.origin_lookup_queued = true;
+            return;
+        }
+        let key = lookup.key.clone();
+        self.origin_lookup = Some(lookup);
+        #[cfg(test)]
+        let index_path = self.origin_index_path.clone();
+        tokio::task::spawn_blocking(move || {
+            #[cfg(test)]
+            let index = index_path
+                .map_or_else(crate::agent_pane_origin::load_default_index, |path| {
+                    crate::agent_pane_origin::load_index_from(&path)
+                });
+            #[cfg(not(test))]
+            let index = crate::agent_pane_origin::load_default_index();
+            let _ = tx.send(AppEvent::AgentPaneOriginLookupCompleted {
+                found: index.contains_key(&key),
+            });
+        });
+    }
+
+    fn complete_agent_pane_origin_lookup(&mut self, found: bool) {
+        let Some(lookup) = self.origin_lookup.take() else {
+            return;
+        };
+        let queued = std::mem::take(&mut self.origin_lookup_queued);
+        let current = self.agent_pane_origin_lookup();
+        if current.as_ref() == Some(&lookup) && found {
+            self.agent_sessions
+                .mark_agent_pane_origin(&lookup.pane_id, &lookup.key);
+        } else if queued || current.is_some_and(|current| current != lookup) {
+            // A hook or owner change may have arrived after the worker's snapshot.
+            self.refresh_agent_pane_origin();
+        }
+    }
+
     pub(super) fn owns_restored_bindings_notification(
         &self,
         tab_id: Option<&str>,
@@ -3044,6 +3112,18 @@ impl App {
                 tracing::debug!(target: "agents_view", request_id, "master mutation completed; refetching open views");
                 self.schedule_agents_refetch_for_open_views();
             }
+            AppEvent::AgentPaneOriginLookupCompleted { found } => {
+                self.complete_agent_pane_origin_lookup(found);
+            }
+            AppEvent::AgentPaneOriginRecorded { pane_id, key } => {
+                if self.agent_pane_origin_lookup().is_some_and(|lookup| {
+                    lookup.key == key
+                        && crate::agent_sessions::pane_key(&lookup.pane_id)
+                            == crate::agent_sessions::pane_key(&pane_id)
+                }) {
+                    self.agent_sessions.mark_agent_pane_origin(&pane_id, &key);
+                }
+            }
             AppEvent::WtEvent {
                 method,
                 pane_id,
@@ -3139,23 +3219,13 @@ impl App {
                     // from here would apply one real hook once per live helper.
                     // What the helper still needs is the pane→session binding
                     // its OSC 133;A and autofix paths read synchronously.
-                    let origin_scope = self
-                        .pane_id
-                        .as_deref()
-                        .filter(|own_pane| own_pane.eq_ignore_ascii_case(pane_id.as_str()))
-                        .and_then(|_| {
-                            crate::agent_pane_origin::OriginScope::new(
-                                &self.current_agent_id,
-                                self.current_agent_source.session_location(),
-                                None,
-                            )
-                        });
-                    let _ = route_agent_event_to_registry_scoped(
-                        &mut self.agent_sessions,
-                        pane_id.as_str(),
-                        &params,
-                        origin_scope.as_ref(),
-                    );
+                    route_agent_event_to_registry(&mut self.agent_sessions, &pane_id, &params);
+                    if self.pane_id.as_deref().is_some_and(|own_pane| {
+                        crate::agent_sessions::pane_key(own_pane)
+                            == crate::agent_sessions::pane_key(&pane_id)
+                    }) {
+                        self.refresh_agent_pane_origin();
+                    }
                     // Diagnostics aid: surface the raw event payload in the
                     // active tab's chat so a developer can correlate hook
                     // wire-format with registry behavior. Off by default.

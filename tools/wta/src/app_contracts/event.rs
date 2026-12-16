@@ -6,6 +6,13 @@ use super::{
 };
 
 pub enum AppEvent {
+    AgentPaneOriginLookupCompleted {
+        found: bool,
+    },
+    AgentPaneOriginRecorded {
+        pane_id: String,
+        key: crate::session_registry::HistoryRowKey,
+    },
     Key(KeyEvent),
     Mouse(MouseEvent),
     Tick,

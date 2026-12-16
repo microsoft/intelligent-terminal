@@ -1640,14 +1640,27 @@ impl AgentSessionRegistry {
         }
     }
 
-    /// Update the `origin` field on an existing session entry. No-op if
-    /// `key` is not in the registry. Used by the routing layer to stamp
-    /// `AgentPane` on live rows once the agent-pane origin index has
-    /// confirmed the session was started by WTA on behalf of an agent
-    /// pane. Kept as a focused setter (rather than a parameter on
-    /// `SessionEvent::SessionStarted`) so we don't have to thread the
-    /// flag through every test fixture and demo path that constructs
-    /// SessionStarted events.
+    pub(crate) fn mark_agent_pane_origin(
+        &mut self,
+        pane_id: &str,
+        key: &crate::session_registry::HistoryRowKey,
+    ) {
+        let Some(entry) = self
+            .active_by_pane
+            .get(&pane_key(pane_id))
+            .and_then(|stored| self.sessions.get_mut(stored))
+        else {
+            return;
+        };
+        if entry.origin != SessionOrigin::AgentPane
+            && entry.identity().history_key.as_ref() == Some(key)
+        {
+            entry.origin = SessionOrigin::AgentPane;
+            self.dirty = true;
+        }
+    }
+
+    #[cfg(test)]
     pub fn set_origin(&mut self, key: &str, origin: SessionOrigin) {
         let stored = self.raw_storage_key(key).map(str::to_owned);
         if let Some(entry) = stored.and_then(|key| self.sessions.get_mut(&key)) {

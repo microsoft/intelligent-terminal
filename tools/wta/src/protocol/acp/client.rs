@@ -713,11 +713,28 @@ struct ClientState {
 }
 
 fn record_agent_pane_origin(state: &ClientState, session_id: &str, pane_session_id: Option<&str>) {
-    if let Some(scope) = state.origin_scope.get() {
-        crate::agent_pane_origin::append_default_qualified(scope, session_id, pane_session_id);
-    } else {
-        crate::agent_pane_origin::append_default(session_id, pane_session_id);
-    }
+    let scope = state.origin_scope.get().cloned();
+    let session_id = session_id.to_owned();
+    let pane_id = pane_session_id.map(str::to_owned);
+    let tx = state.event_tx.clone();
+    // The ACP client shares the UI's LocalSet. An exclusive lock wait here
+    // would stall the UI even if all index reads run on the blocking pool.
+    tokio::task::spawn_blocking(move || {
+        if let Some(scope) = scope {
+            if crate::agent_pane_origin::append_default_qualified(
+                &scope,
+                &session_id,
+                pane_id.as_deref(),
+            ) {
+                if let (Some(pane_id), Some(key)) = (pane_id, scope.row_key(&session_id)) {
+                    // The hook can precede persistence and its lookup may have missed.
+                    let _ = tx.send(AppEvent::AgentPaneOriginRecorded { pane_id, key });
+                }
+            }
+        } else {
+            crate::agent_pane_origin::append_default(&session_id, pane_id.as_deref());
+        }
+    });
 }
 
 #[derive(Default)]

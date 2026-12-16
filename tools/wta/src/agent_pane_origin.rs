@@ -174,14 +174,14 @@ pub fn append_default_qualified(
     scope: &OriginScope,
     session_id: &str,
     pane_session_id: Option<&str>,
-) {
+) -> bool {
     let Some(path) = default_index_path() else {
         tracing::warn!(
             target: "agent_pane_origin",
             session_id = %session_id,
             "skipping qualified append: no runtime root available",
         );
-        return;
+        return false;
     };
     if let Err(err) = append_qualified_to(&path, scope, session_id, pane_session_id) {
         tracing::warn!(
@@ -190,7 +190,9 @@ pub fn append_default_qualified(
             error = %err,
             "failed to append qualified origin record",
         );
+        return false;
     }
+    true
 }
 
 /// Append an `agent_pane` record to a caller-supplied path. Public to
@@ -279,6 +281,8 @@ fn write_record(writer: &mut impl Write, record: &serde_json::Value) -> std::io:
     writer.write_all(&bytes)
 }
 
+/// Read a consistent view of each index file. UI callers must do this off
+/// the event loop: a concurrent append can hold a file's exclusive lock.
 pub fn load_default_index() -> OriginIndex {
     let mut out = OriginIndex::default();
     for path in default_index_paths() {
@@ -311,7 +315,7 @@ fn default_index_paths() -> Vec<PathBuf> {
 
 fn installed_package_index_paths() -> Vec<PathBuf> {
     // Memoize the `%LOCALAPPDATA%\Packages` walk for the process lifetime:
-    // `load_default_index` calls this on every routed event in unpackaged/dev mode,
+    // `load_default_index` can be called repeatedly in unpackaged/dev mode,
     // and the relevant package directories don't change mid-run.
     static CACHE: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
     CACHE
