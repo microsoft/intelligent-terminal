@@ -23,9 +23,12 @@ jobs:
     outputs:
       pr_number: ${{ steps.admission.outputs.pr_number }}
       head_sha: ${{ steps.admission.outputs.head_sha }}
+      base_sha: ${{ steps.admission.outputs.base_sha }}
+      base_ref: ${{ steps.admission.outputs.base_ref }}
       ci_run_id: ${{ steps.admission.outputs.ci_run_id }}
       ci_run_attempt: ${{ steps.admission.outputs.ci_run_attempt }}
-      applicable: ${{ steps.gate.outputs.applicable }}
+      applicable: ${{ steps.plan.outputs.applicable }}
+      review_mode: ${{ steps.plan.outputs.mode }}
       worker_run_id: ${{ steps.worker.outputs.run_id }}
       worker_run_url: ${{ steps.worker.outputs.run_url }}
       worker_conclusion: ${{ steps.worker.outputs.conclusion }}
@@ -49,7 +52,7 @@ jobs:
             const { admitPerformanceCi } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/ghaw-pr-performance/scripts/performance-ci.mjs`));
             const admitted = await admitPerformanceCi(github, context, process.env.TRUSTED_CI_SHA);
-            if (!admitted) { core.info('Draft PR; performance inference skipped.'); return; }
+            if (!admitted) { core.info('No build-backed performance review for this CI run.'); return; }
             const { pr, run } = admitted;
             for (const [key, value] of Object.entries({
               pr_number: pr.number, head_sha: pr.head.sha, base_sha: pr.base.sha,
@@ -80,19 +83,45 @@ jobs:
           applicable="$(node -e "const s=require(process.argv[1]);process.stdout.write(String(s.applicable))" "$RUNNER_TEMP/performance-scope/performance-scope.json")"
           echo "applicable=$applicable" >> "$GITHUB_OUTPUT"
           echo "comparison_base_sha=$comparison_base" >> "$GITHUB_OUTPUT"
-          if [ "$applicable" != "true" ]; then
-            {
-              echo "## Performance review"
-              echo
-              echo "No performance-sensitive product source changed; agent inference skipped."
-              echo
-              echo "- AI Credits: **0**"
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          node -e "const s=require(process.argv[1]);console.log('native_analysis='+s.nativeAnalysis.enabled)" "$RUNNER_TEMP/performance-scope/performance-scope.json" >> "$GITHUB_OUTPUT"
+
+      - name: Plan incremental AI review
+        id: plan
+        if: steps.gate.outcome == 'success' && steps.admission.outputs.pr_number != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR_NUMBER: ${{ steps.admission.outputs.pr_number }}
+          BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}
+          HEAD_SHA: ${{ steps.admission.outputs.head_sha }}
+          APPLICABLE: ${{ steps.gate.outputs.applicable }}
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const load = file => import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/workflows/${file}`));
+            const { planReview } = await load('shared/incremental-review.mjs');
+            const { classifyPullRequest } = await load('ghaw-pr-performance/scripts/performance-review.mjs');
+            const number = Number(process.env.PR_NUMBER), base = process.env.BASE_SHA, head = process.env.HEAD_SHA;
+            const client = { rest: github.rest, async paginate(...args) {
+              const comments = await github.paginate(...args);
+              // The legacy publisher orders duplicates by run/attempt, not comment ID.
+              const owned = comments.filter(comment => comment.user?.login === 'github-actions[bot]' &&
+                /^<!-- ghaw-pr-performance(?:-report)? -->$/.test(comment.body?.split(/\r?\n/, 1)[0]));
+              return owned.length > 1 ? [] : owned;
+            } };
+            const plan = await planReview(client, context, core, {
+              workflow: 'ghaw-pr-performance', number, base, head,
+              inScope: filename => classifyPullRequest([{ filename }],
+                { prNumber: number, baseSha: base, headSha: head }).applicable
+            });
+            const applicable = process.env.APPLICABLE === 'true' || plan.mode !== 'full';
+            core.setOutput('applicable', String(applicable));
+            if (!applicable) await core.summary.addRaw(
+              '## Performance review\n\nNo performance-sensitive product source changed; agent inference skipped.\n\n- AI Credits: **0**'
+            ).write();
 
       - name: Dispatch and wait for isolated worker
         id: worker
-        if: steps.gate.outputs.applicable == 'true'
+        if: steps.plan.outputs.applicable == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PR_NUMBER: ${{ steps.admission.outputs.pr_number }}
@@ -104,6 +133,10 @@ jobs:
           HEAD_REF: ${{ steps.admission.outputs.head_ref }}
           BASE_REF: ${{ steps.admission.outputs.base_ref }}
           HEAD_REPO: ${{ steps.admission.outputs.head_repo }}
+          REVIEW_MODE: ${{ steps.plan.outputs.mode }}
+          REVIEW_BASE_SHA: ${{ steps.plan.outputs.review_base_sha }}
+          PRIOR_COMMENT_ID: ${{ steps.plan.outputs.prior_comment_id }}
+          NATIVE_ANALYSIS: ${{ steps.gate.outputs.native_analysis }}
         with:
           script: |
             const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: Number(process.env.PR_NUMBER) });
@@ -135,6 +168,9 @@ jobs:
               base_ref: process.env.BASE_REF,
               head_repo: process.env.HEAD_REPO,
               same_repo: "true",
+              review_mode: process.env.REVIEW_MODE,
+              review_base_sha: process.env.REVIEW_BASE_SHA,
+              prior_comment_id: process.env.PRIOR_COMMENT_ID,
               aw_context: JSON.stringify({
                 run_id: String(context.runId),
                 workflow_id: "ghaw-pr-performance-controller",
@@ -246,16 +282,25 @@ jobs:
                   throw new Error(`${worker} run ${run.id} concluded ${run.conclusion}.`);
                 }
                 const agentJob = jobs.find(job => job.name === "agent");
-                if (agentJob?.conclusion !== "success" ||
-                    !agentJob.steps?.some(step =>
-                      step.name === "Execute GitHub Copilot CLI" && step.conclusion === "success")) {
+                const skipping = process.env.REVIEW_MODE === "skip";
+                const completed = skipping
+                  ? agentJob?.conclusion === "skipped" &&
+                    jobs.find(job => job.name === "prepare")?.conclusion === "success" &&
+                    jobs.find(job => job.name === "native_analysis")?.conclusion ===
+                      (process.env.NATIVE_ANALYSIS === "true" ? "success" : "skipped")
+                  : agentJob?.conclusion === "success" && agentJob.steps?.some(step =>
+                    step.name === "Execute GitHub Copilot CLI" && step.conclusion === "success");
+                if (!completed) {
                   if (++completedReads < 3) {
-                    core.warning(`Worker ${run.id} completed, but agent-step results are not yet visible; re-reading.`);
+                    core.warning(`Worker ${run.id} completed, but required job results are not yet visible; re-reading.`);
                     await new Promise(resolve => setTimeout(resolve, 2000));
                     continue;
                   }
-                  throw new Error(`Worker ${run.id} did not complete the agent execution step.`);
+                  throw new Error(`Worker ${run.id} did not complete ${skipping ? "native checks for the planned AI skip" : "the agent execution step"}.`);
                 }
+                if (skipping) await core.summary.addRaw(
+                  '## Performance review\n\nNo in-scope changes; prior verdict retained. Worker preparation and applicable native checks completed.\n\n- AI Credits: **0**'
+                ).write();
                 return;
               }
               await new Promise(resolve => setTimeout(resolve, 15000));
@@ -265,7 +310,7 @@ jobs:
 
   publish-report:
     needs: performance-review
-    if: ${{ !cancelled() && needs.performance-review.outputs.applicable == 'true' && (needs.performance-review.result == 'success' || needs.performance-review.result == 'failure') }}
+    if: ${{ !cancelled() && needs.performance-review.outputs.applicable == 'true' && (needs.performance-review.result == 'failure' || needs.performance-review.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -283,7 +328,11 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           RUN_OUTCOME: ${{ needs.performance-review.result }}
+          REVIEW_MODE: ${{ needs.performance-review.outputs.review_mode }}
           REVIEWED_HEAD_SHA: ${{ needs.performance-review.outputs.head_sha }}
+          EXPECTED_BASE_SHA: ${{ needs.performance-review.outputs.base_sha }}
+          EXPECTED_BASE_REF: ${{ needs.performance-review.outputs.base_ref }}
+          COMPARISON_BASE_SHA: ${{ needs.performance-review.outputs.comparison_base_sha }}
           CONTROLLER_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           WORKER_RUN_URL: ${{ needs.performance-review.outputs.worker_run_url }}
           WORKER_CONCLUSION: ${{ needs.performance-review.outputs.worker_conclusion }}
@@ -297,6 +346,26 @@ jobs:
             const fs = require("fs");
             const runAttempt = process.env.GITHUB_RUN_ATTEMPT;
             if (!/^[1-9][0-9]*$/.test(runAttempt ?? "")) throw new Error("Missing valid controller run attempt.");
+            if (process.env.REVIEW_MODE === "skip") {
+              const { data: pr } = await github.rest.pulls.get({
+                ...context.repo, pull_number: Number(process.env.PR_NUMBER)
+              });
+              if (pr.head.sha !== process.env.REVIEWED_HEAD_SHA ||
+                  pr.base.sha !== process.env.EXPECTED_BASE_SHA || pr.base.ref !== process.env.EXPECTED_BASE_REF) {
+                core.warning("Incremental skip check not published: PR head or base changed.");
+                return;
+              }
+              const conclusion = process.env.RUN_OUTCOME;
+              const native = conclusion === "success" ? "Applicable native checks completed." :
+                "Applicable native checks did not complete successfully; see the controller run.";
+              await github.rest.checks.create({
+                ...context.repo, name: "Performance review", head_sha: pr.head.sha,
+                status: "completed", conclusion, details_url: process.env.CONTROLLER_RUN_URL,
+                external_id: `${context.runId}-${runAttempt}`,
+                output: { title: "AI review skipped", summary: `Prior AI verdict retained. ${native}` }
+              });
+              return;
+            }
             const path = require("path");
             const { pathToFileURL } = require("url");
             const { readReviewSummary } = await import(pathToFileURL(
@@ -342,18 +411,21 @@ jobs:
               "### Agent-written review",
               reviewSummary
             ].filter(Boolean).join("\n\n");
-            const marker = "<!-- ghaw-pr-performance-report -->";
+            const marker = "<!-- ghaw-pr-performance -->";
             const runMarker = `<!-- ghaw-pr-performance-run:${context.runId}:${runAttempt} -->`;
             const reportVersion = comment => {
-              const recorded = /^<!-- ghaw-pr-performance-report -->\r?\n<!-- ghaw-pr-performance-run:([1-9][0-9]*):([1-9][0-9]*) -->/.exec(comment?.body ?? "");
+              if (comment?.user?.login !== "github-actions[bot]") return;
+              const lines = (comment.body ?? "").split(/\r?\n/, 5);
+              if (lines[0] !== marker && lines[0] !== "<!-- ghaw-pr-performance-report -->") return;
+              const runLine = lines[0] === marker ? lines[4] : lines[1];
+              const recorded = /^<!-- ghaw-pr-performance-run:([1-9][0-9]*):([1-9][0-9]*) -->$/.exec(runLine);
               return recorded ? [BigInt(recorded[1]), BigInt(recorded[2])] : [0n, 0n];
             };
             const readExistingReport = async () => {
               const comments = await github.paginate(github.rest.issues.listComments, {
                 ...context.repo, issue_number: Number(process.env.PR_NUMBER), per_page: 100
               });
-              return comments.filter(comment =>
-                comment.user?.login === "github-actions[bot]" && comment.body?.startsWith(marker))
+              return comments.filter(comment => reportVersion(comment))
                 .reduce((latest, comment) => {
                   if (!latest) return comment;
                   const [run, attempt] = reportVersion(comment);
@@ -363,7 +435,7 @@ jobs:
                 }, undefined);
             };
             const newerReport = comment => {
-              const [run, attempt] = reportVersion(comment);
+              const [run, attempt] = reportVersion(comment) ?? [0n, 0n];
               return run > BigInt(context.runId) || (run === BigInt(context.runId) && attempt > BigInt(runAttempt));
             };
             if (newerReport(await readExistingReport())) {
@@ -402,7 +474,13 @@ jobs:
               conversationDelivery = "skipped: expected head not observed; action required";
               if (conclusion === "success") conclusion = "action_required";
             } else {
-              const body = `${marker}\n${runMarker}\n## Performance review\n\n${summary.replaceAll("@", "@\u200b")}`;
+              const state = conclusion === "success" ? "complete" : "incomplete";
+              const body = [
+                marker, `<!-- reviewed-head: ${process.env.REVIEWED_HEAD_SHA} -->`,
+                `<!-- comparison-base: ${process.env.COMPARISON_BASE_SHA} -->`,
+                `<!-- review-state: ${state} -->`, runMarker,
+                `## Performance review\n\n${summary.replaceAll("@", "@\u200b")}`
+              ].join("\n");
               if (body.length > 65536) throw new Error("Performance Conversation report exceeds GitHub's comment limit.");
               if (existing) {
                 await github.rest.issues.updateComment({

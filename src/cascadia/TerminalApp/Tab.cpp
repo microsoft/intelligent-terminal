@@ -177,29 +177,6 @@ namespace winrt::TerminalApp::implementation
                 tab->ActivateTabRenamer();
             }
         });
-        TabViewItem().RightTapped([weakThis = get_weak()](auto&& /*s*/, const WUX::Input::RightTappedRoutedEventArgs& e) {
-            if (const auto tab{ weakThis.get() };
-                tab && tab->_tabPointerInteractionRestricted)
-            {
-                e.Handled(true);
-            }
-        });
-        TabViewItem().ContextRequested([weakThis = get_weak()](auto&& /*s*/, const WUX::Input::ContextRequestedEventArgs& e) {
-            if (const auto tab{ weakThis.get() };
-                tab && tab->_tabPointerInteractionRestricted)
-            {
-                Windows::Foundation::Point pointerPosition;
-                if (e.TryGetPosition(tab->TabViewItem(), pointerPosition))
-                {
-                    e.Handled(true);
-                }
-                else if (tab->_contextMenuFlyout)
-                {
-                    tab->_contextMenuFlyout.ShowAt(tab->TabViewItem());
-                    e.Handled(true);
-                }
-            }
-        });
 
         // BODGY: Work around a fail-fast crash in WinUI 2's TabView. When a
         // game controller (e.g. an XBOX controller's d-pad/stick) moves focus
@@ -1184,16 +1161,9 @@ namespace winrt::TerminalApp::implementation
     // - colorPicker: The color picker that we should attach to ourselves
     // Return Value:
     // - <none>
-    void Tab::AttachColorPicker(TerminalApp::ColorPickupFlyout& colorPicker)
+    void Tab::AttachColorPicker(TerminalApp::ColorPickupFlyout& colorPicker, const FrameworkElement& anchor)
     {
         ASSERT_UI_THREAD();
-
-        const auto header = _HeaderControl(true);
-        if (!header)
-        {
-            LOG_HR(E_UNEXPECTED);
-            return;
-        }
         auto weakThis{ get_weak() };
 
         _tabColorPickup = colorPicker;
@@ -1222,7 +1192,7 @@ namespace winrt::TerminalApp::implementation
             }
         });
 
-        _tabColorPickup.ShowAt(header);
+        _tabColorPickup.ShowAt(anchor);
     }
 
     // Method Description:
@@ -1961,13 +1931,13 @@ namespace winrt::TerminalApp::implementation
         // Terminal-specific menu items
         const auto content = _activePane ? _activePane->GetContent() : nullptr;
         const auto isTerm = content && content.try_as<winrt::TerminalApp::TerminalPaneContent>() != nullptr;
-        _duplicateTabMenuItem.IsEnabled(isTerm);
-        _exportTabMenuItem.IsEnabled(isTerm);
-        _findMenuItem.IsEnabled(isTerm);
-        _restartConnectionMenuItem.IsEnabled(isTerm);
+        _SetContextMenuItemEnabled(_duplicateTabMenuItem, isTerm);
+        _SetContextMenuItemEnabled(_exportTabMenuItem, isTerm);
+        _SetContextMenuItemEnabled(_findMenuItem, isTerm);
+        _SetContextMenuItemEnabled(_restartConnectionMenuItem, isTerm);
 
         // Snippets Pane can technically be split
-        _splitTabMenuItem.IsEnabled(isTerm || (content && content.try_as<winrt::TerminalApp::SnippetsPaneContent>() != nullptr));
+        _SetContextMenuItemEnabled(_splitTabMenuItem, isTerm || (content && content.try_as<winrt::TerminalApp::SnippetsPaneContent>() != nullptr));
     }
 
     // Method Description:
@@ -2325,20 +2295,19 @@ namespace winrt::TerminalApp::implementation
         });
 
         // "Change tab color..."
-        Controls::MenuFlyoutItem chooseColorMenuItem;
         {
             Controls::FontIcon colorPickSymbol;
             colorPickSymbol.FontFamily(Media::FontFamily{ L"Segoe Fluent Icons, Segoe MDL2 Assets" });
             colorPickSymbol.Glyph(L"\xE790");
 
-            chooseColorMenuItem.Click({ get_weak(), &Tab::_chooseColorClicked });
-            chooseColorMenuItem.Text(RS_(L"TabColorChoose"));
-            chooseColorMenuItem.Icon(colorPickSymbol);
+            _chooseColorMenuItem.Click({ get_weak(), &Tab::_chooseColorClicked });
+            _chooseColorMenuItem.Text(RS_(L"TabColorChoose"));
+            _chooseColorMenuItem.Icon(colorPickSymbol);
 
             const auto chooseColorToolTip = RS_(L"ChooseColorToolTip");
 
-            WUX::Controls::ToolTipService::SetToolTip(chooseColorMenuItem, box_value(chooseColorToolTip));
-            Automation::AutomationProperties::SetHelpText(chooseColorMenuItem, chooseColorToolTip);
+            WUX::Controls::ToolTipService::SetToolTip(_chooseColorMenuItem, box_value(chooseColorToolTip));
+            Automation::AutomationProperties::SetHelpText(_chooseColorMenuItem, chooseColorToolTip);
         }
 
         Controls::MenuFlyoutItem renameTabMenuItem;
@@ -2468,7 +2437,7 @@ namespace winrt::TerminalApp::implementation
         Controls::MenuFlyoutSeparator menuSeparator;
         contextMenuFlyout.Items().Append(_keepRunningMenuItem);
         contextMenuFlyout.Items().Append(_pinMenuItem);
-        contextMenuFlyout.Items().Append(chooseColorMenuItem);
+        contextMenuFlyout.Items().Append(_chooseColorMenuItem);
         contextMenuFlyout.Items().Append(renameTabMenuItem);
         contextMenuFlyout.Items().Append(_duplicateTabMenuItem);
         contextMenuFlyout.Items().Append(_splitTabMenuItem);
@@ -2485,8 +2454,8 @@ namespace winrt::TerminalApp::implementation
         contextMenuFlyout.Opening([weakThis](auto&&, auto&&) {
             if (const auto tab = weakThis.get())
             {
-                tab->_UpdateKeepRunningMenuItem();
-                tab->_UpdatePinMenuItem();
+                tab->_UpdateMenuItemStates();
+                tab->_ApplyContextMenuItemStates(tab->_contextMenuFlyout.Items());
             }
         });
 
@@ -2522,7 +2491,54 @@ namespace winrt::TerminalApp::implementation
         });
 
         _contextMenuFlyout = contextMenuFlyout;
+        _ApplyContextMenuItemStates(_contextMenuFlyout.Items());
         TabViewItem().ContextFlyout(_contextMenuFlyout);
+    }
+
+    bool Tab::_IsCollapsedContextMenuItemAllowed(const Controls::MenuFlyoutItemBase& item) const
+    {
+        return item == _chooseColorMenuItem || item == _duplicateTabMenuItem ||
+               item == _splitTabMenuItem || item == _exportTabMenuItem ||
+               item == _findMenuItem || item == _switchTabLayoutMenuItem;
+    }
+
+    void Tab::_SetContextMenuItemEnabled(const Controls::MenuFlyoutItemBase& item, const bool enabled)
+    {
+        const auto state = std::find_if(_contextMenuItemStates.begin(), _contextMenuItemStates.end(), [&](const auto& candidate) {
+            return candidate.item == item;
+        });
+        if (state == _contextMenuItemStates.end())
+        {
+            _contextMenuItemStates.push_back({ item, enabled });
+        }
+        else
+        {
+            state->contextualEnabled = enabled;
+        }
+        item.IsEnabled(enabled && (!_tabPointerInteractionRestricted || _IsCollapsedContextMenuItemAllowed(item)));
+    }
+
+    void Tab::_ApplyContextMenuItemStates(const Windows::Foundation::Collections::IVector<Controls::MenuFlyoutItemBase>& items)
+    {
+        for (const auto& item : items)
+        {
+            if (item.try_as<Controls::MenuFlyoutSeparator>())
+            {
+                continue;
+            }
+            const auto state = std::find_if(_contextMenuItemStates.begin(), _contextMenuItemStates.end(), [&](const auto& candidate) {
+                return candidate.item == item;
+            });
+            // Disabled submenu ancestors coerce IsEnabled; retain each item's own value.
+            const auto enabled = state != _contextMenuItemStates.end() ?
+                                     state->contextualEnabled :
+                                     winrt::unbox_value_or<bool>(item.ReadLocalValue(Controls::Control::IsEnabledProperty()), true);
+            _SetContextMenuItemEnabled(item, enabled);
+            if (const auto group = item.try_as<Controls::MenuFlyoutSubItem>())
+            {
+                _ApplyContextMenuItemStates(group.Items());
+            }
+        }
     }
 
     bool Tab::CanKeepRunning() const
@@ -2571,7 +2587,7 @@ namespace winrt::TerminalApp::implementation
     {
         const auto available = _isVerticalTabLayout && CanKeepRunning();
         _pinMenuItem.Visibility(available ? WUX::Visibility::Visible : WUX::Visibility::Collapsed);
-        _pinMenuItem.IsEnabled(available && !_tabListPositionOperationsRestricted);
+        _SetContextMenuItemEnabled(_pinMenuItem, available && !_tabListPositionOperationsRestricted);
         const auto label = IsPinned() ? RS_(L"UnpinTabText") : RS_(L"PinTabText");
         _pinMenuItem.Text(label);
         const auto tooltip = IsPinned() ? RS_(L"UnpinTabToolTip") : RS_(L"PinTabToolTip");
@@ -2583,7 +2599,7 @@ namespace winrt::TerminalApp::implementation
     {
         const auto available = _isVerticalTabLayout && CanKeepRunning();
         _keepRunningMenuItem.Visibility(available ? WUX::Visibility::Visible : WUX::Visibility::Collapsed);
-        _keepRunningMenuItem.IsEnabled(available);
+        _SetContextMenuItemEnabled(_keepRunningMenuItem, available);
         const auto enabled = KeepRunning();
         _keepRunningMenuItem.Text(enabled ? RS_(L"TurnOffKeepTabRunningText") : RS_(L"KeepTabRunningText"));
         _keepRunningMenuItem.Icon().as<Controls::FontIcon>().Glyph(enabled ? L"\xE711" : L"\xE8EE");
@@ -2602,17 +2618,10 @@ namespace winrt::TerminalApp::implementation
         }
 
         _tabPointerInteractionRestricted = restricted;
-        if (restricted)
+        if (_contextMenuFlyout)
         {
-            if (_contextMenuFlyout)
-            {
-                _contextMenuFlyout.Hide();
-            }
-            TabViewItem().ContextFlyout(nullptr);
-        }
-        else
-        {
-            TabViewItem().ContextFlyout(_contextMenuFlyout);
+            _contextMenuFlyout.Hide();
+            _ApplyContextMenuItemStates(_contextMenuFlyout.Items());
         }
     }
 
@@ -2628,16 +2637,16 @@ namespace winrt::TerminalApp::implementation
         const auto numOfTabs = TabViewNumTabs();
 
         // enabled if there are other tabs
-        _closeOtherTabsMenuItem.IsEnabled(!_tabListPositionOperationsRestricted && numOfTabs > 1);
+        _SetContextMenuItemEnabled(_closeOtherTabsMenuItem, !_tabListPositionOperationsRestricted && numOfTabs > 1);
 
         // enabled if there are other tabs on the right
-        _closeTabsAfterMenuItem.IsEnabled(!_tabListPositionOperationsRestricted && tabIndex < numOfTabs - 1);
+        _SetContextMenuItemEnabled(_closeTabsAfterMenuItem, !_tabListPositionOperationsRestricted && tabIndex < numOfTabs - 1);
 
         // enabled if not left-most tab
-        _moveLeftMenuItem.IsEnabled(!_tabMoveRestricted && (_visibleMoveTargets ? _visibleMoveTargets->first : tabIndex > (IsPinned() ? 0u : _pinnedTabCount)));
+        _SetContextMenuItemEnabled(_moveLeftMenuItem, !_tabMoveRestricted && (_visibleMoveTargets ? _visibleMoveTargets->first : tabIndex > (IsPinned() ? 0u : _pinnedTabCount)));
 
         // enabled if not last tab
-        _moveRightMenuItem.IsEnabled(!_tabMoveRestricted && (_visibleMoveTargets ? _visibleMoveTargets->second : tabIndex + 1 < (IsPinned() ? _pinnedTabCount : numOfTabs)));
+        _SetContextMenuItemEnabled(_moveRightMenuItem, !_tabMoveRestricted && (_visibleMoveTargets ? _visibleMoveTargets->second : tabIndex + 1 < (IsPinned() ? _pinnedTabCount : numOfTabs)));
     }
 
     void Tab::UpdateTabViewIndex(const uint32_t idx, const uint32_t numTabs, const uint32_t pinnedCount)
