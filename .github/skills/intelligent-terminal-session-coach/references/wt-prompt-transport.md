@@ -14,8 +14,11 @@ client cannot be verified, skip WT queries. Use known, explicit targets.
   does not establish the worker's conversation or prove progress.
 - **ACP helper:** Resolve the actual running host's
   [runtime state directory](../../../../AGENTS.md#runtime-data-and-diagnostics).
-  Use trusted live session or attachment evidence that binds the verified
-  provider, location, and ACP `session_id` to the current helper pane GUID.
+  Bind the current helper pane GUID to the live agent instance using trusted
+  session or attachment evidence. Use the full history key (provider,
+  execution location, ACP `session_id`, and `session_universe` where present)
+  for history and receipt reads. Do not guess the history store or fall back
+  to a raw session ID when the full identity is unresolved.
   A bounded read of `agent-pane-sessions.jsonl` may locate a candidate, but
   the index can be stale after resume and is not required.
   `& $verifiedWtcli --json pane-status -t $paneGuid` can confirm pane liveness,
