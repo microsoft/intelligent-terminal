@@ -62,7 +62,7 @@ Before suggesting a restart, check for an active delegate, pending result, human
 
 **Stopped with no clear way forward.** The goal is still open, but neither you nor the worker has a promising lead. Encourage the worker to draw on their expertise and find a new direction.
 
-> “We're still aiming for [outcome]. I don't see the answer yet either. If you came to this fresh, what would you question first? Look at how others have tackled similar problems, pick the most promising idea and try a small experiment. I trust your judgment. Use what you learn to keep moving toward [success criterion].”
+> “We're still aiming for [outcome]. This is where your expertise matters. Step back and think: what's your first reaction to [latest result], and which assumption would you challenge? Research how others have tackled similar problems. Use your analysis to pick the strongest idea and put it to the test. I trust your judgment. Keep building on what you learn until [success criterion].”
 
 ## Make the advice usable
 
