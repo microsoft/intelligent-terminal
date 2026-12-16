@@ -1652,8 +1652,14 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Dè bu chòir fosgladh a-rithist nuair a chuireas tu an tèirmineal air bhog a-rithist?</value>
+    <value>Dè bu chòir dhan tèirmineal a chumail tron ùrachadh?</value>
     <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Bidh seo an sàs cuideachd nuair a chuireas tu an tèirmineal air bhog san àm ri teachd)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Thèid do roghainn a shàbhaladh sna roghainnean Tòiseachadh. Ma bheir thu air ais an co-dhealbhachd no an t-susbaint, cha lean na h-àitheantan a bha a’ ruith orra.</value>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Cha b’ urrainn dhuinn an t-ùrachadh ullachadh. Cha deach na seiseanan agad a dhùnadh. Feuch ris a-rithist an ceann greis.</value>

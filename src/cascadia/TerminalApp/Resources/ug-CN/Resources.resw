@@ -1631,8 +1631,14 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>تېرمىنالنى قايتا ئاچقاندا، نېمە قايتا ئېچىلسۇن؟</value>
+    <value>يېڭىلاش جەريانىدا تېرمىنال نېمىنى ساقلاپ قالسۇن؟</value>
     <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(تېرمىنالنى كېيىن ئاچقاندىمۇ قوللىنىلىدۇ)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>تاللىشىڭىز «قوزغىتىش» تەڭشەكلىرىدە ساقلىنىدۇ. جايلاشتۇرۇش ياكى مەزمۇن ئەسلىگە كەلتۈرۈلگەندە، ئىجرا بولۇۋاتقان بۇيرۇقلار داۋاملاشمايدۇ.</value>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>يېڭىلانمىنى تەييارلىغىلى بولمىدى. سۆھبەتلىرىڭىز تاقالمىدى. سەل تۇرۇپ قايتا سىناڭ.</value>

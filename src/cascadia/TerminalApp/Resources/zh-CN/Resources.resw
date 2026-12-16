@@ -1788,8 +1788,14 @@
     <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>再次启动终端时，你希望重新打开什么？</value>
+    <value>你希望终端在更新后保留哪些内容？</value>
     <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>（也适用于之后的每次启动）</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>你的选择将保存在“启动”设置中。还原布局或内容不会继续执行原来正在运行的命令。</value>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>无法准备更新。你的会话尚未关闭。请稍后重试。</value>

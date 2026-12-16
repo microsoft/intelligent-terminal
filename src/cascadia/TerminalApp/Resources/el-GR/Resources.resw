@@ -1652,8 +1652,14 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Τι θέλετε να ανοίξει ξανά όταν εκκινήσετε πάλι το Τερματικό;</value>
+    <value>Τι θέλετε να διατηρήσει το Τερματικό κατά την ενημέρωση;</value>
     <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Ισχύει και για μελλοντικές εκκινήσεις)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Η επιλογή σας αποθηκεύεται στις ρυθμίσεις «Εκκίνηση». Η επαναφορά της διάταξης ή του περιεχομένου δεν συνεχίζει την εκτέλεση εντολών που εκτελούνταν.</value>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Δεν ήταν δυνατή η προετοιμασία της ενημέρωσης. Οι συνεδρίες σας δεν έχουν κλείσει. Δοκιμάστε ξανά αργότερα.</value>

@@ -1761,8 +1761,14 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>[!! &#x202e;What should reopen when you start Terminal again?&#x202c; !!]</value>
+    <value>[!! &#x202e;What should Terminal keep through the update?&#x202c; !!]</value>
     <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>[!! &#x202e;(Also applies to future launches)&#x202c; !!]</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>[!! &#x202e;Your choice is saved in Startup settings. Restoring the layout or content does not resume running commands.&#x202c; !!]</value>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>[!! &#x202e;The update could not be prepared. Your sessions have not been closed. Try again later.&#x202c; !!]</value>

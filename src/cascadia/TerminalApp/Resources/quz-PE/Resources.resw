@@ -1652,8 +1652,14 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Terminalta yapamanta qallariqtiyki, imataq yapamanta kicharikunan?</value>
+    <value>Musuqyachiy ukhupi, imataq Terminal waqaychanan?</value>
     <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Qhipa qallariykunapipas llamk'anqa)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Akllasqayki Qallariy nisqa churanakunapi waqaychasqa kachkan. T'uqu churanata utaq ukhupi kaqta kutichiyqa manam llamk'achkaq kamachiykunata qatichinchu.</value>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Musuqyachiyta mana wakichiyta atikurqanchu. Llamk'ay mit'aykikuna mana wichq'asqachu kachkan. Qhipaman hukmanta kallpachakuy.</value>

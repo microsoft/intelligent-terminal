@@ -1768,8 +1768,14 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>ನೀವು ಟರ್ಮಿನಲ್ ಅನ್ನು ಮತ್ತೆ ಪ್ರಾರಂಭಿಸಿದಾಗ ಏನು ಮರುತೆರೆಯಬೇಕು?</value>
+    <value>ನವೀಕರಣದ ಸಮಯದಲ್ಲಿ ಟರ್ಮಿನಲ್ ಏನನ್ನು ಉಳಿಸಿಕೊಳ್ಳಬೇಕು?</value>
     <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(ಮುಂದೆ ಟರ್ಮಿನಲ್ ಪ್ರಾರಂಭಿಸಿದಾಗಲೂ ಅನ್ವಯಿಸುತ್ತದೆ)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>ನಿಮ್ಮ ಆಯ್ಕೆಯನ್ನು ‘ಪ್ರಾರಂಭ’ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಉಳಿಸಲಾಗುತ್ತದೆ. ವಿನ್ಯಾಸ ಅಥವಾ ವಿಷಯವನ್ನು ಮರುಸ್ಥಾಪಿಸಿದರೂ ಚಾಲನೆಯಲ್ಲಿದ್ದ ಆಜ್ಞೆಗಳು ಮುಂದುವರಿಯುವುದಿಲ್ಲ.</value>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>ನವೀಕರಣವನ್ನು ಸಿದ್ಧಪಡಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಸೆಷನ್‌ಗಳನ್ನು ಮುಚ್ಚಲಾಗಿಲ್ಲ. ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</value>

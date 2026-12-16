@@ -1152,6 +1152,14 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>What should Terminal keep through the update?</value>
     <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
   </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Also applies to future launches)</value>
+    <comment>Short parenthetical under the update confirmation question. The startup choice applies every time the user launches Terminal after the update. It does not restart Terminal automatically.</comment>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Your choice is saved in Startup settings. Restoring the layout or content does not resume running commands.</value>
+    <comment>Tooltip and accessible help for the startup preference dropdown in the update confirmation. Use the existing localized name of the Startup settings page. A restore choice saves the startup preference, not the state of running commands.</comment>
+  </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>The update could not be prepared. Your sessions have not been closed. Try again later.</value>
     <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>

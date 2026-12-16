@@ -858,8 +858,14 @@
     <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>O que pretende reabrir quando voltar a iniciar o Terminal?</value>
+    <value>O que pretende que o Terminal mantenha durante a atualização?</value>
     <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Também se aplica a futuros arranques)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>A sua escolha é guardada nas definições de arranque. Restaurar o esquema ou o conteúdo não retoma os comandos em execução.</value>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Não foi possível preparar a atualização. As suas sessões não foram fechadas. Tente novamente mais tarde.</value>

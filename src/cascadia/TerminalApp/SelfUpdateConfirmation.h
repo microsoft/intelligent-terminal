@@ -54,13 +54,24 @@ namespace TerminalApp
                 TextBlock label;
                 label.Text(app.GetLocalizedString(L"SelfUpdateRestoreLayoutReminder"));
                 label.TextWrapping(TextWrapping::Wrap);
-                label.VerticalAlignment(VerticalAlignment::Center);
-                choice.Children().Append(label);
+                StackPanel caption;
+                caption.Spacing(4);
+                caption.VerticalAlignment(VerticalAlignment::Center);
+                caption.Children().Append(label);
+                TextBlock hint;
+                hint.Text(app.GetLocalizedString(L"SelfUpdateStartupPersistenceHint"));
+                hint.TextWrapping(TextWrapping::Wrap);
+                caption.Children().Append(hint);
+                choice.Children().Append(caption);
                 StartupChoice = ComboBox{};
                 StartupChoice.HorizontalAlignment(HorizontalAlignment::Left);
+                StartupChoice.VerticalAlignment(VerticalAlignment::Center);
                 StartupChoice.MaxWidth(340);
                 Automation::AutomationProperties::SetLabeledBy(StartupChoice, label);
                 Automation::AutomationProperties::SetName(StartupChoice, label.Text());
+                const auto help = app.GetLocalizedString(L"SelfUpdateStartupChoiceHelp");
+                Automation::AutomationProperties::SetHelpText(StartupChoice, help);
+                ToolTipService::SetToolTip(StartupChoice, box_value(help));
                 for (const auto& [mode, key] : {
                          std::pair{ Preference::DefaultProfile, L"Globals_FirstWindowPreferenceDefaultProfile/Content" },
                          std::pair{ Preference::PersistedLayout, L"Globals_FirstWindowPreferencePersistedLayout/Content" },
@@ -77,8 +88,8 @@ namespace TerminalApp
                     StartupChoice.Items().Append(item);
                 }
                 StartupChoice.SelectedIndex(2);
-                const auto arrange = [weakLabel = make_weak(label), weakChoice = make_weak(StartupChoice)](const Grid& grid, const double width) {
-                    if (const auto caption = weakLabel.get(); caption)
+                const auto arrange = [weakCaption = make_weak(caption), weakChoice = make_weak(StartupChoice)](const Grid& grid, const double width) {
+                    if (const auto caption = weakCaption.get(); caption)
                     {
                         if (const auto input = weakChoice.get())
                         {

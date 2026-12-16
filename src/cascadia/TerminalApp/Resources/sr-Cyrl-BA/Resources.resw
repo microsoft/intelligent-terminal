@@ -725,8 +725,14 @@
     <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Шта треба да се поново отвори када поново покренете Терминал?</value>
+    <value>Шта Терминал треба да сачува током ажурирања?</value>
     <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Важи и при будућим покретањима)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Ваш избор се чува у поставкама „Покретање“. Враћање распореда или садржаја не наставља извршавање команди које су биле у току.</value>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Ажурирање није било могуће припремити. Ваше сесије нису затворене. Покушајте поново касније.</value>

@@ -1769,8 +1769,14 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>तपाईंले टर्मिनल फेरि सुरु गर्दा के फेरि खोल्ने?</value>
+    <value>अद्यावधिक गर्दा टर्मिनलले के सुरक्षित राखोस्?</value>
     <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(पछि टर्मिनल सुरु गर्दा पनि लागू हुन्छ)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>तपाईंको छनोट ‘सुरुआत’ सेटिङमा सुरक्षित हुन्छ। लेआउट वा सामग्री पुनर्स्थापना गर्दा चलिरहेका आदेशहरू फेरि चल्न थाल्दैनन्।</value>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>अद्यावधिक तयार गर्न सकिएन। तपाईंका सत्रहरू बन्द गरिएका छैनन्। पछि फेरि प्रयास गर्नुहोस्।</value>

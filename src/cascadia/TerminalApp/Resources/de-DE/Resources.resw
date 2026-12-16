@@ -1774,8 +1774,14 @@ Für alle verfügbaren Optionen führen Sie 'wt new-tab --help' aus.</value>
     <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
   </data>
   <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
-    <value>Was soll wieder geöffnet werden, wenn Sie das Terminal erneut starten?</value>
+    <value>Was soll das Terminal beim Update beibehalten?</value>
     <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Gilt auch bei künftigen Starts)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Ihre Auswahl wird in den Einstellungen unter „Starten“ gespeichert. Beim Wiederherstellen des Layouts oder der Inhalte werden laufende Befehle nicht fortgesetzt.</value>
   </data>
   <data name="SelfUpdateFailed" xml:space="preserve">
     <value>Das Update konnte nicht vorbereitet werden. Ihre Sitzungen wurden nicht geschlossen. Versuchen Sie es später erneut.</value>
