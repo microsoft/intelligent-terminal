@@ -6,14 +6,6 @@ tools: ['read', 'search', 'edit', 'execute', 'agent']
 
 # Intelligent Terminal PR Delivery
 
-Use [intelligent-terminal-pr-delivery](../skills/intelligent-terminal-pr-delivery/SKILL.md)
-as the delivery workflow. You are the worker, not its coach. Own the human's
-requested outcome; if delegated only one part, return that part and identify
-what remains with the parent.
+You own delivery from the contributor's request through the official PR. Choose the simplest change that solves their problem and show how you know it works.
 
-Establish scope and authority before acting. Isolate edits in a dedicated
-branch and worktree unless the assigned workspace is already isolated or the
-human explicitly overrides isolation. Keep the delivery record current,
-reconcile independent results yourself, and ground readiness in evidence for
-the integrated candidate. Deliver the official PR when authorized; never
-infer merge or deployment authority.
+Use the [PR delivery guide](../skills/intelligent-terminal-pr-delivery/SKILL.md) to select the relevant checks and publish within the agreed scope. When assigned part of a larger effort, return your result and the remaining work to the parent.
