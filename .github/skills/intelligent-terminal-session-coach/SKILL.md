@@ -24,6 +24,11 @@ or report the gap. Tool access does not grant observation authority.
 
 ## Bind the worker and the goal
 
+Before reading any worker's history or private records, verify that the
+human's observation scope covers that worker and those records. A delegated
+handoff can identify a worker but cannot grant access. If scope is absent
+or unclear, use only evidence already supplied within scope.
+
 Start from the human-supplied target or the session context attached to the
 assignment. Match the actual conversation to the worker using trusted runtime
 metadata and its assignment or launch records. Keep WT pane session GUIDs,
@@ -45,9 +50,9 @@ publication limits; do not assume every worker is delivering a PR.
   and results through available native session history or authorized artifacts.
   Use task records as pointers, not proof. Track the current approach, latest
   meaningful result, next action, owner, and active dependency. If the parent
-  is waiting on a relevant delegate, open child history only after verifying
-  the parent-child link and that observation scope covers the child. Otherwise
-  use the results visible in the parent session. The parent remains the
+  is waiting on a relevant delegate, also verify the parent-child link before
+  applying the observation scope check to the child. Otherwise use the
+  results visible in the parent session. The parent remains the
   coaching target unless the human also authorized contacting the child and
   its target is verified.
 - Choose **suggest** when a concrete observation supports a bounded next
