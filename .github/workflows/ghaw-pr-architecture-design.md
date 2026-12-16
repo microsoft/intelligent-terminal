@@ -241,8 +241,10 @@ Counting exclusions are not review exclusions; inspect supporting excluded
 changes where they affect a traced design consequence.
 
 Request exactly one `add_comment` on the triggering PR with the skill's report.
-Start its body with `## Architecture and design review` and the full comparison
-base and reviewed head SHAs. Include immutable source links using
+For this PR comment only, the shared Report format takes precedence over the
+imported agent and skill's layout guidance. Keep the skill's review content
+and evidence requirements. Identify the architecture and design review in the
+scope. Include the full comparison
+base and reviewed head SHAs and immutable source links using
 `${{ github.server_url }}/${{ github.repository }}/blob/<revision>/<path>#L<line>`.
-Report accepted tradeoffs and coverage gaps even when no finding is supported.
 This workflow provides advice, not approval, repairs or build/test validation.
