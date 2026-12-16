@@ -63,7 +63,7 @@ jobs:
         with:
           script: |
             const { pathToFileURL } = require('node:url');
-            const { validateCiDefinition, validateCiRun, validateCiPull } = await import(pathToFileURL(
+            const { nativeBuildsSkipped, validateCiDefinition, validateCiRun, validateCiPull } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/.github/skills/ghaw-pr-security/scripts/security-review.mjs`));
             const trustedSha = process.env.TRUSTED_CI_SHA;
             if (!/^[0-9a-f]{40}$/.test(trustedSha || '')) throw Error('Missing trusted CI revision.');
@@ -93,6 +93,7 @@ jobs:
             const pr = (await github.rest.pulls.get({ ...context.repo, pull_number: candidates[0].number })).data;
             validateCiPull(pr, run, { ...identity, prNumber: pr.number });
             for (const [key, value] of Object.entries({
+              native_builds_skipped: await nativeBuildsSkipped(github, context.repo, run, trustedSha),
               pr_number: pr.number, head_sha: pr.head.sha, base_sha: pr.base.sha,
               head_ref: pr.head.ref, head_repo: pr.head.repo.full_name, base_ref: pr.base.ref,
               ci_run_id: run.id, ci_run_attempt: run.run_attempt,
@@ -129,8 +130,14 @@ jobs:
           HEAD_SHA: ${{ steps.admission.outputs.head_sha }}
           PR_NUMBER: ${{ steps.admission.outputs.pr_number }}
           SAME_REPO: 'true'
+          NATIVE_BUILDS_SKIPPED: ${{ steps.admission.outputs.native_builds_skipped }}
         run: |
           set -euo pipefail
+          if [ "$NATIVE_BUILDS_SKIPPED" = true ]; then
+            echo "applicable=skipped" >> "$GITHUB_OUTPUT"
+            echo "Verified no-build CI; no native evidence to review." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
           [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -567,6 +574,7 @@ jobs:
             if (!/^[0-9a-f]{40}$/.test(sha || '') ||
                 !/^[1-9][0-9]*$/.test(process.env.PR_NUMBER || '') ||
                 !/^[1-9][0-9]*$/.test(process.env.REVIEW_CHECK_ID || '')) throw Error('Invalid admitted review identity.');
+            const buildsSkipped = process.env.SCOPE_APPLICABLE === 'skipped';
             const notRequired = process.env.ANALYSIS_RESULT === 'success' && process.env.SCOPE_APPLICABLE === 'false';
             const reviewed = process.env.CANONICAL_RESULT === 'success' &&
               ['true', 'false'].includes(process.env.REVIEW_BLOCKING);
@@ -581,12 +589,14 @@ jobs:
               conclusion: notRequired || (completed && !blocking) ? 'success' :
                 blocking ? 'failure' : 'neutral',
               output: {
-                title: notRequired ? 'Review not required' : blocking ? 'Changes required' :
+                title: buildsSkipped ? 'Native-backed review skipped' :
+                  notRequired ? 'Review not required' : blocking ? 'Changes required' :
                   completed ? 'Review completed' : 'Security review unavailable',
-                summary: notRequired ? 'No security-relevant surface; AI review not required.' :
+                summary: buildsSkipped ? 'Verified no-build CI. No security conclusion is reported; source review is still applicable.' :
+                  notRequired ? 'No security-relevant surface; AI review not required.' :
                   blocking ? 'Review completed with unresolved HIGH findings; changes are required.' :
                   completed ? 'See the published report for findings and proposals.' :
                   `The optional AI review result is unavailable. No security conclusion is reported. [Run diagnostics](${diagnostics}).`,
               },
-              details_url: notRequired || reviewed ? runUrl : diagnostics,
+              details_url: buildsSkipped || notRequired || reviewed ? runUrl : diagnostics,
             });
