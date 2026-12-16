@@ -1439,12 +1439,17 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         namespace Wta = ::Microsoft::Terminal::WtaProcess;
         const auto policy = HookPolicy::GetSnapshot();
         const auto allowClaude = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"claude", *policy);
+        const auto allowCopilot = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"copilot", *policy);
         auto environment = Wta::BuildExtendedPathEnvBlock();
         std::wstring args{ L"hooks restore-sessions --cancel-event " };
         args.append(request->name);
         if (allowClaude)
         {
             args.append(L" --allow-claude");
+        }
+        if (allowCopilot)
+        {
+            args.append(L" --allow-copilot");
         }
         Wta::CaptureResult result;
         if (request->event && HookPolicy::IsAgentSessionHooksAllowed() && ReadStoredSessionsSetting() != false)

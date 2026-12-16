@@ -180,8 +180,9 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
             HooksAction::Install { cli, force } => hooks::run_install(cli, force, json_mode),
             HooksAction::RestoreSessions {
                 allow_claude,
+                allow_copilot,
                 cancel_event,
-            } => hooks::run_restore_sessions(allow_claude, &cancel_event),
+            } => hooks::run_restore_sessions(allow_claude, allow_copilot, &cancel_event),
             HooksAction::Status => hooks::run_status(json_mode),
             HooksAction::Uninstall { cli } => hooks::run_uninstall(cli, json_mode),
         },

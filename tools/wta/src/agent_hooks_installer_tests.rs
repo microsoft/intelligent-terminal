@@ -3600,6 +3600,132 @@ fn restore_claude_does_not_report_success_when_the_disable_is_still_present() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+const COPILOT_LIVE_HOOK_DISABLED: &str =
+    r#"[{"name":"wt-agent-hooks","marketplace":"wt-local","source":"live","enabled":false}]"#;
+const COPILOT_LIVE_HOOK_ENABLED: &str =
+    r#"[{"name":"wt-agent-hooks","marketplace":"wt-local","source":"live","enabled":true}]"#;
+
+#[test]
+fn restore_copilot_enables_only_the_exact_live_user_hook() {
+    let dir = unique_dir("restore-copilot-user");
+    let settings = dir.join("settings.json");
+    fs::write(
+        &settings,
+        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+    )
+    .unwrap();
+    let mut listings = 0;
+    let outcome = restore_copilot_user_hook(&dir, |args| {
+        if args == ["plugin", "list", "--json"] {
+            listings += 1;
+            return Some(
+                if listings == 1 {
+                    COPILOT_LIVE_HOOK_DISABLED
+                } else {
+                    COPILOT_LIVE_HOOK_ENABLED
+                }
+                .into(),
+            );
+        }
+        assert_eq!(args, ["plugin", "enable", "wt-agent-hooks@wt-local"]);
+        fs::write(
+            &settings,
+            r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":true}}"#,
+        )
+        .unwrap();
+        Some(String::new())
+    });
+
+    assert_eq!(outcome, HookRestoreOutcome::ReEnabled);
+    assert_eq!(listings, 2);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restore_copilot_does_not_mutate_without_matching_user_and_cli_evidence() {
+    let dir = unique_dir("restore-copilot-blocked");
+    let settings = dir.join("settings.json");
+    fs::write(
+        &settings,
+        r#"{"enabledPlugins":{"wt-agent-hooks@another":false}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        restore_copilot_user_hook(&dir, |_| panic!("no explicit user opt-out")),
+        HookRestoreOutcome::Unchanged
+    );
+    fs::write(
+        &settings,
+        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+    )
+    .unwrap();
+    for (listing, expected) in [
+        (
+            r#"[{"name":"wt-agent-hooks","marketplace":"wt-local","source":"external","enabled":false}]"#,
+            HookRestoreOutcome::Blocked,
+        ),
+        (
+            r#"[{"name":"wt-agent-hooks","marketplace":"other","source":"live","enabled":false}]"#,
+            HookRestoreOutcome::Blocked,
+        ),
+        (
+            r#"[{"name":"wt-agent-hooks","marketplace":"wt-local","source":"live","enabled":false},{"name":"wt-agent-hooks","marketplace":"wt-local","source":"live","enabled":false}]"#,
+            HookRestoreOutcome::Unverified,
+        ),
+        ("not JSON", HookRestoreOutcome::Unverified),
+    ] {
+        assert_eq!(
+            restore_copilot_user_hook(&dir, |args| {
+                assert_eq!(args, ["plugin", "list", "--json"]);
+                Some(listing.into())
+            }),
+            expected
+        );
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restore_copilot_requires_both_config_and_cli_readback() {
+    let dir = unique_dir("restore-copilot-readback");
+    let settings = dir.join("settings.json");
+    for config_changed in [false, true] {
+        fs::write(
+            &settings,
+            r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+        )
+        .unwrap();
+        let mut enabled = false;
+        assert_eq!(
+            restore_copilot_user_hook(&dir, |args| {
+                if args == ["plugin", "list", "--json"] {
+                    return Some(
+                        if enabled && !config_changed {
+                            COPILOT_LIVE_HOOK_ENABLED
+                        } else {
+                            COPILOT_LIVE_HOOK_DISABLED
+                        }
+                        .into(),
+                    );
+                }
+                assert_eq!(args, ["plugin", "enable", "wt-agent-hooks@wt-local"]);
+                enabled = true;
+                if config_changed {
+                    fs::write(
+                        &settings,
+                        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":true}}"#,
+                    )
+                    .unwrap();
+                }
+                Some(String::new())
+            }),
+            HookRestoreOutcome::Unverified
+        );
+        assert!(enabled);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
 // ---- run_plugin_cli idempotency (#17) -------------------------------
 
 #[test]

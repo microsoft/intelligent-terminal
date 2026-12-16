@@ -976,19 +976,9 @@ pub(crate) enum HookRestoreOutcome {
 
 fn restore_claude_user_hook(
     config_dir: &Path,
-    mut run: impl FnMut(&[&str]) -> Option<String>,
+    run: impl FnMut(&[&str]) -> Option<String>,
 ) -> HookRestoreOutcome {
-    use HookRestoreOutcome::*;
-
     let plugin_id = format!("{PLUGIN_NAME}@{MARKETPLACE_NAME}");
-    let setting = || {
-        read_hook_config(&config_dir.join("settings.json"))?
-            .as_ref()
-            .and_then(|config| config.get("enabledPlugins"))
-            .and_then(|plugins| plugins.get(&plugin_id))
-            .map(|enabled| enabled.as_bool().ok_or(()))
-            .transpose()
-    };
     let user_install_enabled = |stdout: &str| {
         let rows: Vec<Value> = serde_json::from_str(stdout).map_err(|_| ())?;
         let mut user_rows = rows.iter().filter(|row| {
@@ -1003,6 +993,62 @@ fn restore_claude_user_hook(
             return Err(());
         }
         Ok(enabled)
+    };
+    restore_user_hook(
+        config_dir,
+        &plugin_id,
+        &["plugin", "enable", &plugin_id, "--scope", "user"],
+        user_install_enabled,
+        run,
+    )
+}
+
+fn restore_copilot_user_hook(
+    config_dir: &Path,
+    run: impl FnMut(&[&str]) -> Option<String>,
+) -> HookRestoreOutcome {
+    let plugin_id = format!("{PLUGIN_NAME}@{MARKETPLACE_NAME}");
+    let user_install_enabled = |stdout: &str| {
+        let rows: Vec<Value> = serde_json::from_str(stdout).map_err(|_| ())?;
+        let mut matches = rows.iter().filter(|row| {
+            row.get("name").and_then(Value::as_str) == Some(PLUGIN_NAME)
+                && row.get("marketplace").and_then(Value::as_str) == Some(MARKETPLACE_NAME)
+        });
+        let row = matches.next();
+        if matches.next().is_some() {
+            return Err(());
+        }
+        // Only the live marketplace install is paired with the user settings switch.
+        row.filter(|row| row.get("source").and_then(Value::as_str) == Some("live"))
+            .map(|row| row.get("enabled").and_then(Value::as_bool).ok_or(()))
+            .transpose()
+    };
+    restore_user_hook(
+        config_dir,
+        &plugin_id,
+        &["plugin", "enable", &plugin_id],
+        user_install_enabled,
+        run,
+    )
+}
+
+fn restore_user_hook(
+    config_dir: &Path,
+    plugin_id: &str,
+    enable_args: &[&str],
+    user_install_enabled: impl Fn(&str) -> Result<Option<bool>, ()>,
+    mut run: impl FnMut(&[&str]) -> Option<String>,
+) -> HookRestoreOutcome {
+    use HookRestoreOutcome::*;
+
+    let settings = config_dir.join("settings.json");
+    let setting = || {
+        read_hook_config(&settings)?
+            .as_ref()
+            .and_then(|config| config.get("enabledPlugins"))
+            .and_then(|plugins| plugins.get(plugin_id))
+            .map(|enabled| enabled.as_bool().ok_or(()))
+            .transpose()
     };
     let list_args = ["plugin", "list", "--json"];
 
@@ -1025,7 +1071,7 @@ fn restore_claude_user_hook(
         Ok(_) => return Unchanged,
         Err(()) => return Unverified,
     }
-    if run(&["plugin", "enable", &plugin_id, "--scope", "user"]).is_none() {
+    if run(enable_args).is_none() {
         return Failed;
     }
     let now_enabled = run(&list_args).and_then(|after| user_install_enabled(&after).ok().flatten());
@@ -1038,6 +1084,7 @@ fn restore_claude_user_hook(
 
 pub(crate) fn restore_session_hooks(
     allow_claude: bool,
+    allow_copilot: bool,
     active: impl Fn() -> bool,
 ) -> Vec<(&'static str, HookRestoreOutcome)> {
     use HookRestoreOutcome::*;
@@ -1046,7 +1093,13 @@ pub(crate) fn restore_session_hooks(
         return Vec::new();
     }
     let Some(home) = home_dir() else {
-        return vec![(CliKind::Claude.name(), Unverified)];
+        return [
+            (CliKind::Claude, allow_claude),
+            (CliKind::Copilot, allow_copilot),
+        ]
+        .into_iter()
+        .filter_map(|(kind, allowed)| allowed.then_some((kind.name(), Unverified)))
+        .collect();
     };
     let guard = acquire_hook_mutation_mutex();
     CliKind::ALL
@@ -1056,22 +1109,30 @@ pub(crate) fn restore_session_hooks(
         .filter(|kind| preserve_hook_config(*kind, &home))
         .filter(|kind| cli_binary_on_path(*kind))
         .map(|kind| {
+            let run = |args: &[&str]| {
+                if !active() {
+                    return None;
+                }
+                run_plugin_cli_capture(kind.executable(), args)
+                    .ok()
+                    .filter(|result| result.success)
+                    .map(|result| result.stdout)
+            };
             let outcome = match kind {
                 CliKind::Claude if allow_claude && guard.is_ok() => {
                     let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
                         .filter(|path| !path.is_empty())
                         .map_or_else(|| home.join(".claude"), PathBuf::from);
-                    restore_claude_user_hook(&config_dir, |args| {
-                        if !active() {
-                            return None;
-                        }
-                        run_plugin_cli_capture("claude", args)
-                            .ok()
-                            .filter(|result| result.success)
-                            .map(|result| result.stdout)
-                    })
+                    restore_claude_user_hook(&config_dir, run)
+                }
+                CliKind::Copilot if allow_copilot && guard.is_ok() => {
+                    let config_dir = std::env::var_os("COPILOT_HOME")
+                        .filter(|path| !path.is_empty())
+                        .map_or_else(|| home.join(".copilot"), PathBuf::from);
+                    restore_copilot_user_hook(&config_dir, run)
                 }
                 CliKind::Claude if allow_claude => Unverified,
+                CliKind::Copilot if allow_copilot => Unverified,
                 _ => Blocked,
             };
             (kind.name(), outcome)
