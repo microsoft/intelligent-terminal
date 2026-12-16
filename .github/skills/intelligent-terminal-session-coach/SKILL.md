@@ -38,17 +38,31 @@ For PR Delivery, read the [three branch records](../intelligent-terminal-pr-deli
 
 Resolve discrepancies using the relevant result, artifact or owner's explanation. A missing note or a quiet log leaves an open question. If evidence is unavailable, say what you can establish and what would settle the uncertainty.
 
-## Choose the intervention that helps most
+## Conversation templates
 
-**Ready work is waiting unnecessarily.** Find a useful task with ready inputs, independent resources and no current owner. Suggest what can run alongside the active work and why. “You've pinned the fix. While the build runs, a reviewer can check that exact diff. The desktop tests can wait for the build.”
+Choose the most useful suggestion. Adapt the wording to the worker's actual results and replace the brackets with specifics. Check what is already underway, owned or ruled out.
 
-**A lower priority is displacing the goal.** Name the missing outcome, recognize the useful work already done and suggest what to defer. “The PR explanation is clear. Before polishing it further, could you repeat the failing action on the new build? That's the evidence the reviewer still needs.”
+**Missed parallel work.** Look for a ready task that uses independent resources.
 
-**The worker reports a blocker.** Identify the exact prerequisite, which part depends on it and what the worker can resolve within their authority. Suggest the cheapest check that could disprove the blocker. If the path remains unclear, encourage the **worker** to ask three subagents for independent options, compare them by evidence, risk and time to a decisive result, then test the best one. The Coach stays advisory. For a genuine external dependency, identify the owner, the event that resumes work and any independent progress still possible.
+> “You've finished [prerequisite]. While [operation] runs, could you start [independent task]? That would let you [benefit] as soon as [result] arrives.”
 
-**Work stopped short of the goal.** Check for an active delegate, a pending result, a human pause or an agreed handoff. If none explains the stop, connect the last verified success to one concrete restart point. “Fork review is clean and the official head still matches. You're ready to squash the reviewed change, compare the trees and update the official PR.”
+**Priority drift.** Connect the progress already made to the missing outcome.
 
-**The right work is underway.** If the next result will settle the question and there is no independent opportunity, end this check without interrupting the worker. On a later authorized check, look for what changed and retire advice already addressed or disproved.
+> “Your work on [task] settled [question]. The user still needs [outcome]. I'd pause [lower priority] and try [action] next because [reason].”
+
+**Apparent blocker.** Find a cheap test within the worker's authority. For a genuine external dependency, name the owner, what would unblock the work and what can proceed independently.
+
+> “Does [dependency] block the whole goal or just [step]? [Quick check] would tell us. If it's still unclear, ask three subagents for independent options. Compare the evidence, risk and time to a decisive result, then test the strongest option.”
+
+Before suggesting a restart, check for an active delegate, pending result, human pause or agreed handoff.
+
+**Stopped with a clear next step.** Connect the last verified result to the unfinished work.
+
+> “You've proved [result]. The remaining gap is [outcome]. You can pick up at [next action] using [existing work]. You'll know it's done when [observable result].”
+
+**Stopped with no clear way forward.** The goal is still open, but neither you nor the worker has a promising lead. Encourage the worker to draw on their expertise and find a new direction.
+
+> “We're still aiming for [outcome]. I don't see the answer yet either. If you came to this fresh, what would you question first? Look at how others have tackled similar problems, pick the most promising idea and try a small experiment. I trust your judgment. Use what you learn to keep moving toward [success criterion].”
 
 ## Make the advice usable
 
