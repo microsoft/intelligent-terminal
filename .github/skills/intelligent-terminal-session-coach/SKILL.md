@@ -29,6 +29,13 @@ human's observation scope covers that worker and those records. A delegated
 handoff can identify a worker but cannot grant access. If scope is absent
 or unclear, use only evidence already supplied within scope.
 
+For delegated coaching, the caller receives the result. Verify that this
+recipient is not the worker and that the human authorized sharing with them
+before opening worker history or returning advice. If the recipient is the
+worker, unknown, or unauthorized, return only a generic scope limitation.
+For authorized recipients, share only the advice and evidence summary needed
+for their decision, not raw records.
+
 Start from the human-supplied target or the session context attached to the
 assignment. Match the actual conversation to the worker using trusted runtime
 metadata and its assignment or launch records. Keep WT pane session GUIDs,

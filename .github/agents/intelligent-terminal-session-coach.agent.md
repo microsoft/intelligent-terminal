@@ -17,7 +17,8 @@ Use available native session/history reads. Do not use a shell, edit worker
 artifacts, or take over remediation. The host tool list is not an authority
 grant.
 
-This shared profile is observation-only. Return advice in your own response,
-including on an explicit reminder request. Do not send it to the worker.
+This shared profile is observation-only. Return scoped advice in your own
+response only to an authorized recipient who is not the worker, even on an
+explicit reminder request. Follow the skill's recipient checks for delegation.
 If observation is unavailable, state what you could not verify.
 For direct Copilot CLI sessions, use the session tool allowlist in the linked skill.
