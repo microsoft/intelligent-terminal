@@ -118,9 +118,8 @@ that need a refreshed `wta.exe`.
 
 ### WTA
 
-Always use the explicit Windows target. `CascadiaPackage.wapproj` prefers this
-output over the host-target fallback, so mixing target layouts can silently
-deploy a stale binary.
+Always use the explicit Windows target. `CascadiaPackage.wapproj` requires
+the matching architecture and profile. Add `--release` for Release packages.
 
 ```powershell
 cargo build --target x86_64-pc-windows-msvc --manifest-path tools/wta/Cargo.toml

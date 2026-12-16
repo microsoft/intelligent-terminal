@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project DefaultTargets="Build" TreatAsLocalProperty="WtaRustTarget;WtaRustProfile;WtaExplicitTargetPath" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="..\..\..\common.openconsole.props" Condition="'$(OpenConsoleDir)'==''" />
   <PropertyGroup Label="NuGet Dependencies">
     <TerminalMUX>true</TerminalMUX>
@@ -22,16 +22,16 @@
     <CppPlatform>$(Platform)</CppPlatform>
     <CppPlatform Condition="'$(Platform)'=='x86'">Win32</CppPlatform>
     <!-- Map MSBuild Platform to Rust target triple for wta.exe inclusion. -->
+    <WtaRustTarget />
     <WtaRustTarget Condition="'$(Platform)'=='x64'">x86_64-pc-windows-msvc</WtaRustTarget>
-    <WtaRustTarget Condition="'$(Platform)'=='x86'">i686-pc-windows-msvc</WtaRustTarget>
+    <WtaRustTarget Condition="'$(Platform)'=='x86' Or '$(Platform)'=='Win32'">i686-pc-windows-msvc</WtaRustTarget>
     <WtaRustTarget Condition="'$(Platform)'=='ARM64'">aarch64-pc-windows-msvc</WtaRustTarget>
-    <!-- Pick the matching Cargo profile for the package configuration so a
-         Debug F5 picks up `cargo build` output and a Release build picks up
-         the optimized release output. The opposite profile acts as a fallback. -->
+    <!-- Pick only the Cargo profile matching the package configuration. Never
+         put a Debug WTA in a Release package (or vice versa). -->
+    <WtaRustProfile />
     <WtaRustProfile Condition="'$(Configuration)'=='Debug'">debug</WtaRustProfile>
-    <WtaRustProfile Condition="'$(Configuration)'!='Debug'">release</WtaRustProfile>
-    <WtaRustFallbackProfile Condition="'$(Configuration)'=='Debug'">release</WtaRustFallbackProfile>
-    <WtaRustFallbackProfile Condition="'$(Configuration)'!='Debug'">debug</WtaRustFallbackProfile>
+    <WtaRustProfile Condition="'$(Configuration)'=='Release'">release</WtaRustProfile>
+    <WtaExplicitTargetPath>$(OpenConsoleDir)tools\wta\target\$(WtaRustTarget)\$(WtaRustProfile)\wta.exe</WtaExplicitTargetPath>
   </PropertyGroup>
   <PropertyGroup>
     <ProjectGuid>CA5CAD1A-224A-4171-B13A-F16E576FDD12</ProjectGuid>
@@ -121,35 +121,21 @@
   </ItemGroup>
   <!-- Deploy wta.exe (Rust-built WTA agent) into the package root.
        wta.exe discovers wtcli.exe as a sibling, so both must be co-located.
-       Search order, first existing wins:
-         1. target\$triple\$profile\wta.exe   (explicit target, matching profile)
-         2. target\$profile\wta.exe           (host target, matching profile)
-         3. target\$triple\$fallback\wta.exe  (explicit target, other profile)
-         4. target\$fallback\wta.exe          (host target, other profile)
-       Profile defaults to "debug" for Debug builds and "release" for everything
-       else, so a Debug F5 picks up plain `cargo build` output. -->
+       Only the explicit Rust target matching the package architecture and
+       configuration is accepted. The build fails rather than silently using a
+       host-target or cross-profile binary. -->
   <ItemGroup>
-    <Content Include="$(SolutionDir)tools\wta\target\$(WtaRustTarget)\$(WtaRustProfile)\wta.exe"
-             Condition="Exists('$(SolutionDir)tools\wta\target\$(WtaRustTarget)\$(WtaRustProfile)\wta.exe')">
-      <Link>wta.exe</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="$(SolutionDir)tools\wta\target\$(WtaRustProfile)\wta.exe"
-             Condition="!Exists('$(SolutionDir)tools\wta\target\$(WtaRustTarget)\$(WtaRustProfile)\wta.exe') And Exists('$(SolutionDir)tools\wta\target\$(WtaRustProfile)\wta.exe')">
-      <Link>wta.exe</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="$(SolutionDir)tools\wta\target\$(WtaRustTarget)\$(WtaRustFallbackProfile)\wta.exe"
-             Condition="!Exists('$(SolutionDir)tools\wta\target\$(WtaRustTarget)\$(WtaRustProfile)\wta.exe') And !Exists('$(SolutionDir)tools\wta\target\$(WtaRustProfile)\wta.exe') And Exists('$(SolutionDir)tools\wta\target\$(WtaRustTarget)\$(WtaRustFallbackProfile)\wta.exe')">
-      <Link>wta.exe</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="$(SolutionDir)tools\wta\target\$(WtaRustFallbackProfile)\wta.exe"
-             Condition="!Exists('$(SolutionDir)tools\wta\target\$(WtaRustTarget)\$(WtaRustProfile)\wta.exe') And !Exists('$(SolutionDir)tools\wta\target\$(WtaRustProfile)\wta.exe') And !Exists('$(SolutionDir)tools\wta\target\$(WtaRustTarget)\$(WtaRustFallbackProfile)\wta.exe') And Exists('$(SolutionDir)tools\wta\target\$(WtaRustFallbackProfile)\wta.exe')">
+    <Content Include="$(WtaExplicitTargetPath)" Condition="'$(WtaRustTarget)'!='' And '$(WtaRustProfile)'!=''">
       <Link>wta.exe</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
+  <Target Name="VerifyMatchingWtaBuild" BeforeTargets="PrepareForBuild;_ConvertItems">
+    <Error Condition="'$(WtaRustTarget)'=='' Or '$(WtaRustProfile)'==''"
+           Text="Unsupported WTA package configuration $(Configuration)|$(Platform). Use Debug or Release with x64, x86 (Win32), or ARM64." />
+    <Error Condition="!Exists('$(WtaExplicitTargetPath)')"
+           Text="Missing $(Configuration)|$(Platform) WTA: '$(WtaExplicitTargetPath)'. From the repository root run cargo build --manifest-path tools\wta\Cargo.toml --target $(WtaRustTarget) (add --release for Release)." />
+  </Target>
   <ItemGroup>
     <Content Include="$(SolutionDir)src\cascadia\RichTabProviders\GitStatus\provider.json">
       <Link>RichTabProviders\GitStatus\provider.json</Link>

@@ -3,7 +3,11 @@
 
 This repository's dependencies come from NuGet, vcpkg, and the vendored `oss/` tree, and are restored automatically by the build.
 
-OpenConsole.slnx may be built from within Visual Studio or from the command-line using a set of convenience scripts & tools in the **/tools** directory:
+OpenConsole.slnx may be built from within Visual Studio or from the command-line using a set of convenience scripts & tools in the **/tools** directory.
+
+Before building a solution configuration that includes CascadiaPackage, build WTA from the repository root:
+`cargo build --target x86_64-pc-windows-msvc --manifest-path tools/wta/Cargo.toml` for x64 Debug.
+For x86 use `i686-pc-windows-msvc`; for ARM64 use `aarch64-pc-windows-msvc`. Add `--release` for Release.
 
 When using Visual Studio, be sure to set up the path for code formatting. To download the required clang-format.exe file, follow one of the building instructions below and run:
 ```powershell
