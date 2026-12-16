@@ -86,13 +86,18 @@ time when available) and publication head. Do not call the thread script for
 these items. Re-triage if the report version cannot be verified or if it or
 the publication head changes, even if the link and finding ID stay the same.
 
-At steps 3 and 9, verify a report against the live PR head using trusted run
-and publication evidence. When a controller publishes after repair commits,
-check the publication head rather than discarding the report because its
-displayed review SHA predates those commits. Recheck which findings still apply.
+At steps 3 and 9, use trusted run and publication evidence to verify that
+the report or retained checkpoint covers the current comparison base and
+PR head. After a controller publishes repairs, check the publication head
+rather than the displayed pre-repair SHA, and recheck which findings still
+apply. When a verified skip retains a prior report, check that exact report
+and its dispositions instead of expecting a new comment.
 
-At step 9 in either mode, re-fetch reports after the thread check and return
-to triage if a current finding lacks a disposition. Check prerequisites, run
+At step 9 in either mode, use the thread check's `HeadOid` for the report
+check. Re-fetch reports and return to triage if a current finding lacks a
+disposition. Before declaring convergence, confirm the live head and
+comparison base still match the checked snapshot; if either changed, rerun
+both checks. Check prerequisites, run
 and report delivery for applicable workflows. A pending prerequisite or run
 is pending; a failed run or missing required report is unavailable. Neither
 counts as a clean review. Do not wait for workflows that did not apply.
