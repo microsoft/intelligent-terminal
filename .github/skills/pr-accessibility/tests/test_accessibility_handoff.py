@@ -348,7 +348,7 @@ class CompiledGraphTests(unittest.TestCase):
         self.assertNotIn("outputs.route == 'None'", condition)
         self.assertIn("triage-route", self.jobs["agent"]["needs"])
         route = self.jobs["triage-route"]
-        self.assertEqual("triage", route["needs"])
+        self.assertIn("triage", route["needs"])
         self.assertIn("steps.route.outputs.route", route["outputs"]["route"])
 
     def test_native_ci_consumption_is_independent_of_deep_selection(self):
@@ -410,8 +410,9 @@ class CompiledGraphTests(unittest.TestCase):
         self.assertLess(steps.index(download), steps.index(execution))
         publication = self.jobs["publication-admission"]
         self.assertIn("agent", publication["needs"])
-        self.assertIn("verifyCiSecurity({", publication["steps"][-1]["run"])
-        self.assertIn('producerJob: "native / Native accessibility / Native Axe.Windows smoke"', publication["steps"][-1]["run"])
+        script = publication["steps"][-1]["run"]
+        self.assertIn("verifyCiSecurity({", script)
+        self.assertIn('producerJob: "native / Native accessibility / Native Axe.Windows smoke"', script)
         self.assertIn("publication-admission", self.jobs["safe_outputs"]["needs"])
 
     def test_existing_parallel_ci_build_publishes_payload_without_a_second_build(self):

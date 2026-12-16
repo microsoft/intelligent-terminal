@@ -52,6 +52,7 @@ test('Windows native job is original-source, read-only and feeds Linux review ev
     assert.match(workflow, /if: always\(\) && !cancelled\(\) && needs\.prepare\.result == 'success'/);
     assert.match(workflow, /Read `\/tmp\/gh-aw\/native-performance\/`/);
     const native = workflow.split(/^  native_analysis:\r?\n/m)[1].split(/^  agent:\r?\n/m)[0];
+    assert.match(native, /review_mode == 'skip' \|\| needs\.activation\.outputs\.daily_ai_credits_exceeded != 'true'/);
     assert.doesNotMatch(native, /secrets\.|contents: write|Deploy|TestHost|cargo test/);
     assert.match(native, /if: always\(\)[\s\S]*?performance-native-\$\{\{ github\.run_id \}\}/);
     assert.match(workflow, /safe_outputs:[\s\S]*?needs\.native_analysis\.result == 'success' \|\| needs\.native_analysis\.result == 'skipped'/);
@@ -59,7 +60,8 @@ test('Windows native job is original-source, read-only and feeds Linux review ev
     assert.match(compiled, /^  safe_outputs:\r?\n    needs:\r?\n(?:      - .+\r?\n)*      - native_analysis\r?\n/m);
     const compiledNative = compiled.split(/^  native_analysis:\r?\n/m)[1].split(/^  [a-z_]+:\r?\n/m)[0];
     assert.match(compiledNative, /- activation/);
-    assert.match(compiledNative, /needs\.activation\.result == 'success'\s*&&\s*needs\.activation\.outputs\.daily_ai_credits_exceeded != 'true'/);
+    assert.match(compiledNative, /needs\.activation\.result == 'success'/);
+    assert.match(compiledNative, /needs\.activation\.outputs\.daily_ai_credits_exceeded != 'true'/);
     const nativeEnvironment = compiledNative.match(/^    env:\r?\n((?:      [^\r\n]*\r?\n)+)/m)?.[1];
     assert.ok(nativeEnvironment, 'the native job must override inherited telemetry bindings');
     for (const name of ['OTEL_EXPORTER_OTLP_HEADERS', 'GH_AW_OTLP_ENDPOINTS'])
