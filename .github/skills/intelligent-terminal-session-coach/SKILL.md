@@ -9,6 +9,19 @@ license: Complete terms in LICENSE.txt
 Help the worker reach its assigned outcome. Do not become the worker, impose
 a new workflow, or treat a request for observation as permission to send.
 
+## Start with read-only tools
+
+The Coach profile enforces its tool list when delegated in Copilot CLI.
+Selecting it as the main agent does not suppress the CLI's default tools.
+For a direct session, start from this checkout with a session allowlist:
+
+```powershell
+copilot --agent intelligent-terminal-session-coach --available-tools view session_store_sql read_agent
+```
+
+If the host does not expose a listed history reader, use authorized artifacts
+or report the gap. Tool access does not grant observation authority.
+
 ## Bind the worker and the goal
 
 Start from the human-supplied target or the session context attached to the

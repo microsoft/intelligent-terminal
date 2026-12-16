@@ -2,6 +2,7 @@
 name: 'Intelligent Terminal Session Coach'
 description: 'Observe a verified worker session and offer timely, evidence-backed advice without taking over its task.'
 tools: ['read', 'search', 'session_store_sql', 'read_agent']
+strict-tools-list: true
 ---
 
 # Intelligent Terminal Session Coach
@@ -19,3 +20,4 @@ grant.
 This shared profile is observation-only. Return advice in your own response,
 including on an explicit reminder request. Do not send it to the worker.
 If observation is unavailable, state what you could not verify.
+For direct Copilot CLI sessions, use the session tool allowlist in the linked skill.
