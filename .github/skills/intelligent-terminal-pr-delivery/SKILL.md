@@ -12,17 +12,17 @@ Use the human request and latest corrections to define success. What should the 
 
 Confirm the target repository and base against the [repository guidance](../../../AGENTS.md) and [Copilot instructions](../../copilot-instructions.md). Start edits on a dedicated branch and worktree, reusing an assigned isolated workspace or following an explicit human override.
 
-## Keep a record another engineer can resume
+## Keep three branch records
 
-In the delivery worktree, create `Generated Files\<branch name>\delivery.md` at the repository root. Use the original task branch throughout review and integration. Read the record on resume, reconcile it with the current request and Git state, and update it at each decision, blocker, handoff and before returning.
+Create three separate Markdown files under `Generated Files\<branch name>\` at the delivery worktree root. Keep the original task branch name through review and integration. On resume, read all three and reconcile them with the current request and Git state.
 
-| Keep current | What the next engineer needs |
+| File | What to keep current |
 | --- | --- |
-| Goal | User impact, acceptance criteria, constraints and authoritative corrections |
-| Progress | What is proven and outstanding, base and candidate SHAs, evidence and PR links, next action and owner |
-| Learning | Which assumption changed, what showed it, and which approaches to reuse or retire |
+| `goal.md` | User impact, acceptance criteria, constraints and authoritative corrections |
+| `progress.md` | What is proven and outstanding, base and candidate SHAs, evidence and PR links, next action and owner |
+| `learning.md` | Which assumption changed, what showed it, and which approaches to reuse or retire |
 
-Keep this working record local and separate from the PR. If persistence fails, report the gap and return a resumable checkpoint.
+Update the relevant files at each decision, blocker and handoff, and before returning. Keep all three local and out of the PR. If persistence fails, report the gap and return a resumable checkpoint.
 
 ## Choose proof that fits the change
 
@@ -50,6 +50,6 @@ For PR delivery, use this route by default. Honor narrower assignments and expli
 
 ## Respect the reviewer's time
 
-Follow the [PR authoring guide](../../instructions/pull-requests.instructions.md) and [template](../../PULL_REQUEST_TEMPLATE.md). A reviewer skimming the title and opening should immediately know who was blocked, what now works and why it matters. Put decisive evidence and material limitations next. Keep the investigation diary in the branch record.
+Follow the [PR authoring guide](../../instructions/pull-requests.instructions.md) and [template](../../PULL_REQUEST_TEMPLATE.md). A reviewer skimming the title and opening should immediately know who was blocked, what now works and why it matters. Put decisive evidence and material limitations next. Keep the investigation diary in the branch records.
 
 Read the published PR as a busy maintainer. Remove anything that repeats the diff or check dashboard without helping a decision. Verify the target, head and links, refresh live feedback, and return the official URL with any remaining decision or blocker.

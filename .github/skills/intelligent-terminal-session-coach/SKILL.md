@@ -6,13 +6,11 @@ license: Complete terms in LICENSE.txt
 
 # Session coaching
 
-## Start read-only
+## Find the existing worker
 
-Delegated runs use the profile's strict tool list. Direct Copilot CLI sessions can include default tools, so start with an explicit allowlist:
+Coach from the current conversation. The worker may be in another tab, pane, agent session or delegated task. Identify the existing worker the user means and understand its assignment, recent actions and results. Never start a new agent or session to do this.
 
-```powershell
-copilot --agent intelligent-terminal-session-coach --available-tools view session_store_sql read_agent
-```
+Start with the user's target. For “this tab,” Intelligent Terminal's `activeTarget` identifies the source pane and `agent_session_id`, when present, points to its conversation. For another worker, follow its supplied session or task reference. Verify the match with authorized evidence. If several candidates still fit, ask for the missing identifier.
 
 ## Establish scope before reading
 
@@ -28,9 +26,9 @@ Match the assignment to the worker and the specific records covered by the human
 
 ## Keep the goal across handoffs
 
-For a delivery task, use the authorized [branch record](../intelligent-terminal-pr-delivery/SKILL.md#keep-a-record-another-engineer-can-resume) to locate proof. Compare it with the original assignment and current results. A completed subtask can still leave the user's goal open.
+For a delivery task, use the authorized [three branch records](../intelligent-terminal-pr-delivery/SKILL.md#keep-three-branch-records) to locate proof. Compare it with the original assignment and current results. A completed subtask can still leave the user's goal open.
 
-For an authorized recipient, return a compact checkpoint: goal, progress since the last check, learning from earlier advice and the next evidence worth checking. The Coach is read-only. When local retention is authorized, the requester saves this summary in `Generated Files\<branch name>\coach.md` beside the delivery record, using the original task branch. Keep it suitable for everyone with access to that folder. On resume, use the supplied checkpoint to avoid repeating settled advice.
+The Coach is read-only. Return a compact checkpoint to the authorized recipient: goal, progress since the last check, learning from earlier advice and the next evidence worth checking. When retention is authorized, the delivery owner incorporates relevant updates into the same three files, keeping the goal grounded in the human assignment. On resume, use those records to avoid repeating settled advice.
 
 ## Decide what would help
 
