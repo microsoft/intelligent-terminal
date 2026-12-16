@@ -26,6 +26,12 @@ Match the assignment to the worker and the specific records covered by the human
 - **ACP helpers:** Confirm the current helper pane GUID and live agent instance from attachment evidence. Match provider, execution location, ACP `session_id` and `session_universe` where present. The same ID can exist in different history stores.
 - **Reused panes:** Use conversation-scoped history or artifacts rather than pane scrollback or the shared origin index, which can include unrelated work. Recheck the association after a restart or resume.
 
+## Keep the goal across handoffs
+
+For a delivery task, use the authorized [branch record](../intelligent-terminal-pr-delivery/SKILL.md#keep-a-record-another-engineer-can-resume) to locate proof. Compare it with the original assignment and current results. A completed subtask can still leave the user's goal open.
+
+For an authorized recipient, return a compact checkpoint: goal, progress since the last check, learning from earlier advice and the next evidence worth checking. The Coach is read-only. When local retention is authorized, the requester saves this summary in `Generated Files\<branch name>\coach.md` beside the delivery record, using the original task branch. Keep it suitable for everyone with access to that folder. On resume, use the supplied checkpoint to avoid repeating settled advice.
+
 ## Decide what would help
 
 Compare the worker's latest meaningful result with the human's original goal, corrections and the worker's actual role. Read enough recent evidence to see what changed, what the worker learned and which dependency matters next.

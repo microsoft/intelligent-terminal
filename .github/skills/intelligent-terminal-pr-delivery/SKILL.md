@@ -12,6 +12,18 @@ Use the human request and latest corrections to define success. What should the 
 
 Confirm the target repository and base against the [repository guidance](../../../AGENTS.md) and [Copilot instructions](../../copilot-instructions.md). Start edits on a dedicated branch and worktree, reusing an assigned isolated workspace or following an explicit human override.
 
+## Keep a record another engineer can resume
+
+In the delivery worktree, create `Generated Files\<branch name>\delivery.md` at the repository root. Use the original task branch throughout review and integration. Read the record on resume, reconcile it with the current request and Git state, and update it at each decision, blocker, handoff and before returning.
+
+| Keep current | What the next engineer needs |
+| --- | --- |
+| Goal | User impact, acceptance criteria, constraints and authoritative corrections |
+| Progress | What is proven and outstanding, base and candidate SHAs, evidence and PR links, next action and owner |
+| Learning | Which assumption changed, what showed it, and which approaches to reuse or retire |
+
+Keep this working record local and separate from the PR. If persistence fails, report the gap and return a resumable checkpoint.
+
 ## Choose proof that fits the change
 
 For a regression, reproduce the failing action and repeat it against the fix. Check the actual loaded build: a passing test against an older package says nothing about the new binary. For an agent prompt, try a representative request and see which decision the agent makes.
@@ -27,10 +39,17 @@ Start verification, independent review and PR preparation as their inputs become
 | Responsiveness or resource use | [Performance](../performance-review/SKILL.md) |
 | Trust or authorization | Review the local diff read-only. After publication, check applicable [hosted findings](../ghaw-pr-security/SKILL.md) against the published head. |
 
-## Deliver the reviewed result
+## Review in the fork before publishing
 
-Assess findings against the requested behavior. Fix demonstrated defects and explain disputed findings with evidence. For requested [Copilot review rounds](../copilot-pr-review-loop/SKILL.md), follow the existing loop. For isolated fork review, preserve the review branch and integrate the accepted result on a separate branch from the agreed official base.
+For PR delivery, use this route by default. Honor narrower assignments and explicit human overrides. A PR request covers scoped push and publication; merge and deployment require separate authority.
 
-Check the combined diff and refresh the proof affected by changes to code, tests or loaded artifacts. Follow the [PR instructions](../../instructions/pull-requests.instructions.md) and [template](../../PULL_REQUEST_TEMPLATE.md). A PR request covers scoped push and publication; merge and deployment require separate authority. Honor narrower assignments such as local edits.
+1. **Isolate review.** Pin the official base. For an existing PR, pin its current head as the starting point for the update. Create a temporary PR with both base and head in the contributor's verified fork, comparing the proposed change against that starting point.
+2. **Earn the review.** Run the [Copilot PR review loop](../copilot-pr-review-loop/SKILL.md) on the fork. Validate each finding, fix real defects, explain declines, and keep review commits intact. Record convergence on the exact reviewed head, including applicable Conversation reports. If review is unavailable or incomplete, keep publication pending and surface the missing decision or evidence.
+3. **Integrate once.** For a new official PR, squash the accepted change into one commit on a fresh branch from the pinned official base. For an existing PR, squash the reviewed delta into one follow-up commit on its unchanged head, preserving published history. If the starting point moved, reconcile and review affected changes first.
+4. **Verify before publishing.** Compare the integrated tree with the reviewed tree and refresh checks affected by integration. Create or update the official PR from the verified branch after the result matches.
 
-Return the verified official PR link and any remaining gaps. Refresh live checks and feedback before reporting readiness, even if the commit is unchanged. If blocked, identify what remains, who can unblock it and what would let work resume.
+## Respect the reviewer's time
+
+Follow the [PR authoring guide](../../instructions/pull-requests.instructions.md) and [template](../../PULL_REQUEST_TEMPLATE.md). A reviewer skimming the title and opening should immediately know who was blocked, what now works and why it matters. Put decisive evidence and material limitations next. Keep the investigation diary in the branch record.
+
+Read the published PR as a busy maintainer. Remove anything that repeats the diff or check dashboard without helping a decision. Verify the target, head and links, refresh live feedback, and return the official URL with any remaining decision or blocker.
