@@ -210,6 +210,107 @@ fn write_antigravity_test_install(home: &Path) -> PathBuf {
 }
 
 #[test]
+fn antigravity_restore_enables_the_managed_user_plugin_and_verifies_readback() {
+    let home = antigravity_test_home("restore-user");
+    let plugin = write_antigravity_test_install(&home);
+    let settings = home.join(".gemini/config/config.json");
+    let mut config: Value = serde_json::from_slice(&fs::read(&settings).unwrap()).unwrap();
+    config["plugins"][PLUGIN_NAME]["enabled"] = Value::Bool(false);
+    fs::write(&settings, config.to_string()).unwrap();
+    let mut calls = Vec::new();
+    let mut enabled = false;
+    let outcome = antigravity::restore_with(&home, |args| {
+        calls.push(args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>());
+        if args == ["plugin", "list", "--json"] {
+            return Some(antigravity_restore_listing(&plugin, enabled));
+        }
+        assert_eq!(args, ["plugin", "enable", PLUGIN_NAME]);
+        enabled = true;
+        config["plugins"][PLUGIN_NAME]["enabled"] = Value::Bool(true);
+        fs::write(&settings, config.to_string()).unwrap();
+        Some(String::new())
+    });
+
+    assert_eq!(outcome, HookRestoreOutcome::ReEnabled);
+    assert_eq!(
+        calls,
+        [
+            ["plugin", "list", "--json"],
+            ["plugin", "enable", PLUGIN_NAME],
+            ["plugin", "list", "--json"],
+        ]
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+fn antigravity_restore_listing(path: &Path, enabled: bool) -> String {
+    serde_json::json!([{
+        "name": PLUGIN_NAME,
+        "source": "antigravity",
+        "path": path,
+        "enabled": enabled,
+        "hooks": [PLUGIN_NAME],
+    }])
+    .to_string()
+}
+
+#[test]
+fn antigravity_restore_never_enables_a_different_or_incomplete_install() {
+    let home = antigravity_test_home("restore-blocked");
+    let plugin = write_antigravity_test_install(&home);
+    let settings = home.join(".gemini/config/config.json");
+    assert_eq!(
+        antigravity::restore_with(&home, |_| panic!("no user opt-out")),
+        HookRestoreOutcome::Unchanged
+    );
+    fs::write(
+        &settings,
+        r#"{"plugins":{"wt-agent-hooks":{"enabled":false}}}"#,
+    )
+    .unwrap();
+    let workspace_plugin = home.join("workspace");
+    fs::create_dir(&workspace_plugin).unwrap();
+    assert_eq!(
+        antigravity::restore_with(&home, |args| {
+            assert_eq!(args, ["plugin", "list", "--json"]);
+            Some(antigravity_restore_listing(&workspace_plugin, false))
+        }),
+        HookRestoreOutcome::Blocked
+    );
+    fs::remove_file(plugin.join(antigravity::MANIFEST)).unwrap();
+    assert_eq!(
+        antigravity::restore_with(&home, |_| panic!("incomplete managed install")),
+        HookRestoreOutcome::Blocked
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn antigravity_restore_does_not_claim_success_on_cli_readback_alone() {
+    let home = antigravity_test_home("restore-readback");
+    let plugin = write_antigravity_test_install(&home);
+    fs::write(
+        home.join(".gemini/config/config.json"),
+        r#"{"plugins":{"wt-agent-hooks":{"enabled":false}}}"#,
+    )
+    .unwrap();
+    let mut enabled = false;
+    assert_eq!(
+        antigravity::restore_with(&home, |args| {
+            if args == ["plugin", "list", "--json"] {
+                return Some(antigravity_restore_listing(&plugin, enabled));
+            }
+            assert_eq!(args, ["plugin", "enable", PLUGIN_NAME]);
+            enabled = true;
+            Some(String::new())
+        }),
+        HookRestoreOutcome::Unverified
+    );
+    assert!(enabled);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn antigravity_install_preflight_rejects_conflicting_ownership_before_native_runner() {
     for collision in [
         "descriptor",

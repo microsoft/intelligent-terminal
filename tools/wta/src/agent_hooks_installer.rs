@@ -1085,6 +1085,7 @@ fn restore_user_hook(
 pub(crate) fn restore_session_hooks(
     allow_claude: bool,
     allow_copilot: bool,
+    allow_antigravity: bool,
     active: impl Fn() -> bool,
 ) -> Vec<(&'static str, HookRestoreOutcome)> {
     use HookRestoreOutcome::*;
@@ -1096,6 +1097,7 @@ pub(crate) fn restore_session_hooks(
         return [
             (CliKind::Claude, allow_claude),
             (CliKind::Copilot, allow_copilot),
+            (CliKind::Antigravity, allow_antigravity),
         ]
         .into_iter()
         .filter_map(|(kind, allowed)| allowed.then_some((kind.name(), Unverified)))
@@ -1131,8 +1133,12 @@ pub(crate) fn restore_session_hooks(
                         .map_or_else(|| home.join(".copilot"), PathBuf::from);
                     restore_copilot_user_hook(&config_dir, run)
                 }
+                CliKind::Antigravity if allow_antigravity && guard.is_ok() => {
+                    antigravity::restore(&home, &active)
+                }
                 CliKind::Claude if allow_claude => Unverified,
                 CliKind::Copilot if allow_copilot => Unverified,
+                CliKind::Antigravity if allow_antigravity => Unverified,
                 _ => Blocked,
             };
             (kind.name(), outcome)

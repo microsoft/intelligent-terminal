@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{
-    bundle, cli_binary_on_path, copy_dir_recursive, run_plugin_cli_with_env, CliKind, CliStatus,
-    CliUninstallResult, InstallOutcome, InstalledInfo, InstalledProbe, Version, PLUGIN_NAME,
-    STAGING_SUBDIR,
+    bundle, cli_binary_on_path, copy_dir_recursive, run_plugin_cli_capture_with_env,
+    run_plugin_cli_with_env, CliKind, CliStatus, CliUninstallResult, HookRestoreOutcome,
+    InstallOutcome, InstalledInfo, InstalledProbe, Version, PLUGIN_NAME, STAGING_SUBDIR,
 };
 
 pub(super) const MANIFEST: &str = "intelligent-terminal.json";
@@ -226,6 +226,100 @@ pub(super) fn installed(home: &Path) -> InstalledProbe {
         gemini_source: None,
         gemini_type: None,
     }))
+}
+
+pub(super) fn restore(home: &Path, active: impl Fn() -> bool) -> HookRestoreOutcome {
+    let Some(home_value) = home.to_str() else {
+        return HookRestoreOutcome::Unverified;
+    };
+    let environment = [("USERPROFILE", home_value), ("HOME", home_value)];
+    restore_with(home, |args| {
+        if !active() {
+            return None;
+        }
+        run_plugin_cli_capture_with_env("agy", args, &environment)
+            .ok()
+            .filter(|result| result.success)
+            .map(|result| result.stdout)
+    })
+}
+
+pub(super) fn restore_with(
+    home: &Path,
+    mut run: impl FnMut(&[&str]) -> Option<String>,
+) -> HookRestoreOutcome {
+    use HookRestoreOutcome::*;
+
+    let managed =
+        |installation: &Installation| installation.complete && !installation.legacy_registration;
+    let Ok(before) = load(home) else {
+        return Unverified;
+    };
+    if before.enabled {
+        return Unchanged;
+    }
+    if !managed(&before) {
+        return Blocked;
+    }
+    let listed_enabled = |stdout: &str| {
+        let rows: Vec<Value> = serde_json::from_str(stdout).map_err(|_| ())?;
+        let mut matches = rows
+            .iter()
+            .filter(|row| row.get("name").and_then(Value::as_str) == Some(PLUGIN_NAME));
+        let row = matches.next();
+        if matches.next().is_some() {
+            return Err(());
+        }
+        row.filter(|row| {
+            row.get("source").and_then(Value::as_str) == Some("antigravity")
+                && row.get("path").and_then(Value::as_str).map(Path::new)
+                    == Some(before.directory.as_path())
+                && row
+                    .get("hooks")
+                    .and_then(Value::as_array)
+                    .is_some_and(|hooks| {
+                        hooks.iter().any(|hook| hook.as_str() == Some(PLUGIN_NAME))
+                    })
+        })
+        .map(|row| row.get("enabled").and_then(Value::as_bool).ok_or(()))
+        .transpose()
+    };
+    let list_args = ["plugin", "list", "--json"];
+    match run(&list_args).map(|stdout| listed_enabled(&stdout)) {
+        Some(Ok(Some(false))) => {}
+        Some(Ok(_)) => return Blocked,
+        _ => return Unverified,
+    }
+    let Ok(current) = load(home) else {
+        return Unverified;
+    };
+    if current.enabled {
+        return Unchanged;
+    }
+    if !managed(&current) {
+        return Blocked;
+    }
+    if run(&["plugin", "enable", PLUGIN_NAME]).is_none() {
+        return Failed;
+    }
+    let native_enabled =
+        run(&list_args).is_some_and(|stdout| listed_enabled(&stdout) == Ok(Some(true)));
+    let settings_enabled = load(home).is_ok_and(|after| {
+        managed(&after)
+            && after
+                .config
+                .as_ref()
+                .and_then(|config| config.value.get("plugins"))
+                .and_then(|plugins| plugins.get(PLUGIN_NAME))
+                .and_then(|plugin| plugin.get("enabled"))
+                .and_then(Value::as_bool)
+                == Some(true)
+    });
+    if native_enabled && settings_enabled {
+        ReEnabled
+    } else {
+        Unverified
+    }
 }
 
 fn validate_files(directory: &Path) -> Result<(), String> {

@@ -1440,6 +1440,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto policy = HookPolicy::GetSnapshot();
         const auto allowClaude = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"claude", *policy);
         const auto allowCopilot = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"copilot", *policy);
+        const auto allowAntigravity = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"antigravity", *policy);
         auto environment = Wta::BuildExtendedPathEnvBlock();
         std::wstring args{ L"hooks restore-sessions --cancel-event " };
         args.append(request->name);
@@ -1450,6 +1451,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (allowCopilot)
         {
             args.append(L" --allow-copilot");
+        }
+        if (allowAntigravity)
+        {
+            args.append(L" --allow-antigravity");
         }
         Wta::CaptureResult result;
         if (request->event && HookPolicy::IsAgentSessionHooksAllowed() && ReadStoredSessionsSetting() != false)

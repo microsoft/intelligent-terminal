@@ -662,6 +662,8 @@ pub(crate) enum HooksAction {
         #[arg(long)]
         allow_copilot: bool,
         #[arg(long)]
+        allow_antigravity: bool,
+        #[arg(long)]
         cancel_event: String,
     },
     /// Print per-CLI install state. Returns JSON with `--json`,
