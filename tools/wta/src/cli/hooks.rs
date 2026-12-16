@@ -6,6 +6,8 @@ pub(crate) fn run_restore_sessions(
     allow_claude: bool,
     allow_copilot: bool,
     allow_antigravity: bool,
+    allow_gemini: bool,
+    allow_codex: bool,
     cancel_event: &str,
 ) -> Result<()> {
     use crate::agent_hooks_installer::{restore_session_hooks, HookRestoreOutcome};
@@ -23,7 +25,14 @@ pub(crate) fn run_restore_sessions(
     }
     let event = unsafe { OwnedHandle::from_raw_handle(event) };
     let active = || unsafe { WaitForSingleObject(event.as_raw_handle(), 0) == WAIT_TIMEOUT };
-    let outcomes = restore_session_hooks(allow_claude, allow_copilot, allow_antigravity, active);
+    let outcomes = restore_session_hooks(
+        allow_claude,
+        allow_copilot,
+        allow_antigravity,
+        allow_gemini,
+        allow_codex,
+        active,
+    );
     let clis = outcomes
         .iter()
         .map(|(name, outcome)| serde_json::json!({ "name": name, "outcome": outcome }))

@@ -3827,6 +3827,137 @@ fn restore_copilot_requires_both_config_and_cli_readback() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+#[test]
+fn gemini_restore_preserves_workspace_rules_and_requires_native_readback() {
+    let home = unique_dir("gemini-restore");
+    let extensions = gemini_extension_dir(&home).parent().unwrap().to_path_buf();
+    let plugin = extensions.join(GEMINI_EXTENSION_DIR_NAME);
+    fs::create_dir_all(&plugin).unwrap();
+    let prefs = extensions.join("extension-enablement.json");
+    let home_rule = format!("/{}/{}", home.to_str().unwrap().replace('\\', "/"), "*");
+    let workspace_rule = format!("!{}project/*", home_rule.trim_end_matches('*'));
+    let write = |rules: &[String]| {
+        fs::write(
+            &prefs,
+            serde_json::json!({"wt-agent-hooks":{"overrides":rules}}).to_string(),
+        )
+        .unwrap();
+    };
+    for rules in [
+        vec![workspace_rule.clone()],
+        vec![format!("!{home_rule}"), workspace_rule],
+    ] {
+        write(&rules);
+        assert!(gemini_restore::protects(&home));
+        assert_eq!(
+            gemini_restore::restore_with(&home, |_| panic!("workspace rules must be preserved")),
+            HookRestoreOutcome::Blocked
+        );
+    }
+
+    for effective_readback in [false, true] {
+        write(&[format!("!{home_rule}")]);
+        let mut enabled = false;
+        let outcome = gemini_restore::restore_with(&home, |args| {
+            if args == ["extensions", "list", "-o", "json"] {
+                return Some(serde_json::json!([{
+                    "name":"wt-agent-hooks", "path":plugin, "isActive":enabled && effective_readback,
+                    "installMetadata":{"type":"local"}, "hooks":{"SessionStart":[]}
+                }]).to_string());
+            }
+            assert_eq!(
+                args,
+                ["extensions", "enable", "wt-agent-hooks", "--scope", "user"]
+            );
+            enabled = true;
+            write(std::slice::from_ref(&home_rule));
+            Some(String::new())
+        });
+        assert_eq!(
+            outcome,
+            if effective_readback {
+                HookRestoreOutcome::ReEnabled
+            } else {
+                HookRestoreOutcome::Unverified
+            }
+        );
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn codex_restore_requires_matching_user_opt_out_and_both_readbacks() {
+    let home = unique_dir("codex-restore");
+    let config = home.join("config.toml");
+    let write = |enabled| {
+        fs::write(
+            &config,
+            format!("[plugins.\"wt-agent-hooks@wt-local\"]\nenabled = {enabled}\n"),
+        )
+        .unwrap();
+    };
+    for effective_readback in [false, true] {
+        write(false);
+        assert_eq!(codex_restore::user_enabled(&config), Ok(Some(false)));
+        let reads = std::cell::Cell::new(0);
+        let outcome = codex_restore::restore_with(
+            &config,
+            || {
+                reads.set(reads.get() + 1);
+                Some(
+                    serde_json::json!({"installed":[{
+                        "pluginId":"wt-agent-hooks@wt-local","installed":true,
+                        "enabled":reads.get() == 2 && effective_readback,
+                        "source":{"source":"local"}, "installPolicy":"AVAILABLE"
+                    }]})
+                    .to_string(),
+                )
+            },
+            || {
+                write(true);
+                HookRestoreOutcome::ReEnabled
+            },
+        );
+        assert_eq!(
+            outcome,
+            if effective_readback {
+                HookRestoreOutcome::ReEnabled
+            } else {
+                HookRestoreOutcome::Unverified
+            }
+        );
+    }
+    write(true);
+    assert_eq!(
+        codex_restore::restore_with(&config, || panic!("no user opt-out"), || panic!("no write")),
+        HookRestoreOutcome::Unchanged
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn codex_restore_rejects_non_user_overrides_and_uses_the_user_file_version() {
+    let config = Path::new(r"C:\codex-test\config.toml");
+    let mut response = serde_json::json!({"layers":[
+        {"name":{"type":"user","file":config,"profile":null},"version":"sha256:user","config":{
+            "plugins":{"wt-agent-hooks@wt-local":{"enabled":false}}
+        }},
+        {"name":{"type":"system"},"version":"sha256:system","config":{}}
+    ]});
+    assert_eq!(
+        codex_restore::user_version(&response, config),
+        Some("sha256:user")
+    );
+    response["layers"][1]["config"] = serde_json::json!({
+        "plugins":{"wt-agent-hooks@wt-local":{"enabled":false}}
+    });
+    assert_eq!(codex_restore::user_version(&response, config), None);
+    assert_eq!(
+        codex_restore::user_version(&response, Path::new(r"C:\other\config.toml")),
+        None
+    );
+}
+
 // ---- run_plugin_cli idempotency (#17) -------------------------------
 
 #[test]

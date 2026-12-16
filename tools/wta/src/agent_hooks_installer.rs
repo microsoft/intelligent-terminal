@@ -109,6 +109,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 mod antigravity;
+mod codex_restore;
+mod gemini_restore;
 mod opencode;
 
 // ---------------------------------------------------------------------------
@@ -924,6 +926,18 @@ fn preserve_hook_config(cli: CliKind, home: &Path) -> bool {
                     .is_some_and(|enabled| enabled.as_bool() != Some(true))
             })
         }
+        CliKind::Gemini => {
+            let configured = gemini_restore::config_home(home);
+            gemini_restore::protects(home)
+                || (configured != home && gemini_restore::protects(&configured))
+        }
+        CliKind::Codex => {
+            let default = home.join(".codex").join("config.toml");
+            let configured = codex_restore::config_path(home);
+            let protects =
+                |path| !matches!(codex_restore::user_enabled(path), Ok(None | Some(true)));
+            protects(&default) || (configured != default && protects(&configured))
+        }
         _ => false,
     }
 }
@@ -1086,6 +1100,8 @@ pub(crate) fn restore_session_hooks(
     allow_claude: bool,
     allow_copilot: bool,
     allow_antigravity: bool,
+    allow_gemini: bool,
+    allow_codex: bool,
     active: impl Fn() -> bool,
 ) -> Vec<(&'static str, HookRestoreOutcome)> {
     use HookRestoreOutcome::*;
@@ -1098,6 +1114,8 @@ pub(crate) fn restore_session_hooks(
             (CliKind::Claude, allow_claude),
             (CliKind::Copilot, allow_copilot),
             (CliKind::Antigravity, allow_antigravity),
+            (CliKind::Gemini, allow_gemini),
+            (CliKind::Codex, allow_codex),
         ]
         .into_iter()
         .filter_map(|(kind, allowed)| allowed.then_some((kind.name(), Unverified)))
@@ -1136,9 +1154,17 @@ pub(crate) fn restore_session_hooks(
                 CliKind::Antigravity if allow_antigravity && guard.is_ok() => {
                     antigravity::restore(&home, &active)
                 }
+                CliKind::Gemini if allow_gemini && guard.is_ok() => {
+                    gemini_restore::restore(&gemini_restore::config_home(&home), &active)
+                }
+                CliKind::Codex if allow_codex && guard.is_ok() => {
+                    codex_restore::restore(&codex_restore::config_path(&home), &active)
+                }
                 CliKind::Claude if allow_claude => Unverified,
                 CliKind::Copilot if allow_copilot => Unverified,
                 CliKind::Antigravity if allow_antigravity => Unverified,
+                CliKind::Gemini if allow_gemini => Unverified,
+                CliKind::Codex if allow_codex => Unverified,
                 _ => Blocked,
             };
             (kind.name(), outcome)
@@ -3550,6 +3576,15 @@ fn run_plugin_cli_capture_with_env(
     args: &[&str],
     env: &[(&str, &str)],
 ) -> std::io::Result<CliRunOutcome> {
+    run_plugin_cli_capture_in(exe, args, env, None)
+}
+
+fn run_plugin_cli_capture_in(
+    exe: &str,
+    args: &[&str],
+    env: &[(&str, &str)],
+    cwd: Option<&Path>,
+) -> std::io::Result<CliRunOutcome> {
     use std::process::Stdio;
     let resolved = which::which(exe).ok();
     let mut cmd = match &resolved {
@@ -3562,6 +3597,9 @@ fn run_plugin_cli_capture_with_env(
         .stderr(Stdio::piped());
     for (k, v) in env {
         cmd.env(k, v);
+    }
+    if let Some(cwd) = cwd {
+        cmd.current_dir(cwd);
     }
 
     #[cfg(windows)]

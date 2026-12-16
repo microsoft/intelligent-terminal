@@ -4288,6 +4288,7 @@ dependencies = [
  "time",
  "tokio",
  "tokio-util",
+ "toml",
  "tracelogging",
  "tracing",
  "tracing-appender",
