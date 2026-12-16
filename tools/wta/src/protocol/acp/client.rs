@@ -710,31 +710,64 @@ struct ClientState {
     proposal_channels: Arc<crate::agent_tools::action_proposal::channel::ProposalChannelManager>,
     hidden_tool_calls: std::sync::Mutex<HashMap<(String, String), HiddenToolCall>>,
     origin_scope: std::sync::OnceLock<crate::agent_pane_origin::OriginScope>,
+    #[cfg(test)]
+    origin_append_probe: std::sync::OnceLock<(std::path::PathBuf, Arc<tokio::sync::Notify>)>,
 }
 
-fn record_agent_pane_origin(state: &ClientState, session_id: &str, pane_session_id: Option<&str>) {
+async fn record_agent_pane_origin(
+    state: &ClientState,
+    session_id: &str,
+    pane_session_id: Option<&str>,
+) {
+    // Keep callbacks (including reconnects) in submission order, even if an
+    // awaiting callback is cancelled while its blocking write is still running.
+    static APPENDS: std::sync::LazyLock<Arc<tokio::sync::Mutex<()>>> =
+        std::sync::LazyLock::new(|| Arc::new(tokio::sync::Mutex::new(())));
+    let order = Arc::clone(&APPENDS).lock_owned().await;
     let scope = state.origin_scope.get().cloned();
-    let session_id = session_id.to_owned();
+    let sid = session_id.to_owned();
     let pane_id = pane_session_id.map(str::to_owned);
     let tx = state.event_tx.clone();
+    #[cfg(test)]
+    let probe = state.origin_append_probe.get().cloned();
     // The ACP client shares the UI's LocalSet. An exclusive lock wait here
     // would stall the UI even if all index reads run on the blocking pool.
-    tokio::task::spawn_blocking(move || {
+    let result = tokio::task::spawn_blocking(move || {
+        let _order = order;
         if let Some(scope) = scope {
-            if crate::agent_pane_origin::append_default_qualified(
-                &scope,
-                &session_id,
-                pane_id.as_deref(),
-            ) {
-                if let (Some(pane_id), Some(key)) = (pane_id, scope.row_key(&session_id)) {
+            let append = || {
+                crate::agent_pane_origin::append_default_qualified(&scope, &sid, pane_id.as_deref())
+            };
+            #[cfg(test)]
+            let recorded = if let Some((path, started)) = probe {
+                started.notify_one();
+                crate::agent_pane_origin::append_qualified_to(
+                    &path,
+                    &scope,
+                    &sid,
+                    pane_id.as_deref(),
+                )
+                .expect("test origin append");
+                true
+            } else {
+                append()
+            };
+            #[cfg(not(test))]
+            let recorded = append();
+            if recorded {
+                if let (Some(pane_id), Some(key)) = (pane_id, scope.row_key(&sid)) {
                     // The hook can precede persistence and its lookup may have missed.
                     let _ = tx.send(AppEvent::AgentPaneOriginRecorded { pane_id, key });
                 }
             }
         } else {
-            crate::agent_pane_origin::append_default(&session_id, pane_id.as_deref());
+            crate::agent_pane_origin::append_default(&sid, pane_id.as_deref());
         }
-    });
+    })
+    .await;
+    if let Err(error) = result {
+        tracing::warn!(target: "agent_pane_origin", %session_id, %error, "origin append worker failed");
+    }
 }
 
 #[derive(Default)]
@@ -2959,14 +2992,16 @@ async fn handle_load_failure(
                 );
                 return;
             }
-            let Some(current_tab_id) = current_tab_binding_operation(
+            if current_tab_binding_operation(
                 &tab_aliases,
                 &tab_binding_generations,
                 &tab_id,
                 binding_generation,
-            ) else {
+            )
+            .is_none()
+            {
                 return;
-            };
+            }
             let new_sid = resp.session_id.clone();
             tracing::info!(
                 target: "acp_load_session",
@@ -2974,10 +3009,6 @@ async fn handle_load_failure(
                 fallback_session_id = %new_sid,
                 "boot-time load fell back to new_session successfully"
             );
-            tab_to_session
-                .lock()
-                .await
-                .insert(current_tab_id.clone(), new_sid.clone());
             // Index the fallback session as an agent-pane origin so
             // session management view can show it as a Historical row on next cold start
             // (it is now a real, persistent session).
@@ -2987,7 +3018,18 @@ async fn handle_load_failure(
             } else {
                 Some(pane_session_id.as_str())
             };
-            record_agent_pane_origin(&client_state, new_sid.0.as_ref(), pane_for_index);
+            record_agent_pane_origin(&client_state, new_sid.0.as_ref(), pane_for_index).await;
+            let mut bindings = tab_to_session.lock().await;
+            let Some(current_tab_id) = current_tab_binding_operation(
+                &tab_aliases,
+                &tab_binding_generations,
+                &tab_id,
+                binding_generation,
+            ) else {
+                return;
+            };
+            bindings.insert(current_tab_id.clone(), new_sid.clone());
+            drop(bindings);
             let (available_models, current_model_id) =
                 crate::protocol::acp::model_select::models_from_new_session(&resp);
             record_native_yolo(&resp, &client_state);
@@ -3181,6 +3223,8 @@ pub async fn run_acp_client_over_pipe(
         proposal_channels: Arc::clone(&proposal_channels),
         hidden_tool_calls: std::sync::Mutex::new(std::collections::HashMap::new()),
         origin_scope: std::sync::OnceLock::new(),
+        #[cfg(test)]
+        origin_append_probe: Default::default(),
     });
     let client = WtaClient {
         state: state.clone(),
@@ -3790,7 +3834,12 @@ pub async fn run_acp_client_over_pipe(
                     pane_session_id = %pane_session_id,
                     "recording agent-pane session origin (startup over pipe)",
                 );
-                record_agent_pane_origin(&state, session_id.0.as_ref(), pane_for_index);
+                record_agent_pane_origin(&state, session_id.0.as_ref(), pane_for_index).await;
+                // Bootstrap precedes the tab request dispatcher. There is no
+                // local binding generation yet, but the pipe may have retired.
+                if conn.transport_ended() {
+                    anyhow::bail!("bootstrap transport retired while recording session origin");
+                }
             }
 
             let (available_models, current_model_id) =
@@ -5088,14 +5137,16 @@ fn dispatch_new_session_with_aliases(
             );
             return;
         }
-        let Some(current_tab_id) = current_tab_binding_operation(
+        if current_tab_binding_operation(
             &tab_aliases,
             &tab_binding_generations,
             &request_tab_id,
             binding_generation,
-        ) else {
+        )
+        .is_none()
+        {
             return;
-        };
+        }
 
         let new_sid = new_session.session_id.clone();
         if is_agent_pane {
@@ -5111,15 +5162,22 @@ fn dispatch_new_session_with_aliases(
                 pane_session_id = %pane_session_id,
                 "recording agent-pane session origin (new_session_for_tab)",
             );
-            record_agent_pane_origin(&client_state, new_sid.0.as_ref(), pane_for_index);
+            record_agent_pane_origin(&client_state, new_sid.0.as_ref(), pane_for_index).await;
         }
+        let mut bindings = tab_to_session.lock().await;
+        let Some(current_tab_id) = current_tab_binding_operation(
+            &tab_aliases,
+            &tab_binding_generations,
+            &request_tab_id,
+            binding_generation,
+        ) else {
+            return;
+        };
+        bindings.insert(current_tab_id.clone(), new_sid.clone());
+        drop(bindings);
         let (available_models, current_model_id) =
             crate::protocol::acp::model_select::models_from_new_session(&new_session);
         record_native_yolo(&new_session, &client_state);
-        tab_to_session
-            .lock()
-            .await
-            .insert(current_tab_id.clone(), new_sid.clone());
 
         publish_session_telemetry_binding(
             &event_tx,
@@ -5751,16 +5809,18 @@ async fn dispatch_prompt_body(
                 publish_prompt_cancellation_settled(&mut cleanup, &event_tx_task, prompt_id, false);
                 return;
             }
-            let Some(current_tab_key) = current_tab_binding_operation(
+            if current_tab_binding_operation(
                 &tab_aliases_task,
                 &tab_binding_generations_task,
                 &binding_tab_id,
                 binding_generation,
-            ) else {
+            )
+            .is_none()
+            {
                 cancellation.cancelled().await;
                 publish_prompt_cancellation_settled(&mut cleanup, &event_tx_task, prompt_id, false);
                 return;
-            };
+            }
             let new_sid = new_session.session_id.clone();
             if is_agent_pane {
                 let pane_session_id = std::env::var("WT_SESSION").unwrap_or_default();
@@ -5775,8 +5835,28 @@ async fn dispatch_prompt_body(
                     pane_session_id = %pane_session_id,
                     "recording agent-pane session origin (lazy_create_on_first_prompt)",
                 );
-                record_agent_pane_origin(&client_task.state, new_sid.0.as_ref(), pane_for_index);
+                record_agent_pane_origin(&client_task.state, new_sid.0.as_ref(), pane_for_index)
+                    .await;
             }
+            let mut bindings = tab_to_session_task.lock().await;
+            let current_tab_key = current_tab_binding_operation(
+                &tab_aliases_task,
+                &tab_binding_generations_task,
+                &binding_tab_id,
+                binding_generation,
+            );
+            let Some(current_tab_key) = current_tab_key else {
+                drop(bindings);
+                cancellation.cancelled().await;
+                publish_prompt_cancellation_settled(&mut cleanup, &event_tx_task, prompt_id, false);
+                return;
+            };
+            if cancellation.is_cancelled() {
+                publish_prompt_cancellation_settled(&mut cleanup, &event_tx_task, prompt_id, false);
+                return;
+            }
+            bindings.insert(current_tab_key.clone(), new_sid.clone());
+            drop(bindings);
             let (available_models, current_model_id) =
                 crate::protocol::acp::model_select::models_from_new_session(&new_session);
             record_native_yolo(&new_session, &client_task.state);
@@ -5794,10 +5874,6 @@ async fn dispatch_prompt_body(
                 .state
                 .native_yolo
                 .reserve_operation(new_sid.clone(), enabled);
-            tab_to_session_task
-                .lock()
-                .await
-                .insert(current_tab_key.clone(), new_sid.clone());
             publish_session_telemetry_binding(
                 &event_tx_task,
                 &prompt_timing_task,
@@ -6734,6 +6810,7 @@ mod tests {
             proposal_channels: manager,
             hidden_tool_calls: Mutex::new(HashMap::new()),
             origin_scope: std::sync::OnceLock::new(),
+            origin_append_probe: Default::default(),
         });
         (WtaClient { state }, event_rx)
     }
@@ -8194,6 +8271,7 @@ mod tests {
                 ),
                 hidden_tool_calls: std::sync::Mutex::new(std::collections::HashMap::new()),
                 origin_scope: std::sync::OnceLock::new(),
+                origin_append_probe: Default::default(),
             });
             (WtaClient { state }, rx)
         }

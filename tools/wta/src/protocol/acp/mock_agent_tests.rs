@@ -555,6 +555,7 @@ fn connect_with(
         ),
         hidden_tool_calls: Mutex::new(HashMap::new()),
         origin_scope: std::sync::OnceLock::new(),
+        origin_append_probe: Default::default(),
     });
     let wta = WtaClient { state };
 
@@ -998,6 +999,7 @@ fn connect_for_dispatch(behavior: MockBehavior) -> DispatchHarness {
         proposal_channels: Arc::clone(&proposal_channels),
         hidden_tool_calls: Mutex::new(HashMap::new()),
         origin_scope: std::sync::OnceLock::new(),
+        origin_append_probe: Default::default(),
     });
     let wta = WtaClient { state };
 
@@ -3816,6 +3818,97 @@ async fn setup_unwind_still_publishes_transport_retired() {
 }
 
 #[tokio::test]
+async fn new_session_waits_for_origin_append_and_rechecks_tab_binding() {
+    use crate::agent_pane_origin::{load_index_from, OriginScope};
+    use crate::agent_sessions::SessionLocation;
+
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            for reset in [false, true] {
+                let mut h = connect_for_dispatch(MockBehavior::Reply);
+                let scope = OriginScope::new("copilot", SessionLocation::Host, None).unwrap();
+                h.client.state.origin_scope.set(scope.clone()).unwrap();
+                let path = std::env::current_dir()
+                    .unwrap()
+                    .join(format!("acp-origin-test-{}.jsonl", uuid::Uuid::new_v4()));
+                let lock = std::fs::File::create(&path).unwrap();
+                lock.lock().unwrap();
+                let started = Arc::new(tokio::sync::Notify::new());
+                h.client
+                    .state
+                    .origin_append_probe
+                    .set((path.clone(), Arc::clone(&started)))
+                    .unwrap();
+                let (tab_to_session, _, memo) = fresh_dispatch_state();
+                let aliases = Arc::new(Mutex::new(HashMap::new()));
+                let generations = Arc::new(Mutex::new(HashMap::new()));
+                let task = dispatch_new_session_with_aliases(
+                    NewSessionForTab {
+                        tab_id: "tab".into(),
+                        cwd: None,
+                    },
+                    &h.conn,
+                    &tab_to_session,
+                    &aliases,
+                    &generations,
+                    &memo,
+                    &h.event_tx,
+                    Arc::clone(&h.client.state),
+                    true,
+                    false,
+                    "OriginAppendTest",
+                    &h.proposal_channels,
+                    false,
+                );
+                tokio::time::timeout(std::time::Duration::from_secs(5), started.notified())
+                    .await
+                    .expect("ACP callback did not reach persistence");
+                assert!(tab_to_session.lock().await.is_empty());
+                while let Ok(event) = h.event_rx.try_recv() {
+                    assert!(!matches!(event, AppEvent::SessionAttached { .. }));
+                }
+                if reset {
+                    dispatch_drop_session_with_aliases(
+                        DropSessionRequest {
+                            tab_id: "tab".into(),
+                            notify_master: false,
+                        },
+                        &h.conn,
+                        &tab_to_session,
+                        &aliases,
+                        &generations,
+                        &memo,
+                        &h.client.state,
+                    )
+                    .await;
+                }
+                drop(lock);
+                tokio::time::timeout(std::time::Duration::from_secs(5), task)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let mut attached = None;
+                while let Ok(event) = h.event_rx.try_recv() {
+                    if let AppEvent::SessionAttached { session_id, .. } = event {
+                        assert!(attached.replace(session_id).is_none());
+                    }
+                }
+                if reset {
+                    assert!(attached.is_none());
+                    assert!(tab_to_session.lock().await.is_empty());
+                    assert!(std::fs::metadata(&path).unwrap().len() > 0);
+                } else {
+                    let sid = attached.expect("session should attach after unlock");
+                    assert!(load_index_from(&path).contains_key(&scope.row_key(&sid).unwrap()));
+                    assert_eq!(tab_to_session.lock().await["tab"].0.as_ref(), sid);
+                }
+                std::fs::remove_file(path).unwrap();
+            }
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn tab_reset_invalidates_queued_and_in_progress_session_operations() {
     let local = tokio::task::LocalSet::new();
     local
@@ -5933,6 +6026,7 @@ fn bare_client() -> (WtaClient, mpsc::UnboundedReceiver<AppEvent>) {
         ),
         hidden_tool_calls: Mutex::new(HashMap::new()),
         origin_scope: std::sync::OnceLock::new(),
+        origin_append_probe: Default::default(),
     });
     (WtaClient { state }, event_rx)
 }
