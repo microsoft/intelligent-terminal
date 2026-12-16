@@ -53,3 +53,7 @@ For PR delivery, use this route by default. Honor narrower assignments and expli
 Follow the [PR authoring guide](../../instructions/pull-requests.instructions.md) and [template](../../PULL_REQUEST_TEMPLATE.md). A reviewer skimming the title and opening should immediately know who was blocked, what now works and why it matters. Put decisive evidence and material limitations next. Keep the investigation diary in the branch records.
 
 Read the published PR as a busy maintainer. Remove anything that repeats the diff or check dashboard without helping a decision. Verify the target, head and links, refresh live feedback, and return the official URL with any remaining decision or blocker.
+
+## After merge
+
+When the user requests worktree cleanup after the official PR merges, follow the [post-merge cleanup instructions](../../instructions/post-merge-cleanup.instructions.md). The branch records are working notes, not permanent deliverables.

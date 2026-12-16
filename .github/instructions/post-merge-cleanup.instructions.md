@@ -5,26 +5,22 @@ applyTo: '**'
 
 # Post-merge cleanup
 
-Run when asked to clean up a worktree after its PR is merged.
+Use this procedure when the user requests removal of a completed PR worktree. A request to reclaim build space alone leaves worktrees and branches intact.
 
-## 1. Uninstall packages from the worktree
+## Verify the target before removal
 
-- Resolve the exact worktree folder and use `Get-AppxPackage` to find packages
-  whose `InstallLocation` is that folder or a child directory. Match the full
-  directory boundary, not a partial path or package display name.
-- If the user's regular installation uses this folder, stop and report that
-  dependency instead of uninstalling it or removing its backing worktree.
-- Preserve any needed application data before uninstalling; removal can delete
-  package-private settings and sessions. Leave unrelated packages untouched.
-- Close only the matching apps, uninstall each package by its exact
-  `PackageFullName` using `Remove-AppxPackage`, and confirm removal succeeded.
-  If a package cannot be removed, stop before deleting its backing folder.
+Confirm the official PR is merged and match its work to the exact linked checkout, branch and HEAD in `git worktree list --porcelain`. For a squash merge, verify the reviewed content rather than relying on commit ancestry. Stop if the checkout is active, locked, contains another worktree or has work outside the merged change.
 
-## 2. Remove the worktree and local branch
+Inspect local changes, untracked and ignored files, and any submodule work. Classify the completed task's generated logs, build outputs and branch records as disposable. Leave all files in place until the package checks below succeed. Stop if any unpublished work or personal data would be lost.
 
-- Check for uncommitted or untracked work and commits not included in the merged
-  PR. Preserve them rather than discarding them.
-- From another checkout, run `git worktree remove <worktree-path>`, then delete
-  its local branch with `git branch -d <branch>`. If Git refuses either operation,
-  report the blocker instead of forcing deletion.
-- Report what was removed and anything left behind.
+## Release disposable packages
+
+Use `Get-AppxPackage` to match `InstallLocation` to the exact checkout or a child directory using a full directory boundary. Leave unrelated packages untouched. If the user's regular installation depends on the checkout, or removing a package could lose personal settings or sessions, stop and report the dependency.
+
+For each verified disposable test package, close its matching apps and run `Remove-AppxPackage` with its exact `PackageFullName`. Confirm removal before deleting the backing checkout. If package discovery or removal fails, leave the worktree intact.
+
+## Remove the worktree and local branch
+
+From another checkout, recheck the target and run `git worktree remove --force -- "<worktree-path>"`. Remove disposable artifacts with the checkout, without copying, archiving or backing them up. Confirm the folder and registration are gone before running `git branch -d -- "<branch>"` for its local branch.
+
+Report what was removed and anything left behind. If Git refuses a step, report the blocker rather than escalating to a second force flag or deleting the folder by hand.
