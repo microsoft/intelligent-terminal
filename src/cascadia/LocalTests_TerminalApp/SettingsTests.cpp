@@ -6,6 +6,7 @@
 #include <winrt/Microsoft.Terminal.Settings.Editor.h>
 
 #include "../inc/AgentYoloPolicy.h"
+#include "../inc/AgentHooksRestore.h"
 #include "../TerminalApp/TerminalPage.h"
 #include "../inc/AgentAvailability.h"
 #include "../inc/CustomAcpAgentCommands.h"
@@ -85,6 +86,8 @@ namespace TerminalAppLocalTests
         TEST_METHOD(TestElevateArg);
         TEST_METHOD(TestAgentSettingsChangeClassification);
         TEST_METHOD(TestAgentHooksReconciliationClassification);
+        TEST_METHOD(TestSessionsHookRestoreRequiresCommittedOffToOn);
+        TEST_METHOD(TestSessionsHookRestoreOnlyNamesVerifiedChanges);
         TEST_METHOD(TestHostAgentSnapshotParsing);
         TEST_METHOD(TestHostAgentSnapshotRejectsInvalidPayload);
         TEST_METHOD(TestFreAgentCandidatesFromKnownSnapshot);
@@ -2049,6 +2052,39 @@ namespace TerminalAppLocalTests
         VERIFY_ARE_EQUAL(
             Scope::None,
             Page::_ClassifyAgentHooksReconciliation(turnedOff, switchedWhileDisabled));
+    }
+
+    void SettingsTests::TestSessionsHookRestoreRequiresCommittedOffToOn()
+    {
+        using namespace ::Microsoft::Terminal::AgentHooksRestore;
+        const auto off = ReadCommittedSessionsSetting(R"({ /* settings */ "agentSessionManagementEnabled": false })");
+        const auto on = ReadCommittedSessionsSetting(R"({ "agentSessionManagementEnabled": true })");
+        const auto absent = ReadCommittedSessionsSetting("{}");
+        VERIFY_IS_TRUE(ShouldRestoreAfterSave(off, true, true, true));
+        VERIFY_IS_FALSE(ShouldRestoreAfterSave(off, true, false, true));
+        VERIFY_IS_FALSE(ShouldRestoreAfterSave(off, true, true, false));
+        VERIFY_IS_FALSE(ShouldRestoreAfterSave(off, false, true, true));
+        VERIFY_IS_FALSE(ShouldRestoreAfterSave(on, true, true, true));
+        VERIFY_IS_FALSE(ShouldRestoreAfterSave(absent, true, true, true));
+    }
+
+    void SettingsTests::TestSessionsHookRestoreOnlyNamesVerifiedChanges()
+    {
+        using namespace ::Microsoft::Terminal::AgentHooksRestore;
+        const auto result = ParseRestoreReport(R"({
+            "schema_version": 1,
+            "clis": [
+                {"name": "claude", "outcome": "re_enabled"},
+                {"name": "copilot", "outcome": "unverified"},
+                {"name": "gemini", "outcome": "unchanged"},
+                {"name": "antigravity", "outcome": "blocked"}
+            ]
+        })");
+        VERIFY_IS_TRUE(result.has_value());
+        VERIFY_ARE_EQUAL(size_t{ 1 }, result->reEnabled.size());
+        VERIFY_ARE_EQUAL(std::string{ "claude" }, result->reEnabled.front());
+        VERIFY_ARE_EQUAL(size_t{ 2 }, result->notRestored.size());
+        VERIFY_IS_FALSE(ParseRestoreReport(R"({"schema_version":1,"clis":[{"name":"claude","outcome":"installed"}]})").has_value());
     }
 
     void SettingsTests::TestHostAgentSnapshotParsing()

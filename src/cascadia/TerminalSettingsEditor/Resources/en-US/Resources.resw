@@ -3165,4 +3165,15 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Added after the normal startup arguments only when resuming a session. The session ID is appended automatically.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Turning on Sessions re-enabled agent hooks for {0}. You can still disable them in each CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Couldn't confirm that agent hooks were re-enabled for {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Couldn't verify which agent hooks were re-enabled.</value>
+  </data>
 </root>

@@ -13,6 +13,7 @@
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
+    struct SessionHooksRequest;
     struct Breadcrumb : BreadcrumbT<Breadcrumb>
     {
         Breadcrumb(IInspectable tag, winrt::hstring label, BreadcrumbSubPage subPage) :
@@ -64,6 +65,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void AgentProfilesIntroductionTip_CloseButtonClick(const Microsoft::UI::Xaml::Controls::TeachingTip& sender, const Windows::Foundation::IInspectable& args);
         void AgentProfilesIntroductionTip_Closed(const Microsoft::UI::Xaml::Controls::TeachingTip& sender, const Windows::Foundation::IInspectable& args);
         void SaveButton_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& args);
+        winrt::fire_and_forget _RestoreSessionHooksAsync(std::shared_ptr<SessionHooksRequest> request);
         void ResetButton_Click(const Windows::Foundation::IInspectable& sender, const Windows::UI::Xaml::RoutedEventArgs& args);
         void BreadcrumbBar_ItemClicked(const Microsoft::UI::Xaml::Controls::BreadcrumbBar& sender, const Microsoft::UI::Xaml::Controls::BreadcrumbBarItemClickedEventArgs& args);
 
@@ -91,6 +93,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         Model::CascadiaSettings _settingsSource;
         Model::CascadiaSettings _settingsClone;
+        bool _sessionsToggleEdited = false;
 
         std::optional<HWND> _hostingHwnd;
 

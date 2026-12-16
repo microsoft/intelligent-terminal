@@ -833,13 +833,21 @@ pub fn build_reconciliation_plan(
     scope: CliScope,
     status: &StatusReport,
 ) -> Vec<(CliKind, InstallAction)> {
+    build_reconciliation_plan_for_home(scope, status, home_dir().as_deref())
+}
+
+fn build_reconciliation_plan_for_home(
+    scope: CliScope,
+    status: &StatusReport,
+    home: Option<&Path>,
+) -> Vec<(CliKind, InstallAction)> {
     CliKind::ALL
         .iter()
         .copied()
         .filter(|kind| scope.includes(*kind))
         .filter_map(|kind| {
             let entry = status.clis.iter().find(|entry| entry.name == kind.name())?;
-            if !entry.binary_on_path {
+            if !entry.binary_on_path || home.is_some_and(|home| preserve_hook_config(kind, home)) {
                 return None;
             }
             let expected_dir = expected_registration_dir_for(kind);
@@ -854,6 +862,219 @@ pub fn build_reconciliation_plan(
                 InstallAction::Skip => None,
                 other => Some((kind, other)),
             }
+        })
+        .collect()
+}
+
+fn preserve_hook_config(cli: CliKind, home: &Path) -> bool {
+    let plugin_id = format!("{PLUGIN_NAME}@{MARKETPLACE_NAME}");
+    let disabled_in_settings = |config: &Value| {
+        config
+            .get("enabledPlugins")
+            .and_then(|plugins| plugins.get(&plugin_id))
+            .is_some_and(|enabled| enabled.as_bool() != Some(true))
+    };
+    match cli {
+        CliKind::Claude => {
+            let default = home.join(".claude");
+            let configured = std::env::var_os("CLAUDE_CONFIG_DIR")
+                .filter(|path| !path.is_empty())
+                .map(PathBuf::from);
+            protect_hook_setting(&default.join("settings.json"), disabled_in_settings)
+                || configured
+                    .filter(|root| *root != default)
+                    .is_some_and(|root| {
+                        protect_hook_setting(&root.join("settings.json"), disabled_in_settings)
+                    })
+        }
+        CliKind::Copilot => {
+            let disabled_in_config = |config: &Value| {
+                config
+                    .get("installedPlugins")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter(|plugin| {
+                        plugin.get("name").and_then(Value::as_str) == Some(PLUGIN_NAME)
+                            && plugin.get("marketplace").and_then(Value::as_str)
+                                == Some(MARKETPLACE_NAME)
+                    })
+                    .filter_map(|plugin| plugin.get("enabled"))
+                    .any(|enabled| enabled.as_bool() != Some(true))
+            };
+            let disabled_at = |root: &Path| {
+                protect_hook_setting(&root.join("settings.json"), disabled_in_settings)
+                    || protect_hook_setting(&root.join("config.json"), disabled_in_config)
+            };
+            let default = home.join(".copilot");
+            disabled_at(&default)
+                || std::env::var_os("COPILOT_HOME")
+                    .filter(|path| !path.is_empty())
+                    .map(PathBuf::from)
+                    .filter(|root| *root != default)
+                    .is_some_and(|root| disabled_at(&root))
+        }
+        CliKind::Antigravity => {
+            let path = home.join(".gemini").join("config").join("config.json");
+            protect_hook_setting(&path, |config| {
+                config
+                    .get("plugins")
+                    .and_then(|plugins| plugins.get(PLUGIN_NAME))
+                    .and_then(|plugin| plugin.get("enabled"))
+                    .is_some_and(|enabled| enabled.as_bool() != Some(true))
+            })
+        }
+        _ => false,
+    }
+}
+
+fn protect_hook_setting(path: &Path, is_disabled: impl FnOnce(&Value) -> bool) -> bool {
+    match read_hook_config(path) {
+        Ok(Some(config)) => is_disabled(&config),
+        Ok(None) => false,
+        Err(()) => {
+            tracing::warn!(target: "agent_hooks", "skipping repair: cannot read hook enablement configuration");
+            true
+        }
+    }
+}
+
+fn read_hook_config(path: &Path) -> Result<Option<Value>, ()> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(()),
+    };
+    let config: Value = serde_json::from_str(&strip_jsonc_line_comments(&text)).map_err(|_| ())?;
+    if !config.is_object() {
+        return Err(());
+    }
+    Ok(Some(config))
+}
+
+pub(crate) fn protected_hook_configs(scope: CliScope) -> Vec<&'static str> {
+    let Some(home) = home_dir() else {
+        return Vec::new();
+    };
+    CliKind::ALL
+        .iter()
+        .copied()
+        .filter(|kind| scope.includes(*kind) && preserve_hook_config(*kind, &home))
+        .map(CliKind::name)
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum HookRestoreOutcome {
+    Unchanged,
+    ReEnabled,
+    Blocked,
+    Failed,
+    Unverified,
+}
+
+fn restore_claude_user_hook(
+    config_dir: &Path,
+    mut run: impl FnMut(&[&str]) -> Option<String>,
+) -> HookRestoreOutcome {
+    use HookRestoreOutcome::*;
+
+    let plugin_id = format!("{PLUGIN_NAME}@{MARKETPLACE_NAME}");
+    let setting = || {
+        read_hook_config(&config_dir.join("settings.json"))?
+            .as_ref()
+            .and_then(|config| config.get("enabledPlugins"))
+            .and_then(|plugins| plugins.get(&plugin_id))
+            .map(|enabled| enabled.as_bool().ok_or(()))
+            .transpose()
+    };
+    let user_install_enabled = |stdout: &str| {
+        let rows: Vec<Value> = serde_json::from_str(stdout).map_err(|_| ())?;
+        let mut user_rows = rows.iter().filter(|row| {
+            row.get("id").and_then(Value::as_str) == Some(plugin_id.as_str())
+                && row.get("scope").and_then(Value::as_str) == Some("user")
+        });
+        let enabled = user_rows
+            .next()
+            .map(|row| row.get("enabled").and_then(Value::as_bool).ok_or(()))
+            .transpose()?;
+        if user_rows.next().is_some() {
+            return Err(());
+        }
+        Ok(enabled)
+    };
+    let list_args = ["plugin", "list", "--json"];
+
+    match setting() {
+        Ok(Some(false)) => {}
+        Ok(_) => return Unchanged,
+        Err(()) => return Unverified,
+    }
+    let Some(listing) = run(&list_args) else {
+        return Unverified;
+    };
+    match user_install_enabled(&listing) {
+        Ok(Some(false)) => {}
+        Ok(_) => return Blocked,
+        Err(()) => return Unverified,
+    }
+    // The configuration may have changed while the provider was listing plugins.
+    match setting() {
+        Ok(Some(false)) => {}
+        Ok(_) => return Unchanged,
+        Err(()) => return Unverified,
+    }
+    if run(&["plugin", "enable", &plugin_id, "--scope", "user"]).is_none() {
+        return Failed;
+    }
+    let now_enabled = run(&list_args).and_then(|after| user_install_enabled(&after).ok().flatten());
+    if now_enabled == Some(true) && setting() == Ok(Some(true)) {
+        ReEnabled
+    } else {
+        Unverified
+    }
+}
+
+pub(crate) fn restore_session_hooks(
+    allow_claude: bool,
+    active: impl Fn() -> bool,
+) -> Vec<(&'static str, HookRestoreOutcome)> {
+    use HookRestoreOutcome::*;
+
+    if !active() {
+        return Vec::new();
+    }
+    let Some(home) = home_dir() else {
+        return vec![(CliKind::Claude.name(), Unverified)];
+    };
+    let guard = acquire_hook_mutation_mutex();
+    CliKind::ALL
+        .iter()
+        .copied()
+        .take_while(|_| active())
+        .filter(|kind| preserve_hook_config(*kind, &home))
+        .filter(|kind| cli_binary_on_path(*kind))
+        .map(|kind| {
+            let outcome = match kind {
+                CliKind::Claude if allow_claude && guard.is_ok() => {
+                    let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
+                        .filter(|path| !path.is_empty())
+                        .map_or_else(|| home.join(".claude"), PathBuf::from);
+                    restore_claude_user_hook(&config_dir, |args| {
+                        if !active() {
+                            return None;
+                        }
+                        run_plugin_cli_capture("claude", args)
+                            .ok()
+                            .filter(|result| result.success)
+                            .map(|result| result.stdout)
+                    })
+                }
+                CliKind::Claude if allow_claude => Unverified,
+                _ => Blocked,
+            };
+            (kind.name(), outcome)
         })
         .collect()
 }
@@ -896,17 +1117,27 @@ fn apply_install_plan_locked(
     plan: &[(CliKind, InstallAction)],
     home: &Path,
 ) -> Vec<InstallFailure> {
+    apply_install_plan_locked_with(plan, home, |cli, action| match action {
+        InstallAction::Skip => None,
+        InstallAction::Install => match install_one(cli, home) {
+            InstallOutcome::Failed(reason) => Some(reason),
+            InstallOutcome::Installed | InstallOutcome::Skipped => None,
+        },
+        InstallAction::Upgrade => upgrade_one_cli(cli, home, read_bundled_version(cli)).err(),
+    })
+}
+
+fn apply_install_plan_locked_with(
+    plan: &[(CliKind, InstallAction)],
+    home: &Path,
+    mut apply: impl FnMut(CliKind, InstallAction) -> Option<String>,
+) -> Vec<InstallFailure> {
     let mut failures = Vec::new();
     for (cli, action) in plan.iter().copied() {
-        let failure = match action {
-            InstallAction::Skip => None,
-            InstallAction::Install => match install_one(cli, home) {
-                InstallOutcome::Failed(reason) => Some(reason),
-                InstallOutcome::Installed | InstallOutcome::Skipped => None,
-            },
-            InstallAction::Upgrade => upgrade_one_cli(cli, home, read_bundled_version(cli)).err(),
-        };
-        if let Some(reason) = failure {
+        if matches!(action, InstallAction::Skip) || preserve_hook_config(cli, home) {
+            continue;
+        }
+        if let Some(reason) = apply(cli, action) {
             failures.push(InstallFailure {
                 cli: cli.name(),
                 reason,

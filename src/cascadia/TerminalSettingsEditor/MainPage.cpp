@@ -26,12 +26,15 @@
 #include "NewTabMenu.h"
 #include "NavConstants.h"
 #include "..\inc\AgentAvailability.h"
+#include "..\inc\AgentHooksRestore.h"
 #include "..\inc\AgentProfileUtils.h"
+#include "..\inc\AgentRegistry.h"
 #include "..\types\inc\utils.hpp"
 #include <..\WinRTUtils\inc\Utils.h>
 
 #include <dwmapi.h>
 #include <fmt/compile.h>
+#include <til/io.h>
 #include <winrt/Windows.UI.Xaml.Shapes.h>
 
 namespace winrt
@@ -47,6 +50,82 @@ using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::System;
 using namespace winrt::Windows::UI::Xaml::Controls;
 using namespace winrt::Windows::Foundation::Collections;
+
+namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
+{
+    struct SessionHooksRequest
+    {
+        std::atomic<bool> cancelled{ false };
+        std::wstring name;
+        wil::unique_handle event;
+
+        SessionHooksRequest()
+        {
+            GUID id{};
+            if (SUCCEEDED(CoCreateGuid(&id)))
+            {
+                name = L"Local\\Microsoft.WindowsTerminal.SessionHooksRestore.";
+                name.append(winrt::to_hstring(winrt::guid{ id }));
+                event.reset(CreateEventW(nullptr, TRUE, FALSE, name.c_str()));
+            }
+        }
+    };
+}
+
+namespace
+{
+    namespace HooksRestore = ::Microsoft::Terminal::AgentHooksRestore;
+    namespace HookPolicy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
+    using winrt::Microsoft::Terminal::Settings::Editor::implementation::SessionHooksRequest;
+    std::mutex sessionHooksRequestMutex;
+    std::shared_ptr<SessionHooksRequest> activeSessionHooksRequest;
+
+    std::optional<bool> ReadStoredSessionsSetting() noexcept
+    {
+        try
+        {
+            return HooksRestore::ReadCommittedSessionsSetting(
+                til::io::read_file_as_utf8_string_if_exists(std::filesystem::path{ CascadiaSettings::SettingsPath().c_str() }));
+        }
+        CATCH_LOG();
+        return std::nullopt;
+    }
+
+    void CancelSessionHooksRequest()
+    {
+        if (activeSessionHooksRequest)
+        {
+            activeSessionHooksRequest->cancelled.store(true);
+            if (activeSessionHooksRequest->event)
+            {
+                SetEvent(activeSessionHooksRequest->event.get());
+            }
+            activeSessionHooksRequest.reset();
+        }
+    }
+
+    std::wstring DisplayHookProviders(const std::vector<std::string>& providers)
+    {
+        std::wstring names;
+        for (const auto& provider : providers)
+        {
+            const auto id = winrt::to_hstring(provider);
+            for (const auto& agent : ::Microsoft::Terminal::Settings::Model::AgentRegistry::BuiltinAcpAgents)
+            {
+                if (agent.id == std::wstring_view{ id })
+                {
+                    if (!names.empty())
+                    {
+                        names.append(L", ");
+                    }
+                    names.append(agent.displayName);
+                    break;
+                }
+            }
+        }
+        return names;
+    }
+}
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
@@ -264,10 +343,21 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // - <none>
     void MainPage::UpdateSettings(const Model::CascadiaSettings& settings)
     {
+        const auto globals = settings.GlobalSettings();
+        if (!globals.EffectiveAgentSessionManagementEnabled())
+        {
+            std::scoped_lock lock{ sessionHooksRequestMutex };
+            if (globals.IsAgentSessionHooksPolicyLocked() || ReadStoredSessionsSetting() == false)
+            {
+                CancelSessionHooksRequest();
+                SessionHooksRestoreInfoBar().IsOpen(false);
+            }
+        }
         // Reset reuses the source object and must still discard page editing state.
         const auto externalReload = settings != _settingsSource;
         _settingsSource = settings;
         _settingsClone = settings.Copy();
+        _sessionsToggleEdited = false;
 
         _UpdateBackgroundForMica();
 
@@ -1033,6 +1123,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             else if (*clickedItemTag == aiAgentsTag)
             {
                 auto aiAgentsVm = winrt::make<AIAgentsViewModel>(_settingsClone.GlobalSettings());
+                winrt::get_self<AIAgentsViewModel>(aiAgentsVm)->SessionsToggleEdited([weak = get_weak()](auto&&, bool) {
+                    if (const auto page = weak.get())
+                    {
+                        page->_sessionsToggleEdited = true;
+                    }
+                });
                 aiAgentsVm.InitShellIntegrationRequested([weak = get_weak()](auto&&, auto target) {
                     if (auto s = weak.get())
                     {
@@ -1283,9 +1379,47 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         globals.ClearAgentPaneYoloModeIfPolicyBlocked();
 
         _settingsClone.LogSettingChanges(false);
-        if (!_settingsClone.WriteSettingsToDisk())
+        std::shared_ptr<SessionHooksRequest> restore;
+        bool saved = false;
+        {
+            std::scoped_lock lock{ sessionHooksRequestMutex };
+            wil::unique_handle commitMutex{ CreateMutexW(nullptr, FALSE, L"Local\\Microsoft.WindowsTerminal.SessionHooksSettingsCommit") };
+            const auto wait = commitMutex ? WaitForSingleObject(commitMutex.get(), 5000) : WAIT_FAILED;
+            const auto holdsCommitLock = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
+            const auto unlock = wil::scope_exit([&]() noexcept {
+                if (holdsCommitLock)
+                {
+                    ReleaseMutex(commitMutex.get());
+                }
+            });
+            const auto before = holdsCommitLock && _sessionsToggleEdited ? ReadStoredSessionsSetting() : std::nullopt;
+            saved = _settingsClone.WriteSettingsToDisk();
+            if (saved)
+            {
+                _sessionsToggleEdited = false;
+            }
+            const auto requested = globals.AgentSessionManagementEnabled();
+            const auto allowed = !globals.IsAgentSessionHooksPolicyLocked();
+            if (saved && (!requested || !allowed))
+            {
+                CancelSessionHooksRequest();
+                SessionHooksRestoreInfoBar().IsOpen(false);
+            }
+            if (HooksRestore::ShouldRestoreAfterSave(before, requested, saved, allowed))
+            {
+                CancelSessionHooksRequest();
+                SessionHooksRestoreInfoBar().IsOpen(false);
+                restore = std::make_shared<SessionHooksRequest>();
+                activeSessionHooksRequest = restore;
+            }
+        }
+        if (!saved)
         {
             ShowLoadWarningsDialog.raise(*this, _settingsClone.Warnings());
+        }
+        if (restore)
+        {
+            _RestoreSessionHooksAsync(std::move(restore));
         }
 
         // Both enabled modes require OSC 133 shell integration.
@@ -1294,6 +1428,74 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             InitShellIntegrationRequested.raise(*this, ShellIntegrationTarget::Pwsh);
         }
     }
+
+    winrt::fire_and_forget MainPage::_RestoreSessionHooksAsync(std::shared_ptr<SessionHooksRequest> request)
+    try
+    {
+        const auto weak = get_weak();
+        const winrt::apartment_context ui;
+        co_await winrt::resume_background();
+
+        namespace Wta = ::Microsoft::Terminal::WtaProcess;
+        const auto policy = HookPolicy::GetSnapshot();
+        const auto allowClaude = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"claude", *policy);
+        auto environment = Wta::BuildExtendedPathEnvBlock();
+        std::wstring args{ L"hooks restore-sessions --cancel-event " };
+        args.append(request->name);
+        if (allowClaude)
+        {
+            args.append(L" --allow-claude");
+        }
+        Wta::CaptureResult result;
+        if (request->event && HookPolicy::IsAgentSessionHooksAllowed() && ReadStoredSessionsSetting() != false)
+        {
+            result = Wta::RunWtaCapture(
+                Wta::ResolveWtaExePath(),
+                args,
+                120'000,
+                environment.empty() ? nullptr : environment.data(),
+                false,
+                &request->cancelled);
+        }
+
+        const auto report = result.completed ? HooksRestore::ParseRestoreReport(result.output) : std::nullopt;
+        co_await ui;
+        if (const auto page = weak.get();
+            page && page->IsLoaded() && !request->cancelled.load() &&
+            HookPolicy::IsAgentSessionHooksAllowed() && ReadStoredSessionsSetting() != false)
+        {
+            std::wstring message;
+            bool incomplete = true;
+            if (report)
+            {
+                if (const auto restored = DisplayHookProviders(report->reEnabled); !restored.empty())
+                {
+                    message = RS_fmt(L"Settings_SessionHooksRestored", restored);
+                }
+                incomplete = !report->notRestored.empty();
+                if (const auto notRestored = DisplayHookProviders(report->notRestored); !notRestored.empty())
+                {
+                    if (!message.empty())
+                    {
+                        message.append(L"\n");
+                    }
+                    message.append(RS_fmt(L"Settings_SessionHooksNotRestored", notRestored));
+                }
+            }
+            else
+            {
+                message.assign(RS_(L"Settings_SessionHooksRestoreUnverified"));
+            }
+            if (!message.empty())
+            {
+                const auto infoBar = page->SessionHooksRestoreInfoBar();
+                infoBar.Severity(incomplete ? MUX::Controls::InfoBarSeverity::Warning : MUX::Controls::InfoBarSeverity::Informational);
+                infoBar.Message(winrt::hstring{ message });
+                infoBar.IsOpen(true);
+            }
+        }
+    }
+    CATCH_LOG();
 
     void MainPage::ResetButton_Click(const IInspectable& /*sender*/, const RoutedEventArgs& /*args*/)
     {

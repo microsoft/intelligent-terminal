@@ -3416,6 +3416,190 @@ fn reconciliation_plan_installs_missing_and_upgrades_stale_hooks() {
     assert!(!plan.iter().any(|(cli, _)| *cli == CliKind::Gemini));
 }
 
+#[test]
+fn reconciliation_preserves_explicit_disables_even_with_partial_installs() {
+    let home = unique_dir("disabled-hooks");
+    for (path, contents) in [
+        (
+            ".claude/settings.json",
+            r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+        ),
+        (
+            ".copilot/config.json",
+            r#"{"installedPlugins":[{"name":"wt-agent-hooks","marketplace":"wt-local","enabled":false}]}"#,
+        ),
+        (
+            ".gemini/config/config.json",
+            r#"{"plugins":{"wt-agent-hooks":{"enabled":false}}}"#,
+        ),
+    ] {
+        let path = home.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, contents).unwrap();
+    }
+
+    let report = StatusReport {
+        schema_version: STATUS_SCHEMA_VERSION,
+        clis: ["claude", "copilot", "antigravity", "gemini"]
+            .into_iter()
+            .map(|name| CliStatus {
+                plugin_installed: false,
+                detection_fallback: Some("fs"),
+                ..installed_status(name)
+            })
+            .collect(),
+        bundle_source: BundleSourceInfo {
+            kind: "none",
+            path: None,
+        },
+    };
+
+    assert_eq!(
+        build_reconciliation_plan_for_home(CliScope::All, &report, Some(&home)),
+        vec![(CliKind::Gemini, InstallAction::Install)]
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn reconciliation_does_not_mistake_another_plugin_or_missing_entry_for_opt_out() {
+    let home = unique_dir("unrelated-disable");
+    let dir = home.join(".claude");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("settings.json"),
+        r#"{"enabledPlugins":{"wt-agent-hooks@elsewhere":false}}"#,
+    )
+    .unwrap();
+    let report = StatusReport {
+        schema_version: STATUS_SCHEMA_VERSION,
+        clis: vec![CliStatus {
+            plugin_enabled: false,
+            ..installed_status("claude")
+        }],
+        bundle_source: BundleSourceInfo {
+            kind: "none",
+            path: None,
+        },
+    };
+
+    assert_eq!(
+        build_reconciliation_plan_for_home(CliScope::All, &report, Some(&home)),
+        vec![(CliKind::Claude, InstallAction::Install)]
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn reconciliation_checks_opt_out_again_before_applying_a_repair() {
+    let home = unique_dir("disabled-before-repair");
+    let dir = home.join(".claude");
+    fs::create_dir_all(&dir).unwrap();
+    let settings = dir.join("settings.json");
+    fs::write(
+        &settings,
+        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+    )
+    .unwrap();
+    let plan = [
+        (CliKind::Claude, InstallAction::Upgrade),
+        (CliKind::Gemini, InstallAction::Install),
+    ];
+    let mut attempted = Vec::new();
+    let failures = apply_install_plan_locked_with(&plan, &home, |kind, _| {
+        attempted.push(kind);
+        None
+    });
+
+    assert!(failures.is_empty());
+    assert_eq!(attempted, vec![CliKind::Gemini]);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn restore_claude_confirms_user_scope_and_reads_back_the_new_state() {
+    let dir = unique_dir("restore-claude-user");
+    let settings = dir.join("settings.json");
+    fs::write(
+        &settings,
+        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+    )
+    .unwrap();
+    let mut listing = 0;
+    let mut enables = 0;
+    let outcome = restore_claude_user_hook(&dir, |args| {
+        if args == ["plugin", "list", "--json"] {
+            listing += 1;
+            return Some(if listing == 1 {
+                r#"[{"id":"wt-agent-hooks@wt-local","scope":"local","enabled":false},{"id":"wt-agent-hooks@wt-local","scope":"user","enabled":false}]"#.into()
+            } else {
+                r#"[{"id":"wt-agent-hooks@wt-local","scope":"local","enabled":false},{"id":"wt-agent-hooks@wt-local","scope":"user","enabled":true}]"#.into()
+            });
+        }
+        assert_eq!(
+            args,
+            [
+                "plugin",
+                "enable",
+                "wt-agent-hooks@wt-local",
+                "--scope",
+                "user"
+            ]
+        );
+        enables += 1;
+        fs::write(
+            &settings,
+            r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":true}}"#,
+        )
+        .unwrap();
+        Some(String::new())
+    });
+
+    assert_eq!(outcome, HookRestoreOutcome::ReEnabled);
+    assert_eq!(enables, 1);
+    assert_eq!(listing, 2);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restore_claude_does_not_enable_a_project_only_install() {
+    let dir = unique_dir("restore-claude-project");
+    fs::write(
+        dir.join("settings.json"),
+        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+    )
+    .unwrap();
+    let outcome = restore_claude_user_hook(&dir, |args| {
+        assert_eq!(args, ["plugin", "list", "--json"]);
+        Some(r#"[{"id":"wt-agent-hooks@wt-local","scope":"project","enabled":false}]"#.into())
+    });
+    assert_eq!(outcome, HookRestoreOutcome::Blocked);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restore_claude_does_not_report_success_when_the_disable_is_still_present() {
+    let dir = unique_dir("restore-claude-noop");
+    fs::write(
+        dir.join("settings.json"),
+        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+    )
+    .unwrap();
+    let mut enables = 0;
+    let outcome = restore_claude_user_hook(&dir, |args| {
+        if args == ["plugin", "list", "--json"] {
+            return Some(
+                r#"[{"id":"wt-agent-hooks@wt-local","scope":"user","enabled":false}]"#.into(),
+            );
+        }
+        enables += 1;
+        Some(String::new())
+    });
+    assert_eq!(outcome, HookRestoreOutcome::Unverified);
+    assert_eq!(enables, 1);
+    fs::remove_dir_all(dir).unwrap();
+}
+
 // ---- run_plugin_cli idempotency (#17) -------------------------------
 
 #[test]

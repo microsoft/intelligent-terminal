@@ -655,6 +655,13 @@ pub(crate) enum HooksAction {
         #[arg(long)]
         force: bool,
     },
+    #[command(hide = true)]
+    RestoreSessions {
+        #[arg(long)]
+        allow_claude: bool,
+        #[arg(long)]
+        cancel_event: String,
+    },
     /// Print per-CLI install state. Returns JSON with `--json`,
     /// or a human-readable table by default.
     Status,
