@@ -5,23 +5,27 @@
 Use bounded, read-only queries through the agent-owned shell. Before running
 even a help command, verify the client belongs to the selected Terminal
 installation or an approved development build. Use that absolute executable
-path for the examples below, never a command found only on `PATH`. If the
+path as `$verifiedWtcli` below, never a command found only on `PATH`. If the
 client cannot be verified, skip WT queries. Use known, explicit targets.
 
-- **Native pane:** `wtcli --json get-pane-context -t <pane-guid> --max-lines 12 --max-chars 1600`
-  can corroborate an authorized binding. Pane output alone does not establish
-  the worker's conversation or prove progress.
+- **Native pane:** In PowerShell, use
+  `& $verifiedWtcli --json get-pane-context -t $paneGuid --max-lines 0 --max-chars 0`
+  to corroborate a binding without reading the pane buffer. Metadata alone
+  does not establish the worker's conversation or prove progress.
 - **ACP helper:** Resolve the actual running host's
   [runtime state directory](../../../../AGENTS.md#runtime-data-and-diagnostics).
   Use trusted live session or attachment evidence that binds the verified
   provider, location, and ACP `session_id` to the current helper pane GUID.
   A bounded read of `agent-pane-sessions.jsonl` may locate a candidate, but
-  the index can be stale after resume and is not required. `pane-status`
-  can confirm pane liveness, not which conversation it hosts. If the live
-  association cannot be verified, report that limitation. Observe a bound
-  helper with `wtcli --json capture-pane -t <pane-guid> --max-lines 20`; the native
-  `get-pane-context` query does not resolve helper panes. Do not substitute
-  the helper's source pane or pick the newest session.
+  the index can be stale after resume and is not required.
+  `& $verifiedWtcli --json pane-status -t $paneGuid` can confirm pane liveness,
+  not which conversation it hosts. If the live association cannot be
+  verified, report that limitation. Do not substitute the source pane or
+  pick the newest session.
+
+Use authorized, conversation-scoped history or artifacts to determine
+progress and receipts. Do not read terminal scrollback as a substitute:
+the same pane can host another conversation by the time the buffer is read.
 
 ## Send only through a session-bound prompt capability
 
