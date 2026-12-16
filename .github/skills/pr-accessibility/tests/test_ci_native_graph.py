@@ -17,8 +17,13 @@ class CiNativeGraphTests(unittest.TestCase):
 
     def test_single_build_then_sibling_consumers_with_independent_rust(self):
         self.assertEqual({"performance-scope", "cpp", "cpp-tests", "axe", "rust"}, set(self.jobs))
+        self.assertEqual("${{ steps.scope.outputs.skip_builds }}",
+                         self.jobs["performance-scope"]["outputs"]["skip_builds"])
         for job in ("cpp", "rust"):
             self.assertEqual("performance-scope", self.jobs[job]["needs"])
+            self.assertEqual("${{ !cancelled() && (needs.performance-scope.result != 'success' || "
+                             "needs.performance-scope.outputs.skip_builds != 'true') }}", self.jobs[job]["if"])
+            self.assertEqual("needs.performance-scope.result != 'success'", self.jobs[job]["steps"][0]["if"])
         for job in ("cpp-tests", "axe"):
             self.assertEqual(["cpp"], self.jobs[job]["needs"])
         self.assertIn("!cancelled() && needs.cpp.outputs.units == 'true'", self.jobs["cpp-tests"]["if"])
@@ -110,14 +115,15 @@ class CiNativeGraphTests(unittest.TestCase):
         self.assertEqual("ci-accessibility-native-${{ github.run_id }}-${{ github.run_attempt }}",
                          upload["with"]["name"])
 
-    def test_retained_instruction_categories_can_start_required_ci(self):
+    def test_all_paths_trigger_ci_without_changing_accessibility_relevance(self):
         patterns = (
             ".github/**", "**/.github/**", "**/AGENTS.md", "**/CLAUDE.md", "**/GEMINI.md",
             "**/copilot-instructions.md", "**/SKILL.md", "**/*.instructions.md",
             "**/*.agent.md", "**/.mcp.json", "**/.claude/**", "**/.copilot/**",
             "**/.agents/**", "**/.gemini/**",
         )
-        paths = self.ci[True]["pull_request"]["paths"]
+        self.assertNotIn("paths", self.ci[True]["pull_request"])
+        self.assertNotIn("paths-ignore", self.ci[True]["pull_request"])
         # Instruction-only changes classified for review must be able to start
         # its authoritative CI prerequisite, at both root and nested paths.
         examples = [pattern.removeprefix("**/").replace("**", "nested/file").replace("*", "review")
@@ -130,10 +136,6 @@ class CiNativeGraphTests(unittest.TestCase):
              "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(relevantPath)));",
              json.dumps(examples)], text=True))
         self.assertEqual([True] * len(examples), classified)
-        for pattern in patterns:
-            with self.subTest(pattern=pattern):
-                self.assertIn(pattern, paths)
-        self.assertNotIn("doc/**", paths)
 
     def test_domain_procedure_delegates_execution_but_retains_evidence_and_repairs(self):
         skill = (ROOT / ".github/skills/pr-accessibility/SKILL.md").read_text(encoding="utf-8")

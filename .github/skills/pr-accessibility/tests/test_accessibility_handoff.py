@@ -434,8 +434,6 @@ class CompiledGraphTests(unittest.TestCase):
         for name in ("Stage complete original-head TestHost layout", "Publish accessibility TestHost payload"):
             self.assertIn("steps.accessibility-scope.outputs.required == 'true'",
                           next(step for step in steps if step["name"] == name)["if"])
-        trigger = yaml.safe_load((ROOT / ".github/workflows/pr-ci.yml").read_text(encoding="utf-8"))
-        self.assertNotIn("doc/**", trigger[True]["pull_request"]["paths"])
         build = next(step for step in steps if step["name"] == "Build production Terminal and C++ tests")
         self.assertEqual(1, build["run"].count(r"Terminal\Tests\TestHostApp"))
 

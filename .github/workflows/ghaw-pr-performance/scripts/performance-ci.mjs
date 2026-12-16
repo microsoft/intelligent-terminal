@@ -2,15 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { buildScope, readImmutableHunks, validateCiDefinition, validateCiPull, validateCiRun, verifyCiSecurity } from '../../../skills/ghaw-pr-security/scripts/security-review.mjs';
-
-function nativeCiReference(run, repository) {
-    const matches = run.referenced_workflows?.filter(item =>
-        item.path?.split('@')[0] === `${repository}/.github/workflows/pr-ci-native.yml`);
-    if (matches?.length !== 1 || !/^[0-9a-f]{40}$/.test(matches[0].sha ?? ''))
-        throw Error('CI has no unambiguous immutable native-workflow provenance.');
-    return matches[0];
-}
+import { buildScope, nativeBuildsSkipped, nativeCiReference, readImmutableHunks, validateCiDefinition, validateCiPull, validateCiRun, verifyCiSecurity } from '../../../skills/ghaw-pr-security/scripts/security-review.mjs';
 
 export function validatePerformanceProvenance(run, proof) {
     if (proof.commit?.sha !== proof.reference.sha || proof.commit.parents?.length !== 2 ||
@@ -50,6 +42,10 @@ export async function admitPerformanceCi(github, context, trustedSha) {
         runAttempt: source.run_attempt, headSha: source.head_sha,
         defaultBranch: context.payload.repository.default_branch };
     validateCiRun(run, identity);
+    const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+        ...context.repo, run_id: run.id, per_page: 100,
+    });
+    if (await nativeBuildsSkipped(github, context.repo, run, trustedSha, jobs)) return null;
     const reference = nativeCiReference(run, identity.repository);
     const commit = (await github.rest.git.getCommit({ ...context.repo, commit_sha: reference.sha })).data;
     if (!/^[0-9a-f]{40}$/.test(commit.parents?.[0]?.sha ?? '')) throw Error('Missing CI merge parent.');
@@ -57,9 +53,6 @@ export async function admitPerformanceCi(github, context, trustedSha) {
         ...context.repo, base: commit.parents[0].sha, head: trustedSha, per_page: 1 })).data;
     const [workflowTree, trustedTree] = await Promise.all([reference.sha, trustedSha].map(async tree_sha =>
         (await github.rest.git.getTree({ ...context.repo, tree_sha, recursive: '1' })).data));
-    const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-        ...context.repo, run_id: run.id, per_page: 100,
-    });
     validatePerformanceProvenance(run, { reference, commit, baseComparison, workflowTree, trustedTree, jobs });
     const workflow = (await github.rest.actions.getWorkflow({ ...context.repo, workflow_id: 'pr-ci.yml' })).data;
     if (workflow.id !== run.workflow_id || workflow.path !== '.github/workflows/pr-ci.yml' || workflow.state !== 'active')
@@ -78,7 +71,11 @@ export async function admitPerformanceCi(github, context, trustedSha) {
     if (candidates.length !== 1) throw Error('Expected exactly one current same-repository CI pull request.');
     const pr = (await github.rest.pulls.get({ ...context.repo, pull_number: candidates[0].number })).data;
     validateCiPull(pr, run, { ...identity, prNumber: pr.number });
-    return pr.draft ? null : { pr, run };
+    const scope = jobs.find(job => job.name === 'native / performance-scope');
+    const comparisonUnavailable = scope.steps?.some(step =>
+        step.name === 'Confirm performance comparison unavailable' &&
+        step.status === 'completed' && step.conclusion === 'success');
+    return pr.draft || comparisonUnavailable ? null : { pr, run };
 }
 
 export function validatePerformanceArtifacts(artifacts, run) {

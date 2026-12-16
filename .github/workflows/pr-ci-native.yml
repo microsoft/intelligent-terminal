@@ -23,9 +23,60 @@ jobs:
     timeout-minutes: 5
     outputs:
       comparison_base_sha: ${{ steps.scope.outputs.comparison_base_sha }}
+      skip_builds: ${{ steps.scope.outputs.skip_builds }}
       tools_sha: ${{ steps.revision.outputs.tools_sha }}
     steps:
+      - name: Confirm default-target CI origin
+        if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.head.repo.id == github.repository_id
+        run: echo "Same-repository default-target PR CI."
+      - name: Classify the immutable PR comparison
+        id: scope
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          retries: 2
+          script: |
+            if (context.eventName !== 'pull_request') return;
+            const pr = context.payload.pull_request;
+            const sha = /^[0-9a-f]{40}$/;
+            const nonCode = path => {
+              if (typeof path !== 'string' || !path || /[\\\x00-\x1f\x7f]/.test(path) ||
+                  path.split('/').some(part => !part || part === '.' || part === '..')) return false;
+              if (/^(?:src|tools|installer|build|dep|oss|res|\.cargo|test)\//i.test(path) ||
+                  /(?:\.props|\.targets|\.sln[^/]*|(?:^|\/)(?:NuGet\.Config|vcpkg\.json|dirs))$/i.test(path) ||
+                  /^\.github\/workflows\/(?:pr-ci[^/]*\.yml|native-accessibility\.yml)$/i.test(path)) return false;
+              return /^(?:doc|\.github\/(?:agents|instructions|skills|actions\/spelling|workflows\/shared))\//.test(path) ||
+                /^\.github\/(?:copilot-instructions\.md|PULL_REQUEST_TEMPLATE[^/]*|workflows\/(?:(?:ghaw-|ensure-localization)[^/]*\.md|[^/]+\.lock\.yml))$/.test(path) ||
+                (!/(?:^|\/)\.github\//i.test(path) && /\.md$/.test(path));
+            };
+            try {
+              if (!sha.test(pr.base.sha) || !sha.test(pr.head.sha)) return;
+              const { data } = await github.rest.repos.compareCommits({
+                ...context.repo, base: pr.base.sha, head: pr.head.sha, per_page: 1,
+              });
+              const base = data.merge_base_commit?.sha;
+              if (!sha.test(base ?? '') || data.base_commit?.sha !== pr.base.sha) return;
+              core.setOutput('comparison_base_sha', base);
+              // GitHub returns the changed files on page one, capped at 300.
+              const files = data.files;
+              if (pr.base.ref === context.payload.repository.default_branch &&
+                  ['ahead', 'diverged'].includes(data.status) &&
+                  Array.isArray(files) && files.length > 0 && files.length < 300 &&
+                  files.every(file => file && nonCode(file.filename) &&
+                    (file.status === 'renamed' ? nonCode(file.previous_filename) :
+                      ['added', 'modified', 'removed'].includes(file.status) && file.previous_filename === undefined))) {
+                core.setOutput('skip_builds', 'true');
+              }
+            } catch {
+              core.warning('Could not classify the PR comparison; running native CI.');
+            }
+      - name: Confirm builds not required
+        if: steps.scope.outputs.skip_builds == 'true'
+        run: echo "Only known non-code paths changed."
+      - name: Confirm performance comparison unavailable
+        if: github.event_name == 'pull_request' && steps.scope.outputs.comparison_base_sha == ''
+        run: echo "Native builds will run without scoped performance diagnostics."
       - name: Resolve immutable native CI tools revision
+        if: steps.scope.outputs.skip_builds != 'true'
         id: revision
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
@@ -37,26 +88,10 @@ jobs:
             if (matches?.length !== 1 || !/^[0-9a-f]{40}$/.test(matches[0].sha || ''))
               throw Error('Missing immutable native CI revision.');
             core.setOutput('tools_sha', matches[0].sha);
-      - name: Confirm default-target CI origin
-        if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.head.repo.id == github.repository_id
-        run: echo "Same-repository default-target PR CI."
-      - name: Resolve performance comparison base
-        id: scope
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
-        with:
-          retries: 2
-          script: |
-            if (context.eventName !== 'pull_request') return;
-            const pr = context.payload.pull_request;
-            const { data } = await github.rest.repos.compareCommits({
-              ...context.repo, base: pr.base.sha, head: pr.head.sha, per_page: 1,
-            });
-            const sha = data.merge_base_commit?.sha;
-            if (!/^[0-9a-f]{40}$/.test(sha || '')) throw Error('Invalid performance comparison base.');
-            core.setOutput('comparison_base_sha', sha);
 
   cpp:
     needs: performance-scope
+    if: ${{ !cancelled() && (needs.performance-scope.result != 'success' || needs.performance-scope.outputs.skip_builds != 'true') }}
     name: C++ build
     runs-on: windows-2025-vs2026
     timeout-minutes: 120
@@ -71,6 +106,9 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: Require successful CI preparation
+        if: needs.performance-scope.result != 'success'
+        run: throw 'Native CI preparation failed.'
       - name: Checkout exact head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -307,6 +345,7 @@ jobs:
 
   rust:
     needs: performance-scope
+    if: ${{ !cancelled() && (needs.performance-scope.result != 'success' || needs.performance-scope.outputs.skip_builds != 'true') }}
     name: Rust build and unit tests
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
@@ -318,6 +357,9 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: Require successful CI preparation
+        if: needs.performance-scope.result != 'success'
+        run: throw 'Native CI preparation failed.'
       - name: Checkout exact head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
