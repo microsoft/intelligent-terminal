@@ -129,7 +129,7 @@ Detailed tracking and resume behavior belongs in:
 
 Run the explicit-target commands in the repo-level `AGENTS.md` from the
 repository root. Do not alternate between host-target and explicit-target Cargo
-outputs in one worktree because the package project prefers the explicit-target
+outputs in one worktree because the package project requires the explicit-target
 binary.
 
 Run the WTA test suite for every behavior change covered by, or deserving,
