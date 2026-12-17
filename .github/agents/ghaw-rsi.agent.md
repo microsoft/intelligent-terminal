@@ -46,7 +46,7 @@ branch, and all its `gh-aw` workflows from repository metadata and sources.
    the diagnosis and proposed change. Select at most one small, proven fix
    with the highest return on effort. If none is justified, state why and
    stop without a PR.
-4. **Deliver the fix.** Delegate PR delivery to `Deliver` when available,
+4. **Deliver the fix.** Delegate to PR Delivery (`deliver-pr`) when available,
    with the repository, revisions, evidence, scope, and acceptance criteria.
    Otherwise implement, verify, and deliver it through the repository's
    standard PR process within the caller's authority.

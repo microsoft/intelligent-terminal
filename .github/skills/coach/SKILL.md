@@ -38,15 +38,19 @@ For “this tab,” hosts that provide `activeTarget` use it to identify the sou
 
 Read the original assignment, latest human corrections and a focused stretch of the authorized worker session log. What was the worker trying, what happened, and what did they learn? Compare the actual actions, results and active delegates with the worker's own Markdown notes.
 
-Use the worker's own evidence and notes. For [Deliver](../deliver/SKILL.md#keep-three-branch-records), use the verified handoff's worktree, original task branch and record directory to find the three authorized files, even when Coach runs in another checkout.
+Use the worker's own definition of success, evidence and notes. A research agent might owe a supported conclusion; a debugging agent might owe a reproducible cause.
+
+Resolve discrepancies using the relevant result, artifact or owner's explanation. A missing note or a quiet log leaves an open question. If evidence is unavailable, say what you can establish and what would settle the uncertainty.
+
+### Example: coaching PR Delivery
+
+For [PR Delivery](../pr-delivery/SKILL.md#keep-three-branch-records), use the verified handoff's worktree, original task branch and record directory to find its three authorized files, even when Coach runs in another checkout.
 
 | Record | Cross-check against the session log |
 | --- | --- |
 | `goal.md` | Does the current plan still deliver what the human asked for, including the required quality? |
 | `progress.md` | Which claimed results have supporting evidence? What is running, waiting on a real dependency, or ready and unowned? |
 | `learning.md` | Which ideas were tested or ruled out? What new result changes an earlier conclusion? |
-
-Resolve discrepancies using the relevant result, artifact or owner's explanation. A missing note or a quiet log leaves an open question. If evidence is unavailable, say what you can establish and what would settle the uncertainty.
 
 ## Conversation templates
 

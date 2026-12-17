@@ -1,10 +1,10 @@
 ---
-name: deliver
+name: pr-delivery
 description: 'Use to deliver a change as a pull request or resume a stalled delivery.'
 license: Complete terms in LICENSE.txt
 ---
 
-# PR delivery
+# PR Delivery
 
 ## Start with the outcome
 
