@@ -88,6 +88,8 @@ namespace TerminalAppLocalTests
         TEST_METHOD(TestAgentHooksReconciliationClassification);
         TEST_METHOD(TestSessionsHookRestoreRequiresCommittedOffToOn);
         TEST_METHOD(TestSessionsHookRestoreOnlyNamesVerifiedChanges);
+        TEST_METHOD(TestSessionsHookRestoreReportRespectsCancellationAndSaveRetry);
+        TEST_METHOD(TestSessionsHookMaintenanceWaitsForPublishedRestore);
         TEST_METHOD(TestHostAgentSnapshotParsing);
         TEST_METHOD(TestHostAgentSnapshotRejectsInvalidPayload);
         TEST_METHOD(TestFreAgentCandidatesFromKnownSnapshot);
@@ -2085,6 +2087,37 @@ namespace TerminalAppLocalTests
         VERIFY_ARE_EQUAL(std::string{ "claude" }, result->reEnabled.front());
         VERIFY_ARE_EQUAL(size_t{ 2 }, result->notRestored.size());
         VERIFY_IS_FALSE(ParseRestoreReport(R"({"schema_version":1,"clis":[{"name":"claude","outcome":"installed"}]})").has_value());
+    }
+
+    void SettingsTests::TestSessionsHookRestoreReportRespectsCancellationAndSaveRetry()
+    {
+        using namespace ::Microsoft::Terminal::AgentHooksRestore;
+        const wil::unique_handle cancellation{ CreateEventW(nullptr, TRUE, FALSE, nullptr) };
+        VERIFY_IS_NOT_NULL(cancellation.get());
+
+        VERIFY_IS_TRUE(CanShowRestoreReport(cancellation.get(), false, false));
+        VERIFY_IS_FALSE(CanShowRestoreReport(cancellation.get(), false, true));
+
+        VERIFY_IS_TRUE(!!SetEvent(cancellation.get()));
+        // A different window signals the event without changing the local flag.
+        VERIFY_IS_FALSE(CanShowRestoreReport(cancellation.get(), false, false));
+    }
+
+    void SettingsTests::TestSessionsHookMaintenanceWaitsForPublishedRestore()
+    {
+        using namespace ::Microsoft::Terminal::AgentHooksRestore;
+        GUID id{};
+        VERIFY_SUCCEEDED(CoCreateGuid(&id));
+        const std::wstring name = L"Local\\Terminal.Settings.Tests." + std::wstring{ winrt::to_hstring(winrt::guid{ id }) };
+        const wil::unique_handle completed{ CreateEventW(nullptr, TRUE, FALSE, name.c_str()) };
+        VERIFY_IS_NOT_NULL(completed.get());
+
+        VERIFY_IS_TRUE(WaitForPendingRestore(name, 1000));
+        wil::unique_handle registration;
+        VERIFY_IS_TRUE(PublishPendingRestore(name, name, &registration));
+        VERIFY_IS_FALSE(WaitForPendingRestore(name, 20));
+        VERIFY_IS_TRUE(!!SetEvent(completed.get()));
+        VERIFY_IS_TRUE(WaitForPendingRestore(name, 1000));
     }
 
     void SettingsTests::TestHostAgentSnapshotParsing()

@@ -93,6 +93,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Model::CascadiaSettings _settingsSource;
         Model::CascadiaSettings _settingsClone;
         bool _sessionsToggleEdited = false;
+        bool _saveRetryPending = false;
 
         std::optional<HWND> _hostingHwnd;
 
