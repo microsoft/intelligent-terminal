@@ -334,6 +334,7 @@ jobs:
             const { pathToFileURL } = require('node:url');
             const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/`);
             const { selectReviewComment } = await import(new URL('workflows/shared/incremental-review.mjs', root));
+            const { splitReviewReport, publishReviewThreads } = await import(new URL('workflows/shared/review-threads.mjs', root));
             const { PR_NUMBER, EXPECTED_HEAD_SHA, EXPECTED_BASE_SHA, COMPARISON_BASE_SHA,
               TRIAGE_ROUTE, TRIAGE_MODE, DEEP_MODE, PUBLISH_DEEP, PUSH_REQUESTED, PUSHED_SHA } = process.env;
             const target = { ...context.repo, issue_number: Number(PR_NUMBER) };
@@ -346,7 +347,9 @@ jobs:
             const publish = async (workflow, mode, path, limit, verdict = '') => {
               const stat = lstatSync(path);
               if (!stat.isFile() || stat.size > limit) throw Error('Invalid accessibility checkpoint evidence.');
-              const report = readFileSync(path, 'utf8').trim();
+              const raw = readFileSync(path, 'utf8').trim();
+              const deep = workflow === 'ghaw-pr-accessibility';
+              const { summary: report, findings } = deep ? splitReviewReport(raw) : { summary: raw };
               if (!report) throw Error('Missing accessibility checkpoint evidence.');
               const existing = selectReviewComment(comments, workflow, repository);
               const body = [`<!-- ${workflow} -->`, `<!-- reviewed-head: ${EXPECTED_HEAD_SHA} -->`,
@@ -359,6 +362,20 @@ jobs:
                 throw Error('PR changed before accessibility checkpoint publication.');
               if (existing) await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
               else await github.rest.issues.createComment({ ...target, body });
+              if (deep && liveHead === EXPECTED_HEAD_SHA && findings.length) {
+                try {
+                  const { findings: reviewed } = JSON.parse(readFileSync('checkpoint/deep/final.json', 'utf8'));
+                  const eligible = findings.filter(candidate => candidate?.side === 'RIGHT' &&
+                    reviewed.some(finding => finding.severity === candidate.severity &&
+                      ['remaining', 'blocked', 'advice'].includes(finding.disposition) &&
+                      finding.file === candidate.path && finding.line === candidate.line));
+                  await publishReviewThreads({ github, core, workflow, findings: eligible,
+                    target: { ...context.repo, pull_number: target.issue_number },
+                    head: EXPECTED_HEAD_SHA, base: EXPECTED_BASE_SHA });
+                } catch {
+                  core.warning('Could not corroborate inline accessibility findings; see the PR summary.');
+                }
+              }
             };
             if (process.env.PUBLISH_TRIAGE === 'true')
               await publish('ghaw-accessibility-triage', TRIAGE_MODE, 'checkpoint/triage/triage.md', 16384, TRIAGE_ROUTE);

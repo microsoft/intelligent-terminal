@@ -370,7 +370,10 @@ jobs:
             const { pathToFileURL } = require("url");
             const { readReviewSummary } = await import(pathToFileURL(
               path.join(process.env.GITHUB_WORKSPACE, ".github/workflows/ghaw-pr-performance/scripts/performance-review.mjs")).href);
+            const { splitReviewReport, publishReviewThreads } = await import(pathToFileURL(
+              path.join(process.env.GITHUB_WORKSPACE, ".github/workflows/shared/review-threads.mjs")).href);
             let reviewSummary = "Review summary missing; see worker run";
+            let findings = [];
             let summaryDelivered = false;
             let head = process.env.REVIEWED_HEAD_SHA;
             if (process.env.WORKER_RUN_ID) {
@@ -384,7 +387,8 @@ jobs:
                   "--dir", directory], {
                     env: process.env, timeout: 30000, stdio: "pipe"
                   });
-                reviewSummary = readReviewSummary(path.join(directory, ".performance-summary.md"));
+                ({ summary: reviewSummary, findings } = splitReviewReport(
+                  readReviewSummary(path.join(directory, ".performance-summary.md"))));
                 const recordedHead = fs.readFileSync(path.join(directory, "review-head.txt"), "utf8").trim();
                 if (!/^[0-9a-f]{40}$/.test(recordedHead)) throw new Error("Worker report head is malformed.");
                 if (process.env.RUN_OUTCOME === "success") head = recordedHead;
@@ -491,6 +495,10 @@ jobs:
                   ...context.repo, issue_number: Number(process.env.PR_NUMBER), body
                 });
               }
+              if (state === "complete" && head === process.env.REVIEWED_HEAD_SHA)
+                await publishReviewThreads({ github, core, workflow: "ghaw-pr-performance", findings,
+                  target: { ...context.repo, pull_number: Number(process.env.PR_NUMBER) },
+                  head, base: process.env.EXPECTED_BASE_SHA });
             }
             await github.rest.checks.update({
               ...context.repo, check_run_id: check.id, conclusion,

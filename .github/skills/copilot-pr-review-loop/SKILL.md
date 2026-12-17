@@ -128,9 +128,11 @@ message.
   merge owner can act on it. Resolving without a reply leaves no
   record of why the issue was considered addressed; resolving an
   escalated thread hides the hand-off from the human.
-- **Copilot threads are loop-owned; human / advanced-security /
-  other-bot
-  threads default to escalate-to-user.** Auto-replying or auto-
+- **Copilot and verified gh-aw inline threads are loop-owned; human /
+  advanced-security / other-bot threads default to escalate-to-user.**
+  A `github-actions[bot]` author alone does not identify gh-aw; verify
+  the workflow marker and publication evidence before owning a disposition.
+  Auto-replying or auto-
   resolving a human review thread can hide unaddressed concerns and
   is socially wrong. The triage rubric explicitly distinguishes
   reviewer types.

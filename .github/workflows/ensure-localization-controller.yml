@@ -675,8 +675,12 @@ jobs:
             if (![head, base].every(value => /^[0-9a-f]{40}$/.test(value))) {
               throw new Error('Localization checkpoint requires validated revisions.');
             }
-            const summary = fs.readFileSync(
+            const raw = fs.readFileSync(
               path.join(process.env.RUNNER_TEMP, 'localization-summary', 'localization-summary.md'), 'utf8');
+            // A PR can update this workflow before the helper exists on the trusted base.
+            const threads = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/review-threads.mjs`)).catch(() => null);
+            const { summary, findings } = threads?.splitReviewReport(raw) ?? { summary: raw };
             const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
             const prior = selectReviewComment(comments, 'ensure-localization', `${issue.owner}/${issue.repo}`);
             const pull = await github.rest.pulls.get({ ...context.repo, pull_number: issue.issue_number });
@@ -697,3 +701,7 @@ jobs:
             } else {
               await github.rest.issues.createComment({ ...issue, body });
             }
+            if (threads && head === context.payload.pull_request.head?.sha)
+              await threads.publishReviewThreads({ github, core, workflow: 'ensure-localization', findings,
+                target: { ...context.repo, pull_number: issue.issue_number }, head,
+                base: context.payload.pull_request.base.sha });

@@ -346,8 +346,13 @@ const github = { paginate: async () => [
   assert.equal(decideReview({ workflow: 'ensure-localization', cwd: $workspace, head: expectedHead,
     base: comparisonBase, comment: { id: 21, body: writes[0].body } }).mode, 'skip');
   existing = false;
-  await run(github, context, require);
+  // A new controller definition can execute before the helper exists on the trusted base.
+  await run(github, context, name => name === 'node:url' ? {
+    pathToFileURL: value => pathToFileURL(value.endsWith('review-threads.mjs')
+      ? path.join($tempPath, 'not-on-base.mjs') : value)
+  } : require(name));
   assert.equal(writes[1].issue_number, 1);
+  assert.ok(writes[1].body.endsWith(summary));
   fs.writeFileSync(path.join(folder, 'localization-summary.md'), 'x'.repeat(65536));
   await assert.rejects(run(github, context, require), /comment limit/);
   liveHead = 'd'.repeat(40);

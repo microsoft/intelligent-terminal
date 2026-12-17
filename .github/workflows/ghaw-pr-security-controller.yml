@@ -433,6 +433,10 @@ jobs:
     if: always() && !cancelled() && needs.security-review.outputs.detector_attested == 'true' && (needs.security-review.outputs.publication != 'push' || needs.publish-repair.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    concurrency:
+      group: ghaw-pr-security-publish-${{ github.repository }}-${{ needs.security-review.outputs.pr_number }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       pull-requests: write
       contents: read
@@ -529,6 +533,14 @@ jobs:
               });
             }
             if (summary.includes('{{commit:')) throw new Error('Unbound commit placeholder.');
+            const { pathToFileURL } = require('node:url');
+            const { splitReviewReport, publishReviewThreads } = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/review-threads.mjs`));
+            const delivery = splitReviewReport(summary);
+            summary = delivery.summary;
+            const findings = delivery.findings.filter(candidate => candidate?.side === 'RIGHT' &&
+              report.findings.some(finding => finding.severity?.toUpperCase() === candidate.severity &&
+                finding.file === candidate.path && candidate.line >= finding.startLine && candidate.line <= finding.endLine));
             const marker = '<!-- ghaw-pr-security -->';
             const outcome = publication === 'push'
               ? '**Outcome: proposed fixes committed.**'
@@ -544,6 +556,9 @@ jobs:
             } else {
               await github.rest.issues.createComment({ ...context.repo, issue_number: pull_number, body });
             }
+            if (visibleHead === head)
+              await publishReviewThreads({ github, core, workflow: 'ghaw-pr-security',
+                target: { ...context.repo, pull_number }, head, base, findings });
 
   review-status:
     name: Publish security review execution status
