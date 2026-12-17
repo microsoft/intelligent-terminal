@@ -8,6 +8,7 @@ pub(crate) fn run_restore_sessions(
     allow_antigravity: bool,
     allow_gemini: bool,
     allow_codex: bool,
+    allow_opencode: bool,
     cancel_event: &str,
 ) -> Result<()> {
     use crate::agent_hooks_installer::{restore_session_hooks, HookRestoreOutcome};
@@ -31,6 +32,7 @@ pub(crate) fn run_restore_sessions(
         allow_antigravity,
         allow_gemini,
         allow_codex,
+        allow_opencode,
         active,
     );
     let clis = outcomes

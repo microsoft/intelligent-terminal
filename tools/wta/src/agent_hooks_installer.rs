@@ -112,6 +112,7 @@ mod antigravity;
 mod codex_restore;
 mod gemini_restore;
 mod opencode;
+mod opencode_restore;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -938,7 +939,7 @@ fn preserve_hook_config(cli: CliKind, home: &Path) -> bool {
                 |path| !matches!(codex_restore::user_enabled(path), Ok(None | Some(true)));
             protects(&default) || (configured != default && protects(&configured))
         }
-        _ => false,
+        CliKind::OpenCode => opencode_restore::protects(home),
     }
 }
 
@@ -1102,7 +1103,8 @@ pub(crate) fn restore_session_hooks(
     allow_antigravity: bool,
     allow_gemini: bool,
     allow_codex: bool,
-    active: impl Fn() -> bool,
+    allow_opencode: bool,
+    active: impl Fn() -> bool + Sync,
 ) -> Vec<(&'static str, HookRestoreOutcome)> {
     use HookRestoreOutcome::*;
 
@@ -1116,6 +1118,7 @@ pub(crate) fn restore_session_hooks(
             (CliKind::Antigravity, allow_antigravity),
             (CliKind::Gemini, allow_gemini),
             (CliKind::Codex, allow_codex),
+            (CliKind::OpenCode, allow_opencode),
         ]
         .into_iter()
         .filter_map(|(kind, allowed)| allowed.then_some((kind.name(), Unverified)))
@@ -1160,11 +1163,15 @@ pub(crate) fn restore_session_hooks(
                 CliKind::Codex if allow_codex && guard.is_ok() => {
                     codex_restore::restore(&codex_restore::config_path(&home), &active)
                 }
+                CliKind::OpenCode if allow_opencode && guard.is_ok() => {
+                    opencode_restore::restore(&home, &active)
+                }
                 CliKind::Claude if allow_claude => Unverified,
                 CliKind::Copilot if allow_copilot => Unverified,
                 CliKind::Antigravity if allow_antigravity => Unverified,
                 CliKind::Gemini if allow_gemini => Unverified,
                 CliKind::Codex if allow_codex => Unverified,
+                CliKind::OpenCode if allow_opencode => Unverified,
                 _ => Blocked,
             };
             (kind.name(), outcome)

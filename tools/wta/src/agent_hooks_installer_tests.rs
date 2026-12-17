@@ -3958,6 +3958,66 @@ fn codex_restore_rejects_non_user_overrides_and_uses_the_user_file_version() {
     );
 }
 
+#[test]
+fn opencode_restore_edits_only_the_exact_user_selector_in_jsonc() {
+    let text = concat!(
+        "{\r\n",
+        "  // Preserve the entry and its neighbors verbatim.\r\n",
+        "  \"plugins\": [\"some-other-plugin\", \"-wt-agent-hooks\",],\r\n",
+        "  \"description\": \"-wt-agent-hooks\",\r\n",
+        "}\r\n",
+    );
+    assert!(opencode_restore::protects_text(text));
+    assert_eq!(
+        opencode_restore::restored_text(text).as_deref(),
+        Some(
+            text.replace(", \"-wt-agent-hooks\"", ", \"wt-agent-hooks\"")
+                .as_str()
+        )
+    );
+    for protected_but_not_restorable in [
+        r#"{"plugins":["-*"]}"#,
+        r#"{"plugins":["*","-wt-agent-hooks"]}"#,
+        r#"{"plugins":["-wt-agent-hooks","wt-agent-hooks"]}"#,
+        r#"{"plugins":["-wt-agent-hooks"],"plugins":[]}"#,
+        r#"{"plugins":["-wt-agent-hooks""#,
+    ] {
+        assert!(opencode_restore::protects_text(
+            protected_but_not_restorable
+        ));
+        assert!(opencode_restore::restored_text(protected_but_not_restorable).is_none());
+    }
+    assert!(!opencode_restore::protects_text(
+        r#"{"plugins":["-another-plugin"],"description":"-wt-agent-hooks"}"#
+    ));
+}
+
+#[test]
+fn opencode_restore_native_readback_requires_the_active_exact_local_install() {
+    let managed = Path::new(r"C:\user\.config\opencode\plugins\wt-agent-hooks");
+    let mut response = serde_json::json!({"data":[
+        {"id":"opencode.config.policy","source":{"type":"builtin"},"state":{"status":"active"}},
+        {"id":"wt-agent-hooks","source":{"type":"local","path":managed},
+         "features":{"server":true}, "state":{"status":"active"}}
+    ]});
+    assert_eq!(
+        opencode_restore::native_state(&response, managed),
+        Some(true)
+    );
+    response["data"][1]["source"]["path"] = serde_json::json!(r"C:\project\wt-agent-hooks");
+    assert_eq!(opencode_restore::native_state(&response, managed), None);
+    response["data"][1]["source"]["path"] = serde_json::json!(managed);
+    response["data"][1]["state"]["status"] = serde_json::json!("failed");
+    assert_eq!(opencode_restore::native_state(&response, managed), None);
+    response["data"].as_array_mut().unwrap().pop();
+    assert_eq!(
+        opencode_restore::native_state(&response, managed),
+        Some(false)
+    );
+    response["data"].as_array_mut().unwrap().clear();
+    assert_eq!(opencode_restore::native_state(&response, managed), None);
+}
+
 // ---- run_plugin_cli idempotency (#17) -------------------------------
 
 #[test]

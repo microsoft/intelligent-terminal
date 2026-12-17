@@ -1443,6 +1443,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto allowAntigravity = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"antigravity", *policy);
         const auto allowGemini = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"gemini", *policy);
         const auto allowCodex = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"codex", *policy);
+        const auto allowOpenCode = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"opencode", *policy);
         auto environment = Wta::BuildExtendedPathEnvBlock();
         std::wstring args{ L"hooks restore-sessions --cancel-event " };
         args.append(request->name);
@@ -1465,6 +1466,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         if (allowCodex)
         {
             args.append(L" --allow-codex");
+        }
+        if (allowOpenCode)
+        {
+            args.append(L" --allow-opencode");
         }
         Wta::CaptureResult result;
         if (request->event && HookPolicy::IsAgentSessionHooksAllowed() && ReadStoredSessionsSetting() != false)

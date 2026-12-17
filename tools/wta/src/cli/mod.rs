@@ -184,6 +184,7 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
                 allow_antigravity,
                 allow_gemini,
                 allow_codex,
+                allow_opencode,
                 cancel_event,
             } => hooks::run_restore_sessions(
                 allow_claude,
@@ -191,6 +192,7 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
                 allow_antigravity,
                 allow_gemini,
                 allow_codex,
+                allow_opencode,
                 &cancel_event,
             ),
             HooksAction::Status => hooks::run_status(json_mode),

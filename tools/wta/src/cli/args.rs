@@ -668,6 +668,8 @@ pub(crate) enum HooksAction {
         #[arg(long)]
         allow_codex: bool,
         #[arg(long)]
+        allow_opencode: bool,
+        #[arg(long)]
         cancel_event: String,
     },
     /// Print per-CLI install state. Returns JSON with `--json`,
