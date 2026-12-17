@@ -226,7 +226,6 @@
             <muxc:TeachingTip x:Name="AgentProfilesIntroductionTip"
                               x:Load="False"
                               AutomationProperties.AutomationId="AgentProfilesIntroductionTip"
-                              CloseButtonClick="AgentProfilesIntroductionTip_CloseButtonClick"
                               Closed="AgentProfilesIntroductionTip_Closed"
                               IsLightDismissEnabled="False"
                               PreferredPlacement="Right">
