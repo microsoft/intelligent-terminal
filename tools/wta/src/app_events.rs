@@ -79,13 +79,14 @@ impl App {
         #[cfg(test)]
         let index_path = self.origin_index_path.clone();
         tokio::task::spawn_blocking(move || {
+            let cancelled = || tx.is_closed();
+            let load = || crate::agent_pane_origin::load_default_index_until(Some(&cancelled));
             #[cfg(test)]
-            let index = index_path
-                .map_or_else(crate::agent_pane_origin::load_default_index, |path| {
-                    crate::agent_pane_origin::load_index_from(&path)
-                });
+            let index = index_path.map_or_else(load, |path| {
+                crate::agent_pane_origin::load_index_from_until(&path, Some(&cancelled))
+            });
             #[cfg(not(test))]
-            let index = crate::agent_pane_origin::load_default_index();
+            let index = load();
             let _ = tx.send(AppEvent::AgentPaneOriginLookupCompleted {
                 found: index.contains_key(&key),
             });

@@ -2856,6 +2856,45 @@ async fn agent_pane_origin_lock_allows_input_and_redraw_before_unlock() {
     std::fs::remove_file(path).unwrap();
 }
 
+#[test]
+fn agent_pane_origin_lock_releases_blocking_worker_on_helper_exit() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    let path = std::env::current_dir()
+        .unwrap()
+        .join(format!("origin-exit-{}.jsonl", uuid::Uuid::new_v4()));
+    let writer = std::fs::File::create(&path).unwrap();
+    writer.lock().unwrap();
+    let exited = runtime.block_on(async {
+        let pane = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+        let mut app = test_app();
+        app.pane_id = Some(pane.into());
+        app.current_agent_id = "copilot".into();
+        app.origin_index_path = Some(path.clone());
+        let (tx, rx) = mpsc::unbounded_channel();
+        app.set_event_tx(tx);
+        app.handle_event(agent_pane_origin_hook(pane, "locked-session"));
+
+        // A marker on the sole blocking worker cannot run until the lookup exits.
+        let mut marker = tokio::task::spawn_blocking(|| ());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(250), &mut marker)
+                .await
+                .is_err()
+        );
+        drop(rx);
+        drop(app);
+        tokio::time::timeout(Duration::from_secs(2), marker).await
+    });
+    drop(writer);
+    drop(runtime);
+    std::fs::remove_file(path).unwrap();
+    exited.expect("lookup blocked helper shutdown").unwrap();
+}
+
 #[tokio::test]
 async fn agent_pane_origin_recorded_after_a_miss_preserves_qualified_origin() {
     use crate::agent_sessions::SessionOrigin;

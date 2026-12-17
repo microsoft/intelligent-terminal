@@ -284,9 +284,16 @@ fn write_record(writer: &mut impl Write, record: &serde_json::Value) -> std::io:
 /// Read a consistent view of each index file. UI callers must do this off
 /// the event loop: a concurrent append can hold a file's exclusive lock.
 pub fn load_default_index() -> OriginIndex {
+    load_default_index_until(None)
+}
+
+pub fn load_default_index_until(cancelled: Option<&dyn Fn() -> bool>) -> OriginIndex {
     let mut out = OriginIndex::default();
     for path in default_index_paths() {
-        let next = load_index_from(&path);
+        if cancelled.is_some_and(|stop| stop()) {
+            break;
+        }
+        let next = load_index_from_until(&path, cancelled);
         out.qualified.extend(next.qualified);
         out.legacy.extend(next.legacy);
     }
@@ -363,7 +370,15 @@ pub fn load_records_from(path: &std::path::Path) -> HashMap<String, OriginRecord
     load_index_from(path).legacy
 }
 
+#[cfg(test)]
 pub fn load_index_from(path: &std::path::Path) -> OriginIndex {
+    load_index_from_until(path, None)
+}
+
+pub fn load_index_from_until(
+    path: &std::path::Path,
+    cancelled: Option<&dyn Fn() -> bool>,
+) -> OriginIndex {
     let mut out = OriginIndex::default();
     let file = match File::open(path) {
         Ok(f) => f,
@@ -371,7 +386,26 @@ pub fn load_index_from(path: &std::path::Path) -> OriginIndex {
     };
     // Windows byte-range locks also exclude reads. Wait for the complete
     // append instead of treating a concurrent writer as an unreadable index.
-    if let Err(err) = file.lock_shared() {
+    // Tokio waits for blocking tasks on shutdown. A helper must be able to
+    // leave this wait when its event receiver disappears, even if the writer
+    // never unlocks. Other readers keep their normal blocking lock.
+    let lock = if let Some(cancelled) = cancelled {
+        loop {
+            if cancelled() {
+                return out;
+            }
+            match file.try_lock_shared() {
+                Ok(()) => break Ok(()),
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+                Err(std::fs::TryLockError::Error(error)) => break Err(error),
+            }
+        }
+    } else {
+        file.lock_shared()
+    };
+    if let Err(err) = lock {
         tracing::warn!(
             target: "agent_pane_origin",
             error = %err,
