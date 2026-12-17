@@ -75,7 +75,9 @@ Treat a native thread as gh-aw only when its root is authored by
 `github-actions[bot]`, begins with `<!-- gh-aw-review-thread:<workflow>:<id> -->`,
 and its workflow and finding ID match a verified report. If the summary has
 since been replaced, verify the thread's publisher-stamped workflow run/attempt
-and snapshot against the linked run. Recognized publishers are `ghaw-pr-architecture-design`,
+and snapshot against the linked run. Use `03-list-open-threads.ps1` with
+`-MaxBodyLength 0` if its default preview omits the run link.
+Recognized publishers are `ghaw-pr-architecture-design`,
 `ghaw-pr-security`, `ghaw-pr-performance`, `ghaw-pr-accessibility`, and
 `ensure-localization`. An unverified marker or another Actions bot comment
 defaults to the other-bot escalation policy. For verified gh-aw threads, apply
@@ -92,8 +94,11 @@ The verdict is a cue, not a filter: check the findings in verified reports
 even if the verdict is absent or inconsistent. Match the workflow and finding
 ID to count an inline thread and its summary row only once, even if the summary
 doesn't link to the thread. If needed, query resolved threads as well as open
-threads to verify a recorded disposition. Re-triage a resolved finding if the
-current report provides new evidence that changes its disposition. Carry each
+threads to verify a recorded disposition. If a verified report has changed
+the ID, compare the source evidence and root cause before treating it as a
+new finding; a shared location alone is not a match. Re-triage a resolved
+finding if the current report provides new evidence that changes its
+disposition. Carry each
 Conversation-only item through steps 3, 4
 and 8 by report link and finding ID (or location and issue if there is no ID).
 At step 8, the parent posts the disposition in Conversation citing that

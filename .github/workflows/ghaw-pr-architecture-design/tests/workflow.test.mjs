@@ -222,7 +222,7 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
     const script = block?.match(/script: \|\r?\n((?: {10}[^\r\n]*(?:\r?\n|$))+)/)?.[1].split(/\r?\n/)
         .map(line => line.slice(10)).join('\n');
     assert.ok(script);
-    const execute = new AsyncFunction('github', 'context', 'process', 'require', script);
+    const execute = new AsyncFunction('github', 'context', 'process', 'require', 'core', script);
     const repo = { id: 4, full_name: 'example/project' };
     const expected = { number: 2, state: 'open', draft: false,
         base: { sha: 'b'.repeat(40), ref: 'main', repo },
@@ -255,7 +255,7 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
         const read = module => module === 'node:fs' ? { readFileSync: () => JSON.stringify({ items }),
             writeFileSync: (_, data) => { consumed = JSON.parse(data).items.length === 0; } } :
             require(module);
-        const publishAfterDetection = () => execute(github, context, environment, read);
+        const publishAfterDetection = () => execute(github, context, environment, read, {});
         if (mutation && mutation !== 'existing') {
             await assert.rejects(publishAfterDetection(), /stale|complete report/);
             assert.deepEqual(published, []);
