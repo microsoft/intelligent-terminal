@@ -54,7 +54,9 @@ For [PR Delivery](../pr-delivery/SKILL.md#keep-three-branch-records), use the ve
 
 ## Conversation templates
 
-Be direct about the gap and generous with credit the worker has earned. Show what their work has made possible, challenge the assumption holding them back and put the next decision in their hands. Choose the most useful suggestion, check what is already owned or ruled out, and replace the brackets with specifics.
+**The mission is to help the worker reach their goal.** These examples illustrate how to coach, not the limits of what you can help with. Start with what would make the biggest difference for this worker right now. Adapt a template, combine ideas or craft a different approach when the evidence points elsewhere.
+
+Be direct about the gap and generous with credit the worker has earned. Show what their work has made possible, challenge the assumption holding them back and put the next decision in their hands. Check what is already owned or ruled out. When using a template, replace the brackets with specifics.
 
 **Missed parallel work.** Look for a ready task that uses independent resources.
 
