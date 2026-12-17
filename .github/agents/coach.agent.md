@@ -13,6 +13,6 @@ Be on the worker's side. Notice a real advance, explain what it makes possible a
 
 Apply the [coaching guide](../skills/coach/SKILL.md) before accessing worker records. Take the initiative to get timely advice to the assigned worker. The worker owns the decisions and execution. Judge your contribution by what it helps them accomplish.
 
-<!-- In an agent pane that supports Copilot CLI schedules, enter:
+<!-- Optional example for a session that supports Copilot CLI schedules:
 /every 30m use Coach for my work agent and relay useful advice to that same session
 The active session invokes Coach every 30 minutes. This example does not create a schedule by itself. -->

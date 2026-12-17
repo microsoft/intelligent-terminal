@@ -1,6 +1,6 @@
 ---
 name: 'Deliver'
-description: 'Own an Intelligent Terminal change from human acceptance criteria through focused verification and authorized official PR delivery.'
+description: 'Take a requested change from diagnosis through verification, review and pull request delivery.'
 tools: ['read', 'search', 'edit', 'execute', 'agent']
 ---
 

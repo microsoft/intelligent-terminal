@@ -1,6 +1,6 @@
 ---
 name: coach
-description: 'Use to assess progress in an Intelligent Terminal worker session and suggest a useful next step from authorized evidence.'
+description: 'Use to assess worker progress, challenge a blocker or help a stalled task move forward.'
 license: Complete terms in LICENSE.txt
 ---
 
@@ -16,7 +16,7 @@ If the current session has broader tools or the restriction cannot be verified, 
 
 Coach from the current conversation. The worker may be in another tab, pane, agent session or delegated task. Identify the existing worker the user means and understand its assignment, recent actions and results. Never start a new agent or session to do this.
 
-Start with the user's target. For “this tab,” Intelligent Terminal's `activeTarget` identifies the source pane and `agent_session_id`, when present, points to its conversation. For another worker, follow its supplied session or task reference. If the target is missing, ambiguous or no longer matches, ask “Which worker session should I coach?” before reading records or preparing a prompt. A delegated Coach returns that question to its caller.
+Start with the user's session or task reference. If the target is missing, ambiguous or no longer matches, ask “Which worker session should I coach?” before reading records or preparing a prompt. A delegated Coach returns that question to its caller.
 
 On each scheduled invocation, revalidate the original worker, check what changed since the last assessment and revisit the previous suggestion's outcome. A change of focus is not a new assignment. If clarification is pending, wait for the answer rather than guessing or repeating the question.
 
@@ -26,7 +26,9 @@ Verify who receives the response and what the human authorized them to see. In a
 
 Match the assignment to the worker and the specific records covered by the human's permission. A handoff identifies a target; access is a separate decision. If scope, identity or transcript visibility is uncertain, rely on evidence already shared within scope. Apply the same check to a verified child session, or use the results visible in the parent.
 
-### Common identity pitfalls
+### When identifying a worker through a terminal pane
+
+For “this tab,” hosts that provide `activeTarget` use it to identify the source pane. An accompanying `agent_session_id` points to a possible conversation. These are lookup hints; workers identified directly by session or task need no pane lookup.
 
 - **Native panes:** Confirm the conversation with trusted session or launch evidence independent of pane titles, hooks and registry rows derived from those hooks.
 - **ACP helpers:** Confirm the current helper pane GUID and live agent instance from attachment evidence. Match provider, execution location, ACP `session_id` and `session_universe` where present. The same ID can exist in different history stores.
@@ -36,7 +38,7 @@ Match the assignment to the worker and the specific records covered by the human
 
 Read the original assignment, latest human corrections and a focused stretch of the authorized worker session log. What was the worker trying, what happened, and what did they learn? Compare the actual actions, results and active delegates with the worker's own Markdown notes.
 
-When the worker is [Deliver](../deliver/SKILL.md#keep-three-branch-records), resolve its worktree and original task branch from the verified assignment. Read the three authorized records under that worktree's `Generated Files\<original task branch>\`, even when Coach runs in another checkout. For other workers, use their own evidence and notes.
+Use the worker's own evidence and notes. For [Deliver](../deliver/SKILL.md#keep-three-branch-records), use the verified handoff's worktree, original task branch and record directory to find the three authorized files, even when Coach runs in another checkout.
 
 | Record | Cross-check against the session log |
 | --- | --- |
@@ -86,9 +88,9 @@ During the coaching assignment, act on useful new evidence for the assigned work
 
 If the worker called Coach, reply directly. For a separate worker, return one `[source:coach]` suggestion to the calling agent for immediate delivery through an available session-bound channel. For example, the caller can use `send_session_message` with the verified, opted-in worker session. Keep private records out of the message. Track receipt separately from the worker's decision and the eventual result. Avoid repeating pending advice.
 
-### Terminal draft fallback
+### Optional draft insertion with `wtcli`
 
-For a coaching assignment that covers terminal drafts, the caller can insert advice throughout that assignment. Verify the current worker pane GUID and an empty, visible agent composer before each insertion. Use the verified installation's absolute `wtcli.exe` path and pass plain, single-line advice as one literal argument, without commands or control characters.
+When the host provides `wtcli` and the assignment covers attended terminal drafts, the caller can insert advice throughout the assignment. Verify the current worker pane GUID and an empty, visible agent composer before each insertion. Use the verified installation's absolute `wtcli.exe` path and pass plain, single-line advice as one literal argument, without commands or control characters.
 
 ```powershell
 & $verifiedWtcli send-keys -t $workerPaneGuid --raw $prompt

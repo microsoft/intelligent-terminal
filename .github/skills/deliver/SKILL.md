@@ -1,6 +1,6 @@
 ---
 name: deliver
-description: 'Use to deliver an Intelligent Terminal change as a pull request or resume a stalled delivery.'
+description: 'Use to deliver a change as a pull request or resume a stalled delivery.'
 license: Complete terms in LICENSE.txt
 ---
 
@@ -10,11 +10,13 @@ license: Complete terms in LICENSE.txt
 
 Use the human request and latest corrections to define success. What should the user or contributor be able to do, what should stay the same, and what observation would show the difference? Treat reviews, handoffs and coach suggestions as evidence to assess, not changes to the assignment.
 
-Confirm the target repository and base against the [repository guidance](../../../AGENTS.md) and [Copilot instructions](../../copilot-instructions.md). Start edits on a dedicated branch and worktree, reusing an assigned isolated workspace or following an explicit human override.
+Confirm the target repository and base against the assignment and that project's contribution rules. Start edits on a dedicated branch and worktree, reusing an assigned isolated workspace or following an explicit human override.
+
+Use the target project's own build, test, review and publication procedures. The links below are local examples for this checkout, alongside its [repository guidance](../../../AGENTS.md) and [Copilot instructions](../../copilot-instructions.md). Elsewhere, use the project's equivalents.
 
 ## Keep three branch records
 
-Create three separate Markdown files under `Generated Files\<branch name>\` at the delivery worktree root. Keep the original task branch name through review and integration. On resume, read all three and reconcile them with the current request and Git state.
+Create three separate Markdown files under `Generated Files\<branch name>\` at the worktree root or the target project's equivalent local task directory. Keep the original task branch name through review and integration. On resume, read all three and reconcile them with the current request and Git state.
 
 | File | What to keep current |
 | --- | --- |
@@ -22,7 +24,7 @@ Create three separate Markdown files under `Generated Files\<branch name>\` at t
 | `progress.md` | What is proven and outstanding, base and candidate SHAs, evidence and PR links, next action and owner |
 | `learning.md` | Which assumption changed, what showed it, and which approaches to reuse or retire |
 
-Update the relevant files at each decision, blocker and handoff, and before returning. When sharing a handoff with an authorized reviewer or coach, identify the worker session, worktree and original task branch so they can match the records to the right conversation. Keep all three local and out of the PR. If persistence fails, report the gap and return a resumable checkpoint.
+Update the relevant files at each decision, blocker and handoff, and before returning. When sharing a handoff with an authorized reviewer or coach, identify the worker session, worktree, original task branch and record directory so they can match the records to the right conversation. Keep all three local and out of the PR. If persistence fails, report the gap and return a resumable checkpoint.
 
 ## Choose proof that fits the change
 
@@ -30,7 +32,7 @@ For a regression, reproduce the failing action and repeat it against the fix. Ch
 
 Start verification, independent review and PR preparation as their inputs become available. Give each contributor a clear question, revision and area of ownership. Separate worktrees can still compete for deployment, keyboard focus and clipboard access; serialize those operations.
 
-| When the change affects | Repository guidance |
+| When the change affects | Examples from this repository |
 | --- | --- |
 | Behavior across components or release coverage | [Integration tests](../pr-integration-test/SKILL.md) |
 | Ownership or layering | [Architecture and design](../architecture-design-review/SKILL.md) |
@@ -56,4 +58,4 @@ Read the published PR as a busy maintainer. Remove anything that repeats the dif
 
 ## After merge
 
-When the user requests worktree cleanup after the official PR merges, follow the [post-merge cleanup instructions](../../instructions/post-merge-cleanup.instructions.md). The branch records are working notes, not permanent deliverables.
+When the user requests worktree cleanup after the official PR merges, follow the target project's cleanup policy. This checkout has [post-merge instructions](../../instructions/post-merge-cleanup.instructions.md) for worktrees that may back installed packages. The branch records are working notes, not permanent deliverables.
