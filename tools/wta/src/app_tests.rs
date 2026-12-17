@@ -14089,6 +14089,23 @@ fn render_agent_input_accepts_non_ascii() {
 }
 
 #[test]
+fn ime_anchor_tracks_the_visible_input_caret_only_while_focused() {
+    let mut app = test_app();
+    let tab = app.current_tab_mut();
+    tab.input = "first\nsecond\n테스트\u{0644}\u{0627}".into();
+    tab.cursor_pos = tab.input.len();
+    let buffer = render_to_buffer(&mut app, 40, 12);
+    let (x, y) = app.take_input_caret_cell().expect("active input");
+    assert!(buffer[(x, y)]
+        .modifier
+        .contains(ratatui::style::Modifier::REVERSED));
+
+    app.pane_focused = false;
+    render_to_buffer(&mut app, 40, 12);
+    assert_eq!(app.take_input_caret_cell(), None);
+}
+
+#[test]
 fn unhandled_modified_characters_do_not_leak_into_agent_input() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
