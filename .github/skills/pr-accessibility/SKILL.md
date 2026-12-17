@@ -109,7 +109,10 @@ Each record names the classified changed files it covers, explains the actual
 repository mechanism in `assessment`, and cites immutable source as
 `{file, revision: "head"|"base", line, text}`. Use companion styles, handlers,
 resources and peers where needed; `text` must quote the cited source line.
-The union of records must cover every classified changed file.
+The union of records must cover and cite every classified changed file except
+translated `.resw` under `Resources/<locale>/` (other than `en-US`) without a
+finding against that file. Use translated resources as companion evidence when
+relevant; direct and `en-US` source resources still require coverage.
 
 Use `source-reviewed` only after tracing the relevant source behavior.
 Use `not-applicable` only with source evidence explaining why that dimension
