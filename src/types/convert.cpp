@@ -28,7 +28,7 @@
     int iSource; // convert to int because Mb2Wc requires it.
     THROW_IF_FAILED(SizeTToInt(source.size(), &iSource));
 
-    // Ask how much space we will need.
+    // Measure the destination before allocating it.
     // In certain codepages, Mb2Wc will "successfully" produce zero characters (like in CP50220, where a SHIFT-IN character
     // is consumed but not transformed into anything) without explicitly failing. When it does this, GetLastError will return
     // the last error encountered by the last function that actually did have an error.
