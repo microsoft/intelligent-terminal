@@ -217,6 +217,38 @@ impl ProbeJob {
         }
         Ok(())
     }
+
+    pub(super) fn terminate_and_wait(&self) -> std::io::Result<()> {
+        use windows_sys::Win32::System::JobObjects::*;
+        // SAFETY: this is the private job handle created by new(), and the
+        // accounting buffer matches the queried information class.
+        unsafe {
+            if TerminateJobObject(self.0, 1) == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                let mut accounting = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+                if QueryInformationJobObject(
+                    self.0,
+                    JobObjectBasicAccountingInformation,
+                    std::ptr::addr_of_mut!(accounting).cast(),
+                    std::mem::size_of_val(&accounting) as u32,
+                    std::ptr::null_mut(),
+                ) == 0
+                {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if accounting.ActiveProcesses == 0 {
+                    return Ok(());
+                }
+                if Instant::now() >= deadline {
+                    return Err(std::io::ErrorKind::TimedOut.into());
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
+    }
 }
 
 pub(super) fn resume_probe_child(pid: u32) -> Result<(), String> {

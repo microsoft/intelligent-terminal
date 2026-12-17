@@ -64,11 +64,13 @@ impl Provider<'_> {
         }
         let active = || self.active();
         let authorize = || self.authorize();
-        let result = if self.kind == CliKind::Gemini {
-            capture_with_timeout(command, &active, &authorize, Duration::from_secs(14))
+        let timeout = if self.kind == CliKind::Gemini {
+            Duration::from_secs(14)
         } else {
-            capture(command, &active, &authorize)
+            CALL_TIMEOUT
         };
+        let mutating = matches!(args, ["plugin" | "extensions", "enable", ..]);
+        let result = capture_with_timeout(command, &active, &authorize, timeout, mutating);
         if !result.as_ref().is_some_and(|result| result.success) {
             tracing::debug!(target: "agent_hooks", cli = self.kind.name(),
                 action = args.get(1).copied().unwrap_or_default(),
@@ -85,10 +87,14 @@ pub(super) struct ProcessTree {
 }
 
 impl ProcessTree {
-    pub(super) fn start<G>(
+    pub(super) fn start<G>(command: Command, authorize: &impl Fn() -> Option<G>) -> Option<Self> {
+        Self::start_guarded(command, authorize).map(|(_, tree)| tree)
+    }
+
+    fn start_guarded<G>(
         mut command: Command,
         authorize: &impl Fn() -> Option<G>,
-    ) -> Option<Self> {
+    ) -> Option<(G, Self)> {
         use std::os::windows::process::CommandExt;
         use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED};
 
@@ -106,20 +112,28 @@ impl ProcessTree {
             job: Some(job),
             child,
         };
-        let _authorized = authorize()?;
-        opencode::resume_probe_child(tree.child.id()).ok()?;
-        Some(tree)
+        let guard = authorize()?;
+        if opencode::resume_probe_child(tree.child.id()).is_err() {
+            drop(tree);
+            return None;
+        }
+        Some((guard, tree))
     }
 
     pub(super) fn stop_descendants(&mut self) {
-        drop(self.job.take());
+        if let Some(job) = self.job.take() {
+            if let Err(error) = job.terminate_and_wait() {
+                tracing::warn!(target: "agent_hooks", %error, "could not confirm hook restore job exit");
+            }
+            drop(job);
+            let _ = self.child.wait();
+        }
     }
 }
 
 impl Drop for ProcessTree {
     fn drop(&mut self) {
         self.stop_descendants();
-        let _ = self.child.wait();
     }
 }
 
@@ -139,12 +153,13 @@ fn read_bounded(
         .ok()
 }
 
+#[cfg(test)]
 pub(super) fn capture<G>(
     command: Command,
     active: &impl Fn() -> bool,
     authorize: &impl Fn() -> Option<G>,
 ) -> Option<CliRunOutcome> {
-    capture_with_timeout(command, active, authorize, CALL_TIMEOUT)
+    capture_with_timeout(command, active, authorize, CALL_TIMEOUT, true)
 }
 
 fn capture_with_timeout<G>(
@@ -152,6 +167,7 @@ fn capture_with_timeout<G>(
     active: &impl Fn() -> bool,
     authorize: &impl Fn() -> Option<G>,
     timeout: Duration,
+    mutating: bool,
 ) -> Option<CliRunOutcome> {
     if !active() {
         return None;
@@ -161,7 +177,11 @@ fn capture_with_timeout<G>(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut tree = ProcessTree::start(command, authorize)?;
+    // Drop the tree before the guard on every exit, including a failed pipe setup.
+    let (guard, mut tree) = ProcessTree::start_guarded(command, authorize)?;
+    if !mutating {
+        drop(guard);
+    }
     let stdout = read_bounded(tree.child.stdout.take()?)?;
     let stderr = read_bounded(tree.child.stderr.take()?)?;
     let status = loop {

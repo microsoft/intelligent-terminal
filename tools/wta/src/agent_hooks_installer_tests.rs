@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 static TMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
-fn unique_dir(label: &str) -> PathBuf {
+pub(super) fn unique_dir(label: &str) -> PathBuf {
     let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id();
     let p = std::env::temp_dir().join(format!("wta-hooks-{}-{}-{}", label, pid, n));
@@ -3892,7 +3892,11 @@ fn codex_restore_requires_matching_user_opt_out_and_both_readbacks() {
     let write = |enabled| {
         fs::write(
             &config,
-            format!("[plugins.\"wt-agent-hooks@wt-local\"]\nenabled = {enabled}\n"),
+            format!(
+                r#"[plugins."wt-agent-hooks@wt-local"]
+enabled = {enabled}
+"#
+            ),
         )
         .unwrap();
     };
@@ -4034,6 +4038,25 @@ fn restore_capture_cancels_a_shim_and_its_inherited_pipe() {
     let authorize = || active().then_some(Box::new(()) as Box<dyn std::any::Any>);
     assert!(restore_process::capture(cmd, &active, &authorize).is_none());
     assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn restore_capture_keeps_authorization_until_the_command_completes() {
+    use std::{cell::Cell, process::Command};
+
+    struct Authorization<'a>(&'a Cell<bool>);
+    impl Drop for Authorization<'_> {
+        fn drop(&mut self) {
+            self.0.set(false);
+        }
+    }
+
+    let active = Cell::new(true);
+    let mut cmd = Command::new(std::env::var_os("ComSpec").unwrap());
+    cmd.args(["/d", "/c", "echo enabled"]);
+    let result = restore_process::capture(cmd, &|| active.get(), &|| Some(Authorization(&active)));
+    assert!(result.is_some_and(|result| result.success && result.stdout.trim() == "enabled"));
+    assert!(!active.get());
 }
 
 // ---- run_plugin_cli idempotency (#17) -------------------------------

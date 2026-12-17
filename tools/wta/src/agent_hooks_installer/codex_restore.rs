@@ -141,7 +141,7 @@ fn write_user_enablement(path: &Path, provider: &Provider<'_>) -> HookRestoreOut
             false,
         )
         .is_none()
-        || !rpc.send(&json!({"method":"initialized"}), provider, false)
+        || !rpc.send(&json!({"method":"initialized"}), provider)
     {
         return Unverified;
     }
@@ -243,14 +243,7 @@ impl ConfigClient {
         })
     }
 
-    fn send(&mut self, message: &Value, provider: &Provider<'_>, mutation: bool) -> bool {
-        let mut guard = None;
-        if mutation {
-            guard = provider.authorize();
-            if guard.is_none() {
-                return false;
-            }
-        }
+    fn send(&mut self, message: &Value, provider: &Provider<'_>) -> bool {
         let (done, ack) = mpsc::sync_channel(1);
         if !provider.active() || self.input.try_send((message.to_string(), done)).is_err() {
             return false;
@@ -264,7 +257,6 @@ impl ConfigClient {
             }
         }
         self._tree.stop_descendants();
-        drop(guard);
         false
     }
 
@@ -275,12 +267,29 @@ impl ConfigClient {
         provider: &Provider<'_>,
         mutation: bool,
     ) -> Option<Value> {
+        let _guard = if mutation {
+            Some(provider.authorize()?)
+        } else {
+            None
+        };
+        let response = self.request_response(method, params, provider);
+        if mutation && response.is_none() {
+            self._tree.stop_descendants();
+        }
+        response
+    }
+
+    fn request_response(
+        &mut self,
+        method: &str,
+        params: Value,
+        provider: &Provider<'_>,
+    ) -> Option<Value> {
         self.id += 1;
         let deadline = Instant::now() + CALL_TIMEOUT;
         if !self.send(
             &json!({"id":self.id,"method":method,"params":params}),
             provider,
-            mutation,
         ) {
             return None;
         }
@@ -299,5 +308,59 @@ impl ConfigClient {
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent_hooks_installer::{restore_process::commit_lock, tests::unique_dir, CliKind};
+
+    #[test]
+    fn codex_restore_keeps_save_blocked_until_the_write_response_and_stops_on_error() {
+        let dir = unique_dir("codex-restore-commit");
+        let settings = dir.join("settings.json");
+        fs::write(&settings, r#"{"agentSessionManagementEnabled":true}"#).unwrap();
+        let provider = Provider {
+            kind: CliKind::Codex,
+            settings: &settings,
+            requested: &|| true,
+            deadline: Instant::now() + Duration::from_secs(20),
+        };
+        let outcomes: Vec<_> = [false, true]
+            .into_iter()
+            .map(|fail| {
+                let mut command = Command::new(std::env::var_os("ComSpec").unwrap());
+                command
+                    .args(["/d", "/c", "ping -n 60 127.0.0.1"])
+                    .stdout(Stdio::null());
+                let tree = ProcessTree::start(command, &|| Some(())).unwrap();
+                let (input, writes) = mpsc::sync_channel::<(String, mpsc::SyncSender<bool>)>(1);
+                let (output, responses) = mpsc::sync_channel(1);
+                let worker = std::thread::spawn(move || {
+                    let (_, written) = writes.recv().unwrap();
+                    written.send(true).unwrap();
+                    let save_was_blocked = commit_lock(&|| true).is_none();
+                    let response = if fail {
+                        json!({"id":1,"error":{"code":-32000}})
+                    } else {
+                        json!({"id":1,"result":{"status":"ok"}})
+                    };
+                    output.send(response.to_string().into_bytes()).unwrap();
+                    save_was_blocked
+                });
+                let mut client = ConfigClient {
+                    _tree: tree,
+                    input,
+                    output: responses,
+                    id: 0,
+                };
+                let result = client.request("config/value/write", json!({}), &provider, true);
+                let stopped = client._tree.child.try_wait().unwrap().is_some();
+                (worker.join().unwrap(), result.is_some(), stopped)
+            })
+            .collect();
+        fs::remove_dir_all(dir).unwrap();
+        assert_eq!(outcomes, [(true, true, false), (true, false, true)]);
     }
 }
