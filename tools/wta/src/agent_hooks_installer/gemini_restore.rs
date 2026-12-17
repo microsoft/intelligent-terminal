@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{
-    gemini_extension_dir, read_hook_config, run_plugin_cli_capture_in, HookRestoreOutcome,
+    gemini_extension_dir, read_hook_config, restore_process::Provider, HookRestoreOutcome,
     GEMINI_EXTENSION_DIR_NAME,
 };
 
@@ -48,21 +48,15 @@ fn user_rule(home: &Path) -> Option<String> {
     Some(format!("{leading}{root}/*"))
 }
 
-pub(super) fn restore(home: &Path, active: impl Fn() -> bool) -> HookRestoreOutcome {
+pub(super) fn restore(home: &Path, provider: &Provider<'_>) -> HookRestoreOutcome {
     restore_with(home, |args| {
-        if !active() {
-            return None;
-        }
-        run_plugin_cli_capture_in("gemini", args, &[], Some(home))
-            .ok()
-            .filter(|result| result.success)
-            .map(|result| {
-                if result.stdout.trim().is_empty() {
-                    result.stderr
-                } else {
-                    result.stdout
-                }
-            })
+        provider.run(args, &[], Some(home)).map(|result| {
+            if result.stdout.trim().is_empty() {
+                result.stderr
+            } else {
+                result.stdout
+            }
+        })
     })
 }
 

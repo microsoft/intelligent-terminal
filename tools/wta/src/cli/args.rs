@@ -643,7 +643,7 @@ impl SessionsOriginArg {
 pub(crate) enum HooksAction {
     /// Ensure the wt-agent-hooks bridge is installed and current. Reconciles
     /// all supported CLIs by default, or a single CLI with `--cli`. Use
-    /// `--force` to rerun the first-install flow unconditionally. With
+    /// `--force` to bypass version checks, while still respecting disabled hooks. With
     /// `--json` returns a structured per-CLI outcome report.
     Install {
         /// Which CLI to install for. Default: `all`.
@@ -671,6 +671,8 @@ pub(crate) enum HooksAction {
         allow_opencode: bool,
         #[arg(long)]
         cancel_event: String,
+        #[arg(long)]
+        settings_path: std::path::PathBuf,
     },
     /// Print per-CLI install state. Returns JSON with `--json`,
     /// or a human-readable table by default.

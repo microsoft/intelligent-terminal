@@ -58,6 +58,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         std::atomic<bool> cancelled{ false };
         std::wstring name;
         wil::unique_handle event;
+        wil::unique_handle registration;
 
         SessionHooksRequest()
         {
@@ -102,6 +103,50 @@ namespace
             }
             activeSessionHooksRequest.reset();
         }
+    }
+
+    // Called with the Settings commit mutex held. Other windows can cancel a
+    // request even if its initiating Settings page no longer exists.
+    bool RegisterSessionHooksRequest(SessionHooksRequest* request)
+    {
+        std::wstring name{ L"Local\\Microsoft.WindowsTerminal.SessionHooksRequest." };
+        name.append(std::to_wstring(std::hash<std::wstring_view>{}(CascadiaSettings::SettingsPath().c_str())));
+        constexpr DWORD capacity = 128;
+        constexpr DWORD bytes = capacity * sizeof(wchar_t);
+        wil::unique_handle mapping{ request ?
+                                        CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, bytes, name.c_str()) :
+                                        OpenFileMappingW(FILE_MAP_WRITE, FALSE, name.c_str()) };
+        if (!mapping)
+        {
+            return !request;
+        }
+        const auto eventName = static_cast<wchar_t*>(MapViewOfFile(mapping.get(), FILE_MAP_WRITE, 0, 0, bytes));
+        if (!eventName)
+        {
+            return false;
+        }
+        const auto unmap = wil::scope_exit([&]() noexcept { UnmapViewOfFile(eventName); });
+        eventName[capacity - 1] = L'\0';
+        if (*eventName)
+        {
+            const wil::unique_handle previous{ OpenEventW(EVENT_MODIFY_STATE, FALSE, eventName) };
+            if (previous)
+            {
+                SetEvent(previous.get());
+            }
+        }
+        *eventName = L'\0';
+        if (request)
+        {
+            if (!request->event || request->name.size() >= capacity)
+            {
+                return false;
+            }
+            std::copy(request->name.begin(), request->name.end(), eventName);
+            eventName[request->name.size()] = L'\0';
+            request->registration = std::move(mapping);
+        }
+        return true;
     }
 
     std::wstring DisplayHookProviders(const std::vector<std::string>& providers)
@@ -1384,24 +1429,35 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             std::scoped_lock lock{ sessionHooksRequestMutex };
             wil::unique_handle commitMutex{ CreateMutexW(nullptr, FALSE, L"Local\\Microsoft.WindowsTerminal.SessionHooksSettingsCommit") };
-            const auto wait = commitMutex ? WaitForSingleObject(commitMutex.get(), 5000) : WAIT_FAILED;
+            const auto wait = commitMutex ? WaitForSingleObject(commitMutex.get(), 0) : WAIT_FAILED;
             const auto holdsCommitLock = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
+            if (!holdsCommitLock)
+            {
+                const auto infoBar = SessionHooksRestoreInfoBar();
+                infoBar.Severity(MUX::Controls::InfoBarSeverity::Warning);
+                infoBar.Message(RS_(L"Settings_SessionHooksSaveBusy"));
+                infoBar.IsOpen(true);
+                return;
+            }
             const auto unlock = wil::scope_exit([&]() noexcept {
-                if (holdsCommitLock)
-                {
-                    ReleaseMutex(commitMutex.get());
-                }
+                ReleaseMutex(commitMutex.get());
             });
-            const auto before = holdsCommitLock && _sessionsToggleEdited ? ReadStoredSessionsSetting() : std::nullopt;
+            const auto before = _sessionsToggleEdited ? ReadStoredSessionsSetting() : std::nullopt;
             saved = _settingsClone.WriteSettingsToDisk();
             if (saved)
             {
                 _sessionsToggleEdited = false;
+                const auto infoBar = SessionHooksRestoreInfoBar();
+                if (infoBar.Message() == RS_(L"Settings_SessionHooksSaveBusy"))
+                {
+                    infoBar.IsOpen(false);
+                }
             }
             const auto requested = globals.AgentSessionManagementEnabled();
             const auto allowed = !globals.IsAgentSessionHooksPolicyLocked();
             if (saved && (!requested || !allowed))
             {
+                RegisterSessionHooksRequest(nullptr);
                 CancelSessionHooksRequest();
                 SessionHooksRestoreInfoBar().IsOpen(false);
             }
@@ -1410,7 +1466,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 CancelSessionHooksRequest();
                 SessionHooksRestoreInfoBar().IsOpen(false);
                 restore = std::make_shared<SessionHooksRequest>();
-                activeSessionHooksRequest = restore;
+                if (RegisterSessionHooksRequest(restore.get()))
+                {
+                    activeSessionHooksRequest = restore;
+                }
+                else
+                {
+                    restore->event.reset();
+                }
             }
         }
         if (!saved)
@@ -1447,6 +1510,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         auto environment = Wta::BuildExtendedPathEnvBlock();
         std::wstring args{ L"hooks restore-sessions --cancel-event " };
         args.append(request->name);
+        args.append(L" --settings-path \"");
+        args.append(CascadiaSettings::SettingsPath().c_str());
+        args.append(L"\"");
         if (allowClaude)
         {
             args.append(L" --allow-claude");
@@ -1472,7 +1538,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             args.append(L" --allow-opencode");
         }
         Wta::CaptureResult result;
-        if (request->event && HookPolicy::IsAgentSessionHooksAllowed() && ReadStoredSessionsSetting() != false)
+        if (request->event && HookPolicy::IsAgentSessionHooksAllowed() && ReadStoredSessionsSetting() == true)
         {
             result = Wta::RunWtaCapture(
                 Wta::ResolveWtaExePath(),
@@ -1480,14 +1546,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 120'000,
                 environment.empty() ? nullptr : environment.data(),
                 false,
-                &request->cancelled);
+                &request->cancelled,
+                true);
         }
 
         const auto report = result.completed ? HooksRestore::ParseRestoreReport(result.output) : std::nullopt;
         co_await ui;
         if (const auto page = weak.get();
             page && page->IsLoaded() && !request->cancelled.load() &&
-            HookPolicy::IsAgentSessionHooksAllowed() && ReadStoredSessionsSetting() != false)
+            HookPolicy::IsAgentSessionHooksAllowed() && ReadStoredSessionsSetting() == true)
         {
             std::wstring message;
             bool incomplete = true;

@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{
-    bundle, cli_binary_on_path, copy_dir_recursive, run_plugin_cli_capture_with_env,
-    run_plugin_cli_with_env, CliKind, CliStatus, CliUninstallResult, HookRestoreOutcome,
-    InstallOutcome, InstalledInfo, InstalledProbe, Version, PLUGIN_NAME, STAGING_SUBDIR,
+    bundle, cli_binary_on_path, copy_dir_recursive, run_plugin_cli_with_env, CliKind, CliStatus,
+    CliUninstallResult, HookRestoreOutcome, InstallOutcome, InstalledInfo, InstalledProbe, Version,
+    PLUGIN_NAME, STAGING_SUBDIR,
 };
 
 pub(super) const MANIFEST: &str = "intelligent-terminal.json";
@@ -228,18 +228,17 @@ pub(super) fn installed(home: &Path) -> InstalledProbe {
     }))
 }
 
-pub(super) fn restore(home: &Path, active: impl Fn() -> bool) -> HookRestoreOutcome {
+pub(super) fn restore(
+    home: &Path,
+    provider: &super::restore_process::Provider<'_>,
+) -> HookRestoreOutcome {
     let Some(home_value) = home.to_str() else {
         return HookRestoreOutcome::Unverified;
     };
     let environment = [("USERPROFILE", home_value), ("HOME", home_value)];
     restore_with(home, |args| {
-        if !active() {
-            return None;
-        }
-        run_plugin_cli_capture_with_env("agy", args, &environment)
-            .ok()
-            .filter(|result| result.success)
+        provider
+            .run(args, &environment, None)
             .map(|result| result.stdout)
     })
 }

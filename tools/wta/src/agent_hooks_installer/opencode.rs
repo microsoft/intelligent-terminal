@@ -491,28 +491,6 @@ fn replace_payload(
     bytes: &[u8],
     write: &mut impl FnMut(&mut fs::File, &[u8]) -> std::io::Result<()>,
 ) -> std::io::Result<()> {
-    replace_payload_checked(path, bytes, write, || true)
-}
-
-pub(super) fn replace_payload_if(
-    path: &Path,
-    bytes: &[u8],
-    commit: impl FnOnce() -> bool,
-) -> std::io::Result<()> {
-    replace_payload_checked(
-        path,
-        bytes,
-        &mut |file, bytes| file.write_all(bytes),
-        commit,
-    )
-}
-
-fn replace_payload_checked(
-    path: &Path,
-    bytes: &[u8],
-    write: &mut impl FnMut(&mut fs::File, &[u8]) -> std::io::Result<()>,
-    commit: impl FnOnce() -> bool,
-) -> std::io::Result<()> {
     let staging = path.with_file_name(format!(".wta-{}.tmp", uuid::Uuid::new_v4()));
     let mut file = fs::OpenOptions::new()
         .write(true)
@@ -520,13 +498,7 @@ fn replace_payload_checked(
         .open(&staging)?;
     let result = write(&mut file, bytes).and_then(|()| file.sync_all());
     drop(file);
-    let result = result.and_then(|()| {
-        if commit() {
-            fs::rename(&staging, path)
-        } else {
-            Err(std::io::Error::other("OpenCode configuration changed"))
-        }
-    });
+    let result = result.and_then(|()| fs::rename(&staging, path));
     if let Err(error) = result {
         return match fs::remove_file(&staging) {
             Ok(()) => Err(error),
@@ -658,18 +630,6 @@ fn copy_bundle_with_writer(
         &serde_json::to_vec_pretty(&manifest).map_err(std::io::Error::other)?,
         &mut write,
     )
-}
-
-pub(super) fn native_restore_executable(home: &Path) -> Option<String> {
-    if installed_variant(home) != Some(ApiVariant::V2)
-        || !complete(home)
-        || check_owned_files(home).is_err()
-    {
-        return None;
-    }
-    let executable = crate::agent_check::find_exe("opencode")?;
-    let (_, variant) = detect(&executable).ok()?;
-    (variant == ApiVariant::V2).then_some(executable)
 }
 
 pub(super) fn install(home: &Path) -> InstallOutcome {

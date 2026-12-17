@@ -186,6 +186,7 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
                 allow_codex,
                 allow_opencode,
                 cancel_event,
+                settings_path,
             } => hooks::run_restore_sessions(
                 allow_claude,
                 allow_copilot,
@@ -194,6 +195,7 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
                 allow_codex,
                 allow_opencode,
                 &cancel_event,
+                &settings_path,
             ),
             HooksAction::Status => hooks::run_status(json_mode),
             HooksAction::Uninstall { cli } => hooks::run_uninstall(cli, json_mode),

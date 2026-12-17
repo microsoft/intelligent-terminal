@@ -3959,7 +3959,7 @@ fn codex_restore_rejects_non_user_overrides_and_uses_the_user_file_version() {
 }
 
 #[test]
-fn opencode_restore_edits_only_the_exact_user_selector_in_jsonc() {
+fn opencode_protects_user_selectors_in_jsonc() {
     let text = concat!(
         "{\r\n",
         "  // Preserve the entry and its neighbors verbatim.\r\n",
@@ -3968,24 +3968,14 @@ fn opencode_restore_edits_only_the_exact_user_selector_in_jsonc() {
         "}\r\n",
     );
     assert!(opencode_restore::protects_text(text));
-    assert_eq!(
-        opencode_restore::restored_text(text).as_deref(),
-        Some(
-            text.replace(", \"-wt-agent-hooks\"", ", \"wt-agent-hooks\"")
-                .as_str()
-        )
-    );
-    for protected_but_not_restorable in [
+    for protected in [
         r#"{"plugins":["-*"]}"#,
         r#"{"plugins":["*","-wt-agent-hooks"]}"#,
         r#"{"plugins":["-wt-agent-hooks","wt-agent-hooks"]}"#,
         r#"{"plugins":["-wt-agent-hooks"],"plugins":[]}"#,
         r#"{"plugins":["-wt-agent-hooks""#,
     ] {
-        assert!(opencode_restore::protects_text(
-            protected_but_not_restorable
-        ));
-        assert!(opencode_restore::restored_text(protected_but_not_restorable).is_none());
+        assert!(opencode_restore::protects_text(protected));
     }
     assert!(!opencode_restore::protects_text(
         r#"{"plugins":["-another-plugin"],"description":"-wt-agent-hooks"}"#
@@ -3993,29 +3983,57 @@ fn opencode_restore_edits_only_the_exact_user_selector_in_jsonc() {
 }
 
 #[test]
-fn opencode_restore_native_readback_requires_the_active_exact_local_install() {
-    let managed = Path::new(r"C:\user\.config\opencode\plugins\wt-agent-hooks");
-    let mut response = serde_json::json!({"data":[
-        {"id":"opencode.config.policy","source":{"type":"builtin"},"state":{"status":"active"}},
-        {"id":"wt-agent-hooks","source":{"type":"local","path":managed},
-         "features":{"server":true}, "state":{"status":"active"}}
-    ]});
-    assert_eq!(
-        opencode_restore::native_state(&response, managed),
-        Some(true)
-    );
-    response["data"][1]["source"]["path"] = serde_json::json!(r"C:\project\wt-agent-hooks");
-    assert_eq!(opencode_restore::native_state(&response, managed), None);
-    response["data"][1]["source"]["path"] = serde_json::json!(managed);
-    response["data"][1]["state"]["status"] = serde_json::json!("failed");
-    assert_eq!(opencode_restore::native_state(&response, managed), None);
-    response["data"].as_array_mut().unwrap().pop();
-    assert_eq!(
-        opencode_restore::native_state(&response, managed),
-        Some(false)
-    );
-    response["data"].as_array_mut().unwrap().clear();
-    assert_eq!(opencode_restore::native_state(&response, managed), None);
+fn restore_copilot_reports_a_copied_opt_out_without_running_the_cli() {
+    let dir = unique_dir("restore-copilot-copied");
+    let config = dir.join("config.json");
+    for (marketplace, outcome) in [
+        ("wt-local", HookRestoreOutcome::Blocked),
+        ("unrelated", HookRestoreOutcome::Unchanged),
+    ] {
+        let text = serde_json::json!({"installedPlugins":[
+            {"name":"wt-agent-hooks","marketplace":marketplace,"enabled":false}
+        ]})
+        .to_string();
+        fs::write(&config, &text).unwrap();
+        assert_eq!(
+            restore_copilot_user_hook(&dir, |_| panic!("no native write")),
+            outcome
+        );
+        assert_eq!(fs::read_to_string(&config).unwrap(), text);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restore_checks_committed_sessions_again_before_dispatch() {
+    let dir = unique_dir("restore-session-commit");
+    let settings = dir.join("settings.json");
+    fs::write(
+        &settings,
+        "{ // comment\n \"agentSessionManagementEnabled\": true,\n}",
+    )
+    .unwrap();
+    assert!(restore_process::sessions_enabled(&settings));
+    fs::write(&settings, r#"{"agentSessionManagementEnabled":false}"#).unwrap();
+    assert!(!restore_process::sessions_enabled(&settings));
+    fs::write(&settings, "{}").unwrap();
+    assert!(!restore_process::sessions_enabled(&settings));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restore_capture_cancels_a_shim_and_its_inherited_pipe() {
+    use std::{
+        process::Command,
+        time::{Duration, Instant},
+    };
+    let mut cmd = Command::new(std::env::var_os("ComSpec").unwrap());
+    cmd.args(["/d", "/c", "ping -n 60 127.0.0.1"]);
+    let started = Instant::now();
+    let active = || started.elapsed() < Duration::from_millis(300);
+    let authorize = || active().then_some(Box::new(()) as Box<dyn std::any::Any>);
+    assert!(restore_process::capture(cmd, &active, &authorize).is_none());
+    assert!(started.elapsed() < Duration::from_secs(5));
 }
 
 // ---- run_plugin_cli idempotency (#17) -------------------------------

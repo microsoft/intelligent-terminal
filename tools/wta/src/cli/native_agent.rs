@@ -1,6 +1,7 @@
 //! Native interactive profiles deliberately bypass ACP, helper UI and session synthesis.
 
 mod policy;
+pub(crate) use policy::hooks_allowed;
 #[cfg(test)]
 mod tests;
 

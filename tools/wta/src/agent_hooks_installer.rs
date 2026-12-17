@@ -113,6 +113,7 @@ mod codex_restore;
 mod gemini_restore;
 mod opencode;
 mod opencode_restore;
+pub(crate) mod restore_process;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -489,8 +490,7 @@ pub struct CliInstallResult {
     pub name: &'static str,
     /// `"installed"` | `"skipped"` | `"failed"`.
     pub outcome: &'static str,
-    /// Present only for `failed`, and only when we have a specific reason
-    /// beyond "hooks aren't registered afterwards".
+    /// Present when a failure or skip has a specific explanation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -1020,9 +1020,25 @@ fn restore_claude_user_hook(
 
 fn restore_copilot_user_hook(
     config_dir: &Path,
-    run: impl FnMut(&[&str]) -> Option<String>,
+    mut run: impl FnMut(&[&str]) -> Option<String>,
 ) -> HookRestoreOutcome {
     let plugin_id = format!("{PLUGIN_NAME}@{MARKETPLACE_NAME}");
+    let copied_disabled = read_hook_config(&config_dir.join("config.json"))
+        .ok()
+        .flatten()
+        .is_some_and(|config| {
+            config
+                .get("installedPlugins")
+                .and_then(Value::as_array)
+                .is_some_and(|entries| {
+                    entries.iter().any(|entry| {
+                        entry.get("name").and_then(Value::as_str) == Some(PLUGIN_NAME)
+                            && entry.get("marketplace").and_then(Value::as_str)
+                                == Some(MARKETPLACE_NAME)
+                            && entry.get("enabled").and_then(Value::as_bool) == Some(false)
+                    })
+                })
+        });
     let user_install_enabled = |stdout: &str| {
         let rows: Vec<Value> = serde_json::from_str(stdout).map_err(|_| ())?;
         let mut matches = rows.iter().filter(|row| {
@@ -1038,13 +1054,32 @@ fn restore_copilot_user_hook(
             .map(|row| row.get("enabled").and_then(Value::as_bool).ok_or(()))
             .transpose()
     };
-    restore_user_hook(
+    let outcome = restore_user_hook(
         config_dir,
         &plugin_id,
         &["plugin", "enable", &plugin_id],
         user_install_enabled,
-        run,
-    )
+        &mut run,
+    );
+    if outcome == HookRestoreOutcome::Unchanged && copied_disabled {
+        let live_enabled = read_hook_config(&config_dir.join("settings.json"))
+            .ok()
+            .flatten()
+            .is_some_and(|settings| {
+                settings
+                    .get("enabledPlugins")
+                    .and_then(|enabled| enabled.get(&plugin_id))
+                    .and_then(Value::as_bool)
+                    == Some(true)
+            });
+        if !live_enabled
+            || !run(&["plugin", "list", "--json"])
+                .is_some_and(|output| user_install_enabled(&output) == Ok(Some(true)))
+        {
+            return HookRestoreOutcome::Blocked;
+        }
+    }
+    outcome
 }
 
 fn restore_user_hook(
@@ -1104,10 +1139,23 @@ pub(crate) fn restore_session_hooks(
     allow_gemini: bool,
     allow_codex: bool,
     allow_opencode: bool,
-    active: impl Fn() -> bool + Sync,
+    settings: &Path,
+    active: impl Fn() -> bool,
 ) -> Vec<(&'static str, HookRestoreOutcome)> {
     use HookRestoreOutcome::*;
 
+    use std::{
+        cell::Cell,
+        time::{Duration, Instant},
+    };
+    let deadline = Instant::now() + Duration::from_secs(100);
+    let invalidated = Cell::new(false);
+    let active = || {
+        if !active() || !restore_process::sessions_enabled(settings) {
+            invalidated.set(true);
+        }
+        !invalidated.get() && Instant::now() < deadline
+    };
     if !active() {
         return Vec::new();
     }
@@ -1124,7 +1172,7 @@ pub(crate) fn restore_session_hooks(
         .filter_map(|(kind, allowed)| allowed.then_some((kind.name(), Unverified)))
         .collect();
     };
-    let guard = acquire_hook_mutation_mutex();
+    let guard = wait_for_hook_mutex(HOOK_MUTATION_MUTEX, Duration::from_secs(6), &active);
     CliKind::ALL
         .iter()
         .copied()
@@ -1132,15 +1180,16 @@ pub(crate) fn restore_session_hooks(
         .filter(|kind| preserve_hook_config(*kind, &home))
         .filter(|kind| cli_binary_on_path(*kind))
         .map(|kind| {
-            let run = |args: &[&str]| {
-                if !active() {
-                    return None;
-                }
-                run_plugin_cli_capture(kind.executable(), args)
-                    .ok()
-                    .filter(|result| result.success)
-                    .map(|result| result.stdout)
+            let provider = restore_process::Provider {
+                kind,
+                settings,
+                requested: &active,
+                deadline: deadline.min(
+                    Instant::now()
+                        + Duration::from_secs(if kind == CliKind::Gemini { 32 } else { 18 }),
+                ),
             };
+            let run = |args: &[&str]| provider.run(args, &[], None).map(|result| result.stdout);
             let outcome = match kind {
                 CliKind::Claude if allow_claude && guard.is_ok() => {
                     let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
@@ -1155,23 +1204,19 @@ pub(crate) fn restore_session_hooks(
                     restore_copilot_user_hook(&config_dir, run)
                 }
                 CliKind::Antigravity if allow_antigravity && guard.is_ok() => {
-                    antigravity::restore(&home, &active)
+                    antigravity::restore(&home, &provider)
                 }
                 CliKind::Gemini if allow_gemini && guard.is_ok() => {
-                    gemini_restore::restore(&gemini_restore::config_home(&home), &active)
+                    gemini_restore::restore(&gemini_restore::config_home(&home), &provider)
                 }
                 CliKind::Codex if allow_codex && guard.is_ok() => {
-                    codex_restore::restore(&codex_restore::config_path(&home), &active)
-                }
-                CliKind::OpenCode if allow_opencode && guard.is_ok() => {
-                    opencode_restore::restore(&home, &active)
+                    codex_restore::restore(&codex_restore::config_path(&home), &provider)
                 }
                 CliKind::Claude if allow_claude => Unverified,
                 CliKind::Copilot if allow_copilot => Unverified,
                 CliKind::Antigravity if allow_antigravity => Unverified,
                 CliKind::Gemini if allow_gemini => Unverified,
                 CliKind::Codex if allow_codex => Unverified,
-                CliKind::OpenCode if allow_opencode => Unverified,
                 _ => Blocked,
             };
             (kind.name(), outcome)
@@ -1258,28 +1303,42 @@ impl Drop for HookMutationMutex {
     }
 }
 
+const HOOK_MUTATION_MUTEX: &str = "Local\\Microsoft.WindowsTerminal.Wta.HookMutation";
+
 fn acquire_hook_mutation_mutex() -> Result<HookMutationMutex, String> {
+    wait_for_hook_mutex(
+        HOOK_MUTATION_MUTEX,
+        std::time::Duration::from_secs(60),
+        &|| true,
+    )
+}
+
+fn wait_for_hook_mutex(
+    name: &str,
+    timeout: std::time::Duration,
+    active: &impl Fn() -> bool,
+) -> Result<HookMutationMutex, String> {
     use windows_sys::Win32::Foundation::{WAIT_ABANDONED, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
 
-    const HOOK_MUTATION_TIMEOUT_MS: u32 = 60_000;
-    let name: Vec<u16> = "Local\\Microsoft.WindowsTerminal.Wta.HookMutation\0"
-        .encode_utf16()
-        .collect();
+    let name: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
     let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
     if handle.is_null() {
         return Err("failed to create the agent hook mutation lock".to_string());
     }
 
-    let wait = unsafe { WaitForSingleObject(handle, HOOK_MUTATION_TIMEOUT_MS) };
-    if wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED {
-        Ok(HookMutationMutex(handle))
-    } else {
-        unsafe {
-            windows_sys::Win32::Foundation::CloseHandle(handle);
+    let deadline = std::time::Instant::now() + timeout;
+    while active() && std::time::Instant::now() < deadline {
+        let wait = unsafe { WaitForSingleObject(handle, 25) };
+        if wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED {
+            return Ok(HookMutationMutex(handle));
         }
-        Err("timed out waiting for another agent hook update".to_string())
+        if wait != windows_sys::Win32::Foundation::WAIT_TIMEOUT {
+            break;
+        }
     }
+    unsafe { windows_sys::Win32::Foundation::CloseHandle(handle) };
+    Err("could not acquire the agent hook update lock".to_string())
 }
 
 /// Ensure every installed CLI in `scope` has a complete, current hook bridge.

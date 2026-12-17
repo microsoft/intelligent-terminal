@@ -1,13 +1,16 @@
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use super::{run_plugin_cli_capture, HookRestoreOutcome};
+use super::{
+    restore_process::{ProcessTree, Provider, CALL_TIMEOUT, MAX_OUTPUT},
+    HookRestoreOutcome,
+};
 
 const ID: &str = "wt-agent-hooks@wt-local";
 const LIST: &[&str] = &["plugin", "list", "--marketplace", "wt-local", "--json"];
@@ -59,17 +62,11 @@ pub(super) fn user_version<'a>(response: &'a Value, path: &Path) -> Option<&'a s
     version.filter(|version| !version.is_empty())
 }
 
-pub(super) fn restore(path: &Path, active: impl Fn() -> bool) -> HookRestoreOutcome {
+pub(super) fn restore(path: &Path, provider: &Provider<'_>) -> HookRestoreOutcome {
     restore_with(
         path,
-        || {
-            active()
-                .then(|| run_plugin_cli_capture("codex", LIST).ok())
-                .flatten()
-                .filter(|result| result.success)
-                .map(|result| result.stdout)
-        },
-        || write_user_enablement(path, &active),
+        || provider.run(LIST, &[], None).map(|result| result.stdout),
+        || write_user_enablement(path, provider),
     )
 }
 
@@ -127,33 +124,39 @@ pub(super) fn restore_with(
     }
 }
 
-fn write_user_enablement(path: &Path, active: impl Fn() -> bool) -> HookRestoreOutcome {
+fn write_user_enablement(path: &Path, provider: &Provider<'_>) -> HookRestoreOutcome {
     use HookRestoreOutcome::*;
 
-    if !active() || user_enabled(path) != Ok(Some(false)) {
+    if !provider.active() || user_enabled(path) != Ok(Some(false)) {
         return Unchanged;
     }
-    let Some(mut rpc) = ConfigClient::start() else {
+    let Some(mut rpc) = ConfigClient::start(provider) else {
         return Unverified;
     };
     if rpc
         .request(
             "initialize",
             json!({"clientInfo":{"name":"wta","version":"1"}}),
-            &active,
+            provider,
+            false,
         )
         .is_none()
-        || !rpc.send(&json!({"method":"initialized"}))
+        || !rpc.send(&json!({"method":"initialized"}), provider, false)
     {
         return Unverified;
     }
-    let Some(state) = rpc.request("config/read", json!({"includeLayers":true}), &active) else {
+    let Some(state) = rpc.request(
+        "config/read",
+        json!({"includeLayers":true}),
+        provider,
+        false,
+    ) else {
         return Unverified;
     };
     let Some(version) = user_version(&state, path) else {
         return Blocked;
     };
-    if !active() || user_enabled(path) != Ok(Some(false)) {
+    if !provider.active() || user_enabled(path) != Ok(Some(false)) {
         return Unchanged;
     }
     match rpc.request(
@@ -165,7 +168,8 @@ fn write_user_enablement(path: &Path, active: impl Fn() -> bool) -> HookRestoreO
             "expectedVersion":version,
             "filePath":path,
         }),
-        &active,
+        provider,
+        true,
     ) {
         Some(result)
             if result.get("status").and_then(Value::as_str) == Some("ok")
@@ -184,67 +188,106 @@ fn write_user_enablement(path: &Path, active: impl Fn() -> bool) -> HookRestoreO
 }
 
 struct ConfigClient {
-    child: Child,
-    input: ChildStdin,
-    output: Receiver<String>,
+    _tree: ProcessTree,
+    input: mpsc::SyncSender<(String, mpsc::SyncSender<bool>)>,
+    output: Receiver<Vec<u8>>,
     id: u64,
 }
 
 impl ConfigClient {
-    fn start() -> Option<Self> {
-        use std::os::windows::process::CommandExt;
-        use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
-
-        let mut child = Command::new(which::which("codex").ok()?)
+    fn start(provider: &Provider<'_>) -> Option<Self> {
+        let mut command = Command::new(which::which("codex").ok()?);
+        command
             .arg("app-server")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .ok()?;
-        let input = child.stdin.take().expect("piped Codex stdin");
-        let stdout = child.stdout.take().expect("piped Codex stdout");
-        let (sender, output) = mpsc::sync_channel(16);
-        if std::thread::Builder::new()
-            .name("codex-config-rpc".into())
+            .stderr(Stdio::null());
+        let mut tree = ProcessTree::start(command, &|| provider.authorize())?;
+        let mut stdin = tree.child.stdin.take()?;
+        let stdout = tree.child.stdout.take()?;
+        let (input, writes) = mpsc::sync_channel::<(String, mpsc::SyncSender<bool>)>(1);
+        std::thread::Builder::new()
+            .name("codex-config-write".into())
             .spawn(move || {
-                for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                    if sender.send(line).is_err() {
+                for (line, done) in writes {
+                    let ok = writeln!(stdin, "{line}")
+                        .and_then(|()| stdin.flush())
+                        .is_ok();
+                    if done.send(ok).is_err() || !ok {
                         break;
                     }
                 }
             })
-            .is_err()
-        {
-            let _ = child.kill();
-            let _ = child.wait();
-            return None;
-        }
+            .ok()?;
+        let (sender, output) = mpsc::sync_channel(16);
+        std::thread::Builder::new()
+            .name("codex-config-rpc".into())
+            .spawn(move || {
+                let mut reader = BufReader::new(stdout);
+                loop {
+                    let mut line = Vec::new();
+                    if !matches!((&mut reader).take(MAX_OUTPUT + 1).read_until(b'\n', &mut line),
+                        Ok(n) if n > 0 && n as u64 <= MAX_OUTPUT)
+                        || sender.send(line).is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+            .ok()?;
         Some(Self {
-            child,
+            _tree: tree,
             input,
             output,
             id: 0,
         })
     }
 
-    fn send(&mut self, message: &Value) -> bool {
-        writeln!(self.input, "{message}")
-            .and_then(|()| self.input.flush())
-            .is_ok()
+    fn send(&mut self, message: &Value, provider: &Provider<'_>, mutation: bool) -> bool {
+        let mut guard = None;
+        if mutation {
+            guard = provider.authorize();
+            if guard.is_none() {
+                return false;
+            }
+        }
+        let (done, ack) = mpsc::sync_channel(1);
+        if !provider.active() || self.input.try_send((message.to_string(), done)).is_err() {
+            return false;
+        }
+        let deadline = Instant::now() + CALL_TIMEOUT;
+        while provider.active() && Instant::now() < deadline {
+            match ack.recv_timeout(Duration::from_millis(25)) {
+                Ok(ok) => return ok,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return false,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+        }
+        self._tree.stop_descendants();
+        drop(guard);
+        false
     }
 
-    fn request(&mut self, method: &str, params: Value, active: impl Fn() -> bool) -> Option<Value> {
+    fn request(
+        &mut self,
+        method: &str,
+        params: Value,
+        provider: &Provider<'_>,
+        mutation: bool,
+    ) -> Option<Value> {
         self.id += 1;
-        if !active() || !self.send(&json!({"id":self.id,"method":method,"params":params})) {
+        let deadline = Instant::now() + CALL_TIMEOUT;
+        if !self.send(
+            &json!({"id":self.id,"method":method,"params":params}),
+            provider,
+            mutation,
+        ) {
             return None;
         }
-        let deadline = Instant::now() + Duration::from_secs(8);
-        while active() && Instant::now() < deadline {
+        while provider.active() && Instant::now() < deadline {
             match self.output.recv_timeout(Duration::from_millis(100)) {
                 Ok(line) => {
-                    let Ok(response) = serde_json::from_str::<Value>(&line) else {
+                    let Ok(response) = serde_json::from_slice::<Value>(&line) else {
                         continue;
                     };
                     if response.get("id").and_then(Value::as_u64) == Some(self.id) {
@@ -256,12 +299,5 @@ impl ConfigClient {
             }
         }
         None
-    }
-}
-
-impl Drop for ConfigClient {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }

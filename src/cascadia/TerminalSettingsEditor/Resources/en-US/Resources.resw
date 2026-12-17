@@ -3176,4 +3176,7 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
     <value>Couldn't verify which agent hooks were re-enabled.</value>
   </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Settings are being updated. Your changes haven't been saved. Select Save to try again.</value>
+  </data>
 </root>
