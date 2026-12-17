@@ -953,6 +953,7 @@ pub(crate) struct DispatchHarness {
     pub seen_images: Arc<Mutex<Vec<(String, String)>>>,
     pub seen_config_updates: Arc<Mutex<Vec<(String, String)>>>,
     pub close_tab_requests: Arc<Mutex<Vec<String>>>,
+    pub closed_sessions: Arc<Mutex<Vec<String>>>,
     /// Flip to `true` before dispatching to make the mock's `new_session`
     /// fail, exercising the dispatcher's session-establishment error path.
     pub fail_new_session: Arc<AtomicBool>,
@@ -1074,6 +1075,7 @@ fn connect_for_dispatch(behavior: MockBehavior) -> DispatchHarness {
         seen_images,
         seen_config_updates,
         close_tab_requests,
+        closed_sessions,
         fail_new_session,
         block_new_session,
         new_session_started,
@@ -3883,12 +3885,18 @@ async fn bootstrap_gate_rejects_reset_queued_during_origin_append_on_live_transp
                 !h.conn.transport_ended(),
                 "reset must not close the transport"
             );
-            assert!(bootstrap_tab_was_dropped(
-                "owner",
-                &aliases,
-                &mut drop_rx,
-                &mut pending
-            ));
+            let (bindings, _, _) = fresh_dispatch_state();
+            assert!(super::bind_created_session(&h.conn, &bindings, &sid, || {
+                (!bootstrap_tab_was_dropped("owner", &aliases, &mut drop_rx, &mut pending))
+                    .then(|| "owner".into())
+            })
+            .await
+            .is_none());
+            assert!(bindings.lock().await.is_empty());
+            assert_eq!(
+                h.closed_sessions.lock().unwrap().as_slice(),
+                ["mock-session-1"]
+            );
             assert!(load_index_from(&path).contains_key(&scope.row_key(sid.0.as_ref()).unwrap()));
             assert_eq!(pending.pop_front().unwrap().tab_id, "sibling");
             assert_eq!(pending.pop_front().unwrap().tab_id, "before-drag");
@@ -3904,7 +3912,17 @@ async fn new_session_waits_for_origin_append_and_rechecks_tab_binding() {
 
     tokio::task::LocalSet::new()
         .run_until(async {
-            for reset in [false, true] {
+            enum Case {
+                Success,
+                Reset,
+                FallbackReset,
+                LazyReset,
+                Rebound,
+                Timeout,
+            }
+            use Case::*;
+            for case in [Reset, FallbackReset, LazyReset, Rebound, Timeout, Success] {
+                let reset = !matches!(case, Success | Timeout);
                 let mut h = connect_for_dispatch(MockBehavior::Reply);
                 let scope = OriginScope::new("copilot", SessionLocation::Host, None).unwrap();
                 h.client.state.origin_scope.set(scope.clone()).unwrap();
@@ -3919,27 +3937,74 @@ async fn new_session_waits_for_origin_append_and_rechecks_tab_binding() {
                     .origin_append_probe
                     .set((path.clone(), Arc::clone(&started)))
                     .unwrap();
-                let (tab_to_session, _, memo) = fresh_dispatch_state();
+                let (tab_to_session, in_flight, memo) = fresh_dispatch_state();
                 let aliases = Arc::new(Mutex::new(HashMap::new()));
                 let generations = Arc::new(Mutex::new(HashMap::new()));
-                let task = dispatch_new_session_with_aliases(
-                    NewSessionForTab {
-                        tab_id: "tab".into(),
-                        cwd: None,
-                    },
-                    &h.conn,
-                    &tab_to_session,
-                    &aliases,
-                    &generations,
-                    &memo,
-                    &h.event_tx,
-                    Arc::clone(&h.client.state),
-                    true,
-                    false,
-                    "OriginAppendTest",
-                    &h.proposal_channels,
-                    false,
-                );
+                let prompt = test_prompt(1, "must not run", false);
+                let cancellation = prompt.cancellation.clone();
+                let task = match case {
+                    FallbackReset => {
+                        h.fail_load_session.store(true, Ordering::SeqCst);
+                        dispatch_load_session_with_aliases(
+                            LoadSessionForTab {
+                                tab_id: "0".into(),
+                                session_id: "unavailable".into(),
+                                cwd: None,
+                            },
+                            &h.conn,
+                            &tab_to_session,
+                            &aliases,
+                            &generations,
+                            &h.event_tx,
+                            Arc::clone(&h.client.state),
+                            true,
+                            true,
+                            std::time::Duration::from_secs(5),
+                            &h.proposal_channels,
+                            false,
+                        )
+                    }
+                    LazyReset => {
+                        dispatch_prompt_with_aliases(
+                            prompt,
+                            &h.conn,
+                            &tab_to_session,
+                            &memo,
+                            &in_flight,
+                            &aliases,
+                            &generations,
+                            &h.event_tx,
+                            &h.shell_mgr,
+                            &h.prompt_timing,
+                            &h.client,
+                            &PromptUsageIdentity::default(),
+                            false,
+                            true,
+                            false,
+                            &h.proposal_channels,
+                        )
+                        .unwrap()
+                        .handle
+                    }
+                    _ => dispatch_new_session_with_aliases(
+                        NewSessionForTab {
+                            tab_id: "0".into(),
+                            cwd: None,
+                        },
+                        &h.conn,
+                        &tab_to_session,
+                        &aliases,
+                        &generations,
+                        &memo,
+                        &h.event_tx,
+                        Arc::clone(&h.client.state),
+                        true,
+                        false,
+                        "OriginAppendTest",
+                        &h.proposal_channels,
+                        false,
+                    ),
+                };
                 tokio::time::timeout(std::time::Duration::from_secs(5), started.notified())
                     .await
                     .expect("ACP callback did not reach persistence");
@@ -3948,9 +4013,10 @@ async fn new_session_waits_for_origin_append_and_rechecks_tab_binding() {
                     assert!(!matches!(event, AppEvent::SessionAttached { .. }));
                 }
                 if reset {
+                    cancellation.cancel();
                     dispatch_drop_session_with_aliases(
                         DropSessionRequest {
-                            tab_id: "tab".into(),
+                            tab_id: "0".into(),
                             notify_master: false,
                         },
                         &h.conn,
@@ -3961,12 +4027,20 @@ async fn new_session_waits_for_origin_append_and_rechecks_tab_binding() {
                         &h.client.state,
                     )
                     .await;
+                    if matches!(case, Rebound) {
+                        tab_to_session.lock().await.insert(
+                            "other".into(),
+                            acp::schema::v1::SessionId::new("mock-session-1"),
+                        );
+                    }
                 }
-                drop(lock);
+                // Only the timeout case must finish binding with the file still locked.
+                let held = matches!(case, Timeout).then_some(lock);
                 tokio::time::timeout(std::time::Duration::from_secs(5), task)
                     .await
                     .unwrap()
                     .unwrap();
+                drop(held);
                 let mut attached = None;
                 while let Ok(event) = h.event_rx.try_recv() {
                     if let AppEvent::SessionAttached { session_id, .. } = event {
@@ -3975,12 +4049,31 @@ async fn new_session_waits_for_origin_append_and_rechecks_tab_binding() {
                 }
                 if reset {
                     assert!(attached.is_none());
-                    assert!(tab_to_session.lock().await.is_empty());
-                    assert!(std::fs::metadata(&path).unwrap().len() > 0);
+                    assert!(!tab_to_session.lock().await.contains_key("0"));
+                    assert!(h.seen_prompts.lock().unwrap().is_empty());
+                    assert!(h.close_tab_requests.lock().unwrap().is_empty());
+                    assert!(load_index_from(&path)
+                        .contains_key(&scope.row_key("mock-session-1").unwrap()));
+                    if matches!(case, Rebound) {
+                        assert!(h.closed_sessions.lock().unwrap().is_empty());
+                        assert_eq!(
+                            tab_to_session.lock().await["other"].0.as_ref(),
+                            "mock-session-1"
+                        );
+                    } else {
+                        assert_eq!(
+                            h.closed_sessions.lock().unwrap().as_slice(),
+                            ["mock-session-1"]
+                        );
+                    }
                 } else {
-                    let sid = attached.expect("session should attach after unlock");
-                    assert!(load_index_from(&path).contains_key(&scope.row_key(&sid).unwrap()));
-                    assert_eq!(tab_to_session.lock().await["tab"].0.as_ref(), sid);
+                    let sid = attached.expect("session should attach after append attempt");
+                    assert!(h.closed_sessions.lock().unwrap().is_empty());
+                    assert_eq!(
+                        load_index_from(&path).contains_key(&scope.row_key(&sid).unwrap()),
+                        !matches!(case, Timeout)
+                    );
+                    assert_eq!(tab_to_session.lock().await["0"].0.as_ref(), sid);
                 }
                 std::fs::remove_file(path).unwrap();
             }

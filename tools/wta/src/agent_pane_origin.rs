@@ -17,6 +17,8 @@
 // JSONL, one record per ACP `session/new` success. Each record and newline
 // are buffered before writing under an exclusive file lock, preventing
 // concurrent helpers from interleaving even if a write is partial.
+// Each append waits up to two seconds for a contended lock. On timeout
+// the helper logs the missed record and can still bind the session.
 // Records are intentionally small so the file stays compact under heavy use:
 //
 //   v1 (legacy, still readable):
@@ -259,9 +261,26 @@ fn append_record(path: &std::path::Path, record: &serde_json::Value) -> std::io:
         .read(true)
         .append(true)
         .open(path)?;
-    // Keep the lock across every write_all retry; closing the file releases it
-    // on both success and error, including when another helper is waiting.
-    file.lock()?;
+    // A stalled peer must not indefinitely hold up every ordered session
+    // binding. Bound acquisition here, not the async wait for a live writer.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        match file.try_lock() {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::Error(error)) => return Err(error),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                if remaining.is_zero() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "timed out locking origin index",
+                    ));
+                }
+                std::thread::sleep(remaining.min(std::time::Duration::from_millis(10)));
+            }
+        }
+    }
+    // Keep the lock across every write_all retry; closing the file releases it.
     // A failed append may leave an unterminated tail. Don't let that fragment
     // swallow the next record, and never rewrite historical bytes.
     if file.metadata()?.len() != 0 {

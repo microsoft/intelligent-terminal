@@ -166,6 +166,42 @@ fn invalidate_tab_binding(
     begin_tab_binding_operation(aliases, generations, tab_id).0
 }
 
+/// Recheck ownership after persistence while holding the binding map. Master
+/// may already have retired the session on reset; never close by tab here,
+/// since the tab might now belong to a different session.
+async fn bind_created_session(
+    conn: &conn::ClientLink,
+    tab_to_session: &tokio::sync::Mutex<HashMap<String, acp::schema::v1::SessionId>>,
+    sid: &acp::schema::v1::SessionId,
+    current_tab: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    {
+        let mut bindings = tab_to_session.lock().await;
+        if let Some(tab) = current_tab() {
+            bindings.insert(tab.clone(), sid.clone());
+            return Some(tab);
+        }
+        if bindings.values().any(|bound| bound == sid) {
+            return None;
+        }
+    }
+    match tokio::time::timeout(
+        std::time::Duration::from_secs(18),
+        conn.close_session(acp::schema::v1::CloseSessionRequest::new(sid.clone())),
+    )
+    .await
+    {
+        Ok(Ok(_)) => {}
+        Ok(Err(error)) => {
+            tracing::warn!(target: "acp_drop_session", %sid, %error, "unbound session close failed")
+        }
+        Err(_) => {
+            tracing::warn!(target: "acp_drop_session", %sid, "unbound session close timed out")
+        }
+    }
+    None
+}
+
 struct PromptDispatchCleanup {
     tab_key: String,
     prompt_id: u64,
@@ -763,8 +799,7 @@ async fn record_agent_pane_origin(
                     &sid,
                     pane_id.as_deref(),
                 )
-                .expect("test origin append");
-                true
+                .is_ok()
             } else {
                 append()
             };
@@ -3035,17 +3070,19 @@ async fn handle_load_failure(
                 Some(pane_session_id.as_str())
             };
             record_agent_pane_origin(&client_state, new_sid.0.as_ref(), pane_for_index).await;
-            let mut bindings = tab_to_session.lock().await;
-            let Some(current_tab_id) = current_tab_binding_operation(
-                &tab_aliases,
-                &tab_binding_generations,
-                &tab_id,
-                binding_generation,
-            ) else {
+            let Some(current_tab_id) =
+                bind_created_session(&conn, &tab_to_session, &new_sid, || {
+                    current_tab_binding_operation(
+                        &tab_aliases,
+                        &tab_binding_generations,
+                        &tab_id,
+                        binding_generation,
+                    )
+                })
+                .await
+            else {
                 return;
             };
-            bindings.insert(current_tab_id.clone(), new_sid.clone());
-            drop(bindings);
             let (available_models, current_model_id) =
                 crate::protocol::acp::model_select::models_from_new_session(&resp);
             record_native_yolo(&resp, &client_state);
@@ -3980,15 +4017,19 @@ pub async fn run_acp_client_over_pipe(
             .await;
         }
     }
-    let mut startup_bindings = tab_to_session.lock().await;
     let initial_tab_key = resolve_tab_alias(&tab_aliases, &initial_tab_key);
     let dropped_bootstrap = has_bootstrap
-        && bootstrap_tab_was_dropped(
-            &initial_tab_key,
-            &tab_aliases,
-            &mut drop_session_rx,
-            &mut startup_drops,
-        );
+        && bind_created_session(&conn, &tab_to_session, &session_id, || {
+            (!bootstrap_tab_was_dropped(
+                &initial_tab_key,
+                &tab_aliases,
+                &mut drop_session_rx,
+                &mut startup_drops,
+            ))
+            .then(|| initial_tab_key.clone())
+        })
+        .await
+        .is_none();
     let session_id = if dropped_bootstrap {
         state.native_yolo.forget_session(&session_id);
         available_models.clear();
@@ -4000,7 +4041,6 @@ pub async fn run_acp_client_over_pipe(
     };
     let has_bootstrap = has_bootstrap && !dropped_bootstrap;
     if has_bootstrap {
-        startup_bindings.insert(initial_tab_key.clone(), session_id.clone());
         publish_session_telemetry_binding(
             &event_tx,
             &prompt_timing,
@@ -4008,7 +4048,6 @@ pub async fn run_acp_client_over_pipe(
             session_id.0.as_ref(),
         );
     }
-    drop(startup_bindings);
     let _ = event_tx.send(AppEvent::AgentConnected {
         name: agent_name,
         // We have no `--agent` cmdline to mine a model identifier
@@ -5223,17 +5262,18 @@ fn dispatch_new_session_with_aliases(
             );
             record_agent_pane_origin(&client_state, new_sid.0.as_ref(), pane_for_index).await;
         }
-        let mut bindings = tab_to_session.lock().await;
-        let Some(current_tab_id) = current_tab_binding_operation(
-            &tab_aliases,
-            &tab_binding_generations,
-            &request_tab_id,
-            binding_generation,
-        ) else {
+        let Some(current_tab_id) = bind_created_session(&conn, &tab_to_session, &new_sid, || {
+            current_tab_binding_operation(
+                &tab_aliases,
+                &tab_binding_generations,
+                &request_tab_id,
+                binding_generation,
+            )
+        })
+        .await
+        else {
             return;
         };
-        bindings.insert(current_tab_id.clone(), new_sid.clone());
-        drop(bindings);
         let (available_models, current_model_id) =
             crate::protocol::acp::model_select::models_from_new_session(&new_session);
         record_native_yolo(&new_session, &client_state);
@@ -5897,25 +5937,22 @@ async fn dispatch_prompt_body(
                 record_agent_pane_origin(&client_task.state, new_sid.0.as_ref(), pane_for_index)
                     .await;
             }
-            let mut bindings = tab_to_session_task.lock().await;
-            let current_tab_key = current_tab_binding_operation(
-                &tab_aliases_task,
-                &tab_binding_generations_task,
-                &binding_tab_id,
-                binding_generation,
-            );
+            let current_tab_key =
+                bind_created_session(&conn_task, &tab_to_session_task, &new_sid, || {
+                    current_tab_binding_operation(
+                        &tab_aliases_task,
+                        &tab_binding_generations_task,
+                        &binding_tab_id,
+                        binding_generation,
+                    )
+                    .filter(|_| !cancellation.is_cancelled())
+                })
+                .await;
             let Some(current_tab_key) = current_tab_key else {
-                drop(bindings);
                 cancellation.cancelled().await;
                 publish_prompt_cancellation_settled(&mut cleanup, &event_tx_task, prompt_id, false);
                 return;
             };
-            if cancellation.is_cancelled() {
-                publish_prompt_cancellation_settled(&mut cleanup, &event_tx_task, prompt_id, false);
-                return;
-            }
-            bindings.insert(current_tab_key.clone(), new_sid.clone());
-            drop(bindings);
             let (available_models, current_model_id) =
                 crate::protocol::acp::model_select::models_from_new_session(&new_session);
             record_native_yolo(&new_session, &client_task.state);
