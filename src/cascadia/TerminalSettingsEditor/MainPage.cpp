@@ -248,6 +248,23 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 page->_TryShowAgentProfilesIntroduction();
             }
         });
+        SettingsNav().DisplayModeChanged([weak = get_weak(), previousMode = SettingsNav().DisplayMode()](const auto& nav, const auto& args) mutable {
+            const auto mode = args.DisplayMode();
+            const auto closesPane = mode == MUX::Controls::NavigationViewDisplayMode::Minimal ||
+                                    (previousMode == MUX::Controls::NavigationViewDisplayMode::Expanded &&
+                                     mode == MUX::Controls::NavigationViewDisplayMode::Compact);
+            previousMode = mode;
+            // This event precedes the responsive ClosePane; a manually closed pane stays closed.
+            if (const auto page = weak.get();
+                page && closesPane && nav.IsPaneOpen() && page->_agentProfilesIntroductionRevealRequested &&
+                page->_agentProfilesIntroductionPhase != AgentProfilesIntroductionPhase::Confirmed &&
+                !ApplicationState::SharedInstance().AgentProfilesIntroductionShown())
+            {
+                page->_ReleaseAgentProfilesIntroduction();
+                page->_agentProfilesIntroductionRevealRequested = false;
+                page->_agentProfilesIntroductionScrollRequested = false;
+            }
+        });
         Unloaded([weak = get_weak()](auto&&, auto&&) {
             if (const auto page = weak.get())
             {

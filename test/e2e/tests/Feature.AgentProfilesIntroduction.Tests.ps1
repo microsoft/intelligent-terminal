@@ -106,6 +106,7 @@ Describe 'Agent profiles introduction' -Tag 'Feature', 'AgentProfilesIntroductio
             agentFreCompleted = $true
             sidebarIntroductionShown = $true
             agentProfilesIntroductionShown = $false
+            featureRolloutId = '{00000000-0000-0000-0000-000000000001}'
             sidebarRolloutVersion = 1
             sidebarRolloutAssignment = 'Sidebar'
         } -Settings @{
@@ -241,6 +242,60 @@ Describe 'Agent profiles introduction' -Tag 'Feature', 'AgentProfilesIntroductio
 
         Close-IntroductionNavigation
         Assert-IntroductionNavigationUnchanged
+    }
+
+    It 'recovers an unconfirmed introduction when resizing to <Mode> navigation' -TestCases @(
+        @{ Mode = 'compact'; Width = 850 }
+        @{ Mode = 'minimal'; Width = 520 }
+    ) {
+        param($Mode, $Width)
+        $dpi = [ItE2E.IntroductionWindowMove]::GetDpiForWindow([IntPtr][long]$script:app.Hwnd)
+        $dpi | Should -BeGreaterThan 0
+        $scale = $dpi / 96.0
+        Resize-IntroductionWindow 650 850
+        $move = [ItE2E.IntroductionWindowMove]::new([int]$script:app.Pid, [long]$script:app.Hwnd)
+        try {
+            $move.Resize([int](1300 * $scale), 650)
+            Open-IntroductionSettings
+            Wait-Until -TimeoutSec 15 -Because 'the initial automatic reveal and scroll' -Condition {
+                Find-IntroductionElement 'HeaderText'
+            } | Out-Null
+            (Find-IntroductionElement 'SettingsNav').Current.BoundingRectangle.Width |
+                Should -BeGreaterThan (1008 * $scale) -Because 'the initial navigation must use expanded display mode'
+            (Get-WtStateObject -App $script:app).agentProfilesIntroductionShown | Should -BeFalse
+            Resize-IntroductionWindow ($Width * $scale) 850
+            Start-Sleep -Seconds 2
+            (Get-WtStateObject -App $script:app).agentProfilesIntroductionShown | Should -BeFalse
+        }
+        finally {
+            $move.Dispose()
+        }
+        $move.Error | Should -BeNullOrEmpty
+        (Test-Until -TimeoutSec 15 -Condition {
+            (Get-WtStateObject -App $script:app).agentProfilesIntroductionShown -eq $true
+        }) | Should -BeTrue -Because 'responsive pane closure must allow the initial reveal to retry'
+        Find-IntroductionElement 'AgentProfilesIntroductionTip' | Should -Not -BeNullOrEmpty
+    }
+
+    It 'does not recover a manually collapsed unconfirmed introduction when resizing' {
+        Resize-IntroductionWindow 1100 850
+        $move = [ItE2E.IntroductionWindowMove]::new([int]$script:app.Pid, [long]$script:app.Hwnd)
+        try {
+            Open-IntroductionSettings
+            Wait-Until -TimeoutSec 15 -Because 'the initial automatic reveal and scroll' -Condition {
+                Find-IntroductionElement 'HeaderText'
+            } | Out-Null
+            Close-IntroductionNavigation
+            (Get-WtStateObject -App $script:app).agentProfilesIntroductionShown | Should -BeFalse
+        }
+        finally {
+            $move.Dispose()
+        }
+        $move.Error | Should -BeNullOrEmpty
+        Assert-IntroductionNavigationUnchanged
+        Resize-IntroductionWindow 650 850
+        Assert-IntroductionNavigationUnchanged
+        (Get-WtStateObject -App $script:app).agentProfilesIntroductionShown | Should -BeFalse
     }
 
     It 'automatically scrolls the offscreen profiles header into view on first entry' {

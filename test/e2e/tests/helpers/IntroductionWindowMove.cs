@@ -22,14 +22,18 @@ namespace ItE2E
         [DllImport("user32.dll", SetLastError = true)]
         private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
 
+        [DllImport("user32.dll")]
+        public static extern uint GetDpiForWindow(IntPtr window);
+
         private readonly ManualResetEventSlim stop = new ManualResetEventSlim();
         private readonly Thread worker;
+        private readonly IntPtr window;
         public Exception Error { get; private set; }
         public int Moves { get; private set; }
 
         public IntroductionWindowMove(int pid, long hwnd)
         {
-            var window = new IntPtr(hwnd);
+            window = new IntPtr(hwnd);
             uint owner;
             Rect bounds;
             if (GetWindowThreadProcessId(window, out owner) == 0 || !GetWindowRect(window, out bounds))
@@ -44,7 +48,7 @@ namespace ItE2E
                     // Interrupt any opening popup before two rendering frames can confirm it.
                     while (!stop.IsSet)
                     {
-                        if (!SetWindowPos(window, IntPtr.Zero, bounds.Left + Moves % 2, bounds.Top, 0, 0, 0x0015))
+                        if (!SetWindowPos(window, IntPtr.Zero, bounds.Left + Moves % 2, bounds.Top, 0, 0, 0x0415))
                         {
                             throw new Win32Exception(Marshal.GetLastWin32Error());
                         }
@@ -56,6 +60,15 @@ namespace ItE2E
             });
             worker.IsBackground = true;
             worker.Start();
+        }
+
+        public void Resize(int width, int height)
+        {
+            // Bypass desktop tracking bounds only for this owned test window.
+            if (!SetWindowPos(window, IntPtr.Zero, 0, 0, width, height, 0x0416))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
         }
 
         public void Dispose()
