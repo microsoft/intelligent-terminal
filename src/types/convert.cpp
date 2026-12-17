@@ -19,7 +19,7 @@
 // - NOTE: Throws suitable HRESULT errors from memory allocation, safe math, or MultiByteToWideChar failures.
 [[nodiscard]] std::wstring ConvertToW(const UINT codePage, const std::string_view source)
 {
-    // If there's nothing to convert, bail early.
+    // An empty source needs no conversion.
     if (source.empty())
     {
         return {};
