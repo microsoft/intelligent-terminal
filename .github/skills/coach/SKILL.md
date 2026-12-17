@@ -1,16 +1,24 @@
 ---
-name: intelligent-terminal-session-coach
+name: coach
 description: 'Use to assess progress in an Intelligent Terminal worker session and suggest a useful next step from authorized evidence.'
 license: Complete terms in LICENSE.txt
 ---
 
 # Session coaching
 
+## Check the current session
+
+Before opening worker history or notes, verify the effective tools are restricted to the [Coach profile's readers](../../agents/coach.agent.md), including any tools the host can load on demand. In Copilot CLI, `strict-tools-list` applies to delegated runs. Direct selection with `--agent` or `/agent` requires a session-level read-only allowlist (`--available-tools`).
+
+If the current session has broader tools or the restriction cannot be verified, coach from authorized evidence already supplied in the conversation. Leave worker records unopened and explain the limitation. Stay in the existing session.
+
 ## Find the existing worker
 
 Coach from the current conversation. The worker may be in another tab, pane, agent session or delegated task. Identify the existing worker the user means and understand its assignment, recent actions and results. Never start a new agent or session to do this.
 
-Start with the user's target. For “this tab,” Intelligent Terminal's `activeTarget` identifies the source pane and `agent_session_id`, when present, points to its conversation. For another worker, follow its supplied session or task reference. Verify the match with authorized evidence. If several candidates still fit, ask for the missing identifier.
+Start with the user's target. For “this tab,” Intelligent Terminal's `activeTarget` identifies the source pane and `agent_session_id`, when present, points to its conversation. For another worker, follow its supplied session or task reference. If the target is missing, ambiguous or no longer matches, ask “Which worker session should I coach?” before reading records or preparing a prompt. A delegated Coach returns that question to its caller.
+
+On each scheduled invocation, revalidate the original worker, check what changed since the last assessment and revisit the previous suggestion's outcome. A change of focus is not a new assignment. If clarification is pending, wait for the answer rather than guessing or repeating the question.
 
 ## Establish scope before reading
 
@@ -28,7 +36,7 @@ Match the assignment to the worker and the specific records covered by the human
 
 Read the original assignment, latest human corrections and a focused stretch of the authorized worker session log. What was the worker trying, what happened, and what did they learn? Compare the actual actions, results and active delegates with the worker's own Markdown notes.
 
-For PR Delivery, read the [three branch records](../intelligent-terminal-pr-delivery/SKILL.md#keep-three-branch-records) under `Generated Files\<original task branch>\` within the authorized scope:
+For Deliver, read the [three branch records](../deliver/SKILL.md#keep-three-branch-records) under `Generated Files\<original task branch>\` within the authorized scope:
 
 | Record | Cross-check against the session log |
 | --- | --- |
@@ -68,6 +76,18 @@ For example: “You've narrowed the focus loss to filtering. Does the selected r
 
 ## Make the advice usable
 
-Write one short suggestion the worker can act on: what they have established, what to try next and how they will know it helped. If another authorized person requested coaching, give them the same worker-facing advice to pass along. A draft is not evidence that the worker received or used it.
+Where the evidence supports a change, suggest one concrete action and how to tell it helped. When the worker is already pursuing the strongest approach, reinforce what they got right and name the result that will guide their next decision. If another authorized person requested coaching, give them the same worker-facing advice to pass along. A draft is not evidence that the worker received or used it.
 
 Skip routine recaps and generic encouragement. If a status or handoff was requested, state the remaining gap or the result worth waiting for. When retention is authorized, the delivery owner folds relevant updates into the same three files. The Coach remains read-only.
+
+## Insert a prompt for the worker
+
+Coach returns the suggestion to the authorized caller. When the human explicitly requests insertion, the caller can use `wtcli` in the existing Terminal session. Scheduling an assessment alone grants no input permission.
+
+For an attended insertion, confirm the current worker's pane GUID and visible, empty agent prompt with the user. Use the verified Terminal installation's absolute `wtcli.exe` path and a single line of plain coaching text prefixed with `[source:coach]`. Exclude commands, control characters and private records.
+
+```powershell
+& $verifiedWtcli send-keys -t $workerPaneGuid --raw $prompt
+```
+
+This types a draft, not a submission. Leave Enter to the user. `wtcli` targets a pane, not a conversation, and cannot check for a changed draft or a return to the shell at write time. For unattended checks, uncertain targets or occupied prompts, return the suggestion instead. Verify the draft visually before reporting insertion; an uncertain result is not a reason to retry.

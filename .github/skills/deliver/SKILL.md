@@ -1,5 +1,5 @@
 ---
-name: intelligent-terminal-pr-delivery
+name: deliver
 description: 'Use to deliver an Intelligent Terminal change as a pull request or resume a stalled delivery.'
 license: Complete terms in LICENSE.txt
 ---
@@ -52,7 +52,7 @@ For PR delivery, use this route by default. Honor narrower assignments and expli
 
 Follow the [PR authoring guide](../../instructions/pull-requests.instructions.md) and [template](../../PULL_REQUEST_TEMPLATE.md). A reviewer skimming the title and opening should immediately know who was blocked, what now works and why it matters. Put decisive evidence and material limitations next. Keep the investigation diary in the branch records.
 
-Read the published PR as a busy maintainer. Remove anything that repeats the diff or check dashboard without helping a decision. Verify the target, head and links, refresh live feedback, and return the official URL with any remaining decision or blocker.
+Read the published PR as a busy maintainer. Remove anything that repeats the diff or check dashboard without helping a decision. Verify the target, head and links. Run the [review loop](../copilot-pr-review-loop/SKILL.md) on the **official PR** after publication and updates: fork reviews cannot close its threads or cover its Conversation reports. Return the official URL with any remaining decision or blocker.
 
 ## After merge
 

@@ -21,6 +21,8 @@ For each verified disposable test package, close its matching apps and run `Remo
 
 ## Remove the worktree and local branch
 
-From another checkout, recheck the target and run `git worktree remove --force -- "<worktree-path>"`. Remove disposable artifacts with the checkout, without copying, archiving or backing them up. Confirm the folder and registration are gone before running `git branch -d -- "<branch>"` for its local branch.
+From another checkout, ensure writers have stopped. Immediately before removal, recheck the path, branch, HEAD, tracked changes, untracked and ignored files, and submodule state against the preflight inventory. Stop on any new or unverified work.
+
+Use `git worktree remove -- "<worktree-path>"` for a clean checkout. When local changes consist entirely of verified disposable artifacts, run `git worktree remove --force -- "<worktree-path>"`. Remove those artifacts with the checkout, without copying, archiving or backing them up. Confirm the folder and registration are gone before running `git branch -d -- "<branch>"` for its local branch.
 
 Report what was removed and anything left behind. If Git refuses a step, report the blocker rather than escalating to a second force flag or deleting the folder by hand.
