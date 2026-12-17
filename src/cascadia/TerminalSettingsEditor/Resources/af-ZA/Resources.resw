@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Word slegs wanneer 'n sessie hervat word, ná die gewone beginargumente bygevoeg. Die sessie-ID word outomaties aangeheg.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Deur “Sessies” aan te skakel, is die agenthake vir {0} weer geaktiveer. Jy kan hulle steeds in elke CLI deaktiveer.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Kon nie bevestig dat die agenthake vir {0} weer geaktiveer is nie.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Kon nie vasstel watter agenthake weer geaktiveer is nie.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Instellings word opgedateer. Jou veranderinge is nie gestoor nie. Kies “Stoor” om weer te probeer.</value>
+  </data>
 </root>

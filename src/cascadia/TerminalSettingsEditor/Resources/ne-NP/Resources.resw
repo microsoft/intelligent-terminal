@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>सत्र पुनः जारी गर्दा मात्र सामान्य सुरुआती आर्गुमेन्टपछि थपिन्छन्। सत्रको ID स्वतः जोडिन्छ।</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>“सत्रहरू” सक्रिय गर्दा {0} का लागि एजेन्ट हुकहरू फेरि सक्षम भए। तपाईं अझै पनि प्रत्येक CLI मा ती हुकहरू अक्षम गर्न सक्नुहुन्छ।</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>{0} का लागि एजेन्ट हुकहरू फेरि सक्षम भएको पुष्टि गर्न सकिएन।</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>कुन एजेन्ट हुकहरू फेरि सक्षम भए भनेर प्रमाणित गर्न सकिएन।</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>सेटिङहरू अद्यावधिक हुँदै छन्। तपाईंका परिवर्तनहरू सुरक्षित भएका छैनन्। फेरि प्रयास गर्न “सुरक्षित गर्नुहोस्” चयन गर्नुहोस्।</value>
+  </data>
 </root>

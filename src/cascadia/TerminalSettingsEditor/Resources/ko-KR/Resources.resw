@@ -3153,4 +3153,18 @@ Alt+Shift+/ 프롬프트 입력; Alt+Shift+B 초기 프롬프트 없이 실행</
     <value>세션을 재개할 때만 일반 시작 인수 뒤에 추가됩니다. 세션 ID는 끝에 자동으로 추가됩니다.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>‘세션’을(를) 켜서 {0}의 에이전트 후크를 다시 사용하도록 설정했습니다. 각 CLI에서 계속 사용하지 않도록 설정할 수 있습니다.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>{0}의 에이전트 후크가 다시 사용하도록 설정되었는지 확인할 수 없습니다.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>어떤 에이전트 후크가 다시 사용하도록 설정되었는지 확인할 수 없습니다.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>설정을 업데이트하는 중입니다. 변경 내용이 저장되지 않았습니다. 다시 시도하려면 ‘저장’을(를) 선택하세요.</value>
+  </data>
 </root>

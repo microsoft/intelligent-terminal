@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Сеансты жалғастырғанда ғана қалыпты іске қосу аргументтерінен кейін қосылады. Сеанс идентификаторы автоматты түрде тіркеледі.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>«Сеанстар» параметрін қосқанда {0} үшін агент ілмектері қайта қосылды. Оларды әр пәрмен жолы интерфейсінде әлі де өшіре аласыз.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>{0} үшін агент ілмектерінің қайта қосылғанын растау мүмкін болмады.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Агенттің қай ілмектері қайта қосылғанын тексеру мүмкін болмады.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Параметрлер жаңартылып жатыр. Өзгертулеріңіз сақталмады. Қайталап көру үшін «Сақтау» түймешігін таңдаңыз.</value>
+  </data>
 </root>

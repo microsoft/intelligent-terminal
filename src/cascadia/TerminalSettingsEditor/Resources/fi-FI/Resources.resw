@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Lisätään tavallisten käynnistysargumenttien jälkeen vain istuntoa jatkettaessa. Istunnon tunnus lisätään automaattisesti.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Asetuksen ”Istunnot” ottaminen käyttöön otti agentin koukut uudelleen käyttöön seuraaville: {0}. Voit edelleen poistaa ne käytöstä kussakin komentoriviliittymässä.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Ei voitu vahvistaa, että agentin koukut otettiin uudelleen käyttöön seuraaville: {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Ei voitu tarkistaa, mitkä agentin koukut otettiin uudelleen käyttöön.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Asetuksia päivitetään. Muutoksiasi ei ole tallennettu. Yritä uudelleen valitsemalla ”Tallenna”.</value>
+  </data>
 </root>
