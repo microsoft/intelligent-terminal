@@ -76,18 +76,22 @@ For example: “You've narrowed the focus loss to filtering. Does the selected r
 
 ## Make the advice usable
 
-Where the evidence supports a change, suggest one concrete action and how to tell it helped. When the worker is already pursuing the strongest approach, reinforce what they got right and name the result that will guide their next decision. If another authorized person requested coaching, give them the same worker-facing advice to pass along. A draft is not evidence that the worker received or used it.
+Where the evidence supports a change, suggest one concrete action and how to tell it helped. When the worker is already pursuing the strongest approach, reinforce what they got right and name the result that will guide their next decision.
 
 Skip routine recaps and generic encouragement. If a status or handoff was requested, state the remaining gap or the result worth waiting for. When retention is authorized, the delivery owner folds relevant updates into the same three files. The Coach remains read-only.
 
-## Insert a prompt for the worker
+## Get the advice to the worker
 
-Coach returns the suggestion to the authorized caller. When the human explicitly requests insertion, the caller can use `wtcli` in the existing Terminal session. Scheduling an assessment alone grants no input permission.
+During the coaching assignment, act on useful new evidence for the assigned worker. Respect host permissions and the assignment's end, pause or revocation. A status inquiry stays observational.
 
-For an attended insertion, confirm the current worker's pane GUID and visible, empty agent prompt with the user. Use the verified Terminal installation's absolute `wtcli.exe` path and a single line of plain coaching text prefixed with `[source:coach]`. Exclude commands, control characters and private records.
+If the worker called Coach, reply directly. For a separate worker, return one `[source:coach]` suggestion to the calling agent for immediate delivery through an available session-bound channel. For example, the caller can use `send_session_message` with the verified, opted-in worker session. Keep private records out of the message. Track receipt separately from the worker's decision and the eventual result. Avoid repeating pending advice.
+
+### Terminal draft fallback
+
+For a coaching assignment that covers terminal drafts, the caller can insert advice throughout that assignment. Verify the current worker pane GUID and an empty, visible agent composer before each insertion. Use the verified installation's absolute `wtcli.exe` path and pass plain, single-line advice as one literal argument, without commands or control characters.
 
 ```powershell
 & $verifiedWtcli send-keys -t $workerPaneGuid --raw $prompt
 ```
 
-This types a draft, not a submission. Leave Enter to the user. `wtcli` targets a pane, not a conversation, and cannot check for a changed draft or a return to the shell at write time. For unattended checks, uncertain targets or occupied prompts, return the suggestion instead. Verify the draft visually before reporting insertion; an uncertain result is not a reason to retry.
+`wtcli` targets a pane, not a conversation. It cannot atomically check for a changed draft or a return to the shell. Keep raw input to attended drafts and use session-bound messages for unattended delivery. Verify insertion before reporting it; a draft is not a receipt. If a suitable channel is unavailable, keep the suggestion in the current conversation and state the delivery limitation.
