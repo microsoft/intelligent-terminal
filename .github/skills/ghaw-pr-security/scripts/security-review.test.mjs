@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, u
 import { join } from 'node:path';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   SECURITY_NOOP_MESSAGE, buildScope, classifyPath, createReportTemplate, normalizePath, validatePatch, validateSummaryMarkdown,
   validateQueuedOutput, validateReport, validateProposal, validateCandidate, stageRepairFiles, validateRepairScope,
@@ -529,7 +529,7 @@ test('actual PR report publisher verifies per-finding parent chains, idempotence
   const controller = readFileSync(new URL('../../../workflows/ghaw-pr-security-controller.yml', import.meta.url), 'utf8');
   const script = "const fs = require('node:fs');" + controller.split("            const fs = require('node:fs');")[1]
     .split('\n  review-status:')[0];
-  const execute = new (Object.getPrototypeOf(async function () {}).constructor)('require', 'github', 'context', 'process', script);
+  const execute = new (Object.getPrototypeOf(async function () {}).constructor)('require', 'github', 'context', 'process', 'core', script);
   const comparisonBase = '5'.repeat(40);
   const header = ['<!-- ghaw-pr-security -->', `<!-- reviewed-head: ${HEAD} -->`,
     `<!-- comparison-base: ${comparisonBase} -->`, '<!-- review-state: complete -->'];
@@ -578,6 +578,7 @@ test('actual PR report publisher verifies per-finding parent chains, idempotence
             : '<!-- ghaw-pr-security --> old report' }] : [],
       };
       const run = () => execute(name => {
+        if (name === 'node:url') return { pathToFileURL };
         assert.equal(name, 'node:fs');
         return { readFileSync: path => {
           if (path.endsWith('security-repair-commits.json')) return JSON.stringify({
@@ -607,10 +608,11 @@ test('actual PR report publisher verifies per-finding parent chains, idempotence
         } };
       }, github, { repo: { owner: 'owner', repo: 'repo' }, runId: 123, payload: { repository: { id: 1 } } },
       { env: { EXPECTED_HEAD_SHA: HEAD, EXPECTED_BASE_SHA: BASE, PR_NUMBER: '17', RUNNER_TEMP: 'owned-proof',
+        GITHUB_WORKSPACE: fileURLToPath(new URL('../../../../', import.meta.url)),
         COMPARISON_BASE_SHA: comparisonBase,
         SAME_REPO: String(mode !== 'fork'), PUBLICATION: mode === 'same-repair' ? 'push' : mode === 'fork' ? 'comment' : 'none',
         PATCH_SHA256,
-        PUBLISHED_HEAD_SHA: mode === 'same-repair' ? '3'.repeat(40) : '' } });
+        PUBLISHED_HEAD_SHA: mode === 'same-repair' ? '3'.repeat(40) : '' } }, {});
       if (['current', 'same-body'].includes(variant)) await run();
       else if (['missing-token', 'duplicate-token', 'unknown-token'].includes(variant)) await assert.rejects(run, /commit placeholder/);
       else if (['wrong-comparison', 'wrong-report-base', 'wrong-scope'].includes(variant)) {

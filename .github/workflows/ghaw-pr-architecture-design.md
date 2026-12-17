@@ -178,6 +178,9 @@ safe-outputs:
           const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/workflows/`);
           const { verifySnapshot } = await import(new URL('ghaw-pr-architecture-design/scripts/architecture-design-review.mjs', root));
           const { selectReviewComment } = await import(new URL('shared/incremental-review.mjs', root));
+          const { splitReviewReport, publishReviewThreads } = await import(new URL('shared/review-threads.mjs', root));
+          const { summary, findings } = splitReviewReport(items[0].body);
+          if (!summary.trim()) throw Error('Architecture review did not produce a complete report.');
           const expected = context.payload.pull_request;
           const workflow = 'ghaw-pr-architecture-design';
           const target = { ...context.repo, issue_number: expected.number };
@@ -191,11 +194,14 @@ safe-outputs:
           // the already-sanitized, detector-approved report at this boundary.
           const body = [`<!-- ${workflow} -->`, `<!-- reviewed-head: ${expected.head.sha} -->`,
             `<!-- comparison-base: ${base} -->`, '<!-- review-state: complete -->', '',
-            items[0].body.replaceAll('@', '@\u200b'), '',
+            summary.replaceAll('@', '@\u200b'), '',
             `Workflow: ${context.serverUrl}/${context.payload.repository.full_name}/actions/runs/${context.runId}`].join('\n');
           if (existing) await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
           else await github.rest.issues.createComment({ ...target, body });
           writeFileSync(output, JSON.stringify({ items: [] }));
+          await publishReviewThreads({ github, core, workflow, findings,
+            target: { ...context.repo, pull_number: expected.number },
+            head: expected.head.sha, base: expected.base.sha });
   add-comment:
     target: triggering
     max: 1

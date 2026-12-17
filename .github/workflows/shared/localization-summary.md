@@ -35,7 +35,8 @@ After the checks and required review, author
 The workflow pre-creates an empty file; use the native file edit tool to write
 your final Markdown, including when execution is blocked. Do not generate the
 prose with a script, render it from checker JSON, or ask another agent to write
-it. The workflow publishes this file verbatim; it does not compose a summary.
+it. The workflow publishes your Markdown without composing a summary; the
+shared finding-delivery appendix, when present, is not part of the PR comment.
 Keep it under 64 KiB and replace every placeholder with observed evidence.
 
 ```markdown
