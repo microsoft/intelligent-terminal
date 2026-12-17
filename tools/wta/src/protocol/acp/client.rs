@@ -166,42 +166,6 @@ fn invalidate_tab_binding(
     begin_tab_binding_operation(aliases, generations, tab_id).0
 }
 
-/// Recheck ownership after persistence while holding the binding map. Master
-/// may already have retired the session on reset; never close by tab here,
-/// since the tab might now belong to a different session.
-async fn bind_created_session(
-    conn: &conn::ClientLink,
-    tab_to_session: &tokio::sync::Mutex<HashMap<String, acp::schema::v1::SessionId>>,
-    sid: &acp::schema::v1::SessionId,
-    current_tab: impl FnOnce() -> Option<String>,
-) -> Option<String> {
-    {
-        let mut bindings = tab_to_session.lock().await;
-        if let Some(tab) = current_tab() {
-            bindings.insert(tab.clone(), sid.clone());
-            return Some(tab);
-        }
-        if bindings.values().any(|bound| bound == sid) {
-            return None;
-        }
-    }
-    match tokio::time::timeout(
-        std::time::Duration::from_secs(18),
-        conn.close_session(acp::schema::v1::CloseSessionRequest::new(sid.clone())),
-    )
-    .await
-    {
-        Ok(Ok(_)) => {}
-        Ok(Err(error)) => {
-            tracing::warn!(target: "acp_drop_session", %sid, %error, "unbound session close failed")
-        }
-        Err(_) => {
-            tracing::warn!(target: "acp_drop_session", %sid, "unbound session close timed out")
-        }
-    }
-    None
-}
-
 struct PromptDispatchCleanup {
     tab_key: String,
     prompt_id: u64,
@@ -766,26 +730,65 @@ struct ClientState {
     origin_append_probe: std::sync::OnceLock<(std::path::PathBuf, Arc<tokio::sync::Notify>)>,
 }
 
+// One FIFO across reconnects. A dedicated thread, unlike a spawn_blocking
+// task, cannot hold Tokio runtime shutdown hostage to a stuck file lock.
+type OriginAppend = Box<dyn FnOnce() + Send>;
+static ORIGIN_WRITER: std::sync::OnceLock<std::io::Result<std::sync::mpsc::Sender<OriginAppend>>> =
+    std::sync::OnceLock::new();
+const ORIGIN_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+fn start_origin_writer() -> std::io::Result<std::sync::mpsc::Sender<OriginAppend>> {
+    let (tx, rx) = std::sync::mpsc::channel::<OriginAppend>();
+    std::thread::Builder::new()
+        .name("origin-writer".into())
+        .spawn(move || {
+            for append in rx {
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(append)).is_err() {
+                    tracing::warn!(target: "agent_pane_origin", "origin append worker panicked");
+                }
+            }
+        })?;
+    Ok(tx)
+}
+
+pub(crate) async fn flush_agent_pane_origins() {
+    let Some(Ok(writer)) = ORIGIN_WRITER.get() else {
+        return;
+    };
+    // A marker after the last accepted append covers both queued and active writes.
+    let (done, rx) = tokio::sync::oneshot::channel();
+    if writer
+        .send(Box::new(move || {
+            let _ = done.send(());
+        }))
+        .is_err()
+        || !matches!(tokio::time::timeout(ORIGIN_WAIT, rx).await, Ok(Ok(())))
+    {
+        tracing::warn!(target: "agent_pane_origin", "origin appends did not drain before helper exit");
+    }
+}
+
 async fn record_agent_pane_origin(
     state: &ClientState,
     session_id: &str,
     pane_session_id: Option<&str>,
 ) {
-    // Keep callbacks (including reconnects) in submission order, even if an
-    // awaiting callback is cancelled while its blocking write is still running.
-    static APPENDS: std::sync::LazyLock<Arc<tokio::sync::Mutex<()>>> =
-        std::sync::LazyLock::new(|| Arc::new(tokio::sync::Mutex::new(())));
-    let order = Arc::clone(&APPENDS).lock_owned().await;
+    let deadline = tokio::time::Instant::now() + ORIGIN_WAIT;
+    let writer = match ORIGIN_WRITER.get_or_init(start_origin_writer) {
+        Ok(writer) => writer,
+        Err(error) => {
+            tracing::warn!(target: "agent_pane_origin", %session_id, %error, "cannot start origin writer");
+            return;
+        }
+    };
     let scope = state.origin_scope.get().cloned();
     let sid = session_id.to_owned();
     let pane_id = pane_session_id.map(str::to_owned);
     let tx = state.event_tx.clone();
     #[cfg(test)]
     let probe = state.origin_append_probe.get().cloned();
-    // The ACP client shares the UI's LocalSet. An exclusive lock wait here
-    // would stall the UI even if all index reads run on the blocking pool.
-    let result = tokio::task::spawn_blocking(move || {
-        let _order = order;
+    let (done, rx) = tokio::sync::oneshot::channel();
+    let append = Box::new(move || {
         if let Some(scope) = scope {
             let append = || {
                 crate::agent_pane_origin::append_default_qualified(&scope, &sid, pane_id.as_deref())
@@ -799,7 +802,8 @@ async fn record_agent_pane_origin(
                     &sid,
                     pane_id.as_deref(),
                 )
-                .is_ok()
+                .expect("test origin append");
+                true
             } else {
                 append()
             };
@@ -814,10 +818,21 @@ async fn record_agent_pane_origin(
         } else {
             crate::agent_pane_origin::append_default(&sid, pane_id.as_deref());
         }
-    })
-    .await;
-    if let Err(error) = result {
-        tracing::warn!(target: "agent_pane_origin", %session_id, %error, "origin append worker failed");
+        let _ = done.send(());
+    });
+    if writer.send(append).is_err() {
+        tracing::warn!(target: "agent_pane_origin", %session_id, "origin writer stopped");
+        return;
+    }
+    // Only the binding wait expires. Never cancel or resubmit the append.
+    match tokio::time::timeout_at(deadline, rx).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            tracing::warn!(target: "agent_pane_origin", %session_id, %error, "origin append worker failed")
+        }
+        Err(_) => {
+            tracing::warn!(target: "agent_pane_origin", %session_id, "binding while origin append remains pending")
+        }
     }
 }
 
@@ -3070,19 +3085,17 @@ async fn handle_load_failure(
                 Some(pane_session_id.as_str())
             };
             record_agent_pane_origin(&client_state, new_sid.0.as_ref(), pane_for_index).await;
-            let Some(current_tab_id) =
-                bind_created_session(&conn, &tab_to_session, &new_sid, || {
-                    current_tab_binding_operation(
-                        &tab_aliases,
-                        &tab_binding_generations,
-                        &tab_id,
-                        binding_generation,
-                    )
-                })
-                .await
-            else {
+            let mut bindings = tab_to_session.lock().await;
+            let Some(current_tab_id) = current_tab_binding_operation(
+                &tab_aliases,
+                &tab_binding_generations,
+                &tab_id,
+                binding_generation,
+            ) else {
                 return;
             };
+            bindings.insert(current_tab_id.clone(), new_sid.clone());
+            drop(bindings);
             let (available_models, current_model_id) =
                 crate::protocol::acp::model_select::models_from_new_session(&resp);
             record_native_yolo(&resp, &client_state);
@@ -4017,19 +4030,15 @@ pub async fn run_acp_client_over_pipe(
             .await;
         }
     }
+    let mut startup_bindings = tab_to_session.lock().await;
     let initial_tab_key = resolve_tab_alias(&tab_aliases, &initial_tab_key);
     let dropped_bootstrap = has_bootstrap
-        && bind_created_session(&conn, &tab_to_session, &session_id, || {
-            (!bootstrap_tab_was_dropped(
-                &initial_tab_key,
-                &tab_aliases,
-                &mut drop_session_rx,
-                &mut startup_drops,
-            ))
-            .then(|| initial_tab_key.clone())
-        })
-        .await
-        .is_none();
+        && bootstrap_tab_was_dropped(
+            &initial_tab_key,
+            &tab_aliases,
+            &mut drop_session_rx,
+            &mut startup_drops,
+        );
     let session_id = if dropped_bootstrap {
         state.native_yolo.forget_session(&session_id);
         available_models.clear();
@@ -4041,6 +4050,7 @@ pub async fn run_acp_client_over_pipe(
     };
     let has_bootstrap = has_bootstrap && !dropped_bootstrap;
     if has_bootstrap {
+        startup_bindings.insert(initial_tab_key.clone(), session_id.clone());
         publish_session_telemetry_binding(
             &event_tx,
             &prompt_timing,
@@ -4048,6 +4058,7 @@ pub async fn run_acp_client_over_pipe(
             session_id.0.as_ref(),
         );
     }
+    drop(startup_bindings);
     let _ = event_tx.send(AppEvent::AgentConnected {
         name: agent_name,
         // We have no `--agent` cmdline to mine a model identifier
@@ -5262,18 +5273,17 @@ fn dispatch_new_session_with_aliases(
             );
             record_agent_pane_origin(&client_state, new_sid.0.as_ref(), pane_for_index).await;
         }
-        let Some(current_tab_id) = bind_created_session(&conn, &tab_to_session, &new_sid, || {
-            current_tab_binding_operation(
-                &tab_aliases,
-                &tab_binding_generations,
-                &request_tab_id,
-                binding_generation,
-            )
-        })
-        .await
-        else {
+        let mut bindings = tab_to_session.lock().await;
+        let Some(current_tab_id) = current_tab_binding_operation(
+            &tab_aliases,
+            &tab_binding_generations,
+            &request_tab_id,
+            binding_generation,
+        ) else {
             return;
         };
+        bindings.insert(current_tab_id.clone(), new_sid.clone());
+        drop(bindings);
         let (available_models, current_model_id) =
             crate::protocol::acp::model_select::models_from_new_session(&new_session);
         record_native_yolo(&new_session, &client_state);
@@ -5333,6 +5343,9 @@ async fn dispatch_drop_session_with_aliases(
     }
 
     if !req.notify_master {
+        // Master handles reset_tab_session against its authoritative route.
+        // A stale callback must not close by ID: a newer load can already
+        // own that same ID in master before it appears in our binding map.
         return None;
     }
 
@@ -5937,22 +5950,25 @@ async fn dispatch_prompt_body(
                 record_agent_pane_origin(&client_task.state, new_sid.0.as_ref(), pane_for_index)
                     .await;
             }
-            let current_tab_key =
-                bind_created_session(&conn_task, &tab_to_session_task, &new_sid, || {
-                    current_tab_binding_operation(
-                        &tab_aliases_task,
-                        &tab_binding_generations_task,
-                        &binding_tab_id,
-                        binding_generation,
-                    )
-                    .filter(|_| !cancellation.is_cancelled())
-                })
-                .await;
+            let mut bindings = tab_to_session_task.lock().await;
+            let current_tab_key = current_tab_binding_operation(
+                &tab_aliases_task,
+                &tab_binding_generations_task,
+                &binding_tab_id,
+                binding_generation,
+            );
             let Some(current_tab_key) = current_tab_key else {
+                drop(bindings);
                 cancellation.cancelled().await;
                 publish_prompt_cancellation_settled(&mut cleanup, &event_tx_task, prompt_id, false);
                 return;
             };
+            if cancellation.is_cancelled() {
+                publish_prompt_cancellation_settled(&mut cleanup, &event_tx_task, prompt_id, false);
+                return;
+            }
+            bindings.insert(current_tab_key.clone(), new_sid.clone());
+            drop(bindings);
             let (available_models, current_model_id) =
                 crate::protocol::acp::model_select::models_from_new_session(&new_session);
             record_native_yolo(&new_session, &client_task.state);
