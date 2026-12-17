@@ -90,6 +90,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(TestSessionsHookRestoreOnlyNamesVerifiedChanges);
         TEST_METHOD(TestSessionsHookRestoreReportRespectsCancellationAndSaveRetry);
         TEST_METHOD(TestSessionsHookMaintenanceWaitsForPublishedRestore);
+        TEST_METHOD(TestSessionsHookMaintenanceWaitsForReplacementRestore);
         TEST_METHOD(TestHostAgentSnapshotParsing);
         TEST_METHOD(TestHostAgentSnapshotRejectsInvalidPayload);
         TEST_METHOD(TestFreAgentCandidatesFromKnownSnapshot);
@@ -2117,6 +2118,40 @@ namespace TerminalAppLocalTests
         VERIFY_IS_TRUE(PublishPendingRestore(name, name, &registration));
         VERIFY_IS_FALSE(WaitForPendingRestore(name, 20));
         VERIFY_IS_TRUE(!!SetEvent(completed.get()));
+        VERIFY_IS_TRUE(WaitForPendingRestore(name, 1000));
+    }
+
+    void SettingsTests::TestSessionsHookMaintenanceWaitsForReplacementRestore()
+    {
+        using namespace ::Microsoft::Terminal::AgentHooksRestore;
+        GUID id{};
+        VERIFY_SUCCEEDED(CoCreateGuid(&id));
+        const std::wstring name = L"Local\\Terminal.Settings.Tests." + std::wstring{ winrt::to_hstring(winrt::guid{ id }) };
+        const auto replacementName = name + L".replacement";
+        const wil::unique_handle original{ CreateEventW(nullptr, TRUE, FALSE, name.c_str()) };
+        const wil::unique_handle replacement{ CreateEventW(nullptr, TRUE, FALSE, replacementName.c_str()) };
+        VERIFY_IS_NOT_NULL(original.get());
+        VERIFY_IS_NOT_NULL(replacement.get());
+        wil::unique_handle originalRegistration;
+        wil::unique_handle replacementRegistration;
+        VERIFY_IS_TRUE(PublishPendingRestore(name, name, originalRegistration.put()));
+
+        int waits = 0;
+        const auto wait = [&](HANDLE event, DWORD) {
+            if (++waits == 1)
+            {
+                const wil::unique_handle mutex{ CreateMutexW(nullptr, FALSE, SettingsCommitMutexName) };
+                const auto acquired = WaitForSingleObject(mutex.get(), 1000);
+                VERIFY_IS_TRUE(acquired == WAIT_OBJECT_0 || acquired == WAIT_ABANDONED);
+                const auto unlock = wil::scope_exit([&]() noexcept { ReleaseMutex(mutex.get()); });
+                VERIFY_IS_TRUE(PublishPendingRestore(name, replacementName, replacementRegistration.put()));
+                VERIFY_ARE_EQUAL(DWORD{ WAIT_OBJECT_0 }, WaitForSingleObject(event, 0));
+            }
+            return WaitForSingleObject(event, 0);
+        };
+        VERIFY_IS_FALSE(WaitForPendingRestore(name, 2000, wait));
+        VERIFY_ARE_EQUAL(2, waits);
+        VERIFY_IS_TRUE(!!SetEvent(replacement.get()));
         VERIFY_IS_TRUE(WaitForPendingRestore(name, 1000));
     }
 

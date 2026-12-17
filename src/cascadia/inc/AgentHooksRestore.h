@@ -65,50 +65,70 @@ namespace Microsoft::Terminal::AgentHooksRestore
         return true;
     }
 
-    inline bool WaitForPendingRestore(std::wstring_view settingsPath, DWORD timeoutMs)
+    template<typename WaitForEvent = decltype(&WaitForSingleObject)>
+    inline bool WaitForPendingRestore(std::wstring_view settingsPath, DWORD timeoutMs, WaitForEvent waitForEvent = WaitForSingleObject)
     {
         const auto started = GetTickCount64();
-        wil::unique_handle pending;
+        const auto remaining = [&]() noexcept -> DWORD {
+            const auto elapsed = GetTickCount64() - started;
+            return elapsed < timeoutMs ? timeoutMs - static_cast<DWORD>(elapsed) : 0;
+        };
+        const wil::unique_handle commitMutex{ CreateMutexW(nullptr, FALSE, SettingsCommitMutexName) };
+        if (!commitMutex)
         {
-            // A Settings reload can observe the file write before Save publishes the request.
-            const wil::unique_handle commitMutex{ CreateMutexW(nullptr, FALSE, SettingsCommitMutexName) };
-            const auto wait = commitMutex ? WaitForSingleObject(commitMutex.get(), timeoutMs) : WAIT_FAILED;
-            if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED)
-            {
-                return false;
-            }
-            const auto unlock = wil::scope_exit([&]() noexcept { ReleaseMutex(commitMutex.get()); });
-            const auto mappingName = RestoreRequestMappingName(settingsPath);
-            const wil::unique_handle mapping{ OpenFileMappingW(FILE_MAP_READ, FALSE, mappingName.c_str()) };
-            if (!mapping)
-            {
-                return GetLastError() == ERROR_FILE_NOT_FOUND;
-            }
-            const auto eventName = static_cast<const wchar_t*>(MapViewOfFile(mapping.get(), FILE_MAP_READ, 0, 0, RestoreEventMappingBytes));
-            if (!eventName)
-            {
-                return false;
-            }
-            const auto unmap = wil::scope_exit([&]() noexcept { UnmapViewOfFile(eventName); });
-            const auto length = std::wstring_view{ eventName, RestoreEventNameCapacity }.find(L'\0');
-            if (length == 0)
-            {
-                return true;
-            }
-            if (length == std::wstring_view::npos)
-            {
-                return false;
-            }
-            pending.reset(OpenEventW(SYNCHRONIZE, FALSE, eventName));
-            if (!pending)
-            {
-                return GetLastError() == ERROR_FILE_NOT_FOUND;
-            }
+            return false;
         }
+        const auto mappingName = RestoreRequestMappingName(settingsPath);
+        for (;;)
+        {
+            wil::unique_handle pending;
+            {
+                // A reload can observe the write before Save publishes the request.
+                const auto wait = WaitForSingleObject(commitMutex.get(), remaining());
+                if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED)
+                {
+                    return false;
+                }
+                const auto unlock = wil::scope_exit([&]() noexcept { ReleaseMutex(commitMutex.get()); });
+                const wil::unique_handle mapping{ OpenFileMappingW(FILE_MAP_READ, FALSE, mappingName.c_str()) };
+                if (!mapping)
+                {
+                    return GetLastError() == ERROR_FILE_NOT_FOUND;
+                }
+                const auto eventName = static_cast<const wchar_t*>(MapViewOfFile(mapping.get(), FILE_MAP_READ, 0, 0, RestoreEventMappingBytes));
+                if (!eventName)
+                {
+                    return false;
+                }
+                const auto unmap = wil::scope_exit([&]() noexcept { UnmapViewOfFile(eventName); });
+                const auto length = std::wstring_view{ eventName, RestoreEventNameCapacity }.find(L'\0');
+                if (length == 0)
+                {
+                    return true;
+                }
+                if (length == std::wstring_view::npos)
+                {
+                    return false;
+                }
+                pending.reset(OpenEventW(SYNCHRONIZE, FALSE, eventName));
+                if (!pending)
+                {
+                    return GetLastError() == ERROR_FILE_NOT_FOUND;
+                }
+                const auto state = WaitForSingleObject(pending.get(), 0);
+                if (state != WAIT_TIMEOUT)
+                {
+                    return state == WAIT_OBJECT_0;
+                }
+            }
 
-        const auto elapsed = GetTickCount64() - started;
-        const auto remaining = elapsed < timeoutMs ? timeoutMs - static_cast<DWORD>(elapsed) : 0;
-        return WaitForSingleObject(pending.get(), remaining) == WAIT_OBJECT_0;
+            const auto budget = remaining();
+            if (budget == 0 || waitForEvent(pending.get(), budget) != WAIT_OBJECT_0)
+            {
+                return false;
+            }
+            // A replacement also signals the old event. Re-read the publication after waking.
+        }
     }
 
     inline bool CanShowRestoreReport(HANDLE cancellation, bool locallyCancelled, bool saveRetryPending) noexcept
