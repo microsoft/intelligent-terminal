@@ -4,6 +4,11 @@ Describe 'Agent profiles introduction' -Tag 'Feature', 'AgentProfilesIntroductio
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
         Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+        if (-not ('ItE2E.IntroductionWindowMove' -as [type])) {
+            Add-Type -Path (Join-Path $PSScriptRoot 'helpers\IntroductionWindowMove.cs') -ReferencedAssemblies @(
+                'System.Threading.dll', 'System.Threading.Thread.dll', 'Microsoft.Win32.Primitives.dll'
+            )
+        }
         if (-not (Test-WinAppAvailable)) { throw 'The real UI fixture requires winapp; run test\e2e\bootstrap.ps1 first.' }
         $script:package = Get-ItTestPackage
         if ($script:package -notlike 'IntelligentTerminal.Worktree.*' -and
@@ -200,6 +205,27 @@ Describe 'Agent profiles introduction' -Tag 'Feature', 'AgentProfilesIntroductio
         (Test-Until -TimeoutSec 3 -Condition {
             Find-IntroductionElement 'AgentProfilesIntroductionTip'
         }) | Should -BeFalse -Because 'completion survives a process restart'
+    }
+
+    It 'retries when window movement closes the popup before presentation is confirmed' {
+        Resize-IntroductionWindow 650 850
+        $move = [ItE2E.IntroductionWindowMove]::new([int]$script:app.Pid, [long]$script:app.Hwnd)
+        try {
+            Open-IntroductionSettings
+            Start-Sleep -Seconds 4
+            (Get-WtStateObject -App $script:app).agentProfilesIntroductionShown |
+                Should -BeFalse -Because 'interrupted presentation must not consume the introduction'
+        }
+        finally {
+            $move.Dispose()
+        }
+        $move.Error | Should -BeNullOrEmpty
+        $move.Moves | Should -BeGreaterThan 0
+        Find-IntroductionElement 'HeaderText' | Should -Not -BeNullOrEmpty
+        (Test-Until -TimeoutSec 15 -Condition {
+            (Get-WtStateObject -App $script:app).agentProfilesIntroductionShown -eq $true
+        }) | Should -BeTrue -Because 'external popup closure must release the claim and allow another presentation'
+        Find-IntroductionElement 'AgentProfilesIntroductionTip' | Should -Not -BeNullOrEmpty
     }
 
     It 'automatically expands and positions collapsed navigation only before completion' {

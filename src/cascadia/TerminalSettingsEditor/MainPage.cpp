@@ -695,6 +695,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void MainPage::_UpdateAgentProfilesIntroductionPopup() noexcept
     try
     {
+        // The host can close the popup without clearing TeachingTip::IsOpen.
+        if (_agentProfilesIntroductionPopup && !_agentProfilesIntroductionPopup.IsOpen())
+        {
+            _ReleaseAgentProfilesIntroduction();
+            return;
+        }
         const auto root = XamlRoot();
         if (_agentProfilesIntroductionPhase == AgentProfilesIntroductionPhase::Idle || !root)
         {
