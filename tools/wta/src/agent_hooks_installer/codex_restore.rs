@@ -141,7 +141,7 @@ fn write_user_enablement(path: &Path, provider: &Provider<'_>) -> HookRestoreOut
             false,
         )
         .is_none()
-        || !rpc.send(&json!({"method":"initialized"}), provider)
+        || !rpc.send(&json!({"method":"initialized"}), &|| provider.active())
     {
         return Unverified;
     }
@@ -243,13 +243,13 @@ impl ConfigClient {
         })
     }
 
-    fn send(&mut self, message: &Value, provider: &Provider<'_>) -> bool {
+    fn send(&mut self, message: &Value, active: &impl Fn() -> bool) -> bool {
         let (done, ack) = mpsc::sync_channel(1);
-        if !provider.active() || self.input.try_send((message.to_string(), done)).is_err() {
+        if !active() || self.input.try_send((message.to_string(), done)).is_err() {
             return false;
         }
         let deadline = Instant::now() + CALL_TIMEOUT;
-        while provider.active() && Instant::now() < deadline {
+        while active() && Instant::now() < deadline {
             match ack.recv_timeout(Duration::from_millis(25)) {
                 Ok(ok) => return ok,
                 Err(mpsc::RecvTimeoutError::Disconnected) => return false,
@@ -267,13 +267,27 @@ impl ConfigClient {
         provider: &Provider<'_>,
         mutation: bool,
     ) -> Option<Value> {
-        let _guard = if mutation {
-            Some(provider.authorize()?)
-        } else {
-            None
+        self.request_with_authorization(
+            method,
+            params,
+            &|| provider.active(),
+            mutation.then_some(|| provider.authorize()),
+        )
+    }
+
+    fn request_with_authorization<G>(
+        &mut self,
+        method: &str,
+        params: Value,
+        active: &impl Fn() -> bool,
+        authorize: Option<impl FnOnce() -> Option<G>>,
+    ) -> Option<Value> {
+        let guard = match authorize {
+            Some(authorize) => Some(authorize()?),
+            None => None,
         };
-        let response = self.request_response(method, params, provider);
-        if mutation && response.is_none() {
+        let response = self.request_response(method, params, active);
+        if guard.is_some() && response.is_none() {
             self._tree.stop_descendants();
         }
         response
@@ -283,17 +297,17 @@ impl ConfigClient {
         &mut self,
         method: &str,
         params: Value,
-        provider: &Provider<'_>,
+        active: &impl Fn() -> bool,
     ) -> Option<Value> {
         self.id += 1;
         let deadline = Instant::now() + CALL_TIMEOUT;
         if !self.send(
             &json!({"id":self.id,"method":method,"params":params}),
-            provider,
+            active,
         ) {
             return None;
         }
-        while provider.active() && Instant::now() < deadline {
+        while active() && Instant::now() < deadline {
             match self.output.recv_timeout(Duration::from_millis(100)) {
                 Ok(line) => {
                     let Ok(response) = serde_json::from_slice::<Value>(&line) else {
@@ -314,22 +328,14 @@ impl ConfigClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_hooks_installer::{restore_process::commit_lock, tests::unique_dir, CliKind};
+    use crate::agent_hooks_installer::wait_for_hook_mutex;
 
     #[test]
-    fn codex_restore_keeps_save_blocked_until_the_write_response_and_stops_on_error() {
-        let dir = unique_dir("codex-restore-commit");
-        let settings = dir.join("settings.json");
-        fs::write(&settings, r#"{"agentSessionManagementEnabled":true}"#).unwrap();
-        let provider = Provider {
-            kind: CliKind::Codex,
-            settings: &settings,
-            requested: &|| true,
-            deadline: Instant::now() + Duration::from_secs(20),
-        };
-        let outcomes: Vec<_> = [false, true]
+    fn codex_restore_serializes_authorized_writes_and_does_not_dispatch_when_denied() {
+        let mutex = format!("Local\\WtaCodexRestoreTest.{}", std::process::id());
+        let outcomes: Vec<_> = [(true, false), (true, true), (false, false)]
             .into_iter()
-            .map(|fail| {
+            .map(|(allowed, fail)| {
                 let mut command = Command::new(std::env::var_os("ComSpec").unwrap());
                 command
                     .args(["/d", "/c", "ping -n 60 127.0.0.1"])
@@ -337,17 +343,19 @@ mod tests {
                 let tree = ProcessTree::start(command, &|| Some(())).unwrap();
                 let (input, writes) = mpsc::sync_channel::<(String, mpsc::SyncSender<bool>)>(1);
                 let (output, responses) = mpsc::sync_channel(1);
+                let contender = mutex.clone();
                 let worker = std::thread::spawn(move || {
-                    let (_, written) = writes.recv().unwrap();
-                    written.send(true).unwrap();
-                    let save_was_blocked = commit_lock(&|| true).is_none();
+                    let (_, written) = writes.recv_timeout(Duration::from_secs(3)).ok()?;
+                    written.send(true).ok()?;
+                    let save_was_blocked =
+                        wait_for_hook_mutex(&contender, Duration::from_secs(1), &|| true).is_err();
                     let response = if fail {
                         json!({"id":1,"error":{"code":-32000}})
                     } else {
                         json!({"id":1,"result":{"status":"ok"}})
                     };
-                    output.send(response.to_string().into_bytes()).unwrap();
-                    save_was_blocked
+                    output.send(response.to_string().into_bytes()).ok()?;
+                    Some(save_was_blocked)
                 });
                 let mut client = ConfigClient {
                     _tree: tree,
@@ -355,12 +363,30 @@ mod tests {
                     output: responses,
                     id: 0,
                 };
-                let result = client.request("config/value/write", json!({}), &provider, true);
+                let authorize = || {
+                    if !allowed {
+                        return None;
+                    }
+                    wait_for_hook_mutex(&mutex, Duration::from_secs(1), &|| true).ok()
+                };
+                let result = client.request_with_authorization(
+                    "config/value/write",
+                    json!({}),
+                    &|| true,
+                    Some(authorize),
+                );
                 let stopped = client._tree.child.try_wait().unwrap().is_some();
+                drop(client);
                 (worker.join().unwrap(), result.is_some(), stopped)
             })
             .collect();
-        fs::remove_dir_all(dir).unwrap();
-        assert_eq!(outcomes, [(true, true, false), (true, false, true)]);
+        assert_eq!(
+            outcomes,
+            [
+                (Some(true), true, false),
+                (Some(true), false, true),
+                (None, false, false),
+            ]
+        );
     }
 }

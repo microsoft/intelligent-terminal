@@ -69,8 +69,8 @@ impl Provider<'_> {
         } else {
             CALL_TIMEOUT
         };
-        let mutating = matches!(args, ["plugin" | "extensions", "enable", ..]);
-        let result = capture_with_timeout(command, &active, &authorize, timeout, mutating);
+        let read_only = matches!(args, ["plugin" | "extensions", "list", ..]);
+        let result = capture_with_timeout(command, &active, &authorize, timeout, !read_only);
         if !result.as_ref().is_some_and(|result| result.success) {
             tracing::debug!(target: "agent_hooks", cli = self.kind.name(),
                 action = args.get(1).copied().unwrap_or_default(),

@@ -906,8 +906,23 @@ fn preserve_hook_config(cli: CliKind, home: &Path) -> bool {
                     .any(|enabled| enabled.as_bool() != Some(true))
             };
             let disabled_at = |root: &Path| {
-                protect_hook_setting(&root.join("settings.json"), disabled_in_settings)
-                    || protect_hook_setting(&root.join("config.json"), disabled_in_config)
+                let mut enabled_marketplace = None;
+                protect_hook_setting(&root.join("settings.json"), |settings| {
+                    if settings
+                        .get("enabledPlugins")
+                        .and_then(|plugins| plugins.get(&plugin_id))
+                        .and_then(Value::as_bool)
+                        == Some(true)
+                    {
+                        enabled_marketplace = Some(copilot_marketplace_from_settings(settings));
+                    }
+                    disabled_in_settings(settings)
+                }) || protect_hook_setting(&root.join("config.json"), |config| {
+                    disabled_in_config(config)
+                        && enabled_marketplace
+                            .and_then(copilot_live_registration)
+                            .is_none()
+                })
             };
             let default = home.join(".copilot");
             disabled_at(&default)
@@ -2041,20 +2056,24 @@ fn installed_version_from_disk(cli: CliKind, home: Option<&Path>) -> Option<Vers
 /// `None` when the registration doesn't resolve to a readable manifest, so a
 /// pruned directory falls through to the copied record rather than masking it.
 fn read_live_copilot(home: &Path) -> Option<InstalledInfo> {
-    let info = copilot_marketplace_info(home);
-    if !info.valid {
-        return None;
-    }
-    let dir = info.path?;
-    let version = read_version_field(&Path::new(&dir).join(PLUGIN_NAME).join("plugin.json"))?;
+    let (dir, version) = copilot_live_registration(copilot_marketplace_info(home))?;
     Some(InstalledInfo {
         version: Some(version),
         enabled: copilot_plugin_enabled(home),
         loads_live: true,
-        registered_source: Some(PathBuf::from(&dir)),
+        registered_source: Some(dir),
         gemini_source: None,
         gemini_type: None,
     })
+}
+
+fn copilot_live_registration(info: MarketplaceInfo) -> Option<(PathBuf, Version)> {
+    if !info.valid {
+        return None;
+    }
+    let dir = PathBuf::from(info.path?);
+    let version = read_version_field(&dir.join(PLUGIN_NAME).join("plugin.json"))?;
+    Some((dir, version))
 }
 
 /// Whether `~/.copilot/settings.json` has our plugin switched on.
@@ -2543,7 +2562,11 @@ fn copilot_marketplace_info(home: &Path) -> MarketplaceInfo {
     let Ok(v) = serde_json::from_str::<Value>(&stripped) else {
         return MarketplaceInfo::default();
     };
-    let entry = v
+    copilot_marketplace_from_settings(&v)
+}
+
+fn copilot_marketplace_from_settings(settings: &Value) -> MarketplaceInfo {
+    let entry = settings
         .get("extraKnownMarketplaces")
         .and_then(|x| x.as_object())
         .and_then(|m| m.get(MARKETPLACE_NAME));

@@ -3563,6 +3563,70 @@ fn reconciliation_preserves_explicit_disables_even_with_partial_installs() {
 }
 
 #[test]
+fn reconciliation_prefers_an_explicitly_enabled_live_copilot_over_a_disabled_copy() {
+    let home = unique_dir("copilot-combined-registration");
+    let config_dir = home.join(".copilot");
+    let marketplace = home.join("marketplace");
+    let plugin_dir = marketplace.join(PLUGIN_NAME);
+    fs::create_dir_all(&config_dir).unwrap();
+    fs::create_dir_all(&plugin_dir).unwrap();
+    let manifest = plugin_dir.join("plugin.json");
+    let copy = config_dir.join("config.json");
+    let copied_opt_out = r#"{"installedPlugins":[{"name":"wt-agent-hooks","marketplace":"wt-local","enabled":false}]}"#;
+    fs::write(&copy, copied_opt_out).unwrap();
+    fs::write(&manifest, r#"{"name":"wt-agent-hooks","version":"0.1.5"}"#).unwrap();
+    let report = StatusReport {
+        schema_version: STATUS_SCHEMA_VERSION,
+        clis: vec![CliStatus {
+            installed_version: Some("0.1.5".into()),
+            marketplace_path: Some(marketplace.to_string_lossy().into_owned()),
+            ..installed_status("copilot")
+        }],
+        bundle_source: BundleSourceInfo {
+            kind: "none",
+            path: None,
+        },
+    };
+    let scope = CliScope::One(CliKind::Copilot);
+    let force = [(CliKind::Copilot, InstallAction::Install)];
+    let mut observed = Vec::new();
+    for (enabled, readable) in [
+        (Some(true), true),
+        (Some(false), true),
+        (None, true),
+        (Some(true), false),
+    ] {
+        write_copilot_settings(&config_dir, &marketplace, enabled);
+        if !readable {
+            fs::remove_file(&manifest).unwrap();
+        }
+        let plan = build_reconciliation_plan_for_home(scope, &report, Some(&home));
+        let mut attempted = Vec::new();
+        let failures = apply_install_plan_locked_with(&force, &home, |kind, action| {
+            attempted.push((kind, action));
+            None
+        });
+        assert!(failures.is_empty());
+        observed.push((plan, attempted));
+    }
+    let retained = fs::read_to_string(&copy).unwrap();
+    fs::remove_dir_all(home).unwrap();
+    assert_eq!(
+        observed,
+        [
+            (
+                vec![(CliKind::Copilot, InstallAction::Upgrade)],
+                force.to_vec(),
+            ),
+            (vec![], vec![]),
+            (vec![], vec![]),
+            (vec![], vec![]),
+        ]
+    );
+    assert_eq!(retained, copied_opt_out);
+}
+
+#[test]
 fn reconciliation_does_not_mistake_another_plugin_or_missing_entry_for_opt_out() {
     let home = unique_dir("unrelated-disable");
     let dir = home.join(".claude");
