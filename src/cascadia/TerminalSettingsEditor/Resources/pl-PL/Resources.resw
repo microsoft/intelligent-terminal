@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Dodawane po zwykłych argumentach uruchamiania tylko podczas wznawiania sesji. Identyfikator sesji jest dołączany automatycznie.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Włączenie ustawienia „Sesje” spowodowało ponowne włączenie punktów zaczepienia agenta dla: {0}. Nadal możesz je wyłączyć w każdym interfejsie wiersza polecenia.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Nie udało się potwierdzić, że punkty zaczepienia agenta zostały ponownie włączone dla: {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Nie udało się zweryfikować, które punkty zaczepienia agenta zostały ponownie włączone.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Ustawienia są aktualizowane. Zmiany nie zostały zapisane. Wybierz „Zapisz”, aby spróbować ponownie.</value>
+  </data>
 </root>

@@ -3160,4 +3160,18 @@ Alt+Shift+/ إدخال طلب؛ Alt+Shift+B التشغيل دون طلب أول�
     <value>تُضاف بعد وسيطات بدء التشغيل العادية فقط عند استئناف جلسة. يُلحق معرّف الجلسة تلقائيًا.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>أدى تشغيل «الجلسات» إلى إعادة تمكين خطافات الوكيل لـ {0}. لا يزال بإمكانك تعطيلها في كل واجهة سطر أوامر.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>تعذر تأكيد إعادة تمكين خطافات الوكيل لـ {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>تعذر التحقق من خطافات الوكيل التي أُعيد تمكينها.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>يجري تحديث الإعدادات. لم تُحفظ تغييراتك. حدد «حفظ» للمحاولة مرة أخرى.</value>
+  </data>
 </root>

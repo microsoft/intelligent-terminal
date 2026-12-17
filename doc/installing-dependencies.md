@@ -561,7 +561,8 @@ wta hooks install --force --cli codex
 ```
 
 `--force` reruns the first-install flow even when the hook bridge already
-appears installed. Close running sessions for that agent first so its plugin
+appears installed, but still respects explicit plugin opt-outs. Close running
+sessions for that agent first so its plugin
 manager cannot overwrite the registration while it is being repaired.
 
 > [!IMPORTANT]

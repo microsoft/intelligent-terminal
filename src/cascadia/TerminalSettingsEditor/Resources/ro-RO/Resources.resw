@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Adăugate după argumentele obișnuite de pornire numai la reluarea unei sesiuni. ID-ul sesiunii este adăugat automat.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Activarea opțiunii „Sesiuni” a reactivat mecanismele de tip hook ale agentului pentru {0}. Le poți dezactiva în continuare în fiecare interfață de linie de comandă.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Nu s-a putut confirma reactivarea mecanismelor de tip hook ale agentului pentru {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Nu s-a putut verifica ce mecanisme de tip hook ale agentului au fost reactivate.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Setările se actualizează. Modificările tale nu au fost salvate. Selectează „Salvați” pentru a încerca din nou.</value>
+  </data>
 </root>

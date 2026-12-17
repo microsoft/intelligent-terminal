@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Csak munkamenet folytatásakor kerülnek a szokásos indítási argumentumok után. A munkamenet-azonosító automatikusan hozzá lesz fűzve.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>A(z) „Munkamenetek” bekapcsolása ismét engedélyezte a következőkhöz tartozó ügynökhorgokat: {0}. Továbbra is letilthatja őket az egyes parancssori felületeken.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Nem sikerült megerősíteni, hogy az ügynökhorgok ismét engedélyezve vannak a következőkhöz: {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Nem sikerült ellenőrizni, hogy mely ügynökhorgok lettek ismét engedélyezve.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>A beállítások frissítése folyamatban van. A módosítások nem lettek mentve. Az újrapróbálkozáshoz válassza a „Mentés” lehetőséget.</value>
+  </data>
 </root>

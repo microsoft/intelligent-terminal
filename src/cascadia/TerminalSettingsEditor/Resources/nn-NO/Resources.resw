@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Vert lagde til etter dei vanlege oppstartsargumenta berre når ei økt vert teken opp att. Økt-ID-en vert lagd til automatisk.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Då du slo på «Økter», vart agentkrokane for {0} aktiverte att. Du kan framleis slå dei av i kvart kommandolinjegrensesnitt.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Kunne ikkje stadfeste at agentkrokane for {0} vart aktiverte att.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Kunne ikkje kontrollere kva agentkrokar som vart aktiverte att.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Innstillingane blir oppdaterte. Endringane dine er ikkje lagra. Vel «Lagre» for å prøve på nytt.</value>
+  </data>
 </root>

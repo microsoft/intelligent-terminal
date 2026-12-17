@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Přidají se za běžné argumenty spuštění pouze při obnovení relace. ID relace se připojí automaticky.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Zapnutím volby „Relace“ se znovu povolily hooky agenta pro {0}. V každém rozhraní příkazového řádku je pořád můžete zakázat.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Nepodařilo se potvrdit, že se hooky agenta pro {0} znovu povolily.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Nepodařilo se ověřit, které hooky agenta se znovu povolily.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Nastavení se aktualizuje. Vaše změny se neuložily. Vyberte „Uložit“ a zkuste to znovu.</value>
+  </data>
 </root>

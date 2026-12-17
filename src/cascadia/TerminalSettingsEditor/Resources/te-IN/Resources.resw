@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>సెషన్‌ను తిరిగి కొనసాగిస్తున్నప్పుడు మాత్రమే సాధారణ ప్రారంభ ఆర్గ్యుమెంట్‌ల తర్వాత జోడించబడతాయి. సెషన్ ID స్వయంచాలకంగా జోడించబడుతుంది.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>“సెషన్‌లు” ఆన్ చేయడంతో {0} కోసం ఏజెంట్ హుక్‌లు మళ్లీ ప్రారంభించబడ్డాయి. మీరు ఇప్పటికీ ప్రతి CLIలో వాటిని నిలిపివేయవచ్చు.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>{0} కోసం ఏజెంట్ హుక్‌లు మళ్లీ ప్రారంభించబడ్డాయని నిర్ధారించలేకపోయాము.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>ఏ ఏజెంట్ హుక్‌లు మళ్లీ ప్రారంభించబడ్డాయో ధృవీకరించలేకపోయాము.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>సెట్టింగ్‌లు అప్‌డేట్ అవుతున్నాయి. మీ మార్పులు సేవ్ కాలేదు. మళ్లీ ప్రయత్నించడానికి “సేవ్ చేయండి” ఎంచుకోండి.</value>
+  </data>
 </root>

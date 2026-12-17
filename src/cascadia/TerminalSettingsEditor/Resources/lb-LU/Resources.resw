@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Ginn nëmme beim Weiderféiere vun enger Sessioun no den normale Startargumenter derbäigesat. D'Sessiouns-ID gëtt automatesch ugehaangen.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Duerch d’Aktivéiere vun „Sessiounen“ goufen d’Agentenhooks fir {0} nees aktivéiert. Dir kënnt se nach ëmmer an all CLI desaktivéieren.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Et konnt net bestätegt ginn, datt d’Agentenhooks fir {0} nees aktivéiert goufen.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Et konnt net iwwerpréift ginn, wéi eng Agentenhooks nees aktivéiert goufen.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>D’Astellunge ginn aktualiséiert. Är Ännerunge goufen net gespäichert. Wielt „Späicheren“, fir nach eng Kéier ze probéieren.</value>
+  </data>
 </root>

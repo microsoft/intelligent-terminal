@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>បន្ថែមក្រោយអាគុយម៉ង់ចាប់ផ្ដើមធម្មតាតែពេលបន្តវគ្គប៉ុណ្ណោះ។ អត្តសញ្ញាណវគ្គត្រូវបានបន្ថែមនៅខាងចុងដោយស្វ័យប្រវត្តិ។</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>ការបើក «វគ្គ» បានបើកហុករបស់ភ្នាក់ងារឡើងវិញសម្រាប់ {0}។ អ្នកនៅតែអាចបិទហុកទាំងនេះក្នុង CLI នីមួយៗ។</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>មិនអាចបញ្ជាក់ថាហុករបស់ភ្នាក់ងារត្រូវបានបើកឡើងវិញសម្រាប់ {0} ទេ។</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>មិនអាចផ្ទៀងផ្ទាត់ថាហុកណាខ្លះរបស់ភ្នាក់ងារត្រូវបានបើកឡើងវិញទេ។</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>កំពុងធ្វើបច្ចុប្បន្នភាពការកំណត់។ ការផ្លាស់ប្ដូររបស់អ្នកមិនត្រូវបានរក្សាទុកទេ។ ជ្រើស «រក្សាទុក» ដើម្បីព្យាយាមម្ដងទៀត។</value>
+  </data>
 </root>

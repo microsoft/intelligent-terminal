@@ -3110,4 +3110,18 @@ Alt+Shift+/ enter a prompt; Alt+Shift+B launch without an initial prompt.</value
     <value>[!! ‮Åđđëđ åƒŧëŕ ŧħë ñöŕḿåŀ šŧåŕŧüƥ åŕģüḿëñŧš öñŀÿ ŵħëñ ŕëšüḿïñģ å šëššïöñ. Ŧħë šëššïöñ ÏĐ ïš åƥƥëñđëđ åüŧöḿåŧïçåŀŀÿ.‬ !!! !!! !!! !!! !!! !!]</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>[!! ⁧Ţûŕńïńĝ öń “Sessions” ŕé-éńåƀļéð åĝéńţ ħööķš ƒöŕ {0}. Ýöû çåń šţïļļ ðïšåƀļé ţħéḿ ïń éåçħ CLI.⁩ !!]</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>[!! ⁧Çöûļðń'ţ çöńƒïŕḿ ţħåţ åĝéńţ ħööķš ŵéŕé ŕé-éńåƀļéð ƒöŕ {0}.⁩ !!]</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>[!! ⁧Çöûļðń'ţ ṽéŕïƒý ŵħïçħ åĝéńţ ħööķš ŵéŕé ŕé-éńåƀļéð.⁩ !!]</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>[!! ⁧Šéţţïńĝš åŕé ƀéïńĝ ûþðåţéð. Ýöûŕ çħåńĝéš ħåṽéń'ţ ƀééń šåṽéð. Šéļéçţ “Śāνэ !” ţö ţŕý åĝåïń.⁩ !!]</value>
+  </data>
 </root>

@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Idinaragdag pagkatapos ng mga karaniwang argumento sa pagsisimula kapag ipinagpapatuloy lang ang isang session. Awtomatikong idinaragdag sa dulo ang ID ng session.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Nang i-on ang “Mga Session,” pinagana ulit ang mga hook ng ahente para sa {0}. Maaari mo pa ring i-disable ang mga ito sa bawat CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Hindi nakumpirmang pinagana ulit ang mga hook ng ahente para sa {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Hindi natiyak kung aling mga hook ng ahente ang pinagana ulit.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Ina-update ang mga setting. Hindi na-save ang iyong mga pagbabago. Piliin ang “I-save” para subukang muli.</value>
+  </data>
 </root>

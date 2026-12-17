@@ -21,6 +21,7 @@
 #include <TerminalThemeHelpers.h>
 #include <ScopedResourceLoader.h>
 #include <til/hash.h>
+#include <til/io.h>
 #include <til/unicode.h>
 #include <Utils.h>
 
@@ -29,6 +30,7 @@
 #include "../WinRTUtils/inc/WtExeUtils.h"
 #include "../inc/AcpModelUtils.h"
 #include "../inc/AgentAvailability.h"
+#include "../inc/AgentHooksRestore.h"
 #include "../inc/AgentRegistry.h"
 #include "../inc/AgentIconUtils.h"
 #include "../inc/AgentProfileUtils.h"
@@ -2715,6 +2717,7 @@ namespace winrt::TerminalApp::implementation
     winrt::fire_and_forget TerminalPage::_ReconcileAgentHooksAsync(
         const AgentHooksReconciliationScope scope,
         std::wstring agentId)
+    try
     {
         const auto strong = get_strong();
         std::wstring args{ L"hooks install" };
@@ -2725,6 +2728,22 @@ namespace winrt::TerminalApp::implementation
         }
 
         co_await winrt::resume_background();
+
+        if (scope == AgentHooksReconciliationScope::All)
+        {
+            namespace HooksRestore = ::Microsoft::Terminal::AgentHooksRestore;
+            const auto settingsPath = CascadiaSettings::SettingsPath();
+            if (!HooksRestore::WaitForPendingRestore(settingsPath.c_str(), HooksRestore::RestoreProcessTimeoutMs + 5'000))
+            {
+                _agentPaneLog("hook reconciliation skipped: could not wait for Settings hook restoration");
+                co_return;
+            }
+            if (!AgentPolicy::IsAgentSessionHooksAllowed() ||
+                HooksRestore::ReadCommittedSessionsSetting(til::io::read_file_as_utf8_string_if_exists(std::filesystem::path{ settingsPath.c_str() })) == false)
+            {
+                co_return;
+            }
+        }
 
         namespace Wta = ::Microsoft::Terminal::WtaProcess;
         const auto wtaPath = Wta::ResolveWtaExePath();
@@ -2746,6 +2765,7 @@ namespace winrt::TerminalApp::implementation
                  " agent=" + winrt::to_string(winrt::hstring{ agentId }) :
                  std::string{}));
     }
+    CATCH_LOG();
 
     bool TerminalPage::_ShouldDeferAgentSettingsChange(
         const AgentSettingsChangeKind changeKind,

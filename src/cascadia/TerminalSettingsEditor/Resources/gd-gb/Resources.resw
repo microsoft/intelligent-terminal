@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Thèid iad seo a chur às dèidh nan argamaidean tòiseachaidh àbhaisteach dìreach nuair a thèid seisean ath-thòiseachadh. Thèid ID an t-seisein a chur ris gu fèin-obrachail.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Nuair a chaidh “Seiseanan” a chur air, chaidh dubhain an àidseant airson {0} a chur an comas a-rithist. ’S urrainn dhut an cur à comas fhathast anns gach CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Cha b’ urrainnear dearbhadh gun deach dubhain an àidseant airson {0} a chur an comas a-rithist.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Cha b’ urrainnear dearbhadh dè na dubhain aig an àidseant a chaidh a chur an comas a-rithist.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Thathar ag ùrachadh nan roghainnean. Cha deach na h-atharrachaidhean agad a shàbhaladh. Tagh “Sàbhail” gus feuchainn ris a-rithist.</value>
+  </data>
 </root>

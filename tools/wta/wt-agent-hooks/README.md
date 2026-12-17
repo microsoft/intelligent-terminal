@@ -86,6 +86,8 @@ uses each CLI's own update command for an existing stale bridge, because a
 second `install` is a no-op once the plugin is registered.
 `wta hooks install --force` bypasses this plan and reruns the first-install
 flow as a manual recovery path when status cannot observe the real problem.
+It still skips hooks disabled in the CLI's settings or whose enablement
+configuration cannot be verified.
 
 OpenCode has no separate hook marketplace. `wta hooks install --cli opencode`
 resolves the actual host executable and probes `--version` with a five-second

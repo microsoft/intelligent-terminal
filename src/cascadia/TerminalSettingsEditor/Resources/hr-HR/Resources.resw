@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Dodaju se nakon uobičajenih argumenata pokretanja samo pri nastavku sesije. ID sesije dodaje se automatski.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Uključivanjem postavke „Sesije” ponovno su omogućene kuke agenta za {0}. I dalje ih možete onemogućiti u svakom CLI-ju.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Nije bilo moguće potvrditi da su kuke agenta za {0} ponovno omogućene.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Nije bilo moguće provjeriti koje su kuke agenta ponovno omogućene.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Postavke se ažuriraju. Promjene nisu spremljene. Odaberite „Spremi” da biste pokušali ponovno.</value>
+  </data>
 </root>

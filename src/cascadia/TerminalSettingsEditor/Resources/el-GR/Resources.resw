@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Προστίθενται μετά τα κανονικά ορίσματα εκκίνησης μόνο κατά τη συνέχιση μιας συνεδρίας. Το αναγνωριστικό συνεδρίας προστίθεται αυτόματα.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Η ενεργοποίηση της ρύθμισης «Συνεδρίες» ενεργοποίησε ξανά τα άγκιστρα του πράκτορα για: {0}. Μπορείτε ακόμα να τα απενεργοποιήσετε σε κάθε CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Δεν ήταν δυνατή η επιβεβαίωση της εκ νέου ενεργοποίησης των αγκίστρων του πράκτορα για: {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Δεν ήταν δυνατό να επαληθευτεί ποια άγκιστρα του πράκτορα ενεργοποιήθηκαν ξανά.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Οι ρυθμίσεις ενημερώνονται. Οι αλλαγές σας δεν έχουν αποθηκευτεί. Επιλέξτε «Αποθήκευση» για να δοκιμάσετε ξανά.</value>
+  </data>
 </root>

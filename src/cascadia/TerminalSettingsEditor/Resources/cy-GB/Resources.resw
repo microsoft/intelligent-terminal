@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Ychwanegir ar ôl y dadleuon cychwyn arferol wrth ailddechrau sesiwn yn unig. Atodir dynodydd y sesiwn yn awtomatig.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Mae troi “Sesiynau” ymlaen wedi galluogi bachau asiant ar gyfer {0} eto. Gallwch ddal i'w hanalluogi ym mhob CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Doedd dim modd cadarnhau bod bachau asiant ar gyfer {0} wedi cael eu galluogi eto.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Doedd dim modd gwirio pa fachau asiant gafodd eu galluogi eto.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Mae'r gosodiadau'n cael eu diweddaru. Nid yw'ch newidiadau wedi'u cadw. Dewiswch “Cadw” i roi cynnig arall arni.</value>
+  </data>
 </root>
