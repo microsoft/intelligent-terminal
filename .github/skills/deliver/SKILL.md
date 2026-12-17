@@ -22,7 +22,7 @@ Create three separate Markdown files under `Generated Files\<branch name>\` at t
 | `progress.md` | What is proven and outstanding, base and candidate SHAs, evidence and PR links, next action and owner |
 | `learning.md` | Which assumption changed, what showed it, and which approaches to reuse or retire |
 
-Update the relevant files at each decision, blocker and handoff, and before returning. Keep all three local and out of the PR. If persistence fails, report the gap and return a resumable checkpoint.
+Update the relevant files at each decision, blocker and handoff, and before returning. When sharing a handoff with an authorized reviewer or coach, identify the worker session, worktree and original task branch so they can match the records to the right conversation. Keep all three local and out of the PR. If persistence fails, report the gap and return a resumable checkpoint.
 
 ## Choose proof that fits the change
 

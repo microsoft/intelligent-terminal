@@ -36,7 +36,7 @@ Match the assignment to the worker and the specific records covered by the human
 
 Read the original assignment, latest human corrections and a focused stretch of the authorized worker session log. What was the worker trying, what happened, and what did they learn? Compare the actual actions, results and active delegates with the worker's own Markdown notes.
 
-For Deliver, read the [three branch records](../deliver/SKILL.md#keep-three-branch-records) under `Generated Files\<original task branch>\` within the authorized scope:
+When the worker is [Deliver](../deliver/SKILL.md#keep-three-branch-records), resolve its worktree and original task branch from the verified assignment. Read the three authorized records under that worktree's `Generated Files\<original task branch>\`, even when Coach runs in another checkout. For other workers, use their own evidence and notes.
 
 | Record | Cross-check against the session log |
 | --- | --- |
