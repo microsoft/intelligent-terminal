@@ -111,6 +111,7 @@ Describe 'Agent profiles introduction' -Tag 'Feature', 'AgentProfilesIntroductio
             sidebarRolloutAssignment = 'Sidebar'
         } -Settings @{
             launchMode = 'maximized'
+            startupActions = ''
             firstWindowPreference = 'defaultProfile'
             tabLayout = 'horizontal'
             defaultProfile = '{0caa0dad-35be-5f56-a8ff-afceeeaa6101}'
