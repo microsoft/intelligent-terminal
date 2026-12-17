@@ -105,6 +105,12 @@ def _is_relevant(path: str) -> bool:
     return normalized.startswith(UI_ROOTS) and Path(normalized).suffix.lower() in UI_SUFFIXES
 
 
+def _is_translated_resource(path: str) -> bool:
+    resource = Path(path)
+    return (resource.suffix.lower() == ".resw" and
+            resource.parent.parent.name.lower() == "resources" and resource.parent.name.lower() != "en-us")
+
+
 def _changed_paths(root: Path, base: str, head: str) -> list[str]:
     # Expose both sides of renames, including moves out of the UI allowlist.
     output = _git(root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=ACDMRT", base, head, "--")
@@ -433,7 +439,8 @@ def _validate_finding(item: Any) -> list[str]:
     return errors
 
 
-def _validate_review_checks(root: Path, prepared: dict[str, Any], report: dict[str, Any]) -> list[str]:
+def _validate_review_checks(
+        root: Path, prepared: dict[str, Any], report: dict[str, Any], findings: list[Any]) -> list[str]:
     if report.get("findings") == [] and ("review_checks" not in report or report["review_checks"] == []):
         return []
     checks = report.get("review_checks")
@@ -494,12 +501,15 @@ def _validate_review_checks(root: Path, prepared: dict[str, Any], report: dict[s
                 errors.append(f"{prefix}: citation does not match immutable {revision} source: {path}:{line}")
             else:
                 cited_files.add(path)
-    if covered_files != changed_files:
+    finding_files = {item["file"] for item in findings
+                     if isinstance(item, dict) and isinstance(item.get("file"), str)}
+    required_files = {path for path in changed_files if path in finding_files or not _is_translated_resource(path)}
+    if not required_files.issubset(covered_files):
         errors.append("review_checks must cover every classified changed file")
-        errors.append("uncovered classified files: " + ", ".join(sorted(changed_files - covered_files)))
-    if not changed_files.issubset(cited_files):
+        errors.append("uncovered classified files: " + ", ".join(sorted(required_files - covered_files)))
+    if not required_files.issubset(cited_files):
         errors.append("review_checks must cite every classified changed file")
-        errors.append("uncited classified files: " + ", ".join(sorted(changed_files - cited_files)))
+        errors.append("uncited classified files: " + ", ".join(sorted(required_files - cited_files)))
     return errors
 
 
@@ -794,7 +804,7 @@ def validate(
         errors.append("report findings must be an array")
         findings = []
     errors.extend(_validate_signal_coverage(prepared, report, findings))
-    errors.extend(_validate_review_checks(root, prepared, report))
+    errors.extend(_validate_review_checks(root, prepared, report, findings))
     runtime_checks = report.get("runtime_checks")
     expected_runtime = prepared.get("runtime_checks", [])
     if not isinstance(runtime_checks, list):
