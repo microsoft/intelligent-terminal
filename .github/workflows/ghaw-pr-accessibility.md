@@ -365,10 +365,13 @@ jobs:
               if (deep && liveHead === EXPECTED_HEAD_SHA && findings.length) {
                 try {
                   const { findings: reviewed } = JSON.parse(readFileSync('checkpoint/deep/final.json', 'utf8'));
-                  const eligible = findings.filter(candidate => candidate?.side === 'RIGHT' &&
-                    reviewed.some(finding => finding.severity === candidate.severity &&
+                  const eligible = findings.flatMap(candidate => {
+                    if (candidate.side !== 'RIGHT') return [];
+                    const matches = reviewed.filter(finding => finding.severity === candidate.severity &&
                       ['remaining', 'blocked', 'advice'].includes(finding.disposition) &&
-                      finding.file === candidate.path && finding.line === candidate.line));
+                      finding.file === candidate.path && finding.line === candidate.line);
+                    return matches.length === 1 ? [{ ...candidate, canonicalId: matches[0].stable_id }] : [];
+                  });
                   await publishReviewThreads({ github, core, workflow, findings: eligible,
                     target: { ...context.repo, pull_number: target.issue_number },
                     head: EXPECTED_HEAD_SHA, base: EXPECTED_BASE_SHA });

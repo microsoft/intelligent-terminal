@@ -1,6 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+import { createHash } from 'node:crypto';
+
 const MAX_THREADS = 5;
 const ID = /^[a-z0-9][a-z0-9-]{0,95}$/;
 const SHA = /^[a-f0-9]{40}$/;
@@ -15,7 +17,9 @@ export function splitReviewReport(report) {
   if (!summary.trim()) return { summary: report, findings: [] };
   try {
     const findings = tail.trim() ? [] : JSON.parse(appendix[1]);
-    return { summary, findings: Array.isArray(findings) ? findings : [] };
+    // Don't let report metadata set the trusted canonical identity.
+    return { summary, findings: Array.isArray(findings) ? findings.filter(Boolean)
+      .map(({ id, severity, path, side, line, message }) => ({ id, severity, path, side, line, message })) : [] };
   } catch {
     return { summary, findings: [] };
   }
@@ -61,7 +65,7 @@ export async function publishReviewThreads({ github, core, target, workflow, hea
     // REST retains the root comment for both open and resolved threads.
     const prior = await github.paginate(pulls.listReviewComments, { ...request, per_page: 100 });
     const seen = new Set(prior.filter(c => c.user?.login === BOT && !c.in_reply_to_id)
-      .map(c => c.body?.split('\n', 1)[0].trim()));
+      .flatMap(c => (c.body ?? '').split('\n', 2).map(line => line.trim())));
     const files = await github.paginate(pulls.listFiles, { ...request, per_page: 100 });
     const patches = new Map(files.map(file => [file.filename, file.patch]));
     const current = async () => {
@@ -72,14 +76,18 @@ export async function publishReviewThreads({ github, core, target, workflow, hea
     for (const f of candidates.sort((a, b) => a.severity.localeCompare(b.severity))) {
       if (attempts === MAX_THREADS) break;
       const marker = `<!-- gh-aw-review-thread:${workflow}:${f.id} -->`;
-      if (seen.has(marker) || !isChangedLine(patches.get(f.path), f.side, f.line)) continue;
+      const canonical = typeof f.canonicalId === 'string' && f.canonicalId
+        ? `<!-- gh-aw-canonical-finding:${workflow}:${createHash('sha256').update(f.canonicalId).digest('hex')} -->` : '';
+      if (seen.has(marker) || (canonical && seen.has(canonical)) ||
+          !isChangedLine(patches.get(f.path), f.side, f.line)) continue;
       if (!await current()) return;
       seen.add(marker);
+      if (canonical) seen.add(canonical);
       attempts++;
       try {
         await pulls.createReviewComment({
           ...request, commit_id: head, path: f.path, side: f.side, line: f.line,
-          body: `${marker}\n**${f.severity}** · ${plain(f.message)}\n\nPlease reply with the fix or rationale, then resolve this thread.`
+          body: `${marker}\n${canonical ? `${canonical}\n` : ''}**${f.severity}** · ${plain(f.message)}\n\nPlease reply with the fix or rationale, then resolve this thread.`
             + `\n\n<!-- reviewed-head: ${head}; observed-base: ${base} -->${workflowRun}`
         });
       } catch {

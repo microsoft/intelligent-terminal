@@ -86,6 +86,8 @@ summary.
   available. If you recognize the same finding in another reviewer's thread,
   link it from the summary instead of nominating it again. The publisher checks
   bot-authored thread roots across all pages, including resolved threads.
+  Security and Accessibility also deduplicate matching canonical findings
+  if the model changes its nomination ID. Other reviews depend on ID reuse.
 - The existing trusted publisher posts the summary first, then at most five
   native inline comments, using its existing PR write permission. No agent
   write access or admission changes. Invalid metadata, missing patch lines,

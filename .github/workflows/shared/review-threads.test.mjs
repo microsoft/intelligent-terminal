@@ -48,7 +48,8 @@ test('only the structured appendix is removed; invalid metadata leaves the full 
   const summary = '⚠️ Action needed: 1 MEDIUM\n\n| MEDIUM | Issue and fix |';
   assert.deepEqual(splitReviewReport(summary), { summary, findings: [] });
   const findings = [finding('stale-value')];
-  assert.deepEqual(splitReviewReport(`${summary}\n\`\`\`gh-aw-review-threads\n${JSON.stringify(findings)}\n\`\`\``),
+  const rawFindings = [{ ...findings[0], canonicalId: 'untrusted' }];
+  assert.deepEqual(splitReviewReport(`${summary}\n\`\`\`gh-aw-review-threads\n${JSON.stringify(rawFindings)}\n\`\`\``),
     { summary, findings });
   assert.deepEqual(splitReviewReport(`${summary}\r\n\`\`\`gh-aw-review-threads\r\n[invalid\r\n\`\`\``),
     { summary, findings: [] });
@@ -78,6 +79,15 @@ test('ignores previous open, resolved or outdated bot roots; never trusts users 
   const { calls, publish } = fixture({ existing });
   await publish(['already-open', 'already-resolved', 'spoofed', 'spoofed', 'reply'].map(id => finding(id)));
   assert.deepEqual(calls.map(c => c.body.split('\n')[0]), [marker('spoofed'), marker('reply')]);
+});
+
+test('canonical findings do not reopen resolved threads when a model chooses a new ID', async () => {
+  const original = fixture();
+  await original.publish([finding('old-key', { canonicalId: 'validated-finding' })]);
+  const rerun = fixture({ existing: [{ body: original.calls[0].body,
+    user: { login: 'github-actions[bot]' }, line: null }] });
+  await rerun.publish([finding('new-key', { canonicalId: 'validated-finding' })]);
+  assert.equal(rerun.calls.length, 0);
 });
 
 test('bounds writes and isolates an unpostable finding; stale or unreadable evidence fails closed', async () => {

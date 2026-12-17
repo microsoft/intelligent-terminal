@@ -538,9 +538,12 @@ jobs:
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/review-threads.mjs`));
             const delivery = splitReviewReport(summary);
             summary = delivery.summary;
-            const findings = delivery.findings.filter(candidate => candidate?.side === 'RIGHT' &&
-              report.findings.some(finding => finding.severity?.toUpperCase() === candidate.severity &&
-                finding.file === candidate.path && candidate.line >= finding.startLine && candidate.line <= finding.endLine));
+            const findings = delivery.findings.flatMap(candidate => {
+              if (candidate.side !== 'RIGHT') return [];
+              const matches = report.findings.filter(finding => finding.severity?.toUpperCase() === candidate.severity &&
+                finding.file === candidate.path && candidate.line >= finding.startLine && candidate.line <= finding.endLine);
+              return matches.length === 1 ? [{ ...candidate, canonicalId: matches[0].id }] : [];
+            });
             const marker = '<!-- ghaw-pr-security -->';
             const outcome = publication === 'push'
               ? '**Outcome: proposed fixes committed.**'
