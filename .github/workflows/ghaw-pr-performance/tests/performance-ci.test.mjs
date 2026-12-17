@@ -150,6 +150,28 @@ test('controller admits only successful current same-repository CI; drafts cost 
     const draft = fixture();
     draft.pr.draft = true;
     assert.equal(await admitPerformanceCi(draft.github, draft.context, draft.trusted), null);
+    const noComparison = fixture();
+    noComparison.jobs[0].steps.push({ name: 'Confirm performance comparison unavailable',
+        status: 'completed', conclusion: 'success' });
+    assert.equal(await admitPerformanceCi(noComparison.github, noComparison.context, noComparison.trusted), null);
+});
+
+test('only the controller can no-op for a verified native skip', async () => {
+    const f = fixture();
+    f.jobs[0].steps.push({ name: 'Confirm builds not required', status: 'completed', conclusion: 'success' });
+    f.jobs.slice(1).forEach(job => { job.conclusion = 'skipped'; });
+    assert.equal(await admitPerformanceCi(f.github, f.context, f.trusted), null);
+    assert.throws(() => verifyPerformanceCi(f), /successfully/);
+    f.jobs[1].run_attempt--;
+    await assert.rejects(admitPerformanceCi(f.github, f.context, f.trusted), /scope decision/);
+    f.jobs[1].run_attempt++;
+    f.commit.parents[1].sha = f.trusted;
+    await assert.rejects(admitPerformanceCi(f.github, f.context, f.trusted), /bind the reviewed head/);
+    f.commit.parents[1].sha = f.head;
+    f.github.rest.git.getTree = async ({ tree_sha }) => ({ data: tree_sha === f.trusted ? f.tree : { ...f.tree, tree: [] } });
+    await assert.rejects(admitPerformanceCi(f.github, f.context, f.trusted), /CI implementation differs/);
+    f.jobs[0].steps.pop();
+    await assert.rejects(admitPerformanceCi(f.github, f.context, f.trusted), /CI implementation differs/);
 });
 
 test('worker revalidates CI and requires both matching performance artifacts', () => {
@@ -242,7 +264,7 @@ test('workflow wiring has no direct PR inference and no native rebuild in the wo
     assert.match(ci, /Collect advisory C\+\+ performance diagnostics/);
     assert.match(ci, /Collect advisory Rust performance diagnostics/);
     assert.doesNotMatch(ci, /fetch-depth: 0/);
-    assert.match(ci, /Resolve performance comparison base/);
+    assert.match(ci, /Classify the immutable PR comparison/);
     assert.equal((ci.match(/credential\.helper=!gh auth git-credential/g) ?? []).length, 2);
 });
 

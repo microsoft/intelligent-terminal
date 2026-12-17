@@ -31,6 +31,7 @@ jobs:
       pr_number: ${{ steps.admission.outputs.pr_number }}
       head_sha: ${{ steps.admission.outputs.head_sha }}
       base_sha: ${{ steps.admission.outputs.base_sha }}
+      comparison_base_sha: ${{ steps.scope.outputs.comparison_base_sha }}
       head_ref: ${{ steps.admission.outputs.head_ref }}
       head_repo: ${{ steps.admission.outputs.head_repo }}
       base_ref: ${{ steps.admission.outputs.base_ref }}
@@ -62,7 +63,7 @@ jobs:
         with:
           script: |
             const { pathToFileURL } = require('node:url');
-            const { validateCiDefinition, validateCiRun, validateCiPull } = await import(pathToFileURL(
+            const { nativeBuildsSkipped, validateCiDefinition, validateCiRun, validateCiPull } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/.github/skills/ghaw-pr-security/scripts/security-review.mjs`));
             const trustedSha = process.env.TRUSTED_CI_SHA;
             if (!/^[0-9a-f]{40}$/.test(trustedSha || '')) throw Error('Missing trusted CI revision.');
@@ -92,6 +93,7 @@ jobs:
             const pr = (await github.rest.pulls.get({ ...context.repo, pull_number: candidates[0].number })).data;
             validateCiPull(pr, run, { ...identity, prNumber: pr.number });
             for (const [key, value] of Object.entries({
+              native_builds_skipped: await nativeBuildsSkipped(github, context.repo, run, trustedSha),
               pr_number: pr.number, head_sha: pr.head.sha, base_sha: pr.base.sha,
               head_ref: pr.head.ref, head_repo: pr.head.repo.full_name, base_ref: pr.base.ref,
               ci_run_id: run.id, ci_run_attempt: run.run_attempt,
@@ -128,8 +130,14 @@ jobs:
           HEAD_SHA: ${{ steps.admission.outputs.head_sha }}
           PR_NUMBER: ${{ steps.admission.outputs.pr_number }}
           SAME_REPO: 'true'
+          NATIVE_BUILDS_SKIPPED: ${{ steps.admission.outputs.native_builds_skipped }}
         run: |
           set -euo pipefail
+          if [ "$NATIVE_BUILDS_SKIPPED" = true ]; then
+            echo "applicable=skipped" >> "$GITHUB_OUTPUT"
+            echo "Verified no-build CI; no native evidence to review." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
           [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -142,6 +150,8 @@ jobs:
             exit 1
           }
           comparison_base="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+          # Full-review fallback: native coverage and repair anchors bind the complete PR diff.
+          # Even with no source delta, a prior comment cannot attest this CI run/attempt's warnings.
           [ "$SAME_REPO" = true ] || {
             echo "::error::Security review requires a same-repository PR."
             exit 1
@@ -449,6 +459,7 @@ jobs:
         env:
           EXPECTED_HEAD_SHA: ${{ needs.security-review.outputs.head_sha }}
           EXPECTED_BASE_SHA: ${{ needs.security-review.outputs.base_sha }}
+          COMPARISON_BASE_SHA: ${{ needs.security-review.outputs.comparison_base_sha }}
           PUBLISHED_HEAD_SHA: ${{ needs.publish-repair.outputs.published_head }}
           PATCH_SHA256: ${{ needs.security-review.outputs.patch_sha256 }}
           PUBLICATION: ${{ needs.security-review.outputs.publication }}
@@ -459,12 +470,14 @@ jobs:
             const fs = require('node:fs');
             const head = process.env.EXPECTED_HEAD_SHA;
             const base = process.env.EXPECTED_BASE_SHA;
+            const comparisonBase = process.env.COMPARISON_BASE_SHA;
             const published = process.env.PUBLISHED_HEAD_SHA || '';
             const publication = process.env.PUBLICATION;
             const sameRepo = process.env.SAME_REPO === 'true';
             const visibleHead = publication === 'push' ? published : head;
             const number = process.env.PR_NUMBER;
             if (!/^[0-9a-f]{40}$/.test(head) || !/^[0-9a-f]{40}$/.test(base) ||
+                !/^[0-9a-f]{40}$/.test(comparisonBase) ||
                 !/^[1-9][0-9]*$/.test(number)) throw new Error('Invalid publication identity.');
             if (!['push', 'comment', 'none'].includes(publication) ||
                 !['true', 'false'].includes(process.env.SAME_REPO) ||
@@ -478,6 +491,12 @@ jobs:
             const canonical = `${process.env.RUNNER_TEMP}/security-canonical`;
             let summary = fs.readFileSync(`${canonical}/security-summary.md`, 'utf8');
             const report = JSON.parse(fs.readFileSync(`${canonical}/security-findings.json`, 'utf8'));
+            const scope = JSON.parse(fs.readFileSync(`${canonical}/security-scope.json`, 'utf8'));
+            if (scope.headSha !== head || scope.observedBaseSha !== base || scope.baseSha !== comparisonBase ||
+                scope.prNumber !== pull_number || scope.mode !== (sameRepo ? 'repair' : 'guide') ||
+                scope.repositoryRelation !== (sameRepo ? 'same-repo' : 'fork') ||
+                report.headSha !== head || report.baseSha !== scope.baseSha ||
+                report.scopeSha256 !== scope.scopeSha256) throw new Error('Invalid canonical report identity.');
             if (report.summaryMarkdown !== summary) throw new Error('Canonical Markdown differs from the authored report.');
             const expectedIds = report.findings.filter(finding => finding.fixDisposition.state === 'proposed').map(finding => finding.id);
             const tokens = [...summary.matchAll(/\{\{commit:([^}]*)\}\}/g)].map(match => match[1]);
@@ -486,13 +505,7 @@ jobs:
             const repoUrl = `${context.serverUrl || 'https://github.com'}/${context.repo.owner}/${context.repo.repo}`;
             if (publication === 'push') {
               const receipt = JSON.parse(fs.readFileSync(`${process.env.RUNNER_TEMP}/security-repair-commits/security-repair-commits.json`, 'utf8'));
-              const scope = JSON.parse(fs.readFileSync(`${canonical}/security-scope.json`, 'utf8'));
-              if (scope.headSha !== head || scope.observedBaseSha !== base ||
-                  scope.prNumber !== pull_number || scope.mode !== 'repair' ||
-                  scope.repositoryRelation !== 'same-repo' ||
-                  report.headSha !== head || report.baseSha !== scope.baseSha ||
-                  report.scopeSha256 !== scope.scopeSha256 ||
-                  !/^[0-9a-f]{64}$/.test(process.env.PATCH_SHA256 || '') ||
+              if (!/^[0-9a-f]{64}$/.test(process.env.PATCH_SHA256 || '') ||
                   receipt.patchSha256 !== process.env.PATCH_SHA256 ||
                   receipt.headSha !== head || receipt.publishedHeadSha !== published ||
                   !Array.isArray(receipt.commits) || receipt.commits.length !== expectedIds.length ||
@@ -520,12 +533,12 @@ jobs:
             const outcome = publication === 'push'
               ? '**Outcome: proposed fixes committed.**'
               : '**Outcome: review completed; findings are reported below.**';
-            const body = `${marker}\n<!-- reviewed-head: ${head} -->\n${outcome}\n\n${summary}\n\nReviewed commit: \`${head}\`\n\nWorkflow: ${repoUrl}/actions/runs/${context.runId}`;
             const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: pull_number, per_page: 100 });
             const existing = comments.filter(comment => comment.user.login === 'github-actions[bot]' && comment.body.startsWith(marker)).at(-1);
             const latest = (await github.rest.pulls.get({ ...context.repo, pull_number })).data;
             if (latest.head.sha !== visibleHead || latest.base?.sha !== base ||
                 (latest.head.repo.id === Number(context.payload.repository.id)) !== sameRepo) throw new Error('Head or base changed before report publication.');
+            const body = `${marker}\n<!-- reviewed-head: ${head} -->\n<!-- comparison-base: ${comparisonBase} -->\n<!-- review-state: complete -->\n${outcome}\n\n${summary}\n\nReviewed commit: \`${head}\`\n\nWorkflow: ${repoUrl}/actions/runs/${context.runId}`;
             if (existing) {
               if (existing.body !== body) await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
             } else {
@@ -561,6 +574,7 @@ jobs:
             if (!/^[0-9a-f]{40}$/.test(sha || '') ||
                 !/^[1-9][0-9]*$/.test(process.env.PR_NUMBER || '') ||
                 !/^[1-9][0-9]*$/.test(process.env.REVIEW_CHECK_ID || '')) throw Error('Invalid admitted review identity.');
+            const buildsSkipped = process.env.SCOPE_APPLICABLE === 'skipped';
             const notRequired = process.env.ANALYSIS_RESULT === 'success' && process.env.SCOPE_APPLICABLE === 'false';
             const reviewed = process.env.CANONICAL_RESULT === 'success' &&
               ['true', 'false'].includes(process.env.REVIEW_BLOCKING);
@@ -575,12 +589,14 @@ jobs:
               conclusion: notRequired || (completed && !blocking) ? 'success' :
                 blocking ? 'failure' : 'neutral',
               output: {
-                title: notRequired ? 'Review not required' : blocking ? 'Changes required' :
+                title: buildsSkipped ? 'Native-backed review skipped' :
+                  notRequired ? 'Review not required' : blocking ? 'Changes required' :
                   completed ? 'Review completed' : 'Security review unavailable',
-                summary: notRequired ? 'No security-relevant surface; AI review not required.' :
+                summary: buildsSkipped ? 'Verified no-build CI. No security conclusion is reported; source review is still applicable.' :
+                  notRequired ? 'No security-relevant surface; AI review not required.' :
                   blocking ? 'Review completed with unresolved HIGH findings; changes are required.' :
                   completed ? 'See the published report for findings and proposals.' :
                   `The optional AI review result is unavailable. No security conclusion is reported. [Run diagnostics](${diagnostics}).`,
               },
-              details_url: notRequired || reviewed ? runUrl : diagnostics,
+              details_url: buildsSkipped || notRequired || reviewed ? runUrl : diagnostics,
             });

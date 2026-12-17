@@ -678,6 +678,10 @@ Read `/tmp/gh-aw/security-scope.json`, then follow
 base `${{ github.event.inputs.comparison_base_sha }}` and immutable head
 `${{ github.event.inputs.expected_head_sha }}`.
 
+Use the full PR comparison, not a prior review's head-to-head delta. The
+native completion proof and repair anchors require all PR hunks, and the CI
+warning dispositions must cover the exact admitted CI run and attempt.
+
 The skill is authoritative for review coverage, evidence, severity, repair
 eligibility, independent approval, privacy, and report presentation. Inspect
 every changed hunk and follow each applicable trust boundary; do not limit

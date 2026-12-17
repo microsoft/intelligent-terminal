@@ -1641,22 +1641,23 @@ fn antigravity_windows_hook_process(command: &str) -> std::process::Command {
 }
 
 fn antigravity_hook_commands(manifest: &Value) -> Vec<(&str, &str)> {
-    ["PreInvocation", "PreToolUse", "Stop"]
+    let hooks = manifest["wt-agent-hooks"]
+        .as_object()
+        .expect("Antigravity hooks must be an object");
+    assert!(
+        !hooks.contains_key("PreToolUse"),
+        "Antigravity PreToolUse changes the provider's native permission flow"
+    );
+    ["PreInvocation", "Stop"]
         .into_iter()
         .map(|event| {
             let handler = &manifest["wt-agent-hooks"][event][0];
-            let hook = if event == "PreToolUse" {
-                &handler["hooks"][0]
-            } else {
-                handler
-            };
             let topic = match event {
                 "PreInvocation" => "agent.prompt.submit",
-                "PreToolUse" => "agent.tool.starting",
                 "Stop" => "agent.stop",
                 _ => unreachable!(),
             };
-            (topic, hook["command"].as_str().unwrap())
+            (topic, handler["command"].as_str().unwrap())
         })
         .collect()
 }
@@ -1673,17 +1674,11 @@ fn assert_antigravity_hook_response(output: &std::process::Output, command: &str
             String::from_utf8_lossy(&output.stdout)
         )
     });
-    // Empty PreToolUse results deny tools; ask preserves the provider's normal grants.
-    let expected = if event == "agent.tool.starting" {
-        serde_json::json!({"decision": "ask"})
-    } else {
-        serde_json::json!({})
-    };
-    assert_eq!(response, expected, "{command}");
+    assert_eq!(response, serde_json::json!({}), "{command}: {event}");
 }
 
 #[test]
-fn antigravity_hooks_preserve_permissions_in_native_windows_dispatch() {
+fn antigravity_hooks_do_not_intercept_permissions_in_native_windows_dispatch() {
     let manifest: Value =
         serde_json::from_str(include_str!("../wt-agent-hooks/antigravity/hooks.json")).unwrap();
     for (event, command) in antigravity_hook_commands(&manifest) {
@@ -1700,7 +1695,7 @@ fn antigravity_hooks_preserve_permissions_in_native_windows_dispatch() {
 }
 
 #[test]
-fn antigravity_hooks_preserve_permissions_in_cmd_shell_dispatch() {
+fn antigravity_hooks_do_not_intercept_permissions_in_cmd_shell_dispatch() {
     let manifest: Value =
         serde_json::from_str(include_str!("../wt-agent-hooks/antigravity/hooks.json")).unwrap();
     for (event, command) in antigravity_hook_commands(&manifest) {
@@ -2386,12 +2381,12 @@ fn native_hook_bundle_versions_match_their_marketplaces() {
         (
             "antigravity",
             include_str!("../wt-agent-hooks/antigravity/intelligent-terminal.json"),
-            "0.1.3",
+            "0.1.4",
         ),
         (
             "antigravity-wsl",
             include_str!("../wt-agent-hooks/antigravity-wsl/intelligent-terminal.json"),
-            "0.1.3",
+            "0.1.4",
         ),
     ];
     for (provider, manifest, expected_release) in manifests {
@@ -5625,6 +5620,18 @@ fn decide_copilot_and_claude_upgrade_via_update_plugin() {
         let a = decide_upgrade(cli, Some("0.1.1".parse().unwrap()), Some(&info), None);
         assert_eq!(a, UpgradeAction::UpdatePlugin, "cli={cli:?}");
     }
+}
+
+#[test]
+fn decide_antigravity_013_upgrade_via_update_plugin() {
+    let info = installed("0.1.3", true);
+    let action = decide_upgrade(
+        CliKind::Antigravity,
+        Some("0.1.4".parse().unwrap()),
+        Some(&info),
+        None,
+    );
+    assert_eq!(action, UpgradeAction::UpdatePlugin);
 }
 
 #[test]

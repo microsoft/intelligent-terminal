@@ -17,8 +17,13 @@ class CiNativeGraphTests(unittest.TestCase):
 
     def test_single_build_then_sibling_consumers_with_independent_rust(self):
         self.assertEqual({"performance-scope", "cpp", "cpp-tests", "axe", "rust"}, set(self.jobs))
+        self.assertEqual("${{ steps.scope.outputs.skip_builds }}",
+                         self.jobs["performance-scope"]["outputs"]["skip_builds"])
         for job in ("cpp", "rust"):
             self.assertEqual("performance-scope", self.jobs[job]["needs"])
+            self.assertEqual("${{ !cancelled() && (needs.performance-scope.result != 'success' || "
+                             "needs.performance-scope.outputs.skip_builds != 'true') }}", self.jobs[job]["if"])
+            self.assertEqual("needs.performance-scope.result != 'success'", self.jobs[job]["steps"][0]["if"])
         for job in ("cpp-tests", "axe"):
             self.assertEqual(["cpp"], self.jobs[job]["needs"])
         self.assertIn("!cancelled() && needs.cpp.outputs.units == 'true'", self.jobs["cpp-tests"]["if"])
@@ -110,14 +115,15 @@ class CiNativeGraphTests(unittest.TestCase):
         self.assertEqual("ci-accessibility-native-${{ github.run_id }}-${{ github.run_attempt }}",
                          upload["with"]["name"])
 
-    def test_retained_instruction_categories_can_start_required_ci(self):
+    def test_all_paths_trigger_ci_without_changing_accessibility_relevance(self):
         patterns = (
             ".github/**", "**/.github/**", "**/AGENTS.md", "**/CLAUDE.md", "**/GEMINI.md",
             "**/copilot-instructions.md", "**/SKILL.md", "**/*.instructions.md",
             "**/*.agent.md", "**/.mcp.json", "**/.claude/**", "**/.copilot/**",
             "**/.agents/**", "**/.gemini/**",
         )
-        paths = self.ci[True]["pull_request"]["paths"]
+        self.assertNotIn("paths", self.ci[True]["pull_request"])
+        self.assertNotIn("paths-ignore", self.ci[True]["pull_request"])
         # Instruction-only changes classified for review must be able to start
         # its authoritative CI prerequisite, at both root and nested paths.
         examples = [pattern.removeprefix("**/").replace("**", "nested/file").replace("*", "review")
@@ -130,10 +136,6 @@ class CiNativeGraphTests(unittest.TestCase):
              "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(relevantPath)));",
              json.dumps(examples)], text=True))
         self.assertEqual([True] * len(examples), classified)
-        for pattern in patterns:
-            with self.subTest(pattern=pattern):
-                self.assertIn(pattern, paths)
-        self.assertNotIn("doc/**", paths)
 
     def test_domain_procedure_delegates_execution_but_retains_evidence_and_repairs(self):
         skill = (ROOT / ".github/skills/pr-accessibility/SKILL.md").read_text(encoding="utf-8")
@@ -166,16 +168,44 @@ class CiNativeGraphTests(unittest.TestCase):
                          accessibility["concurrency"]["group"])
         jobs = accessibility["jobs"]
         gate = jobs["publication-admission"]
-        self.assertIn(gate["needs"], ("agent", ["agent"]))
+        self.assertIn("agent", gate["needs"])
         checkout = next(step for step in gate["steps"] if step.get("uses", "").startswith("actions/checkout@"))
         self.assertEqual("${{ github.workflow_sha }}", checkout["with"]["ref"])
         boundary = next(step for step in gate["steps"]
-                        if step.get("name") == "Recheck CI freshness at publication boundary")
-        self.assertIn("verifyCiSecurity({", boundary["run"])
-        self.assertIn('producerJob: "native / Native accessibility / Native Axe.Windows smoke"', boundary["run"])
+                        if step.get("name", "").startswith("Recheck CI freshness at publication boundary"))
+        script = boundary["run"]
+        self.assertIn("verifyCiSecurity({", script)
+        self.assertIn('producerJob: "native / Native accessibility / Native Axe.Windows smoke"', script)
         self.assertEqual("${{ github.event.inputs.ci_run_attempt }}", boundary["env"]["CI_RUN_ATTEMPT"])
         self.assertIn("publication-admission", jobs["safe_outputs"]["needs"])
         self.assertIn("needs.publication-admission.result == 'success'", jobs["safe_outputs"]["if"])
+
+    def test_failed_accessibility_push_cannot_checkpoint_a_deep_review(self):
+        worker = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8"))
+        jobs = worker["jobs"]
+        self.assertNotIn("checkpoints", jobs["safe_outputs"]["needs"])
+        checkpoint = jobs["checkpoints"]
+        self.assertIn("safe_outputs", checkpoint["needs"])
+        publish = checkpoint["steps"][-1]
+        self.assertEqual("${{ needs.safe_outputs.result == 'success' }}", publish["env"]["PUBLISH_DEEP"])
+        self.assertEqual("${{ needs.safe_outputs.outputs.push_commit_sha }}", publish["env"]["PUSHED_SHA"])
+        script = publish["with"]["script"]
+        self.assertIn("PUBLISH_DEEP === 'true' && (PUSH_REQUESTED !== 'true' || pushDelivered)", script)
+        self.assertIn("pr.head.sha !== liveHead", script)
+
+    def test_compiled_worker_routes_cached_triage_when_deep_review_is_still_needed(self):
+        workflows = ROOT / ".github/workflows"
+        worker, triage = (yaml.safe_load((workflows / f"{name}.lock.yml").read_text(encoding="utf-8"))
+                          for name in ("ghaw-pr-accessibility", "ghaw-accessibility-triage"))
+        jobs = worker["jobs"]
+        self.assertIn("needs.admission.outputs.triage_mode != 'skip'", jobs["triage"]["if"])
+        self.assertIn("needs.admission.outputs.triage_mode == 'skip'", jobs["triage-route"]["if"])
+        self.assertIn("needs.triage.result == 'success'", jobs["triage-route"]["if"])
+        self.assertIn("!cancelled()", jobs["agent"]["if"])
+        self.assertIn("needs.admission.outputs.mode != 'skip'", jobs["agent"]["if"])
+        for field in ("review_mode", "review_base_sha", "prior_comment_id"):
+            self.assertIn(field, jobs["triage"]["with"])
+            self.assertIn(field, triage[True]["workflow_call"]["inputs"])
 
 
 if __name__ == "__main__":

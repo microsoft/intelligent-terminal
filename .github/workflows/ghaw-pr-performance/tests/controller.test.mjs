@@ -27,11 +27,11 @@ function expression(value, { needs = {}, github = {}, steps = {}, job = {}, canc
         needs, github, steps, job, () => cancelled);
 }
 
-function publicationAllowed(result, applicable = 'true', cancelled = false) {
+function publicationAllowed(result, applicable = 'true', cancelled = false, review_mode = 'full') {
     const condition = workflowJob('publish-report').match(/^ {4}if: (.+)$/m)?.[1];
     assert.ok(condition, 'publication must explicitly handle failed and cancelled reviews');
     return expression(condition, {
-        needs: { 'performance-review': { result, outputs: { applicable } } }, cancelled,
+        needs: { 'performance-review': { result, outputs: { applicable, review_mode } } }, cancelled,
     });
 }
 
@@ -92,6 +92,55 @@ function temporaryDirectory(prefix) {
     fs.mkdirSync(generated, { recursive: true });
     return fs.mkdtempSync(path.join(generated, prefix));
 }
+
+test('planner skips an out-of-scope push and uses delta for a subsequent source change', async t => {
+    const root = temporaryDirectory('performance-incremental-');
+    const original = process.cwd();
+    t.after(() => { process.chdir(original); fs.rmSync(root, { recursive: true, force: true }); });
+    process.chdir(root);
+    const git = args => execFileSync('git', args, { encoding: 'utf8' }).trim();
+    git(['init', '--quiet']);
+    const commit = () => {
+        git(['add', '--all']);
+        git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'fixture']);
+        return git(['rev-parse', 'HEAD']);
+    };
+    fs.mkdirSync('src');
+    fs.writeFileSync('src/worker.cpp', 'baseline\n');
+    const base = commit();
+    fs.writeFileSync('src/worker.cpp', 'reviewed\n');
+    const prior = commit();
+    fs.writeFileSync('README.md', 'documentation only\n');
+    const docs = commit();
+    fs.writeFileSync('src/worker.cpp', 'changed\n');
+    const source = commit();
+    const script = new AsyncFunction('github', 'context', 'core', 'process', 'require',
+        extract('Plan incremental AI review'));
+    const comment = { id: 77, user: { login: 'github-actions[bot]' }, body: [
+        '<!-- ghaw-pr-performance -->', `<!-- reviewed-head: ${prior} -->`,
+        `<!-- comparison-base: ${base} -->`, '<!-- review-state: complete -->',
+        '<!-- ghaw-pr-performance-run:100:1 -->',
+    ].join('\n') };
+    const plan = async (head, checkpoint = comment, comments = [checkpoint]) => {
+        const outputs = {};
+        const github = { rest: { issues: { listComments: 'comments' } }, async paginate() { return comments; } };
+        await script(github, { repo: { owner: 'owner', repo: 'repo' } }, {
+            setOutput(name, value) { outputs[name] = value; }, info() {},
+        }, { env: { GITHUB_WORKSPACE: original, PR_NUMBER: '42', BASE_SHA: base, HEAD_SHA: head,
+            APPLICABLE: 'true' } }, createRequire(import.meta.url));
+        return outputs;
+    };
+    assert.deepEqual(await plan(docs), {
+        mode: 'skip', review_base_sha: prior, prior_comment_id: '77', applicable: 'true',
+    });
+    assert.deepEqual(await plan(source), {
+        mode: 'delta', review_base_sha: prior, prior_comment_id: '77', applicable: 'true',
+    });
+    assert.deepEqual(await plan(source, { ...comment, body: comment.body.replace('state: complete', 'state: incomplete') }), {
+        mode: 'full', review_base_sha: base, prior_comment_id: '', applicable: 'true',
+    });
+    assert.equal((await plan(prior, comment, [comment, { ...comment, id: 76 }])).mode, 'full');
+});
 
 test('controller loads its helper from the workflow revision when the PR base predates it', t => {
     const root = temporaryDirectory('performance-controller-checkout-');
@@ -189,7 +238,7 @@ test('preparation reads metadata only from the owning repository and preserves i
 async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead = 'a'.repeat(40),
     outcome = 'success', comments = [], failComment = false, commentSequence, headSequence,
     store = { comments: structuredClone(comments) }, runId = 100, runAttempt = '1',
-    workerRunId = '101', afterCommentRead } = {}) {
+    workerRunId = '101', afterCommentRead, reviewMode = 'full', currentBase = 'b'.repeat(40), currentBaseRef = 'main' } = {}) {
     const root = temporaryDirectory('performance-delivery-');
     const checks = [];
     const posted = [];
@@ -223,7 +272,8 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
             updateComment: writeComment,
         },
         pulls: { async get() {
-            return { data: { head: { sha: headSequence?.[Math.min(headRead++, headSequence.length - 1)] ?? currentHead } } };
+            return { data: { head: { sha: headSequence?.[Math.min(headRead++, headSequence.length - 1)] ?? currentHead },
+                base: { sha: currentBase, ref: currentBaseRef } } };
         } },
     }, async paginate() {
         const snapshot = structuredClone(commentSequence?.[Math.min(commentRead, commentSequence.length - 1)] ?? store.comments);
@@ -249,8 +299,10 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
     try {
         await reportScript(github, { repo: { owner: 'owner', repo: 'repo' }, runId }, core, {
             env: { GITHUB_RUN_ATTEMPT: runAttempt, GITHUB_WORKSPACE: process.cwd(), RUNNER_TEMP: root,
-                PR_NUMBER: '42', WORKER_RUN_ID: workerRunId, RUN_OUTCOME: outcome,
-                REVIEWED_HEAD_SHA: 'a'.repeat(40),
+                PR_NUMBER: '42', WORKER_RUN_ID: workerRunId, RUN_OUTCOME: outcome, REVIEW_MODE: reviewMode,
+                REVIEWED_HEAD_SHA: 'a'.repeat(40), COMPARISON_BASE_SHA: 'c'.repeat(40),
+                EXPECTED_BASE_SHA: 'b'.repeat(40), EXPECTED_BASE_REF: 'main',
+                CI_RUN_ID: '99', CI_RUN_ATTEMPT: '3',
                 CONTROLLER_RUN_URL: `https://github.com/owner/repo/actions/runs/${runId}`,
                 WORKER_RUN_URL: workerRunId ? 'https://github.com/owner/repo/actions/runs/101' : '',
                 WORKER_CONCLUSION: workerRunId ? outcome : '' },
@@ -314,6 +366,8 @@ test('publication continues after a failed writer without turning its check gree
 });
 
 test('publication handles failed reviews but skips cancelled, skipped and inapplicable reviews', () => {
+    assert.equal(publicationAllowed('success', 'true', false, 'skip'), true, 'publish the current-head native result');
+    assert.equal(publicationAllowed('failure', 'true', false, 'skip'), true, 'native failures still report');
     for (const result of ['success', 'failure', 'cancelled', 'skipped']) {
         for (const applicable of ['true', 'false', '']) {
             const expected = applicable === 'true' && ['success', 'failure'].includes(result);
@@ -334,13 +388,31 @@ test('publication handles failed reviews but skips cancelled, skipped and inappl
     }
 });
 
+test('AI skip publishes current native status without changing the prior Conversation report', async () => {
+    const comments = [{ id: 77, body: '<!-- ghaw-pr-performance -->\nPrior verdict' }];
+    for (const outcome of ['success', 'failure']) {
+        const result = await reportRun(undefined, { reviewMode: 'skip', outcome, comments });
+        assert.equal(result.error, undefined);
+        assert.equal(result.check.head_sha, 'a'.repeat(40));
+        assert.equal(result.check.conclusion, outcome);
+        assert.match(result.check.output.summary, /Prior AI verdict retained/);
+        assert.deepEqual(result.posted, []);
+        assert.deepEqual(result.store.comments, comments);
+    }
+    for (const drift of [{ currentHead: 'b'.repeat(40) }, { currentBase: 'c'.repeat(40) }, { currentBaseRef: 'release' }]) {
+        const stale = await reportRun(undefined, { reviewMode: 'skip', ...drift });
+        assert.equal(stale.check, undefined);
+        assert.match(stale.warnings[0], /PR head or base changed/);
+    }
+});
+
 test('publication has its own trusted checkout and receives producer outputs rather than its own job status', () => {
     const review = workflowJob('performance-review');
     const publisher = workflowJob('publish-report');
     assert.match(publisher, /uses: actions\/checkout@[^\r\n]+\r?\n\s+with:\r?\n\s+ref: \$\{\{ github\.workflow_sha \}\}/);
     assert.match(publisher, /persist-credentials: false/);
     for (const [output, step] of [
-        ['applicable', 'gate.outputs.applicable'],
+        ['applicable', 'plan.outputs.applicable'],
         ['worker_run_id', 'worker.outputs.run_id'],
         ['worker_run_url', 'worker.outputs.run_url'],
         ['worker_conclusion', 'worker.outputs.conclusion'],
@@ -348,9 +420,9 @@ test('publication has its own trusted checkout and receives producer outputs rat
         const value = review.match(new RegExp(`^ {6}${output}: (.+)$`, 'm'))?.[1];
         assert.ok(value, `producer output missing: ${output}`);
         assert.equal(expression(value, { steps: {
-            gate: { outputs: { applicable: 'true' } },
+            plan: { outputs: { applicable: 'true' } },
             worker: { outputs: { run_id: '101', run_url: 'worker-url', conclusion: 'failure' } },
-        } }), { 'gate.outputs.applicable': 'true', 'worker.outputs.run_id': '101',
+        } }), { 'plan.outputs.applicable': 'true', 'worker.outputs.run_id': '101',
             'worker.outputs.run_url': 'worker-url', 'worker.outputs.conclusion': 'failure' }[step]);
     }
     const env = publisher.match(/name: Publish linked PR run report[\s\S]*?\r?\n {8}env:\r?\n([\s\S]*?)\r?\n {8}with:/)?.[1];
@@ -384,6 +456,7 @@ test('failed reviews still publish their failure even without a correlated worke
         const result = await reportRun(undefined, { outcome: 'failure', workerRunId });
         assert.equal(result.error, undefined);
         assert.equal(result.check.conclusion, 'failure');
+        assert.equal(result.store.comments[0].body.split('\n')[3], '<!-- review-state: incomplete -->');
         assert.match(result.store.comments[0].body, /Run outcome: \*\*failure\*\*/);
         assert.match(result.store.comments[0].body, /Summary delivery: \*\*missing/);
     }
@@ -397,6 +470,11 @@ test('controller delivers the agent table, separate commit links and one shared 
     assert.equal(result.initialConclusion, 'action_required');
     assert.equal(result.check.conclusion, 'success');
     assert.equal(result.posted.length, 1);
+    assert.deepEqual(result.posted[0].body.split('\n', 5), [
+        '<!-- ghaw-pr-performance -->', `<!-- reviewed-head: ${'a'.repeat(40)} -->`,
+        `<!-- comparison-base: ${'c'.repeat(40)} -->`, '<!-- review-state: complete -->',
+        '<!-- ghaw-pr-performance-run:100:1 -->',
+    ]);
     assert.ok(result.posted[0].body.endsWith(markdown));
     assert.equal(result.posted[0].body.match(/without build\/test/g).length, 1);
     assert.doesNotMatch(result.posted[0].body, /Validated repair|review result: \*\*fixed/);
@@ -482,7 +560,8 @@ test('worker/controller source contains no build/test, proposal renderer or nati
     assert.match(workflow, /readReviewSummary/);
 });
 
-async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchError, cancelError } = {}) {
+async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchError, cancelError,
+    reviewMode = 'full', nativeAnalysis = 'true' } = {}) {
     const dispatch = new AsyncFunction('github', 'context', 'core', 'process', 'setTimeout',
         extract('Dispatch and wait for isolated worker'));
     const head = 'a'.repeat(40);
@@ -492,6 +571,7 @@ async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchE
     const calls = [];
     const outputs = {};
     const warnings = [];
+    const summaries = [];
     const waits = [];
     const reads = { list: 0, run: 0, jobs: 0 };
     const workflowSha = 'd'.repeat(40);
@@ -545,13 +625,16 @@ async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchE
     try {
         await dispatch(github, { repo: { owner: 'owner', repo: 'repo' }, runId: 100,
             payload: { repository: { default_branch: 'main' } } },
-        { setOutput(name, value) { outputs[name] = value; }, warning(message) { warnings.push(message); } },
+        { setOutput(name, value) { outputs[name] = value; }, warning(message) { warnings.push(message); },
+            summary: { addRaw(text) { summaries.push(text); return this; }, async write() {} } },
         { env: { GITHUB_RUN_ATTEMPT: '2', PR_NUMBER: '42', CI_RUN_ID: '99', CI_RUN_ATTEMPT: '3',
             EXPECTED_HEAD_SHA: head, EXPECTED_BASE_SHA: base,
-            COMPARISON_BASE_SHA: mergeBase, HEAD_REF: 'feature', BASE_REF: 'main', HEAD_REPO: 'owner/repo' } },
+            COMPARISON_BASE_SHA: mergeBase, HEAD_REF: 'feature', BASE_REF: 'main', HEAD_REPO: 'owner/repo',
+            REVIEW_MODE: reviewMode, REVIEW_BASE_SHA: reviewMode === 'full' ? mergeBase : head,
+            PRIOR_COMMENT_ID: reviewMode === 'full' ? '' : '77', NATIVE_ANALYSIS: nativeAnalysis } },
         (callback, delay) => { waits.push(delay); callback(); });
     } catch (caught) { error = caught; }
-    return { calls, outputs, warnings, waits, reads, error, head, base, mergeBase, dispatchId, agent };
+    return { calls, outputs, warnings, summaries, waits, reads, error, head, base, mergeBase, dispatchId, agent };
 }
 
 test('controller dispatches only the repair worker with immutable pull-request context and correlates its run', async () => {
@@ -571,6 +654,7 @@ test('controller dispatches only the repair worker with immutable pull-request c
     assert.equal(inputs.ci_run_id, '99');
     assert.equal(inputs.ci_run_attempt, '3');
     assert.equal(inputs.comparison_base_sha, mergeBase);
+    assert.equal(inputs.review_base_sha, mergeBase);
     assert.deepEqual(JSON.parse(inputs.aw_context), {
         run_id: '100', workflow_id: 'ghaw-pr-performance-controller',
         item_type: 'pull_request', item_number: 42, repo: 'owner/repo',
@@ -610,6 +694,24 @@ test('controller waits for completed agent-step visibility but still rejects mis
     const missing = await workerRun({ jobsSequence: [[]] });
     assert.match(missing.error.message, /did not complete the agent execution step/);
     assert.equal(missing.reads.jobs, 3);
+});
+
+test('planned AI skip succeeds only with preparation and the expected native result', async () => {
+    const agent = { name: 'agent', conclusion: 'skipped' };
+    const prepare = { name: 'prepare', conclusion: 'success' };
+    const native = { name: 'native_analysis', conclusion: 'success' };
+    const skipped = await workerRun({ reviewMode: 'skip', jobsSequence: [[agent, prepare, native]] });
+    assert.equal(skipped.error, undefined);
+    assert.match(skipped.summaries[0], /prior verdict retained/);
+    assert.equal(skipped.calls[0][1].inputs.prior_comment_id, '77');
+    const nativeSkipped = { ...native, conclusion: 'skipped' };
+    const notNeeded = await workerRun({ reviewMode: 'skip', nativeAnalysis: 'false',
+        jobsSequence: [[agent, prepare, nativeSkipped]] });
+    assert.equal(notNeeded.error, undefined);
+    const missingNative = await workerRun({ reviewMode: 'skip', jobsSequence: [[agent, prepare, nativeSkipped]] });
+    assert.match(missingNative.error.message, /did not complete native checks/);
+    const unexpected = await workerRun({ reviewMode: 'delta', jobsSequence: [[agent, prepare, native]] });
+    assert.match(unexpected.error.message, /did not complete the agent execution step/);
 });
 
 test('controller handles a cancellation conflict only when the worker actually completed', async () => {
