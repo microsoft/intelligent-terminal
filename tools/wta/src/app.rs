@@ -1571,8 +1571,7 @@ pub struct App {
     pub agent_sessions: crate::agent_sessions::AgentSessionRegistry,
     origin_lookup: Option<app_events::AgentPaneOriginLookup>,
     origin_lookup_queued: bool,
-    #[cfg(test)]
-    origin_index_path: Option<std::path::PathBuf>,
+    origin_store: crate::agent_pane_origin::OriginStore,
     /// Whether the connected ACP agent advertised the `loadSession`
     /// capability in its initialize response. Used by the
     /// session management view's Enter handler to short-circuit
@@ -1893,8 +1892,7 @@ impl App {
             agent_sessions: crate::agent_sessions::AgentSessionRegistry::new(),
             origin_lookup: None,
             origin_lookup_queued: false,
-            #[cfg(test)]
-            origin_index_path: None,
+            origin_store: Default::default(),
             agent_supports_load_session: false,
             agent_supports_image: false,
             sessions_origin_filter: resolve_sessions_origin_filter(),

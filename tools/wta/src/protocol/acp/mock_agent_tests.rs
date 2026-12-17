@@ -555,7 +555,7 @@ fn connect_with(
         ),
         hidden_tool_calls: Mutex::new(HashMap::new()),
         origin_scope: std::sync::OnceLock::new(),
-        origin_append_probe: Default::default(),
+        origin_store: Default::default(),
     });
     let wta = WtaClient { state };
 
@@ -1000,7 +1000,7 @@ fn connect_for_dispatch(behavior: MockBehavior) -> DispatchHarness {
         proposal_channels: Arc::clone(&proposal_channels),
         hidden_tool_calls: Mutex::new(HashMap::new()),
         origin_scope: std::sync::OnceLock::new(),
-        origin_append_probe: Default::default(),
+        origin_store: Default::default(),
     });
     let wta = WtaClient { state };
 
@@ -3836,12 +3836,7 @@ async fn bootstrap_gate_rejects_reset_queued_during_origin_append_on_live_transp
             ));
             let lock = std::fs::File::create(&path).unwrap();
             lock.lock().unwrap();
-            let started = Arc::new(tokio::sync::Notify::new());
-            h.client
-                .state
-                .origin_append_probe
-                .set((path.clone(), Arc::clone(&started)))
-                .unwrap();
+            let started = h.client.state.origin_store.set_test_path(path.clone());
             let (drop_tx, mut drop_rx) = mpsc::unbounded_channel();
             let aliases = Arc::new(Mutex::new(HashMap::from([(
                 "before-drag".into(),
@@ -3932,12 +3927,7 @@ async fn new_session_waits_for_origin_append_and_rechecks_tab_binding() {
                     .join(format!("acp-origin-test-{}.jsonl", uuid::Uuid::new_v4()));
                 let lock = std::fs::File::create(&path).unwrap();
                 lock.lock().unwrap();
-                let started = Arc::new(tokio::sync::Notify::new());
-                h.client
-                    .state
-                    .origin_append_probe
-                    .set((path.clone(), Arc::clone(&started)))
-                    .unwrap();
+                let started = h.client.state.origin_store.set_test_path(path.clone());
                 let (tab_to_session, in_flight, memo) = fresh_dispatch_state();
                 let aliases = Arc::new(Mutex::new(HashMap::new()));
                 let generations = Arc::new(Mutex::new(HashMap::new()));
@@ -4107,7 +4097,7 @@ async fn new_session_waits_for_origin_append_and_rechecks_tab_binding() {
                     if let Some(lock) = held {
                         assert_eq!(lock.metadata().unwrap().len(), 0);
                         drop(lock);
-                        super::flush_agent_pane_origins().await;
+                        crate::agent_pane_origin::flush_agent_pane_origins().await;
                         let records: Vec<_> = std::fs::read_to_string(&path)
                             .unwrap()
                             .lines()
@@ -6257,7 +6247,7 @@ fn bare_client() -> (WtaClient, mpsc::UnboundedReceiver<AppEvent>) {
         ),
         hidden_tool_calls: Mutex::new(HashMap::new()),
         origin_scope: std::sync::OnceLock::new(),
-        origin_append_probe: Default::default(),
+        origin_store: Default::default(),
     });
     (WtaClient { state }, event_rx)
 }

@@ -2795,7 +2795,7 @@ async fn agent_pane_origin_lock_allows_input_and_redraw_before_unlock() {
     app.state = ConnectionState::Connected;
     app.pane_id = Some(pane.into());
     app.current_agent_id = "copilot".into();
-    app.origin_index_path = Some(path.clone());
+    app.origin_store.set_test_path(path.clone());
     let (tx, mut rx) = mpsc::unbounded_channel();
     app.set_event_tx(tx);
 
@@ -2873,7 +2873,7 @@ fn agent_pane_origin_lock_releases_blocking_worker_on_helper_exit() {
         let mut app = test_app();
         app.pane_id = Some(pane.into());
         app.current_agent_id = "copilot".into();
-        app.origin_index_path = Some(path.clone());
+        app.origin_store.set_test_path(path.clone());
         let (tx, rx) = mpsc::unbounded_channel();
         app.set_event_tx(tx);
         app.handle_event(agent_pane_origin_hook(pane, "locked-session"));
@@ -2905,10 +2905,11 @@ async fn agent_pane_origin_recorded_after_a_miss_preserves_qualified_origin() {
     let mut app = test_app();
     app.pane_id = Some(pane.into());
     app.current_agent_id = "copilot".into();
-    app.origin_index_path = Some(std::path::PathBuf::from(format!(
-        "nonexistent-origin-{}.jsonl",
-        uuid::Uuid::new_v4()
-    )));
+    app.origin_store
+        .set_test_path(std::path::PathBuf::from(format!(
+            "nonexistent-origin-{}.jsonl",
+            uuid::Uuid::new_v4()
+        )));
     let (tx, mut rx) = mpsc::unbounded_channel();
     app.set_event_tx(tx);
     app.handle_event(agent_pane_origin_hook(pane, sid));

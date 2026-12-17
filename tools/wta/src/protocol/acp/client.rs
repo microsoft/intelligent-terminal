@@ -726,46 +726,7 @@ struct ClientState {
     proposal_channels: Arc<crate::agent_tools::action_proposal::channel::ProposalChannelManager>,
     hidden_tool_calls: std::sync::Mutex<HashMap<(String, String), HiddenToolCall>>,
     origin_scope: std::sync::OnceLock<crate::agent_pane_origin::OriginScope>,
-    #[cfg(test)]
-    origin_append_probe: std::sync::OnceLock<(std::path::PathBuf, Arc<tokio::sync::Notify>)>,
-}
-
-// One FIFO across reconnects. A dedicated thread, unlike a spawn_blocking
-// task, cannot hold Tokio runtime shutdown hostage to a stuck file lock.
-type OriginAppend = Box<dyn FnOnce() + Send>;
-static ORIGIN_WRITER: std::sync::OnceLock<std::io::Result<std::sync::mpsc::Sender<OriginAppend>>> =
-    std::sync::OnceLock::new();
-const ORIGIN_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
-
-fn start_origin_writer() -> std::io::Result<std::sync::mpsc::Sender<OriginAppend>> {
-    let (tx, rx) = std::sync::mpsc::channel::<OriginAppend>();
-    std::thread::Builder::new()
-        .name("origin-writer".into())
-        .spawn(move || {
-            for append in rx {
-                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(append)).is_err() {
-                    tracing::warn!(target: "agent_pane_origin", "origin append worker panicked");
-                }
-            }
-        })?;
-    Ok(tx)
-}
-
-pub(crate) async fn flush_agent_pane_origins() {
-    let Some(Ok(writer)) = ORIGIN_WRITER.get() else {
-        return;
-    };
-    // A marker after the last accepted append covers both queued and active writes.
-    let (done, rx) = tokio::sync::oneshot::channel();
-    if writer
-        .send(Box::new(move || {
-            let _ = done.send(());
-        }))
-        .is_err()
-        || !matches!(tokio::time::timeout(ORIGIN_WAIT, rx).await, Ok(Ok(())))
-    {
-        tracing::warn!(target: "agent_pane_origin", "origin appends did not drain before helper exit");
-    }
+    origin_store: crate::agent_pane_origin::OriginStore,
 }
 
 async fn record_agent_pane_origin(
@@ -773,67 +734,19 @@ async fn record_agent_pane_origin(
     session_id: &str,
     pane_session_id: Option<&str>,
 ) {
-    let deadline = tokio::time::Instant::now() + ORIGIN_WAIT;
-    let writer = match ORIGIN_WRITER.get_or_init(start_origin_writer) {
-        Ok(writer) => writer,
-        Err(error) => {
-            tracing::warn!(target: "agent_pane_origin", %session_id, %error, "cannot start origin writer");
-            return;
-        }
-    };
-    let scope = state.origin_scope.get().cloned();
-    let sid = session_id.to_owned();
-    let pane_id = pane_session_id.map(str::to_owned);
     let tx = state.event_tx.clone();
-    #[cfg(test)]
-    let probe = state.origin_append_probe.get().cloned();
-    let (done, rx) = tokio::sync::oneshot::channel();
-    let append = Box::new(move || {
-        if let Some(scope) = scope {
-            let append = || {
-                crate::agent_pane_origin::append_default_qualified(&scope, &sid, pane_id.as_deref())
-            };
-            #[cfg(test)]
-            let recorded = if let Some((path, started)) = probe {
-                started.notify_one();
-                crate::agent_pane_origin::append_qualified_to(
-                    &path,
-                    &scope,
-                    &sid,
-                    pane_id.as_deref(),
-                )
-                .expect("test origin append");
-                true
-            } else {
-                append()
-            };
-            #[cfg(not(test))]
-            let recorded = append();
-            if recorded {
-                if let (Some(pane_id), Some(key)) = (pane_id, scope.row_key(&sid)) {
-                    // The hook can precede persistence and its lookup may have missed.
-                    let _ = tx.send(AppEvent::AgentPaneOriginRecorded { pane_id, key });
-                }
-            }
-        } else {
-            crate::agent_pane_origin::append_default(&sid, pane_id.as_deref());
-        }
-        let _ = done.send(());
-    });
-    if writer.send(append).is_err() {
-        tracing::warn!(target: "agent_pane_origin", %session_id, "origin writer stopped");
-        return;
-    }
-    // Only the binding wait expires. Never cancel or resubmit the append.
-    match tokio::time::timeout_at(deadline, rx).await {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => {
-            tracing::warn!(target: "agent_pane_origin", %session_id, %error, "origin append worker failed")
-        }
-        Err(_) => {
-            tracing::warn!(target: "agent_pane_origin", %session_id, "binding while origin append remains pending")
-        }
-    }
+    state
+        .origin_store
+        .record(
+            state.origin_scope.get(),
+            session_id,
+            pane_session_id,
+            move |pane_id, key| {
+                // The hook can precede persistence and its lookup may have missed.
+                let _ = tx.send(AppEvent::AgentPaneOriginRecorded { pane_id, key });
+            },
+        )
+        .await;
 }
 
 #[derive(Default)]
@@ -3289,8 +3202,7 @@ pub async fn run_acp_client_over_pipe(
         proposal_channels: Arc::clone(&proposal_channels),
         hidden_tool_calls: std::sync::Mutex::new(std::collections::HashMap::new()),
         origin_scope: std::sync::OnceLock::new(),
-        #[cfg(test)]
-        origin_append_probe: Default::default(),
+        origin_store: Default::default(),
     });
     let client = WtaClient {
         state: state.clone(),
@@ -6922,7 +6834,7 @@ mod tests {
             proposal_channels: manager,
             hidden_tool_calls: Mutex::new(HashMap::new()),
             origin_scope: std::sync::OnceLock::new(),
-            origin_append_probe: Default::default(),
+            origin_store: Default::default(),
         });
         (WtaClient { state }, event_rx)
     }
@@ -8383,7 +8295,7 @@ mod tests {
                 ),
                 hidden_tool_calls: std::sync::Mutex::new(std::collections::HashMap::new()),
                 origin_scope: std::sync::OnceLock::new(),
-                origin_append_probe: Default::default(),
+                origin_store: Default::default(),
             });
             (WtaClient { state }, rx)
         }

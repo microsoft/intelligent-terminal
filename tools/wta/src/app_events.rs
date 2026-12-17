@@ -76,17 +76,9 @@ impl App {
         }
         let key = lookup.key.clone();
         self.origin_lookup = Some(lookup);
-        #[cfg(test)]
-        let index_path = self.origin_index_path.clone();
+        let store = self.origin_store.clone();
         tokio::task::spawn_blocking(move || {
-            let cancelled = || tx.is_closed();
-            let load = || crate::agent_pane_origin::load_default_index_until(Some(&cancelled));
-            #[cfg(test)]
-            let index = index_path.map_or_else(load, |path| {
-                crate::agent_pane_origin::load_index_from_until(&path, Some(&cancelled))
-            });
-            #[cfg(not(test))]
-            let index = load();
+            let index = store.load_until(&|| tx.is_closed());
             let _ = tx.send(AppEvent::AgentPaneOriginLookupCompleted {
                 found: index.contains_key(&key),
             });

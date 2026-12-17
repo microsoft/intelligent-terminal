@@ -439,9 +439,11 @@ remain visible according to the requested origin filter.
 
 Agent-pane origin tracking is best effort. Each helper queues index writes in
 creation order and waits up to two seconds, including queue time, before binding
-the session. A delayed write stays queued and can correct a missed hook lookup
-when it completes. Hook lookups wait for the writer off the UI thread until the
-helper exits. On normal TUI shutdown the helper waits up to two seconds for
+the session. A delayed write stays queued. When the provider, location and pane
+are known, completion can correct a missed hook lookup. Legacy unscoped writes
+do not notify the UI because a raw session ID alone cannot identify the row.
+Hook lookups wait for the writer off the UI thread until the helper exits.
+On normal TUI shutdown the helper waits up to two seconds for
 pending writes and logs a warning if they have not drained. Records still
 pending at process exit can be lost; the queue is not durable.
 

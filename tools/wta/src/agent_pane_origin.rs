@@ -142,57 +142,129 @@ pub fn default_index_path() -> Option<PathBuf> {
     crate::runtime_paths::intelligent_terminal_root().map(|root| root.join(INDEX_FILENAME))
 }
 
-/// Append an `agent_pane` record for `session_id` to the default index.
-/// `pane_session_id` should be the WT pane GUID hosting the session
-/// (typically `std::env::var("WT_SESSION")`) — pass `None` only when it
-/// is genuinely unavailable.
-///
-/// Best-effort: any IO error is logged and discarded. The caller must
-/// not depend on the write succeeding — a failed append simply means the
-/// next history scan won't badge this session, which is graceful
-/// degradation rather than breakage.
-pub fn append_default(session_id: &str, pane_session_id: Option<&str>) {
-    let Some(path) = default_index_path() else {
-        tracing::warn!(
-            target: "agent_pane_origin",
-            session_id = %session_id,
-            "skipping append: no runtime root available",
-        );
+// One FIFO across reconnects. A dedicated thread, unlike a spawn_blocking
+// task, cannot hold Tokio runtime shutdown hostage to a stuck file lock.
+type OriginAppend = Box<dyn FnOnce() + Send>;
+static ORIGIN_WRITER: std::sync::OnceLock<std::io::Result<std::sync::mpsc::Sender<OriginAppend>>> =
+    std::sync::OnceLock::new();
+const ORIGIN_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+fn start_origin_writer() -> std::io::Result<std::sync::mpsc::Sender<OriginAppend>> {
+    let (tx, rx) = std::sync::mpsc::channel::<OriginAppend>();
+    std::thread::Builder::new()
+        .name("origin-writer".into())
+        .spawn(move || {
+            for append in rx {
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(append)).is_err() {
+                    tracing::warn!(target: "agent_pane_origin", "origin append worker panicked");
+                }
+            }
+        })?;
+    Ok(tx)
+}
+
+pub(crate) async fn flush_agent_pane_origins() {
+    let Some(Ok(writer)) = ORIGIN_WRITER.get() else {
         return;
     };
-    if let Err(err) = append_to(&path, session_id, pane_session_id) {
-        tracing::warn!(
-            target: "agent_pane_origin",
-            session_id = %session_id,
-            error = %err,
-            "failed to append origin record",
-        );
+    // A marker after the last accepted append covers both queued and active writes.
+    let (done, rx) = tokio::sync::oneshot::channel();
+    if writer
+        .send(Box::new(move || {
+            let _ = done.send(());
+        }))
+        .is_err()
+        || !matches!(tokio::time::timeout(ORIGIN_WAIT, rx).await, Ok(Ok(())))
+    {
+        tracing::warn!(target: "agent_pane_origin", "origin appends did not drain before helper exit");
     }
 }
 
-pub fn append_default_qualified(
-    scope: &OriginScope,
-    session_id: &str,
-    pane_session_id: Option<&str>,
-) -> bool {
-    let Some(path) = default_index_path() else {
-        tracing::warn!(
-            target: "agent_pane_origin",
-            session_id = %session_id,
-            "skipping qualified append: no runtime root available",
-        );
-        return false;
-    };
-    if let Err(err) = append_qualified_to(&path, scope, session_id, pane_session_id) {
-        tracing::warn!(
-            target: "agent_pane_origin",
-            session_id = %session_id,
-            error = %err,
-            "failed to append qualified origin record",
-        );
-        return false;
+#[derive(Clone, Default)]
+pub(crate) struct OriginStore {
+    #[cfg(test)]
+    test_path: std::sync::OnceLock<(PathBuf, std::sync::Arc<tokio::sync::Notify>)>,
+}
+
+impl OriginStore {
+    #[cfg(test)]
+    pub(crate) fn set_test_path(&self, path: PathBuf) -> std::sync::Arc<tokio::sync::Notify> {
+        let started = std::sync::Arc::new(tokio::sync::Notify::new());
+        self.test_path.set((path, started.clone())).unwrap();
+        started
     }
-    true
+
+    pub(crate) fn load_until(&self, cancelled: &dyn Fn() -> bool) -> OriginIndex {
+        #[cfg(test)]
+        if let Some((path, _)) = self.test_path.get() {
+            return load_index_from_until(path, Some(cancelled));
+        }
+        load_default_index_until(Some(cancelled))
+    }
+
+    fn append_path(&self) -> Option<PathBuf> {
+        #[cfg(test)]
+        if let Some((path, started)) = self.test_path.get() {
+            started.notify_one();
+            return Some(path.clone());
+        }
+        default_index_path()
+    }
+
+    pub(crate) async fn record(
+        &self,
+        scope: Option<&OriginScope>,
+        session_id: &str,
+        pane_session_id: Option<&str>,
+        on_recorded: impl FnOnce(String, crate::session_registry::HistoryRowKey) + Send + 'static,
+    ) {
+        let deadline = tokio::time::Instant::now() + ORIGIN_WAIT;
+        let writer = match ORIGIN_WRITER.get_or_init(start_origin_writer) {
+            Ok(writer) => writer,
+            Err(error) => {
+                tracing::warn!(target: "agent_pane_origin", %session_id, %error, "cannot start origin writer");
+                return;
+            }
+        };
+        let store = self.clone();
+        let scope = scope.cloned();
+        let sid = session_id.to_owned();
+        let pane_id = pane_session_id.map(str::to_owned);
+        let (done, rx) = tokio::sync::oneshot::channel();
+        let append = Box::new(move || {
+            if let Some(path) = store.append_path() {
+                let result = match &scope {
+                    Some(scope) => append_qualified_to(&path, scope, &sid, pane_id.as_deref()),
+                    None => append_to(&path, &sid, pane_id.as_deref()),
+                };
+                if let Err(error) = result {
+                    tracing::warn!(target: "agent_pane_origin", session_id = %sid, %error, "failed to append origin record");
+                } else if let (Some(pane_id), Some(scope)) = (pane_id, scope) {
+                    // Raw legacy IDs cannot identify a unique row for a late correction.
+                    if let Some(key) = scope.row_key(&sid) {
+                        on_recorded(pane_id, key);
+                    }
+                }
+            } else {
+                tracing::warn!(target: "agent_pane_origin", session_id = %sid, "skipping append: no runtime root available");
+            }
+            let _ = done.send(());
+        });
+        if writer.send(append).is_err() {
+            tracing::warn!(target: "agent_pane_origin", %session_id, "origin writer stopped");
+            return;
+        }
+        // Only the binding wait expires. Never cancel or resubmit the append.
+        match tokio::time::timeout_at(deadline, rx).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                tracing::warn!(target: "agent_pane_origin", %session_id, %error, "origin append worker failed")
+            }
+            Err(_) => {
+                tracing::warn!(target: "agent_pane_origin", %session_id, "binding while origin append remains pending")
+            }
+        }
+    }
 }
 
 /// Append an `agent_pane` record to a caller-supplied path. Public to
