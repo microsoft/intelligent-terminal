@@ -1756,6 +1756,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>અપડેટ ઉપલબ્ધ છે</value>
     <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
   </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>મને એક મહિના પછી યાદ અપાવો</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>અપડેટ માટેનું રિમાઇન્ડર સાચવી શકાયું નથી. પછીથી ફરી પ્રયાસ કરો.</value>
+  </data>
   <data name="SelfUpdatePreparing" xml:space="preserve">
     <value>અપડેટ તૈયાર થઈ રહ્યું છે...</value>
     <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>

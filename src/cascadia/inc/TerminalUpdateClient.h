@@ -23,6 +23,9 @@ namespace TerminalApp::SelfUpdate
         void Commit();
         void Cancel() noexcept;
 
+        static void RefreshAutomatic();
+        [[nodiscard]] static bool StartAutomatic(int show);
+
     private:
         struct Impl;
         std::unique_ptr<Impl> _impl;

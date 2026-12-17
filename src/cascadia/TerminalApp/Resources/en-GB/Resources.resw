@@ -845,6 +845,12 @@
     <value>Update available</value>
     <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
   </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Remind me in a month</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Couldn't save the update reminder. Try again later.</value>
+  </data>
   <data name="SelfUpdatePreparing" xml:space="preserve">
     <value>Preparing update...</value>
     <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>

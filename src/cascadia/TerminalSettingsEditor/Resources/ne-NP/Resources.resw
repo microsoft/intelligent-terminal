@@ -438,6 +438,14 @@
     <value>टर्मिनल सुरु हुँदा</value>
     <comment>Header for a control to select how the terminal should load its first window.</comment>
   </data>
+  <data name="Globals_AutomaticallyInstallUpdates.Header" xml:space="preserve">
+    <value>अद्यावधिकहरू स्वचालित रूपमा स्थापना गर्नुहोस्</value>
+    <comment>Label for an off-by-default toggle in Startup settings that opts in to automatic Terminal updates.</comment>
+  </data>
+  <data name="Globals_AutomaticallyInstallUpdates.HelpText" xml:space="preserve">
+    <value>पृष्ठभूमिमा अद्यावधिकहरू डाउनलोड गर्छ र अर्को पटक टर्मिनल खोल्दा यसको अरू कुनै इन्स्ट्यान्स चलिरहेको छैन भने ती स्थापना गर्छ।</value>
+    <comment>The update is applied only on a fresh launch when no other Terminal processes (including those without visible windows) are running. It never closes running work. Terminal is the app name; follow existing terminology for this locale.</comment>
+  </data>
   <data name="Globals_FirstWindowPreference.HelpText" xml:space="preserve">
     <value>पहिलो टर्मिनल बनाउँदा के देखाउने।</value>
   </data>

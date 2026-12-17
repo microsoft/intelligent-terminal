@@ -713,6 +713,12 @@
     <value>Доступно је ажурирање</value>
     <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
   </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Подсјети ме за мјесец дана</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Подсјетник за ажурирање није било могуће сачувати. Покушајте поново касније.</value>
+  </data>
   <data name="SelfUpdatePreparing" xml:space="preserve">
     <value>Припрема ажурирања...</value>
     <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>

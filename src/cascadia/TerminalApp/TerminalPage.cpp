@@ -416,6 +416,7 @@ namespace winrt::TerminalApp::implementation
         }
         const auto requestedTabLayout = settings.GlobalSettings().TabLayout();
         _settings = settings;
+        _RefreshSelfUpdateNotice();
         _SyncNativeAgentStatusMode();
         if (!firstLoad)
         {
@@ -9547,6 +9548,18 @@ namespace winrt::TerminalApp::implementation
             newTabFlyout.Items().Append(aboutFlyout);
         }
 
+        auto snoozedUpdateItem = WUX::Controls::MenuFlyoutItem{};
+        snoozedUpdateItem.Text(RS_(L"SelfUpdateAvailable"));
+        snoozedUpdateItem.Visibility(Visibility::Collapsed);
+        Automation::AutomationProperties::SetAutomationId(snoozedUpdateItem, L"SelfUpdateReminderMenuItem");
+        snoozedUpdateItem.Click([weakThis{ get_weak() }](auto&&, auto&&) {
+            if (const auto page = weakThis.get())
+            {
+                page->_InstallSelfUpdate(/*fromReminderMenu*/ true);
+            }
+        });
+        newTabFlyout.Items().Append(snoozedUpdateItem);
+
         // Before opening the fly-out set focus on the current tab
         // so no matter how fly-out is closed later on the focus will return to some tab.
         // We cannot do it on closing because if the window loses focus (alt+tab)
@@ -9555,9 +9568,11 @@ namespace winrt::TerminalApp::implementation
         // Since the previous focus location might be discarded in the background,
         // e.g., the command palette will be dismissed by the menu,
         // and then closing the fly-out will move the focus to wrong location.
-        newTabFlyout.Opening([weakThis{ get_weak() }](auto&&, auto&&) {
+        newTabFlyout.Opening([weakThis{ get_weak() }, snoozedUpdateItem](auto&&, auto&&) {
             if (auto page{ weakThis.get() })
             {
+                page->_RefreshSelfUpdateNotice();
+                snoozedUpdateItem.Visibility(page->_CanInstallSnoozedSelfUpdate() ? Visibility::Visible : Visibility::Collapsed);
                 page->_FocusCurrentTab(true);
 
                 TraceLoggingWrite(

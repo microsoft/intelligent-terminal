@@ -4,6 +4,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winrt/base.h>
+#include <wil/resource.h>
 #include <filesystem>
 #include <vector>
 #include "../inc/TerminalUpdateClient.h"
@@ -11,9 +12,45 @@
 
 namespace TerminalApp::SelfUpdate
 {
+    namespace
+    {
+        wil::unique_hmodule LoadUpdater()
+        {
+            std::vector<wchar_t> path(32768);
+            const auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+            if (!length || length >= path.size())
+            {
+                winrt::throw_last_error();
+            }
+            const auto library = std::filesystem::path{ path.data() }.parent_path() / L"terminal_update.dll";
+            wil::unique_hmodule module{ LoadLibraryExW(library.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32) };
+            if (!module)
+            {
+                winrt::throw_last_error();
+            }
+            const auto abi = reinterpret_cast<decltype(&itu_abi_version)>(GetProcAddress(module.get(), "itu_abi_version"));
+            if (!abi || abi() != ITU_ABI_VERSION)
+            {
+                winrt::throw_hresult(E_NOINTERFACE);
+            }
+            return module;
+        }
+
+        template<typename T>
+        T Bind(HMODULE module, const char* name)
+        {
+            const auto result = GetProcAddress(module, name);
+            if (!result)
+            {
+                winrt::throw_last_error();
+            }
+            return reinterpret_cast<T>(result);
+        }
+    }
+
     struct Client::Impl
     {
-        HMODULE module{};
+        wil::unique_hmodule module = LoadUpdater();
         void* context{};
         decltype(&itu_destroy) destroy{};
         decltype(&itu_check) check{};
@@ -29,21 +66,12 @@ namespace TerminalApp::SelfUpdate
             {
                 destroy(context);
             }
-            if (module)
-            {
-                FreeLibrary(module);
-            }
         }
 
         template<typename T>
         T Bind(const char* name)
         {
-            const auto result = GetProcAddress(module, name);
-            if (!result)
-            {
-                winrt::throw_last_error();
-            }
-            return reinterpret_cast<T>(result);
+            return ::TerminalApp::SelfUpdate::Bind<T>(module.get(), name);
         }
 
         static void CheckResult(const int32_t result)
@@ -58,23 +86,6 @@ namespace TerminalApp::SelfUpdate
     Client::Client() :
         _impl{ std::make_unique<Impl>() }
     {
-        std::vector<wchar_t> path(32768);
-        const auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
-        if (!length || length >= path.size())
-        {
-            winrt::throw_last_error();
-        }
-        const auto library = std::filesystem::path{ path.data() }.parent_path() / L"terminal_update.dll";
-        _impl->module = LoadLibraryExW(library.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if (!_impl->module)
-        {
-            winrt::throw_last_error();
-        }
-        const auto abi = _impl->Bind<decltype(&itu_abi_version)>("itu_abi_version");
-        if (abi() != ITU_ABI_VERSION)
-        {
-            winrt::throw_hresult(E_NOINTERFACE);
-        }
         _impl->destroy = _impl->Bind<decltype(&itu_destroy)>("itu_destroy");
         _impl->check = _impl->Bind<decltype(&itu_check)>("itu_check");
         _impl->version = _impl->Bind<decltype(&itu_version)>("itu_version");
@@ -109,4 +120,21 @@ namespace TerminalApp::SelfUpdate
     void Client::Start() { Impl::CheckResult(_impl->start(_impl->context)); }
     void Client::Commit() { Impl::CheckResult(_impl->commit(_impl->context)); }
     void Client::Cancel() noexcept { _impl->cancel(_impl->context); }
+
+    void Client::RefreshAutomatic()
+    {
+        const auto module = LoadUpdater();
+        Impl::CheckResult(Bind<decltype(&itu_refresh_automatic)>(module.get(), "itu_refresh_automatic")());
+    }
+
+    bool Client::StartAutomatic(const int show)
+    {
+        const auto module = LoadUpdater();
+        const auto result = Bind<decltype(&itu_start_automatic)>(module.get(), "itu_start_automatic")(show);
+        if (result != ITU_NO_UPDATE)
+        {
+            Impl::CheckResult(result);
+        }
+        return result == ITU_OK;
+    }
 }

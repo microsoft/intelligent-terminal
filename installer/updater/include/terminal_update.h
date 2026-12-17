@@ -29,6 +29,12 @@ int32_t __stdcall itu_commit(void* context);
 int32_t __stdcall itu_cancel(void* context);
 void __stdcall itu_destroy(void* context);
 
+// Background staging is independent of the manual UI. Startup returns ITU_OK
+// only if the helper has committed to replay this invocation; otherwise launch
+// normally. Call startup before creating sessions and before STA initialization.
+int32_t __stdcall itu_refresh_automatic(void);
+int32_t __stdcall itu_start_automatic(int32_t show);
+
 #ifdef __cplusplus
 }
 #endif

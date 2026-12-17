@@ -438,6 +438,14 @@
     <value>ເມື່ອເທີມິນັລເລີ່ມ</value>
     <comment>Header for a control to select how the terminal should load its first window.</comment>
   </data>
+  <data name="Globals_AutomaticallyInstallUpdates.Header" xml:space="preserve">
+    <value>ຕິດຕັ້ງການອັບເດດໂດຍອັດຕະໂນມັດ</value>
+    <comment>Label for an off-by-default toggle in Startup settings that opts in to automatic Terminal updates.</comment>
+  </data>
+  <data name="Globals_AutomaticallyInstallUpdates.HelpText" xml:space="preserve">
+    <value>ດາວໂຫຼດການອັບເດດໃນພື້ນຫຼັງ ແລະຕິດຕັ້ງໃນຄັ້ງຕໍ່ໄປທີ່ທ່ານເປີດເທີມິນັລ ຖ້າບໍ່ມີອິນສະແຕນອື່ນຂອງມັນກຳລັງເຮັດວຽກ.</value>
+    <comment>The update is applied only on a fresh launch when no other Terminal processes (including those without visible windows) are running. It never closes running work. Terminal is the app name; follow existing terminology for this locale.</comment>
+  </data>
   <data name="Globals_FirstWindowPreference.HelpText" xml:space="preserve">
     <value>ສິ່ງທີ່ຈະສະແດງເມື່ອສ້າງເທີມິນັລທຳອິດ.</value>
   </data>

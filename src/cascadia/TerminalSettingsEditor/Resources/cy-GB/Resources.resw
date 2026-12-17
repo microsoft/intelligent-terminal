@@ -438,6 +438,14 @@
     <value>Pan fydd y Derfynell yn cychwyn</value>
     <comment>Header for a control to select how the terminal should load its first window.</comment>
   </data>
+  <data name="Globals_AutomaticallyInstallUpdates.Header" xml:space="preserve">
+    <value>Gosod diweddariadau’n awtomatig</value>
+    <comment>Label for an off-by-default toggle in Startup settings that opts in to automatic Terminal updates.</comment>
+  </data>
+  <data name="Globals_AutomaticallyInstallUpdates.HelpText" xml:space="preserve">
+    <value>Yn lawrlwytho diweddariadau yn y cefndir ac yn eu gosod y tro nesaf y byddwch chi’n agor y Derfynell, os nad oes unrhyw enghraifft arall ohoni yn rhedeg.</value>
+    <comment>The update is applied only on a fresh launch when no other Terminal processes (including those without visible windows) are running. It never closes running work. Terminal is the app name; follow existing terminology for this locale.</comment>
+  </data>
   <data name="Globals_FirstWindowPreference.HelpText" xml:space="preserve">
     <value>Beth ddylid ei ddangos pan grëir y derfynell gyntaf.</value>
   </data>

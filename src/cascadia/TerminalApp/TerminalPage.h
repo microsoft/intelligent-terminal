@@ -375,7 +375,9 @@ namespace winrt::TerminalApp::implementation
         void _RefreshSelfUpdateNotice();
         bool _FocusSelfUpdateNotice(bool last);
         safe_void_coroutine _CheckForSelfUpdate();
-        safe_void_coroutine _InstallSelfUpdate();
+        safe_void_coroutine _SnoozeSelfUpdate();
+        bool _CanInstallSnoozedSelfUpdate() const;
+        safe_void_coroutine _InstallSelfUpdate(bool fromReminderMenu = false);
         std::optional<bool> _startupSidebarCollapsed;
         Windows::UI::Xaml::Controls::Button _sidebarPaneFocusStop{ nullptr };
         winrt::weak_ref<Microsoft::Terminal::Control::TermControl> _sidebarPaneFocusShell;

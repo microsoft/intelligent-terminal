@@ -2,11 +2,15 @@
 // Licensed under the MIT license.
 
 use crate::{
+    automatic::{
+        commit_manual, consent_file, deploy_then_relaunch, settle_bootstrap, Pending, PendingStore,
+    },
     engine::{Artifact, Platform},
     helper_trust::Signature,
-    isolation::{reclaim_attempts, STAGED_FILES},
-    network, package,
+    isolation::{pin_private_directory, reclaim_attempts, STAGED_FILES},
+    launch_gate, network, package,
     policy::{self, Installation, Origin, Update, Version},
+    relaunch::Relaunch,
     windows_adapter::{
         pin_ancestors, signature_status, verify_helper, verify_signature, wait_for_shutdown, wide,
         LockedArtifact,
@@ -19,15 +23,18 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Seek, SeekFrom, Write},
     mem::{size_of, zeroed},
-    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    path::PathBuf,
+    os::windows::{
+        fs::OpenOptionsExt,
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    },
+    path::{Path, PathBuf},
     time::Duration,
 };
 use windows::{
     core::{PCWSTR, PWSTR},
     Win32::{
         Foundation::*,
-        Storage::Packaging::Appx::*,
+        Storage::{FileSystem::FILE_FLAG_DELETE_ON_CLOSE, Packaging::Appx::*},
         System::{
             Com::CoCreateGuid, JobObjects::*, Threading::*,
             WindowsProgramming::PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_ENABLE_PROCESS_TREE,
@@ -151,13 +158,146 @@ pub fn digest(file: &File) -> Result<[u8; 32]> {
 pub struct WindowsPlatform {
     staged: Option<Staged>,
     installation: Option<Installation>,
+    cache: Option<PendingStore>,
+    cached: Option<Pending>,
+    settings_path: Option<PathBuf>,
+    reverified_in_place: bool,
 }
+
+fn reopen_automatic_cache<T>(
+    automatic: bool,
+    cached: Option<&Pending>,
+    reopen: impl FnOnce(&Pending) -> Result<T>,
+) -> Result<Option<T>> {
+    let Some(cached) = cached.filter(|_| automatic) else {
+        return Ok(None);
+    };
+    match reopen(cached) {
+        Ok(stage) => Ok(Some(stage)),
+        Err(error) if cached.is_consumed() => Err(error),
+        // A broken unconsumed cache can be replaced by a newly verified download.
+        Err(_) => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    #[test]
+    fn automatic_cache_reopens_in_place_and_manual_does_not_use_that_route() {
+        let version = Version([1, 0, 0, 1]);
+        let cached = Pending::verified(
+            "installed".into(),
+            "verified-directory".into(),
+            version,
+            Ok(()),
+        )
+        .unwrap();
+        let reused =
+            reopen_automatic_cache(true, Some(&cached), |record| Ok(record.directory.clone()))
+                .unwrap();
+        assert_eq!(reused.as_deref(), Some("verified-directory"));
+        assert_eq!(
+            reopen_automatic_cache::<()>(false, Some(&cached), |_| panic!(
+                "manual stages separately"
+            ))
+            .unwrap(),
+            None
+        );
+        assert_eq!(
+            reopen_automatic_cache::<()>(true, None, |_| panic!("no cache")).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn invalid_cache_can_be_rebuilt_but_cannot_revive_a_consumed_attempt() {
+        let version = Version([1, 0, 0, 1]);
+        let mut cached = Pending::verified(
+            "installed".into(),
+            "verified-directory".into(),
+            version,
+            Ok(()),
+        )
+        .unwrap();
+        assert_eq!(
+            reopen_automatic_cache(true, Some(&cached), |_| Err::<(), _>(
+                "cached verification failed".into()
+            ))
+            .unwrap(),
+            None
+        );
+        cached.consume();
+        assert!(
+            reopen_automatic_cache(true, Some(&cached), |_| Err::<(), _>(
+                "cached verification failed".into()
+            ))
+            .is_err()
+        );
+    }
+}
+
 impl WindowsPlatform {
     pub fn new() -> Self {
         Self {
             staged: None,
             installation: None,
+            cache: None,
+            cached: None,
+            settings_path: None,
+            reverified_in_place: false,
         }
+    }
+
+    pub(crate) fn for_automatic(settings_path: &Path) -> Self {
+        Self {
+            settings_path: Some(settings_path.to_owned()),
+            ..Self::new()
+        }
+    }
+
+    fn publish_verified_stage(&mut self, version: Version) -> Result<()> {
+        let Some(cache) = self.cache.take() else {
+            return Ok(());
+        };
+        let stage = self.staged.as_mut().ok_or("no verified stage")?;
+        let existing = self.cached.take();
+        let reused = existing
+            .as_ref()
+            .is_some_and(|record| record.reusable(&stage.parent_full_name, version));
+        if self.settings_path.is_none() && reused {
+            // Manual preparation has already copied and verified this payload.
+            return Ok(());
+        }
+        let mut record = if let Some(record) = existing.filter(|_| reused) {
+            record
+        } else {
+            Pending::verified(
+                stage.parent_full_name.clone(),
+                stage
+                    .cleanup
+                    .directory
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .ok_or("invalid stage name")?
+                    .to_owned(),
+                version,
+                Ok(()), // Both locked artifacts have passed Engine::prepare's trust checks.
+            )?
+        };
+        // Keep the settings snapshot locked through publication. A successful
+        // opt-out between selection and the end of download prevents arming.
+        let consent = self
+            .settings_path
+            .as_deref()
+            .and_then(|path| consent_file(path).ok().flatten());
+        record.arm(consent.is_some());
+        cache.save(&record)?;
+        if !reused {
+            stage.cleanup.armed = false;
+        }
+        Ok(())
     }
 }
 impl Default for WindowsPlatform {
@@ -172,6 +312,7 @@ struct Staged {
     source_digest: [u8; 32],
     caller_signature: Signature,
     store: bool,
+    version: Version,
     parent_full_name: String,
     control: Option<Control>,
     cleanup: CacheCleanup,
@@ -199,6 +340,11 @@ impl Drop for CacheCleanup {
 impl Drop for Staged {
     fn drop(&mut self) {
         if let Some(control) = &self.control {
+            if !control.committed {
+                // SAFETY: this is the owned cancellation event for this helper.
+                // The helper also has a deadline if signaling fails.
+                let _ = unsafe { SetEvent(raw(&control.cancel)) };
+            }
             // SAFETY: this wrapper retains its exact child process handle.
             let running = unsafe { WaitForSingleObject(raw(&control.child), 0) } != WAIT_OBJECT_0;
             if control.committed || running {
@@ -227,10 +373,50 @@ impl Platform for WindowsPlatform {
             .installation
             .as_ref()
             .ok_or("installation not checked")?;
-        let root = package::cache()?;
-        fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+        // A manual click waits for any ongoing download, then copies the
+        // trusted cache into its own one-shot handoff directory.
+        let cache =
+            PendingStore::acquire(Duration::from_secs(310))?.ok_or("update cache is busy")?;
+        let root = &cache.root;
         let root_guards = pin_ancestors(&root)?;
-        reclaim_attempts(&root);
+        let cached = cache.load().ok().flatten();
+        let package = windows::ApplicationModel::Package::Current().map_err(|e| e.to_string())?;
+        let package_id = package.Id().map_err(|e| e.to_string())?;
+        let parent_full_name = package_id
+            .FullName()
+            .map_err(|e| e.to_string())?
+            .to_string();
+        let automatic = self.settings_path.is_some();
+        self.reverified_in_place = false;
+        if let Some(stage) = reopen_automatic_cache(
+            automatic,
+            cached
+                .as_ref()
+                .filter(|record| record.reusable(&parent_full_name, update.version)),
+            |record| {
+                let stage = Staged::reopen(&cache, record, &package, installed)?;
+                if stage
+                    .bundle
+                    .file
+                    .metadata()
+                    .map_err(|e| e.to_string())?
+                    .len()
+                    != update.size
+                {
+                    return Err("cached bundle size differs from the release".into());
+                }
+                Ok(stage)
+            },
+        )? {
+            // Reopen retains the original directory and both reverified handles.
+            self.staged = Some(stage);
+            self.cached = cached;
+            self.cache = Some(cache);
+            self.reverified_in_place = true;
+            return Ok(());
+        }
+        let keep = cached.as_ref().map(|record| root.join(&record.directory));
+        reclaim_attempts(root, keep.as_deref());
         // SAFETY: CoCreateGuid returns a new GUID without retained pointers.
         let id = unsafe { CoCreateGuid().map_err(|e| e.to_string())? };
         let directory = root.join(format!("{id:?}"));
@@ -242,12 +428,6 @@ impl Platform for WindowsPlatform {
         cleanup.armed = true;
         let helper_path = directory.join("TerminalUpdater.exe");
         let bundle_path = directory.join("update.msixbundle");
-        let package = windows::ApplicationModel::Package::Current().map_err(|e| e.to_string())?;
-        let package_id = package.Id().map_err(|e| e.to_string())?;
-        let parent_full_name = package_id
-            .FullName()
-            .map_err(|e| e.to_string())?
-            .to_string();
         let source_root = PathBuf::from(
             package
                 .InstalledLocation()
@@ -293,12 +473,40 @@ impl Platform for WindowsPlatform {
             .create_new(true)
             .open(&bundle_path)
             .map_err(|e| e.to_string())?;
-        let count = network::fetch(
-            &update.url,
-            &mut output,
-            update.size,
-            Duration::from_secs(300),
-        )?;
+        let cached_bundle = cached
+            .filter(|record| !automatic && record.reusable(&parent_full_name, update.version))
+            .and_then(|record| {
+                let directory = root.join(&record.directory);
+                let _guard = pin_private_directory(&directory).ok()?;
+                let bundle = LockedArtifact::open(&directory.join("update.msixbundle")).ok()?;
+                if bundle.file.metadata().ok()?.len() != update.size {
+                    return None;
+                }
+                verify_signature(&bundle, None, installed.origin == Origin::Store).ok()?;
+                package::verify_bundle(&bundle, update.version).ok()?;
+                Some((record, bundle))
+            });
+        let (count, reused) = match cached_bundle {
+            Some((record, mut bundle)) => {
+                bundle
+                    .file
+                    .seek(SeekFrom::Start(0))
+                    .map_err(|e| e.to_string())?;
+                (
+                    std::io::copy(&mut bundle.file, &mut output).map_err(|e| e.to_string())?,
+                    Some(record),
+                )
+            }
+            None => (
+                network::fetch(
+                    &update.url,
+                    &mut output,
+                    update.size,
+                    Duration::from_secs(300),
+                )?,
+                None,
+            ),
+        };
         output.sync_all().map_err(|e| e.to_string())?;
         drop(output);
         if count != update.size {
@@ -311,6 +519,7 @@ impl Platform for WindowsPlatform {
             source_digest,
             caller_signature,
             store: installed.origin == Origin::Store,
+            version: update.version,
             parent_full_name,
             control: None,
             cleanup: CacheCleanup {
@@ -321,27 +530,74 @@ impl Platform for WindowsPlatform {
         cleanup.armed = false;
         drop(directory_guards);
         drop(root_guards);
+        self.cached = reused;
+        self.cache = Some(cache);
         Ok(())
     }
     fn verify(&mut self, artifact: Artifact, update: &Update) -> Result<()> {
         let stage = self.staged.as_ref().ok_or("not staged")?;
+        if stage.version != update.version {
+            return Err("prepared stage version changed".into());
+        }
         match artifact {
+            // The cache hit already held and verified both artifacts. The
+            // engine still reaches publish only after both verification steps.
+            Artifact::Helper if self.reverified_in_place => Ok(()),
             Artifact::Helper => verify_helper(&stage.helper, stage.caller_signature),
             Artifact::Bundle => {
-                verify_signature(&stage.bundle, None, stage.store)?;
-                package::verify_bundle(&stage.bundle, update.version)
+                if !self.reverified_in_place {
+                    verify_signature(&stage.bundle, None, stage.store)?;
+                    package::verify_bundle(&stage.bundle, update.version)?;
+                }
+                let result = self.publish_verified_stage(update.version);
+                if self.settings_path.is_some() {
+                    result
+                } else {
+                    // The cache is additive; a safe, already verified manual
+                    // artifact is usable even if publication failed.
+                    Ok(())
+                }
             }
         }
     }
-    fn start(&mut self, update: &Update) -> Result<()> {
-        self.staged.as_mut().ok_or("not staged")?.start(update)
+    fn start(&mut self, _update: &Update) -> Result<()> {
+        self.staged.as_mut().ok_or("not staged")?.start(None)
     }
     fn commit(&mut self) -> Result<()> {
-        let control = self
-            .staged
-            .as_mut()
-            .and_then(|s| s.control.as_mut())
-            .ok_or("helper unavailable")?;
+        let stage = self.staged.as_mut().ok_or("not staged")?;
+        let full_name = stage.parent_full_name.clone();
+        let version = stage.version;
+        commit_manual(
+            || {
+                if let Some(cache) = PendingStore::acquire(Duration::ZERO)? {
+                    if let Some(mut pending) = cache.load()? {
+                        if pending.reusable(&full_name, version) {
+                            pending.consume();
+                            cache.save(&pending)?;
+                        }
+                    }
+                }
+                Ok(())
+            },
+            || stage.commit(),
+        )
+    }
+    fn cancel(&mut self) {
+        self.cache = None;
+        if let Some(control) = self.staged.as_ref().and_then(|s| s.control.as_ref()) {
+            if !control.committed {
+                // SAFETY: event remains owned by this control; failure is safe (helper has a deadline).
+                unsafe {
+                    let _ = SetEvent(raw(&control.cancel));
+                }
+            }
+        }
+    }
+}
+
+impl Staged {
+    fn commit(&mut self) -> Result<()> {
+        let control = self.control.as_mut().ok_or("helper unavailable")?;
         // SAFETY: these are owned live synchronization handles.
         unsafe {
             if WaitForSingleObject(raw(&control.child), 0) == WAIT_OBJECT_0 {
@@ -351,16 +607,6 @@ impl Platform for WindowsPlatform {
         }
         control.committed = true;
         Ok(())
-    }
-    fn cancel(&mut self) {
-        if let Some(control) = self.staged.as_ref().and_then(|s| s.control.as_ref()) {
-            if !control.committed {
-                // SAFETY: event remains owned by this control; failure is safe (helper has a deadline).
-                unsafe {
-                    let _ = SetEvent(raw(&control.cancel));
-                }
-            }
-        }
     }
 }
 
@@ -380,6 +626,14 @@ struct Handoff {
     helper: usize,
     bundle: usize,
     guards: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    automatic: Option<AutomaticHandoff>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct AutomaticHandoff {
+    settings_path: PathBuf,
+    relaunch: Relaunch,
 }
 
 fn duplicate(source: HANDLE, keep: &mut Vec<OwnedHandle>) -> Result<usize> {
@@ -476,7 +730,54 @@ impl Drop for Attributes {
 }
 
 impl Staged {
-    fn start(&mut self, update: &Update) -> Result<()> {
+    fn reopen(
+        cache: &PendingStore,
+        pending: &Pending,
+        package: &windows::ApplicationModel::Package,
+        installed: &Installation,
+    ) -> Result<Self> {
+        let directory = cache.root.join(&pending.directory);
+        let private_guard = pin_private_directory(&directory)?;
+        let mut helper = LockedArtifact::open(&directory.join("TerminalUpdater.exe"))?;
+        helper.guards.push(private_guard);
+        let bundle = LockedArtifact::open(&directory.join("update.msixbundle"))?;
+        let source_root = PathBuf::from(
+            package
+                .InstalledLocation()
+                .and_then(|location| location.Path())
+                .map_err(|e| e.to_string())?
+                .to_string(),
+        );
+        let source = LockedArtifact::open(&source_root.join("TerminalUpdater.exe"))?;
+        // SAFETY: this live bootstrap process is queried without transferring ownership.
+        let caller_signature =
+            unsafe { process_signature(GetCurrentProcess(), &pending.parent_full_name)? };
+        verify_helper(&source, caller_signature)?;
+        let source_digest = digest(&source.file)?;
+        verify_helper(&helper, caller_signature)?;
+        if digest(&helper.file)? != source_digest {
+            return Err("cached updater differs from installed source".into());
+        }
+        let store = installed.origin == Origin::Store;
+        verify_signature(&bundle, None, store)?;
+        package::verify_bundle(&bundle, pending.version)?;
+        Ok(Self {
+            helper,
+            bundle,
+            source_digest,
+            caller_signature,
+            store,
+            version: pending.version,
+            parent_full_name: pending.parent_full_name.clone(),
+            control: None,
+            cleanup: CacheCleanup {
+                directory,
+                armed: false,
+            },
+        })
+    }
+
+    fn start(&mut self, automatic: Option<AutomaticHandoff>) -> Result<()> {
         self.helper.check_path()?;
         self.bundle.check_path()?;
         let mut inherited = Vec::new();
@@ -498,10 +799,10 @@ impl Staged {
             }
             verify_helper(&self.helper, self.caller_signature)?;
             let mut data = Handoff {
-                protocol: 1,
+                protocol: if automatic.is_some() { 2 } else { 1 },
                 helper_path: self.helper.path.clone(),
                 bundle_path: self.bundle.path.clone(),
-                version: update.version.0,
+                version: self.version.0,
                 source_digest: self.source_digest,
                 store: self.store,
                 parent_full_name: self.parent_full_name.clone(),
@@ -512,6 +813,7 @@ impl Staged {
                 helper: duplicate(HANDLE(self.helper.file.as_raw_handle()), &mut inherited)?,
                 bundle: duplicate(HANDLE(self.bundle.file.as_raw_handle()), &mut inherited)?,
                 guards: Vec::new(),
+                automatic,
             };
             for guard in self.helper.guards.iter().chain(self.bundle.guards.iter()) {
                 data.guards
@@ -525,15 +827,18 @@ impl Staged {
                 .join("handoff.json");
             let mut output = OpenOptions::new()
                 .create_new(true)
+                .read(true)
                 .write(true)
+                .share_mode(0)
+                .custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0)
                 .open(&descriptor)
                 .map_err(|e| e.to_string())?;
             serde_json::to_writer(&mut output, &data).map_err(|e| e.to_string())?;
             output.flush().map_err(|e| e.to_string())?;
-            drop(output);
-            let descriptor = LockedArtifact::open(&descriptor)?;
-            let descriptor_handle =
-                duplicate(HANDLE(descriptor.file.as_raw_handle()), &mut inherited)?;
+            // Only the helper's inherited handle can read the create-new
+            // descriptor. Windows removes it when both sides close it.
+            output.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+            let descriptor_handle = duplicate(HANDLE(output.as_raw_handle()), &mut inherited)?;
             let handles: Vec<_> = inherited.iter().map(raw).collect();
             let child = spawn_with_handles(
                 &self.helper.path,
@@ -554,6 +859,77 @@ impl Staged {
         }
         Ok(())
     }
+}
+
+pub(crate) fn stage_automatic(settings_path: &Path) -> Result<()> {
+    let Some(installation) = package::installation()? else {
+        return Ok(());
+    };
+    if !policy::eligible(&installation) {
+        return Ok(());
+    }
+    if consent_file(settings_path).ok().flatten().is_none() {
+        if let Some(cache) = PendingStore::existing(Duration::from_secs(5))? {
+            cache.disarm_if_opted_out(settings_path)?;
+        }
+        return Ok(());
+    }
+    let mut engine = crate::engine::Engine::new(WindowsPlatform::for_automatic(settings_path));
+    if engine.check()?.is_some() {
+        engine.prepare()?;
+    }
+    Ok(())
+}
+
+/// True only if a verified helper has taken responsibility for this
+/// invocation. Callers must then exit normally, before creating any work.
+pub(crate) fn start_automatic(settings_path: PathBuf, show: i32) -> Result<bool> {
+    let Some(installed) = package::installation()? else {
+        return Ok(false);
+    };
+    if !policy::eligible(&installed) {
+        return Ok(false);
+    }
+    let Some(cache) = PendingStore::existing(Duration::ZERO)? else {
+        return Ok(false);
+    };
+    let Some(mut pending) = cache.load()? else {
+        return Ok(false);
+    };
+    let consent = consent_file(&settings_path).ok().flatten();
+    if consent.is_none() {
+        pending.arm(false);
+        cache.save(&pending)?;
+        return Ok(false);
+    }
+    let Some(_launch) = launch_gate::try_start()? else {
+        return Ok(false);
+    };
+    let package = windows::ApplicationModel::Package::Current().map_err(|e| e.to_string())?;
+    let full_name = package
+        .Id()
+        .and_then(|id| id.FullName())
+        .map_err(|e| e.to_string())?
+        .to_string();
+    let retryable = pending.clone();
+    if !pending.claim(true, &full_name, installed.version) {
+        return Ok(false);
+    }
+    let relaunch = Relaunch::capture(show)?;
+    relaunch.validate()?;
+    let mut stage = Staged::reopen(&cache, &pending, &package, &installed)?;
+    stage.start(Some(AutomaticHandoff {
+        settings_path,
+        relaunch,
+    }))?;
+    // Consume only after Ready but before granting ownership of the invocation.
+    // The cache lock prevents anyone from observing the intermediate claim.
+    cache.save(&pending)?;
+    if let Err(error) = stage.commit() {
+        cache.save(&retryable)?;
+        return Err(error);
+    }
+    Ok(true)
 }
 
 fn process_package_name(parent: HANDLE) -> Result<String> {
@@ -663,7 +1039,7 @@ fn helper_run() -> Result<()> {
     let mut unique = values.clone();
     unique.sort_unstable();
     unique.dedup();
-    if data.protocol != 1
+    if data.protocol != if data.automatic.is_some() { 2 } else { 1 }
         || values.len() != unique.len()
         || values.len() > 256
         || unique.contains(&0)
@@ -720,6 +1096,16 @@ fn helper_run() -> Result<()> {
     )?;
     verify_signature(&bundle, None, data.store)?;
     package::verify_bundle(&bundle, Version(data.version))?;
+    if let Some(automatic) = &data.automatic {
+        automatic.relaunch.validate()?;
+        if consent_file(&automatic.settings_path)?.is_none() {
+            return Err("automatic update no longer authorized".into());
+        }
+    }
+    // Both workflows use non-forced servicing. A ready helper additionally
+    // owns the machine-wide transaction until it has deployed/replayed or
+    // canceled; it is still visible to later launches after the parent exits.
+    let _transaction = launch_gate::try_transaction()?.ok_or("another updater owns servicing")?;
     // SAFETY: ready is a distinct inherited event retained until helper exit.
     unsafe {
         SetEvent(raw(&ready)).map_err(|e| e.to_string())?;
@@ -729,22 +1115,68 @@ fn helper_run() -> Result<()> {
         raw(&commit),
         raw(&cancel),
         Duration::from_secs(120),
-    )?;
-    let result = if allowed {
+    );
+    let deploy = || {
         let installed = package::find_installed(&data.parent_full_name)?;
-        if !policy::eligible(&installed) || Version(data.version) <= installed.version {
+        if !policy::eligible(&installed)
+            || Version(data.version) <= installed.version
+            || data.store != (installed.origin == Origin::Store)
+        {
             return Err("installation changed during shutdown".into());
         }
         bundle.check_path()?;
-        crate::deployment::finish(
-            true,
-            &bundle.path,
-            &mut crate::deployment::WindowsDeployment,
+        if data.automatic.is_some() {
+            package::deploy_automatic(&bundle.path)
+        } else {
+            crate::deployment::finish(
+                true,
+                &bundle.path,
+                &mut crate::deployment::WindowsDeployment,
+            )
+        }
+    };
+    if let Some(automatic) = &data.automatic {
+        let deploy_allowed = settle_bootstrap(
+            allowed,
+            || {
+                // SAFETY: both events are owned by this exact handoff.
+                unsafe {
+                    WaitForSingleObject(raw(&commit), 0) == WAIT_OBJECT_0
+                        && WaitForSingleObject(raw(&cancel), 0) == WAIT_TIMEOUT
+                }
+            },
+            || {
+                // SAFETY: this is the exact retained bootstrap process handle.
+                if unsafe { WaitForSingleObject(raw(&parent), INFINITE) } != WAIT_OBJECT_0 {
+                    return Err("could not wait for committed bootstrap to exit".into());
+                }
+                Ok(())
+            },
+        )?;
+        deploy_then_relaunch(
+            || {
+                if !deploy_allowed {
+                    return Err("bootstrap shutdown deadline elapsed; skipped installation".into());
+                }
+                let _consent = consent_file(&automatic.settings_path)?
+                    .ok_or("automatic update no longer authorized")?;
+                if !launch_gate::helper_idle()? {
+                    return Err("another Terminal process is running".into());
+                }
+                deploy()
+            },
+            |deployed| {
+                automatic
+                    .relaunch
+                    .launch_at_least(deployed.then_some(Version(data.version)))
+            },
         )
     } else {
-        Err("update cancelled or parent exit timed out".into())
-    };
-    result
+        if !allowed? {
+            return Err("update cancelled or parent exit timed out".into());
+        }
+        deploy()
+    }
 }
 
 pub fn helper_main() -> Result<()> {

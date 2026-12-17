@@ -45,5 +45,11 @@ namespace Microsoft.Terminal.Settings.Editor
         Boolean StartOnUserLoginAvailable { get; };
         Boolean StartOnUserLoginConfigurable { get; };
         String StartOnUserLoginStatefulHelpText { get; };
+
+        [interface_name("ILaunchViewModel2")]
+        [version(2)]
+        {
+            PERMANENT_OBSERVABLE_PROJECTED_SETTING(Boolean, AutomaticallyInstallUpdates);
+        }
     }
 }

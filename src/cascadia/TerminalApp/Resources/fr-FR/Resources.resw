@@ -1760,6 +1760,12 @@ Pour toutes les options disponibles, exécutez « wt new-tab --help ».</value
     <value>Mise à jour disponible</value>
     <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
   </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Me le rappeler dans un mois</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Impossible d’enregistrer le rappel de mise à jour. Réessayez ultérieurement.</value>
+  </data>
   <data name="SelfUpdatePreparing" xml:space="preserve">
     <value>Préparation de la mise à jour...</value>
     <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>

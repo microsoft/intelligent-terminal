@@ -60,10 +60,12 @@ dependencies = [
 name = "intelligent-terminal-updater"
 version = "0.1.0"
 dependencies = [
+ "jsonc-parser",
  "serde",
  "serde_json",
  "sha2",
  "windows",
+ "windows-future",
 ]
 
 [[package]]
@@ -71,6 +73,12 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "jsonc-parser"
+version = "0.34.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37d02357f104f0cb7ef2b2d8c18b814af0350311618e8741ffb201d834fcc3f7"
 
 [[package]]
 name = "libc"

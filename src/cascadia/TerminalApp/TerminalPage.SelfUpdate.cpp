@@ -9,19 +9,61 @@
 #include "SelfUpdateStartupChoice.h"
 #include "../inc/TerminalUpdateClient.h"
 
+#include <tuple>
+#include <winrt/Windows.Storage.h>
+
 using namespace winrt;
 using namespace winrt::Windows::UI::Xaml;
 using namespace winrt::Windows::UI::Xaml::Controls;
 
 namespace
 {
-    // Shared across window UI threads. Nothing here is written to settings.
+    using Notice = ::TerminalApp::SelfUpdateNoticeState;
+    constexpr auto reminderKey = L"IntelligentTerminal.SelfUpdateReminder";
+
+    std::optional<Notice::Reminder> LoadUpdateReminder() noexcept
+    {
+        try
+        {
+            const auto values = winrt::Windows::Storage::ApplicationData::Current().LocalSettings().Values();
+            if (const auto record = values.TryLookup(reminderKey).try_as<winrt::Windows::Storage::ApplicationDataCompositeValue>())
+            {
+                const auto version = unbox_value_or<hstring>(record.TryLookup(L"Version"), hstring{});
+                const auto expires = unbox_value_or<int64_t>(record.TryLookup(L"ExpiresUnixMilliseconds"), int64_t{ 0 });
+                if (!version.empty() && expires > 0)
+                {
+                    return Notice::Reminder{ std::wstring{ version }, Notice::UtcTime{ std::chrono::milliseconds{ expires } } };
+                }
+            }
+        }
+        CATCH_LOG();
+        return std::nullopt;
+    }
+
+    bool SaveUpdateReminder(const Notice::Reminder& reminder) noexcept
+    {
+        try
+        {
+            winrt::Windows::Storage::ApplicationDataCompositeValue record;
+            record.Insert(L"Version", box_value(hstring{ reminder.version }));
+            record.Insert(L"ExpiresUnixMilliseconds", box_value(reminder.expires.time_since_epoch().count()));
+            // Write version and deadline together in package-private state, not settings.json.
+            winrt::Windows::Storage::ApplicationData::Current().LocalSettings().Values().Insert(reminderKey, record);
+            return true;
+        }
+        CATCH_LOG();
+        return false;
+    }
+
+    // Shared across window UI threads.
     struct SelfUpdateUiSession
     {
-        ::TerminalApp::SelfUpdateNoticeState notice;
+        Notice notice;
+        // Serialize reminder writes with version changes and actions from other windows.
         std::mutex mutex;
         std::shared_ptr<::TerminalApp::SelfUpdate::Client> client;
         std::wstring version;
+        std::optional<Notice::Reminder> reminder;
         winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> changed;
 
         void Notify() noexcept
@@ -68,7 +110,10 @@ namespace winrt::TerminalApp::implementation
         const auto strip = winrt::get_self<implementation::TabStrip>(_tabStrip);
         strip->SelfUpdateNotice().CloseButtonClick([weak = get_weak()](auto&&, auto&&) {
             auto& current = UpdateUiSession();
-            current.notice.Dismiss();
+            {
+                std::lock_guard lock{ current.mutex };
+                current.notice.Dismiss();
+            }
             current.Notify();
             if (const auto page = weak.get())
             {
@@ -79,6 +124,12 @@ namespace winrt::TerminalApp::implementation
             if (const auto page = weak.get())
             {
                 page->_InstallSelfUpdate();
+            }
+        });
+        strip->SelfUpdateRemindButton().Click([weak = get_weak()](auto&&, auto&&) {
+            if (const auto page = weak.get())
+            {
+                page->_SnoozeSelfUpdate();
             }
         });
         _RefreshSelfUpdateNotice();
@@ -108,9 +159,11 @@ namespace winrt::TerminalApp::implementation
             auto client = std::make_shared<::TerminalApp::SelfUpdate::Client>();
             if (auto version = client->Check())
             {
+                auto reminder = LoadUpdateReminder();
                 std::lock_guard lock{ session.mutex };
                 session.version = std::move(*version);
                 session.client = std::move(client);
+                session.reminder = std::move(reminder);
                 available = true;
             }
         }
@@ -130,22 +183,48 @@ namespace winrt::TerminalApp::implementation
             return;
         }
         auto& session = UpdateUiSession();
-        const auto state = session.notice.Get();
-        using State = ::TerminalApp::SelfUpdateNoticeState::State;
-        const auto available = state == State::Available;
-        const auto preparing = state == State::Preparing;
+        const auto automatic = _settings.GlobalSettings().AutomaticallyInstallUpdates();
+        const auto [state, snoozed, version] = [&] {
+            std::lock_guard lock{ session.mutex };
+            return std::tuple{ session.notice.Get(), session.notice.IsSnoozed(automatic, session.version, session.reminder), hstring{ session.version } };
+        }();
+        const auto available = state == Notice::State::Available && !snoozed;
+        const auto preparing = state == Notice::State::Preparing;
         const auto strip = winrt::get_self<implementation::TabStrip>(_tabStrip);
         const auto notice = strip->SelfUpdateNotice();
+        const auto installButton = strip->SelfUpdateButton();
+        const auto remindButton = strip->SelfUpdateRemindButton();
         const auto open = (available || preparing) && _isVerticalLayout && _isVerticalRailVisible && !_isVerticalRailCollapsed;
+        const auto showReminder = open && available && !automatic;
         const auto title = preparing ? RS_(L"SelfUpdatePreparing") : RS_(L"SelfUpdateAvailable");
         const auto titleChanged = notice.Title() != title;
         const auto wasOpen = notice.IsOpen();
-        notice.Title(title);
+        if (const auto root = notice.XamlRoot(); root && wasOpen)
         {
-            std::lock_guard lock{ session.mutex };
-            notice.Message(session.version);
+            const auto focused = Input::FocusManager::GetFocusedElement(root).try_as<DependencyObject>();
+            if (!open)
+            {
+                for (auto element = focused; element; element = Media::VisualTreeHelper::GetParent(element))
+                {
+                    if (element == notice)
+                    {
+                        _FocusSidebarTerminalFallback();
+                        break;
+                    }
+                }
+            }
+            else if (!showReminder && focused == remindButton)
+            {
+                if (!available || !installButton.Focus(FocusState::Keyboard))
+                {
+                    _FocusSidebarTerminalFallback();
+                }
+            }
         }
-        strip->SelfUpdateButton().IsEnabled(available);
+        notice.Title(title);
+        notice.Message(version);
+        installButton.IsEnabled(available);
+        remindButton.Visibility(showReminder ? Visibility::Visible : Visibility::Collapsed);
         notice.IsOpen(open);
         notice.Visibility(open ? Visibility::Visible : Visibility::Collapsed);
         if (open && wasOpen && titleChanged)
@@ -175,12 +254,56 @@ namespace winrt::TerminalApp::implementation
         return target && target.Focus(FocusState::Keyboard);
     }
 
-    safe_void_coroutine TerminalPage::_InstallSelfUpdate()
+    safe_void_coroutine TerminalPage::_SnoozeSelfUpdate()
+    {
+        const auto strip = winrt::get_self<implementation::TabStrip>(_tabStrip);
+        const auto version = strip->SelfUpdateNotice().Message();
+        const auto automatic = _settings.GlobalSettings().AutomaticallyInstallUpdates();
+        auto& session = UpdateUiSession();
+        const auto result = [&] {
+            std::lock_guard lock{ session.mutex };
+            return std::wstring_view{ version } == session.version ?
+                       session.notice.Snooze(automatic, session.version, session.reminder, SaveUpdateReminder) :
+                       Notice::SnoozeResult::Ignored;
+        }();
+        if (result == Notice::SnoozeResult::Saved)
+        {
+            _RefreshSelfUpdateNotice();
+            session.Notify();
+        }
+        else if (result == Notice::SnoozeResult::SaveFailed)
+        {
+            if (const auto presenter = _dialogPresenter.get())
+            {
+                ContentDialog error;
+                error.Title(box_value(RS_(L"NoticeError")));
+                error.Content(box_value(RS_(L"SelfUpdateReminderSaveFailed")));
+                error.CloseButtonText(RS_(L"AboutDialog/CloseButtonText"));
+                co_await presenter.ShowDialog(error);
+            }
+        }
+    }
+
+    bool TerminalPage::_CanInstallSnoozedSelfUpdate() const
+    {
+        const auto automatic = _settings.GlobalSettings().AutomaticallyInstallUpdates();
+        auto& session = UpdateUiSession();
+        std::lock_guard lock{ session.mutex };
+        return session.notice.Get() == Notice::State::Available &&
+               session.notice.IsSnoozed(automatic, session.version, session.reminder);
+    }
+
+    safe_void_coroutine TerminalPage::_InstallSelfUpdate(const bool fromReminderMenu)
     {
         auto& session = UpdateUiSession();
-        if (!session.notice.BeginPreparation())
         {
-            co_return;
+            const auto automatic = _settings.GlobalSettings().AutomaticallyInstallUpdates();
+            std::lock_guard lock{ session.mutex };
+            const auto source = fromReminderMenu ? Notice::InstallSource::ReminderMenu : Notice::InstallSource::Sidebar;
+            if (!session.notice.BeginPreparation(source, session.notice.IsSnoozed(automatic, session.version, session.reminder)))
+            {
+                co_return;
+            }
         }
         bool committed = false;
         auto finish = wil::scope_exit([&] {
@@ -226,8 +349,7 @@ namespace winrt::TerminalApp::implementation
             client->Prepare();
             co_await wil::resume_foreground(dispatcher);
             const auto page = weak.get();
-            if (!page || page->_windowPanesShutdown ||
-                session.notice.Get() != ::TerminalApp::SelfUpdateNoticeState::State::Preparing)
+            if (!page || page->_windowPanesShutdown || !session.notice.IsPreparing())
             {
                 co_return;
             }
@@ -240,8 +362,7 @@ namespace winrt::TerminalApp::implementation
             const auto startupPreference = page->_settings.GlobalSettings().FirstWindowPreference();
             ::TerminalApp::SelfUpdateConfirmation confirmation{ startupPreference };
             const auto result = co_await presenter.ShowDialog(confirmation.Dialog);
-            if (result != ContentDialogResult::Primary || page->_windowPanesShutdown ||
-                session.notice.Get() != ::TerminalApp::SelfUpdateNoticeState::State::Preparing)
+            if (result != ContentDialogResult::Primary || page->_windowPanesShutdown || !session.notice.IsPreparing())
             {
                 co_return;
             }
@@ -249,8 +370,7 @@ namespace winrt::TerminalApp::implementation
             co_await winrt::resume_background();
             client->Start();
             co_await wil::resume_foreground(dispatcher);
-            if (page->_windowPanesShutdown ||
-                session.notice.Get() != ::TerminalApp::SelfUpdateNoticeState::State::Preparing)
+            if (page->_windowPanesShutdown || !session.notice.IsPreparing())
             {
                 co_return;
             }

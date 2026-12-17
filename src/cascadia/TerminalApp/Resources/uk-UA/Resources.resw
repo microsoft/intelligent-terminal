@@ -1788,6 +1788,12 @@
     <value>Доступне оновлення</value>
     <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
   </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Нагадати через місяць</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Не вдалося зберегти нагадування про оновлення. Спробуйте ще раз пізніше.</value>
+  </data>
   <data name="SelfUpdatePreparing" xml:space="preserve">
     <value>Підготовка оновлення...</value>
     <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>

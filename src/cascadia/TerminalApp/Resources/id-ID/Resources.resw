@@ -1753,6 +1753,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Pembaruan tersedia</value>
     <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
   </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Ingatkan saya dalam sebulan</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Pengingat pembaruan tidak dapat disimpan. Coba lagi nanti.</value>
+  </data>
   <data name="SelfUpdatePreparing" xml:space="preserve">
     <value>Menyiapkan pembaruan...</value>
     <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>

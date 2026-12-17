@@ -1776,6 +1776,12 @@
     <value>更新可用</value>
     <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
   </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>一个月后提醒我</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>无法保存更新提醒。请稍后重试。</value>
+  </data>
   <data name="SelfUpdatePreparing" xml:space="preserve">
     <value>正在准备更新...</value>
     <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>

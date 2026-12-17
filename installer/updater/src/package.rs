@@ -7,22 +7,30 @@ use crate::{
     Result,
 };
 use std::{
+    ffi::OsString,
     mem::{size_of, zeroed},
+    os::windows::ffi::OsStringExt,
     path::{Path, PathBuf},
+    thread,
+    time::{Duration, Instant},
 };
 use windows::{
     core::{Interface, HSTRING, PCWSTR, PWSTR},
     ApplicationModel::{AppInstallerInfo, Package},
     Foundation::Uri,
-    Management::Deployment::{DeploymentOptions, PackageManager},
+    Management::Deployment::{DeploymentOptions, DeploymentResult, PackageManager},
     Storage::ApplicationData,
     Win32::{
         Foundation::S_OK,
         Storage::Packaging::Appx::*,
         System::{Com::*, SystemInformation::*},
-        UI::Shell::SHCreateStreamOnFileEx,
+        UI::Shell::{
+            FOLDERID_LocalAppData, SHCreateStreamOnFileEx, SHGetKnownFolderPath,
+            KF_FLAG_FORCE_APP_DATA_REDIRECTION,
+        },
     },
 };
+use windows_future::AsyncStatus;
 
 pub struct Apartment;
 impl Apartment {
@@ -110,6 +118,28 @@ pub fn cache() -> Result<PathBuf> {
         .and_then(|f| f.Path())
         .map_err(|e| e.to_string())?;
     Ok(PathBuf::from(root.to_string()).join("Local\\IntelligentTerminal\\updates"))
+}
+
+pub(crate) fn settings_path() -> Result<PathBuf> {
+    // Same package-private path as TerminalSettingsModel::GetBaseSettingsPath.
+    // SAFETY: the shell returns a NUL-terminated COM allocation, freed below.
+    unsafe {
+        let value = SHGetKnownFolderPath(
+            &FOLDERID_LocalAppData,
+            KF_FLAG_FORCE_APP_DATA_REDIRECTION,
+            None,
+        )
+        .map_err(|e| format!("automatic update settings path: {e}"))?;
+        if value.is_null() {
+            return Err("empty automatic update settings path".into());
+        }
+        let path = PathBuf::from(OsString::from_wide(value.as_wide()));
+        CoTaskMemFree(Some(value.0 as _));
+        if !path.is_absolute() {
+            return Err("invalid automatic update settings path".into());
+        }
+        Ok(path.join("settings.json"))
+    }
 }
 
 unsafe fn take_string(value: PWSTR) -> Result<String> {
@@ -254,6 +284,34 @@ fn os_version() -> Result<u64> {
 }
 
 pub fn deploy(path: &Path) -> Result<()> {
+    deploy_with_timeout(path, None)
+}
+
+pub(crate) fn deploy_automatic(path: &Path) -> Result<()> {
+    deploy_with_timeout(path, Some(Duration::from_secs(120)))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Deadline {
+    Poll,
+    Cancel,
+    FallBack,
+}
+
+fn deployment_deadline(
+    operation_age: Duration,
+    time_since_cancel: Option<Duration>,
+    timeout: Duration,
+) -> Deadline {
+    match time_since_cancel {
+        Some(age) if age >= Duration::from_secs(15) => Deadline::FallBack,
+        Some(_) => Deadline::Poll,
+        None if operation_age >= timeout => Deadline::Cancel,
+        None => Deadline::Poll,
+    }
+}
+
+fn deploy_with_timeout(path: &Path, timeout: Option<Duration>) -> Result<()> {
     let path = wide(path);
     let mut url = vec![0u16; 32768];
     let mut length = url.len() as u32;
@@ -272,9 +330,36 @@ pub fn deploy(path: &Path) -> Result<()> {
     let operation = PackageManager::new()
         .and_then(|p| p.AddPackageAsync(&url, None, DeploymentOptions::None))
         .map_err(|e| e.to_string())?;
-    let result = operation
-        .join()
-        .map_err(|e| format!("package deployment: {e}"))?;
+    let result = if let Some(timeout) = timeout {
+        let started = Instant::now();
+        let mut cancellation: Option<(Instant, windows::core::Result<()>)> = None;
+        while operation
+            .Status()
+            .map_err(|e| format!("package deployment: {e}"))?
+            == AsyncStatus::Started
+        {
+            let since_cancel = cancellation.as_ref().map(|(time, _)| time.elapsed());
+            match deployment_deadline(started.elapsed(), since_cancel, timeout) {
+                Deadline::Poll => {}
+                Deadline::Cancel => cancellation = Some((Instant::now(), operation.Cancel())),
+                Deadline::FallBack => {
+                    return Err(match cancellation.and_then(|(_, result)| result.err()) {
+                        None => "automatic deployment did not settle after cancellation".into(),
+                        Some(error) => format!("automatic deployment cancellation failed: {error}"),
+                    });
+                }
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        operation.GetResults()
+    } else {
+        operation.join()
+    }
+    .map_err(|e| format!("package deployment: {e}"))?;
+    deployment_result(result)
+}
+
+fn deployment_result(result: DeploymentResult) -> Result<()> {
     let error = result.ExtendedErrorCode().map_err(|e| e.to_string())?;
     error.ok().map_err(|e| {
         format!(
@@ -304,6 +389,31 @@ mod tests {
         core::{Error, Type},
         Win32::Foundation::E_POINTER,
     };
+
+    #[test]
+    fn deployment_timeout_requests_cancel_once_and_allows_settlement_before_fallback() {
+        let timeout = Duration::from_secs(120);
+        assert_eq!(
+            deployment_deadline(timeout - Duration::from_millis(1), None, timeout),
+            Deadline::Poll
+        );
+        assert_eq!(
+            deployment_deadline(timeout, None, timeout),
+            Deadline::Cancel
+        );
+        assert_eq!(
+            deployment_deadline(timeout, Some(Duration::ZERO), timeout),
+            Deadline::Poll
+        );
+        assert_eq!(
+            deployment_deadline(timeout, Some(Duration::from_secs(14)), timeout),
+            Deadline::Poll
+        );
+        assert_eq!(
+            deployment_deadline(timeout, Some(Duration::from_secs(15)), timeout),
+            Deadline::FallBack
+        );
+    }
 
     #[test]
     fn app_installer_successful_null_is_absent() {

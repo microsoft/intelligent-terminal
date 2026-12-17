@@ -1754,6 +1754,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Dostępna aktualizacja</value>
     <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
   </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Przypomnij mi za miesiąc</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Nie udało się zapisać przypomnienia o aktualizacji. Spróbuj ponownie później.</value>
+  </data>
   <data name="SelfUpdatePreparing" xml:space="preserve">
     <value>Przygotowywanie aktualizacji...</value>
     <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>

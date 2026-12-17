@@ -438,6 +438,14 @@
     <value>ਟਰਮੀਨਲ ਸ਼ੁਰੂ ਹੋਣ ਵੇਲੇ</value>
     <comment>Header for a control to select how the terminal should load its first window.</comment>
   </data>
+  <data name="Globals_AutomaticallyInstallUpdates.Header" xml:space="preserve">
+    <value>ਅੱਪਡੇਟ ਆਪਣੇ ਆਪ ਇੰਸਟਾਲ ਕਰੋ</value>
+    <comment>Label for an off-by-default toggle in Startup settings that opts in to automatic Terminal updates.</comment>
+  </data>
+  <data name="Globals_AutomaticallyInstallUpdates.HelpText" xml:space="preserve">
+    <value>ਬੈਕਗ੍ਰਾਊਂਡ ਵਿੱਚ ਅੱਪਡੇਟ ਡਾਊਨਲੋਡ ਕਰਦਾ ਹੈ ਅਤੇ ਅਗਲੀ ਵਾਰ ਟਰਮੀਨਲ ਖੋਲ੍ਹਣ ਵੇਲੇ, ਜੇ ਇਸ ਦੀ ਕੋਈ ਹੋਰ ਇੰਸਟੈਂਸ ਨਹੀਂ ਚੱਲ ਰਹੀ ਹੁੰਦੀ, ਤਾਂ ਉਹਨਾਂ ਨੂੰ ਇੰਸਟਾਲ ਕਰਦਾ ਹੈ।</value>
+    <comment>The update is applied only on a fresh launch when no other Terminal processes (including those without visible windows) are running. It never closes running work. Terminal is the app name; follow existing terminology for this locale.</comment>
+  </data>
   <data name="Globals_FirstWindowPreference.HelpText" xml:space="preserve">
     <value>ਪਹਿਲਾ ਟਰਮੀਨਲ ਬਣਨ ਵੇਲੇ ਕੀ ਦਿਖਾਇਆ ਜਾਵੇ।</value>
   </data>

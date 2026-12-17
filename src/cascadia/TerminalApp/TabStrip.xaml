@@ -1294,18 +1294,26 @@
                      Visibility="Collapsed"
                      AutomationProperties.LiveSetting="Polite"
                      AutomationProperties.AutomationId="SelfUpdateNotice">
+            <mux:InfoBar.Resources>
+                <DataTemplate x:Key="WrappedUpdateAction">
+                    <TextBlock Text="{Binding}"
+                               TextWrapping="Wrap" />
+                </DataTemplate>
+            </mux:InfoBar.Resources>
             <mux:InfoBar.ActionButton>
                 <Button x:Name="SelfUpdateButton"
                         x:Uid="AboutDialog_InstallUpdateButton"
-                        AutomationProperties.AutomationId="SelfUpdateButton">
-                    <Button.ContentTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding}"
-                                       TextWrapping="Wrap" />
-                        </DataTemplate>
-                    </Button.ContentTemplate>
-                </Button>
+                        ContentTemplate="{StaticResource WrappedUpdateAction}"
+                        AutomationProperties.AutomationId="SelfUpdateButton" />
             </mux:InfoBar.ActionButton>
+            <mux:InfoBar.Content>
+                <Button x:Name="SelfUpdateRemindButton"
+                        x:Uid="SelfUpdateRemindInMonth"
+                        Margin="0,0,0,12"
+                        ContentTemplate="{StaticResource WrappedUpdateAction}"
+                        Visibility="Collapsed"
+                        AutomationProperties.AutomationId="SelfUpdateRemindButton" />
+            </mux:InfoBar.Content>
         </mux:InfoBar>
         <!--  The TeachingTip's top aligns with this target, 71 DIPs below the rail's top.  -->
         <Border x:Name="SidebarIntroductionTarget"

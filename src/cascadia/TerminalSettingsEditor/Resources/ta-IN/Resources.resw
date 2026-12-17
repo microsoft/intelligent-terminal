@@ -438,6 +438,14 @@
     <value>முனையம் தொடங்கும்போது</value>
     <comment>Header for a control to select how the terminal should load its first window.</comment>
   </data>
+  <data name="Globals_AutomaticallyInstallUpdates.Header" xml:space="preserve">
+    <value>புதுப்பிப்புகளைத் தானாக நிறுவு</value>
+    <comment>Label for an off-by-default toggle in Startup settings that opts in to automatic Terminal updates.</comment>
+  </data>
+  <data name="Globals_AutomaticallyInstallUpdates.HelpText" xml:space="preserve">
+    <value>புதுப்பிப்புகளைப் பின்புலத்தில் பதிவிறக்குகிறது. அடுத்த முறை முனையத்தைத் திறக்கும்போது அதன் வேறு எந்த நிகழ்வும் இயங்கவில்லை என்றால் அவற்றை நிறுவுகிறது.</value>
+    <comment>The update is applied only on a fresh launch when no other Terminal processes (including those without visible windows) are running. It never closes running work. Terminal is the app name; follow existing terminology for this locale.</comment>
+  </data>
   <data name="Globals_FirstWindowPreference.HelpText" xml:space="preserve">
     <value>முதல் முனையம் உருவாக்கப்படும்போது காட்டப்பட வேண்டியவை.</value>
   </data>

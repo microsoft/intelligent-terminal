@@ -62,6 +62,10 @@ fn u9_real_dll_exports_system_abi_and_owned_context_on_both_architectures() {
         let commit = bind!("itu_commit", unsafe extern "system" fn(*mut c_void) -> i32);
         let cancel = bind!("itu_cancel", unsafe extern "system" fn(*mut c_void) -> i32);
         let destroy = bind!("itu_destroy", unsafe extern "system" fn(*mut c_void));
+        // Verify the exact entry points used by the hosted client without
+        // invoking any installed package's automatic stage or startup flow.
+        let _refresh_automatic = bind!("itu_refresh_automatic", unsafe extern "system" fn() -> i32);
+        let _start_automatic = bind!("itu_start_automatic", unsafe extern "system" fn(i32) -> i32);
         assert_eq!(abi(), 1);
         assert_eq!(check(std::ptr::null_mut()), -1);
         let mut context = std::ptr::dangling_mut();

@@ -1,7 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-use crate::{engine::Engine, package::Apartment, process::WindowsPlatform};
+use crate::{
+    engine::Engine,
+    package::{self, Apartment},
+    process::{self, WindowsPlatform},
+};
 use std::{
     ffi::c_void,
     panic::{catch_unwind, AssertUnwindSafe},
@@ -44,6 +48,28 @@ unsafe fn with_context(
 #[no_mangle]
 pub extern "system" fn itu_abi_version() -> u32 {
     ABI_VERSION
+}
+
+#[no_mangle]
+pub extern "system" fn itu_refresh_automatic() -> i32 {
+    boundary(|| {
+        let run = || -> crate::Result<()> {
+            let _apartment = Apartment::new()?;
+            process::stage_automatic(&package::settings_path()?)
+        };
+        run().map_or(FAILED, |()| OK)
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn itu_start_automatic(show: i32) -> i32 {
+    boundary(|| {
+        let run = || -> crate::Result<bool> {
+            let _apartment = Apartment::new()?;
+            process::start_automatic(package::settings_path()?, show)
+        };
+        run().map_or(FAILED, |committed| if committed { OK } else { NO_UPDATE })
+    })
 }
 
 /// # Safety

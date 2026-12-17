@@ -2565,6 +2565,11 @@
           "minimum": 1,
           "type": "integer"
         },
+        "automaticallyInstallUpdates": {
+          "default": false,
+          "description": "Downloads updates in the background and installs them the next time you open Terminal with no other instances running.",
+          "type": "boolean"
+        },
         "firstWindowPreference": {
           "default": "defaultProfile",
           "description": "Defines how the terminal behaves when it starts. \"defaultProfile\" launches one tab using the default profile. \"persistedWindowLayout\" saves the window layout on close and restores it on open. \"persistedLayoutAndContent\" saves both the layout and the tab content on close and restores them on open.",

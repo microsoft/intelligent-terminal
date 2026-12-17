@@ -173,6 +173,11 @@ pub fn create_private_directory(path: &Path) -> Result<Vec<File>> {
     unsafe {
         CreateDirectoryW(PCWSTR(wide(path).as_ptr()), Some(&attrs)).map_err(|e| e.to_string())?;
     }
+    guards.push(pin_private_directory(path)?);
+    Ok(guards)
+}
+
+pub(crate) fn pin_private_directory(path: &Path) -> Result<File> {
     let directory = OpenOptions::new()
         .access_mode(
             FILE_LIST_DIRECTORY.0 | FILE_READ_ATTRIBUTES.0 | 0x00020000, /* READ_CONTROL */
@@ -192,9 +197,8 @@ pub fn create_private_directory(path: &Path) -> Result<Vec<File>> {
     }
     // A lower-integrity replacement between create/open cannot supply the
     // expected caller label/owner/DACL. Retain the checked no-delete guard.
-    verify_descriptor(&directory, &descriptor)?;
-    guards.push(directory);
-    Ok(guards)
+    verify_descriptor(&directory, &private_descriptor()?)?;
+    Ok(directory)
 }
 
 pub(crate) const STAGED_FILES: [&str; 4] = [
@@ -206,7 +210,7 @@ pub(crate) const STAGED_FILES: [&str; 4] = [
 const STALE_ATTEMPT_AGE: Duration = Duration::from_secs(60 * 60);
 const MAX_ATTEMPTS_TO_SCAN: usize = 32;
 
-pub(crate) fn reclaim_attempts(root: &Path) {
+pub(crate) fn reclaim_attempts(root: &Path, keep: Option<&Path>) {
     let Ok(_root_guards) = pin_ancestors(root) else {
         return;
     };
@@ -230,7 +234,10 @@ pub(crate) fn reclaim_attempts(root: &Path) {
     };
     let now = SystemTime::now();
     for entry in entries.take(MAX_ATTEMPTS_TO_SCAN).flatten() {
-        let _ = reclaim_attempt(&entry.path(), now);
+        let path = entry.path();
+        if Some(path.as_path()) != keep {
+            let _ = reclaim_attempt(&path, now);
+        }
     }
 }
 
@@ -394,7 +401,7 @@ mod tests {
         fs::create_dir(&unrelated_guid).unwrap();
         fs::write(unrelated_guid.join("result.log"), b"unrelated").unwrap();
 
-        reclaim_attempts(&fixture.0);
+        reclaim_attempts(&fixture.0, None);
         assert!(!finished.exists());
         assert!(unexpected.join("update.msixbundle").is_file());
         assert!(unexpected.join("keep.txt").is_file());
@@ -412,11 +419,11 @@ mod tests {
             .share_mode(FILE_SHARE_READ.0)
             .open(attempt.join("update.msixbundle"))
             .unwrap();
-        reclaim_attempts(&fixture.0);
+        reclaim_attempts(&fixture.0, None);
         assert!(attempt.join("result.log").is_file());
         assert!(attempt.join("update.msixbundle").is_file());
         drop(held);
-        reclaim_attempts(&fixture.0);
+        reclaim_attempts(&fixture.0, None);
         assert!(!attempt.exists());
     }
 
@@ -427,9 +434,9 @@ mod tests {
             let (_, guards) = fixture.attempt(true);
             drop(guards);
         }
-        reclaim_attempts(&fixture.0);
+        reclaim_attempts(&fixture.0, None);
         assert_eq!(fs::read_dir(&fixture.0).unwrap().count(), 1);
-        reclaim_attempts(&fixture.0);
+        reclaim_attempts(&fixture.0, None);
         assert_eq!(fs::read_dir(&fixture.0).unwrap().count(), 0);
     }
 }

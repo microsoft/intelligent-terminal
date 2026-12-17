@@ -60,6 +60,7 @@ namespace SettingsModelUnitTests
         TEST_METHOD(TestCommandlineToTitlePromotion);
         TEST_METHOD(TestInitialPositionParsing);
         TEST_METHOD(StartupLayoutRestoreModes);
+        TEST_METHOD(AutomaticUpdatesRequireExplicitOptInAndRoundTrip);
         TEST_METHOD(UpdateStartupChoiceRequiresConsentAndSuccessfulWrite);
         TEST_METHOD(UpdateStartupChoicePersistsBeforeQuit);
         TEST_METHOD(AgentProfileDirectCommandPrecedence);
@@ -181,6 +182,31 @@ namespace SettingsModelUnitTests
         VERIFY_IS_TRUE(globals.ShouldUsePersistedLayout());
         globals.FirstWindowPreference(FirstWindowPreference::PersistedLayoutAndContent);
         VERIFY_IS_TRUE(globals.ShouldUsePersistedLayout());
+    }
+
+    void TerminalSettingsTests::AutomaticUpdatesRequireExplicitOptInAndRoundTrip()
+    {
+        using Model = implementation::CascadiaSettings;
+        const auto defaults = winrt::make_self<Model>(std::string_view{ R"({
+            "checkForUpdates": true,
+            "profiles": [{"name": "Default"}]
+        })" });
+        VERIFY_IS_FALSE(defaults->ToJson().get("automaticallyInstallUpdates", false).asBool());
+
+        for (const auto& [text, enabled] : std::array{
+                 std::pair{ R"({"profiles":[{"name":"Default"}],"automaticallyInstallUpdates":true})", true },
+                 std::pair{ R"({"profiles":[{"name":"Default"}],"automaticallyInstallUpdates":false})", false },
+             })
+        {
+            const auto loaded = winrt::make_self<Model>(std::string_view{ text });
+            const auto saved = loaded->ToJson();
+            VERIFY_IS_TRUE(saved.isMember("automaticallyInstallUpdates"));
+            VERIFY_IS_TRUE(saved["automaticallyInstallUpdates"].isBool());
+            VERIFY_ARE_EQUAL(enabled, saved["automaticallyInstallUpdates"].asBool());
+            const auto serialized = Json::writeString(Json::StreamWriterBuilder{}, saved);
+            const auto reopened = winrt::make_self<Model>(std::string_view{ serialized });
+            VERIFY_ARE_EQUAL(enabled, reopened->ToJson()["automaticallyInstallUpdates"].asBool());
+        }
     }
 
     void TerminalSettingsTests::AcrylicSettingsReachTerminal()

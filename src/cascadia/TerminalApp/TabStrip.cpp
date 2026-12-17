@@ -872,6 +872,25 @@ namespace winrt::TerminalApp::implementation
             Grid::SetRow(panel, narrow ? 1 : 0);
             Grid::SetColumn(panel, narrow ? 0 : 1);
             Grid::SetColumnSpan(panel, narrow ? 3 : 1);
+
+            for (const auto& child : root.Children())
+            {
+                if (const auto presenter = child.try_as<ContentPresenter>(); presenter && presenter.Content() == notice.Content())
+                {
+                    // The stock content row would overlap the relocated body at narrow widths.
+                    if (narrow && root.RowDefinitions().Size() == 2)
+                    {
+                        RowDefinition reminderRow;
+                        reminderRow.Height(GridLengthHelper::Auto());
+                        root.RowDefinitions().Append(reminderRow);
+                    }
+                    Grid::SetRow(presenter, narrow ? 2 : 1);
+                    Grid::SetColumn(presenter, narrow ? 0 : 1);
+                    Grid::SetColumnSpan(presenter, narrow ? 3 : 1);
+                    presenter.Margin(panel.Margin());
+                    break;
+                }
+            }
         });
         SidebarTree().ApplyTemplate();
         _itemsList = _findNamedElement(SidebarTree(), L"ListControl").as<ListView>();

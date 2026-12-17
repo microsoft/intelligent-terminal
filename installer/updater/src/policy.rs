@@ -2,14 +2,14 @@
 // Licensed under the MIT license.
 
 use crate::Result;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub const NAME: &str = "Microsoft.IntelligentTerminal";
 pub const PUBLISHER: &str =
     "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
 pub const FAMILY: &str = "Microsoft.IntelligentTerminal_8wekyb3d8bbwe";
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub struct Version(pub [u16; 4]);
 
 impl Version {

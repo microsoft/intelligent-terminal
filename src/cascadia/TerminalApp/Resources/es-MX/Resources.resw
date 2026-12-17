@@ -845,6 +845,12 @@
     <value>Actualización disponible</value>
     <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
   </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Recordármelo en un mes</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>No se pudo guardar el recordatorio de la actualización. Inténtalo de nuevo más tarde.</value>
+  </data>
   <data name="SelfUpdatePreparing" xml:space="preserve">
     <value>Preparando la actualización...</value>
     <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
