@@ -130,7 +130,8 @@ message.
   escalated thread hides the hand-off from the human.
 - **Copilot and verified gh-aw inline threads are loop-owned; human /
   advanced-security / other-bot threads default to escalate-to-user.**
-  A `github-actions[bot]` author alone does not identify gh-aw; verify
+  An Actions bot author (`github-actions[bot]` in REST or `github-actions`
+  in GraphQL) alone does not identify gh-aw; verify
   the workflow marker and publication evidence before owning a disposition.
   Auto-replying or auto-
   resolving a human review thread can hide unaddressed concerns and

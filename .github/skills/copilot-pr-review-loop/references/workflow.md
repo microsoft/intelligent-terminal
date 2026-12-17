@@ -71,9 +71,10 @@ escalate-to-user threads if `OpenThreadCount > 0`) in the
 
 ## gh-aw conversation check
 
-Treat a native thread as gh-aw only when its root is authored by
-`github-actions[bot]`, begins with `<!-- gh-aw-review-thread:<workflow>:<id> -->`,
-and its workflow and finding ID match a verified report. If the summary has
+Treat a native thread as gh-aw only when its root author is the exact Actions
+bot login (`github-actions[bot]` in REST or `github-actions` in GraphQL), its
+body begins with `<!-- gh-aw-review-thread:<workflow>:<id> -->`, and its
+workflow and finding ID match a verified report. If the summary has
 since been replaced, verify the thread's publisher-stamped workflow run/attempt
 and snapshot against the linked run. Use `03-list-open-threads.ps1` with
 `-MaxBodyLength 0` if its default preview omits the run link.
