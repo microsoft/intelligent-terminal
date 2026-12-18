@@ -69,12 +69,15 @@ AuditMode is an experimental mode that enables some additional static analysis f
 After initializing the normal MSBuild environment, run from the repository root:
 
 ```cmd
-msbuild src\types\lib\types.vcxproj "/p:SolutionDir=%CD%\\" /p:Configuration=AuditMode /p:Platform=x64 /p:PerformanceAnalysis=Extended /t:"Build;ClangTidy" /m
+msbuild OpenConsole.slnx /p:Configuration=Debug /p:Platform=x64 /t:Shared\types /m
+msbuild src\types\lib\types.vcxproj "/p:SolutionDir=%CD%\\" /p:Configuration=Debug /p:Platform=x64 /p:PerformanceAnalysis=Extended /t:ClangTidy /m
 ```
 
-The explicit `SolutionDir` gives a direct project build its repository-root
-imports and header filter; solution builds normally supply it automatically.
-Substitute the existing project relevant to your change. `PerformanceAnalysis=Extended`
+First build the owning project through the solution in Debug, so MSBuild
+prepares its solution-only dependencies. Then run the explicit analyzer target
+on the project, as native PR analysis does. `SolutionDir` supplies the
+repository-root imports and header filter for this direct invocation.
+Substitute the solution target and project relevant to your change. `PerformanceAnalysis=Extended`
 is the only named profile; unknown nonempty values fail the build. Omitting it
 preserves the normal configuration, including AuditMode's CppCoreCheck/PREfast gate.
 This reusable profile can analyze local work, branches, or pull requests.
