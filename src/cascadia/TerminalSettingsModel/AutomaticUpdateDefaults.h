@@ -5,9 +5,14 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
 
 namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 {
+    std::optional<std::string> ComposeAutomaticUpdateReset(std::string_view defaults, std::string_view previous);
+
     inline bool MatchesNewPackageData(const uint64_t installed, const uint64_t packageData, const uint64_t localState) noexcept
     {
         // Windows reports last update too. The timestamp is corroboration,

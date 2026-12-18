@@ -26,6 +26,8 @@ The loader rechecks the settings directory under the existing state lock and
 atomically creates `settings.json` without replacing a file that has appeared
 in the meantime. A failed write does not leave the setting On in memory.
 The built-in settings reset does not re-enroll and retains a saved choice.
+If duplicate settings keys prevent that choice from being carried over safely,
+the reset leaves the files unchanged rather than deleting or promoting it.
 
 Rust still acts only on a persisted literal root `true`. It does not infer a
 cohort, inherit consent, or interpret a check-only preference as installation

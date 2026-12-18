@@ -12,6 +12,8 @@
 #include "../inc/AgentProfileUtils.h"
 #include "../TerminalSettingsModel/DynamicProfileUtils.h"
 #include "../TerminalSettingsModel/AutomaticUpdateDefaults.h"
+#include "../TerminalSettingsModel/FileUtils.h"
+#include <shlobj.h>
 #include "TestUtils.h"
 
 using namespace Microsoft::Console;
@@ -65,6 +67,8 @@ namespace SettingsModelUnitTests
         TEST_METHOD(AutomaticUpdateFreshPackageRequiresOriginalProvisioning);
         TEST_METHOD(AutomaticUpdateFreshSetupRejectsPriorFilesAndMigration);
         TEST_METHOD(AutomaticUpdateFreshWriteNeverOverwritesSavedChoice);
+        TEST_METHOD(AutomaticUpdateLegacyUnpackagedPathIsUnredirected);
+        TEST_METHOD(AutomaticUpdateResetDoesNotDropAnAmbiguousSavedChoice);
         TEST_METHOD(UpdateStartupChoiceRequiresConsentAndSuccessfulWrite);
         TEST_METHOD(UpdateStartupChoicePersistsBeforeQuit);
         TEST_METHOD(AgentProfileDirectCommandPrecedence);
@@ -281,6 +285,32 @@ namespace SettingsModelUnitTests
         const auto reopened = winrt::make_self<implementation::CascadiaSettings>(std::string_view{ contents });
         VERIFY_IS_TRUE(reopened->GlobalSettings().HasAutomaticallyInstallUpdates());
         VERIFY_IS_TRUE(reopened->GlobalSettings().AutomaticallyInstallUpdates());
+    }
+
+    void TerminalSettingsTests::AutomaticUpdateLegacyUnpackagedPathIsUnredirected()
+    {
+        wil::unique_cotaskmem_string localAppData;
+        THROW_IF_FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_NO_PACKAGE_REDIRECTION, nullptr, &localAppData));
+        const auto expected = std::filesystem::path{ localAppData.get() } / L"Microsoft\\Windows Terminal";
+        VERIFY_IS_TRUE(GetUnpackagedSettingsPath() / L"settings.json" == expected / L"settings.json");
+    }
+
+    void TerminalSettingsTests::AutomaticUpdateResetDoesNotDropAnAmbiguousSavedChoice()
+    {
+        using implementation::ComposeAutomaticUpdateReset;
+        const std::string_view defaults{ R"({"profiles":[{"name":"Default"}]})" };
+        for (const auto choice : { true, false })
+        {
+            const auto prior = choice ? R"({"automaticallyInstallUpdates":true,"theme":"dark"})" :
+                                        R"({"automaticallyInstallUpdates":false,"theme":"dark"})";
+            const auto reset = ComposeAutomaticUpdateReset(defaults, prior);
+            VERIFY_IS_TRUE(reset.has_value());
+            const auto reopened = winrt::make_self<implementation::CascadiaSettings>(std::string_view{ *reset });
+            VERIFY_IS_TRUE(reopened->GlobalSettings().HasAutomaticallyInstallUpdates());
+            VERIFY_ARE_EQUAL(choice, reopened->GlobalSettings().AutomaticallyInstallUpdates());
+        }
+        VERIFY_IS_FALSE(ComposeAutomaticUpdateReset(defaults, R"({"theme":"dark","automaticallyInstallUpdates":true,"theme":"light"})").has_value());
+        VERIFY_IS_FALSE(ComposeAutomaticUpdateReset(defaults, R"({"automaticallyInstallUpdates":true,"automaticallyInstallUpdates":false})").has_value());
     }
 
     void TerminalSettingsTests::AcrylicSettingsReachTerminal()

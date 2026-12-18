@@ -77,7 +77,7 @@ try
     }
     // Both Windows Terminal settings locations can contain prior-user data.
     const auto legacy = Model::GetReleaseSettingsPath();
-    const auto unpackaged = legacy.parent_path().parent_path().parent_path() / L"Microsoft\\Windows Terminal";
+    const auto unpackaged = Model::GetUnpackagedSettingsPath();
     const auto cache = dataRoot / L"LocalCache\\Local\\IntelligentTerminal";
     return HasPristineUpdateSettings(state, legacy, unpackaged, cache, afterStateLock) &&
            winrt::Windows::Storage::ApplicationData::Current().LocalSettings().Values().Size() == 0;
@@ -1735,39 +1735,63 @@ void CascadiaSettings::ResetApplicationState() const
     state.Flush();
 }
 
+std::optional<std::string> winrt::Microsoft::Terminal::Settings::Model::implementation::ComposeAutomaticUpdateReset(const std::string_view defaults, const std::string_view previous)
+{
+    if (!previous.empty())
+    {
+        Json::CharReaderBuilder readerBuilder;
+        readerBuilder["rejectDupKeys"] = true;
+        readerBuilder["failIfExtra"] = true;
+        const std::unique_ptr<Json::CharReader> reader{ readerBuilder.newCharReader() };
+        Json::Value saved;
+        Json::Value reset;
+        std::string errors;
+        if (!reader->parse(previous.data(), previous.data() + previous.size(), &saved, &errors))
+        {
+            // The updater can accept a unique consent key even if an unrelated
+            // member is duplicated. Do not silently drop or promote the choice
+            // when the reset parser cannot preserve it unambiguously.
+            readerBuilder["rejectDupKeys"] = false;
+            const std::unique_ptr<Json::CharReader> lenient{ readerBuilder.newCharReader() };
+            Json::Value ambiguous;
+            if (lenient->parse(previous.data(), previous.data() + previous.size(), &ambiguous, &errors) &&
+                ambiguous.isObject() && ambiguous.isMember(AutomaticUpdateKey.data()))
+            {
+                return std::nullopt;
+            }
+        }
+        else if (saved.isObject() && std::as_const(saved)[AutomaticUpdateKey.data()].isBool())
+        {
+            if (!reader->parse(defaults.data(), defaults.data() + defaults.size(), &reset, &errors) || !reset.isObject())
+            {
+                return std::nullopt;
+            }
+            reset[AutomaticUpdateKey.data()] = saved[AutomaticUpdateKey.data()];
+            Json::StreamWriterBuilder writer;
+            writer["indentation"] = "    ";
+            return Json::writeString(writer, reset);
+        }
+    }
+    return std::string{ defaults };
+}
+
 void CascadiaSettings::ResetToDefaultSettings()
+try
 {
     // Reset remains an existing-user path. Keep a saved update choice, not
     // an unsaved Settings editor value or inferred consent.
-    auto defaults = std::string{ LoadStringResource(IDR_USER_DEFAULTS) };
-    try
+    const auto previous = til::io::read_file_as_utf8_string_if_exists(_settingsPath());
+    if (const auto defaults = ComposeAutomaticUpdateReset(LoadStringResource(IDR_USER_DEFAULTS), previous))
     {
-        const auto previous = til::io::read_file_as_utf8_string_if_exists(_settingsPath());
-        if (!previous.empty())
-        {
-            Json::CharReaderBuilder readerBuilder;
-            readerBuilder["rejectDupKeys"] = true;
-            readerBuilder["failIfExtra"] = true;
-            const std::unique_ptr<Json::CharReader> reader{ readerBuilder.newCharReader() };
-            Json::Value saved;
-            Json::Value reset;
-            std::string errors;
-            if (reader->parse(previous.data(), previous.data() + previous.size(), &saved, &errors) &&
-                saved.isObject() && std::as_const(saved)[AutomaticUpdateKey.data()].isBool() &&
-                reader->parse(defaults.data(), defaults.data() + defaults.size(), &reset, &errors) &&
-                reset.isObject())
-            {
-                reset[AutomaticUpdateKey.data()] = saved[AutomaticUpdateKey.data()];
-                Json::StreamWriterBuilder writer;
-                writer["indentation"] = "    ";
-                defaults = Json::writeString(writer, reset);
-            }
-        }
+        ApplicationState::SharedInstance().Reset();
+        _writeSettingsToDisk(*defaults);
     }
-    CATCH_LOG();
-    ApplicationState::SharedInstance().Reset();
-    _writeSettingsToDisk(defaults);
+    else
+    {
+        LOG_HR_MSG(E_INVALIDARG, "Settings reset skipped: could not safely preserve the automatic update choice");
+    }
 }
+CATCH_LOG()
 
 // Method Description:
 // - Write the current state of CascadiaSettings to our settings file
