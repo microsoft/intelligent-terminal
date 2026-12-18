@@ -2567,7 +2567,7 @@
         },
         "automaticallyInstallUpdates": {
           "default": false,
-          "description": "Downloads updates in the background and installs them the next time you open Terminal with no other instances running.",
+          "description": "Downloads updates in the background and installs them the next time you open Terminal with no other instances running. New package users identified during first-time setup start enabled; existing users without a saved choice stay disabled.",
           "type": "boolean"
         },
         "firstWindowPreference": {

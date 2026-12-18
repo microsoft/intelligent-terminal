@@ -440,7 +440,7 @@
   </data>
   <data name="Globals_AutomaticallyInstallUpdates.Header" xml:space="preserve">
     <value>Automatically install updates</value>
-    <comment>Label for an off-by-default toggle in Startup settings that opts in to automatic Terminal updates.</comment>
+    <comment>Label for the Startup settings switch that controls whether Terminal installs updates automatically.</comment>
   </data>
   <data name="Globals_AutomaticallyInstallUpdates.HelpText" xml:space="preserve">
     <value>Downloads updates in the background and installs them the next time you open Terminal with no other instances running.</value>

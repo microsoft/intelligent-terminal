@@ -20,10 +20,12 @@
 #include "../inc/AgentProfileUtils.h"
 
 #include "ApplicationState.h"
+#include "AutomaticUpdateDefaults.h"
 #include "../inc/AgentPolicy.h"
 #include "DefaultTerminal.h"
 #include "FileUtils.h"
 #include "SettingsTelemetry.h"
+#include "../../types/inc/utils.hpp"
 
 #include "ProfileEntry.h"
 #include "FolderEntry.h"
@@ -37,6 +39,54 @@ using namespace winrt::Microsoft::Terminal::Settings::Model::implementation;
 
 static constexpr std::wstring_view SettingsFilename{ L"settings.json" };
 static constexpr std::wstring_view DefaultsFilename{ L"defaults.json" };
+static constexpr std::string_view AutomaticUpdateKey{ "automaticallyInstallUpdates" };
+
+static uint64_t _directoryCreationTime(const std::filesystem::path& path) noexcept
+{
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data) ||
+        !(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+    {
+        return 0;
+    }
+    return (static_cast<uint64_t>(data.ftCreationTime.dwHighDateTime) << 32) | data.ftCreationTime.dwLowDateTime;
+}
+
+static bool _isFreshAutomaticUpdateSetup(const bool afterStateLock) noexcept
+try
+{
+    if (!IsPackaged() || ::Microsoft::Console::Utils::IsRunningElevated())
+    {
+        return false;
+    }
+    const auto state = Model::GetBaseSettingsPath();
+    if (!IsPristineUpdateDirectory(state, false, afterStateLock))
+    {
+        return false;
+    }
+    const auto package = winrt::Windows::ApplicationModel::Package::Current();
+    const auto installed = package.InstalledDate().time_since_epoch().count();
+    const auto dataRoot = state.parent_path();
+    if (installed <= 0 ||
+        state.filename() != L"LocalState" ||
+        dataRoot.filename().native() != std::wstring_view{ package.Id().FamilyName() } ||
+        !MatchesNewPackageData(static_cast<uint64_t>(installed), _directoryCreationTime(dataRoot), _directoryCreationTime(state)))
+    {
+        return false;
+    }
+    // Both Windows Terminal settings locations can contain prior-user data.
+    const auto legacy = Model::GetReleaseSettingsPath();
+    const auto unpackaged = legacy.parent_path().parent_path().parent_path() / L"Microsoft\\Windows Terminal";
+    const auto cache = dataRoot / L"LocalCache\\Local\\IntelligentTerminal";
+    return HasPristineUpdateSettings(state, legacy, unpackaged, cache, afterStateLock) &&
+           winrt::Windows::Storage::ApplicationData::Current().LocalSettings().Values().Size() == 0;
+}
+catch (...)
+{
+    LOG_CAUGHT_EXCEPTION();
+    return false;
+}
 
 static constexpr std::string_view ProfilesKey{ "profiles" };
 static constexpr std::string_view DefaultSettingsKey{ "defaults" };
@@ -1260,6 +1310,9 @@ winrt::com_ptr<ExtensionPackage> SettingsLoader::_registerFragment(const winrt::
 Model::CascadiaSettings CascadiaSettings::LoadAll()
 try
 {
+    // Capture prior-user evidence before SharedInstance can read/remove state
+    // and before the existing sidebar lock creates its state-directory file.
+    const auto canBeFresh = _isFreshAutomaticUpdateSetup(false);
     const auto applicationState = winrt::get_self<ApplicationState>(ApplicationState::SharedInstance());
     wil::unique_handle sidebarLock;
     bool sidebarStateFailed = false;
@@ -1276,6 +1329,9 @@ try
     }
 
     FILETIME lastWriteTime{};
+    const auto settingsAttributes = GetFileAttributesW(_settingsPath().c_str());
+    const auto settingsError = settingsAttributes == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_SUCCESS;
+    const auto settingsMissing = settingsError == ERROR_FILE_NOT_FOUND;
     auto settingsString = til::io::read_file_as_utf8_string_if_exists(_settingsPath(), false, &lastWriteTime);
     auto firstTimeSetup = settingsString.empty();
 
@@ -1299,6 +1355,9 @@ try
         }
 #endif
     }
+
+    const auto seedAutomaticUpdates = canBeFresh && sidebarLock && settingsMissing && firstTimeSetup &&
+                                      !releaseSettingExists && _isFreshAutomaticUpdateSetup(true);
 
     // GH#11119: If we find that the settings file doesn't exist, or is empty,
     // then let's quick delete the state file as well. If the user does have a
@@ -1352,13 +1411,29 @@ try
 
     // If this throws, the app will catch it and use the default settings.
     const auto settings = winrt::make_self<CascadiaSettings>(std::move(loader));
+    if (!settings->_globals->HasAutomaticallyInstallUpdates() && settings->_globals->AutomaticallyInstallUpdates())
+    {
+        // A fragment or inherited value cannot opt the installed app in:
+        // the startup updater reads only the root settings file.
+        settings->_globals->AutomaticallyInstallUpdates(false);
+    }
 
     // If we created the file, or found new dynamic profiles, write the user
     // settings string back to the file.
     bool settingsSaved = false;
     if (mustWriteToDisk)
     {
-        settingsSaved = settings->WriteSettingsToDisk();
+        if (seedAutomaticUpdates)
+        {
+            settings->_globals->AutomaticallyInstallUpdates(true);
+        }
+        settingsSaved = settings->_saveSettings(sidebarLock && firstTimeSetup && settingsMissing);
+        if (!settingsSaved && seedAutomaticUpdates)
+        {
+            // Until the first creation succeeds the strict early Rust reader
+            // must agree with the displayed setting.
+            settings->_globals->AutomaticallyInstallUpdates(false);
+        }
     }
     else
     {
@@ -1662,8 +1737,36 @@ void CascadiaSettings::ResetApplicationState() const
 
 void CascadiaSettings::ResetToDefaultSettings()
 {
+    // Reset remains an existing-user path. Keep a saved update choice, not
+    // an unsaved Settings editor value or inferred consent.
+    auto defaults = std::string{ LoadStringResource(IDR_USER_DEFAULTS) };
+    try
+    {
+        const auto previous = til::io::read_file_as_utf8_string_if_exists(_settingsPath());
+        if (!previous.empty())
+        {
+            Json::CharReaderBuilder readerBuilder;
+            readerBuilder["rejectDupKeys"] = true;
+            readerBuilder["failIfExtra"] = true;
+            const std::unique_ptr<Json::CharReader> reader{ readerBuilder.newCharReader() };
+            Json::Value saved;
+            Json::Value reset;
+            std::string errors;
+            if (reader->parse(previous.data(), previous.data() + previous.size(), &saved, &errors) &&
+                saved.isObject() && std::as_const(saved)[AutomaticUpdateKey.data()].isBool() &&
+                reader->parse(defaults.data(), defaults.data() + defaults.size(), &reset, &errors) &&
+                reset.isObject())
+            {
+                reset[AutomaticUpdateKey.data()] = saved[AutomaticUpdateKey.data()];
+                Json::StreamWriterBuilder writer;
+                writer["indentation"] = "    ";
+                defaults = Json::writeString(writer, reset);
+            }
+        }
+    }
+    CATCH_LOG();
     ApplicationState::SharedInstance().Reset();
-    _writeSettingsToDisk(LoadStringResource(IDR_USER_DEFAULTS));
+    _writeSettingsToDisk(defaults);
 }
 
 // Method Description:
@@ -1676,6 +1779,11 @@ void CascadiaSettings::ResetToDefaultSettings()
 // - <none>
 bool CascadiaSettings::WriteSettingsToDisk()
 {
+    return _saveSettings(false);
+}
+
+bool CascadiaSettings::_saveSettings(const bool createOnly)
+{
     // write current settings to current settings file
     Json::StreamWriterBuilder wbuilder;
     wbuilder.settings_["enableYAMLCompatibility"] = true; // suppress spaces around colons
@@ -1684,7 +1792,7 @@ bool CascadiaSettings::WriteSettingsToDisk()
 
     try
     {
-        _writeSettingsToDisk(Json::writeString(wbuilder, ToJson()));
+        _writeSettingsToDisk(Json::writeString(wbuilder, ToJson()), createOnly);
     }
     catch (...)
     {
@@ -1813,10 +1921,24 @@ void CascadiaSettings::WarnSidebarPersistenceFailure()
     }
 }
 
-void CascadiaSettings::_writeSettingsToDisk(std::string_view contents)
+void CascadiaSettings::_writeSettingsToDisk(std::string_view contents, const bool createOnly)
 {
     FILETIME lastWriteTime{};
-    til::io::write_utf8_string_to_file_atomic(_settingsPath(), contents, &lastWriteTime);
+    if (createOnly)
+    {
+        // Do not replace a choice written by another process during setup.
+        GUID suffix{};
+        THROW_IF_FAILED(CoCreateGuid(&suffix));
+        auto temporary = _settingsPath();
+        temporary += std::wstring_view{ winrt::to_hstring(winrt::guid{ suffix }) };
+        const auto cleanup = wil::scope_exit([&] { DeleteFileW(temporary.c_str()); });
+        til::io::write_utf8_string_to_file(temporary, contents, false, &lastWriteTime);
+        THROW_LAST_ERROR_IF(!PublishInitialUpdateSettings(temporary, _settingsPath()));
+    }
+    else
+    {
+        til::io::write_utf8_string_to_file_atomic(_settingsPath(), contents, &lastWriteTime);
+    }
 
     _hash = _calculateHash(contents, lastWriteTime);
 

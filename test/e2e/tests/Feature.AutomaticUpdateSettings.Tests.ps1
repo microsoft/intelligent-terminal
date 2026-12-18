@@ -6,7 +6,7 @@ BeforeDiscovery {
     $script:PrivateAutomaticUpdatePackage = $env:ITE2E_PACKAGE -cmatch '^IntelligentTerminal\.Worktree\.[A-Za-z][A-Za-z0-9]{0,20}_rd9vj3e6a2mbr$'
 }
 
-Describe 'Automatic update opt-in defaults off and persists' -Tag 'Feature', 'AutomaticUpdateSettings' -Skip:(-not $script:PrivateAutomaticUpdatePackage) {
+Describe 'Existing-user automatic updates default off and persist' -Tag 'Feature', 'AutomaticUpdateSettings' -Skip:(-not $script:PrivateAutomaticUpdatePackage) {
     BeforeAll {
         $script:app = $null
         $script:configBackedUp = $false
@@ -94,7 +94,7 @@ Describe 'Automatic update opt-in defaults off and persists' -Tag 'Feature', 'Au
         }
     }
 
-    It 'Automatic update opt-in defaults off and persists both explicit choices' {
+    It 'Existing-user automatic updates default off and persist both explicit choices' {
         $toggle = 'AutomaticallyInstallUpdatesToggle'
         Test-UiElementExists -App $script:app -Selector $toggle -TimeoutSec 8 | Should -BeTrue
         (Get-UiElement -App $script:app -Selector $toggle).toggleState | Should -Be 'off'

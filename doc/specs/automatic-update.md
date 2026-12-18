@@ -5,13 +5,31 @@ This is the follow-up design, not evidence that native servicing has run.
 
 ## Contract
 
-Startup Settings adds **Automatically install updates**, off by default, with
-the description “Downloads updates in the background and installs them the
-next time you open Terminal with no other instances running.” Only a persisted
-explicit `true` grants consent; missing, invalid, unreadable, inherited, or
-check-only preferences do not. The ordinary sidebar check and manual
+Startup Settings adds **Automatically install updates**. The first-time
+settings initializer seeds On only for a newly provisioned package user with
+no prior product data or Windows Terminal migration inputs. Existing,
+upgrading, imported, reset, and ambiguous users without a saved choice stay
+Off. Saved `true` and `false` remain authoritative. The ordinary sidebar check and manual
 confirmation stay available. Closing the notice is not an opt-out. Turning
 the setting off invalidates pending automatic work.
+
+The initializer checks settings and state before the existing first-time setup
+can reset them. An empty file is prior state, not a missing file. Package
+registration and original `LocalState` creation must corroborate fresh
+provisioning; unknown or mismatched metadata is a veto, not an enrollment
+signal. In particular, the package data root and `LocalState` must have the
+same creation time, within five seconds after Windows records installation.
+Windows reports the last update as an installation time too, so it is only
+corroborating evidence; retained state always vetoes enrollment. This can
+leave new users Off if the platform cannot establish their provenance.
+The loader rechecks the settings directory under the existing state lock and
+atomically creates `settings.json` without replacing a file that has appeared
+in the meantime. A failed write does not leave the setting On in memory.
+The built-in settings reset does not re-enroll and retains a saved choice.
+
+Rust still acts only on a persisted literal root `true`. It does not infer a
+cohort, inherit consent, or interpret a check-only preference as installation
+consent. The model and schema fallback remain false.
 
 The automatic producer and manual preparation serialize payload staging and
 reuse a matching, reverified download. Cache state does not grant consent
@@ -33,7 +51,7 @@ sequenceDiagram
     participant S as Package-private stage
     participant H as Verified external helper
     participant W as Windows package deployment
-    User->>T: Save explicit opt-in
+    User->>T: Save a choice, or start a verified fresh installation
     T->>R: Background check and prepare
     R->>R: Apply existing eligibility and verify bundle and helper
     R->>S: Publish verified stage only if still opted in

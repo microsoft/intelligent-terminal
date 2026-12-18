@@ -11,6 +11,7 @@
 #include "../TerminalSettingsModel/ModelSerializationHelpers.h"
 #include "../inc/AgentProfileUtils.h"
 #include "../TerminalSettingsModel/DynamicProfileUtils.h"
+#include "../TerminalSettingsModel/AutomaticUpdateDefaults.h"
 #include "TestUtils.h"
 
 using namespace Microsoft::Console;
@@ -61,6 +62,9 @@ namespace SettingsModelUnitTests
         TEST_METHOD(TestInitialPositionParsing);
         TEST_METHOD(StartupLayoutRestoreModes);
         TEST_METHOD(AutomaticUpdatesRequireExplicitOptInAndRoundTrip);
+        TEST_METHOD(AutomaticUpdateFreshPackageRequiresOriginalProvisioning);
+        TEST_METHOD(AutomaticUpdateFreshSetupRejectsPriorFilesAndMigration);
+        TEST_METHOD(AutomaticUpdateFreshWriteNeverOverwritesSavedChoice);
         TEST_METHOD(UpdateStartupChoiceRequiresConsentAndSuccessfulWrite);
         TEST_METHOD(UpdateStartupChoicePersistsBeforeQuit);
         TEST_METHOD(AgentProfileDirectCommandPrecedence);
@@ -207,6 +211,76 @@ namespace SettingsModelUnitTests
             const auto reopened = winrt::make_self<Model>(std::string_view{ serialized });
             VERIFY_ARE_EQUAL(enabled, reopened->ToJson()["automaticallyInstallUpdates"].asBool());
         }
+    }
+
+    void TerminalSettingsTests::AutomaticUpdateFreshPackageRequiresOriginalProvisioning()
+    {
+        using implementation::MatchesNewPackageData;
+        const uint64_t installed = 1'000'000'000;
+        const auto created = installed + 8'000'000;
+        VERIFY_IS_TRUE(MatchesNewPackageData(installed, created, created));
+        VERIFY_IS_FALSE(MatchesNewPackageData(installed, installed - 1, installed - 1)); // upgrade
+        VERIFY_IS_FALSE(MatchesNewPackageData(installed, created, created + 1)); // reset LocalState
+        VERIFY_IS_FALSE(MatchesNewPackageData(installed, installed + 60'000'000, installed + 60'000'000)); // reset all data after registration
+        VERIFY_IS_FALSE(MatchesNewPackageData(0, created, created)); // unknown provenance
+    }
+
+    void TerminalSettingsTests::AutomaticUpdateFreshSetupRejectsPriorFilesAndMigration()
+    {
+        using implementation::HasPristineUpdateSettings;
+        GUID id{};
+        THROW_IF_FAILED(CoCreateGuid(&id));
+        const auto root = std::filesystem::temp_directory_path() / std::wstring{ winrt::to_hstring(winrt::guid{ id }) };
+        const auto localState = root / L"LocalState";
+        const auto legacy = root / L"legacy";
+        const auto unpackaged = root / L"unpackaged";
+        const auto cache = root / L"cache";
+        VERIFY_IS_TRUE(std::filesystem::create_directories(localState));
+        const auto cleanup = wil::scope_exit([&] {
+            std::error_code ignored;
+            std::filesystem::remove_all(root, ignored);
+        });
+        const auto check = [&](bool locked = false) { return HasPristineUpdateSettings(localState, legacy, unpackaged, cache, locked); };
+        VERIFY_IS_TRUE(check());
+        VERIFY_IS_FALSE(check(true)); // no installation lock yet
+        const auto lockfile = localState / L"state.json.sidebar.lock";
+        til::io::write_utf8_string_to_file(lockfile, "");
+        VERIFY_IS_TRUE(check(true)); // only this startup's lock
+        VERIFY_IS_FALSE(check()); // a previous startup already created its lock
+        for (const auto& file : { localState / L"settings.json", localState / L"state.json", localState / L"elevated-state.json", legacy / L"settings.json", unpackaged / L"state.json", cache / L"history" })
+        {
+            std::filesystem::create_directories(file.parent_path());
+            til::io::write_utf8_string_to_file(file, "");
+            VERIFY_IS_FALSE(check(true)); // presence counts even if empty or invalid
+            VERIFY_IS_TRUE(std::filesystem::remove(file));
+        }
+    }
+
+    void TerminalSettingsTests::AutomaticUpdateFreshWriteNeverOverwritesSavedChoice()
+    {
+        using implementation::PublishInitialUpdateSettings;
+        GUID id{};
+        THROW_IF_FAILED(CoCreateGuid(&id));
+        const auto root = std::filesystem::temp_directory_path() / std::wstring{ winrt::to_hstring(winrt::guid{ id }) };
+        VERIFY_IS_TRUE(std::filesystem::create_directory(root));
+        const auto cleanup = wil::scope_exit([&] {
+            std::error_code ignored;
+            std::filesystem::remove_all(root, ignored);
+        });
+        const auto path = root / L"settings.json";
+        const auto staged = root / L"new-settings.json";
+        const auto fresh = R"({"automaticallyInstallUpdates":true,"profiles":[{"name":"Default"}]})";
+        const auto existing = R"({"automaticallyInstallUpdates":false,"profiles":[{"name":"Default"}]})";
+        til::io::write_utf8_string_to_file(staged, fresh);
+        til::io::write_utf8_string_to_file(path, existing);
+        VERIFY_IS_FALSE(PublishInitialUpdateSettings(staged, path));
+        VERIFY_ARE_EQUAL(std::string{ existing }, til::io::read_file_as_utf8_string_if_exists(path));
+        VERIFY_IS_TRUE(std::filesystem::remove(path));
+        VERIFY_IS_TRUE(PublishInitialUpdateSettings(staged, path));
+        const auto contents = til::io::read_file_as_utf8_string_if_exists(path);
+        const auto reopened = winrt::make_self<implementation::CascadiaSettings>(std::string_view{ contents });
+        VERIFY_IS_TRUE(reopened->GlobalSettings().HasAutomaticallyInstallUpdates());
+        VERIFY_IS_TRUE(reopened->GlobalSettings().AutomaticallyInstallUpdates());
     }
 
     void TerminalSettingsTests::AcrylicSettingsReachTerminal()
