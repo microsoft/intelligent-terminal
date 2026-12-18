@@ -2761,6 +2761,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::EnableAgentRightClickContextMenu(bool enabled)
     {
+        // Avoid toggling the overflow while an agent selection is active (#1411).
+        // Standard mode already opens expanded; keep Find and pane actions available.
+        SelectionContextMenu().AlwaysExpanded(enabled);
         get_self<ControlInteractivity>(_interactivity)->EnableAgentRightClickContextMenu(enabled);
     }
 

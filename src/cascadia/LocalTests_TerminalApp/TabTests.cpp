@@ -576,6 +576,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(VerticalTabPaneAutomationNames);
         TEST_METHOD(VerticalTabStripHostsPaneGroups);
         TEST_METHOD(PaneContextMenuOmitsDirectClose);
+        TEST_METHOD(AgentSelectionMenuKeepsCommandsExpanded);
         TEST_METHOD(VerticalTabPaneSelectionTracksSelectedTab);
         TEST_METHOD(VerticalSidebarPaneActivationSkipsPreviousFocus);
         TEST_METHOD(VerticalTabFocusRequestRepairsSelectionDivergence);
@@ -32580,6 +32581,77 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(hasSwapPane);
             VERIFY_IS_TRUE(hasTogglePaneZoom);
         });
+    }
+
+    void TabTests::AgentSelectionMenuKeepsCommandsExpanded()
+    {
+        const auto connection = winrt::make_self<TestConnection>(
+            winrt::guid{ L"{ec947918-8080-482b-9bc4-d107849869b2}" },
+            winrt::Microsoft::Terminal::TerminalConnection::ConnectionState::Connected);
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        const auto page = _commonSetup(*connection, host);
+        const auto cleanup = wil::scope_exit([&]() {
+            TestOnUIThread([&]() { page->ShutdownPanes(); });
+        });
+        TestOnUIThread([&]() {
+            const auto control = page->_GetActiveControl();
+            VERIFY_IS_FALSE(control.SelectionContextMenu().AlwaysExpanded());
+            control.EnableAgentRightClickContextMenu(true);
+        });
+
+        // Wait for Closed to restore the original commands before reopening.
+        for (const bool agent : { true, true, false })
+        {
+            ::details::Event opened;
+            ::details::Event closed;
+            winrt::event_token openedToken{};
+            winrt::event_token closedToken{};
+            const auto revoke = wil::scope_exit([&]() {
+                TestOnUIThread([&]() {
+                    const auto menu = page->_GetActiveControl().SelectionContextMenu();
+                    menu.Opened(openedToken);
+                    menu.Closed(closedToken);
+                    menu.Hide();
+                });
+            });
+            TestOnUIThread([&]() {
+                const auto control = page->_GetActiveControl();
+                if (!agent)
+                {
+                    control.EnableAgentRightClickContextMenu(false);
+                }
+                const auto menu = control.SelectionContextMenu();
+                openedToken = menu.Opened([&](auto&&, auto&&) { opened.Set(); });
+                closedToken = menu.Closed([&](auto&&, auto&&) { closed.Set(); });
+                control.SelectAll();
+                control.ShowContextMenu();
+            });
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(opened.m_handle, 10000));
+            TestOnUIThread([&]() {
+                const auto control = page->_GetActiveControl();
+                const auto menu = control.SelectionContextMenu();
+                VERIFY_ARE_EQUAL(agent, menu.AlwaysExpanded());
+                VERIFY_IS_FALSE(control.ContextMenu().AlwaysExpanded());
+                const ScopedResourceLoader resources{ L"Microsoft.Terminal.Control/Resources" };
+                const auto hasLabel = [](const auto& commands, const auto& label) {
+                    for (const auto& command : commands)
+                    {
+                        if (const auto button = command.template try_as<AppBarButton>(); button && button.Label() == label)
+                        {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                VERIFY_IS_TRUE(hasLabel(menu.PrimaryCommands(), resources.GetLocalizedString(L"CopyCommandButton/Label")));
+                VERIFY_IS_TRUE(hasLabel(menu.PrimaryCommands(), resources.GetLocalizedString(L"PasteWithSelectionCommandButton/Label")));
+                VERIFY_IS_TRUE(hasLabel(menu.SecondaryCommands(), resources.GetLocalizedString(L"SearchCommandSelectionButton/Label")));
+                VERIFY_IS_TRUE(hasLabel(menu.SecondaryCommands(), RS_(L"SplitPaneText")));
+                menu.Hide();
+            });
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(closed.m_handle, 10000));
+        }
     }
 
     void TabTests::VerticalTabStripRefreshesHighContrastColors()
