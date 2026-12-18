@@ -42,7 +42,7 @@
     size_t cchNeeded;
     THROW_IF_FAILED(IntToSizeT(iTarget, &cchNeeded));
 
-    // Allocate ourselves some space
+    // Allocate the measured number of wide characters.
     std::wstring out;
     out.resize(cchNeeded);
 
