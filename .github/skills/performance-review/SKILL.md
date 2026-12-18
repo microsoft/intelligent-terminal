@@ -107,6 +107,8 @@ runtime/cost. Record the native OS, architecture, tooling and measurement
 conditions. Noisy measurements need at least three samples and their spread;
 cross-platform timings remain evidence for the platform actually measured.
 
+When a PR claims a speedup, review the description and linked results for comparable work, errors and run order. If a material detail is missing, suggest what the author could add and why. For example, “Did both versions finish the same number of requests? A shorter run could reflect more failures.” If the description is unavailable, report that limitation rather than assuming evidence is missing. The reviewer assesses existing evidence; the author owns any new tests or runs.
+
 ## Triage and repair
 
 Classify each candidate as HIGH, MEDIUM or LOW before choosing its disposition.

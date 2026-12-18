@@ -62,6 +62,10 @@ Be direct about the gap and generous with credit the worker has earned. Show wha
 
 > “You've finished [prerequisite]. That unlocks [independent task] right now. Start it alongside [operation] and give [owner] a clear result to bring back. When [operation] finishes, you'll have both pieces to decide [next decision].”
 
+**Repeated fixes, same failure.** Name the [shared assumption](../pr-delivery/SKILL.md#choose-proof-that-fits-the-change) and suggest one observation that could overturn it.
+
+> “You've tried [first fix] and [second fix], and [same failure] persists. That's a useful clue. Both fixes assume [shared assumption]. Before trying another variation, run [quick check]. If you see [result that rules it out], shift your investigation to [alternative explanation].”
+
 **Priority drift.** Connect the progress already made to the missing outcome.
 
 > “You've settled [question]. That's enough to move on. Pause [lower priority]. The user still needs [outcome], and [existing result] gives you a way to prove it. Take [action] now and show [decisive evidence].”

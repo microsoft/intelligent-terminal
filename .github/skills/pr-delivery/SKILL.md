@@ -30,6 +30,8 @@ Update the relevant files at each decision, blocker and handoff, and before retu
 
 For a regression, reproduce the failing action and repeat it against the fix. Check the actual loaded build: a passing test against an older package says nothing about the new binary. For an agent prompt, try a representative request and see which decision the agent makes.
 
+**Test the shared assumption.** When two fixes rely on the same assumption and fail the same check, write that assumption in `learning.md` before trying a third variation. Run the smallest test that could prove it wrong. Record the result and let it guide the next change.
+
 Start verification, independent review and PR preparation as their inputs become available. Give each contributor a clear question, revision and area of ownership. Separate worktrees can still compete for deployment, keyboard focus and clipboard access; serialize those operations.
 
 | When the change affects | Examples from this repository |
