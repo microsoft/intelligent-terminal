@@ -8,6 +8,7 @@
 using namespace Microsoft::Console;
 using namespace std::string_view_literals;
 
+// The entries are stored in palette index order.
 static constexpr std::array<til::color, 16> campbellColorTable{
     til::color{ 0x0C, 0x0C, 0x0C },
     til::color{ 0xC5, 0x0F, 0x1F },

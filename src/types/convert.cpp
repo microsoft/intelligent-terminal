@@ -19,7 +19,7 @@
 // - NOTE: Throws suitable HRESULT errors from memory allocation, safe math, or MultiByteToWideChar failures.
 [[nodiscard]] std::wstring ConvertToW(const UINT codePage, const std::string_view source)
 {
-    // If there's nothing to convert, bail early.
+    // An empty source needs no conversion.
     if (source.empty())
     {
         return {};
@@ -28,7 +28,7 @@
     int iSource; // convert to int because Mb2Wc requires it.
     THROW_IF_FAILED(SizeTToInt(source.size(), &iSource));
 
-    // Ask how much space we will need.
+    // Measure the destination before allocating it.
     // In certain codepages, Mb2Wc will "successfully" produce zero characters (like in CP50220, where a SHIFT-IN character
     // is consumed but not transformed into anything) without explicitly failing. When it does this, GetLastError will return
     // the last error encountered by the last function that actually did have an error.
@@ -42,7 +42,7 @@
     size_t cchNeeded;
     THROW_IF_FAILED(IntToSizeT(iTarget, &cchNeeded));
 
-    // Allocate ourselves some space
+    // Allocate the measured number of wide characters.
     std::wstring out;
     out.resize(cchNeeded);
 
