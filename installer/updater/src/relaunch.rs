@@ -485,7 +485,7 @@ fn argument_tail(command: &[u16]) -> Result<&[u16]> {
         return Err("original command line has no executable".into());
     }
     // Skip only argv[0] and its separators, matching the WinMain shim. Interior
-    // and trailing argument text must never go through an argv parser/requoter.
+    // and trailing argument text must never be parsed or quoted again.
     let mut quoted = false;
     let mut tail = command;
     while let Some((&c, rest)) = tail.split_first() {

@@ -30,7 +30,7 @@ const TRANSACTION: &str = r"Global\Microsoft.IntelligentTerminal.AutomaticUpdate
 const HOST: &str = "WindowsTerminal.exe";
 const TH32CS_SNAPPROCESS: u32 = 2;
 
-// Toolhelp process-only ABI from TlHelp32.h; the crate does not enable the ToolHelp bindings.
+// Process snapshot ABI from TlHelp32.h; the crate does not enable these bindings.
 #[repr(C)]
 struct ProcessEntry {
     size: u32,

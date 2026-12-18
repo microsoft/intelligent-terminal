@@ -1,2 +1,4 @@
 # The loader test matches a literal newline before the Boolean probe result.
 (?<=ends_with\(")\\n(?=(?:false|true)"\))
+# Exact Win32 flag for creation-only settings publication.
+\bMOVEFILE_WRITE_THROUGH\b

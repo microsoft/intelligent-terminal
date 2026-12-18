@@ -515,7 +515,7 @@ mod tests {
             r#"{"automaticallyInstallUpdates": 1}"#,
             r#"{"profiles": {"defaults": {"automaticallyInstallUpdates": true}}}"#,
             r#"{"automaticallyInstallUpdates": false, "automaticallyInstallUpdates": true}"#,
-            r#"{"automaticallyInstallUpdates": true, "\u0061utomaticallyInstallUpdates": true}"#,
+            r#"{"automaticallyInstallUpdates": true, "automaticallyInstallUpdate\u0073": true}"#,
             r#"{"automaticallyInstallUpdates": true} {}"#,
             r#"{"automaticallyInstallUpdates": true, broken"#,
         ] {
