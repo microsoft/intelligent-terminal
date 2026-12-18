@@ -1323,8 +1323,8 @@ namespace winrt::TerminalApp::implementation
             // 3. When rearranging tabs (GH#7916) _OnTabItemsChanged is suppressed
 
             const auto newSelectedTab = _mruTabs.GetAt(0);
-            _UpdatedSelectedTab(newSelectedTab);
             _selectedTabItem(newSelectedTab.TabViewItem());
+            _UpdatedSelectedTab(newSelectedTab);
 
             // Flush any deferred agent settings rebuild now that a
             // terminal tab is active. Per-tab model — no shared pane

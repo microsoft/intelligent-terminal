@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Lisatakse tavaliste käivitusargumentide järele ainult seansi jätkamisel. Seansi ID lisatakse automaatselt.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Sätte „Seansid“ sisselülitamine lubas uuesti agendi haagid järgmiste jaoks: {0}. Saate need endiselt igas käsurealiideses keelata.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Ei õnnestunud kinnitada, et agendi haagid lubati uuesti järgmiste jaoks: {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Ei õnnestunud kontrollida, millised agendi haagid uuesti lubati.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Sätteid värskendatakse. Teie muudatusi ei salvestatud. Uuesti proovimiseks valige „Salvesta“.</value>
+  </data>
 </root>

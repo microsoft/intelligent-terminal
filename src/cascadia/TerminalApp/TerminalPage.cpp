@@ -21,6 +21,7 @@
 #include <TerminalThemeHelpers.h>
 #include <ScopedResourceLoader.h>
 #include <til/hash.h>
+#include <til/io.h>
 #include <til/unicode.h>
 #include <Utils.h>
 
@@ -29,6 +30,7 @@
 #include "../WinRTUtils/inc/WtExeUtils.h"
 #include "../inc/AcpModelUtils.h"
 #include "../inc/AgentAvailability.h"
+#include "../inc/AgentHooksRestore.h"
 #include "../inc/AgentRegistry.h"
 #include "../inc/AgentIconUtils.h"
 #include "../inc/AgentProfileUtils.h"
@@ -2715,6 +2717,7 @@ namespace winrt::TerminalApp::implementation
     winrt::fire_and_forget TerminalPage::_ReconcileAgentHooksAsync(
         const AgentHooksReconciliationScope scope,
         std::wstring agentId)
+    try
     {
         const auto strong = get_strong();
         std::wstring args{ L"hooks install" };
@@ -2725,6 +2728,22 @@ namespace winrt::TerminalApp::implementation
         }
 
         co_await winrt::resume_background();
+
+        if (scope == AgentHooksReconciliationScope::All)
+        {
+            namespace HooksRestore = ::Microsoft::Terminal::AgentHooksRestore;
+            const auto settingsPath = CascadiaSettings::SettingsPath();
+            if (!HooksRestore::WaitForPendingRestore(settingsPath.c_str(), HooksRestore::RestoreProcessTimeoutMs + 5'000))
+            {
+                _agentPaneLog("hook reconciliation skipped: could not wait for Settings hook restoration");
+                co_return;
+            }
+            if (!AgentPolicy::IsAgentSessionHooksAllowed() ||
+                HooksRestore::ReadCommittedSessionsSetting(til::io::read_file_as_utf8_string_if_exists(std::filesystem::path{ settingsPath.c_str() })) == false)
+            {
+                co_return;
+            }
+        }
 
         namespace Wta = ::Microsoft::Terminal::WtaProcess;
         const auto wtaPath = Wta::ResolveWtaExePath();
@@ -2746,6 +2765,7 @@ namespace winrt::TerminalApp::implementation
                  " agent=" + winrt::to_string(winrt::hstring{ agentId }) :
                  std::string{}));
     }
+    CATCH_LOG();
 
     bool TerminalPage::_ShouldDeferAgentSettingsChange(
         const AgentSettingsChangeKind changeKind,
@@ -14549,7 +14569,8 @@ namespace winrt::TerminalApp::implementation
         {
             if (const auto tab = _GetTabImpl(runtimeTab))
             {
-                const auto focusedControl = tab->IsFocused() ? tab->GetActiveTerminalControl() : nullptr;
+                const auto activeControl = tab->GetActiveTerminalControl();
+                const auto focusedControl = _CanAcknowledgePaneActivity(*tab, activeControl) ? activeControl : nullptr;
                 if (const auto root = tab->GetRootPane())
                 {
                     root->WalkTree([&](const auto& pane) {
@@ -14629,26 +14650,31 @@ namespace winrt::TerminalApp::implementation
         tab.SetUnreadAgentActivity(unread, needsAttention);
     }
 
+    bool TerminalPage::_CanAcknowledgePaneActivity(const Tab& tab, const TermControl& control) const
+    {
+        return tab.Content() && tab.IsFocused() &&
+               _selectedTabItem() == tab.TabViewItem() &&
+               control && control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned &&
+               tab.GetActiveTerminalControl() == control;
+    }
+
     void TerminalPage::_ReadFocusedPaneAgentActivity(Tab& tab)
     {
-        if (_GetTabIndex(tab) && tab.Content() && tab.IsFocused())
+        if (const auto control = tab.GetActiveTerminalControl();
+            _GetTabIndex(tab) && _CanAcknowledgePaneActivity(tab, control))
         {
-            if (const auto control = tab.GetActiveTerminalControl();
-                control && control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned)
+            if constexpr (Feature_ProgramStatusProtocol::IsEnabled())
             {
-                if constexpr (Feature_ProgramStatusProtocol::IsEnabled())
+                if (control.Connection())
                 {
-                    if (control.Connection())
+                    const auto snapshot = _ReadProgramStatus(control);
+                    if (snapshot["revision"].isUInt64())
                     {
-                        const auto snapshot = _ReadProgramStatus(control);
-                        if (snapshot["revision"].isUInt64())
-                        {
-                            control.AcknowledgeProgramStatus(snapshot["revision"].asUInt64());
-                        }
+                        control.AcknowledgeProgramStatus(snapshot["revision"].asUInt64());
                     }
                 }
-                winrt::get_self<ContentManager>(_manager)->MarkAgentCompletionRead(control.ContentId());
             }
+            winrt::get_self<ContentManager>(_manager)->MarkAgentCompletionRead(control.ContentId());
         }
     }
 
@@ -15585,10 +15611,7 @@ namespace winrt::TerminalApp::implementation
                                     break;
                                 }
                             }
-                            if (ownerTab &&
-                                ownerTab->IsFocused() &&
-                                control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned &&
-                                ownerTab->GetActiveTerminalControl() == control)
+                            if (ownerTab && page->_CanAcknowledgePaneActivity(*ownerTab, control))
                             {
                                 const auto snapshot = _ReadProgramStatus(control);
                                 if (snapshot["revision"].isUInt64() &&

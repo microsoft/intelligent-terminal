@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Shtohen pas argumenteve normale të nisjes vetëm kur rifillohet një seancë. ID-ja e seancës shtohet automatikisht.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Aktivizimi i opsionit «Seancat» riaktivizoi grepat e agjentit për {0}. Mund t’i çaktivizosh ende në secilën ndërfaqe të linjës së komandës.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Nuk u konfirmua dot se grepat e agjentit për {0} u riaktivizuan.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Nuk u verifikua dot se cilët grepa të agjentit u riaktivizuan.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Cilësimet po përditësohen. Ndryshimet nuk janë ruajtur. Përzgjidh «Ruaj» për ta provuar sërish.</value>
+  </data>
 </root>

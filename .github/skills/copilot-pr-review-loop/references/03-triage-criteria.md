@@ -28,6 +28,7 @@ who can decide it:
 | Reviewer | Default action |
 |----------|----------------|
 | `copilot-pull-request-reviewer` / `copilot-pull-request-reviewer[bot]` | Loop-owned — triage with the rubric below. (`03-list-open-threads.ps1` reports the raw `author.login`, which may carry the `[bot]` suffix on some surfaces; match both forms.) |
+| Verified gh-aw inline review thread | Loop-owned — verify its root author and workflow provenance as described in the [gh-aw conversation check](workflow.md#gh-aw-conversation-check), then use the same fix/decline/escalate rubric as Copilot. |
 | Human reviewer | **Default `escalate-to-user`** unless the user explicitly scoped them into the loop. Auto-replying or auto-resolving a human thread can hide unaddressed concerns and is socially wrong. |
 | `github-advanced-security` / other automated bots | **Default `escalate-to-user`** unless the project has a documented suppression / fix convention you can follow. |
 

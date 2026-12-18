@@ -165,10 +165,10 @@ fn probe_version_with_timeout(executable: &str, timeout: Duration) -> Result<Str
     Ok(output)
 }
 
-struct ProbeJob(windows_sys::Win32::Foundation::HANDLE);
+pub(super) struct ProbeJob(windows_sys::Win32::Foundation::HANDLE);
 
 impl ProbeJob {
-    fn new() -> Result<Self, String> {
+    pub(super) fn new() -> Result<Self, String> {
         use windows_sys::Win32::System::JobObjects::*;
         // SAFETY: the handle is immediately owned and never inherited; limits
         // are initialized with the exact layout required by the API.
@@ -199,7 +199,7 @@ impl ProbeJob {
         }
     }
 
-    fn assign(&self, child: &std::process::Child) -> Result<(), String> {
+    pub(super) fn assign(&self, child: &std::process::Child) -> Result<(), String> {
         use std::os::windows::io::AsRawHandle;
         // SAFETY: both handles remain live, and the exact child is suspended
         // until assignment, so all shim descendants inherit the private job.
@@ -217,9 +217,41 @@ impl ProbeJob {
         }
         Ok(())
     }
+
+    pub(super) fn terminate_and_wait(&self) -> std::io::Result<()> {
+        use windows_sys::Win32::System::JobObjects::*;
+        // SAFETY: this is the private job handle created by new(), and the
+        // accounting buffer matches the queried information class.
+        unsafe {
+            if TerminateJobObject(self.0, 1) == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                let mut accounting = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+                if QueryInformationJobObject(
+                    self.0,
+                    JobObjectBasicAccountingInformation,
+                    std::ptr::addr_of_mut!(accounting).cast(),
+                    std::mem::size_of_val(&accounting) as u32,
+                    std::ptr::null_mut(),
+                ) == 0
+                {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if accounting.ActiveProcesses == 0 {
+                    return Ok(());
+                }
+                if Instant::now() >= deadline {
+                    return Err(std::io::ErrorKind::TimedOut.into());
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
+    }
 }
 
-fn resume_probe_child(pid: u32) -> Result<(), String> {
+pub(super) fn resume_probe_child(pid: u32) -> Result<(), String> {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{

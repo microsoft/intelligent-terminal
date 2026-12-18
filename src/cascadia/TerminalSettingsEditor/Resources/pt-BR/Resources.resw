@@ -3153,4 +3153,18 @@ Alt+Shift+/ insira um prompt; Alt+Shift+B inicie sem um prompt inicial.</value>
     <value>Adicionados após os argumentos normais de inicialização somente ao retomar uma sessão. A ID da sessão é acrescentada automaticamente ao final.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Ativar “Sessões” reativou os ganchos do agente para {0}. Você ainda pode desativá-los em cada CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Não foi possível confirmar que os ganchos do agente foram reativados para {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Não foi possível verificar quais ganchos do agente foram reativados.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>As configurações estão sendo atualizadas. Suas alterações não foram salvas. Selecione “Salvar” para tentar novamente.</value>
+  </data>
 </root>

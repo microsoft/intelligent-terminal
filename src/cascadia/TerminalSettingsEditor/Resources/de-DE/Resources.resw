@@ -3117,4 +3117,18 @@ Alt+Shift+/ einen Prompt eingeben; Alt+Shift+B ohne anfänglichen Prompt starten
     <value>Werden nur beim Fortsetzen einer Sitzung nach den normalen Startargumenten hinzugefügt. Die Sitzungs-ID wird automatisch angehängt.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Durch das Aktivieren von „Sitzungen“ wurden die Agent-Hooks für {0} wieder aktiviert. Sie können sie weiterhin in der jeweiligen CLI deaktivieren.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Es konnte nicht bestätigt werden, dass die Agent-Hooks für {0} wieder aktiviert wurden.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Es konnte nicht überprüft werden, welche Agent-Hooks wieder aktiviert wurden.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Die Einstellungen werden aktualisiert. Ihre Änderungen wurden nicht gespeichert. Wählen Sie „Speichern“ aus, um es erneut zu versuchen.</value>
+  </data>
 </root>

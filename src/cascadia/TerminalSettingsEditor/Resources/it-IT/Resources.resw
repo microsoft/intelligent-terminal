@@ -3117,4 +3117,18 @@ Alt+Shift+/ inserisci un prompt; Alt+Shift+B avvia senza un prompt iniziale.</va
     <value>Aggiunti dopo i normali argomenti di avvio solo quando si riprende una sessione. L’ID della sessione viene aggiunto automaticamente alla fine.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>L'attivazione di «Sessioni» ha riabilitato gli hook dell'agente per {0}. Puoi comunque disabilitarli in ogni interfaccia della riga di comando.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Non è stato possibile confermare che gli hook dell'agente per {0} siano stati riabilitati.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Non è stato possibile verificare quali hook dell'agente siano stati riabilitati.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>È in corso l'aggiornamento delle impostazioni. Le modifiche non sono state salvate. Seleziona «Salva» per riprovare.</value>
+  </data>
 </root>

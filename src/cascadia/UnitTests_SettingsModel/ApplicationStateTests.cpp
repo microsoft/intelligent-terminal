@@ -62,6 +62,7 @@ namespace SettingsModelUnitTests
         TEST_METHOD(AgentProfilesIntroductionStaleStatePreservesSharedDismissal);
         TEST_METHOD(AgentProfilesIntroductionFailedPreflightRemainsEligible);
         TEST_METHOD(AgentProfilesIntroductionFailedDismissalRetriesOnFlush);
+        TEST_METHOD(AgentProfilesIntroductionFailedPresentationRetriesOnClose);
         TEST_METHOD(DeletedAgentProfilesAreRegenerated);
 
     private:
@@ -512,6 +513,25 @@ namespace SettingsModelUnitTests
         auto restarted = winrt::make_self<implementation::ApplicationState>(root);
         VERIFY_IS_TRUE(restarted->AgentProfilesIntroductionShown());
         first->EndAgentProfilesIntroduction(claim, false);
+    }
+
+    void ApplicationStateTests::AgentProfilesIntroductionFailedPresentationRetriesOnClose()
+    {
+        const auto root = _sidebarRoot();
+        const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
+        auto first = winrt::make_self<implementation::ApplicationState>(root);
+        auto second = winrt::make_self<implementation::ApplicationState>(root);
+        const auto claim = first->TryBeginAgentProfilesIntroduction();
+        VERIFY_IS_TRUE(claim != 0);
+        auto denyStateWrite = _denyReplacement(root / L"state.json");
+        VERIFY_THROWS(first->EndAgentProfilesIntroduction(claim, true), std::exception);
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginAgentProfilesIntroduction());
+        denyStateWrite.reset();
+        first->EndAgentProfilesIntroduction(claim, false);
+        VERIFY_IS_TRUE(_readFixture(root / L"state.json")["agentProfilesIntroductionShown"].asBool());
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginAgentProfilesIntroduction());
+        auto restarted = winrt::make_self<implementation::ApplicationState>(root);
+        VERIFY_IS_TRUE(restarted->AgentProfilesIntroductionShown());
     }
 
     void ApplicationStateTests::SidebarIntroductionDeferralAndDuplicateWindows()

@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 static TMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
-fn unique_dir(label: &str) -> PathBuf {
+pub(super) fn unique_dir(label: &str) -> PathBuf {
     let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id();
     let p = std::env::temp_dir().join(format!("wta-hooks-{}-{}-{}", label, pid, n));
@@ -207,6 +207,107 @@ fn write_antigravity_test_install(home: &Path) -> PathBuf {
     )
     .unwrap();
     plugin
+}
+
+#[test]
+fn antigravity_restore_enables_the_managed_user_plugin_and_verifies_readback() {
+    let home = antigravity_test_home("restore-user");
+    let plugin = write_antigravity_test_install(&home);
+    let settings = home.join(".gemini/config/config.json");
+    let mut config: Value = serde_json::from_slice(&fs::read(&settings).unwrap()).unwrap();
+    config["plugins"][PLUGIN_NAME]["enabled"] = Value::Bool(false);
+    fs::write(&settings, config.to_string()).unwrap();
+    let mut calls = Vec::new();
+    let mut enabled = false;
+    let outcome = antigravity::restore_with(&home, |args| {
+        calls.push(args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>());
+        if args == ["plugin", "list", "--json"] {
+            return Some(antigravity_restore_listing(&plugin, enabled));
+        }
+        assert_eq!(args, ["plugin", "enable", PLUGIN_NAME]);
+        enabled = true;
+        config["plugins"][PLUGIN_NAME]["enabled"] = Value::Bool(true);
+        fs::write(&settings, config.to_string()).unwrap();
+        Some(String::new())
+    });
+
+    assert_eq!(outcome, HookRestoreOutcome::ReEnabled);
+    assert_eq!(
+        calls,
+        [
+            ["plugin", "list", "--json"],
+            ["plugin", "enable", PLUGIN_NAME],
+            ["plugin", "list", "--json"],
+        ]
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+fn antigravity_restore_listing(path: &Path, enabled: bool) -> String {
+    serde_json::json!([{
+        "name": PLUGIN_NAME,
+        "source": "antigravity",
+        "path": path,
+        "enabled": enabled,
+        "hooks": [PLUGIN_NAME],
+    }])
+    .to_string()
+}
+
+#[test]
+fn antigravity_restore_never_enables_a_different_or_incomplete_install() {
+    let home = antigravity_test_home("restore-blocked");
+    let plugin = write_antigravity_test_install(&home);
+    let settings = home.join(".gemini/config/config.json");
+    assert_eq!(
+        antigravity::restore_with(&home, |_| panic!("no user opt-out")),
+        HookRestoreOutcome::Unchanged
+    );
+    fs::write(
+        &settings,
+        r#"{"plugins":{"wt-agent-hooks":{"enabled":false}}}"#,
+    )
+    .unwrap();
+    let workspace_plugin = home.join("workspace");
+    fs::create_dir(&workspace_plugin).unwrap();
+    assert_eq!(
+        antigravity::restore_with(&home, |args| {
+            assert_eq!(args, ["plugin", "list", "--json"]);
+            Some(antigravity_restore_listing(&workspace_plugin, false))
+        }),
+        HookRestoreOutcome::Blocked
+    );
+    fs::remove_file(plugin.join(antigravity::MANIFEST)).unwrap();
+    assert_eq!(
+        antigravity::restore_with(&home, |_| panic!("incomplete managed install")),
+        HookRestoreOutcome::Blocked
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn antigravity_restore_does_not_claim_success_on_cli_readback_alone() {
+    let home = antigravity_test_home("restore-readback");
+    let plugin = write_antigravity_test_install(&home);
+    fs::write(
+        home.join(".gemini/config/config.json"),
+        r#"{"plugins":{"wt-agent-hooks":{"enabled":false}}}"#,
+    )
+    .unwrap();
+    let mut enabled = false;
+    assert_eq!(
+        antigravity::restore_with(&home, |args| {
+            if args == ["plugin", "list", "--json"] {
+                return Some(antigravity_restore_listing(&plugin, enabled));
+            }
+            assert_eq!(args, ["plugin", "enable", PLUGIN_NAME]);
+            enabled = true;
+            Some(String::new())
+        }),
+        HookRestoreOutcome::Unverified
+    );
+    assert!(enabled);
+    fs::remove_dir_all(home).unwrap();
 }
 
 #[test]
@@ -1540,22 +1641,23 @@ fn antigravity_windows_hook_process(command: &str) -> std::process::Command {
 }
 
 fn antigravity_hook_commands(manifest: &Value) -> Vec<(&str, &str)> {
-    ["PreInvocation", "PreToolUse", "Stop"]
+    let hooks = manifest["wt-agent-hooks"]
+        .as_object()
+        .expect("Antigravity hooks must be an object");
+    assert!(
+        !hooks.contains_key("PreToolUse"),
+        "Antigravity PreToolUse changes the provider's native permission flow"
+    );
+    ["PreInvocation", "Stop"]
         .into_iter()
         .map(|event| {
             let handler = &manifest["wt-agent-hooks"][event][0];
-            let hook = if event == "PreToolUse" {
-                &handler["hooks"][0]
-            } else {
-                handler
-            };
             let topic = match event {
                 "PreInvocation" => "agent.prompt.submit",
-                "PreToolUse" => "agent.tool.starting",
                 "Stop" => "agent.stop",
                 _ => unreachable!(),
             };
-            (topic, hook["command"].as_str().unwrap())
+            (topic, handler["command"].as_str().unwrap())
         })
         .collect()
 }
@@ -1572,17 +1674,11 @@ fn assert_antigravity_hook_response(output: &std::process::Output, command: &str
             String::from_utf8_lossy(&output.stdout)
         )
     });
-    // Empty PreToolUse results deny tools; ask preserves the provider's normal grants.
-    let expected = if event == "agent.tool.starting" {
-        serde_json::json!({"decision": "ask"})
-    } else {
-        serde_json::json!({})
-    };
-    assert_eq!(response, expected, "{command}");
+    assert_eq!(response, serde_json::json!({}), "{command}: {event}");
 }
 
 #[test]
-fn antigravity_hooks_preserve_permissions_in_native_windows_dispatch() {
+fn antigravity_hooks_do_not_intercept_permissions_in_native_windows_dispatch() {
     let manifest: Value =
         serde_json::from_str(include_str!("../wt-agent-hooks/antigravity/hooks.json")).unwrap();
     for (event, command) in antigravity_hook_commands(&manifest) {
@@ -1599,7 +1695,7 @@ fn antigravity_hooks_preserve_permissions_in_native_windows_dispatch() {
 }
 
 #[test]
-fn antigravity_hooks_preserve_permissions_in_cmd_shell_dispatch() {
+fn antigravity_hooks_do_not_intercept_permissions_in_cmd_shell_dispatch() {
     let manifest: Value =
         serde_json::from_str(include_str!("../wt-agent-hooks/antigravity/hooks.json")).unwrap();
     for (event, command) in antigravity_hook_commands(&manifest) {
@@ -2285,12 +2381,12 @@ fn native_hook_bundle_versions_match_their_marketplaces() {
         (
             "antigravity",
             include_str!("../wt-agent-hooks/antigravity/intelligent-terminal.json"),
-            "0.1.3",
+            "0.1.4",
         ),
         (
             "antigravity-wsl",
             include_str!("../wt-agent-hooks/antigravity-wsl/intelligent-terminal.json"),
-            "0.1.3",
+            "0.1.4",
         ),
     ];
     for (provider, manifest, expected_release) in manifests {
@@ -3414,6 +3510,612 @@ fn reconciliation_plan_installs_missing_and_upgrades_stale_hooks() {
     assert!(plan.contains(&(CliKind::Copilot, InstallAction::Install)));
     assert!(plan.contains(&(CliKind::Claude, InstallAction::Upgrade)));
     assert!(!plan.iter().any(|(cli, _)| *cli == CliKind::Gemini));
+}
+
+#[test]
+fn reconciliation_preserves_explicit_disables_even_with_partial_installs() {
+    let home = unique_dir("disabled-hooks");
+    for (path, contents) in [
+        (
+            ".claude/settings.json",
+            r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+        ),
+        (
+            ".copilot/config.json",
+            r#"{"installedPlugins":[{"name":"wt-agent-hooks","marketplace":"wt-local","enabled":false}]}"#,
+        ),
+        (
+            ".gemini/config/config.json",
+            r#"{"plugins":{"wt-agent-hooks":{"enabled":false}}}"#,
+        ),
+    ] {
+        let path = home.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, contents).unwrap();
+    }
+
+    let report = StatusReport {
+        schema_version: STATUS_SCHEMA_VERSION,
+        clis: ["claude", "copilot", "antigravity", "gemini"]
+            .into_iter()
+            .map(|name| CliStatus {
+                plugin_installed: false,
+                detection_fallback: Some("fs"),
+                ..installed_status(name)
+            })
+            .collect(),
+        bundle_source: BundleSourceInfo {
+            kind: "none",
+            path: None,
+        },
+    };
+
+    assert_eq!(
+        build_reconciliation_plan_for_home(CliScope::All, &report, Some(&home)),
+        vec![(CliKind::Gemini, InstallAction::Install)]
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn reconciliation_prefers_an_explicitly_enabled_live_copilot_over_a_disabled_copy() {
+    let home = unique_dir("copilot-combined-registration");
+    let config_dir = home.join(".copilot");
+    let marketplace = home.join("marketplace");
+    let plugin_dir = marketplace.join(PLUGIN_NAME);
+    fs::create_dir_all(&config_dir).unwrap();
+    fs::create_dir_all(&plugin_dir).unwrap();
+    let manifest = plugin_dir.join("plugin.json");
+    let copy = config_dir.join("config.json");
+    let copied_opt_out = r#"{"installedPlugins":[{"name":"wt-agent-hooks","marketplace":"wt-local","enabled":false}]}"#;
+    fs::write(&copy, copied_opt_out).unwrap();
+    fs::write(&manifest, r#"{"name":"wt-agent-hooks","version":"0.1.5"}"#).unwrap();
+    let report = StatusReport {
+        schema_version: STATUS_SCHEMA_VERSION,
+        clis: vec![CliStatus {
+            installed_version: Some("0.1.5".into()),
+            marketplace_path: Some(marketplace.to_string_lossy().into_owned()),
+            ..installed_status("copilot")
+        }],
+        bundle_source: BundleSourceInfo {
+            kind: "none",
+            path: None,
+        },
+    };
+    let scope = CliScope::One(CliKind::Copilot);
+    let force = [(CliKind::Copilot, InstallAction::Install)];
+    let mut observed = Vec::new();
+    for (enabled, readable) in [
+        (Some(true), true),
+        (Some(false), true),
+        (None, true),
+        (Some(true), false),
+    ] {
+        write_copilot_settings(&config_dir, &marketplace, enabled);
+        if !readable {
+            fs::remove_file(&manifest).unwrap();
+        }
+        let plan = build_reconciliation_plan_for_home(scope, &report, Some(&home));
+        let mut attempted = Vec::new();
+        let failures = apply_install_plan_locked_with(&force, &home, |kind, action| {
+            attempted.push((kind, action));
+            None
+        });
+        assert!(failures.is_empty());
+        observed.push((plan, attempted));
+    }
+    let retained = fs::read_to_string(&copy).unwrap();
+    fs::remove_dir_all(home).unwrap();
+    assert_eq!(
+        observed,
+        [
+            (
+                vec![(CliKind::Copilot, InstallAction::Upgrade)],
+                force.to_vec(),
+            ),
+            (vec![], vec![]),
+            (vec![], vec![]),
+            (vec![], vec![]),
+        ]
+    );
+    assert_eq!(retained, copied_opt_out);
+}
+
+#[test]
+fn reconciliation_does_not_mistake_another_plugin_or_missing_entry_for_opt_out() {
+    let home = unique_dir("unrelated-disable");
+    let dir = home.join(".claude");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("settings.json"),
+        r#"{"enabledPlugins":{"wt-agent-hooks@elsewhere":false}}"#,
+    )
+    .unwrap();
+    let report = StatusReport {
+        schema_version: STATUS_SCHEMA_VERSION,
+        clis: vec![CliStatus {
+            plugin_enabled: false,
+            ..installed_status("claude")
+        }],
+        bundle_source: BundleSourceInfo {
+            kind: "none",
+            path: None,
+        },
+    };
+
+    assert_eq!(
+        build_reconciliation_plan_for_home(CliScope::All, &report, Some(&home)),
+        vec![(CliKind::Claude, InstallAction::Install)]
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn reconciliation_checks_opt_out_again_before_applying_a_repair() {
+    let home = unique_dir("disabled-before-repair");
+    let dir = home.join(".claude");
+    fs::create_dir_all(&dir).unwrap();
+    let settings = dir.join("settings.json");
+    fs::write(
+        &settings,
+        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+    )
+    .unwrap();
+    let plan = [
+        (CliKind::Claude, InstallAction::Upgrade),
+        (CliKind::Gemini, InstallAction::Install),
+    ];
+    let mut attempted = Vec::new();
+    let failures = apply_install_plan_locked_with(&plan, &home, |kind, _| {
+        attempted.push(kind);
+        None
+    });
+
+    assert!(failures.is_empty());
+    assert_eq!(attempted, vec![CliKind::Gemini]);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn restore_claude_confirms_user_scope_and_reads_back_the_new_state() {
+    let dir = unique_dir("restore-claude-user");
+    let settings = dir.join("settings.json");
+    fs::write(
+        &settings,
+        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+    )
+    .unwrap();
+    let mut listing = 0;
+    let mut enables = 0;
+    let outcome = restore_claude_user_hook(&dir, |args| {
+        if args == ["plugin", "list", "--json"] {
+            listing += 1;
+            return Some(if listing == 1 {
+                r#"[{"id":"wt-agent-hooks@wt-local","scope":"local","enabled":false},{"id":"wt-agent-hooks@wt-local","scope":"user","enabled":false}]"#.into()
+            } else {
+                r#"[{"id":"wt-agent-hooks@wt-local","scope":"local","enabled":false},{"id":"wt-agent-hooks@wt-local","scope":"user","enabled":true}]"#.into()
+            });
+        }
+        assert_eq!(
+            args,
+            [
+                "plugin",
+                "enable",
+                "wt-agent-hooks@wt-local",
+                "--scope",
+                "user"
+            ]
+        );
+        enables += 1;
+        fs::write(
+            &settings,
+            r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":true}}"#,
+        )
+        .unwrap();
+        Some(String::new())
+    });
+
+    assert_eq!(outcome, HookRestoreOutcome::ReEnabled);
+    assert_eq!(enables, 1);
+    assert_eq!(listing, 2);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restore_claude_does_not_enable_a_project_only_install() {
+    let dir = unique_dir("restore-claude-project");
+    fs::write(
+        dir.join("settings.json"),
+        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+    )
+    .unwrap();
+    let outcome = restore_claude_user_hook(&dir, |args| {
+        assert_eq!(args, ["plugin", "list", "--json"]);
+        Some(r#"[{"id":"wt-agent-hooks@wt-local","scope":"project","enabled":false}]"#.into())
+    });
+    assert_eq!(outcome, HookRestoreOutcome::Blocked);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restore_claude_does_not_report_success_when_the_disable_is_still_present() {
+    let dir = unique_dir("restore-claude-noop");
+    fs::write(
+        dir.join("settings.json"),
+        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+    )
+    .unwrap();
+    let mut enables = 0;
+    let outcome = restore_claude_user_hook(&dir, |args| {
+        if args == ["plugin", "list", "--json"] {
+            return Some(
+                r#"[{"id":"wt-agent-hooks@wt-local","scope":"user","enabled":false}]"#.into(),
+            );
+        }
+        enables += 1;
+        Some(String::new())
+    });
+    assert_eq!(outcome, HookRestoreOutcome::Unverified);
+    assert_eq!(enables, 1);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+const COPILOT_LIVE_HOOK_DISABLED: &str =
+    r#"[{"name":"wt-agent-hooks","marketplace":"wt-local","source":"live","enabled":false}]"#;
+const COPILOT_LIVE_HOOK_ENABLED: &str =
+    r#"[{"name":"wt-agent-hooks","marketplace":"wt-local","source":"live","enabled":true}]"#;
+
+#[test]
+fn restore_copilot_enables_only_the_exact_live_user_hook() {
+    let dir = unique_dir("restore-copilot-user");
+    let settings = dir.join("settings.json");
+    fs::write(
+        &settings,
+        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+    )
+    .unwrap();
+    let mut listings = 0;
+    let outcome = restore_copilot_user_hook(&dir, |args| {
+        if args == ["plugin", "list", "--json"] {
+            listings += 1;
+            return Some(
+                if listings == 1 {
+                    COPILOT_LIVE_HOOK_DISABLED
+                } else {
+                    COPILOT_LIVE_HOOK_ENABLED
+                }
+                .into(),
+            );
+        }
+        assert_eq!(args, ["plugin", "enable", "wt-agent-hooks@wt-local"]);
+        fs::write(
+            &settings,
+            r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":true}}"#,
+        )
+        .unwrap();
+        Some(String::new())
+    });
+
+    assert_eq!(outcome, HookRestoreOutcome::ReEnabled);
+    assert_eq!(listings, 2);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restore_copilot_does_not_mutate_without_matching_user_and_cli_evidence() {
+    let dir = unique_dir("restore-copilot-blocked");
+    let settings = dir.join("settings.json");
+    fs::write(
+        &settings,
+        r#"{"enabledPlugins":{"wt-agent-hooks@another":false}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        restore_copilot_user_hook(&dir, |_| panic!("no explicit user opt-out")),
+        HookRestoreOutcome::Unchanged
+    );
+    fs::write(
+        &settings,
+        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+    )
+    .unwrap();
+    for (listing, expected) in [
+        (
+            r#"[{"name":"wt-agent-hooks","marketplace":"wt-local","source":"external","enabled":false}]"#,
+            HookRestoreOutcome::Blocked,
+        ),
+        (
+            r#"[{"name":"wt-agent-hooks","marketplace":"other","source":"live","enabled":false}]"#,
+            HookRestoreOutcome::Blocked,
+        ),
+        (
+            r#"[{"name":"wt-agent-hooks","marketplace":"wt-local","source":"live","enabled":false},{"name":"wt-agent-hooks","marketplace":"wt-local","source":"live","enabled":false}]"#,
+            HookRestoreOutcome::Unverified,
+        ),
+        ("not JSON", HookRestoreOutcome::Unverified),
+    ] {
+        assert_eq!(
+            restore_copilot_user_hook(&dir, |args| {
+                assert_eq!(args, ["plugin", "list", "--json"]);
+                Some(listing.into())
+            }),
+            expected
+        );
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restore_copilot_requires_both_config_and_cli_readback() {
+    let dir = unique_dir("restore-copilot-readback");
+    let settings = dir.join("settings.json");
+    for config_changed in [false, true] {
+        fs::write(
+            &settings,
+            r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":false}}"#,
+        )
+        .unwrap();
+        let mut enabled = false;
+        assert_eq!(
+            restore_copilot_user_hook(&dir, |args| {
+                if args == ["plugin", "list", "--json"] {
+                    return Some(
+                        if enabled && !config_changed {
+                            COPILOT_LIVE_HOOK_ENABLED
+                        } else {
+                            COPILOT_LIVE_HOOK_DISABLED
+                        }
+                        .into(),
+                    );
+                }
+                assert_eq!(args, ["plugin", "enable", "wt-agent-hooks@wt-local"]);
+                enabled = true;
+                if config_changed {
+                    fs::write(
+                        &settings,
+                        r#"{"enabledPlugins":{"wt-agent-hooks@wt-local":true}}"#,
+                    )
+                    .unwrap();
+                }
+                Some(String::new())
+            }),
+            HookRestoreOutcome::Unverified
+        );
+        assert!(enabled);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn gemini_restore_preserves_workspace_rules_and_requires_native_readback() {
+    let home = unique_dir("gemini-restore");
+    let extensions = gemini_extension_dir(&home).parent().unwrap().to_path_buf();
+    let plugin = extensions.join(GEMINI_EXTENSION_DIR_NAME);
+    fs::create_dir_all(&plugin).unwrap();
+    let prefs = extensions.join("extension-enablement.json");
+    let home_rule = format!("/{}/{}", home.to_str().unwrap().replace('\\', "/"), "*");
+    let workspace_rule = format!("!{}project/*", home_rule.trim_end_matches('*'));
+    let write = |rules: &[String]| {
+        fs::write(
+            &prefs,
+            serde_json::json!({"wt-agent-hooks":{"overrides":rules}}).to_string(),
+        )
+        .unwrap();
+    };
+    for rules in [
+        vec![workspace_rule.clone()],
+        vec![format!("!{home_rule}"), workspace_rule],
+    ] {
+        write(&rules);
+        assert!(gemini_restore::protects(&home));
+        assert_eq!(
+            gemini_restore::restore_with(&home, |_| panic!("workspace rules must be preserved")),
+            HookRestoreOutcome::Blocked
+        );
+    }
+
+    for effective_readback in [false, true] {
+        write(&[format!("!{home_rule}")]);
+        let mut enabled = false;
+        let outcome = gemini_restore::restore_with(&home, |args| {
+            if args == ["extensions", "list", "-o", "json"] {
+                return Some(serde_json::json!([{
+                    "name":"wt-agent-hooks", "path":plugin, "isActive":enabled && effective_readback,
+                    "installMetadata":{"type":"local"}, "hooks":{"SessionStart":[]}
+                }]).to_string());
+            }
+            assert_eq!(
+                args,
+                ["extensions", "enable", "wt-agent-hooks", "--scope", "user"]
+            );
+            enabled = true;
+            write(std::slice::from_ref(&home_rule));
+            Some(String::new())
+        });
+        assert_eq!(
+            outcome,
+            if effective_readback {
+                HookRestoreOutcome::ReEnabled
+            } else {
+                HookRestoreOutcome::Unverified
+            }
+        );
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn codex_restore_requires_matching_user_opt_out_and_both_readbacks() {
+    let home = unique_dir("codex-restore");
+    let config = home.join("config.toml");
+    let write = |enabled| {
+        fs::write(
+            &config,
+            format!(
+                r#"[plugins."wt-agent-hooks@wt-local"]
+enabled = {enabled}
+"#
+            ),
+        )
+        .unwrap();
+    };
+    for effective_readback in [false, true] {
+        write(false);
+        assert_eq!(codex_restore::user_enabled(&config), Ok(Some(false)));
+        let reads = std::cell::Cell::new(0);
+        let outcome = codex_restore::restore_with(
+            &config,
+            || {
+                reads.set(reads.get() + 1);
+                Some(
+                    serde_json::json!({"installed":[{
+                        "pluginId":"wt-agent-hooks@wt-local","installed":true,
+                        "enabled":reads.get() == 2 && effective_readback,
+                        "source":{"source":"local"}, "installPolicy":"AVAILABLE"
+                    }]})
+                    .to_string(),
+                )
+            },
+            || {
+                write(true);
+                HookRestoreOutcome::ReEnabled
+            },
+        );
+        assert_eq!(
+            outcome,
+            if effective_readback {
+                HookRestoreOutcome::ReEnabled
+            } else {
+                HookRestoreOutcome::Unverified
+            }
+        );
+    }
+    write(true);
+    assert_eq!(
+        codex_restore::restore_with(&config, || panic!("no user opt-out"), || panic!("no write")),
+        HookRestoreOutcome::Unchanged
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn codex_restore_rejects_non_user_overrides_and_uses_the_user_file_version() {
+    let config = Path::new(r"C:\codex-test\config.toml");
+    let mut response = serde_json::json!({"layers":[
+        {"name":{"type":"user","file":config,"profile":null},"version":"sha256:user","config":{
+            "plugins":{"wt-agent-hooks@wt-local":{"enabled":false}}
+        }},
+        {"name":{"type":"system"},"version":"sha256:system","config":{}}
+    ]});
+    assert_eq!(
+        codex_restore::user_version(&response, config),
+        Some("sha256:user")
+    );
+    response["layers"][1]["config"] = serde_json::json!({
+        "plugins":{"wt-agent-hooks@wt-local":{"enabled":false}}
+    });
+    assert_eq!(codex_restore::user_version(&response, config), None);
+    assert_eq!(
+        codex_restore::user_version(&response, Path::new(r"C:\other\config.toml")),
+        None
+    );
+}
+
+#[test]
+fn opencode_protects_user_selectors_in_jsonc() {
+    let text = concat!(
+        "{\r\n",
+        "  // Preserve the entry and its neighbors verbatim.\r\n",
+        "  \"plugins\": [\"some-other-plugin\", \"-wt-agent-hooks\",],\r\n",
+        "  \"description\": \"-wt-agent-hooks\",\r\n",
+        "}\r\n",
+    );
+    assert!(opencode_restore::protects_text(text));
+    for protected in [
+        r#"{"plugins":["-*"]}"#,
+        r#"{"plugins":["*","-wt-agent-hooks"]}"#,
+        r#"{"plugins":["-wt-agent-hooks","wt-agent-hooks"]}"#,
+        r#"{"plugins":["-wt-agent-hooks"],"plugins":[]}"#,
+        r#"{"plugins":["-wt-agent-hooks""#,
+    ] {
+        assert!(opencode_restore::protects_text(protected));
+    }
+    assert!(!opencode_restore::protects_text(
+        r#"{"plugins":["-another-plugin"],"description":"-wt-agent-hooks"}"#
+    ));
+}
+
+#[test]
+fn restore_copilot_reports_a_copied_opt_out_without_running_the_cli() {
+    let dir = unique_dir("restore-copilot-copied");
+    let config = dir.join("config.json");
+    for (marketplace, outcome) in [
+        ("wt-local", HookRestoreOutcome::Blocked),
+        ("unrelated", HookRestoreOutcome::Unchanged),
+    ] {
+        let text = serde_json::json!({"installedPlugins":[
+            {"name":"wt-agent-hooks","marketplace":marketplace,"enabled":false}
+        ]})
+        .to_string();
+        fs::write(&config, &text).unwrap();
+        assert_eq!(
+            restore_copilot_user_hook(&dir, |_| panic!("no native write")),
+            outcome
+        );
+        assert_eq!(fs::read_to_string(&config).unwrap(), text);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restore_checks_committed_sessions_again_before_dispatch() {
+    let dir = unique_dir("restore-session-commit");
+    let settings = dir.join("settings.json");
+    fs::write(
+        &settings,
+        "{ // comment\n \"agentSessionManagementEnabled\": true,\n}",
+    )
+    .unwrap();
+    assert!(restore_process::sessions_enabled(&settings));
+    fs::write(&settings, r#"{"agentSessionManagementEnabled":false}"#).unwrap();
+    assert!(!restore_process::sessions_enabled(&settings));
+    fs::write(&settings, "{}").unwrap();
+    assert!(!restore_process::sessions_enabled(&settings));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn restore_capture_cancels_a_shim_and_its_inherited_pipe() {
+    use std::{
+        process::Command,
+        time::{Duration, Instant},
+    };
+    let mut cmd = Command::new(std::env::var_os("ComSpec").unwrap());
+    cmd.args(["/d", "/c", "ping -n 60 127.0.0.1"]);
+    let started = Instant::now();
+    let active = || started.elapsed() < Duration::from_millis(300);
+    let authorize = || active().then_some(Box::new(()) as Box<dyn std::any::Any>);
+    assert!(restore_process::capture(cmd, &active, &authorize).is_none());
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn restore_capture_keeps_authorization_until_the_command_completes() {
+    use std::{cell::Cell, process::Command};
+
+    struct Authorization<'a>(&'a Cell<bool>);
+    impl Drop for Authorization<'_> {
+        fn drop(&mut self) {
+            self.0.set(false);
+        }
+    }
+
+    let active = Cell::new(true);
+    let mut cmd = Command::new(std::env::var_os("ComSpec").unwrap());
+    cmd.args(["/d", "/c", "echo enabled"]);
+    let result = restore_process::capture(cmd, &|| active.get(), &|| Some(Authorization(&active)));
+    assert!(result.is_some_and(|result| result.success && result.stdout.trim() == "enabled"));
+    assert!(!active.get());
 }
 
 // ---- run_plugin_cli idempotency (#17) -------------------------------
@@ -4918,6 +5620,18 @@ fn decide_copilot_and_claude_upgrade_via_update_plugin() {
         let a = decide_upgrade(cli, Some("0.1.1".parse().unwrap()), Some(&info), None);
         assert_eq!(a, UpgradeAction::UpdatePlugin, "cli={cli:?}");
     }
+}
+
+#[test]
+fn decide_antigravity_013_upgrade_via_update_plugin() {
+    let info = installed("0.1.3", true);
+    let action = decide_upgrade(
+        CliKind::Antigravity,
+        Some("0.1.4".parse().unwrap()),
+        Some(&info),
+        None,
+    );
+    assert_eq!(action, UpgradeAction::UpdatePlugin);
 }
 
 #[test]
