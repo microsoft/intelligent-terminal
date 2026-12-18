@@ -171,7 +171,7 @@ jobs:
               files.some(file => relevantPath(file.filename) || relevantPath(file.previous_filename || ''))));
 
       - name: Initialize C++ security analysis
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
         with:
           languages: c-cpp
           # Keep the regular build and unit-test processes outside CodeQL tracing.
@@ -180,7 +180,7 @@ jobs:
           dependency-caching: false
 
       - name: Analyze C++ sources without code-scanning upload
-        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3
         with:
           # In this action version, false means failure-only, not never.
           upload: never
@@ -197,7 +197,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload C++ security evidence
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ci-security-cpp-${{ github.run_id }}-${{ github.run_attempt }}
           path: ci-security\cpp\findings.json
@@ -222,7 +222,7 @@ jobs:
 
       - name: Publish C++ unit test payload
         id: units
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ci-cpp-units-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -251,7 +251,7 @@ jobs:
 
       - name: Publish accessibility TestHost payload
         if: steps.accessibility-scope.outputs.required == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ci-accessibility-testhost-${{ github.run_id }}-${{ github.run_attempt }}
           path: Generated Files/ci-accessibility-payload-${{ github.run_id }}-${{ github.run_attempt }}/
@@ -271,7 +271,7 @@ jobs:
 
       - name: Upload C++ performance evidence
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ci-performance-cpp-${{ github.run_id }}-${{ github.run_attempt }}
           path: ci-performance\cpp
@@ -298,7 +298,7 @@ jobs:
             build/scripts/Run-Tests.ps1
           sparse-checkout-cone-mode: false
       - name: Download original build unit payload
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ci-cpp-units-${{ github.run_id }}-${{ needs.cpp.outputs.payload-attempt }}
           path: bin/x64/Debug
@@ -424,7 +424,7 @@ jobs:
           }
 
       - name: Initialize Rust security analysis
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
         with:
           languages: rust
           build-mode: none
@@ -432,7 +432,7 @@ jobs:
           dependency-caching: false
 
       - name: Analyze Rust without code-scanning upload
-        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3
         with:
           upload: never
           upload-database: false
@@ -448,7 +448,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Rust security evidence
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ci-security-rust-${{ github.run_id }}-${{ github.run_attempt }}
           path: ci-security\rust\findings.json
@@ -467,7 +467,7 @@ jobs:
 
       - name: Upload Rust performance evidence
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ci-performance-rust-${{ github.run_id }}-${{ github.run_attempt }}
           path: ci-performance\rust
