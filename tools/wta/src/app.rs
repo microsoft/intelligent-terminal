@@ -889,28 +889,12 @@ pub fn plan_agent_event(
 /// rather than N.
 ///
 /// Returns `true` if the registry was updated and the UI should redraw.
-#[allow(dead_code)]
 pub fn route_agent_event_to_registry(
     reg: &mut crate::agent_sessions::AgentSessionRegistry,
     pane_session_id: &str,
     params: &serde_json::Value,
 ) -> bool {
-    route_agent_event_to_registry_scoped(reg, pane_session_id, params, None)
-}
-
-pub fn route_agent_event_to_registry_scoped(
-    reg: &mut crate::agent_sessions::AgentSessionRegistry,
-    pane_session_id: &str,
-    params: &serde_json::Value,
-    origin_scope: Option<&crate::agent_pane_origin::OriginScope>,
-) -> bool {
-    route_agent_event_to_registry_with_scope_and_hook_sink(
-        reg,
-        pane_session_id,
-        params,
-        origin_scope,
-        |_| {},
-    )
+    route_agent_event_to_registry_with_hook_sink(reg, pane_session_id, params, |_| {})
 }
 
 fn session_removed_matches_scope(
@@ -942,25 +926,6 @@ pub fn route_agent_event_to_registry_with_hook_sink<F>(
     reg: &mut crate::agent_sessions::AgentSessionRegistry,
     pane_session_id: &str,
     params: &serde_json::Value,
-    mut hook_sink: F,
-) -> bool
-where
-    F: FnMut(crate::agent_sessions::SessionEvent),
-{
-    route_agent_event_to_registry_with_scope_and_hook_sink(
-        reg,
-        pane_session_id,
-        params,
-        None,
-        &mut hook_sink,
-    )
-}
-
-fn route_agent_event_to_registry_with_scope_and_hook_sink<F>(
-    reg: &mut crate::agent_sessions::AgentSessionRegistry,
-    pane_session_id: &str,
-    params: &serde_json::Value,
-    origin_scope: Option<&crate::agent_pane_origin::OriginScope>,
     mut hook_sink: F,
 ) -> bool
 where
@@ -1048,7 +1013,6 @@ where
             }
         }
     }
-    let key_for_refresh = key.clone();
     if opencode_end_from_another_pane(
         &cli_source,
         event,
@@ -1159,28 +1123,6 @@ where
             return false;
         }
         hook_sink(ev);
-    }
-
-    // Stamp `AgentPane` origin on the live session if the agent-pane
-    // origin index recorded its session id. This is what flips the
-    // "agent pane" prefix on for *live* rows. Rows rebuilt from ACP
-    // `session/list` never get it: `session_history::classify_and_map`
-    // consults the same index to subtract agent-pane sessions from
-    // history outright rather than to badge them. We
-    // re-read the index on every routed event (small file, infrequent
-    // event) rather than caching, to stay correct after a new session
-    // is created while wta is already running.
-    if !key_for_refresh.is_empty() {
-        if origin_scope.is_some_and(|scope| {
-            scope.row_key(&key_for_refresh).is_some_and(|key| {
-                crate::agent_pane_origin::load_default_index().contains_key(&key)
-            })
-        }) {
-            reg.set_origin(
-                &key_for_refresh,
-                crate::agent_sessions::SessionOrigin::AgentPane,
-            );
-        }
     }
 
     let dirty = reg.take_dirty();
@@ -1627,6 +1569,9 @@ pub struct App {
     /// session list itself is global; only the *picker view* (open state
     /// + selected row) lives per-tab on `TabSession`.
     pub agent_sessions: crate::agent_sessions::AgentSessionRegistry,
+    origin_lookup: Option<app_events::AgentPaneOriginLookup>,
+    origin_lookup_queued: bool,
+    origin_store: crate::agent_pane_origin::OriginStore,
     /// Whether the connected ACP agent advertised the `loadSession`
     /// capability in its initialize response. Used by the
     /// session management view's Enter handler to short-circuit
@@ -1945,6 +1890,9 @@ impl App {
             pending_session_load: None,
             session_to_tab: HashMap::new(),
             agent_sessions: crate::agent_sessions::AgentSessionRegistry::new(),
+            origin_lookup: None,
+            origin_lookup_queued: false,
+            origin_store: Default::default(),
             agent_supports_load_session: false,
             agent_supports_image: false,
             sessions_origin_filter: resolve_sessions_origin_filter(),
@@ -6040,6 +5988,8 @@ impl App {
             AppEvent::SystemMessage(_) => "system_message",
             AppEvent::DebugPipeMessage(_) => "debug_pipe_message",
             AppEvent::WtEvent { .. } => "wt_event",
+            AppEvent::AgentPaneOriginLookupCompleted { .. } => "agent_pane_origin_lookup_completed",
+            AppEvent::AgentPaneOriginRecorded { .. } => "agent_pane_origin_recorded",
             AppEvent::AgentInstallComplete { .. } => "agent_install_complete",
             AppEvent::LoginProgress { .. } => "login_progress",
             AppEvent::LoginComplete { .. } => "login_complete",
@@ -6445,6 +6395,7 @@ impl App {
                 self.has_reveal_backlog() || self.text_selection.transcript_needs_redraw()
             }
             AppEvent::AgentThoughtChunk { .. } | AppEvent::AgentMessageChunk { .. } => true,
+            AppEvent::AgentPaneOriginLookupCompleted { found } => *found,
             AppEvent::DebugPipeMessage(_) => self.show_debug_panel,
             _ => true,
         }

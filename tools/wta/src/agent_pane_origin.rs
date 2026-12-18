@@ -14,9 +14,10 @@
 //
 // Format
 // ------
-// JSONL, one record per ACP `session/new` success, appended atomically by
-// the OS (`OpenOptions::append`). Records are intentionally small so the
-// file stays compact under heavy use:
+// JSONL, one record per ACP `session/new` success. Each record and newline
+// are buffered before writing under an exclusive file lock, preventing
+// concurrent helpers from interleaving even if a write is partial.
+// Records are intentionally small so the file stays compact under heavy use:
 //
 //   v1 (legacy, still readable):
 //     {"v":1,"session_id":"<uuid>","origin":"agent_pane","started_at":"<RFC3339-ish>"}
@@ -47,7 +48,7 @@ use std::collections::HashMap;
 #[cfg(test)]
 use std::collections::HashSet;
 use std::fs::{File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -141,54 +142,128 @@ pub fn default_index_path() -> Option<PathBuf> {
     crate::runtime_paths::intelligent_terminal_root().map(|root| root.join(INDEX_FILENAME))
 }
 
-/// Append an `agent_pane` record for `session_id` to the default index.
-/// `pane_session_id` should be the WT pane GUID hosting the session
-/// (typically `std::env::var("WT_SESSION")`) — pass `None` only when it
-/// is genuinely unavailable.
-///
-/// Best-effort: any IO error is logged and discarded. The caller must
-/// not depend on the write succeeding — a failed append simply means the
-/// next history scan won't badge this session, which is graceful
-/// degradation rather than breakage.
-pub fn append_default(session_id: &str, pane_session_id: Option<&str>) {
-    let Some(path) = default_index_path() else {
-        tracing::warn!(
-            target: "agent_pane_origin",
-            session_id = %session_id,
-            "skipping append: no runtime root available",
-        );
+// One FIFO across reconnects. A dedicated thread, unlike a spawn_blocking
+// task, cannot hold Tokio runtime shutdown hostage to a stuck file lock.
+type OriginAppend = Box<dyn FnOnce() + Send>;
+static ORIGIN_WRITER: std::sync::OnceLock<std::io::Result<std::sync::mpsc::Sender<OriginAppend>>> =
+    std::sync::OnceLock::new();
+const ORIGIN_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+fn start_origin_writer() -> std::io::Result<std::sync::mpsc::Sender<OriginAppend>> {
+    let (tx, rx) = std::sync::mpsc::channel::<OriginAppend>();
+    std::thread::Builder::new()
+        .name("origin-writer".into())
+        .spawn(move || {
+            for append in rx {
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(append)).is_err() {
+                    tracing::warn!(target: "agent_pane_origin", "origin append worker panicked");
+                }
+            }
+        })?;
+    Ok(tx)
+}
+
+pub(crate) async fn flush_agent_pane_origins() {
+    let Some(Ok(writer)) = ORIGIN_WRITER.get() else {
         return;
     };
-    if let Err(err) = append_to(&path, session_id, pane_session_id) {
-        tracing::warn!(
-            target: "agent_pane_origin",
-            session_id = %session_id,
-            error = %err,
-            "failed to append origin record",
-        );
+    // A marker after the last accepted append covers both queued and active writes.
+    let (done, rx) = tokio::sync::oneshot::channel();
+    if writer
+        .send(Box::new(move || {
+            let _ = done.send(());
+        }))
+        .is_err()
+        || !matches!(tokio::time::timeout(ORIGIN_WAIT, rx).await, Ok(Ok(())))
+    {
+        tracing::warn!(target: "agent_pane_origin", "origin appends did not drain before helper exit");
     }
 }
 
-pub fn append_default_qualified(
-    scope: &OriginScope,
-    session_id: &str,
-    pane_session_id: Option<&str>,
-) {
-    let Some(path) = default_index_path() else {
-        tracing::warn!(
-            target: "agent_pane_origin",
-            session_id = %session_id,
-            "skipping qualified append: no runtime root available",
-        );
-        return;
-    };
-    if let Err(err) = append_qualified_to(&path, scope, session_id, pane_session_id) {
-        tracing::warn!(
-            target: "agent_pane_origin",
-            session_id = %session_id,
-            error = %err,
-            "failed to append qualified origin record",
-        );
+#[derive(Clone, Default)]
+pub(crate) struct OriginStore {
+    #[cfg(test)]
+    test_path: std::sync::OnceLock<(PathBuf, std::sync::Arc<tokio::sync::Notify>)>,
+}
+
+impl OriginStore {
+    #[cfg(test)]
+    pub(crate) fn set_test_path(&self, path: PathBuf) -> std::sync::Arc<tokio::sync::Notify> {
+        let started = std::sync::Arc::new(tokio::sync::Notify::new());
+        self.test_path.set((path, started.clone())).unwrap();
+        started
+    }
+
+    pub(crate) fn load_until(&self, cancelled: &dyn Fn() -> bool) -> OriginIndex {
+        #[cfg(test)]
+        if let Some((path, _)) = self.test_path.get() {
+            return load_index_from_until(path, Some(cancelled));
+        }
+        load_default_index_until(Some(cancelled))
+    }
+
+    fn append_path(&self) -> Option<PathBuf> {
+        #[cfg(test)]
+        if let Some((path, started)) = self.test_path.get() {
+            started.notify_one();
+            return Some(path.clone());
+        }
+        default_index_path()
+    }
+
+    pub(crate) async fn record(
+        &self,
+        scope: Option<&OriginScope>,
+        session_id: &str,
+        pane_session_id: Option<&str>,
+        on_recorded: impl FnOnce(String, crate::session_registry::HistoryRowKey) + Send + 'static,
+    ) {
+        let deadline = tokio::time::Instant::now() + ORIGIN_WAIT;
+        let writer = match ORIGIN_WRITER.get_or_init(start_origin_writer) {
+            Ok(writer) => writer,
+            Err(error) => {
+                tracing::warn!(target: "agent_pane_origin", %session_id, %error, "cannot start origin writer");
+                return;
+            }
+        };
+        let store = self.clone();
+        let scope = scope.cloned();
+        let sid = session_id.to_owned();
+        let pane_id = pane_session_id.map(str::to_owned);
+        let (done, rx) = tokio::sync::oneshot::channel();
+        let append = Box::new(move || {
+            if let Some(path) = store.append_path() {
+                let result = match &scope {
+                    Some(scope) => append_qualified_to(&path, scope, &sid, pane_id.as_deref()),
+                    None => append_to(&path, &sid, pane_id.as_deref()),
+                };
+                if let Err(error) = result {
+                    tracing::warn!(target: "agent_pane_origin", session_id = %sid, %error, "failed to append origin record");
+                } else if let (Some(pane_id), Some(scope)) = (pane_id, scope) {
+                    // Raw legacy IDs cannot identify a unique row for a late correction.
+                    if let Some(key) = scope.row_key(&sid) {
+                        on_recorded(pane_id, key);
+                    }
+                }
+            } else {
+                tracing::warn!(target: "agent_pane_origin", session_id = %sid, "skipping append: no runtime root available");
+            }
+            let _ = done.send(());
+        });
+        if writer.send(append).is_err() {
+            tracing::warn!(target: "agent_pane_origin", %session_id, "origin writer stopped");
+            return;
+        }
+        // Only the binding wait expires. Never cancel or resubmit the append.
+        match tokio::time::timeout_at(deadline, rx).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                tracing::warn!(target: "agent_pane_origin", %session_id, %error, "origin append worker failed")
+            }
+            Err(_) => {
+                tracing::warn!(target: "agent_pane_origin", %session_id, "binding while origin append remains pending")
+            }
+        }
     }
 }
 
@@ -199,10 +274,6 @@ pub fn append_to(
     session_id: &str,
     pane_session_id: Option<&str>,
 ) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     let record = match pane_session_id {
         Some(pane) if !pane.is_empty() => serde_json::json!({
             "v": 2,
@@ -218,8 +289,7 @@ pub fn append_to(
             "started_at": rfc3339_now(),
         }),
     };
-    writeln!(file, "{}", record)?;
-    Ok(())
+    append_record(path, &record)
 }
 
 pub fn append_qualified_to(
@@ -228,16 +298,12 @@ pub fn append_qualified_to(
     session_id: &str,
     pane_session_id: Option<&str>,
 ) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
     let Some(key) = scope.row_key(session_id) else {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             "origin record requires provider, location, and session id",
         ));
     };
-    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     let mut record = serde_json::json!({
         "v": SCHEMA_VERSION,
         "session_id": key.session_id,
@@ -252,14 +318,54 @@ pub fn append_qualified_to(
     if let Some(pane) = pane_session_id.filter(|pane| !pane.is_empty()) {
         record["pane_session_id"] = serde_json::Value::String(pane.to_string());
     }
-    writeln!(file, "{}", record)?;
-    Ok(())
+    append_record(path, &record)
 }
 
+fn append_record(path: &std::path::Path, record: &serde_json::Value) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    // Windows file locking requires read or write access, not append alone.
+    let mut file = OpenOptions::new()
+        .create(true)
+        .read(true)
+        .append(true)
+        .open(path)?;
+    // Keep the lock across every write_all retry; closing the file releases it
+    // on both success and error, including when another helper is waiting.
+    file.lock()?;
+    // A failed append may leave an unterminated tail. Don't let that fragment
+    // swallow the next record, and never rewrite historical bytes.
+    if file.metadata()?.len() != 0 {
+        file.seek(SeekFrom::End(-1))?;
+        let mut last = [0];
+        file.read_exact(&mut last)?;
+        if last != [b'\n'] {
+            file.write_all(b"\n")?;
+        }
+    }
+    write_record(&mut file, record)
+}
+
+fn write_record(writer: &mut impl Write, record: &serde_json::Value) -> std::io::Result<()> {
+    let mut bytes = serde_json::to_vec(record)?;
+    bytes.push(b'\n');
+    writer.write_all(&bytes)
+}
+
+/// Read a consistent view of each index file. UI callers must do this off
+/// the event loop: a concurrent append can hold a file's exclusive lock.
 pub fn load_default_index() -> OriginIndex {
+    load_default_index_until(None)
+}
+
+pub fn load_default_index_until(cancelled: Option<&dyn Fn() -> bool>) -> OriginIndex {
     let mut out = OriginIndex::default();
     for path in default_index_paths() {
-        let next = load_index_from(&path);
+        if cancelled.is_some_and(|stop| stop()) {
+            break;
+        }
+        let next = load_index_from_until(&path, cancelled);
         out.qualified.extend(next.qualified);
         out.legacy.extend(next.legacy);
     }
@@ -288,7 +394,7 @@ fn default_index_paths() -> Vec<PathBuf> {
 
 fn installed_package_index_paths() -> Vec<PathBuf> {
     // Memoize the `%LOCALAPPDATA%\Packages` walk for the process lifetime:
-    // `load_default_index` calls this on every routed event in unpackaged/dev mode,
+    // `load_default_index` can be called repeatedly in unpackaged/dev mode,
     // and the relevant package directories don't change mid-run.
     static CACHE: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
     CACHE
@@ -336,13 +442,54 @@ pub fn load_records_from(path: &std::path::Path) -> HashMap<String, OriginRecord
     load_index_from(path).legacy
 }
 
+#[cfg(test)]
 pub fn load_index_from(path: &std::path::Path) -> OriginIndex {
+    load_index_from_until(path, None)
+}
+
+pub fn load_index_from_until(
+    path: &std::path::Path,
+    cancelled: Option<&dyn Fn() -> bool>,
+) -> OriginIndex {
     let mut out = OriginIndex::default();
     let file = match File::open(path) {
         Ok(f) => f,
         Err(_) => return out, // most commonly: file does not exist yet
     };
-    for line in BufReader::new(file).lines().map_while(Result::ok) {
+    // Windows byte-range locks also exclude reads. Wait for the complete
+    // append instead of treating a concurrent writer as an unreadable index.
+    // Tokio waits for blocking tasks on shutdown. A helper must be able to
+    // leave this wait when its event receiver disappears, even if the writer
+    // never unlocks. Other readers keep their normal blocking lock.
+    let lock = if let Some(cancelled) = cancelled {
+        loop {
+            if cancelled() {
+                return out;
+            }
+            match file.try_lock_shared() {
+                Ok(()) => break Ok(()),
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+                Err(std::fs::TryLockError::Error(error)) => break Err(error),
+            }
+        }
+    } else {
+        file.lock_shared()
+    };
+    if let Err(err) = lock {
+        tracing::warn!(
+            target: "agent_pane_origin",
+            error = %err,
+            "failed to lock origin index for reading",
+        );
+        return out;
+    }
+    // Split before decoding: a partial UTF-8 sequence only spoils its own row.
+    for bytes in BufReader::new(file).split(b'\n').map_while(Result::ok) {
+        let Ok(line) = std::str::from_utf8(&bytes) else {
+            continue;
+        };
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -456,6 +603,184 @@ mod tests {
         let path = dir.join(format!("{}-{}.jsonl", label, std::process::id()));
         let _ = std::fs::remove_file(&path);
         path
+    }
+
+    #[test]
+    fn record_is_submitted_as_one_complete_write() {
+        struct RecordWriter(Vec<u8>);
+
+        impl Write for RecordWriter {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                // Each append is independently scheduled by the OS. Reject any
+                // fragment that another writer could split with its own record.
+                assert_eq!(bytes.last(), Some(&b'\n'), "incomplete JSONL append");
+                serde_json::from_slice::<serde_json::Value>(bytes).unwrap();
+                self.0.extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let record = serde_json::json!({
+            "v": SCHEMA_VERSION,
+            "session_id": "session-\"quoted\"\n雪",
+            "pane_session_id": "pane-\\escaped",
+        });
+        let mut writer = RecordWriter(Vec::new());
+        write_record(&mut writer, &record).unwrap();
+        assert_eq!(writer.0.iter().filter(|&&b| b == b'\n').count(), 1);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&writer.0).unwrap(),
+            record
+        );
+    }
+
+    #[test]
+    fn record_write_retries_short_writes_and_propagates_errors() {
+        struct ShortWriter {
+            bytes: Vec<u8>,
+            fail_after: Option<usize>,
+        }
+
+        impl Write for ShortWriter {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                if self.fail_after == Some(self.bytes.len()) {
+                    return Err(std::io::ErrorKind::PermissionDenied.into());
+                }
+                let count = bytes.len().min(1);
+                self.bytes.extend_from_slice(&bytes[..count]);
+                Ok(count)
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let record = serde_json::json!({"session_id": "short-write"});
+        let mut writer = ShortWriter {
+            bytes: Vec::new(),
+            fail_after: None,
+        };
+        write_record(&mut writer, &record).unwrap();
+        assert_eq!(writer.bytes.last(), Some(&b'\n'));
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&writer.bytes).unwrap(),
+            record
+        );
+
+        writer.bytes.clear();
+        writer.fail_after = Some(3);
+        assert_eq!(
+            write_record(&mut writer, &record).unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+    }
+
+    #[test]
+    fn partial_tail_does_not_hide_later_records() {
+        let path = tmp_index_path("partial-tail");
+        let scope = OriginScope::new(
+            "copilot",
+            crate::agent_sessions::SessionLocation::Host,
+            None,
+        )
+        .unwrap();
+        // A failed write can split even a single UTF-8 code point. Preserve
+        // the old bytes while ensuring the next append starts a fresh line.
+        let prefix = b"{\"session_id\":\"before\"}\n{\"session_id\":\"\xe9";
+        std::fs::write(&path, prefix).unwrap();
+        append_qualified_to(&path, &scope, "after", None).unwrap();
+        append_to(&path, "legacy", None).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert!(bytes.starts_with(prefix));
+        assert_eq!(bytes[prefix.len()], b'\n');
+        let index = load_index_from(&path);
+        assert!(index.legacy.contains_key("before"));
+        assert!(index
+            .qualified
+            .contains_key(&scope.row_key("after").unwrap()));
+        assert!(index.legacy.contains_key("legacy"));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn concurrent_appends_preserve_every_record() {
+        const WRITERS: usize = 8;
+        const RECORDS: usize = 32;
+        let path = tmp_index_path("concurrent");
+        append_to(&path, "seed", None).unwrap();
+        let origin = OriginScope::new(
+            "copilot",
+            crate::agent_sessions::SessionLocation::Host,
+            Some("tenant-a".into()),
+        )
+        .unwrap();
+        let barrier = std::sync::Barrier::new(WRITERS + 1);
+        std::thread::scope(|scope| {
+            for writer in 0..WRITERS {
+                let path = &path;
+                let barrier = &barrier;
+                let origin = &origin;
+                scope.spawn(move || {
+                    barrier.wait();
+                    for record in 0..RECORDS {
+                        let id = format!("session-{writer}-{record}-\"雪\"\nend");
+                        let pane = format!("pane-{writer}");
+                        if writer % 2 == 0 {
+                            append_to(path, &id, Some(&pane)).unwrap();
+                        } else {
+                            append_qualified_to(path, origin, &id, Some(&pane)).unwrap();
+                        }
+                    }
+                });
+            }
+            barrier.wait();
+            let mut count = 1;
+            for _ in 0..RECORDS {
+                let snapshot = load_index_from(&path);
+                let next = snapshot.qualified.len() + snapshot.legacy.len();
+                assert!(next >= count, "reader lost previously appended records");
+                count = next;
+            }
+        });
+
+        let contents = std::fs::read_to_string(&path).unwrap();
+        assert!(contents.ends_with('\n'));
+        assert_eq!(contents.lines().count(), 1 + WRITERS * RECORDS);
+        for line in contents.lines() {
+            let record: serde_json::Value = serde_json::from_str(line).unwrap();
+            assert_eq!(
+                record["v"],
+                if record.get("provider_id").is_some() {
+                    SCHEMA_VERSION
+                } else {
+                    2
+                }
+            );
+            assert_eq!(record["origin"], "agent_pane");
+        }
+        let index = load_index_from(&path);
+        assert_eq!(index.legacy.len(), 1 + WRITERS * RECORDS / 2);
+        assert_eq!(index.qualified.len(), WRITERS * RECORDS / 2);
+        for writer in 0..WRITERS {
+            for record in 0..RECORDS {
+                let id = format!("session-{writer}-{record}-\"雪\"\nend");
+                let entry = if writer % 2 == 0 {
+                    &index.legacy[&id]
+                } else {
+                    &index.qualified[&origin.row_key(&id).unwrap()]
+                };
+                assert_eq!(
+                    entry.pane_session_id.as_deref(),
+                    Some(format!("pane-{writer}").as_str())
+                );
+            }
+        }
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

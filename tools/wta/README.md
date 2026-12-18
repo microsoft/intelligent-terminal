@@ -437,6 +437,16 @@ This discovery covers built-in agents on the Windows host. It does not start WSL
 distributions or discover arbitrary custom commands; sessions already in the registry
 remain visible according to the requested origin filter.
 
+Agent-pane origin tracking is best effort. Each helper queues index writes in
+creation order and waits up to two seconds, including queue time, before binding
+the session. A delayed write stays queued. When the provider, location and pane
+are known, completion can correct a missed hook lookup. Legacy unscoped writes
+do not notify the UI because a raw session ID alone cannot identify the row.
+Hook lookups wait for the writer off the UI thread until the helper exits.
+On normal TUI shutdown the helper waits up to two seconds for
+pending writes and logs a warning if they have not drained. Records still
+pending at process exit can be lost; the queue is not durable.
+
 Initial host discovery runs at master startup, after a confirmed host-agent
 installation, or on an explicit `wta sessions refresh` request. There is no unconditional
 periodic installation scan. Failed host-agent startup discoveries use delays of 5

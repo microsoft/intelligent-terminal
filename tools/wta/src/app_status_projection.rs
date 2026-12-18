@@ -246,6 +246,24 @@ mod session_telemetry_tests {
         connected_with_binding(id, ready, Some(false))
     }
 
+    #[test]
+    fn bootstrap_reset_connects_without_binding_a_session() {
+        let mut app = test_app();
+        app.owner_tab_id = Some(DEFAULT_TAB_ID.into());
+        app.handle_event(connected("", false));
+
+        assert!(matches!(app.state, ConnectionState::Connected));
+        assert!(app.current_tab().session_id.is_none());
+        assert!(app.session_to_tab.is_empty());
+        assert!(!app.pending_yolo_session_tabs.contains(DEFAULT_TAB_ID));
+
+        app.handle_event(attached(DEFAULT_TAB_ID, "fresh-session"));
+        assert_eq!(
+            app.current_tab().session_id.as_deref(),
+            Some("fresh-session")
+        );
+    }
+
     fn connected_with_binding(id: &str, ready: bool, binding: Option<bool>) -> AppEvent {
         AppEvent::AgentConnected {
             name: "Copilot".into(),

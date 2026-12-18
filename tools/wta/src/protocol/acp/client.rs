@@ -477,6 +477,22 @@ pub struct DropSessionRequest {
     pub notify_master: bool,
 }
 
+// Startup has not begun dispatching drops yet. Retain them for normal
+// processing, but don't publish a session whose tab was reset or closed.
+fn bootstrap_tab_was_dropped(
+    tab_id: &str,
+    aliases: &SharedTabAliases,
+    rx: &mut mpsc::UnboundedReceiver<DropSessionRequest>,
+    pending: &mut std::collections::VecDeque<DropSessionRequest>,
+) -> bool {
+    let mut dropped = false;
+    while let Ok(req) = rx.try_recv() {
+        dropped |= resolve_tab_alias(aliases, &req.tab_id) == tab_id;
+        pending.push_back(req);
+    }
+    dropped
+}
+
 /// Rekey the `tab_to_session` binding when WT mints a new stable tab id
 /// for an existing tab (cross-window tab drag — see
 /// `App::rename_tab_session`). The chat-history side rekeys in `app.rs`,
@@ -710,14 +726,27 @@ struct ClientState {
     proposal_channels: Arc<crate::agent_tools::action_proposal::channel::ProposalChannelManager>,
     hidden_tool_calls: std::sync::Mutex<HashMap<(String, String), HiddenToolCall>>,
     origin_scope: std::sync::OnceLock<crate::agent_pane_origin::OriginScope>,
+    origin_store: crate::agent_pane_origin::OriginStore,
 }
 
-fn record_agent_pane_origin(state: &ClientState, session_id: &str, pane_session_id: Option<&str>) {
-    if let Some(scope) = state.origin_scope.get() {
-        crate::agent_pane_origin::append_default_qualified(scope, session_id, pane_session_id);
-    } else {
-        crate::agent_pane_origin::append_default(session_id, pane_session_id);
-    }
+async fn record_agent_pane_origin(
+    state: &ClientState,
+    session_id: &str,
+    pane_session_id: Option<&str>,
+) {
+    let tx = state.event_tx.clone();
+    state
+        .origin_store
+        .record(
+            state.origin_scope.get(),
+            session_id,
+            pane_session_id,
+            move |pane_id, key| {
+                // The hook can precede persistence and its lookup may have missed.
+                let _ = tx.send(AppEvent::AgentPaneOriginRecorded { pane_id, key });
+            },
+        )
+        .await;
 }
 
 #[derive(Default)]
@@ -2942,14 +2971,16 @@ async fn handle_load_failure(
                 );
                 return;
             }
-            let Some(current_tab_id) = current_tab_binding_operation(
+            if current_tab_binding_operation(
                 &tab_aliases,
                 &tab_binding_generations,
                 &tab_id,
                 binding_generation,
-            ) else {
+            )
+            .is_none()
+            {
                 return;
-            };
+            }
             let new_sid = resp.session_id.clone();
             tracing::info!(
                 target: "acp_load_session",
@@ -2957,10 +2988,6 @@ async fn handle_load_failure(
                 fallback_session_id = %new_sid,
                 "boot-time load fell back to new_session successfully"
             );
-            tab_to_session
-                .lock()
-                .await
-                .insert(current_tab_id.clone(), new_sid.clone());
             // Index the fallback session as an agent-pane origin so
             // session management view can show it as a Historical row on next cold start
             // (it is now a real, persistent session).
@@ -2970,7 +2997,18 @@ async fn handle_load_failure(
             } else {
                 Some(pane_session_id.as_str())
             };
-            record_agent_pane_origin(&client_state, new_sid.0.as_ref(), pane_for_index);
+            record_agent_pane_origin(&client_state, new_sid.0.as_ref(), pane_for_index).await;
+            let mut bindings = tab_to_session.lock().await;
+            let Some(current_tab_id) = current_tab_binding_operation(
+                &tab_aliases,
+                &tab_binding_generations,
+                &tab_id,
+                binding_generation,
+            ) else {
+                return;
+            };
+            bindings.insert(current_tab_id.clone(), new_sid.clone());
+            drop(bindings);
             let (available_models, current_model_id) =
                 crate::protocol::acp::model_select::models_from_new_session(&resp);
             record_native_yolo(&resp, &client_state);
@@ -3164,6 +3202,7 @@ pub async fn run_acp_client_over_pipe(
         proposal_channels: Arc::clone(&proposal_channels),
         hidden_tool_calls: std::sync::Mutex::new(std::collections::HashMap::new()),
         origin_scope: std::sync::OnceLock::new(),
+        origin_store: Default::default(),
     });
     let client = WtaClient {
         state: state.clone(),
@@ -3773,7 +3812,12 @@ pub async fn run_acp_client_over_pipe(
                     pane_session_id = %pane_session_id,
                     "recording agent-pane session origin (startup over pipe)",
                 );
-                record_agent_pane_origin(&state, session_id.0.as_ref(), pane_for_index);
+                record_agent_pane_origin(&state, session_id.0.as_ref(), pane_for_index).await;
+                // Bootstrap precedes the tab request dispatcher. There is no
+                // local binding generation yet, but the pipe may have retired.
+                if conn.transport_ended() {
+                    anyhow::bail!("bootstrap transport retired while recording session origin");
+                }
             }
 
             let (available_models, current_model_id) =
@@ -3876,8 +3920,49 @@ pub async fn run_acp_client_over_pipe(
         "Agent capabilities (over pipe): loadSession={} image={}",
         load_session_supported, image_supported
     ));
-    let initial_tab_key = owner_tab_id.clone().unwrap_or_else(|| "0".to_string());
+    let initial_tab_key = owner_tab_id.unwrap_or_else(|| "0".to_string());
+    let tab_to_session: Arc<tokio::sync::Mutex<HashMap<String, acp::schema::v1::SessionId>>> =
+        Arc::new(tokio::sync::Mutex::new(HashMap::new()));
+    let in_flight_tabs: SharedInFlightPrompts = Arc::new(std::sync::Mutex::new(HashMap::new()));
+    let tab_aliases: SharedTabAliases = Arc::new(std::sync::Mutex::new(HashMap::new()));
+    let tab_binding_generations: SharedTabBindingGenerations =
+        Arc::new(std::sync::Mutex::new(HashMap::new()));
+    let mut startup_drops = std::collections::VecDeque::new();
     if has_bootstrap {
+        // A tab may have moved before the reset arrived. Apply queued aliases
+        // before checking drops, as the normal dispatcher would.
+        while let Ok(req) = rename_session_rx.try_recv() {
+            dispatch_rename_session_with_aliases(
+                req,
+                &tab_to_session,
+                &in_flight_tabs,
+                &tab_aliases,
+                &tab_binding_generations,
+            )
+            .await;
+        }
+    }
+    let mut startup_bindings = tab_to_session.lock().await;
+    let initial_tab_key = resolve_tab_alias(&tab_aliases, &initial_tab_key);
+    let dropped_bootstrap = has_bootstrap
+        && bootstrap_tab_was_dropped(
+            &initial_tab_key,
+            &tab_aliases,
+            &mut drop_session_rx,
+            &mut startup_drops,
+        );
+    let session_id = if dropped_bootstrap {
+        state.native_yolo.forget_session(&session_id);
+        available_models.clear();
+        current_model_id = None;
+        session_config.clear();
+        acp::schema::v1::SessionId::new("")
+    } else {
+        session_id
+    };
+    let has_bootstrap = has_bootstrap && !dropped_bootstrap;
+    if has_bootstrap {
+        startup_bindings.insert(initial_tab_key.clone(), session_id.clone());
         publish_session_telemetry_binding(
             &event_tx,
             &prompt_timing,
@@ -3885,6 +3970,7 @@ pub async fn run_acp_client_over_pipe(
             session_id.0.as_ref(),
         );
     }
+    drop(startup_bindings);
     let _ = event_tx.send(AppEvent::AgentConnected {
         name: agent_name,
         // We have no `--agent` cmdline to mine a model identifier
@@ -3904,33 +3990,34 @@ pub async fn run_acp_client_over_pipe(
             .native_yolo
             .is_native_config_option(&session_id, &option.id);
     }
-    let _ = event_tx.send(AppEvent::SessionConfigUpdated {
-        session_id: session_id.to_string(),
-        options: session_config,
-    });
-    // Per-tab session cache. Only
-    // prepopulate the owner-tab binding when we actually have a
-    // bootstrap session — otherwise the `load_session_rx` arm would
-    // see the placeholder sid as a prior session, try to `cancel` it,
-    // and the agent CLI would reject the cancel for an unknown sid.
-    // With no entry, the load arm sees `old_sid = None` and loads
-    // cleanly.
-    let tab_to_session: Arc<tokio::sync::Mutex<HashMap<String, acp::schema::v1::SessionId>>> =
-        Arc::new(tokio::sync::Mutex::new(HashMap::new()));
-    if has_bootstrap {
-        let mut g = tab_to_session.lock().await;
-        g.insert(initial_tab_key, session_id.clone());
+    if !session_id.0.is_empty() {
+        let _ = event_tx.send(AppEvent::SessionConfigUpdated {
+            session_id: session_id.to_string(),
+            options: session_config,
+        });
     }
 
     let template_memo = TemplateMemo::default();
-    let in_flight_tabs: SharedInFlightPrompts = Arc::new(std::sync::Mutex::new(HashMap::new()));
-    let tab_aliases: SharedTabAliases = Arc::new(std::sync::Mutex::new(HashMap::new()));
-    let tab_binding_generations: SharedTabBindingGenerations =
-        Arc::new(std::sync::Mutex::new(HashMap::new()));
     let mut prompt_tasks: Vec<PromptTask> = Vec::new();
     let mut lifecycle_tasks: Vec<LifecycleTask> = Vec::new();
 
     let conn = Arc::new(conn);
+
+    for req in startup_drops {
+        if let Some(task) = dispatch_drop_session_with_aliases(
+            req,
+            &conn,
+            &tab_to_session,
+            &tab_aliases,
+            &tab_binding_generations,
+            &template_memo,
+            &state,
+        )
+        .await
+        {
+            lifecycle_tasks.push(task);
+        }
+    }
 
     // The app applies this fallback only to open helper session views in
     // nonvertical layouts. Master notifications remain independent of layout.
@@ -5071,14 +5158,16 @@ fn dispatch_new_session_with_aliases(
             );
             return;
         }
-        let Some(current_tab_id) = current_tab_binding_operation(
+        if current_tab_binding_operation(
             &tab_aliases,
             &tab_binding_generations,
             &request_tab_id,
             binding_generation,
-        ) else {
+        )
+        .is_none()
+        {
             return;
-        };
+        }
 
         let new_sid = new_session.session_id.clone();
         if is_agent_pane {
@@ -5094,15 +5183,22 @@ fn dispatch_new_session_with_aliases(
                 pane_session_id = %pane_session_id,
                 "recording agent-pane session origin (new_session_for_tab)",
             );
-            record_agent_pane_origin(&client_state, new_sid.0.as_ref(), pane_for_index);
+            record_agent_pane_origin(&client_state, new_sid.0.as_ref(), pane_for_index).await;
         }
+        let mut bindings = tab_to_session.lock().await;
+        let Some(current_tab_id) = current_tab_binding_operation(
+            &tab_aliases,
+            &tab_binding_generations,
+            &request_tab_id,
+            binding_generation,
+        ) else {
+            return;
+        };
+        bindings.insert(current_tab_id.clone(), new_sid.clone());
+        drop(bindings);
         let (available_models, current_model_id) =
             crate::protocol::acp::model_select::models_from_new_session(&new_session);
         record_native_yolo(&new_session, &client_state);
-        tab_to_session
-            .lock()
-            .await
-            .insert(current_tab_id.clone(), new_sid.clone());
 
         publish_session_telemetry_binding(
             &event_tx,
@@ -5159,6 +5255,9 @@ async fn dispatch_drop_session_with_aliases(
     }
 
     if !req.notify_master {
+        // Master handles reset_tab_session against its authoritative route.
+        // A stale callback must not close by ID: a newer load can already
+        // own that same ID in master before it appears in our binding map.
         return None;
     }
 
@@ -5734,16 +5833,18 @@ async fn dispatch_prompt_body(
                 publish_prompt_cancellation_settled(&mut cleanup, &event_tx_task, prompt_id, false);
                 return;
             }
-            let Some(current_tab_key) = current_tab_binding_operation(
+            if current_tab_binding_operation(
                 &tab_aliases_task,
                 &tab_binding_generations_task,
                 &binding_tab_id,
                 binding_generation,
-            ) else {
+            )
+            .is_none()
+            {
                 cancellation.cancelled().await;
                 publish_prompt_cancellation_settled(&mut cleanup, &event_tx_task, prompt_id, false);
                 return;
-            };
+            }
             let new_sid = new_session.session_id.clone();
             if is_agent_pane {
                 let pane_session_id = std::env::var("WT_SESSION").unwrap_or_default();
@@ -5758,8 +5859,28 @@ async fn dispatch_prompt_body(
                     pane_session_id = %pane_session_id,
                     "recording agent-pane session origin (lazy_create_on_first_prompt)",
                 );
-                record_agent_pane_origin(&client_task.state, new_sid.0.as_ref(), pane_for_index);
+                record_agent_pane_origin(&client_task.state, new_sid.0.as_ref(), pane_for_index)
+                    .await;
             }
+            let mut bindings = tab_to_session_task.lock().await;
+            let current_tab_key = current_tab_binding_operation(
+                &tab_aliases_task,
+                &tab_binding_generations_task,
+                &binding_tab_id,
+                binding_generation,
+            );
+            let Some(current_tab_key) = current_tab_key else {
+                drop(bindings);
+                cancellation.cancelled().await;
+                publish_prompt_cancellation_settled(&mut cleanup, &event_tx_task, prompt_id, false);
+                return;
+            };
+            if cancellation.is_cancelled() {
+                publish_prompt_cancellation_settled(&mut cleanup, &event_tx_task, prompt_id, false);
+                return;
+            }
+            bindings.insert(current_tab_key.clone(), new_sid.clone());
+            drop(bindings);
             let (available_models, current_model_id) =
                 crate::protocol::acp::model_select::models_from_new_session(&new_session);
             record_native_yolo(&new_session, &client_task.state);
@@ -5777,10 +5898,6 @@ async fn dispatch_prompt_body(
                 .state
                 .native_yolo
                 .reserve_operation(new_sid.clone(), enabled);
-            tab_to_session_task
-                .lock()
-                .await
-                .insert(current_tab_key.clone(), new_sid.clone());
             publish_session_telemetry_binding(
                 &event_tx_task,
                 &prompt_timing_task,
@@ -6717,6 +6834,7 @@ mod tests {
             proposal_channels: manager,
             hidden_tool_calls: Mutex::new(HashMap::new()),
             origin_scope: std::sync::OnceLock::new(),
+            origin_store: Default::default(),
         });
         (WtaClient { state }, event_rx)
     }
@@ -8177,6 +8295,7 @@ mod tests {
                 ),
                 hidden_tool_calls: std::sync::Mutex::new(std::collections::HashMap::new()),
                 origin_scope: std::sync::OnceLock::new(),
+                origin_store: Default::default(),
             });
             (WtaClient { state }, rx)
         }
