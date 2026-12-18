@@ -1729,4 +1729,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Podokno {0} od {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Na voljo je posodobitev</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Opomni me čez en mesec</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Opomnika za posodobitev ni bilo mogoče shraniti. Poskusite znova pozneje.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Pripravljanje posodobitve...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Želite namestiti posodobitev?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Terminal se bo zaprl. Ukazi, ki se izvajajo, se bodo ustavili.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Kaj naj Terminal ohrani med posodobitvijo?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Velja tudi pri prihodnjih zagonih)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Vaša izbira se shrani v nastavitvah pod »Zagon«. Obnovitev postavitve ali vsebine ne nadaljuje izvajanja ukazov, ki so se izvajali.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Posodobitve ni bilo mogoče pripraviti. Vaše seje niso bile zaprte. Poskusite znova pozneje.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

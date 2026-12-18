@@ -1753,4 +1753,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>ମୋଟ {1}ରୁ ପେନ୍ {0}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>ଅଦ୍ୟତନ ଉପଲବ୍ଧ ଅଛି</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>ଏକ ମାସ ପରେ ମୋତେ ମନେ ପକାନ୍ତୁ</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>ଅଦ୍ୟତନର ସ୍ମାରକ ସଂରକ୍ଷଣ କରିହେଲା ନାହିଁ। ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>ଅଦ୍ୟତନ ପ୍ରସ୍ତୁତ କରାଯାଉଛି...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>ଅଦ୍ୟତନ ଇନ୍‌ଷ୍ଟଲ୍ କରିବେ?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>ଟର୍ମିନାଲ୍ ବନ୍ଦ ହେବ। ଚାଲୁଥିବା କମାଣ୍ଡଗୁଡ଼ିକ ଅଟକିଯିବ।</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>ଅଦ୍ୟତନ ସମୟରେ ଟର୍ମିନାଲ୍ କ’ଣ ସଂରକ୍ଷଣ କରିବା ଉଚିତ?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(ପରେ ଟର୍ମିନାଲ୍ ଆରମ୍ଭ କଲେ ମଧ୍ୟ ଲାଗୁ ହେବ)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>ଆପଣଙ୍କ ଚୟନ ‘ଆରମ୍ଭ’ ସେଟିଂସ୍‌ରେ ସଂରକ୍ଷିତ ହୁଏ। ଲେଆଉଟ୍ କିମ୍ବା ବିଷୟବସ୍ତୁ ପୁନଃସ୍ଥାପନ କଲେ ଚାଲୁଥିବା ଆଦେଶଗୁଡ଼ିକ ପୁଣି ଚାଲୁ ହୁଏ ନାହିଁ।</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>ଅଦ୍ୟତନ ପ୍ରସ୍ତୁତ କରାଯାଇପାରିଲା ନାହିଁ। ଆପଣଙ୍କ ଅଧିବେଶନଗୁଡ଼ିକ ବନ୍ଦ କରାଯାଇନାହିଁ। ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

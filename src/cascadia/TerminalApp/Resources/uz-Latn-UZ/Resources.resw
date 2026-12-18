@@ -1728,4 +1728,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Panel {0}, jami {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Yangilanish mavjud</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Bir oydan keyin eslat</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Yangilanish eslatmasini saqlab bo‘lmadi. Keyinroq qayta urining.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Yangilanish tayyorlanmoqda...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Yangilanish o‘rnatilsinmi?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Terminal yopiladi. Bajarilayotgan buyruqlar to‘xtatiladi.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Yangilanish vaqtida Terminal nimani saqlab qolishi kerak?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Terminal keyinchalik ishga tushirilganda ham amal qiladi)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Tanlovingiz «Ishga tushirish» sozlamalarida saqlanadi. Joylashuv yoki kontentni tiklash bajarilayotgan buyruqlarni davom ettirmaydi.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Yangilanishni tayyorlab bo‘lmadi. Seanslaringiz yopilmadi. Keyinroq qayta urining.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

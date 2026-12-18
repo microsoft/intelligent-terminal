@@ -1752,4 +1752,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>{1} ਵਿੱਚੋਂ ਪੈਨ {0}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>ਅੱਪਡੇਟ ਉਪਲਬਧ ਹੈ</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>ਮੈਨੂੰ ਇੱਕ ਮਹੀਨੇ ਬਾਅਦ ਯਾਦ ਕਰਵਾਓ</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>ਅੱਪਡੇਟ ਦਾ ਰੀਮਾਈਂਡਰ ਸੰਭਾਲਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ। ਬਾਅਦ ਵਿੱਚ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>ਅੱਪਡੇਟ ਤਿਆਰ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>ਅੱਪਡੇਟ ਇੰਸਟਾਲ ਕਰਨਾ ਹੈ?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>ਟਰਮੀਨਲ ਬੰਦ ਹੋ ਜਾਵੇਗਾ। ਚੱਲ ਰਹੀਆਂ ਕਮਾਂਡਾਂ ਰੁਕ ਜਾਣਗੀਆਂ।</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>ਅੱਪਡੇਟ ਦੌਰਾਨ ਟਰਮੀਨਲ ਨੂੰ ਕੀ ਸੰਭਾਲ ਕੇ ਰੱਖਣਾ ਚਾਹੀਦਾ ਹੈ?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(ਭਵਿੱਖ ਵਿੱਚ ਟਰਮੀਨਲ ਚਾਲੂ ਕਰਨ ਵੇਲੇ ਵੀ ਲਾਗੂ ਹੋਵੇਗਾ)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>ਤੁਹਾਡੀ ਚੋਣ ‘ਸ਼ੁਰੂਆਤ’ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਸੁਰੱਖਿਅਤ ਕੀਤੀ ਜਾਂਦੀ ਹੈ। ਲੇਆਉਟ ਜਾਂ ਸਮੱਗਰੀ ਨੂੰ ਮੁੜ ਬਹਾਲ ਕਰਨ ਨਾਲ ਚੱਲ ਰਹੀਆਂ ਕਮਾਂਡਾਂ ਮੁੜ ਨਹੀਂ ਚੱਲਦੀਆਂ।</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>ਅੱਪਡੇਟ ਤਿਆਰ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਿਆ। ਤੁਹਾਡੇ ਸੈਸ਼ਨ ਬੰਦ ਨਹੀਂ ਕੀਤੇ ਗਏ ਹਨ। ਬਾਅਦ ਵਿੱਚ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

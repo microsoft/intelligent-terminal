@@ -1750,4 +1750,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>חלונית {0} מתוך {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>קיים עדכון זמין</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>הזכר לי בעוד חודש</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>לא ניתן היה לשמור את התזכורת לעדכון. יש לנסות שוב מאוחר יותר.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>העדכון בהכנה...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>להתקין את העדכון?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>המסוף ייסגר. כל הפקודות שפועלות יופסקו.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>מה על המסוף לשמור במהלך העדכון?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(חל גם בהפעלות עתידיות)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>הבחירה נשמרת בהגדרות ״הפעלה״. שחזור הפריסה או התוכן אינו מחדש את הביצוע של פקודות שהיו בעיצומן.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>לא ניתן היה להכין את העדכון. ההפעלות שלך לא נסגרו. יש לנסות שוב מאוחר יותר.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

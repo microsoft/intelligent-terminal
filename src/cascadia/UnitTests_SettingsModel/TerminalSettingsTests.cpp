@@ -3,6 +3,7 @@
 
 #include "pch.h"
 
+#include <til/io.h>
 #include <til/rand.h>
 #include <pcg_random.hpp>
 
@@ -10,6 +11,9 @@
 #include "../TerminalSettingsModel/ModelSerializationHelpers.h"
 #include "../inc/AgentProfileUtils.h"
 #include "../TerminalSettingsModel/DynamicProfileUtils.h"
+#include "../TerminalSettingsModel/AutomaticUpdateDefaults.h"
+#include "../TerminalSettingsModel/FileUtils.h"
+#include <shlobj.h>
 #include "TestUtils.h"
 
 using namespace Microsoft::Console;
@@ -40,6 +44,7 @@ using namespace winrt::Microsoft::Terminal::Control;
 // however, it relies on some of CascadiaSettings, ActionMap and
 // GlobalSettings' implementation details. Ugh.
 #include "../TerminalSettingsAppAdapterLib/TerminalSettings.h"
+#include "../TerminalApp/SelfUpdateStartupChoice.h"
 
 namespace SettingsModelUnitTests
 {
@@ -57,12 +62,256 @@ namespace SettingsModelUnitTests
         TEST_METHOD(TestLayerProfileOnColorScheme);
         TEST_METHOD(TestCommandlineToTitlePromotion);
         TEST_METHOD(TestInitialPositionParsing);
+        TEST_METHOD(StartupLayoutRestoreModes);
+        TEST_METHOD(AutomaticUpdatesRequireExplicitOptInAndRoundTrip);
+        TEST_METHOD(AutomaticUpdateFreshPackageRequiresOriginalProvisioning);
+        TEST_METHOD(AutomaticUpdateFreshSetupRejectsPriorFilesAndMigration);
+        TEST_METHOD(AutomaticUpdateFreshWriteNeverOverwritesSavedChoice);
+        TEST_METHOD(AutomaticUpdateLegacyUnpackagedPathIsUnredirected);
+        TEST_METHOD(AutomaticUpdateResetDoesNotDropAnAmbiguousSavedChoice);
+        TEST_METHOD(UpdateStartupChoiceRequiresConsentAndSuccessfulWrite);
+        TEST_METHOD(UpdateStartupChoicePersistsBeforeQuit);
         TEST_METHOD(AgentProfileDirectCommandPrecedence);
         TEST_METHOD(AgentProfileCommandlineOverrides);
         TEST_METHOD(AgentProfileAppendRejectsEmbeddedNul);
         TEST_METHOD(AgentProfileAppendPreservesRawCommandline);
         TEST_METHOD(AgentProfileManagedLayoutOrphan);
     };
+
+    void TerminalSettingsTests::UpdateStartupChoiceRequiresConsentAndSuccessfulWrite()
+    {
+        using Preference = FirstWindowPreference;
+        using ::TerminalApp::CompleteUpdateStartupChoice;
+        for (const auto& [confirmed, current, selection, writeSucceeds, expectedWrite, expectedQuit] :
+             std::array{
+                 std::tuple{ true, Preference::DefaultProfile, Preference::DefaultProfile, true, false, true },
+                 std::tuple{ true, Preference::DefaultProfile, Preference::PersistedLayout, true, true, true },
+                 std::tuple{ true, Preference::DefaultProfile, Preference::PersistedLayoutAndContent, true, true, true },
+                 std::tuple{ false, Preference::DefaultProfile, Preference::PersistedLayout, true, false, false },
+                 std::tuple{ true, Preference::PersistedLayout, Preference::PersistedLayoutAndContent, true, false, true },
+                 std::tuple{ true, Preference::PersistedLayoutAndContent, Preference::PersistedLayout, true, false, true },
+                 std::tuple{ true, Preference::DefaultProfile, Preference::PersistedLayout, false, true, false },
+             })
+        {
+            std::vector<std::string_view> operations;
+            std::optional<Preference> saved;
+            const auto result = CompleteUpdateStartupChoice(
+                confirmed, current, selection,
+                [&](const auto preference) {
+                    operations.emplace_back("save");
+                    if (writeSucceeds)
+                    {
+                        saved = preference;
+                    }
+                    return writeSucceeds;
+                },
+                [&](const auto preference) {
+                    operations.emplace_back("commit and quit");
+                    VERIFY_IS_TRUE(preference == saved);
+                });
+            VERIFY_IS_TRUE(result == (!expectedWrite || writeSucceeds));
+            const auto expected = expectedWrite ?
+                                      (expectedQuit ? std::vector<std::string_view>{ "save", "commit and quit" } :
+                                                      std::vector<std::string_view>{ "save" }) :
+                                      (expectedQuit ? std::vector<std::string_view>{ "commit and quit" } :
+                                                      std::vector<std::string_view>{});
+            VERIFY_IS_TRUE(operations == expected);
+        }
+    }
+
+    void TerminalSettingsTests::UpdateStartupChoicePersistsBeforeQuit()
+    {
+        using Preference = FirstWindowPreference;
+        using Model = implementation::CascadiaSettings;
+        GUID id{};
+        THROW_IF_FAILED(CoCreateGuid(&id));
+        const auto root = std::filesystem::temp_directory_path() / std::wstring{ winrt::to_hstring(winrt::guid{ id }) };
+        VERIFY_IS_TRUE(std::filesystem::create_directory(root));
+        const auto cleanup = wil::scope_exit([&] {
+            std::error_code ignored;
+            std::filesystem::remove_all(root, ignored);
+        });
+        const auto path = root / L"settings.json";
+        const std::string original{ R"({
+            "firstWindowPreference": "defaultProfile",
+            "profiles": [{"name": "Private test"}],
+            "unrelated": "preserve this"
+        })" };
+        for (const auto& [preference, token] :
+             std::array{ std::pair{ Preference::PersistedLayout, "\"persistedLayout\"" },
+                         std::pair{ Preference::PersistedLayoutAndContent, "\"persistedLayoutAndContent\"" } })
+        {
+            til::io::write_utf8_string_to_file_atomic(path, original);
+            VERIFY_IS_TRUE(::TerminalApp::CompleteUpdateStartupChoice(
+                true, Preference::DefaultProfile, preference,
+                [&](const auto chosen) { return Model::TryEnableStartupLayoutRestoreForFile(path, chosen); },
+                [&](const auto saved) {
+                    VERIFY_IS_TRUE(saved == preference);
+                    const auto onDisk = til::io::read_file_as_utf8_string_if_exists(path);
+                    VERIFY_IS_TRUE(onDisk.find(token) != std::string::npos);
+                    VERIFY_IS_TRUE(onDisk.find("\"preserve this\"") != std::string::npos);
+                    const auto reloaded = winrt::make_self<Model>(std::string_view{ onDisk });
+                    VERIFY_IS_TRUE(reloaded->GlobalSettings().ShouldUsePersistedLayout());
+                    VERIFY_IS_TRUE(reloaded->GlobalSettings().FirstWindowPreference() == preference);
+                }));
+            const auto saved = til::io::read_file_as_utf8_string_if_exists(path);
+            VERIFY_IS_FALSE(Model::TryEnableStartupLayoutRestoreForFile(path, Preference::PersistedLayout));
+            VERIFY_IS_TRUE(til::io::read_file_as_utf8_string_if_exists(path) == saved);
+        }
+
+        til::io::write_utf8_string_to_file_atomic(path, original);
+        for (const auto consent : { false, true })
+        {
+            const auto selection = consent ? Preference::DefaultProfile : Preference::PersistedLayout;
+            VERIFY_IS_TRUE(::TerminalApp::CompleteUpdateStartupChoice(
+                consent, Preference::DefaultProfile, selection,
+                [&](const auto chosen) { return Model::TryEnableStartupLayoutRestoreForFile(path, chosen); },
+                [&](const auto saved) { VERIFY_IS_FALSE(saved.has_value()); }));
+            VERIFY_IS_TRUE(til::io::read_file_as_utf8_string_if_exists(path) == original);
+        }
+        bool quit = false;
+        // A directory cannot be read or replaced as a settings file.
+        VERIFY_IS_FALSE(::TerminalApp::CompleteUpdateStartupChoice(
+            true, Preference::DefaultProfile, Preference::PersistedLayout,
+            [&](const auto chosen) { return Model::TryEnableStartupLayoutRestoreForFile(root, chosen); },
+            [&](const auto) { quit = true; }));
+        VERIFY_IS_FALSE(quit);
+    }
+
+    void TerminalSettingsTests::StartupLayoutRestoreModes()
+    {
+        const auto settings = winrt::make_self<implementation::CascadiaSettings>(std::string_view{ R"({
+            "profiles": [{"name": "Default"}]
+        })" });
+        const auto globals = settings->GlobalSettings();
+        globals.FirstWindowPreference(FirstWindowPreference::DefaultProfile);
+        VERIFY_IS_FALSE(globals.ShouldUsePersistedLayout());
+        globals.FirstWindowPreference(FirstWindowPreference::PersistedLayout);
+        VERIFY_IS_TRUE(globals.ShouldUsePersistedLayout());
+        globals.FirstWindowPreference(FirstWindowPreference::PersistedLayoutAndContent);
+        VERIFY_IS_TRUE(globals.ShouldUsePersistedLayout());
+    }
+
+    void TerminalSettingsTests::AutomaticUpdatesRequireExplicitOptInAndRoundTrip()
+    {
+        using Model = implementation::CascadiaSettings;
+        const auto defaults = winrt::make_self<Model>(std::string_view{ R"({
+            "checkForUpdates": true,
+            "profiles": [{"name": "Default"}]
+        })" });
+        VERIFY_IS_FALSE(defaults->ToJson().get("automaticallyInstallUpdates", false).asBool());
+
+        for (const auto& [text, enabled] : std::array{
+                 std::pair{ R"({"profiles":[{"name":"Default"}],"automaticallyInstallUpdates":true})", true },
+                 std::pair{ R"({"profiles":[{"name":"Default"}],"automaticallyInstallUpdates":false})", false },
+             })
+        {
+            const auto loaded = winrt::make_self<Model>(std::string_view{ text });
+            const auto saved = loaded->ToJson();
+            VERIFY_IS_TRUE(saved.isMember("automaticallyInstallUpdates"));
+            VERIFY_IS_TRUE(saved["automaticallyInstallUpdates"].isBool());
+            VERIFY_ARE_EQUAL(enabled, saved["automaticallyInstallUpdates"].asBool());
+            const auto serialized = Json::writeString(Json::StreamWriterBuilder{}, saved);
+            const auto reopened = winrt::make_self<Model>(std::string_view{ serialized });
+            VERIFY_ARE_EQUAL(enabled, reopened->ToJson()["automaticallyInstallUpdates"].asBool());
+        }
+    }
+
+    void TerminalSettingsTests::AutomaticUpdateFreshPackageRequiresOriginalProvisioning()
+    {
+        using implementation::MatchesNewPackageData;
+        const uint64_t installed = 1'000'000'000;
+        const auto created = installed + 8'000'000;
+        VERIFY_IS_TRUE(MatchesNewPackageData(installed, created, created));
+        VERIFY_IS_FALSE(MatchesNewPackageData(installed, installed - 1, installed - 1)); // upgrade
+        VERIFY_IS_FALSE(MatchesNewPackageData(installed, created, created + 1)); // reset LocalState
+        VERIFY_IS_FALSE(MatchesNewPackageData(installed, installed + 60'000'000, installed + 60'000'000)); // reset all data after registration
+        VERIFY_IS_FALSE(MatchesNewPackageData(0, created, created)); // unknown provenance
+    }
+
+    void TerminalSettingsTests::AutomaticUpdateFreshSetupRejectsPriorFilesAndMigration()
+    {
+        using implementation::HasPristineUpdateSettings;
+        GUID id{};
+        THROW_IF_FAILED(CoCreateGuid(&id));
+        const auto root = std::filesystem::temp_directory_path() / std::wstring{ winrt::to_hstring(winrt::guid{ id }) };
+        const auto localState = root / L"LocalState";
+        const auto legacy = root / L"legacy";
+        const auto unpackaged = root / L"unpackaged";
+        const auto cache = root / L"cache";
+        VERIFY_IS_TRUE(std::filesystem::create_directories(localState));
+        const auto cleanup = wil::scope_exit([&] {
+            std::error_code ignored;
+            std::filesystem::remove_all(root, ignored);
+        });
+        const auto check = [&](bool locked = false) { return HasPristineUpdateSettings(localState, legacy, unpackaged, cache, locked); };
+        VERIFY_IS_TRUE(check());
+        VERIFY_IS_FALSE(check(true)); // no installation lock yet
+        const auto lockfile = localState / L"state.json.sidebar.lock";
+        til::io::write_utf8_string_to_file(lockfile, "");
+        VERIFY_IS_TRUE(check(true)); // only this startup's lock
+        VERIFY_IS_FALSE(check()); // a previous startup already created its lock
+        for (const auto& file : { localState / L"settings.json", localState / L"state.json", localState / L"elevated-state.json", legacy / L"settings.json", unpackaged / L"state.json", cache / L"history" })
+        {
+            std::filesystem::create_directories(file.parent_path());
+            til::io::write_utf8_string_to_file(file, "");
+            VERIFY_IS_FALSE(check(true)); // presence counts even if empty or invalid
+            VERIFY_IS_TRUE(std::filesystem::remove(file));
+        }
+    }
+
+    void TerminalSettingsTests::AutomaticUpdateFreshWriteNeverOverwritesSavedChoice()
+    {
+        using implementation::PublishInitialUpdateSettings;
+        GUID id{};
+        THROW_IF_FAILED(CoCreateGuid(&id));
+        const auto root = std::filesystem::temp_directory_path() / std::wstring{ winrt::to_hstring(winrt::guid{ id }) };
+        VERIFY_IS_TRUE(std::filesystem::create_directory(root));
+        const auto cleanup = wil::scope_exit([&] {
+            std::error_code ignored;
+            std::filesystem::remove_all(root, ignored);
+        });
+        const auto path = root / L"settings.json";
+        const auto staged = root / L"new-settings.json";
+        const auto fresh = R"({"automaticallyInstallUpdates":true,"profiles":[{"name":"Default"}]})";
+        const auto existing = R"({"automaticallyInstallUpdates":false,"profiles":[{"name":"Default"}]})";
+        til::io::write_utf8_string_to_file(staged, fresh);
+        til::io::write_utf8_string_to_file(path, existing);
+        VERIFY_IS_FALSE(PublishInitialUpdateSettings(staged, path));
+        VERIFY_ARE_EQUAL(std::string{ existing }, til::io::read_file_as_utf8_string_if_exists(path));
+        VERIFY_IS_TRUE(std::filesystem::remove(path));
+        VERIFY_IS_TRUE(PublishInitialUpdateSettings(staged, path));
+        const auto contents = til::io::read_file_as_utf8_string_if_exists(path);
+        const auto reopened = winrt::make_self<implementation::CascadiaSettings>(std::string_view{ contents });
+        VERIFY_IS_TRUE(reopened->GlobalSettings().HasAutomaticallyInstallUpdates());
+        VERIFY_IS_TRUE(reopened->GlobalSettings().AutomaticallyInstallUpdates());
+    }
+
+    void TerminalSettingsTests::AutomaticUpdateLegacyUnpackagedPathIsUnredirected()
+    {
+        wil::unique_cotaskmem_string localAppData;
+        THROW_IF_FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_NO_PACKAGE_REDIRECTION, nullptr, &localAppData));
+        const auto expected = std::filesystem::path{ localAppData.get() } / L"Microsoft\\Windows Terminal";
+        VERIFY_IS_TRUE(GetUnpackagedSettingsPath() / L"settings.json" == expected / L"settings.json");
+    }
+
+    void TerminalSettingsTests::AutomaticUpdateResetDoesNotDropAnAmbiguousSavedChoice()
+    {
+        using implementation::ComposeAutomaticUpdateReset;
+        const std::string_view defaults{ R"({"profiles":[{"name":"Default"}]})" };
+        for (const auto choice : { true, false })
+        {
+            const auto prior = choice ? R"({"automaticallyInstallUpdates":true,"theme":"dark"})" :
+                                        R"({"automaticallyInstallUpdates":false,"theme":"dark"})";
+            const auto reset = ComposeAutomaticUpdateReset(defaults, prior);
+            VERIFY_IS_TRUE(reset.has_value());
+            const auto reopened = winrt::make_self<implementation::CascadiaSettings>(std::string_view{ *reset });
+            VERIFY_IS_TRUE(reopened->GlobalSettings().HasAutomaticallyInstallUpdates());
+            VERIFY_ARE_EQUAL(choice, reopened->GlobalSettings().AutomaticallyInstallUpdates());
+        }
+        VERIFY_IS_FALSE(ComposeAutomaticUpdateReset(defaults, R"({"theme":"dark","automaticallyInstallUpdates":true,"theme":"light"})").has_value());
+        VERIFY_IS_FALSE(ComposeAutomaticUpdateReset(defaults, R"({"automaticallyInstallUpdates":true,"automaticallyInstallUpdates":false})").has_value());
+    }
 
     void TerminalSettingsTests::AcrylicSettingsReachTerminal()
     {

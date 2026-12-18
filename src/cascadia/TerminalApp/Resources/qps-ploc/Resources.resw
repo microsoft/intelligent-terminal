@@ -1745,4 +1745,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>[Ƥåñê {0} öƒ {1} !!!]</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>[Ûþđåţé åṽåïļåɓļé !!!]</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>[Ŕéɱïñđ ɱé ïñ å ɱöñţĥ !!!]</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>[Çöûļđñ'ţ śåṽé ţĥé ûþđåţé ŕéɱïñđéŕ. Ţŕý åğåïñ ļåţéŕ. !!! !!!]</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>[Þŕéþåŕïñğ ûþđåţé... !!!]</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>[Îñśţåļļ ûþđåţé? !!!]</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>[Ţéŕɱïñåļ ŵïļļ çļöśé. Åñý ŕûññïñğ çöɱɱåñđś ŵïļļ śţöþ. !!! !!!]</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>[Ŵĥåţ śĥöûļđ Ţéŕɱïñåļ ķééþ ţĥŕöûğĥ ţĥé ûþđåţé? !!! !!!]</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>[(Åļśö åþþļïéś ţö ƒûţûŕé ļåûñçĥéś) !!!]</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>[Ýöûŕ çĥöïçé ïś śåṽéđ ïñ Ѕţâŕτűр śéţţïñğś. Ŕéśţöŕïñğ ţĥé ļåýöûţ öŕ çöñţéñţ đöéś ñöţ ŕéśûɱé ŕûññïñğ çöɱɱåñđś. !!! !!!]</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>[Ţĥé ûþđåţé çöûļđ ñöţ ɓé þŕéþåŕéđ. Ýöûŕ śéśśïöñś ĥåṽé ñöţ ɓééñ çļöśéđ. Ţŕý åğåïñ ļåţéŕ. !!! !!!]</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

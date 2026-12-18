@@ -209,5 +209,11 @@ namespace Microsoft.Terminal.Settings.Model
         INHERITABLE_SETTING(Boolean, SidebarCollapsed);
 
         INHERITABLE_SETTING(Boolean, AgentProfileStartingDirectoryMigrationCompleted);
+
+        [interface_name("IGlobalAppSettings2")]
+        [version(2)]
+        {
+            INHERITABLE_SETTING(Boolean, AutomaticallyInstallUpdates);
+        }
     }
 }

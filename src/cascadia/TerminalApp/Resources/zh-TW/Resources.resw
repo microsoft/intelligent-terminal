@@ -1738,4 +1738,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>第 {0} 個窗格，共 {1} 個</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>有可用的更新</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>一個月後提醒我</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>無法儲存更新提醒。請稍後再試。</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>正在準備更新...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>要安裝更新嗎？</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>終端機將關閉。執行中的命令將停止。</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>您希望終端機在更新後保留哪些內容？</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>（也適用於日後每次啟動）</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>您的選擇會儲存在「啟動」設定中。還原版面配置或內容不會繼續執行原本正在執行的命令。</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>無法準備更新。您的工作階段尚未關閉。請稍後再試。</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

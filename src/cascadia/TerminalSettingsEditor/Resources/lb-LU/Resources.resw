@@ -438,6 +438,14 @@
     <value>Wann den Terminal start</value>
     <comment>Header for a control to select how the terminal should load its first window.</comment>
   </data>
+  <data name="Globals_AutomaticallyInstallUpdates.Header" xml:space="preserve">
+    <value>Aktualiséierungen automatesch installéieren</value>
+    <comment>Label for an off-by-default toggle in Startup settings that opts in to automatic Terminal updates.</comment>
+  </data>
+  <data name="Globals_AutomaticallyInstallUpdates.HelpText" xml:space="preserve">
+    <value>Luet Aktualiséierungen am Hannergrond erof an installéiert se, wann Dir den Terminal déi nächste Kéier opmaacht a keng aner Instanz leeft.</value>
+    <comment>The update is applied only on a fresh launch when no other Terminal processes (including those without visible windows) are running. It never closes running work. Terminal is the app name; follow existing terminology for this locale.</comment>
+  </data>
   <data name="Globals_FirstWindowPreference.HelpText" xml:space="preserve">
     <value>Wat beim Erstelle vun der éischter Terminalfënster gewise gëtt.</value>
   </data>

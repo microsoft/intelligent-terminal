@@ -1790,4 +1790,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>اللوحة {0} من {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>يتوفر تحديث</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>ذكّرني بعد شهر</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>تعذر حفظ تذكير التحديث. حاول مرة أخرى لاحقًا.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>جارٍ تحضير التحديث...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>هل تريد تثبيت التحديث؟</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>ستُغلق الوحدة الطرفية. ستتوقف أي أوامر قيد التشغيل.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>ما الذي تريد من الوحدة الطرفية الاحتفاظ به أثناء التحديث؟</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(ينطبق أيضًا عند تشغيل الوحدة الطرفية مستقبلًا)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>يُحفظ اختيارك في إعدادات «بدء التشغيل». لا تؤدي استعادة التخطيط أو المحتوى إلى استئناف الأوامر قيد التشغيل.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>تعذر تحضير التحديث. لم يتم إغلاق جلساتك. حاول مرة أخرى لاحقًا.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

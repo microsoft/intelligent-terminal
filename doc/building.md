@@ -17,6 +17,24 @@ Get-Format
 ```
 After, go to Tools > Options > Text Editor > C++ > Formatting and check "Use custom clang-format.exe file" in Visual Studio and choose the clang-format.exe in the repository at /packages/clang-format.win-x86.10.0.0/tools/clang-format.exe by clicking "browse" right under the check box.
 
+### Terminal package prerequisites
+
+Every `CascadiaPackage` build uses Cargo to build and include the required
+`terminal_update.dll` and `TerminalUpdater.exe` files. Install Rust with
+[rustup](https://rustup.rs/), make sure `cargo` is on the `PATH` that Visual
+Studio or MSBuild inherits, and run the command for your build platform:
+
+| Build platform | Rust target setup |
+| --- | --- |
+| x64 | `rustup target add x86_64-pc-windows-msvc` |
+| x86 (Win32) | `rustup target add i686-pc-windows-msvc` |
+| ARM64 | `rustup target add aarch64-pc-windows-msvc` |
+
+In Visual Studio Installer, install the MSVC C++ build tools and CRT libraries
+for the same target architecture. The Windows SDK must include the x64 resource
+compiler at `%ProgramFiles(x86)%\Windows Kits\10\bin\<version>\x64\rc.exe`,
+regardless of which architecture you build.
+
 ### Building in PowerShell
 
 ```powershell

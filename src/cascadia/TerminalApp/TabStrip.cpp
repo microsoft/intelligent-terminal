@@ -847,6 +847,51 @@ namespace winrt::TerminalApp::implementation
         _viewportItems = make<SidebarViewportItems>();
 
         InitializeComponent();
+        SelfUpdateNotice().SizeChanged([](const IInspectable& sender, const SizeChangedEventArgs& args) {
+            const auto notice = sender.as<MUX::Controls::InfoBar>();
+            const auto title = _findNamedElement(notice, L"Title").try_as<TextBlock>();
+            const auto message = _findNamedElement(notice, L"Message").try_as<TextBlock>();
+            const auto dismiss = _findNamedElement(notice, L"CloseButton");
+            if (!title || !message || !dismiss)
+            {
+                return;
+            }
+            const auto panel = title.Parent().try_as<Panel>();
+            const auto root = panel ? panel.Parent().try_as<Grid>() : nullptr;
+            // Use the stock WinUI template and its peers. Only adjust its
+            // body if it still has the expected icon/body/dismiss grid.
+            if (!root || message.Parent() != panel || dismiss.Parent() != root ||
+                root.ColumnDefinitions().Size() != 3 || root.RowDefinitions().Size() < 2)
+            {
+                return;
+            }
+            title.TextWrapping(TextWrapping::Wrap);
+            message.TextWrapping(TextWrapping::Wrap);
+            constexpr double twoRowCardWidth = 224;
+            const auto narrow = args.NewSize().Width < twoRowCardWidth;
+            Grid::SetRow(panel, narrow ? 1 : 0);
+            Grid::SetColumn(panel, narrow ? 0 : 1);
+            Grid::SetColumnSpan(panel, narrow ? 3 : 1);
+
+            for (const auto& child : root.Children())
+            {
+                if (const auto presenter = child.try_as<ContentPresenter>(); presenter && presenter.Content() == notice.Content())
+                {
+                    // The stock content row would overlap the relocated body at narrow widths.
+                    if (narrow && root.RowDefinitions().Size() == 2)
+                    {
+                        RowDefinition reminderRow;
+                        reminderRow.Height(GridLengthHelper::Auto());
+                        root.RowDefinitions().Append(reminderRow);
+                    }
+                    Grid::SetRow(presenter, narrow ? 2 : 1);
+                    Grid::SetColumn(presenter, narrow ? 0 : 1);
+                    Grid::SetColumnSpan(presenter, narrow ? 3 : 1);
+                    presenter.Margin(panel.Margin());
+                    break;
+                }
+            }
+        });
         SidebarTree().ApplyTemplate();
         _itemsList = _findNamedElement(SidebarTree(), L"ListControl").as<ListView>();
         ItemsList().ApplyTemplate();

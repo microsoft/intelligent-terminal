@@ -1728,4 +1728,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Panoul {0} din {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Actualizare disponibilă</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Amintește-mi peste o lună</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Mementoul de actualizare nu a putut fi salvat. Încercați din nou mai târziu.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Se pregătește actualizarea...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Instalați actualizarea?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Terminalul se va închide. Comenzile în curs de executare se vor opri.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Ce ar trebui să păstreze Terminalul în timpul actualizării?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Se aplică și la pornirile viitoare)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Alegerea dvs. este salvată în setări, la „Pornire”. Restaurarea aspectului sau a conținutului nu reia executarea comenzilor aflate în curs.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Actualizarea nu a putut fi pregătită. Sesiunile dvs. nu au fost închise. Încercați din nou mai târziu.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

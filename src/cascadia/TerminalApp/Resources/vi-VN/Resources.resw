@@ -1728,4 +1728,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Ngăn {0} trong tổng số {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Có bản cập nhật</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Nhắc tôi sau một tháng</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Không thể lưu lời nhắc cập nhật. Hãy thử lại sau.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Đang chuẩn bị bản cập nhật...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Cài đặt bản cập nhật?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Terminal sẽ đóng. Các lệnh đang chạy sẽ dừng.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Bạn muốn Terminal giữ lại những gì khi cập nhật?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Cũng áp dụng cho các lần khởi chạy sau)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Lựa chọn của bạn được lưu trong phần cài đặt Khởi động. Khôi phục bố cục hoặc nội dung không tiếp tục thực thi các lệnh đang chạy.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Không thể chuẩn bị bản cập nhật. Các phiên của bạn chưa bị đóng. Hãy thử lại sau.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

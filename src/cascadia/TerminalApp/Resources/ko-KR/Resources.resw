@@ -1788,4 +1788,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>전체 {1}개 중 {0}번째 창</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>업데이트 사용 가능</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>한 달 후 다시 알림</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>업데이트 알림을 저장할 수 없습니다. 나중에 다시 시도하세요.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>업데이트 준비 중...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>업데이트를 설치하시겠습니까?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>터미널이 닫힙니다. 실행 중인 명령이 중지됩니다.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>업데이트할 때 터미널에서 무엇을 유지할까요?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(이후에 터미널을 실행할 때도 적용됨)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>선택한 항목은 시작 설정에 저장됩니다. 레이아웃이나 콘텐츠를 복원해도 실행 중이던 명령은 다시 시작되지 않습니다.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>업데이트를 준비할 수 없습니다. 세션은 종료되지 않았습니다. 나중에 다시 시도하세요.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

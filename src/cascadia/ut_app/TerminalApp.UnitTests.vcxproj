@@ -32,6 +32,9 @@
     <ClCompile Include="CommandPaletteTelemetryTests.cpp" />
     <ClCompile Include="AgentPaneTransferTests.cpp" />
     <ClCompile Include="AutofixStateTests.cpp" />
+    <ClCompile Include="SelfUpdateNoticeStateTests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="TabListViewModelTests.cpp" />
     <ClCompile Include="BoundedDispatchQueueTests.cpp" />
     <ClCompile Include="CustomAgentIdTests.cpp" />

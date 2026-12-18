@@ -1785,4 +1785,39 @@
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Панел {0} од {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Доступно је ажурирање</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Подсети ме за месец дана</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Подсетник за ажурирање није било могуће сачувати. Покушајте поново касније.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Припрема ажурирања...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Инсталирати ажурирање?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Терминал ће се затворити. Команде које се извршавају ће се зауставити.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Шта Терминал треба да сачува током ажурирања?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Важи и при будућим покретањима)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Ваш избор се чува у поставкама „Покретање“. Враћање распореда или садржаја не наставља извршавање команди које су биле у току.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Ажурирање није било могуће припремити. Ваше сесије нису затворене. Покушајте поново касније.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

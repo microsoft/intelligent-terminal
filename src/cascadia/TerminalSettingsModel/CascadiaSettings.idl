@@ -70,6 +70,12 @@ namespace Microsoft.Terminal.Settings.Model
 
         // Keep new members append-only to preserve existing WinRT vtable slots.
         void LogAgentProviderChanges(String previousAcpAgent, String previousDelegateAgent);
+
+        [static_name("ICascadiaSettingsStatics2")]
+        [version(2)]
+        {
+            static Boolean TryEnableStartupLayoutRestore(FirstWindowPreference preference);
+        }
     }
 
     runtimeclass FragmentProfileEntry

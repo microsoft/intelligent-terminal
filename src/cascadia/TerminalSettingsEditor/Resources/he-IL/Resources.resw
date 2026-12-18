@@ -438,6 +438,14 @@
     <value>בעת הפעלת המסוף</value>
     <comment>Header for a control to select how the terminal should load its first window.</comment>
   </data>
+  <data name="Globals_AutomaticallyInstallUpdates.Header" xml:space="preserve">
+    <value>התקן עדכונים באופן אוטומטי</value>
+    <comment>Label for an off-by-default toggle in Startup settings that opts in to automatic Terminal updates.</comment>
+  </data>
+  <data name="Globals_AutomaticallyInstallUpdates.HelpText" xml:space="preserve">
+    <value>מוריד עדכונים ברקע ומתקין אותם בפעם הבאה שתפתח את המסוף, אם אין מופעים אחרים שלו שפועלים.</value>
+    <comment>The update is applied only on a fresh launch when no other Terminal processes (including those without visible windows) are running. It never closes running work. Terminal is the app name; follow existing terminology for this locale.</comment>
+  </data>
   <data name="Globals_FirstWindowPreference.HelpText" xml:space="preserve">
     <value>מה יוצג בעת יצירת חלון המסוף הראשון.</value>
   </data>

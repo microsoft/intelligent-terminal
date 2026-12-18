@@ -438,6 +438,14 @@
     <value>టెర్మినల్ ప్రారంభమైనప్పుడు</value>
     <comment>Header for a control to select how the terminal should load its first window.</comment>
   </data>
+  <data name="Globals_AutomaticallyInstallUpdates.Header" xml:space="preserve">
+    <value>నవీకరణలను స్వయంచాలకంగా ఇన్‌స్టాల్ చేయండి</value>
+    <comment>Label for an off-by-default toggle in Startup settings that opts in to automatic Terminal updates.</comment>
+  </data>
+  <data name="Globals_AutomaticallyInstallUpdates.HelpText" xml:space="preserve">
+    <value>నవీకరణలను నేపథ్యంలో డౌన్‌లోడ్ చేస్తుంది. మీరు తదుపరిసారి టెర్మినల్‌ను తెరిచినప్పుడు దాని ఇతర ఇన్‌స్టాన్స్‌లు ఏవీ అమలులో లేకపోతే వాటిని ఇన్‌స్టాల్ చేస్తుంది.</value>
+    <comment>The update is applied only on a fresh launch when no other Terminal processes (including those without visible windows) are running. It never closes running work. Terminal is the app name; follow existing terminology for this locale.</comment>
+  </data>
   <data name="Globals_FirstWindowPreference.HelpText" xml:space="preserve">
     <value>మొదటి టెర్మినల్ సృష్టించినప్పుడు ఏమి చూపాలి.</value>
   </data>

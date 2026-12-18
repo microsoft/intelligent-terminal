@@ -1772,4 +1772,39 @@
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>第 {0} 个窗格，共 {1} 个</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>更新可用</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>一个月后提醒我</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>无法保存更新提醒。请稍后重试。</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>正在准备更新...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>安装更新？</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>终端将关闭。正在运行的命令将停止。</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>你希望终端在更新后保留哪些内容？</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>（也适用于之后的每次启动）</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>你的选择将保存在“启动”设置中。还原布局或内容不会继续执行原来正在运行的命令。</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>无法准备更新。你的会话尚未关闭。请稍后重试。</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

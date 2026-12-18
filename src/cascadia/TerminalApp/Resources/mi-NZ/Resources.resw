@@ -1636,4 +1636,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Papa {0} o te {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Kei te wātea he whakahōu</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Whakamaharatia ahau ā te paunga o te marama kotahi</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Kāore i taea te tiaki i te whakamaharatanga mō te whakahōu. Me ngana anō ā muri ake nei.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>E whakarite ana i te whakahōu...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Me tāuta te whakahōu?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Ka kati te kāpeka. Ka mutu ngā whakahau e rere ana.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>He aha mā te kāpeka e pupuri i te wā o te whakahōu?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Ka mana tonu ina tīmata anō koe i te kāpeka ā muri ake nei)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Ka tiakina tō kōwhiringa ki ngā tautuhinga Tīmatanga. Ahakoa ka whakaorangia te tahora, te ihirangi rānei, kāore ngā whakahau e rere ana e haere tonu.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Kāore i taea te whakarite te whakahōu. Kāore ō wātū i katia. Me ngana anō ā muri ake nei.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

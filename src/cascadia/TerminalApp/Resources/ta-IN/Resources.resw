@@ -1731,4 +1731,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>மொத்தம் {1} இல் பலகம் {0}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>புதுப்பிப்பு கிடைக்கிறது</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>ஒரு மாதத்திற்குப் பிறகு நினைவூட்டவும்</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>புதுப்பிப்பு நினைவூட்டலைச் சேமிக்க முடியவில்லை. பின்னர் மீண்டும் முயற்சிக்கவும்.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>புதுப்பிப்பு தயாராகிறது...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>புதுப்பிப்பை நிறுவவா?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>முனையம் மூடப்படும். இயங்கும் கட்டளைகள் நிறுத்தப்படும்.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>புதுப்பிக்கும்போது முனையம் எதைத் தக்கவைத்துக்கொள்ள வேண்டும்?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(இனி முனையத்தைத் தொடங்கும்போதும் பொருந்தும்)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>உங்கள் தேர்வு ‘தொடக்கம்’ அமைப்புகளில் சேமிக்கப்படும். தளவமைப்பு அல்லது உள்ளடக்கத்தை மீட்டெடுத்தாலும், இயங்கிக்கொண்டிருந்த கட்டளைகள் தொடராது.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>புதுப்பிப்பைத் தயாரிக்க முடியவில்லை. உங்கள் அமர்வுகள் மூடப்படவில்லை. பின்னர் மீண்டும் முயற்சிக்கவும்.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

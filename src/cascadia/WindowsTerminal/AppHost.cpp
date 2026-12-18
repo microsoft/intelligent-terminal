@@ -1160,8 +1160,12 @@ void AppHost::_IsQuakeWindowChanged(const winrt::Windows::Foundation::IInspectab
 
 // Raised from TerminalWindow. We handle by bubbling the request to the window manager.
 void AppHost::_RequestQuitAll(const winrt::Windows::Foundation::IInspectable&,
-                              const winrt::Windows::Foundation::IInspectable&)
+                              const winrt::Windows::Foundation::IInspectable& args)
 {
+    if (args)
+    {
+        _windowManager->UseStartupLayoutPreferenceForQuit(winrt::unbox_value<FirstWindowPreference>(args));
+    }
     PostQuitMessage(0);
 }
 

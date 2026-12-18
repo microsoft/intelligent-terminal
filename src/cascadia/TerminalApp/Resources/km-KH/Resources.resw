@@ -1636,4 +1636,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>ផ្ទាំងរង {0} ក្នុងចំណោម {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>មានបច្ចុប្បន្នភាព</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>រំលឹកខ្ញុំបន្ទាប់ពីមួយខែ</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>មិនអាចរក្សាទុកការរំលឹកអំពីបច្ចុប្បន្នភាពបានទេ។ សូមព្យាយាមម្តងទៀតនៅពេលក្រោយ។</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>កំពុងរៀបចំបច្ចុប្បន្នភាព...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>ដំឡើងបច្ចុប្បន្នភាពឬ?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>តេរ្មីណលនឹងបិទ។ ពាក្យបញ្ជាដែលកំពុងដំណើរការនឹងឈប់។</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>តើតេរ្មីណលគួររក្សាទុកអ្វីខ្លះក្នុងអំឡុងពេលធ្វើបច្ចុប្បន្នភាព?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(ក៏អនុវត្តនៅពេលបើកតេរ្មីណលលើកក្រោយៗដែរ)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>ជម្រើសរបស់អ្នកត្រូវបានរក្សាទុកក្នុងការកំណត់ «ការចាប់ផ្ដើម»។ ការស្ដារប្លង់ ឬមាតិកាឡើងវិញមិនបន្តដំណើរការពាក្យបញ្ជាដែលកំពុងដំណើរការទេ។</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>មិនអាចរៀបចំបច្ចុប្បន្នភាពបានទេ។ សម័យរបស់អ្នកមិនត្រូវបានបិទទេ។ សូមព្យាយាមម្តងទៀតនៅពេលក្រោយ។</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

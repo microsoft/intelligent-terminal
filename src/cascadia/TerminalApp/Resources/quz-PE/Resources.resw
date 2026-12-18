@@ -1636,4 +1636,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>{1} k'itikunamanta {0} k'iti</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Huk musuqyachiy kachkan</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Huk killa qhipaman yuyarichiway</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Musuqyachiymanta yuyarichiyta mana waqaychayta atikurqanchu. Qhipaman hukmanta kallpachakuy.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Musuqyachiyta wakichichkan...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Musuqyachiyta churankichu?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Terminal wisq'akunqa. Purichkasqa kamachiykuna sayanqaku.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Musuqyachiy ukhupi, imataq Terminal waqaychanan?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Qhipa qallariykunapipas llamk'anqa)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Akllasqayki Qallariy nisqa churanakunapi waqaychasqa kachkan. T'uqu churanata utaq ukhupi kaqta kutichiyqa manam llamk'achkaq kamachiykunata qatichinchu.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Musuqyachiyta mana wakichiyta atikurqanchu. Llamk'ay mit'aykikuna mana wichq'asqachu kachkan. Qhipaman hukmanta kallpachakuy.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

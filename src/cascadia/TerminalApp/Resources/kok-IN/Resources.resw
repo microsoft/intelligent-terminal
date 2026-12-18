@@ -1753,4 +1753,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>{1} मदलो पेन {0}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>अद्ययावत आवृत्ती उपलब्ध आसा</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>एका म्हयन्या उपरांत म्हाका याद करात</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>अद्ययावत आवृत्तीची याद जतन करूंक शकले ना. मागीर परत यत्न करात.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>अद्ययावत आवृत्ती तयार करता...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>अद्ययावत आवृत्ती इन्स्टॉल करची?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>टर्मिनल बंद जातलें. चालू आशिल्ले कमांड थांबतले.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>अद्ययावत करतना टर्मिनलान कितें सांबाळून दवरचें?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(फुडें टर्मिनल सुरू करतना लेगीत लागू जाता)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>तुमची निवड ‘सुरवात’ मांडावळींत जतन जाता. मांडणी वा मजकूर परत हाडल्यार चलपी आदेश फुडें चलनात.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>अद्ययावत आवृत्ती तयार करूंक शकले ना. तुमचीं सत्रां बंद केल्लीं नात. मागीर परत यत्न करात.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>
