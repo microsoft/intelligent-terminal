@@ -15,6 +15,7 @@ const tick = () => new Promise((resolve) => setImmediate(resolve))
 
 async function load(entry, env = {}) {
   const calls = []
+  const bridgeResults = []
   const failures = []
   const effects = new Set()
   const timers = new Map()
@@ -28,7 +29,9 @@ async function load(entry, env = {}) {
     Bun: {
       spawn: (options) => {
         calls.push({ topic: options.cmd.at(-1), payload: JSON.parse(new TextDecoder().decode(options.stdin)), options })
-        return { exited: Promise.resolve(0) }
+        const result = bridgeResults.shift() ?? 0
+        if (result instanceof Error) throw result
+        return { exited: Promise.resolve(result) }
       },
     },
   })
@@ -60,7 +63,7 @@ async function load(entry, env = {}) {
   }
   const module = await moduleFor(entry)
   await module.evaluate()
-  return { plugin: module.namespace, calls, failures, timers, effects }
+  return { plugin: module.namespace, calls, bridgeResults, failures, timers, effects }
 }
 
 test("V2 pane binding definition loads without installing the OpenCode SDK", async () => {
@@ -255,6 +258,216 @@ async function recoveryFixture(options = {}) {
     rpc: () => sdk.client.rpc(sdk.rpc.definition),
   }
 }
+
+for (const failure of [1, new Error("bridge spawn failed")]) {
+  test(`V2 returning home retries a bridge unbind after ${failure instanceof Error ? "spawn failure" : "nonzero exit"}`, async () => {
+    const fixture = await recoveryFixture()
+    let owner
+    const client = await fixture.open((rpc) => ({
+      ...rpc,
+      async bind(input, ...rest) {
+        const snapshot = await rpc.bind(input, ...rest)
+        owner = {
+          clientID: input.clientID, terminalID: clsid, paneID: paneA,
+          sessionID: "root", generation: input.generation, serverEpoch: snapshot.serverEpoch,
+        }
+        return snapshot
+      },
+    }))
+    try {
+      client.bridgeResults.push(failure)
+      client.home()
+      await tick()
+      await client.stop.flush()
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.unbind").length, 1)
+      await assert.rejects(fixture.rpc().snapshot(owner), (error) => error.type === "wt.binding_not_current")
+      await client.refresh()
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.unbind").length, 2)
+      await client.refresh()
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.unbind").length, 2)
+      assert.equal(client.calls.some((call) => call.topic === "agent.session.end"), false)
+      assert.equal(client.failures.length, 1)
+    } finally { await fixture.close() }
+  })
+}
+
+test("V2 eviction retries a failed bridge release while the evicted route stays selected", async () => {
+  const fixture = await recoveryFixture()
+  const first = await fixture.open()
+  try {
+    fixture.sdk.rpc.setSignalDelivery(false)
+    const second = await fixture.open()
+    first.bridgeResults.push(1)
+    await first.refresh()
+    assert.equal(first.calls.filter((call) => call.topic === "agent.session.unbind").length, 1)
+    await first.refresh()
+    assert.equal(first.calls.filter((call) => call.topic === "agent.session.unbind").length, 2)
+    assert.equal(first.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+    assert.equal(second.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+  } finally { await fixture.close() }
+})
+
+test("V2 a stale provisional bind retains a failed bridge release until it is acknowledged", async () => {
+  const fixture = await recoveryFixture()
+  const ready = deferred()
+  const gate = deferred()
+  let blocked = false
+  const client = await fixture.open((rpc) => ({
+    ...rpc,
+    async bind(...args) {
+      const snapshot = await rpc.bind(...args)
+      if (blocked) { blocked = false; ready.resolve(); await gate.promise }
+      return snapshot
+    },
+  }))
+  try {
+    client.home()
+    await client.refresh()
+    blocked = true
+    client.go("root")
+    await ready.promise
+    client.home()
+    client.bridgeResults.push(1)
+    gate.resolve()
+    await client.refresh()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.unbind").length, 3)
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+    await client.refresh()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.unbind").length, 3)
+  } finally { gate.resolve(); await fixture.close() }
+})
+
+test("V2 a rejected lost rebind retires its observer without reclaiming another TUI's owner", async () => {
+  const fixture = await recoveryFixture()
+  let lost = false
+  let currentOwner
+  const first = await fixture.open((rpc) => ({
+    ...rpc,
+    async bind(...args) {
+      const snapshot = await rpc.bind(...args)
+      if (lost) { lost = false; throw { type: "rpc.unavailable", message: "lost rebind reply" } }
+      return snapshot
+    },
+  }))
+  try {
+    first.home()
+    await first.refresh()
+    lost = true
+    first.go("root")
+    await tick()
+    await first.stop.flush()
+    const second = await fixture.open((rpc) => ({
+      ...rpc,
+      async bind(input, ...rest) {
+        const snapshot = await rpc.bind(input, ...rest)
+        currentOwner = {
+          clientID: input.clientID, terminalID: clsid, paneID: paneB,
+          sessionID: "root", generation: input.generation, serverEpoch: snapshot.serverEpoch,
+        }
+        return snapshot
+      },
+    }))
+    await first.refresh()
+    await first.refresh()
+    assert.equal((await fixture.rpc().snapshot(currentOwner)).status, "working")
+    assert.equal(first.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+    assert.equal(second.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+    await fixture.sdk.event("session.deleted", { sessionID: "root" })
+    await tick()
+    await first.stop.flush()
+    assert.equal(first.calls.filter((call) => call.topic === "agent.session.end").length, 1)
+    assert.equal(first.failures.filter((failure) =>
+      String(failure[0]).includes("detached session lookup failed")).length, 0)
+  } finally { await fixture.close() }
+})
+
+test("V2 delayed retired cleanup renews history after a newer same-client binding", async () => {
+  const fixture = await recoveryFixture({
+    sessions: Object.fromEntries(["a", "b"].map((id) => [
+      id, { id, title: id, location, time: { busy: 2 } },
+    ])),
+  })
+  let lost = false
+  let unavailable = true
+  const client = await fixture.open((rpc) => ({
+    ...rpc,
+    async bind(...args) {
+      const snapshot = await rpc.bind(...args)
+      if (lost) { lost = false; throw { type: "rpc.unavailable", message: "lost rebind reply" } }
+      return snapshot
+    },
+    cancel(...args) {
+      if (unavailable) {
+        unavailable = false
+        throw { type: "rpc.unavailable", message: "cleanup did not reach handler" }
+      }
+      return rpc.cancel(...args)
+    },
+  }), "a")
+  try {
+    client.home()
+    await client.refresh()
+    lost = true
+    client.go("a")
+    await tick()
+    await client.stop.flush()
+    client.go("b")
+    await client.refresh()
+    await client.refresh()
+    await fixture.sdk.event("session.deleted", { sessionID: "a" })
+    await tick()
+    await client.stop.flush()
+    assert.equal(client.calls.filter((call) =>
+      call.topic === "agent.session.end" && call.payload.session_id === "a").length, 1)
+    assert.equal(client.calls.findLast((call) => call.topic === "agent.session.start").payload.session_id, "b")
+    assert.equal(client.failures.filter((failure) =>
+      String(failure[0]).includes("detached session lookup failed")).length, 0)
+  } finally { await fixture.close() }
+})
+
+for (const hook of ["prompt", "tool"]) {
+  test(`V2 recovery rebuilds pending input after a ${hook} hook populated a Working snapshot`, async () => {
+    const fixture = await recoveryFixture()
+    const client = await fixture.open()
+    try {
+      await fixture.replace()
+      if (hook === "prompt") {
+        fixture.input.permissions.push({ id: "permission", sessionID: "root" })
+        await fixture.sdk.prompt("root")
+      } else {
+        fixture.input.forms.push({ id: "form", sessionID: "root" })
+        await fixture.sdk.tool("root", "read", { filePath: "file.txt" })
+      }
+      const list = fixture.sdk.context.permission.list
+      fixture.sdk.context.permission.list = () => { throw new Error("temporarily unavailable") }
+      await client.refresh()
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+      fixture.sdk.context.permission.list = list
+      await client.refresh()
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 2)
+      assert.equal(client.calls.at(-1).topic, "agent.notification")
+      await client.refresh()
+      assert.equal(client.calls.at(-1).topic, "agent.notification")
+    } finally { await fixture.close() }
+  })
+}
+
+test("V2 recovery does not reuse an earlier observer's authoritative Working snapshot", async () => {
+  const fixture = await recoveryFixture()
+  const client = await fixture.open()
+  try {
+    await fixture.replace()
+    const rpc = fixture.rpc()
+    const { serverEpoch } = await rpc.hello({})
+    await rpc.observe({
+      clientID: "detached", terminalID: clsid, paneID: paneB,
+      sessionID: "root", generation: 1, serverEpoch,
+    })
+    fixture.input.forms.push({ id: "form", sessionID: "root" })
+    await client.refresh()
+    assert.equal(client.calls.at(-1).topic, "agent.notification")
+  } finally { await fixture.close() }
+})
 
 test("V2 a transient pending-input read promptly retries Attention without a heartbeat", async (t) => {
   const fixture = await recoveryFixture()

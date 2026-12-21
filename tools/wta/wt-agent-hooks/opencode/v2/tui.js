@@ -35,6 +35,7 @@ export default {
     const observing = new Map();
     const compatibilityNoted = new Set();
     const retired = new Set();
+    const pendingReleases = new Set();
     let bound;
     let candidate;
     let generation = 0;
@@ -79,14 +80,16 @@ export default {
     }
     async function release(owner = bound) {
       if (!owner) return;
+      pendingReleases.add(owner);
       try {
         await rpc.unbind(identity(owner), options);
       } catch (error) {
         console.error("wt-agent-hooks: pane release failed", error);
       }
+      await bridge("agent.session.unbind", owner.sessionID, {});
+      pendingReleases.delete(owner);
       if (bound === owner || bound?.clientID === owner.clientID &&
           bound.sessionID === owner.sessionID && bound.generation <= owner.generation) bound = undefined;
-      await bridge("agent.session.unbind", owner.sessionID, {});
     }
     async function report(topic, owner, payload, expected) {
       if (!current(expected, owner)) return false;
@@ -150,10 +153,14 @@ export default {
       if (disposed || attempt && candidate !== attempt) return;
       if (attempt && !current(attempt.expected, owner)) return;
       if (error?.type === "wt.binding_not_current" || error?.type === "wt.invalid_root") {
-        if (attempt) candidate = undefined;
+        if (attempt) {
+          if (attempt.sent) retired.add(attempt);
+          candidate = undefined;
+        }
         evictedSessionID = owner.sessionID;
         permit = false;
         if (bound?.sessionID === owner.sessionID) await release();
+        await cleanRetired();
         return;
       }
       if (error?.type === "wt.recovery_unsupported") {
@@ -265,7 +272,8 @@ export default {
     }
     async function recoverDetached() {
       const detached = [...observed].filter(([sessionID]) =>
-        bound?.sessionID !== sessionID && candidate?.input.sessionID !== sessionID);
+        bound?.sessionID !== sessionID && candidate?.input.sessionID !== sessionID &&
+        ![...retired].some((attempt) => attempt.input.sessionID === sessionID));
       if (!detached.length || disposed) return;
       let epoch;
       try { epoch = (await rpc.hello({}, options)).serverEpoch; }
@@ -301,12 +309,10 @@ export default {
       for (const attempt of retired) {
         try {
           const input = identity({ ...attempt.input, serverEpoch: attempt.input.expectedEpoch });
-          const { canceled } = await rpc.cancel(input, options);
+          await rpc.cancel(input, options);
           const previous = observed.get(input.sessionID);
-          if (canceled && previous && previous.generation <= input.generation) {
-            observed.set(input.sessionID, {
-              ...previous, serverEpoch: input.serverEpoch || previous.serverEpoch, generation: ++generation,
-            });
+          if (previous && previous.generation <= input.generation) {
+            observed.set(input.sessionID, { ...previous, generation: ++generation });
           }
           retired.delete(attempt);
         } catch (error) {
@@ -320,6 +326,7 @@ export default {
       if (!connected || disposed) return;
       const expected = intent;
       const next = selected();
+      for (const owner of pendingReleases) await release(owner);
       if (bound && bound.sessionID !== next?.sessionID) await release();
       if (candidate && !current(candidate.expected, candidate.input)) {
         const abandoned = candidate;
@@ -439,6 +446,7 @@ export default {
       controller.abort();
       try {
         await enqueue(async () => {
+          for (const owner of pendingReleases) await release(owner);
           if (candidate?.sent) retired.add(candidate);
           candidate = undefined;
           await cleanRetired();

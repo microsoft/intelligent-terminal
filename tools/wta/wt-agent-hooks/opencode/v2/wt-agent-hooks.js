@@ -572,14 +572,14 @@ export default {
         state.timer.unref?.()
       })
     }
-    async function prepare(sessionID) {
+    async function prepare(sessionID, authoritative = false) {
       const token = await ensureRootOrReportDeletion(sessionID)
       if (disposed || hooks.rootToken(sessionID) !== token) unavailable()
       if (snapshots.get(sessionID)?.status === "deleted") {
         return { sessionID, token, snapshot: snapshots.get(sessionID) }
       }
       if (!token) unavailable()
-      if (recoverySupported && (dirty.has(sessionID) || snapshots.get(sessionID)?.status === "unknown")) {
+      if (recoverySupported && (authoritative || dirty.has(sessionID) || snapshots.get(sessionID)?.status === "unknown")) {
         await rebuild(sessionID)
       }
       if (disposed || hooks.rootToken(sessionID) !== token) unavailable()
@@ -601,7 +601,7 @@ export default {
       if (attempt?.owner.generation === input.generation) {
         if (!sameOwner(attempt.owner, owner)) notCurrent()
         if (isOwner(owner)) {
-          const prepared = await prepare(input.sessionID)
+          const prepared = await prepare(input.sessionID, true)
           checkOwner(owner)
           checkPrepared(prepared)
           return snapshotFor(input.sessionID)
@@ -626,7 +626,7 @@ export default {
         attempts.set(input.clientID, attempt)
       }
       const work = async () => {
-        const prepared = await prepare(input.sessionID)
+        const prepared = await prepare(input.sessionID, true)
         if (disposed) unavailable()
         if (attempts.get(input.clientID) !== attempt || slotChanges.get(key) !== attempt.slotVersion ||
             clientChanges.get(input.clientID) !== attempt.clientVersion) notCurrent()
@@ -732,10 +732,12 @@ export default {
     })
     await ctx.session.hook("prompt", (event) => {
       changed(eventVersions, event.sessionID)
+      if (recoverySupported) dirty.add(event.sessionID)
       return hooks["chat.message"](event)
     })
     await ctx.tool.hook("execute.before", (event) => {
       changed(eventVersions, event.sessionID)
+      if (recoverySupported) dirty.add(event.sessionID)
       return hooks["tool.execute.before"](event, { args: event.input })
     })
 
