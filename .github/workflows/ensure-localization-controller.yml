@@ -496,9 +496,14 @@ jobs:
         shell: bash
         env:
           WORKER_CONCLUSION: ${{ steps.worker.outputs.conclusion }}
+          WORKER_RUN_ID: ${{ steps.worker.outputs.run_id }}
         run: |
           if [ "${WORKER_CONCLUSION:-failure}" != "success" ]; then
             echo "::error::The internal localization worker did not succeed."
+            if [[ "${WORKER_RUN_ID:-}" =~ ^[0-9]+$ ]]; then
+              printf '\n[View the internal localization worker run](%s/%s/actions/runs/%s)\n' \
+                "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$WORKER_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 1
           fi
 

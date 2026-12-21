@@ -192,6 +192,51 @@ run(github, context, { warning: () => {} }).then(() => {
         (Invoke-WorkerCancellation -CancelError 403).ExitCode | Should -Be 1
     }
 
+    It 'reports only numeric correlated worker links on failure (<Case>)' -TestCases @(
+        @{ Case = 'failed'; Conclusion = 'failure'; RunId = '20'; ExitCode = 1; Link = $true }
+        @{ Case = 'unknown'; Conclusion = ''; RunId = '20'; ExitCode = 1; Link = $true }
+        @{ Case = 'missing ID'; Conclusion = 'failure'; RunId = ''; ExitCode = 1; Link = $false }
+        @{ Case = 'malformed ID'; Conclusion = 'failure'; RunId = '20/anything'; ExitCode = 1; Link = $false }
+        @{ Case = 'success'; Conclusion = 'success'; RunId = '20'; ExitCode = 0; Link = $false }
+    ) {
+        param($Case, $Conclusion, $RunId, $ExitCode, $Link)
+
+        $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
+        $gate = [regex]::Match($controller, '(?ms)^      - name: Enforce internal worker success\r?\n.*?^        run: \|\r?\n(?<body>.*?)(?=^      - name:)')
+        $gate.Success | Should -BeTrue
+        $step = Join-Path $TestDrive 'enforce-worker-success.sh'
+        [IO.File]::WriteAllText($step, ($gate.Groups['body'].Value -replace '(?m)^          ', '' -replace "`r", ''))
+        $summary = Join-Path $TestDrive 'worker-summary.md'
+        [IO.File]::WriteAllText($summary, '')
+        # On Windows, use Git Bash rather than the WSL launcher.
+        $bash = if ($IsWindows -or $env:OS -eq 'Windows_NT') {
+            Join-Path (Split-Path (Split-Path (Get-Command git.exe).Source)) 'bin/bash.exe'
+        } else { 'bash' }
+
+        $values = @{
+            WORKER_CONCLUSION = $Conclusion; WORKER_RUN_ID = $RunId
+            GITHUB_SERVER_URL = 'https://github.example.test'; GITHUB_REPOSITORY = 'test/repo'
+            GITHUB_STEP_SUMMARY = $summary
+        }
+        $original = @{}
+        try {
+            foreach ($name in $values.Keys) {
+                $original[$name] = [Environment]::GetEnvironmentVariable($name)
+                [Environment]::SetEnvironmentVariable($name, $values[$name])
+            }
+            $output = & $bash --noprofile --norc -eo pipefail $step
+            $LASTEXITCODE | Should -Be $ExitCode
+            if ($ExitCode -eq 1) {
+                $output | Should -Be '::error::The internal localization worker did not succeed.'
+            }
+            $expected = if ($Link) { '[View the internal localization worker run](https://github.example.test/test/repo/actions/runs/20)' } else { '' }
+            ([IO.File]::ReadAllText($summary)).Trim() | Should -BeExactly $expected
+            $gate.Value | Should -Match 'WORKER_RUN_ID: \$\{\{ steps\.worker\.outputs\.run_id \}\}'
+        } finally {
+            foreach ($name in $original.Keys) { [Environment]::SetEnvironmentVariable($name, $original[$name]) }
+        }
+    }
+
     It 'does not promote successful jobs or skipped inference without the native completion gate to controller success' {
         $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
         $match = [regex]::Match($controller, '(?ms)^      - name: Dispatch and wait for internal GHAW\r?\n.*?^          script: \|\r?\n(?<script>.*?)(?=^      - name:)')

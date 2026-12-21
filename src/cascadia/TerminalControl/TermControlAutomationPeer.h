@@ -28,7 +28,7 @@ Modifications:
 
 #pragma once
 
-#include "ControlInteractivity.h"
+#include "TermControl.h"
 #include "TermControlAutomationPeer.g.h"
 #include "../types/TermControlUiaProvider.hpp"
 #include "../types/IUiaEventDispatcher.h"
@@ -36,8 +36,6 @@ Modifications:
 
 namespace winrt::Microsoft::Terminal::Control::implementation
 {
-    struct TermControl;
-
     struct TermControlAutomationPeer :
         public TermControlAutomationPeerT<TermControlAutomationPeer>,
         ::Microsoft::Console::Types::IUiaEventDispatcher
