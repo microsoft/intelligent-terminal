@@ -140,7 +140,8 @@ namespace winrt::TerminalApp::implementation
                                const winrt::hstring& summary,
                                const winrt::hstring& fixPreview,
                                const winrt::hstring& hotkeyHint,
-                               const winrt::hstring& suggestionTitle);
+                               const winrt::hstring& suggestionTitle,
+                               const winrt::hstring& diagnosticId = {});
         // Update the cached pane-position. Fires StateChanged so the
         // bottom bar can refresh its toggle-icon orientation.
         void SetAgentPanePosition(const winrt::hstring& position);
@@ -190,6 +191,7 @@ namespace winrt::TerminalApp::implementation
         winrt::hstring GetAgentName() const noexcept { return _agentName; }
         winrt::hstring GetAgentModel() const noexcept { return _agentModel; }
         winrt::hstring GetLastErrorPaneId() const noexcept { return _lastErrorPaneId; }
+        winrt::hstring GetDiagnosticId() const noexcept { return _diagnosticId; }
         winrt::hstring GetFixPreview() const noexcept { return _fixPreview; }
         winrt::hstring GetHotkeyHint() const noexcept { return _hotkeyHint; }
         winrt::hstring GetSuggestionTitle() const noexcept { return _suggestionTitle; }
@@ -256,6 +258,7 @@ namespace winrt::TerminalApp::implementation
         // --- Diagnostics / autofix state (projected by the window bottom bar) ---
         AutofixState _autofixState{ AutofixState::Idle };
         winrt::hstring _lastErrorPaneId{};
+        winrt::hstring _diagnosticId{};
         winrt::hstring _fixPreview{};
         winrt::hstring _hotkeyHint{};
         winrt::hstring _suggestionTitle{};

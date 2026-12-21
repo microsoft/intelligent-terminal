@@ -946,7 +946,6 @@ async fn run_acp_app(
                 tracing::info!(
                     target: "agents_view_filter",
                     agent_id = %canonical_agent_id,
-                    agent_cmd = %agent_cmd,
                     source = canonical_agent_source,
                     "current_agent_id assigned",
                 );

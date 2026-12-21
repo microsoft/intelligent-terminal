@@ -1265,6 +1265,12 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="ActionSavedToast.Title" xml:space="preserve">
     <value>Action saved</value>
   </data>
+  <data name="CollectLogsErrorTitle" xml:space="preserve">
+    <value>Couldn't collect logs</value>
+  </data>
+  <data name="CollectLogsErrorMessage" xml:space="preserve">
+    <value>Terminal couldn't create a verified diagnostic archive. Check that you can save files to your desktop and try again.</value>
+  </data>
   <data name="ActionSaveFailedToast.Title" xml:space="preserve">
     <value>Action save failed</value>
   </data>

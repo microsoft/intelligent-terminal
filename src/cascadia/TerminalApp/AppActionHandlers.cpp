@@ -18,6 +18,7 @@
 #include "../TerminalSettingsAppAdapterLib/TerminalSettings.h"
 #include "Utils.h"
 #include <json/json.h>
+#include <til/io.h>
 
 using namespace winrt::Windows::ApplicationModel::DataTransfer;
 using namespace winrt::Windows::UI::Xaml;
@@ -1993,104 +1994,88 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    // Bundle WTA / Intelligent Terminal diagnostic logs into a timestamped zip on the
-    // Desktop, then pop Explorer with the new file selected so the user can drag it
-    // straight into a bug report. Runs entirely on a background thread — the UI is
-    // never blocked even if the logs dir is large.
-    static safe_void_coroutine _CreateBugReportZipAsync()
+    static std::string _SerializeShellSnapshot(const std::vector<::TerminalApp::ShellDiagnostics::Record>& records)
     {
-        co_await winrt::resume_background();
+        using namespace ::TerminalApp::ShellDiagnostics;
+        Json::Value snapshot{ Json::arrayValue };
+        for (const auto& record : records)
+        {
+            Json::Value item;
+            item["sequence"] = Json::UInt64{ record.sequence };
+            item["elapsedMs"] = Json::UInt64{ record.elapsedMs };
+            item["pane"] = record.pane;
+            if (record.isGroup)
+            {
+                item["event"] = "detectedGroup";
+                item["completion"] = record.completion >= records.front().sequence ? Json::Value{ Json::UInt64{ record.completion } } : Json::Value{};
+                item["visible"] = record.visible;
+            }
+            else
+            {
+                item["event"] = "shellCompletion";
+                item["reportedStatus"] = record.status == Status::Zero ? "zero" :
+                                         record.status == Status::Nonzero ? "nonzero" : "unknown";
+                item["published"] = record.published;
+                item["helper"] = record.helper == Helper::Informational ? "informational" :
+                                 record.helper == Helper::Trigger ? "trigger" :
+                                 record.helper == Helper::Conflict ? "conflict" : "unknown";
+            }
+            snapshot.append(std::move(item));
+        }
+        Json::StreamWriterBuilder builder;
+        builder["indentation"] = "";
+        return Json::writeString(builder, snapshot);
+    }
 
+    static void _PackBugReport(const winrt::hstring& wta, const std::string& snapshot)
+    {
+        THROW_HR_IF(E_FAIL, wta.empty());
         wil::unique_cotaskmem_string desktopRaw;
-        if (FAILED(SHGetKnownFolderPath(FOLDERID_Desktop, 0, nullptr, &desktopRaw)) || !desktopRaw)
-        {
-            co_return;
-        }
+        THROW_IF_FAILED(SHGetKnownFolderPath(FOLDERID_Desktop, 0, nullptr, &desktopRaw));
         const std::filesystem::path desktop{ desktopRaw.get() };
-        // Archive the WTA log *root* (`...\logs`), not the per-version subdir,
-        // so the bug report captures every version's logs — the whole `logs\`
-        // tree is tarred recursively below.
-        const std::filesystem::path logsDir = ::IntelligentTerminal::LogDir();
-        if (logsDir.empty())
-        {
-            co_return;
-        }
+        GUID id{};
+        THROW_IF_FAILED(CoCreateGuid(&id));
+        const auto name = fmt::format(L"intelligent-terminal-logs-{}", winrt::to_hstring(id).c_str());
+        const auto zipPath = desktop / (name + L".zip");
+        const auto staging = desktop / (name + L".tmp");
+        const auto input = staging / L"snapshot.json";
+        const auto output = staging / L"bundle.tmp";
+        THROW_IF_WIN32_BOOL_FALSE(CreateDirectoryW(staging.c_str(), nullptr));
+        const auto cleanup = wil::scope_exit([&]() noexcept {
+            std::error_code ec;
+            std::filesystem::remove(input, ec);
+            std::filesystem::remove(output, ec);
+            LOG_IF_WIN32_BOOL_FALSE(RemoveDirectoryW(staging.c_str()));
+        });
+        til::io::write_utf8_string_to_file(input, snapshot);
 
-        // create_directories is a no-op if the path already exists. We do this so
-        // tar always has *something* to archive, even on a brand-new install where
-        // no logs have been written yet.
-        std::error_code ec;
-        std::filesystem::create_directories(logsDir, ec);
-
-        SYSTEMTIME st{};
-        GetLocalTime(&st);
-        const auto zipName = fmt::format(L"intelligent-terminal-logs-{:04d}{:02d}{:02d}-{:02d}{:02d}{:02d}.zip",
-                                         st.wYear,
-                                         st.wMonth,
-                                         st.wDay,
-                                         st.wHour,
-                                         st.wMinute,
-                                         st.wSecond);
-        const auto zipPath = desktop / zipName;
-
-        // Resolve absolute paths to tar.exe and explorer.exe up-front so we
-        // never rely on PATH / current-directory lookup (binary-planting hardening).
-        // tar.exe ships in System32 on Windows 10 1803+ (libarchive); explorer.exe
-        // lives in the Windows directory.
-        wchar_t systemDir[MAX_PATH]{};
-        wchar_t windowsDir[MAX_PATH]{};
-        if (!GetSystemDirectoryW(systemDir, ARRAYSIZE(systemDir)) ||
-            !GetWindowsDirectoryW(windowsDir, ARRAYSIZE(windowsDir)))
-        {
-            co_return;
-        }
-        const std::filesystem::path tarExe = std::filesystem::path{ systemDir } / L"tar.exe";
-        const std::filesystem::path explorerExe = std::filesystem::path{ windowsDir } / L"explorer.exe";
-
-        // `-a` picks the archive format from the .zip extension; `-C <parent>`
-        // keeps a clean top-level `logs/` folder inside the archive instead of
-        // leaking an absolute path. argv[0] must still be present in lpCommandLine
-        // even though lpApplicationName provides the executable.
-        auto cmdline = fmt::format(LR"("{}" -a -c -f "{}" -C "{}" logs)",
-                                   tarExe.wstring(),
-                                   zipPath.wstring(),
-                                   logsDir.parent_path().wstring());
-
+        auto cmdline = fmt::format(LR"("{}" --pack-diagnostics)", wta.c_str());
         STARTUPINFOW si{};
         si.cb = sizeof(si);
-        si.dwFlags = STARTF_USESHOWWINDOW;
-        si.wShowWindow = SW_HIDE;
         PROCESS_INFORMATION pi{};
-        if (!CreateProcessW(tarExe.c_str(), cmdline.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+        THROW_IF_WIN32_BOOL_FALSE(CreateProcessW(wta.c_str(), cmdline.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, staging.c_str(), &si, &pi));
+        wil::unique_handle process{ pi.hProcess };
+        wil::unique_handle thread{ pi.hThread };
+        if (WaitForSingleObject(process.get(), 60000) != WAIT_OBJECT_0)
         {
-            co_return;
+            LOG_IF_WIN32_BOOL_FALSE(TerminateProcess(process.get(), 1));
+            WaitForSingleObject(process.get(), 5000);
+            THROW_HR(HRESULT_FROM_WIN32(ERROR_TIMEOUT));
         }
-
-        // Be strict about the wait result: on timeout or failure, kill the child
-        // so a runaway tar.exe can't outlive this action. We're already on a
-        // background thread, so 60s is a soft cap — anything longer almost
-        // certainly means tar is stuck on a permission/handle issue.
-        const DWORD waitResult = WaitForSingleObject(pi.hProcess, 60000);
-        DWORD exitCode = 1;
-        if (waitResult == WAIT_OBJECT_0)
-        {
-            GetExitCodeProcess(pi.hProcess, &exitCode);
-        }
-        else
-        {
-            TerminateProcess(pi.hProcess, 1);
-            WaitForSingleObject(pi.hProcess, 5000); // reap, best-effort
-        }
-        CloseHandle(pi.hProcess);
-        CloseHandle(pi.hThread);
-
-        if (exitCode != 0 || !std::filesystem::exists(zipPath, ec))
-        {
-            co_return;
-        }
+        DWORD exitCode{};
+        THROW_IF_WIN32_BOOL_FALSE(GetExitCodeProcess(process.get(), &exitCode));
+        THROW_HR_IF(E_FAIL, exitCode != 0);
+        THROW_IF_WIN32_BOOL_FALSE(MoveFileW(output.c_str(), zipPath.c_str()));
 
         // Reveal the zip in Explorer (file pre-selected) so the user can drag it
         // into a GitHub issue or email immediately.
+        wchar_t windowsDir[MAX_PATH]{};
+        if (!GetWindowsDirectoryW(windowsDir, ARRAYSIZE(windowsDir)))
+        {
+            LOG_LAST_ERROR();
+            return;
+        }
+        const auto explorerExe = std::filesystem::path{ windowsDir } / L"explorer.exe";
         auto selectArgs = fmt::format(LR"(/select,"{}")", zipPath.wstring());
         SHELLEXECUTEINFOW seInfo{ 0 };
         seInfo.cbSize = sizeof(seInfo);
@@ -2100,6 +2085,26 @@ namespace winrt::TerminalApp::implementation
         seInfo.lpParameters = selectArgs.c_str();
         seInfo.nShow = SW_SHOWNORMAL;
         LOG_IF_WIN32_BOOL_FALSE(ShellExecuteExW(&seInfo));
+    }
+
+    safe_void_coroutine TerminalPage::_CreateBugReportZipAsync()
+    {
+        const auto weak = get_weak();
+        const auto dispatcher = Dispatcher();
+        try
+        {
+            const auto records = _shellDiagnostics.Snapshot();
+            const auto wta = _DetectWtaPath();
+            co_await winrt::resume_background();
+            _PackBugReport(wta, _SerializeShellSnapshot(records));
+            co_return;
+        }
+        CATCH_LOG()
+        co_await wil::resume_foreground(dispatcher);
+        if (const auto page = weak.get())
+        {
+            page->_ShowControlNoticeDialog(RS_(L"CollectLogsErrorTitle"), RS_(L"CollectLogsErrorMessage"));
+        }
     }
 
     void TerminalPage::_HandleBugReport(const IInspectable& /*sender*/,

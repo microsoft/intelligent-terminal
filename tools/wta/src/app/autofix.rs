@@ -77,6 +77,7 @@ pub enum AutofixBarSnapshot {
         pane_id: String,
         summary: String,
         hotkey_hint: String,
+        diagnostic_id: Option<uuid::Uuid>,
     },
     /// Accepted fix waiting in the queue or being analyzed ("Analyzing…").
     /// Non-interactive; accepting a diagnostic does not start a turn yet.
@@ -165,6 +166,7 @@ impl App {
 
     /// Auto-fix: when a command fails in another pane, ask the coordinator
     /// agent to suggest a fix. The user confirms before execution.
+    #[cfg(test)]
     pub(super) fn maybe_trigger_autofix(&mut self, notification: &WtNotification) {
         self.trigger_autofix_inner(notification, false);
     }
@@ -175,6 +177,15 @@ impl App {
     /// auto-suggest setting is off, this just emits the Detected
     /// snapshot — the LLM is not invoked.
     pub(super) fn trigger_autofix_inner(&mut self, notification: &WtNotification, forced: bool) {
+        self.trigger_autofix_with_evidence(notification, forced, None);
+    }
+
+    pub(super) fn trigger_autofix_with_evidence(
+        &mut self,
+        notification: &WtNotification,
+        forced: bool,
+        diagnostic_id: Option<uuid::Uuid>,
+    ) {
         // No `is_agent_pane` suppression here. This path is reached only
         // for `vt_sequence` notifications (see the dispatcher in
         // `handle_event`), and `vt_sequence` Actionable events come from
@@ -226,10 +237,11 @@ impl App {
             // dismissing the pill we just set.
             self.tab_mut(&target_tab_id).autofix.trigger_echo_pane =
                 Some(notification.pane_id.clone());
-            self.emit_autofix_state_detected(
+            self.emit_detected_with_evidence(
                 &target_tab_id,
                 &notification.pane_id,
                 &notification.summary,
+                diagnostic_id,
             );
             return;
         }
@@ -282,9 +294,20 @@ impl App {
         pane_id: &str,
         summary: &str,
     ) {
+        self.emit_detected_with_evidence(target_tab_id, pane_id, summary, None);
+    }
+
+    fn emit_detected_with_evidence(
+        &mut self,
+        target_tab_id: &str,
+        pane_id: &str,
+        summary: &str,
+        diagnostic_id: Option<uuid::Uuid>,
+    ) {
         self.tab_mut(target_tab_id).autofix.admitted_diagnostic = None;
         self.tab_mut(target_tab_id).autofix.suggested_pane_id = None;
         let snapshot = AutofixBarSnapshot::Detected {
+            diagnostic_id,
             pane_id: pane_id.to_string(),
             summary: summary.to_string(),
             hotkey_hint: "Ctrl+Alt+.".to_string(),
@@ -604,6 +627,7 @@ pub(super) fn send_bar_event(snapshot: &AutofixBarSnapshot, tab_id: Option<&str>
             pane_id,
             summary,
             hotkey_hint,
+            ..
         } => serde_json::json!({
             "type": "event",
             "method": "autofix_state",
@@ -647,6 +671,13 @@ pub(super) fn send_bar_event(snapshot: &AutofixBarSnapshot, tab_id: Option<&str>
                 serde_json::Value::String(t.to_string()),
             );
         }
+    }
+    if let AutofixBarSnapshot::Detected {
+        diagnostic_id: Some(id),
+        ..
+    } = snapshot
+    {
+        evt["params"]["diagnosticId"] = id.to_string().to_ascii_uppercase().into();
     }
     send_wt_protocol_event(evt.to_string());
 }

@@ -4,6 +4,7 @@
 #include "precomp.h"
 
 #include "../TerminalApp/AutofixState.h"
+#include "../TerminalApp/ShellDiagnostics.h"
 
 using namespace WEX::TestExecution;
 
@@ -17,7 +18,66 @@ namespace TerminalAppUnitTests
         TEST_METHOD(ActionableStatesHaveDiagnostics);
         TEST_METHOD(DetectionVisibilityDoesNotRequireConnectionState);
         TEST_METHOD(DisabledDetectionHidesAllDiagnosticStates);
+        TEST_METHOD(CompletionEvidenceIsContentFree);
+        TEST_METHOD(RecentEvidenceIsBoundedAndOrdered);
+        TEST_METHOD(VisibilityRequiresAnExactCompletion);
     };
+
+    void AutofixStateTests::CompletionEvidenceIsContentFree()
+    {
+        using namespace TerminalApp::ShellDiagnostics;
+        Timeline timeline;
+        const auto id = timeline.Observe("private-pane", "D;0");
+        timeline.Observe("other-pane", "D;-1");
+        timeline.Published(id, true);
+        timeline.Observe("private-pane", "D;0;private-command");
+        timeline.Observe("private-pane", "D");
+        timeline.Observe("private-pane", "Data;42");
+        wil::unique_handle reply{ OpenEventW(EVENT_MODIFY_STATE, FALSE, (L"Local\\IT.Shell." + id + L".informational").c_str()) };
+        VERIFY_IS_TRUE(SetEvent(reply.get()) != FALSE);
+        const auto records = timeline.Snapshot();
+        VERIFY_ARE_EQUAL(size_t{ 4 }, records.size());
+        VERIFY_IS_TRUE(records[0].status == Status::Zero);
+        VERIFY_IS_TRUE(records[0].published);
+        VERIFY_IS_TRUE(records[0].helper == Helper::Informational);
+        VERIFY_IS_TRUE(records[1].helper == Helper::Unknown);
+        VERIFY_IS_TRUE(records[1].status == Status::Nonzero);
+        VERIFY_IS_FALSE(records[1].published);
+        VERIFY_IS_TRUE(records[2].status == Status::Unknown);
+        VERIFY_IS_TRUE(records[3].status == Status::Unknown);
+        VERIFY_ARE_EQUAL(records[0].pane, records[2].pane);
+        VERIFY_ARE_NOT_EQUAL(records[0].pane, records[1].pane);
+    }
+
+    void AutofixStateTests::RecentEvidenceIsBoundedAndOrdered()
+    {
+        using namespace TerminalApp::ShellDiagnostics;
+        Timeline timeline;
+        for (size_t i = 0; i < Timeline::Capacity + 3; ++i)
+        {
+            timeline.Observe("pane", "D;0");
+        }
+        const auto records = timeline.Snapshot();
+        VERIFY_ARE_EQUAL(Timeline::Capacity, records.size());
+        VERIFY_ARE_EQUAL(uint64_t{ 4 }, records.front().sequence);
+        VERIFY_ARE_EQUAL(records.front().sequence + records.size() - 1, records.back().sequence);
+    }
+
+    void AutofixStateTests::VisibilityRequiresAnExactCompletion()
+    {
+        using namespace TerminalApp::ShellDiagnostics;
+        Timeline timeline;
+        const auto first = timeline.Observe("pane", "D;1");
+        timeline.Observe("pane", "D;2");
+        timeline.DetectedGroup("pane", true, first);
+        timeline.DetectedGroup("other", true, first);
+        timeline.DetectedGroup("pane", true, {});
+        const auto records = timeline.Snapshot();
+        VERIFY_ARE_EQUAL(size_t{ 5 }, records.size());
+        VERIFY_ARE_EQUAL(records[0].sequence, records[2].completion);
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, records[3].completion);
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, records[4].completion);
+    }
 
     void AutofixStateTests::IdleHasNoDiagnostics()
     {

@@ -158,9 +158,11 @@ namespace winrt::TerminalApp::implementation
                                              const winrt::hstring& summary,
                                              const winrt::hstring& fixPreview,
                                              const winrt::hstring& hotkeyHint,
-                                             const winrt::hstring& suggestionTitle)
+                                             const winrt::hstring& suggestionTitle,
+                                             const winrt::hstring& diagnosticId)
     {
         _autofixState = state;
+        _diagnosticId = diagnosticId;
         if (state == AutofixState::Idle)
         {
             // Clear ALL cached fields on idle, including `_hotkeyHint`.

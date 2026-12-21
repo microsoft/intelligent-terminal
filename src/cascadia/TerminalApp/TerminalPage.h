@@ -3,6 +3,7 @@
 
 #pragma once
 #include "SidebarTelemetry.h"
+#include "ShellDiagnostics.h"
 
 #include <ThrottledFunc.h>
 #include <atomic>
@@ -958,6 +959,8 @@ namespace winrt::TerminalApp::implementation
         winrt::Windows::Foundation::IAsyncOperation<winrt::Windows::UI::Xaml::Controls::ContentDialogResult> _ShowMultiLinePasteWarningDialog();
         winrt::Windows::Foundation::IAsyncOperation<winrt::Windows::UI::Xaml::Controls::ContentDialogResult> _ShowLargePasteWarningDialog();
 
+        ::TerminalApp::ShellDiagnostics::Timeline _shellDiagnostics;
+        safe_void_coroutine _CreateBugReportZipAsync();
         safe_void_coroutine _InitShellIntegration(const Microsoft::Terminal::Settings::Model::ShellIntegrationTarget target);
         safe_void_coroutine _ReconcileShellIntegration();
         void _ShowShellIntegrationDialog(const winrt::hstring& title, const winrt::hstring& message);

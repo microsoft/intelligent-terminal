@@ -4270,13 +4270,23 @@ impl App {
                         // `connection_state: closed`/`failed` is just process
                         // termination — banner-only.
                         if method == "vt_sequence" {
-                            self.maybe_trigger_autofix(&notification);
+                            let diagnostic_id = crate::diagnostics::acknowledge(
+                                &params,
+                                self.owner_tab_id.as_deref(),
+                                true,
+                            );
+                            self.trigger_autofix_with_evidence(&notification, false, diagnostic_id);
                         }
                     }
                     WtEventSeverity::Informational => {
                         // Command activity invalidates queued evidence. Diagnostic
                         // visibility separately consumes the error's prompt echo.
                         if method == "vt_sequence" {
+                            let _ = crate::diagnostics::acknowledge(
+                                &params,
+                                self.owner_tab_id.as_deref(),
+                                false,
+                            );
                             let seq = params
                                 .get("sequence")
                                 .and_then(|v| v.as_str())

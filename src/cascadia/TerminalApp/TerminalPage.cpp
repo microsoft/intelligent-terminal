@@ -1255,7 +1255,7 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     void TerminalPage::_OnAgentForegroundPromptRequested(const IInspectable& /*sender*/, const winrt::hstring& prompt)
     {
-        _agentPaneLog("_OnAgentForegroundPromptRequested: prompt='" + winrt::to_string(prompt) + "' empty=" + (prompt.empty() ? "true" : "false"));
+        _agentPaneLog(prompt.empty() ? "foreground prompt empty" : "foreground prompt requested");
         if (!prompt.empty())
         {
             _DelegatePromptToAgent(prompt);
@@ -2296,7 +2296,7 @@ namespace winrt::TerminalApp::implementation
     {
         const auto triggerSource = prompt.has_value() ? L"CommandPalette" : L"Action";
         _agentPaneLog(prompt.has_value() ?
-                          "_LaunchDelegate called, prompt='" + winrt::to_string(*prompt) + "'" :
+                          "_LaunchDelegate called with prompt" :
                           "_LaunchDelegate called (interactive, no prompt)");
         // Find the WTA executable.
         const auto wtaPath = _DetectWtaPath();
@@ -2465,7 +2465,7 @@ namespace winrt::TerminalApp::implementation
             cmdline += fmt::format(FMT_COMPILE(L" \"{}\""), escapedPrompt);
         }
 
-        _agentPaneLog("launching: " + winrt::to_string(winrt::hstring{ cmdline }));
+        _agentPaneLog("launching delegate");
 
         // Launch as a hidden background process.
         STARTUPINFOW si{};
@@ -5305,6 +5305,11 @@ namespace winrt::TerminalApp::implementation
             if (const auto group = DiagnosticsGroup())
             {
                 group.Visibility(showGroup ? Visibility::Visible : Visibility::Collapsed);
+                if (autofixState == AS::Detected && detectionEnabled && !_settings.GlobalSettings().IsAutoFixPolicyLocked())
+                {
+                    const auto impl = winrt::get_self<winrt::TerminalApp::implementation::AgentPaneContent>(activeAgent);
+                    _shellDiagnostics.DetectedGroup(winrt::to_string(impl->GetLastErrorPaneId()), group.Visibility() == Visibility::Visible, impl->GetDiagnosticId());
+                }
             }
             if (!showGroup)
             {
@@ -10429,7 +10434,9 @@ namespace winrt::TerminalApp::implementation
                 {
                     if (const auto impl = winrt::get_self<winrt::TerminalApp::implementation::AgentPaneContent>(content))
                     {
-                        impl->ApplyAutofixState(state, paneId, summary, fixPreview, hotkeyHint, suggestionTitle);
+                        const auto id = pickStr("diagnosticId");
+                        impl->ApplyAutofixState(state, paneId, summary, fixPreview, hotkeyHint, suggestionTitle,
+                                                state == AS::Detected && !paneId.empty() && id.size() == 36 ? id : winrt::hstring{});
                     }
                 }
             }
@@ -16047,7 +16054,16 @@ namespace winrt::TerminalApp::implementation
                             {
                                 params["foreground_retirement"] = std::move(promptContext);
                             }
-                            page->_RaiseProtocolEvent("vt_sequence", params);
+                            const auto diagnosticId = page->_shellDiagnostics.Observe(paneIdStr, osc133Payload);
+                            if (!diagnosticId.empty())
+                            {
+                                params["diagnosticId"] = winrt::to_string(winrt::hstring{ diagnosticId });
+                            }
+                            const bool published = page->_RaiseProtocolEvent("vt_sequence", params);
+                            if (!diagnosticId.empty())
+                            {
+                                page->_shellDiagnostics.Published(diagnosticId, published);
+                            }
                         });
                 });
 

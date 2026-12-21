@@ -3795,7 +3795,6 @@ impl HelperHandler {
             helper_id = ?self.helper_id,
             protocol_version = ?args.protocol_version,
             requested_agent_id = ?wta_meta.agent_id,
-            resolved_agent_cmd = %agent_cmd,
             resolved_agent_id = ?agent_id,
             resolved_agent_source = %agent_source,
             "resolving agent CLI for helper"
@@ -3861,13 +3860,10 @@ impl HelperHandler {
             })
             .await
             .map_err(|e| {
-                let error_chain = format!("{e:#}");
                 tracing::error!(
                     target: "master",
                     op = "initialize",
                     helper_id = ?self.helper_id,
-                    agent_cmd = %agent_cmd,
-                    error = %error_chain,
                     "failed to spawn/resolve agent CLI for helper"
                 );
                 helper_initialize_error(HelperInitializeFailure::AgentStartup, &e)
@@ -5093,7 +5089,6 @@ pub async fn run_master_mode(config: MasterConfig, pipe_name: String) -> Result<
     tracing::info!(
         target: "master",
         pipe_name = %pipe_name,
-        agent_cmd = %config.agent,
         "=== wta-master starting ==="
     );
 
@@ -6422,8 +6417,7 @@ async fn spawn_one_agent(
     };
     tracing::info!(
         target: "master",
-        program = %spawn_result.resolved_program,
-        agent_cmd = %agent_cmd,
+        agent_id = crate::telemetry::sanitize_agent_id(&resolved_agent_id),
         agent_source = %source,
         "agent CLI spawned"
     );
@@ -6654,7 +6648,6 @@ async fn spawn_one_agent(
     let cli_source = crate::agent_sessions::CliSource::from_agent_id(&resolved_agent_id);
     tracing::info!(
         target: "master",
-        agent_cmd = %agent_cmd,
         resolved_agent_id = %resolved_agent_id,
         cli_source = ?cli_source,
         "agent CLI initialize OK; cli_source resolved"

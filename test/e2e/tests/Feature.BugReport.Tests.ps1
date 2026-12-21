@@ -1,9 +1,6 @@
 #Requires -Modules @{ ModuleName='Pester'; ModuleVersion='5.0.0' }
 # Release checklist §10 (C193) — the "Report a bug (collect logs)" command palette entry
-# (bugReport / Terminal.BugReport action) bundles the IntelligentTerminal logs directory into a
-# timestamped zip on the Desktop (AppActionHandlers.cpp _CreateBugReportZipAsync). This drives that
-# command via the command palette and asserts the produced zip actually contains agent logs
-# (wta-*.log / terminal-agent-pane.log), so a bug report is useful for diagnosing agent issues.
+# exports typed evidence, never the raw log tree or terminal contents.
 #
 # The command palette is a WT window surface reached by the Ctrl+Shift+P accelerator, so this needs
 # the WT window to hold foreground (Send-WtWindowKey). In an agent-driven session the controlling
@@ -15,16 +12,32 @@ BeforeDiscovery { $script:Ready = [bool]((Get-AppxPackage | Where-Object { $_.Na
 Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'copilot' }
-        # Open the agent pane so the per-tab helper is running and its logs exist on disk.
-        Open-AgentPane -App $script:app | Out-Null
-        Start-Sleep -Seconds 2
+        $profileId = [guid]::NewGuid().ToString('B')
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+            autoFixEnabled = $false
+            agentSessionManagementEnabled = $false
+            defaultProfile = $profileId
+            profiles = @{ list = @(@{
+                guid = $profileId
+                name = 'Diagnostic control'
+                commandline = 'pwsh.exe -NoLogo -NoProfile -NoExit'
+                shellIntegrationEnabled = $false
+                'compatibility.reloadEnvironmentVariables' = $false
+            }) }
+        }
         $script:desktop = [Environment]::GetFolderPath('Desktop')
     }
     AfterAll { if ($script:app) { Stop-Terminal -App $script:app } }
 
-    It 'Bug report zip includes agent logs (Report a bug collects wta/agent-pane logs into a Desktop zip)' {
+    It 'Exports shell outcomes without command text or raw log files' {
         if (-not (Test-WtWindowKeyFocusable -App $script:app)) { Set-ItResult -Skipped -Because 'WT window cannot take foreground for the Ctrl+Shift+P command palette (competing foreground app)'; return }
+        $pane = (Get-ActivePane -App $script:app).session_id
+        $marker = "private-$([guid]::NewGuid())"
+        # Supply known OSC marks without installing shell integration into a user's profile.
+        $emit = '[Console]::Write("`e]133;D;{0}`a")'
+        Invoke-RunCommand -App $script:app -SessionId $pane -Command ("Write-Output '$marker'; " + ($emit -f 0)) | Out-Null
+        Invoke-RunCommand -App $script:app -SessionId $pane -Command ($emit -f 7) | Out-Null
+        (Test-UiElementExists -App $script:app -Selector DiagnosticsButton -TimeoutSec 10) | Should -BeTrue
         $before = @(Get-ChildItem $script:desktop -Filter 'intelligent-terminal-logs-*.zip' -ErrorAction SilentlyContinue | ForEach-Object FullName)
 
         # Open the command palette (Ctrl+Shift+P), run "Report a bug (collect logs)".
@@ -46,22 +59,35 @@ Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not
         if (-not $zip -and -not (Test-WtWindowKeyFocusable -App $script:app)) { Set-ItResult -Skipped -Because 'WT window could not take foreground for the command palette'; return }
         $zip | Should -Not -BeNullOrEmpty -Because 'the Report-a-bug command must create a logs zip on the Desktop'
 
-        # Wait until the archive is fully written (the C++ side reveals it in Explorer once done),
-        # then assert it contains agent logs so a bug report is actually useful for agent issues.
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $entries = @()
-        $ok = Test-Until -TimeoutSec 20 -IntervalSec 1 -Condition {
-            try { $z = [System.IO.Compression.ZipFile]::OpenRead($zip); $n = @($z.Entries.FullName).Count; $z.Dispose(); $n -gt 0 }
-            catch { $false }
-        }
-        $ok | Should -BeTrue -Because 'the zip must become readable (and non-empty) once fully written'
-        # Read entries in THIS scope (assignment inside a Test-Until scriptblock would not propagate).
         $z = [System.IO.Compression.ZipFile]::OpenRead($zip)
-        $entries = @($z.Entries.FullName)
-        $z.Dispose()
-        ($entries -join "`n") | Should -Match '(?i)(wta-[^/\\]*\.log|terminal-agent-pane\.log)' -Because 'the bug-report zip must include the agent (wta / terminal-agent-pane) logs'
-
-        # Cleanup: remove the zip this test created.
-        Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+        try {
+            $z.Entries.Count | Should -Be 2
+            $files = @{}
+            foreach ($entry in $z.Entries) {
+                ($entry.FullName -cin @('collection-manifest.json', 'events/shell.jsonl')) | Should -BeTrue
+                $reader = [IO.StreamReader]::new($entry.Open())
+                try { $body = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                ($body.Contains($marker) -or $body.Contains([string]$pane) -or $body.Contains('[Console]')) | Should -BeFalse
+                $files[$entry.FullName] = $body
+            }
+            $manifest = $files['collection-manifest.json'] | ConvertFrom-Json
+            $manifest.status | Should -Be 'partial'
+            $manifest.notCovered | Should -Contain 'auth'
+            $events = @($files['events/shell.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
+            $events.Count | Should -Be $manifest.recordCount
+            $completed = @($events | Where-Object event -eq 'shellCompletion')
+            $completed.Count | Should -BeGreaterOrEqual 2
+            $completed[-2].reportedStatus | Should -Be 'zero'
+            $completed[-1].reportedStatus | Should -Be 'nonzero'
+            $completed[-2].helper | Should -Be 'informational'
+            $completed[-1].helper | Should -Be 'trigger'
+            $observations = @($events | Where-Object event -eq 'detectedGroup')
+            $observations[-1].visible | Should -BeTrue
+            $observations[-1].pane | Should -Be $completed[-1].pane
+            $observations[-1].completion | Should -Be $completed[-1].sequence
+            $completed[-2].pane | Should -Be $completed[-1].pane
+            $completed[-2].sequence | Should -BeLessThan $completed[-1].sequence
+        } finally { $z.Dispose() }
+        Remove-Item -LiteralPath $zip
     }
 }

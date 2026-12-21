@@ -277,8 +277,6 @@ pub(crate) struct AgentSpawn {
     pub child: super::process::AgentProcess,
     /// Original first token of `agent_cmd`, before path resolution.
     pub raw_program: String,
-    /// Resolved program path (post `resolve_bare_agent_name`).
-    pub resolved_program: String,
     /// For npx launches, the first `@`-prefixed arg (the adapter
     /// package id, e.g. `@zed-industries/claude-code-acp`).
     pub adapter_package: Option<String>,
@@ -450,7 +448,6 @@ fn spawn_host_agent_process(
     Ok(AgentSpawn {
         child,
         raw_program: raw_program.to_string(),
-        resolved_program,
         adapter_package,
     })
 }
@@ -692,7 +689,6 @@ fn spawn_wsl_agent_process(
     Ok(AgentSpawn {
         child,
         raw_program,
-        resolved_program: format!("wsl.exe -d {distro}"),
         adapter_package,
     })
 }

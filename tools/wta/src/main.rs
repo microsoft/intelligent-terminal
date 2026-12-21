@@ -20,6 +20,7 @@ mod commands;
 mod coordinator;
 mod custom_model_provider;
 mod cwd_util;
+mod diagnostics;
 mod event;
 mod helper;
 #[cfg(test)]
@@ -182,6 +183,11 @@ fn master_config(cli: Cli) -> master::config::MasterConfig {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // This private packer must not start logging (including version cleanup),
+    // telemetry, or any agent while taking a read-only incident snapshot.
+    if std::env::args_os().skip(1).eq(["--pack-diagnostics"]) {
+        return diagnostics::pack();
+    }
     let mut cli = Cli::parse();
 
     // Logging must be initialized before locale, telemetry, or dispatch work.

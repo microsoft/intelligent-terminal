@@ -59,7 +59,7 @@ use tracelogging as tlg;
 // resolution and the panic-on-miss policy.
 include!(concat!(env!("OUT_DIR"), "/telemetry_codegen.rs"));
 
-fn sanitize_agent_id(agent_id: &str) -> &str {
+pub(crate) fn sanitize_agent_id(agent_id: &str) -> &str {
     match agent_id {
         "copilot" | "claude" | "codex" | "gemini" | "opencode" | "antigravity" => agent_id,
         _ => "custom",
