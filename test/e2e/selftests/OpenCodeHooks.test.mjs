@@ -593,6 +593,8 @@ describe("OpenCode bundled hook behavior", { skip: process.platform !== "win32" 
       let lookup = "present"
       const sdk = createContext({
         version: "2.5.1",
+        getPermissions: () => [],
+        getForms: () => [],
         getSession: async (sessionID) => {
           if (lookup === "transient") throw new Error("session lookup temporarily failed")
           if (lookup === "missing") {

@@ -155,7 +155,10 @@ test("V2 shared tabs cannot steal two independent pane bindings or status", asyn
 test("V2 heartbeat recovers real-style server-only replacement without reconnect or stale running hints", async () => {
   const server = await loadPlugin(fileURLToPath(new URL("v2/wt-agent-hooks.js", bundle)))
   const info = { id: "root", title: "Root", location, time: { created: 1, busy: 2 } }
-  const sdk = createContext({ ...location, version: "2.5.1", getSession: () => info })
+  const sdk = createContext({
+    ...location, version: "2.5.1", getSession: () => info,
+    getPermissions: () => [], getForms: () => [],
+  })
   let stopServer = await server.setup(sdk.context)
   const client = await load("v2/tui.js", { WT_SESSION: paneA, WT_COM_CLSID: clsid })
   const stopTui = client.plugin.default.setup({
@@ -601,13 +604,60 @@ test("V2 pending native inputs survive replies and transient state reads until a
   } finally { await fixture.close() }
 })
 
-for (const scenario of ["old version", "unknown version", "missing permissions", "missing forms"]) {
+for (const version of ["2.5.0", "2.4.0-backport", "2.5.1-beta.1", "3.0.0", "unknown", null]) {
+  test(`V2 capable runtime ${version ?? "without app metadata"} recovers regardless of its version`, async () => {
+    const fixture = await recoveryFixture({
+      sdk: { version },
+      configure: (ctx) => { if (version === null) delete ctx.app },
+    })
+    const client = await fixture.open()
+    try {
+      assert.equal(client.calls.at(-1).payload.running, true)
+      await fixture.replace()
+      fixture.info.time.idle = 3
+      fixture.info.outcome = "succeeded"
+      await client.refresh()
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 2)
+      assert.equal(client.calls.at(-1).topic, "agent.stop")
+      assert.deepEqual(client.failures, [])
+    } finally { await fixture.close() }
+  })
+}
+
+for (const [name, info, input] of [
+  ["primitive timestamps", { time: "unknown" }, {}],
+  ["array timestamps", { time: [] }, {}],
+  ["unknown outcome", { outcome: "unknown" }, {}],
+  ["invalid pending inputs", {}, { forms: {} }],
+]) {
+  test(`V2 available APIs with ${name} cannot commit recovered Idle state`, async () => {
+    const fixture = await recoveryFixture({ sdk: { version: "unknown" } })
+    const client = await fixture.open()
+    try {
+      await fixture.replace()
+      Object.assign(fixture.info, info)
+      Object.assign(fixture.input, input)
+      await client.refresh()
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+      assert.equal(client.calls.some((call) => call.topic === "agent.stop"), false)
+      assert.ok(client.failures.some((failure) => String(failure).includes("pane sync failed")))
+      Object.assign(fixture.info, { time: { busy: 2, idle: 3 }, outcome: "succeeded" })
+      fixture.input.forms = []
+      await client.refresh()
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 2)
+      assert.equal(client.calls.at(-1).topic, "agent.stop")
+    } finally { await fixture.close() }
+  })
+}
+
+for (const scenario of ["missing permissions", "missing forms", "missing permission namespace", "missing form namespace"]) {
   test(`V2 ${scenario} preserves ordinary binding without stale-hint replacement recovery`, async () => {
     const fixture = await recoveryFixture({
-      sdk: { version: scenario === "old version" ? "2.5.0" : scenario === "unknown version" ? "unknown" : "2.5.1" },
       configure: (ctx) => {
         if (scenario === "missing permissions") delete ctx.permission.list
         if (scenario === "missing forms") delete ctx.session.form.list
+        if (scenario === "missing permission namespace") delete ctx.permission
+        if (scenario === "missing form namespace") delete ctx.session.form
       },
     })
     const client = await fixture.open()
@@ -619,7 +669,7 @@ for (const scenario of ["old version", "unknown version", "missing permissions",
       await client.refresh()
       assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 1)
       assert.equal(client.failures.length, 1)
-      assert.match(String(client.failures[0]), /requires OpenCode 2.5.1/)
+      assert.match(String(client.failures[0]), /requires .*session\/input APIs/)
     } finally { await fixture.close() }
   })
 }

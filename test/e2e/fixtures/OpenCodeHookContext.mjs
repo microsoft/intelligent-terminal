@@ -163,8 +163,8 @@ export function createContext({
   workspaceID = "fixture-workspace",
   getSession,
   version = "2.5.0",
-  getPermissions = () => [],
-  getForms = () => [],
+  getPermissions,
+  getForms,
   rpc = createRpcLink({ directory, workspaceID }),
 } = {}) {
   const promptHooks = new Map()
@@ -185,9 +185,9 @@ export function createContext({
         return JSON.parse(JSON.stringify(getSession ? await getSession(sessionID) : { id: sessionID, location }))
       },
       async hook(name, callback) { promptHooks.set(name, callback) },
-      form: { list: ({ sessionID }) => getForms(sessionID) },
+      form: getForms ? { list: ({ sessionID }) => getForms(sessionID) } : undefined,
     },
-    permission: { list: ({ sessionID }) => getPermissions(sessionID) },
+    permission: getPermissions ? { list: ({ sessionID }) => getPermissions(sessionID) } : undefined,
     tool: {
       async hook(name, callback) { toolHooks.set(name, callback) },
     },

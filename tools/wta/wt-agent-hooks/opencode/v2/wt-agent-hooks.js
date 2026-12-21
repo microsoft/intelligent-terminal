@@ -330,11 +330,8 @@ export default {
     const observed = new Map()
     const snapshots = new Map()
     const serverEpoch = crypto.randomUUID()
-    const version = /^2\.(\d+)\.(\d+)(?:\+.*)?$/.exec(ctx.app?.version ?? "")
-    const recoverySupported = Boolean(version &&
-      (+version[1] > 5 || (+version[1] === 5 && +version[2] >= 1)) &&
-      typeof ctx.session.get === "function" && typeof ctx.permission?.list === "function" &&
-      typeof ctx.session.form?.list === "function")
+    const recoverySupported = typeof ctx.session.get === "function" &&
+      typeof ctx.permission?.list === "function" && typeof ctx.session.form?.list === "function"
     const slotChanges = new Map()
     const clientChanges = new Map()
     const attempts = new Map()
@@ -518,7 +515,9 @@ export default {
       if (last.parentID || last.id !== sessionID || last.location?.directory !== directory) {
         fail("wt.invalid_root", "OpenCode pane requires a root in the current location")
       }
-      if (!last.time || !Array.isArray(permissions) || !Array.isArray(forms) ||
+      if (!last.time || typeof last.time !== "object" || Array.isArray(last.time) ||
+          !Array.isArray(permissions) || !Array.isArray(forms) ||
+          (last.outcome !== undefined && !["succeeded", "failed", "interrupted"].includes(last.outcome)) ||
           [last.time.busy, last.time.idle].some((time) => time !== undefined && !Number.isFinite(time))) {
         fail("wt.session_lookup_unavailable", "OpenCode returned invalid current session state")
       }
@@ -580,7 +579,7 @@ export default {
       } else {
         const explicit = !input.mode || input.mode === "claim"
         if (!explicit) {
-          if (!recoverySupported) fail("wt.recovery_unsupported", "OpenCode 2.5.1 recovery APIs are required")
+          if (!recoverySupported) fail("wt.recovery_unsupported", "OpenCode session/input recovery APIs are required")
           if (input.mode === "recover" && input.serverEpoch === serverEpoch) notCurrent()
           if (bindings.has(key) || clients.has(input.clientID) ||
               slotChanges.has(key) || clientChanges.has(input.clientID)) notCurrent()

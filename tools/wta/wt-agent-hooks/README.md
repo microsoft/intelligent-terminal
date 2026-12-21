@@ -330,21 +330,23 @@ deletions, including after server restart. Server unload does not pretend that
 every client exited, and generations fence stale bind/unbind responses.
 Neither RPC nor bridge failure interrupts normal chat or ACP history discovery.
 
-On stable OpenCode V2 versions 2.5.1 and later, snapshots also identify the
-server instance. After a server-only plugin reload, a declared lost-binding
-response allows the next heartbeat to conditionally recover a vacant pane
-binding without restarting the TUI. Recovery reads current root-session
-execution timestamps/outcome, pending permissions and native forms rather than
-trusting the TUI's previous running flag. Reconnects do not transfer ownership;
+Snapshots also identify the server instance. After a server-only plugin reload,
+a declared lost-binding response allows the next heartbeat to conditionally
+recover a vacant pane binding without restarting the TUI. Recovery reads current
+root-session execution timestamps/outcome, pending permissions and native forms
+rather than trusting the TUI's previous running flag. Reconnects do not transfer ownership;
 explicitly viewing a session still can. Same-instance detach/eviction and
 ordinary RPC/transport errors never authorize passive takeover. With completely
 lost server state, the first eligible recovering client wins; historical
 ownership is not persisted.
 
-Automatic replacement recovery requires the verified session and pending-input
-APIs. Older/unknown runtimes retain ordinary binding with a compatibility
-diagnostic instead of reconstructing status from stale hints. Update the server
-and TUI files together; reopen existing TUIs after upgrading the hook bundle.
+Automatic replacement recovery is capability-based, not version-gated. It requires
+`ctx.session.get`, `ctx.permission.list`, and `ctx.session.form.list`, with valid
+current session state and pending-input arrays. Runtimes missing these APIs retain
+ordinary binding with a compatibility diagnostic. Failed or invalid state reads
+are reported and retried without committing a recovered binding or trusting stale
+hints. Update the server and TUI files together; reopen existing TUIs after
+upgrading the hook bundle.
 
 The sidecar is invisible and uses OpenCode's automatic `./tui` loading; no
 `cli.json` or user configuration is rewritten. It covers the full interactive

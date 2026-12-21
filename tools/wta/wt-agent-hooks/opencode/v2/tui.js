@@ -144,7 +144,7 @@ export default {
       const key = `${intent}:${epoch}`;
       if (compatibilityNoted.has(key)) return;
       compatibilityNoted.add(key);
-      console.error("wt-agent-hooks: automatic binding recovery requires OpenCode 2.5.1 session/input APIs");
+      console.error("wt-agent-hooks: automatic binding recovery requires OpenCode session/input APIs");
     }
     async function rejected(error, owner, attempt) {
       if (disposed || attempt && candidate !== attempt) return;
