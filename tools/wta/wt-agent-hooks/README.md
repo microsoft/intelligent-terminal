@@ -340,6 +340,13 @@ ordinary RPC/transport errors never authorize passive takeover. With completely
 lost server state, the first eligible recovering client wins; historical
 ownership is not persisted.
 
+Initial binding retries are fenced to a server epoch negotiated before the first
+request, even without the recovery APIs. Canceling an ambiguous request uses a
+cleanup-only RPC that cannot acquire a vacant slot. Detached observers renew their
+generations after replacement without claiming pane ownership. Transient event
+reconciliation failures receive coalesced, bounded retries before the next
+heartbeat; replies still reconcile all pending inputs before clearing Attention.
+
 Automatic replacement recovery is capability-based, not version-gated. It requires
 `ctx.session.get`, `ctx.permission.list`, and `ctx.session.form.list`, with valid
 current session state and pending-input arrays. Runtimes missing these APIs retain

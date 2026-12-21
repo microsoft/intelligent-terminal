@@ -179,10 +179,15 @@ export default {
     }
     async function bind(attempt) {
       if (!current(attempt.expected, attempt.input)) return;
-      const request = { ...attempt.input, mode: attempt.sent ? "retry" : attempt.input.mode };
-      attempt.sent = true;
       let snapshot;
       try {
+        if (!attempt.input.expectedEpoch) {
+          const hello = await rpc.hello({}, options);
+          if (!current(attempt.expected, attempt.input) || candidate !== attempt) return;
+          attempt.input.expectedEpoch = hello.serverEpoch;
+        }
+        const request = { ...attempt.input, mode: attempt.sent ? "retry" : attempt.input.mode };
+        attempt.sent = true;
         snapshot = await rpc.bind(request, options);
       } catch (error) {
         await rejected(error, attempt.input, attempt);
@@ -259,8 +264,21 @@ export default {
       if (observed.get(owner.sessionID) === expected) observed.delete(owner.sessionID);
     }
     async function recoverDetached() {
-      for (const [sessionID, owner] of observed) {
-        if (bound?.sessionID === sessionID || disposed) continue;
+      const detached = [...observed].filter(([sessionID]) =>
+        bound?.sessionID !== sessionID && candidate?.input.sessionID !== sessionID);
+      if (!detached.length || disposed) return;
+      let epoch;
+      try { epoch = (await rpc.hello({}, options)).serverEpoch; }
+      catch (error) {
+        console.error("wt-agent-hooks: detached session lookup failed", error);
+        return;
+      }
+      for (const [sessionID, previous] of detached) {
+        if (disposed) return;
+        if (bound?.sessionID === sessionID || observed.get(sessionID) !== previous) continue;
+        const owner = previous.serverEpoch === epoch ? previous :
+          { ...previous, serverEpoch: epoch, generation: ++generation };
+        observed.set(sessionID, owner);
         const pending = { owner, signals: [] };
         observing.set(sessionID, pending);
         try {
@@ -282,10 +300,14 @@ export default {
     async function cleanRetired() {
       for (const attempt of retired) {
         try {
-          const snapshot = await rpc.bind({ ...attempt.input, mode: "retry" }, options);
-          const owner = { ...identity({ ...attempt.input, serverEpoch: snapshot.serverEpoch }) };
-          await rpc.unbind(identity(owner), options);
-          if (!observed.has(owner.sessionID)) observed.set(owner.sessionID, owner);
+          const input = identity({ ...attempt.input, serverEpoch: attempt.input.expectedEpoch });
+          const { canceled } = await rpc.cancel(input, options);
+          const previous = observed.get(input.sessionID);
+          if (canceled && previous && previous.generation <= input.generation) {
+            observed.set(input.sessionID, {
+              ...previous, serverEpoch: input.serverEpoch || previous.serverEpoch, generation: ++generation,
+            });
+          }
           retired.delete(attempt);
         } catch (error) {
           if (["wt.binding_not_current", "wt.binding_lost", "wt.invalid_root",
@@ -296,6 +318,7 @@ export default {
     }
     async function refresh() {
       if (!connected || disposed) return;
+      const expected = intent;
       const next = selected();
       if (bound && bound.sessionID !== next?.sessionID) await release();
       if (candidate && !current(candidate.expected, candidate.input)) {
@@ -304,6 +327,7 @@ export default {
         if (abandoned.sent) retired.add(abandoned);
       }
       await cleanRetired();
+      if (disposed || expected !== intent) return;
       try {
         if (next && evictedSessionID !== next.sessionID) {
           if (candidate) {

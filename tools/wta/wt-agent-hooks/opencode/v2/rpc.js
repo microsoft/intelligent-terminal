@@ -46,6 +46,12 @@ const snapshot = {
 export const bindingRpc = {
   id: "wt-agent-hooks",
   methods: {
+    hello: {
+      input: { type: "object", properties: {}, additionalProperties: false },
+      output: {
+        type: "object", properties: recovery, required: Object.keys(recovery), additionalProperties: false,
+      },
+    },
     bind: {
       input: {
         ...binding,
@@ -61,6 +67,15 @@ export const bindingRpc = {
         required: [...Object.keys(identity), "cwd", "title", "running"],
       },
       output: snapshot,
+    },
+    cancel: {
+      input: { ...binding, required: Object.keys(identity) },
+      output: {
+        type: "object",
+        properties: { canceled: { type: "boolean" } },
+        required: ["canceled"],
+        additionalProperties: false,
+      },
     },
     unbind: {
       input: binding,

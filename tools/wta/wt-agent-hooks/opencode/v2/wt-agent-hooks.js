@@ -337,6 +337,8 @@ export default {
     const attempts = new Map()
     const eventVersions = new Map()
     const dirty = new Set()
+    const rebuilds = new Map()
+    const retryDelays = [100, 500, 1000]
     let revision = 0
     let delivery = Promise.resolve()
     let disposed = false
@@ -540,6 +542,36 @@ export default {
       }
       dirty.delete(sessionID)
     }
+    function queueRebuild(sessionID, retry = 0) {
+      const token = hooks.rootToken(sessionID)
+      if (disposed || !token) return
+      const previous = rebuilds.get(sessionID)
+      if (previous?.token === token && previous.pending) return
+      if (previous?.timer) clearTimeout(previous.timer)
+      const state = { token, pending: true }
+      rebuilds.set(sessionID, state)
+      delivery = delivery.then(async () => {
+        if (!disposed && rebuilds.get(sessionID) === state &&
+            hooks.rootToken(sessionID) === token && dirty.has(sessionID)) await rebuild(sessionID)
+      }).then(() => {
+        if (rebuilds.get(sessionID) === state) rebuilds.delete(sessionID)
+      }).catch((error) => {
+        noteFailure("state reconciliation", error, "session lookup")
+        if (rebuilds.get(sessionID) !== state) return
+        if (disposed || hooks.rootToken(sessionID) !== token ||
+            !dirty.has(sessionID) || retry >= retryDelays.length) {
+          rebuilds.delete(sessionID)
+          return
+        }
+        state.pending = false
+        state.timer = setTimeout(() => {
+          if (rebuilds.get(sessionID) !== state) return
+          rebuilds.delete(sessionID)
+          if (hooks.rootToken(sessionID) === token) queueRebuild(sessionID, retry + 1)
+        }, retryDelays[retry])
+        state.timer.unref?.()
+      })
+    }
     async function prepare(sessionID) {
       const token = await ensureRootOrReportDeletion(sessionID)
       if (disposed || hooks.rootToken(sessionID) !== token) unavailable()
@@ -579,7 +611,10 @@ export default {
       } else {
         const explicit = !input.mode || input.mode === "claim"
         if (!explicit) {
-          if (!recoverySupported) fail("wt.recovery_unsupported", "OpenCode session/input recovery APIs are required")
+          const initialRetry = input.mode === "retry" && !input.serverEpoch && input.expectedEpoch === serverEpoch
+          if (!recoverySupported && !initialRetry) {
+            fail("wt.recovery_unsupported", "OpenCode session/input recovery APIs are required")
+          }
           if (input.mode === "recover" && input.serverEpoch === serverEpoch) notCurrent()
           if (bindings.has(key) || clients.has(input.clientID) ||
               slotChanges.has(key) || clientChanges.has(input.clientID)) notCurrent()
@@ -628,7 +663,27 @@ export default {
       finally { attempt.pending = undefined }
     }
     registration = await ctx.rpc.register(bindingRpc, {
+      hello: method(async () => {
+        if (disposed) unavailable()
+        return { serverEpoch, recoverySupported }
+      }),
       bind: method(bind),
+      cancel: method(async (input) => {
+        if (disposed) unavailable()
+        if (input.serverEpoch && input.serverEpoch !== serverEpoch) return { canceled: false }
+        const attempt = attempts.get(input.clientID)
+        if (attempt && attempt.owner.generation > input.generation) return { canceled: false }
+        const owner = { ...input, serverEpoch }
+        if (attempt?.owner.generation === input.generation && !sameOwner(attempt.owner, owner)) notCurrent()
+        if (isOwner(owner)) removeOwner(owner)
+        attempts.set(input.clientID, { owner, completed: true, canceled: true })
+        const subscriptions = observed.get(input.clientID)
+        if (sameOwner(subscriptions?.get(input.sessionID), owner)) {
+          subscriptions.delete(input.sessionID)
+          if (!subscriptions.size) observed.delete(input.clientID)
+        }
+        return { canceled: true }
+      }),
       unbind: method(async (input) => {
         const detached = isOwner(input)
         if (detached) removeOwner(input)
@@ -656,7 +711,8 @@ export default {
           notCurrent()
         }
         const issued = attempts.get(input.clientID)
-        if (issued && issued.owner.generation > input.generation) {
+        if (issued && (issued.owner.generation > input.generation ||
+            issued.canceled && issued.owner.generation === input.generation)) {
           const current = subscriptions.get(input.sessionID)
           if (!sameOwner(current, input)) notCurrent()
         }
@@ -708,9 +764,7 @@ export default {
           if (recoverySupported && sessionID && hooks.rootToken(sessionID) &&
               (pendingEvent || /^session\.(status|idle|execution\.)/.test(event.type))) {
             dirty.add(sessionID)
-            delivery = delivery.then(async () => {
-              if (!disposed && dirty.has(sessionID) && hooks.rootToken(sessionID)) await rebuild(sessionID)
-            }).catch((error) => noteFailure("state reconciliation", error, "session lookup"))
+            queueRebuild(sessionID)
           }
         }
       } catch (error) {
@@ -721,6 +775,8 @@ export default {
     return async () => {
       disposed = true
       controller.abort()
+      for (const state of rebuilds.values()) clearTimeout(state.timer)
+      rebuilds.clear()
       await hooks.dispose()
       await events
       await delivery
