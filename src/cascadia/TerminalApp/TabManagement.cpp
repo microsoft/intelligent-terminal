@@ -221,6 +221,7 @@ namespace winrt::TerminalApp::implementation
             if (page && tab)
             {
                 page->_RefreshTabUnreadActivity(*tab);
+                page->_UpdateProgramStatusForTab(*tab);
                 tab->RefreshToolTip();
                 page->_ApplyTabListProjection(*tab);
                 if (tab->KeepRunning())

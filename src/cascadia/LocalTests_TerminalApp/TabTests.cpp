@@ -16865,6 +16865,63 @@ namespace TerminalAppLocalTests
                        snapshot["observed"].asBool();
             };
             const auto firstControl = tab->GetActiveTerminalControl();
+            tab->SetVerticalTabLayout(true);
+            ::Microsoft::Terminal::RichTab::Provider::Presentation provider;
+            provider.text = L"Provider metadata";
+            provider.tooltip = L"Provider tooltip";
+            tab->SetRichTabPresentation(provider);
+            emit(first, u"\x1b]0;Backend\x7\x1b]7501;state=working:title=U3VpdGU=:msg=QnVpbGQ=\x1b\\");
+            tab->UpdateTitle();
+            page->_UpdateProgramStatusForTab(*tab);
+            const auto verifySingle = [&](const winrt::hstring& value) {
+                const std::wstring_view text{ value };
+                const auto title = text.find(L"Backend");
+                const auto message = text.find(L"Build");
+                const auto extra = text.find(L"Suite");
+                const auto metadata = text.find(L"Provider metadata");
+                const auto custom = text.find(L"Provider tooltip");
+                VERIFY_IS_TRUE(title < message && message < extra && extra < metadata && metadata < custom && custom != std::wstring_view::npos);
+                VERIFY_IS_TRUE(text.find(L"Backend", title + 1) == std::wstring_view::npos);
+                VERIFY_IS_TRUE(text.find(L"Build", message + 1) == std::wstring_view::npos);
+            };
+            verifySingle(tab->ToolTipBody());
+            verifySingle(Automation::AutomationProperties::GetHelpText(tab->TabViewItem()));
+            tab->SetTabText(L"Custom title");
+            const auto renamed = tab->ToolTipBody();
+            VERIFY_IS_TRUE(std::wstring_view{ renamed }.find(L"Custom title") != std::wstring_view::npos);
+            VERIFY_IS_TRUE(std::wstring_view{ renamed }.find(L"Backend") != std::wstring_view::npos);
+            tab->SetTabText(L"");
+            page->_tabStrip.RichTabAgentStatusVisible(false);
+            page->_UpdateProgramStatusForTab(*tab);
+            const auto hidden = tab->ToolTipBody();
+            VERIFY_IS_TRUE(std::wstring_view{ hidden }.find(L"Build") == std::wstring_view::npos);
+            VERIFY_IS_TRUE(std::wstring_view{ hidden }.find(L"Provider tooltip") != std::wstring_view::npos);
+            page->_tabStrip.RichTabAgentStatusVisible(true);
+            emit(first, u"\x1b]7501;state=working:title=QnVpbGQ=:msg=QnVpbGQ=\x1b\\");
+            page->_UpdateProgramStatusForTab(*tab);
+            const auto buildCount = [&]() {
+                const std::wstring_view text{ tab->_richTabTooltipText };
+                size_t count = 0;
+                for (auto pos = text.find(L"Build"); pos != std::wstring_view::npos; pos = text.find(L"Build", pos + 5))
+                {
+                    ++count;
+                }
+                return count;
+            };
+            VERIFY_ARE_EQUAL(size_t{ 1 }, buildCount());
+            emit(first, u"\x1b]7501;state=working:title=QnVpbGQ=\x1b\\");
+            page->_UpdateProgramStatusForTab(*tab);
+            VERIFY_ARE_EQUAL(size_t{ 1 }, buildCount());
+            emit(first, u"\x1b]7501;state=working:id=child:msg=QnVpbGQ=\x1b\\");
+            page->_UpdateProgramStatusForTab(*tab);
+            VERIFY_ARE_EQUAL(size_t{ 2 }, buildCount());
+            emit(first, u"\x1b]7501;state=clear:id=child\x1b\\");
+            emit(first, u"\x1b]7501;state=done:msg=QnVpbGQ=\x1b\\"
+                        u"\x1b]7501;state=working:msg=QnVpbGQ=\x1b\\");
+            page->_UpdateProgramStatusForTab(*tab);
+            VERIFY_ARE_EQUAL(size_t{ 2 }, buildCount());
+            VERIFY_IS_TRUE(std::wstring_view{ tab->_richTabTooltipText }.find(RS_(L"ProgramStatusPreviousResult")) != std::wstring_view::npos);
+            firstControl.AcknowledgeProgramStatus(std::numeric_limits<uint64_t>::max());
             emit(first, u"\x1b]7501;state=clear\x1b\\");
             VERIFY_IS_TRUE(isObserved(firstControl));
             page->_UpdateProgramStatusForTab(*tab);
@@ -16895,9 +16952,6 @@ namespace TerminalAppLocalTests
             const auto projected = page->_RichTabAgentInfoForControl(lastControl);
             VERIFY_IS_TRUE(projected.has_value() && projected->inputRequired);
 
-            ::Microsoft::Terminal::RichTab::Provider::Presentation provider;
-            provider.text = L"Provider metadata";
-            provider.tooltip = L"Provider tooltip";
             tab->SetRichTabPresentation(provider);
             for (const bool vertical : { false, true })
             {
@@ -16910,6 +16964,18 @@ namespace TerminalAppLocalTests
                 VERIFY_IS_TRUE(hover.find(L"37%") == std::wstring_view::npos);
                 VERIFY_IS_TRUE(hover.find(L"copilot") == std::wstring_view::npos);
                 VERIFY_IS_TRUE(hover.find(L"question") == std::wstring_view::npos);
+                if (vertical)
+                {
+                    const auto counts = std::wstring{ L"1 " } + RS_(L"VerticalTabsHistoryStatusWorking").c_str() +
+                                        L" \u00b7 1 " + RS_(L"VerticalTabsHistoryStatusAttention").c_str();
+                    VERIFY_IS_TRUE(hover == counts + L"\nProvider metadata\nProvider tooltip");
+                    const auto body = tab->ToolTipBody();
+                    const auto help = Automation::AutomationProperties::GetHelpText(tab->TabViewItem());
+                    VERIFY_IS_TRUE(std::wstring_view{ body }.find(counts) != std::wstring_view::npos);
+                    VERIFY_IS_TRUE(std::wstring_view{ help }.find(counts) != std::wstring_view::npos);
+                    VERIFY_IS_TRUE(std::wstring_view{ tab->_headerControl.MetadataText() }.find(L"Information requested") != std::wstring_view::npos);
+                    continue;
+                }
                 VERIFY_IS_TRUE(hover.find(RS_(L"ProgramStatusPreviousResult")) != std::wstring_view::npos);
                 VERIFY_IS_TRUE(hover.find(L"\u2068Previous\u2069") != std::wstring_view::npos);
                 VERIFY_IS_TRUE(hover.find(L"OSC 7501:") != std::wstring_view::npos);
@@ -16917,7 +16983,7 @@ namespace TerminalAppLocalTests
                 VERIFY_IS_TRUE(hover.find(L"Empty pane") == std::wstring_view::npos);
                 VERIFY_IS_TRUE(hover.find(L"\n\nLast pane\n") != std::wstring_view::npos);
                 VERIFY_IS_TRUE(hover.find(L"\n\n\n") == std::wstring_view::npos);
-                VERIFY_ARE_EQUAL(vertical, hover.starts_with(L"Provider tooltip\n"));
+                VERIFY_IS_FALSE(hover.starts_with(L"Provider tooltip\n"));
             }
 
             page->_RefreshTabStripPaneItems(tab);

@@ -6,6 +6,7 @@
 #include "Tab.h"
 #include "TabHeaderControl.h"
 #include "ProgressPresentation.h"
+#include "ProgramStatusPresentation.h"
 #include "AgentPaneContent.h"
 #include "AgentIconUtils.h"
 #include "SettingsPaneContent.h"
@@ -688,7 +689,30 @@ namespace winrt::TerminalApp::implementation
                 ellipsisRanges = TabHeaderControl::BuildMetadataEllipsisRanges(*presentation);
             }
         }
-        if (_programStatusVisible && !_programStatusDetails.empty())
+        if (_isVerticalTabLayout && _programStatusVisible && _verticalProgramHover)
+        {
+            const auto& hover = *_verticalProgramHover;
+            std::wstring block{ hover.summary };
+            const auto append = [&](const winrt::hstring& line) {
+                if (!line.empty())
+                {
+                    if (!block.empty())
+                    {
+                        block.append(L"\n");
+                    }
+                    block.append(line);
+                }
+            };
+            if (!hover.paneTitle.empty() && !::Microsoft::Terminal::ProgramStatusPresentation::SameDisplayText(hover.paneTitle, Title()))
+            {
+                append(hover.paneTitle);
+            }
+            append(hover.details);
+            const auto presentation = ::Microsoft::Terminal::RichTab::Provider::ProviderBroker::OverlayAgentStatus(
+                _richTabPresentation, block, _programStatusId);
+            tooltip = presentation ? presentation->tooltip : std::wstring{};
+        }
+        else if (_programStatusVisible && !_programStatusDetails.empty())
         {
             if (!tooltip.empty())
             {
@@ -714,7 +738,7 @@ namespace winrt::TerminalApp::implementation
         _UpdateToolTip();
     }
 
-    void Tab::SetProgramStatusPresentation(const winrt::hstring& text, const winrt::hstring& details, std::vector<Pane::TaskbarStateWithContentId> states, const std::string_view status, const bool visible)
+    void Tab::SetProgramStatusPresentation(const winrt::hstring& text, const winrt::hstring& details, std::vector<Pane::TaskbarStateWithContentId> states, const std::string_view status, const bool visible, std::optional<VerticalProgramHover> hover)
     {
         ASSERT_UI_THREAD();
         const auto sameStates = std::equal(
@@ -725,8 +749,9 @@ namespace winrt::TerminalApp::implementation
                        left.CombinedState.Progress() == right.CombinedState.Progress();
             });
         _programTaskbarStates = std::move(states);
-        if (_programStatusText != text || _programStatusDetails != details || _programStatusId != status || _programStatusVisible != visible)
+        if (_programStatusText != text || _programStatusDetails != details || _programStatusId != status || _programStatusVisible != visible || _verticalProgramHover != hover)
         {
+            _verticalProgramHover = std::move(hover);
             _programStatusText = text;
             _programStatusDetails = details;
             _programStatusId = status;
