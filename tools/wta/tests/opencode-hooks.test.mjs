@@ -28,8 +28,10 @@ async function load(entry, env = {}) {
     clearInterval: (id) => timers.delete(id),
     Bun: {
       spawn: (options) => {
-        calls.push({ topic: options.cmd.at(-1), payload: JSON.parse(new TextDecoder().decode(options.stdin)), options })
-        const result = bridgeResults.shift() ?? 0
+        const call = { topic: options.cmd.at(-1), payload: JSON.parse(new TextDecoder().decode(options.stdin)), options }
+        calls.push(call)
+        const next = bridgeResults[0]
+        const result = (typeof next === "function" ? next(call) : bridgeResults.shift()) ?? 0
         if (result instanceof Error) throw result
         return { exited: Promise.resolve(result) }
       },
@@ -288,6 +290,86 @@ for (const failure of [1, new Error("bridge spawn failed")]) {
       assert.equal(client.calls.some((call) => call.topic === "agent.session.end"), false)
       assert.equal(client.failures.length, 1)
     } finally { await fixture.close() }
+  })
+}
+
+test("V2 persistent bridge release failure does not skip retired cleanup or client disposal", async () => {
+  const fixture = await recoveryFixture({
+    sessions: Object.fromEntries(["a", "b"].map((id) => [
+      id, { id, title: id, location, time: { busy: 2 } },
+    ])),
+  })
+  let lost = false
+  let canceled = 0
+  let forgotten = 0
+  const client = await fixture.open((rpc) => ({
+    ...rpc,
+    async bind(...args) {
+      const snapshot = await rpc.bind(...args)
+      if (lost) { lost = false; throw { type: "rpc.unavailable", message: "lost reply" } }
+      return snapshot
+    },
+    cancel(...args) { ++canceled; return rpc.cancel(...args) },
+    forget(...args) { ++forgotten; return rpc.forget(...args) },
+  }), "a")
+  try {
+    client.bridgeResults.push((call) => call.topic === "agent.session.unbind" ? 1 : 0)
+    client.home()
+    await client.refresh()
+    lost = true
+    client.go("b")
+    await tick()
+    await client.stop.flush()
+    client.home()
+    await client.refresh()
+    await assert.doesNotReject(client.stop())
+    assert.equal(canceled, 1)
+    assert.equal(forgotten, 1)
+    assert.equal(client.timers.size, 0)
+    assert.equal(fixture.sdk.rpc.listeners, 0)
+    const count = fixture.sdk.rpc.emitted.length
+    await fixture.sdk.event("session.deleted", { sessionID: "a" })
+    await tick()
+    assert.equal(fixture.sdk.rpc.emitted.length, count)
+    assert.ok(client.failures.some((failure) => String(failure).includes("release failed")))
+  } finally { client.bridgeResults.length = 0; await fixture.close() }
+})
+
+for (const nextRoot of ["a", "b"]) {
+  test(`V2 a failed release allows binding ${nextRoot} without later detaching its new owner`, async () => {
+    const fixture = await recoveryFixture({
+      sessions: Object.fromEntries(["a", "b"].map((id) => [
+        id, { id, title: id, location, time: { busy: 2 } },
+      ])),
+    })
+    let owner
+    const client = await fixture.open((rpc) => ({
+      ...rpc,
+      async bind(input, ...rest) {
+        const snapshot = await rpc.bind(input, ...rest)
+        owner = {
+          clientID: input.clientID, terminalID: clsid, paneID: paneA,
+          sessionID: input.sessionID, generation: input.generation, serverEpoch: snapshot.serverEpoch,
+        }
+        return snapshot
+      },
+    }), "a")
+    try {
+      client.bridgeResults.push((call) => call.topic === "agent.session.unbind" ? 1 : 0)
+      client.home()
+      await client.refresh()
+      client.go(nextRoot)
+      await client.refresh()
+      assert.deepEqual(client.calls.filter((call) => call.topic === "agent.session.start")
+        .map((call) => call.payload.session_id), ["a", nextRoot])
+      const count = client.calls.filter((call) => call.topic === "agent.session.unbind").length
+      client.bridgeResults.length = 0
+      await client.refresh()
+      assert.equal((await fixture.rpc().snapshot(owner)).status, "working")
+      const releases = client.calls.filter((call) => call.topic === "agent.session.unbind")
+      assert.equal(releases.length, count + (nextRoot === "a" ? 0 : 1))
+      assert.equal(releases.at(-1).payload.session_id, "a")
+    } finally { client.bridgeResults.length = 0; await fixture.close() }
   })
 }
 

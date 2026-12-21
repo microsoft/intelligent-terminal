@@ -86,10 +86,14 @@ export default {
       } catch (error) {
         console.error("wt-agent-hooks: pane release failed", error);
       }
-      await bridge("agent.session.unbind", owner.sessionID, {});
-      pendingReleases.delete(owner);
       if (bound === owner || bound?.clientID === owner.clientID &&
           bound.sessionID === owner.sessionID && bound.generation <= owner.generation) bound = undefined;
+      try {
+        await bridge("agent.session.unbind", owner.sessionID, {});
+        pendingReleases.delete(owner);
+      } catch (error) {
+        console.error("wt-agent-hooks: pane bridge release failed", error);
+      }
     }
     async function report(topic, owner, payload, expected) {
       if (!current(expected, owner)) return false;
@@ -226,6 +230,12 @@ export default {
         await release(owner);
         candidate = undefined;
         return;
+      }
+      // The native bridge has no generation fence; a newer start supersedes old cleanup.
+      for (const previous of pendingReleases) {
+        if (previous.sessionID === owner.sessionID && previous.generation < owner.generation) {
+          pendingReleases.delete(previous);
+        }
       }
       bound = owner;
       revision = 0;
