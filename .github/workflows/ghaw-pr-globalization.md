@@ -8,7 +8,7 @@ on:
     branches: [main]
   roles: [admin, maintainer, write]
 
-if: github.event.label.name == 'globalization-review' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id
+if: github.event.label.name == 'globalization-review' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id && github.sha == github.workflow_sha
 
 permissions:
   contents: read
@@ -32,9 +32,7 @@ imports:
 skills:
   - .github/skills/functional-globalization-review
 
-checkout:
-  repository: ${{ github.repository }}
-  ref: ${{ github.event.pull_request.base.sha }}
+checkout: false
 
 tools:
   github:
@@ -49,7 +47,7 @@ tools:
 jobs:
   prepare:
     needs: []
-    if: github.event.label.name == 'globalization-review' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id
+    if: github.event.label.name == 'globalization-review' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id && github.sha == github.workflow_sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -112,6 +110,12 @@ jobs:
       pull-requests: write
 
 pre-agent-steps:
+  # Activation's defaults read github.sha, verified above to match workflow_sha.
+  - name: Check out the exact workflow policy revision
+    uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+    with:
+      ref: ${{ github.workflow_sha }}
+      persist-credentials: false
   - name: Capture the admitted immutable diff without checking out PR code
     shell: bash
     env:
@@ -199,7 +203,7 @@ safe-outputs:
 timeout-minutes: 12
 max-ai-credits: 120
 concurrency:
-  group: ghaw-pr-globalization-${{ github.event.pull_request.number }}
+  group: ghaw-pr-globalization-${{ github.event.pull_request.number }}-${{ github.event.label.name == 'globalization-review' }}
   cancel-in-progress: true
 ---
 
