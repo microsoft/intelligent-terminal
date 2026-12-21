@@ -63,7 +63,7 @@ env:
 
 engine:
   id: copilot
-  agent: ghaw-pr-security
+  agent: pr-security
   version: '1.0.90'
   env:
     SECURITY_CI_REQUIRED: 'true'
@@ -78,12 +78,12 @@ engine:
     max-retries: 0
     watchdog-timeout: 600
 imports:
-  - .github/agents/ghaw-pr-security.agent.md
+  - .github/agents/pr-security.agent.md
   - shared/ghaw-pr-security-tools.md
   - shared/review-evidence.md
 
 skills:
-  - .github/skills/ghaw-pr-security
+  - .github/skills/pr-security
 
 checkout:
   ref: ${{ github.event.inputs.expected_head_sha }}
@@ -150,7 +150,7 @@ jobs:
           [ "$current_head" = "$EXPECTED_HEAD_SHA" ]
           [ "$current_head_repo" = "$HEAD_REPO" ]
           node --input-type=module <<'NODE'
-          import { verifyCiSecurity } from './.github/skills/ghaw-pr-security/scripts/security-review.mjs';
+          import { verifyCiSecurity } from './.github/skills/pr-security/scripts/security-review.mjs';
           verifyCiSecurity();
           NODE
           echo "trusted_code_revision=$TRUSTED_WORKFLOW_SHA" >> "$GITHUB_OUTPUT"
@@ -195,7 +195,7 @@ jobs:
           set -euo pipefail
           [ "$(gh api "/repos/$REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)" = "$EXPECTED_HEAD_SHA" ]
           validator="$RUNNER_TEMP/security-review-final.mjs"
-          git show "$TRUSTED_SHA:.github/skills/ghaw-pr-security/scripts/security-review.mjs" > "$validator"
+          git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/security-review.mjs" > "$validator"
           proposal="$RUNNER_TEMP/security-proposal"
           final="$RUNNER_TEMP/security-final"
           mkdir "$final"
@@ -226,6 +226,7 @@ jobs:
           cp "$proposal/security-ci-warning-dispositions.json" "$final/security-ci-warning-dispositions.json"
           git diff --no-ext-diff --no-textconv --binary --full-index HEAD > "$final/security-repair.patch"
           cmp "$proposal/security-repair.patch" "$final/security-repair.patch"
+          printf '## Security · Review\n\n**Draft only — detection and publication are pending.**\n\n' >> "$GITHUB_STEP_SUMMARY"
           cat "$final/security-summary.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload final trusted security artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -266,7 +267,7 @@ jobs:
           SECURITY_SCOPE_FILE: security-scope.validated.json
         run: |
           set -euo pipefail
-          node .github/skills/ghaw-pr-security/scripts/security-detector.mjs prepare
+          node .github/skills/pr-security/scripts/security-detector.mjs prepare
           for key in TRUSTED_SHA EXPECTED_WORKFLOW_SHA EXPECTED_BASE_SHA EXPECTED_HEAD_SHA COMPARISON_BASE_SHA PR_NUMBER SECURITY_SCOPE_FILE; do
             printf '%s=%s\n' "$key" "${!key}" >> "$GITHUB_ENV"
           done
@@ -308,7 +309,7 @@ jobs:
           PR_NUMBER: ${{ github.event.inputs.pr_number }}
         run: |
           set -euo pipefail
-          node .github/skills/ghaw-pr-security/scripts/security-review.mjs attest-detector \
+          node .github/skills/pr-security/scripts/security-review.mjs attest-detector \
             --scope "$RUNNER_TEMP/security-payload/security-scope.validated.json" \
             --report "$RUNNER_TEMP/security-payload/security-findings.validated.json" \
             --patch "$RUNNER_TEMP/security-payload/security-repair.patch" \
@@ -387,7 +388,7 @@ steps:
     run: |
       set -euo pipefail
       restore="$RUNNER_TEMP/gh-aw/restore-security-review-trusted-inputs.mjs"
-      git -c core.fsmonitor=false show "$TRUSTED_SHA:.github/skills/ghaw-pr-security/scripts/restore-security-review-trusted-inputs.mjs" > "$restore"
+      git -c core.fsmonitor=false show "$TRUSTED_SHA:.github/skills/pr-security/scripts/restore-security-review-trusted-inputs.mjs" > "$restore"
       node "$restore" install --workspace "$GITHUB_WORKSPACE" --trusted-sha "$TRUSTED_SHA" --actions-dir "$RUNNER_TEMP/gh-aw/actions"
       bash "${RUNNER_TEMP}/gh-aw/actions/restore_base_github_folders.sh"
 
@@ -410,12 +411,12 @@ steps:
       rm -f /tmp/gh-aw/security-scope.json /tmp/gh-aw/agent/security-findings.json
       rm -f /tmp/gh-aw/agent/security-driver-completion.json
       trusted_validator="$RUNNER_TEMP/security-review.mjs"
-      git show "$TRUSTED_SHA:.github/skills/ghaw-pr-security/scripts/security-review.mjs" > "$trusted_validator"
+      git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/security-review.mjs" > "$trusted_validator"
       cp "$trusted_validator" "$RUNNER_TEMP/gh-aw/security-review-check.mjs"
       cp "$trusted_validator" "$RUNNER_TEMP/gh-aw/security-review.mjs"
       [ "$TRUSTED_SHA" = "$EXPECTED_WORKFLOW_SHA" ]
       [ "$GITHUB_RUN_ATTEMPT" = 1 ]
-      git show "$TRUSTED_SHA:.github/skills/ghaw-pr-security/scripts/ci-security.mjs" > "$RUNNER_TEMP/gh-aw/ci-security.mjs"
+      git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/ci-security.mjs" > "$RUNNER_TEMP/gh-aw/ci-security.mjs"
       git show "$TRUSTED_SHA:build/scripts/ci-security-analysis.mjs" > "$RUNNER_TEMP/gh-aw/ci-analysis-contract.mjs"
       node --input-type=module - "$trusted_validator" <<'NODE'
       import { execFileSync } from 'node:child_process';
@@ -448,8 +449,8 @@ steps:
       cp "$trusted_validator" "$driver_dir/security-review.mjs"
       cp "$RUNNER_TEMP/gh-aw/ci-security.mjs" "$driver_dir/ci-security.mjs"
       cp "$RUNNER_TEMP/gh-aw/ci-analysis-contract.mjs" "$driver_dir/ci-analysis-contract.mjs"
-      git show "$TRUSTED_SHA:.github/skills/ghaw-pr-security/scripts/security-review-driver.mjs" > "$driver_dir/security-review-driver.mjs"
-      git show "$TRUSTED_SHA:.github/skills/ghaw-pr-security/scripts/prepare-security-review-private-logs.mjs" > "$driver_dir/prepare-security-review-private-logs.mjs"
+      git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/security-review-driver.mjs" > "$driver_dir/security-review-driver.mjs"
+      git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/prepare-security-review-private-logs.mjs" > "$driver_dir/prepare-security-review-private-logs.mjs"
       node "$trusted_validator" scope \
         --base "$EXPECTED_BASE_SHA" \
         --head "$EXPECTED_HEAD_SHA" \
@@ -546,7 +547,7 @@ post-steps:
         exit 1
       }
       trusted_validator="$RUNNER_TEMP/security-review-final.mjs"
-      git show "$TRUSTED_SHA:.github/skills/ghaw-pr-security/scripts/security-review.mjs" > "$trusted_validator"
+      git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/security-review.mjs" > "$trusted_validator"
       node "$trusted_validator" check-driver-completion \
         --scope "$RUNNER_TEMP/gh-aw/security-report-scope.json" \
         --report /tmp/gh-aw/agent/security-findings.json \
@@ -674,7 +675,7 @@ Same-repository security review and eligible repair for PR
 #${{ github.event.inputs.pr_number }}.
 
 Read `/tmp/gh-aw/security-scope.json`, then follow
-`.github/skills/ghaw-pr-security/SKILL.md` in `repair` mode against comparison
+`.github/skills/pr-security/SKILL.md` in `repair` mode against comparison
 base `${{ github.event.inputs.comparison_base_sha }}` and immutable head
 `${{ github.event.inputs.expected_head_sha }}`.
 

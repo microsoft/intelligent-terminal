@@ -215,6 +215,7 @@ run(github, context, { warning: () => {} }).then(() => {
 
         $values = @{
             WORKER_CONCLUSION = $Conclusion; WORKER_RUN_ID = $RunId
+            REVIEW_MODE = 'delta'
             GITHUB_SERVER_URL = 'https://github.example.test'; GITHUB_REPOSITORY = 'test/repo'
             GITHUB_STEP_SUMMARY = $summary
         }
@@ -229,7 +230,8 @@ run(github, context, { warning: () => {} }).then(() => {
             if ($ExitCode -eq 1) {
                 $output | Should -Be '::error::The internal localization worker did not succeed.'
             }
-            $expected = if ($Link) { '[View the internal localization worker run](https://github.example.test/test/repo/actions/runs/20)' } else { '' }
+            $expected = if ($ExitCode -eq 1) { "## Localization · Review`n`n**Incomplete: inspect the worker failure and rerun.**`n`nCoverage: Delta — planned scope not verified." } else { '' }
+            if ($Link) { $expected += "`n`n[View the internal localization worker run](https://github.example.test/test/repo/actions/runs/20)" }
             ([IO.File]::ReadAllText($summary)).Trim() | Should -BeExactly $expected
             $gate.Value | Should -Match 'WORKER_RUN_ID: \$\{\{ steps\.worker\.outputs\.run_id \}\}'
         } finally {
@@ -329,10 +331,11 @@ const publish = () => run(github, context, core, { env }, () => assert.fail('Ski
   assert.equal(checks[0].head_sha, head);
   assert.equal(checks[0].conclusion, 'success');
   assert.equal(checks[0].output.summary, summaries[0]);
-  assert.match(summaries[0], /Prior AI verdict retained.*Full PR localization verification passed/);
+  const retained = '## Localization · Review\n\n**AI review skipped. Prior AI verdict retained.**\n\nCoverage: Delta — no in-scope files changed since the last completed review. ';
+  assert.equal(summaries[0], retained + 'Full PR localization verification passed.');
   env.HAS_RESOURCES = 'false';
   await publish();
-  assert.match(summaries[1], /Prior AI verdict retained.*No localization files changed/);
+  assert.equal(summaries[1], retained + 'No localization files changed in the full PR diff.');
   pull.head.sha = 'd'.repeat(40);
   await assert.rejects(publish(), /head or base changed/);
   pull.head.sha = head;

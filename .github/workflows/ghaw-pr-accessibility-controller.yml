@@ -28,7 +28,7 @@ jobs:
           script: |
             const { pathToFileURL } = require('node:url');
             const { nativeBuildsSkipped, validateCiRun, validateCiPull } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/skills/ghaw-pr-security/scripts/security-review.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/skills/pr-security/scripts/security-review.mjs`));
             const { relevantPath } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/build/scripts/ci-accessibility-scope.mjs`));
             const source = context.payload.workflow_run;

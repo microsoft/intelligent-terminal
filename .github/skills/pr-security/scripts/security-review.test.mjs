@@ -160,6 +160,9 @@ test('controller reports execution status on the admitted PR commit, not the wor
     assert.equal(calls[0].head_sha, HEAD);
     assert.equal(calls[1].check_run_id, 1234);
     assert.equal(calls[1].conclusion, expected);
+    assert.ok(calls[1].output.summary.startsWith('## Security · Review\n\n'));
+    if (expected === 'failure' && report !== 'success')
+      assert.match(calls[1].output.summary, /Publication incomplete/);
     assert(calls[0].details_url.endsWith('/actions/runs/456'));
     const diagnosticRun = process.env.DIAGNOSTIC_RUN_URL ? '789' : '456';
     assert(calls[1].details_url.endsWith(`/actions/runs/${expected === 'neutral' ? diagnosticRun : '456'}`));
@@ -295,7 +298,7 @@ test('all controller stages load workflow code when the PR base predates the rev
   writeFileSync(source, 'fn value() -> usize { 2 }\n');
   const head = commit('Reviewed source change');
   git(['checkout', '--quiet', 'main']);
-  const scripts = join(root, '.github', 'skills', 'ghaw-pr-security', 'scripts');
+  const scripts = join(root, '.github', 'skills', 'pr-security', 'scripts');
   mkdirSync(scripts, { recursive: true });
   const helper = join(scripts, 'security-review.mjs');
   writeFileSync(helper, readFileSync(new URL('./security-review.mjs', import.meta.url)));
@@ -547,6 +550,11 @@ test('actual PR report publisher verifies per-finding parent chains, idempotence
       if (variant === 'missing-token') authored = authored.replace('{{commit:2}}', '—');
       if (variant === 'duplicate-token') authored = authored.replace('{{commit:2}}', '{{commit:1}}');
       if (variant === 'unknown-token') authored = authored.replace('{{commit:2}}', '{{commit:9}}');
+      const outcome = mode === 'same-repair'
+        ? '**Proposed fixes committed — validate the changes and review remaining advice.**'
+        : mode === 'same-unpublished' ? '**⚠️ Action needed: review the findings below. No fixes committed.**'
+          : '**No source findings. Check coverage below.**';
+      const prefix = `${header.join('\n')}\n\n## Security · Review\n\n${outcome}\n\nFull source review · [Workflow run](https://github.com/owner/repo/actions/runs/123)`;
       const bound = mode === 'same-repair'
         ? authored.replace('{{commit:1}}', `[${'4'.repeat(12)}](https://github.com/owner/repo/commit/${'4'.repeat(40)})`)
           .replace('{{commit:2}}', `[${'3'.repeat(12)}](https://github.com/owner/repo/commit/${'3'.repeat(40)})`)
@@ -554,6 +562,7 @@ test('actual PR report publisher verifies per-finding parent chains, idempotence
       const publish = async args => {
         writes++;
         assert.deepEqual(args.body.split('\n', 4), header);
+        assert.ok(args.body.startsWith(prefix));
         assert(args.body.includes(bound), 'agent Markdown survives publication except for literal commit-token binding');
         assert(!args.body.includes('{{commit:'));
         assert(!args.body.includes('Fixed and validated'));
@@ -574,7 +583,7 @@ test('actual PR report publisher verifies per-finding parent chains, idempotence
         },
         paginate: async () => existing ? [{ id: 7, user: { login: 'github-actions[bot]' },
           body: variant === 'same-body'
-            ? `${header.join('\n')}\n${mode === 'same-repair' ? '**Outcome: proposed fixes committed.**' : '**Outcome: review completed; findings are reported below.**'}\n\n${bound}\n\nReviewed commit: \`${HEAD}\`\n\nWorkflow: https://github.com/owner/repo/actions/runs/123`
+            ? `${prefix}\n\n${bound}\n\nReviewed commit: \`${HEAD}\``
             : '<!-- ghaw-pr-security --> old report' }] : [],
       };
       const run = () => execute(name => {
@@ -1440,7 +1449,8 @@ test('accessibility checkpoints require confirmed repair delivery or successful 
       EXPECTED_BASE_SHA: BASE, COMPARISON_BASE_SHA: BASE, PUBLISH_DEEP: String(success),
       PUSH_REQUESTED: String(requested), PUSHED_SHA: receipt, DEEP_MODE: 'delta' };
     const require = module => module === 'node:fs' ? {
-      lstatSync: () => ({ isFile: () => true, size: 12 }), readFileSync: () => 'Deep review',
+      lstatSync: () => ({ isFile: () => true, size: 12 }),
+      readFileSync: path => path.endsWith('final.json') ? '{"findings":[]}' : 'Deep review',
     } : workflowRequire(module);
     await executeAccessibilityScript(script)(github, context, { env }, {}, require);
     assert.equal(writes.length, count);
@@ -1744,7 +1754,7 @@ test('full-index repair digests survive differing repository abbreviations and k
     assert.match(approved.patch, /index [0-9a-f]{40}\.\.[0-9a-f]{40} 100644/);
     const candidate = repairCandidate(scope, path);
     const proposal = { ...candidate, review: {
-      status: 'source-pass', reviewer: 'ghaw-pr-security-reviewer',
+      status: 'source-pass', reviewer: 'pr-security-reviewer',
       headSha: head, patchSha256: approved.patchSha256, evidence: 'Independent exact-patch fixture review.',
     } };
     for (const abbreviation of ['7', '9', '40']) {
@@ -1859,7 +1869,7 @@ test('canonical repair publishes an unbuilt untested source-approved proposal us
       checks: [
         { name: 'deterministic-scope', status: 'pass', headSha: head, evidence: 'Immutable scope.' },
       ],
-      review: { status: 'source-pass', reviewer: 'ghaw-pr-security-reviewer', headSha: head, patchSha256: digest, evidence: 'Independent exact-patch source review. Tests have not run.' },
+      review: { status: 'source-pass', reviewer: 'pr-security-reviewer', headSha: head, patchSha256: digest, evidence: 'Independent exact-patch source review. Tests have not run.' },
       findings: [{
         rule: 'session-route-target-binding', severity: 'high', confidence: 'high', category: 'session-routing',
         file: path, startLine: 1, endLine: 1, observed: 'Bypassed binding.', expected: 'Bound owner.', impact: 'Wrong-pane mutation.',
@@ -1987,7 +1997,7 @@ function repairScopeWithStatus(status) {
 function repairCandidate(current, path, line = 1) {
   return {
     ...createReportTemplate(current), summary: 'Localized production repair candidate.', summaryMarkdown: PROPOSAL_MD,
-    review: { status: 'pending', reviewer: 'ghaw-pr-security-reviewer', evidence: 'Awaiting independent source review.' },
+    review: { status: 'pending', reviewer: 'pr-security-reviewer', evidence: 'Awaiting independent source review.' },
     findings: [{
       rule: 'session-route-target-binding', severity: 'high', confidence: 'high', category: 'session-routing',
       file: path, startLine: line, endLine: line,
@@ -2019,7 +2029,7 @@ test('test target guard applies to candidate, proposal, final and actual patch, 
     const candidate = repairCandidate(current, path);
     assert.throws(() => validateCandidate(candidate, current), /test-only repair target/);
     const proposal = { ...candidate, review: {
-      status: 'source-pass', reviewer: 'ghaw-pr-security-reviewer', headSha: HEAD,
+      status: 'source-pass', reviewer: 'pr-security-reviewer', headSha: HEAD,
       patchSha256: createHash('sha256').update(patch).digest('hex'), evidence: 'Independent source review fixture.',
     } };
     assert.throws(() => validateProposal(proposal, current), /test-only repair target/);
@@ -2079,7 +2089,7 @@ test('native writes and staging reject test targets without changing bytes or in
     const repaired = source.replace('base', 'owner bound');
     const result = writeSecurityRepair(current, workspace, production, repaired);
     const proposal = { ...candidate, review: {
-      status: 'source-pass', reviewer: 'ghaw-pr-security-reviewer', headSha: head,
+      status: 'source-pass', reviewer: 'pr-security-reviewer', headSha: head,
       patchSha256: result.patchSha256, evidence: 'Fixture approval; semantic ownership is not mechanically classified.',
     } };
     assert.doesNotThrow(() => validateProposal(proposal, current));
@@ -2127,7 +2137,7 @@ test('unrelated unchanged line cannot authorize an automatic repair', () => {
     }]);
   const candidate = {
     ...createReportTemplate(current), summary: 'Repair candidate.', summaryMarkdown: PROPOSAL_MD,
-    review: { status: 'pending', reviewer: 'ghaw-pr-security-reviewer', evidence: 'Awaiting independent review.' },
+    review: { status: 'pending', reviewer: 'pr-security-reviewer', evidence: 'Awaiting independent review.' },
     findings: [{
       rule: 'session-route-target-binding', severity: 'high', confidence: 'high', category: 'session-routing',
       file: 'tools/wta/src/master/mod.rs', startLine: 100, endLine: 100,
@@ -2141,7 +2151,7 @@ test('unrelated unchanged line cannot authorize an automatic repair', () => {
   assert.throws(() => validateCandidate(candidate, current), /immutable HEAD diff hunk/);
   const proposal = structuredClone(candidate);
   proposal.review = {
-    status: 'source-pass', reviewer: 'ghaw-pr-security-reviewer', headSha: HEAD,
+    status: 'source-pass', reviewer: 'pr-security-reviewer', headSha: HEAD,
     patchSha256: PATCH_SHA256, evidence: 'Independent exact-patch review.',
   };
   assert.throws(() => validateProposal(proposal, current), /immutable HEAD diff hunk/);
@@ -2373,7 +2383,7 @@ test('trusted Git scope binds exact changes, deletion mapping, renames, modes an
     }]);
     const candidate = {
       ...createReportTemplate(current), summary: 'A localized repair candidate.',
-      review: { status: 'pending', reviewer: 'ghaw-pr-security-reviewer', evidence: 'Awaiting source review.' },
+      review: { status: 'pending', reviewer: 'pr-security-reviewer', evidence: 'Awaiting source review.' },
       findings: [{
         rule: 'session-route-target-binding', severity: 'high', confidence: 'high', category: 'session-routing',
         file: path, startLine: 100, endLine: 100, observed: 'Route.', expected: 'Owner binding.', impact: 'Wrong session.',
@@ -2385,7 +2395,7 @@ test('trusted Git scope binds exact changes, deletion mapping, renames, modes an
     assert.throws(() => validateCandidate(candidate, current), /immutable HEAD diff hunk/);
     const proposal = structuredClone(candidate);
     proposal.review = {
-      status: 'source-pass', reviewer: 'ghaw-pr-security-reviewer', headSha: head,
+      status: 'source-pass', reviewer: 'pr-security-reviewer', headSha: head,
       patchSha256: PATCH_SHA256, evidence: 'Independent exact-patch source review.',
     };
     assert.throws(() => validateProposal(proposal, current), /immutable HEAD diff hunk/);
@@ -2563,9 +2573,9 @@ test('repair uses trusted fixed reviewer orchestration', () => {
   assert(repair.includes('watchdog-timeout: 600'));
   assert(repair.includes('max-retries: 0'));
   assert(repair.includes('install_copilot_cli.sh" 1.0.90'));
-  assert(repair.includes('git show "$TRUSTED_SHA:.github/skills/ghaw-pr-security/scripts/security-review-driver.mjs"'));
+  assert(repair.includes('git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/security-review-driver.mjs"'));
   assert(!repair.includes('## agent:'));
-  for (const name of ['ghaw-pr-security', 'ghaw-pr-security-reviewer']) {
+  for (const name of ['pr-security', 'pr-security-reviewer']) {
     const profile = readFileSync(new URL(`../../../agents/${name}.agent.md`, import.meta.url), 'utf8');
     const header = profile.split('---')[1];
     assert(header.includes('tools:'));
@@ -2686,7 +2696,7 @@ test('independently source-reviewed HIGH proposals are final publishable reports
     ],
     review: {
       status: 'source-pass',
-      reviewer: 'ghaw-pr-security-reviewer',
+      reviewer: 'pr-security-reviewer',
       headSha: HEAD,
       patchSha256: PATCH_SHA256,
       evidence: 'Independent exact-patch source review returned SOURCE_PASS. Tests have not run.',
@@ -2736,7 +2746,7 @@ test('independently source-reviewed HIGH proposals are final publishable reports
   assert.throws(() => validateProposal({ ...proposal, extra: {} }, current), /unsupported fields/);
   const pending = structuredClone(proposal);
   pending.review = {
-    status: 'pending', reviewer: 'ghaw-pr-security-reviewer',
+    status: 'pending', reviewer: 'pr-security-reviewer',
     evidence: 'Trusted driver must launch the independent reviewer.',
   };
   assert.equal(validateCandidate(pending, current).review.status, 'pending');
@@ -3077,7 +3087,7 @@ test('rejects patch paths without a matching proposed finding', () => {
     ],
     review: {
       status: 'source-pass',
-      reviewer: 'ghaw-pr-security-reviewer',
+      reviewer: 'pr-security-reviewer',
       headSha: HEAD,
       patchSha256: PATCH_SHA256,
       evidence: 'Independent exact-patch source review returned SOURCE_PASS.',
@@ -3182,7 +3192,7 @@ test('authored proposal Markdown requires exactly one known token for each propo
   const current = repairScope();
   const candidate = {
     ...report(), mode: 'repair', scopeSha256: current.scopeSha256, summaryMarkdown: PROPOSAL_MD,
-    review: { status: 'source-pass', reviewer: 'ghaw-pr-security-reviewer', headSha: HEAD,
+    review: { status: 'source-pass', reviewer: 'pr-security-reviewer', headSha: HEAD,
       patchSha256: PATCH_SHA256, evidence: 'Independent source review; tests have not run.' },
     findings: [tableFinding('proposal-token', 'high', 'proposed')],
     patch: [{ path: 'tools/wta/src/master/mod.rs', summary: 'Restore owner binding.' }],
@@ -3238,7 +3248,7 @@ test('candidate disposition cannot claim Fixed or promote proposed source review
   const input = {
     ...report(), scopeSha256: current.scopeSha256, mode: 'repair',
     checks: report().checks,
-    review: { status: 'pending', reviewer: 'ghaw-pr-security-reviewer', evidence: 'Independent source review has not run.' },
+    review: { status: 'pending', reviewer: 'pr-security-reviewer', evidence: 'Independent source review has not run.' },
     findings: [tableFinding('proposed-owner-binding', 'high', 'proposed')],
     patch: [{ path: 'tools/wta/src/master/mod.rs', summary: 'Restore binding.' }],
   };

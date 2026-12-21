@@ -190,6 +190,9 @@ native gate rejects model-authored PASS claims, verifies the complete candidate
 against its recipe, and adds the trusted attestation itself.
 
 When the caller requests a human-readable Markdown summary, write it directly.
+For standalone reports, start with `## Accessibility · Deep review`, a bold
+outcome and next action, then Full or Delta scope and runtime limits. Keep
+findings visible; collapse supporting checks. Omit publisher-owned fields.
 Use its template as a presentation guide, with flexible headings and order.
 Keep the outcome in prose and actual results in a table:
 HIGH before MEDIUM before LOW, unresolved HIGH before fixed HIGH. Explain each

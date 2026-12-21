@@ -29,6 +29,7 @@ jobs:
       ci_run_attempt: ${{ steps.admission.outputs.ci_run_attempt }}
       applicable: ${{ steps.plan.outputs.applicable }}
       review_mode: ${{ steps.plan.outputs.mode }}
+      review_base_sha: ${{ steps.plan.outputs.review_base_sha }}
       worker_run_id: ${{ steps.worker.outputs.run_id }}
       worker_run_url: ${{ steps.worker.outputs.run_url }}
       worker_conclusion: ${{ steps.worker.outputs.conclusion }}
@@ -116,7 +117,7 @@ jobs:
             const applicable = process.env.APPLICABLE === 'true' || plan.mode !== 'full';
             core.setOutput('applicable', String(applicable));
             if (!applicable) await core.summary.addRaw(
-              '## Performance review\n\nNo performance-sensitive product source changed; agent inference skipped.\n\n- AI Credits: **0**'
+              '## Performance · Review\n\n**Review skipped — no performance-sensitive product source changed.**\n\n- AI Credits: **0**'
             ).write();
 
       - name: Dispatch and wait for isolated worker
@@ -283,23 +284,22 @@ jobs:
                 }
                 const agentJob = jobs.find(job => job.name === "agent");
                 const skipping = process.env.REVIEW_MODE === "skip";
-                const completed = skipping
-                  ? agentJob?.conclusion === "skipped" &&
-                    jobs.find(job => job.name === "prepare")?.conclusion === "success" &&
-                    jobs.find(job => job.name === "native_analysis")?.conclusion ===
-                      (process.env.NATIVE_ANALYSIS === "true" ? "success" : "skipped")
+                const nativeComplete = jobs.find(job => job.name === "native_analysis")?.conclusion ===
+                  (process.env.NATIVE_ANALYSIS === "true" ? "success" : "skipped");
+                const completed = nativeComplete && (skipping
+                  ? agentJob?.conclusion === "skipped" && jobs.find(job => job.name === "prepare")?.conclusion === "success"
                   : agentJob?.conclusion === "success" && agentJob.steps?.some(step =>
-                    step.name === "Execute GitHub Copilot CLI" && step.conclusion === "success");
+                    step.name === "Execute GitHub Copilot CLI" && step.conclusion === "success"));
                 if (!completed) {
                   if (++completedReads < 3) {
                     core.warning(`Worker ${run.id} completed, but required job results are not yet visible; re-reading.`);
                     await new Promise(resolve => setTimeout(resolve, 2000));
                     continue;
                   }
-                  throw new Error(`Worker ${run.id} did not complete ${skipping ? "native checks for the planned AI skip" : "the agent execution step"}.`);
+                  throw new Error(`Worker ${run.id} did not complete ${skipping ? "native checks for the planned AI skip" : "the agent execution step or required native checks"}.`);
                 }
                 if (skipping) await core.summary.addRaw(
-                  '## Performance review\n\nNo in-scope changes; prior verdict retained. Worker preparation and applicable native checks completed.\n\n- AI Credits: **0**'
+                  '## Performance · Review\n\n**AI review skipped — no in-scope changes; prior verdict retained.**\n\nWorker preparation and applicable native checks completed.\n\n- AI Credits: **0**'
                 ).write();
                 return;
               }
@@ -329,6 +329,7 @@ jobs:
         env:
           RUN_OUTCOME: ${{ needs.performance-review.result }}
           REVIEW_MODE: ${{ needs.performance-review.outputs.review_mode }}
+          REVIEW_BASE_SHA: ${{ needs.performance-review.outputs.review_base_sha }}
           REVIEWED_HEAD_SHA: ${{ needs.performance-review.outputs.head_sha }}
           EXPECTED_BASE_SHA: ${{ needs.performance-review.outputs.base_sha }}
           EXPECTED_BASE_REF: ${{ needs.performance-review.outputs.base_ref }}
@@ -346,6 +347,9 @@ jobs:
             const fs = require("fs");
             const runAttempt = process.env.GITHUB_RUN_ATTEMPT;
             if (!/^[1-9][0-9]*$/.test(runAttempt ?? "")) throw new Error("Missing valid controller run attempt.");
+            const title = "## Performance · Review";
+            const executed = process.env.RUN_OUTCOME === "success" && process.env.WORKER_CONCLUSION === "success" &&
+              Boolean(process.env.WORKER_RUN_ID);
             if (process.env.REVIEW_MODE === "skip") {
               const { data: pr } = await github.rest.pulls.get({
                 ...context.repo, pull_number: Number(process.env.PR_NUMBER)
@@ -355,14 +359,14 @@ jobs:
                 core.warning("Incremental skip check not published: PR head or base changed.");
                 return;
               }
-              const conclusion = process.env.RUN_OUTCOME;
-              const native = conclusion === "success" ? "Applicable native checks completed." :
-                "Applicable native checks did not complete successfully; see the controller run.";
+              const conclusion = executed ? "success" : "failure";
+              const native = executed ? "AI review skipped — applicable native checks completed." :
+                "Checks incomplete — inspect the controller run and retry.";
               await github.rest.checks.create({
                 ...context.repo, name: "Performance review", head_sha: pr.head.sha,
                 status: "completed", conclusion, details_url: process.env.CONTROLLER_RUN_URL,
                 external_id: `${context.runId}-${runAttempt}`,
-                output: { title: "AI review skipped", summary: `Prior AI verdict retained. ${native}` }
+                output: { title: "AI review skipped", summary: `${title}\n\n**${native}**\n\nPrior AI verdict retained. No new AI review.` }
               });
               return;
             }
@@ -372,7 +376,7 @@ jobs:
               path.join(process.env.GITHUB_WORKSPACE, ".github/workflows/ghaw-pr-performance/scripts/performance-review.mjs")).href);
             const { splitReviewReport, publishReviewThreads } = await import(pathToFileURL(
               path.join(process.env.GITHUB_WORKSPACE, ".github/workflows/shared/review-threads.mjs")).href);
-            let reviewSummary = "Review summary missing; see worker run";
+            let reviewSummary;
             let findings = [];
             let summaryDelivered = false;
             let head = process.env.REVIEWED_HEAD_SHA;
@@ -387,11 +391,13 @@ jobs:
                   "--dir", directory], {
                     env: process.env, timeout: 30000, stdio: "pipe"
                   });
-                ({ summary: reviewSummary, findings } = splitReviewReport(
-                  readReviewSummary(path.join(directory, ".performance-summary.md"))));
+                const report = splitReviewReport(readReviewSummary(path.join(directory, ".performance-summary.md")));
                 const recordedHead = fs.readFileSync(path.join(directory, "review-head.txt"), "utf8").trim();
                 if (!/^[0-9a-f]{40}$/.test(recordedHead)) throw new Error("Worker report head is malformed.");
-                if (process.env.RUN_OUTCOME === "success") head = recordedHead;
+                if (executed) {
+                  head = recordedHead;
+                  ({ summary: reviewSummary, findings } = report);
+                }
                 summaryDelivered = true;
               } catch (error) {
                 core.warning(`Review summary missing or unreadable: ${error.message}; see worker run`);
@@ -399,22 +405,35 @@ jobs:
             } else {
               core.warning("Review summary missing: no correlated worker run; see controller run");
             }
-            let conclusion = process.env.RUN_OUTCOME === "success" && !summaryDelivered
-              ? "action_required" : process.env.RUN_OUTCOME;
-            const summary = [
+            const complete = executed && summaryDelivered;
+            let conclusion = complete ? "success" : process.env.RUN_OUTCOME === "failure" ? "failure" : "action_required";
+            const outcome = head !== process.env.REVIEWED_HEAD_SHA
+              ? "Proposals committed — build and test them or revert the fixes."
+              : "Review completed — see findings and checks below.";
+            const scope = process.env.REVIEW_MODE === "delta" ? "Delta" : "Full";
+            const evidence = [
+              "<details>\n<summary>Execution and evidence</summary>",
               `Run outcome: **${process.env.RUN_OUTCOME}** (workflow execution, not build/test validation)`,
-              `Summary delivery: **${summaryDelivered ? "completed" : "missing or unreadable; action required"}**`,
+              `Summary delivery: **${complete ? "completed" : summaryDelivered ? "received but withheld; review incomplete" : "missing or unreadable; action required"}**`,
               `Reviewed head: \`${process.env.REVIEWED_HEAD_SHA}\``,
               process.env.CI_RUN_ID
                 ? `[Original PR CI](${context.serverUrl || "https://github.com"}/${context.repo.owner}/${context.repo.repo}/actions/runs/${process.env.CI_RUN_ID}/attempts/${process.env.CI_RUN_ATTEMPT}) — passed`
                 : "",
-              `[Controller run report](${process.env.CONTROLLER_RUN_URL})`,
               process.env.WORKER_RUN_URL
-                ? `[Agentic worker report](${process.env.WORKER_RUN_URL}) — ${process.env.WORKER_CONCLUSION}`
+                ? `[Agentic worker report](${process.env.WORKER_RUN_URL}) — ${process.env.WORKER_CONCLUSION || "unknown"}`
                 : "Agentic worker was not started or could not be correlated.",
-              "### Agent-written review",
-              reviewSummary
+              "</details>"
             ].filter(Boolean).join("\n\n");
+            const reportFor = (status, includeReview = false) => [
+              title, `**${status}**`,
+              `Coverage: ${scope} · \`${process.env.REVIEW_BASE_SHA.slice(0, 7)}\` → \`${process.env.REVIEWED_HEAD_SHA.slice(0, 7)}\` · [Controller run report](${process.env.CONTROLLER_RUN_URL})`,
+              includeReview ? reviewSummary : "", evidence
+            ].filter(Boolean).join("\n\n");
+            const reason = !process.env.WORKER_RUN_ID ? "worker not confirmed" :
+              process.env.WORKER_CONCLUSION !== "success" ? `worker ${process.env.WORKER_CONCLUSION || "status unknown"}` :
+              !executed ? "controller failed" : "summary missing or invalid";
+            const incomplete = `Review incomplete (${reason}) — inspect the run evidence and retry.`;
+            const summary = reportFor(complete ? outcome : incomplete, complete);
             const marker = "<!-- ghaw-pr-performance -->";
             const runMarker = `<!-- ghaw-pr-performance-run:${context.runId}:${runAttempt} -->`;
             const reportVersion = comment => {
@@ -444,7 +463,7 @@ jobs:
             };
             if (newerReport(await readExistingReport())) {
               core.warning("Older controller result skipped: a newer run already owns the Conversation report.");
-              await core.summary.addRaw(`${summary}\n\nConversation delivery: **superseded by newer run**`).write();
+              await core.summary.addRaw(reportFor("Superseded — see the newer review.")).write();
               return;
             }
             const { data: check } = await github.rest.checks.create({
@@ -455,9 +474,8 @@ jobs:
               conclusion: conclusion === "success" ? "action_required" : conclusion,
               details_url: process.env.CONTROLLER_RUN_URL,
               external_id: `${context.runId}-${runAttempt}`,
-              output: { title: "Performance review run report", summary: `${summary}\n\nConversation delivery: **pending**` }
+              output: { title: "Performance review run report", summary: reportFor(complete ? "Conversation delivery pending." : incomplete) }
             });
-            await core.summary.addRaw(summary).write();
             let currentPr;
             for (let attempt = 0; attempt < 6; attempt++) {
               ({ data: currentPr } = await github.rest.pulls.get({
@@ -467,15 +485,16 @@ jobs:
                   currentPr.head.sha !== process.env.REVIEWED_HEAD_SHA || attempt === 5) break;
               await require("timers/promises").setTimeout(2000);
             }
-            let conversationDelivery = "completed";
+            let delivered = summary;
             const existing = await readExistingReport();
             if (newerReport(existing)) {
-              conversationDelivery = "superseded by newer run";
+              delivered = reportFor("Superseded — see the newer review.");
               conclusion = "cancelled";
               core.warning("Older controller result skipped after final Conversation freshness read.");
-            } else if (currentPr.head.sha !== head) {
-              core.warning(`Conversation report skipped: reviewed result ${head} is no longer the PR head.`);
-              conversationDelivery = "skipped: expected head not observed; action required";
+            } else if (currentPr.head.sha !== head || currentPr.base.sha !== process.env.EXPECTED_BASE_SHA ||
+                       currentPr.base.ref !== process.env.EXPECTED_BASE_REF || currentPr.state !== "open" || currentPr.draft) {
+              core.warning("Conversation report skipped: PR state, head or base changed.");
+              delivered = reportFor("Review not published — PR changed; retry on the current revision.");
               if (conclusion === "success") conclusion = "action_required";
             } else {
               const state = conclusion === "success" ? "complete" : "incomplete";
@@ -483,7 +502,7 @@ jobs:
                 marker, `<!-- reviewed-head: ${process.env.REVIEWED_HEAD_SHA} -->`,
                 `<!-- comparison-base: ${process.env.COMPARISON_BASE_SHA} -->`,
                 `<!-- review-state: ${state} -->`, runMarker,
-                `## Performance review\n\n${summary.replaceAll("@", "@\u200b")}`
+                summary.replaceAll("@", "@\u200b")
               ].join("\n");
               if (body.length > 65536) throw new Error("Performance Conversation report exceeds GitHub's comment limit.");
               if (existing) {
@@ -500,8 +519,9 @@ jobs:
                   target: { ...context.repo, pull_number: Number(process.env.PR_NUMBER) },
                   head, base: process.env.EXPECTED_BASE_SHA });
             }
+            await core.summary.addRaw(delivered).write();
             await github.rest.checks.update({
               ...context.repo, check_run_id: check.id, conclusion,
-              output: { title: "Performance review run report", summary: `Conversation delivery: **${conversationDelivery}**\n\n${summary}` }
+              output: { title: "Performance review run report", summary: delivered }
             });
             if (conclusion === "action_required") throw new Error("Performance report delivery requires action.");

@@ -113,7 +113,7 @@ jobs:
           script: |
             const { pathToFileURL } = require('node:url');
             const { verifyCiSecurity } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/skills/ghaw-pr-security/scripts/security-review.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/skills/pr-security/scripts/security-review.mjs`));
             const metadata = (await github.rest.repos.get(context.repo)).data;
             if (context.ref !== `refs/heads/${metadata.default_branch}` ||
                 process.env.REQUESTED_WORKFLOW_SHA !== process.env.EXPECTED_WORKFLOW_SHA) throw Error('Untrusted worker revision.');
@@ -279,7 +279,7 @@ jobs:
           EXPECTED_WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
           node --input-type=module -e '
-            import { verifyCiSecurity } from "./.github/skills/ghaw-pr-security/scripts/security-review.mjs";
+            import { verifyCiSecurity } from "./.github/skills/pr-security/scripts/security-review.mjs";
             verifyCiSecurity({
               producerJob: "native / Native accessibility / Native Axe.Windows smoke",
               artifactNames: (run, producer) => [`ci-accessibility-native-${run.id}-${producer.run_attempt}`]
@@ -344,19 +344,43 @@ jobs:
               /^[0-9a-f]{40}$/.test(PUSHED_SHA) && PUSHED_SHA !== EXPECTED_HEAD_SHA;
             const liveHead = pushDelivered ? PUSHED_SHA : EXPECTED_HEAD_SHA;
             const url = `${context.serverUrl}/${repository}/actions/runs/${context.runId}`;
+            const routes = {
+              Related: 'Related — deep review applies.',
+              Uncertain: 'Uncertain — deep review is needed to assess the impact.',
+              None: 'No relevant changes — deep review skipped.',
+            };
+            const sourceOutcome = (reviewed, mode) => {
+              if (!Array.isArray(reviewed)) throw Error('Missing accessibility findings.');
+              if (!reviewed.length) return mode === 'delta'
+                ? 'No source findings in this delta. Check prior findings and runtime limits below.'
+                : 'No source findings. See runtime coverage limits below.';
+              const counts = ['HIGH', 'MEDIUM', 'LOW'].map(level => {
+                const count = reviewed.filter(f => f.severity === level).length;
+                return count ? `${count} ${level}` : '';
+              }).filter(Boolean).join(', ');
+              const action = reviewed.every(f => f.disposition === 'fixed')
+                ? 'Review and test the repairs' : 'Review findings and next steps';
+              return `${action}: ${counts}${mode === 'delta' ? ' in this delta' : ''}.`;
+            };
             const publish = async (workflow, mode, path, limit, verdict = '') => {
               const stat = lstatSync(path);
               if (!stat.isFile() || stat.size > limit) throw Error('Invalid accessibility checkpoint evidence.');
               const raw = readFileSync(path, 'utf8').trim();
               const deep = workflow === 'ghaw-pr-accessibility';
               const { summary: report, findings } = deep ? splitReviewReport(raw) : { summary: raw };
-              if (!report) throw Error('Missing accessibility checkpoint evidence.');
+              if (!report || !['full', 'delta'].includes(mode) || (!deep && !Object.hasOwn(routes, verdict)))
+                throw Error('Missing accessibility checkpoint evidence.');
+              const reviewed = deep ? JSON.parse(readFileSync('checkpoint/deep/final.json', 'utf8')).findings : [];
+              const outcome = deep ? sourceOutcome(reviewed, mode) : routes[verdict];
               const existing = selectReviewComment(comments, workflow, repository);
               const body = [`<!-- ${workflow} -->`, `<!-- reviewed-head: ${EXPECTED_HEAD_SHA} -->`,
                 `<!-- comparison-base: ${COMPARISON_BASE_SHA} -->`, '<!-- review-state: complete -->',
-                ...(verdict ? [`<!-- accessibility-route: ${verdict} -->`, '', `Triage verdict: **${verdict}**.`] : []),
-                '', `Accessibility ${mode} review · [workflow run](${url})`, '',
-                report.replaceAll('@', '&#64;')].join('\n');
+                ...(deep ? [] : [`<!-- accessibility-route: ${verdict} -->`]),
+                '', `## Accessibility · ${deep ? 'Deep review' : 'Triage'}`, '', `**${outcome}**`, '',
+                `Coverage: ${mode === 'full' ? 'Full' : 'Delta'} · [workflow run](${url})`, '',
+                ...(deep && reviewed.length ? [report.replaceAll('@', '&#64;')] : [
+                  '<details>', `<summary>${deep ? 'Evidence and runtime limits' : 'Diff assessment and candidate files'}</summary>`,
+                  '', report.replaceAll('@', '&#64;'), '', '</details>'])].join('\n');
               const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: target.issue_number });
               if (pr.state !== 'open' || pr.draft || pr.head.sha !== liveHead || pr.base.sha !== EXPECTED_BASE_SHA)
                 throw Error('PR changed before accessibility checkpoint publication.');
@@ -364,7 +388,6 @@ jobs:
               else await github.rest.issues.createComment({ ...target, body });
               if (deep && liveHead === EXPECTED_HEAD_SHA && findings.length) {
                 try {
-                  const { findings: reviewed } = JSON.parse(readFileSync('checkpoint/deep/final.json', 'utf8'));
                   const eligible = findings.flatMap(candidate => {
                     if (candidate.side !== 'RIGHT') return [];
                     const matches = reviewed.filter(finding => finding.severity === candidate.severity &&
@@ -530,7 +553,9 @@ post-steps:
         --producer-outcome "$PRODUCER_OUTCOME" --safe-outputs "$GH_AW_SAFE_OUTPUTS"
   - name: Display delivered deep review
     if: always() && steps.actual-output.outcome == 'success'
-    run: cat "Generated Files/$ACCESSIBILITY_RUN/deep-summary.md" >> "$GITHUB_STEP_SUMMARY"
+    run: |
+      printf '## Accessibility · Deep review\n\n**Draft only — validation and publication are pending.**\n\n' >> "$GITHUB_STEP_SUMMARY"
+      cat "Generated Files/$ACCESSIBILITY_RUN/deep-summary.md" >> "$GITHUB_STEP_SUMMARY"
 
   - name: Remove verified framework configuration changes
     shell: bash
@@ -689,7 +714,9 @@ do not request a comment or claim remote publication.
 
 Write `Generated Files/${{ env.ACCESSIBILITY_RUN }}/deep-summary.md` directly as
 non-empty UTF-8 Markdown within 32 KiB. This template is a presentation guide;
-headings and section order are flexible.
+headings and section order are flexible. The publisher supplies the stage,
+outcome, coverage and disclosure. Write only its contents, without another
+banner, coverage label or details wrapper. Keep any inline nominations last.
 
 ```markdown
 ## Outcome

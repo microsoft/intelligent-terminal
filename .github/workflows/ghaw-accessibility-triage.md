@@ -86,7 +86,9 @@ post-steps:
         --producer-outcome "$PRODUCER_OUTCOME" --safe-outputs "$GH_AW_SAFE_OUTPUTS"
   - name: Display delivered triage
     if: always() && steps.actual-output.outcome == 'success'
-    run: cat "Generated Files/$ACCESSIBILITY_RUN/triage.md" >> "$GITHUB_STEP_SUMMARY"
+    run: |
+      printf '## Accessibility · Triage\n\n**Routing evidence only — see the effective route in the PR.**\n\n' >> "$GITHUB_STEP_SUMMARY"
+      cat "Generated Files/$ACCESSIBILITY_RUN/triage.md" >> "$GITHUB_STEP_SUMMARY"
   - name: Preserve original triage even when invalid
     if: always()
     uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -130,6 +132,8 @@ Short explanation of the diff's accessibility relevance or uncertainty.
 ```
 
 The first line must be exactly `# Related`, `# None`, or `# Uncertain`.
+Keep this handoff free of PR headings, verdict banners and details wrappers.
+The publisher shows the effective route separately from this diff assessment.
 List candidate changed file paths as backtick bullets; Related needs at least
 one. None may omit candidates. Uncertain retains the doubt and any candidate
 paths without more triage investigation. None skips the deep model review only;

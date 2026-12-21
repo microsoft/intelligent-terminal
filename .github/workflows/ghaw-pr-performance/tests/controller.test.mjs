@@ -239,11 +239,12 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
     outcome = 'success', comments = [], failComment = false, commentSequence, headSequence,
     store = { comments: structuredClone(comments) }, runId = 100, runAttempt = '1',
     workerRunId = '101', afterCommentRead, reviewMode = 'full', currentBase = 'b'.repeat(40), currentBaseRef = 'main',
-    createReviewComment } = {}) {
+    workerConclusion = outcome, createReviewComment } = {}) {
     const root = temporaryDirectory('performance-delivery-');
     const checks = [];
     const posted = [];
     const warnings = [];
+    const summaries = [];
     let initialConclusion;
     let commentRead = 0;
     let headRead = 0;
@@ -302,22 +303,23 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
         },
     } : name === 'timers/promises' ? { async setTimeout(delay) { assert.equal(delay, 2000); } } : nativeRequire(name);
     const core = { warning(message) { warnings.push(message); },
-        summary: { addRaw() { return this; }, async write() {} } };
+        summary: { addRaw(text) { summaries.push(text); return this; }, async write() {} } };
     let error;
     try {
         await reportScript(github, { repo: { owner: 'owner', repo: 'repo' }, runId }, core, {
             env: { GITHUB_RUN_ATTEMPT: runAttempt, GITHUB_WORKSPACE: process.cwd(), RUNNER_TEMP: root,
                 PR_NUMBER: '42', WORKER_RUN_ID: workerRunId, RUN_OUTCOME: outcome, REVIEW_MODE: reviewMode,
+                REVIEW_BASE_SHA: (reviewMode === 'delta' ? 'd' : 'c').repeat(40),
                 REVIEWED_HEAD_SHA: 'a'.repeat(40), COMPARISON_BASE_SHA: 'c'.repeat(40),
                 EXPECTED_BASE_SHA: 'b'.repeat(40), EXPECTED_BASE_REF: 'main',
                 CI_RUN_ID: '99', CI_RUN_ATTEMPT: '3',
                 CONTROLLER_RUN_URL: `https://github.com/owner/repo/actions/runs/${runId}`,
                 WORKER_RUN_URL: workerRunId ? 'https://github.com/owner/repo/actions/runs/101' : '',
-                WORKER_CONCLUSION: workerRunId ? outcome : '' },
+                WORKER_CONCLUSION: workerRunId ? workerConclusion : '' },
         }, require);
     } catch (caught) { error = caught; }
     finally { fs.rmSync(root, { recursive: true, force: true }); }
-    return { check: checks[0], checks, posted, warnings, initialConclusion, error, headRead, store };
+    return { check: checks[0], checks, posted, warnings, summaries, initialConclusion, error, headRead, store };
 }
 
 test('inline delivery failure preserves the published finding and successful report check', async () => {
@@ -492,6 +494,40 @@ test('failed reviews still publish their failure even without a correlated worke
     }
 });
 
+test('a downloaded clean draft cannot override cancellation, failure or incomplete execution (#1529)', async () => {
+    const draft = '✅ No action needed\n\nNo actionable findings.\n```gh-aw-review-threads\n' +
+        JSON.stringify([{ id: 'sample', severity: 'HIGH', path: 'tools/wta/src/master/mod.rs',
+            side: 'RIGHT', line: 2, message: 'Do not post.' }]) + '\n```';
+    for (const [outcome, workerConclusion] of [['failure', 'cancelled'], ['failure', 'failure'],
+        ['failure', 'success'], ['success', 'cancelled'], ['success', '']]) {
+        let threads = 0;
+        const result = await reportRun(draft, { outcome, workerConclusion, reviewMode: 'delta',
+            createReviewComment() { threads++; } });
+        assert.equal(threads, 0);
+        assert.equal(result.check.conclusion, outcome === 'failure' ? 'failure' : 'action_required');
+        const body = result.posted[0].body;
+        assert.equal(body.split('\n')[3], '<!-- review-state: incomplete -->');
+        for (const text of [body, result.check.output.summary, result.summaries[0]]) {
+            assert.match(text, /## Performance · Review\n\n\*\*Review incomplete .*retry\.\*\*\n\nCoverage: Delta · `ddddddd` → `aaaaaaa`/);
+            assert.match(text, /received but withheld/);
+            assert.match(text, /actions\/runs\/99\/attempts\/3/);
+            assert.match(text, /actions\/runs\/101/);
+            assert.doesNotMatch(text, /No action|Do not post|gh-aw-review-threads/);
+        }
+        if (workerConclusion === 'cancelled') assert.match(body, /\*\*Review incomplete \(worker cancelled\)/);
+    }
+});
+
+test('a completed delta preserves an unanchored finding and describes only the AI range', async () => {
+    const finding = '| MEDIUM | Shared caller | Repeated enumeration |';
+    const result = await reportRun(finding, { reviewMode: 'delta' });
+    const body = result.posted[0].body;
+    assert.equal(body.split('\n')[3], '<!-- review-state: complete -->');
+    assert.match(body, /## Performance · Review\n\n\*\*Review completed .*?\*\*\n\nCoverage: Delta · `ddddddd` → `aaaaaaa`/);
+    assert.ok(body.indexOf(finding) > 0 && body.indexOf(finding) < body.indexOf('<details>'));
+    assert.doesNotMatch(body, /No action needed/);
+});
+
 test('controller delivers the agent table, separate commit links and one shared notice unchanged', async () => {
     const markdown = '| Severity | Commit |\n| HIGH | [first](/commit/111) |\n| HIGH | [second](/commit/222) |\n\n' +
         'Proposed fixes committed without build/test. The original reviewer owns validation and may revert the fix commit.\n';
@@ -505,7 +541,9 @@ test('controller delivers the agent table, separate commit links and one shared 
         `<!-- comparison-base: ${'c'.repeat(40)} -->`, '<!-- review-state: complete -->',
         '<!-- ghaw-pr-performance-run:100:1 -->',
     ]);
-    assert.ok(result.posted[0].body.endsWith(markdown));
+    assert.match(result.posted[0].body, /## Performance · Review\n\n\*\*Proposals committed .*revert the fixes\.\*\*\n\nCoverage: Full/);
+    assert.ok(result.posted[0].body.includes(markdown));
+    assert.ok(result.posted[0].body.indexOf(markdown) < result.posted[0].body.indexOf('<details>'));
     assert.equal(result.posted[0].body.match(/without build\/test/g).length, 1);
     assert.doesNotMatch(result.posted[0].body, /Validated repair|review result: \*\*fixed/);
     assert.match(result.posted[0].body, /workflow execution, not build\/test validation/);
@@ -519,24 +557,29 @@ test('failed comment delivery never leaves green and report transport suppresses
     const safe = await reportRun('Mention @copilot in source.\n');
     assert.match(safe.posted[0].body, /@\u200bcopilot/);
     assert.doesNotMatch(safe.posted[0].body, /@copilot/);
-    assert.ok(safe.check.output.summary.endsWith('Mention @copilot in source.\n'));
+    assert.ok(safe.check.output.summary.includes('Mention @copilot in source.\n'));
 });
 
 test('missing, invalid UTF-8 or malformed report head cannot produce green', async () => {
     for (const [markdown, options] of [[undefined, {}], [' \t\r\n', {}], [Buffer.from([0xff]), {}],
-        ['Summary\n', { recordedHead: 'invalid' }]]) {
+        ['✅ No action needed\n', { recordedHead: 'invalid' }]]) {
         const result = await reportRun(markdown, options);
         assert.equal(result.check.conclusion, 'action_required');
         assert.equal(result.warnings.length, 1);
         assert.match(result.error.message, /delivery requires action/);
+        assert.match(result.posted[0].body, /<!-- review-state: incomplete -->/);
+        assert.doesNotMatch(result.posted[0].body, /No action needed/);
     }
 });
 
 test('newer PR head is not overwritten; a known pushed head may propagate briefly', async () => {
-    const stale = await reportRun('Older findings.\n', { currentHead: 'c'.repeat(40) });
-    assert.equal(stale.posted.length, 0);
-    assert.equal(stale.check.conclusion, 'action_required');
-    assert.match(stale.error.message, /delivery requires action/);
+    for (const drift of [{ currentHead: 'c'.repeat(40) }, { currentBase: 'c'.repeat(40) }, { currentBaseRef: 'release' }]) {
+        const stale = await reportRun('Older findings.\n', drift);
+        assert.equal(stale.posted.length, 0);
+        assert.equal(stale.check.conclusion, 'action_required');
+        assert.doesNotMatch(stale.check.output.summary, /Older findings/);
+        assert.match(stale.error.message, /delivery requires action/);
+    }
     const converging = await reportRun('Pushed proposal.\n', {
         recordedHead: 'b'.repeat(40), headSequence: ['a'.repeat(40), 'b'.repeat(40)],
     });
@@ -649,7 +692,8 @@ async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchE
         assert.equal(method, 'jobs');
         assert.equal(value.run_id, 101);
         const index = read('jobs');
-        return jobsSequence?.[Math.min(index, jobsSequence.length - 1)] ?? [agent];
+        return jobsSequence?.[Math.min(index, jobsSequence.length - 1)] ?? [agent,
+            { name: 'native_analysis', conclusion: nativeAnalysis === 'true' ? 'success' : 'skipped' }];
     } };
     let error;
     try {
@@ -717,13 +761,16 @@ test('controller bounds transient read retries and does not retry permanent read
 
 test('controller waits for completed agent-step visibility but still rejects missing execution', async () => {
     const { agent } = await workerRun();
-    const delayed = await workerRun({ jobsSequence: [[], [{ ...agent, steps: [] }], [agent]] });
+    const native = { name: 'native_analysis', conclusion: 'success' };
+    const delayed = await workerRun({ jobsSequence: [[], [{ ...agent, steps: [] }], [agent, native]] });
     assert.equal(delayed.error, undefined);
     assert.equal(delayed.reads.jobs, 3);
     assert.equal(delayed.warnings.length, 2);
     const missing = await workerRun({ jobsSequence: [[]] });
     assert.match(missing.error.message, /did not complete the agent execution step/);
     assert.equal(missing.reads.jobs, 3);
+    const skipped = await workerRun({ jobsSequence: [[agent, { ...native, conclusion: 'skipped' }]] });
+    assert.match(skipped.error.message, /required native checks/);
 });
 
 test('planned AI skip succeeds only with preparation and the expected native result', async () => {
@@ -748,7 +795,7 @@ test('controller handles a cancellation conflict only when the worker actually c
     const overdue = { name: 'activation', status: 'in_progress', started_at: '2000-01-01T00:00:00Z' };
     const { agent } = await workerRun();
     const completed = await workerRun({ runSequence: [{ status: 'in_progress' }, { status: 'completed' }],
-        jobsSequence: [[overdue], [agent]], cancelError: 409 });
+        jobsSequence: [[overdue], [agent, { name: 'native_analysis', conclusion: 'success' }]], cancelError: 409 });
     assert.equal(completed.error, undefined);
     assert.equal(completed.outputs.conclusion, 'success');
     assert.equal(completed.calls.filter(([name]) => name === 'cancel').length, 1);

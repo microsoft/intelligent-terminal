@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { admitPerformanceCi, preparePrDiagnostics, scopePerformanceDiagnostics, validatePerformanceArtifacts, validatePerformanceFiles, validatePerformanceResult, verifyPerformanceCi } from '../scripts/performance-ci.mjs';
-import { CI_DEFINITION_PATHS } from '../../../skills/ghaw-pr-security/scripts/security-review.mjs';
+import { CI_DEFINITION_PATHS } from '../../../skills/pr-security/scripts/security-review.mjs';
 
 function fixture() {
     const head = 'a'.repeat(40), base = 'b'.repeat(40), trusted = 'c'.repeat(40), merge = 'd'.repeat(40);

@@ -21,7 +21,7 @@ tools:
 Perform one evidence-based security review of the immutable pull request
 revision supplied by the caller.
 
-Use `.github/skills/ghaw-pr-security/SKILL.md` as the complete review procedure.
+Use `.github/skills/pr-security/SKILL.md` as the complete review procedure.
 The caller workflow selects the mode and is authoritative for immutable
 revision, available tools, edit allowlist, output path, independent-review
 requirement, and publication contract.

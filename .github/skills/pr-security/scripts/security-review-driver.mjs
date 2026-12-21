@@ -17,7 +17,7 @@ import { completedWarningReview, readCiWarnings, readWarningPage } from './ci-se
 
 const SOURCE = fileURLToPath(import.meta.url);
 const MAX_OUTPUT = 16 * 1024 * 1024;
-const REVIEWER = 'ghaw-pr-security-reviewer';
+const REVIEWER = 'pr-security-reviewer';
 const READ_TOOLS = [
   'mcpscripts-read_security_diff', 'mcpscripts-read_security_source', 'mcpscripts-inspect_security_repair',
 ];
@@ -98,7 +98,7 @@ export function buildPhaseArguments(argv, phase, prompt = '', logDir) {
     result.push(value);
   }
   result.push('--no-auto-update', '--prefer-version', '1.0.90',
-    '--agent', phase === 'primary' ? 'ghaw-pr-security' : REVIEWER,
+    '--agent', phase === 'primary' ? 'pr-security' : REVIEWER,
     '--output-format', 'json', '--excluded-tools', ...EXCLUDED,
     '--available-tools', ...(phase === 'primary' ? PRIMARY_TOOLS : ['view', ...READ_TOOLS]),
     '--deny-tool', 'shell', '--deny-tool', 'write');

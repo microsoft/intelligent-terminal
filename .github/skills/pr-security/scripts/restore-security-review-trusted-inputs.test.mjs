@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { installTrustedRestore, restoreTrustedInputs } from './restore-security-review-trusted-inputs.mjs';
 
-const SKILL = '.github/skills/ghaw-pr-security/SKILL.md';
+const SKILL = '.github/skills/pr-security/SKILL.md';
 const MESSAGE = /Trusted security input restoration failed closed: unsafe or malformed paths/;
 const scratch = resolve('scratch');
 mkdirSync(scratch, { recursive: true });
@@ -106,7 +106,7 @@ for (const path of ['AGENTS.md', '.agents/policy.md', SKILL]) {
   });
 }
 
-for (const path of ['.github', '.github/skills', '.github/skills/ghaw-pr-security', '.agents']) {
+for (const path of ['.github', '.github/skills', '.github/skills/pr-security', '.agents']) {
   test(`rejects directory ancestor ${path} before writing earlier safe files`, t => {
     const f = fixture(t);
     writeFileSync(join(f.workspace, 'AGENTS.md'), 'keep intentional modified bytes on rejection');

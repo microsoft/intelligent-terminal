@@ -229,15 +229,22 @@ The model still inspects those files if they are changed or needed for a source
 trace. This reduces repeated instructions; it does not skip changed hunks,
 relax evidence requirements, change models, or lower review budgets.
 
-The retained repair worker uses `.github/agents/ghaw-pr-security.agent.md` and the shared
-`.github/skills/ghaw-pr-security/SKILL.md`. The primary has bounded immutable
+The `ghaw-pr-security` workflow, artifact names and checkpoint marker keep
+their orchestration identity. The controller adds `## Security · Review`,
+the publication outcome and full source scope; a commit receipt is not
+build/test evidence. The specialist names are independent of the host.
+Use matching profiles, driver and validator from one trusted revision;
+previous runs retain their pinned inputs, not a second reviewer alias.
+
+The retained repair worker uses `.github/agents/pr-security.agent.md` and the shared
+`.github/skills/pr-security/SKILL.md`. The primary has bounded immutable
 reads, `inspect-security-repair`, the repair-mode-only bounded writer, report
 submission, and one terminal `noop`; it has no generic shell/edit/delegation
 or mutable GitHub tools. The writer accepts 1–8 unique exact-text replacements,
 at most 8 KiB, in authorized existing modified WTA source. All prospective
 edits are checked before source bytes change.
 
-The independent `.github/agents/ghaw-pr-security-reviewer.agent.md` has only
+The independent `.github/agents/pr-security-reviewer.agent.md` has only
 read-only native capabilities. It cannot execute, edit, delegate, submit a
 report, or publish. It fetches the full original diff, immutable base/head
 source and invariants, and full candidate patch itself; parent excerpts are
@@ -312,9 +319,9 @@ tool transcripts or private exception details.
 ## Local contract checks
 
 ```powershell
-node --test .github\skills\ghaw-pr-security\scripts\security-review.test.mjs
-node --test .github\skills\ghaw-pr-security\scripts\security-review-driver.test.mjs
-node --test .github\skills\ghaw-pr-security\scripts\prepare-security-review-private-logs.test.mjs
+node --test .github\skills\pr-security\scripts\security-review.test.mjs
+node --test .github\skills\pr-security\scripts\security-review-driver.test.mjs
+node --test .github\skills\pr-security\scripts\prepare-security-review-private-logs.test.mjs
 gh aw compile ghaw-pr-security --no-check-update
 gh aw validate ghaw-pr-security --no-check-update
 ```
