@@ -31,6 +31,24 @@ function Invoke-RecordedCommand {
     return $code
 }
 
+function Get-SolutionBuildTargets {
+    param([string[]]$Projects)
+    [xml]$solution = Get-Content -LiteralPath 'OpenConsole.slnx' -Raw
+    foreach ($project in $Projects) {
+        $entry = @($solution.SelectNodes('/Solution/Project | /Solution/Folder/Project') | Where-Object {
+            $_.GetAttribute('Path').Replace('/', '\') -eq $project
+        })
+        if ($entry.Count -ne 1) { throw "Cannot resolve solution build target for $project." }
+        $name = [IO.Path]::GetFileNameWithoutExtension($project)
+        if ($entry[0].ParentNode.LocalName -eq 'Folder') {
+            $folder = $entry[0].ParentNode.GetAttribute('Name').Trim('/').Replace('/', '\')
+            $name = "$folder\$name"
+        }
+        # MSBuild normalizes these characters in solution target names.
+        $name -replace '[%$@;.()]', '_'
+    }
+}
+
 try {
     if (-not $scope.nativeAnalysis.enabled) {
         $result.status = 'skipped'
@@ -131,11 +149,18 @@ try {
                     if ((Invoke-RecordedCommand 'MSBuild.exe' @('/nologo', '/version') "$phase-msbuild-version.log") -ne 0) {
                         throw 'MSBuild is unavailable in the Windows developer environment.'
                     }
+                    $buildProperties = @('/p:Configuration=Debug', '/p:Platform=x64')
+                    # Build via the solution to include dependencies declared only in OpenConsole.slnx.
+                    $targets = (Get-SolutionBuildTargets $result.cppProjects) -join ';'
+                    $code = Invoke-RecordedCommand 'MSBuild.exe' (@('OpenConsole.slnx', '/nologo',
+                        "/t:$targets", '/m') + $buildProperties) "$phase-cpp-build.log"
+                    if ($code -ne 0) { throw "C++ prerequisite build failed for $phase." }
+
+                    $properties = $buildProperties + @("/p:SolutionDir=$directory\",
+                        '/p:PerformanceAnalysis=Extended', '/p:ClangTidyExtraArgs=-Wno-error')
                     $index = 0
                     foreach ($project in $result.cppProjects) {
                         $index++
-                        $properties = @("/p:SolutionDir=$directory\", '/p:Configuration=AuditMode',
-                            '/p:Platform=x64', '/p:PerformanceAnalysis=Extended', '/p:ClangTidyExtraArgs=-Wno-error')
                         $itemsLog = "$phase-cpp-$index-items.json"
                         $code = Invoke-RecordedCommand 'MSBuild.exe' (@($project, '/nologo', '/getItem:ClCompile,ClInclude',
                             '/getProperty:EnableClangTidyCodeAnalysis,PerformanceAnalysis,ClangTidyChecks') + $properties) $itemsLog
@@ -159,7 +184,8 @@ try {
                         }
                         $result.cppCoverage[$phase] = @($result.cppCoverage[$phase] | Where-Object { $_ }) +
                             @($scope.nativeAnalysis.cpp | Where-Object { $owned -contains $_ })
-                        $code = Invoke-RecordedCommand 'MSBuild.exe' (@($project, '/nologo', '/t:Build;ClangTidy', '/m:2') + $properties) "$phase-cpp-$index.log"
+                        $code = Invoke-RecordedCommand 'MSBuild.exe' (@($project, '/nologo', '/t:ClangTidy',
+                            '/m:2', '/p:MaxNumberOfProcesses=4') + $properties) "$phase-cpp-$index.log"
                         if ($code -ne 0) { throw "C++ performance analysis failed for $phase/$project." }
                     }
                 }
