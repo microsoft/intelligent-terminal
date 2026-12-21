@@ -953,7 +953,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             return true;
         }();
 
-        CTerminalHandoff::s_StartListening();
+        LOG_IF_FAILED(CTerminalHandoff::s_StartListening());
     }
 
     // Function Description:

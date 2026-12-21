@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cwchar>
 #include <filesystem>
+#include "HandoffTests.h"
 #include "../../TerminalProtocol/ProtocolMarshaling.h"
 
 using Microsoft::Terminal::Protocol::ScopedMarshaling;
@@ -22,6 +23,11 @@ using Microsoft::Terminal::Protocol::ScopedMarshaling;
 
 int wmain(int argc, wchar_t** argv)
 {
+    if (argc == 2 && std::wcsncmp(argv[1], L"--handoff-", 10) == 0)
+    {
+        return HandoffTests::Run(argv[1]);
+    }
+
     CHECK_RESULT(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
     const auto apartment = wil::scope_exit([] { CoUninitialize(); });
     ScopedMarshaling registration;

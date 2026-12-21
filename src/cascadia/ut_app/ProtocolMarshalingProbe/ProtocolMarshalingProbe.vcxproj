@@ -10,6 +10,7 @@
   <Import Project="$(OpenConsoleDir)src\common.build.pre.props" />
   <Import Project="$(OpenConsoleDir)src\common.nugetversions.props" />
   <ItemGroup>
+    <ClInclude Include="HandoffTests.h" />
     <ClCompile Include="main.cpp" />
     <ProjectReference Include="$(OpenConsoleDir)src\host\proxy\Host.Proxy.vcxproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>

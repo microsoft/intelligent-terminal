@@ -35,7 +35,9 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="CTerminalHandoff.cpp" />
+    <ClCompile Include="CTerminalHandoff.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="init.cpp" />
     <ClCompile Include="ConnectionInformation.cpp">
       <DependentUpon>ConnectionInformation.idl</DependentUpon>
