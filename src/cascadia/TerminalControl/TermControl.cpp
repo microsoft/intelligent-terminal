@@ -1420,14 +1420,14 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         switch (hr)
         {
-        case HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND):
-        case HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND):
+        case static_cast<uint32_t>(HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)):
+        case static_cast<uint32_t>(HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND)):
             message = RS_fmt(L"PixelShaderNotFound", parameter);
             break;
-        case D2DERR_SHADER_COMPILE_FAILED:
+        case static_cast<uint32_t>(D2DERR_SHADER_COMPILE_FAILED):
             message = RS_fmt(L"PixelShaderCompileFailed", parameter);
             break;
-        case DWRITE_E_NOFONT:
+        case static_cast<uint32_t>(DWRITE_E_NOFONT):
             message = RS_fmt(L"RendererErrorFontNotFound", parameter);
             break;
         case ATLAS_ENGINE_ERROR_MAC_TYPE:
