@@ -372,13 +372,15 @@ jobs:
                 throw Error('Missing accessibility checkpoint evidence.');
               const reviewed = deep ? JSON.parse(readFileSync('checkpoint/deep/final.json', 'utf8')).findings : [];
               const outcome = deep ? sourceOutcome(reviewed, mode) : routes[verdict];
+              // Delta Markdown carries earlier findings not counted in this range's final.json.
+              const showReport = deep && (mode === 'delta' || reviewed.length > 0);
               const existing = selectReviewComment(comments, workflow, repository);
               const body = [`<!-- ${workflow} -->`, `<!-- reviewed-head: ${EXPECTED_HEAD_SHA} -->`,
                 `<!-- comparison-base: ${COMPARISON_BASE_SHA} -->`, '<!-- review-state: complete -->',
                 ...(deep ? [] : [`<!-- accessibility-route: ${verdict} -->`]),
                 '', `## Accessibility · ${deep ? 'Deep review' : 'Triage'}`, '', `**${outcome}**`, '',
                 `Coverage: ${mode === 'full' ? 'Full' : 'Delta'} · [workflow run](${url})`, '',
-                ...(deep && reviewed.length ? [report.replaceAll('@', '&#64;')] : [
+                ...(showReport ? [report.replaceAll('@', '&#64;')] : [
                   '<details>', `<summary>${deep ? 'Evidence and runtime limits' : 'Diff assessment and candidate files'}</summary>`,
                   '', report.replaceAll('@', '&#64;'), '', '</details>'])].join('\n');
               const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: target.issue_number });

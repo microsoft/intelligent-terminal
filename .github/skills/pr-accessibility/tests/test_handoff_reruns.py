@@ -64,8 +64,10 @@ const run = () => publish(github, context, { env }, {}, name => name === 'node:f
   assert.match(deep, /Coverage: Full[^]*<details>[^]*&#64;example[^]*<\/details>$/);
   env.PUBLISH_TRIAGE = 'false';
   env.DEEP_MODE = 'delta';
+  files['checkpoint/deep/deep-summary.md'] = 'Earlier HIGH still open: restore focus.';
   await run();
-  assert.match(writes[2], /No source findings in this delta[^]*prior findings[^]*Coverage: Delta/);
+  assert.match(writes[2], /No source findings in this delta[^]*prior findings[^]*Coverage: Delta[^]*Earlier HIGH still open: restore focus\./);
+  assert.doesNotMatch(writes[2], /<details>/);
   files['checkpoint/deep/final.json'] = JSON.stringify({ findings: [
     { stable_id: 'focus', file: 'Tab.cpp', line: 1, severity: 'HIGH', disposition: 'remaining' }] });
   files['checkpoint/deep/deep-summary.md'] = 'Focus lost\n```gh-aw-review-threads\n' + JSON.stringify([

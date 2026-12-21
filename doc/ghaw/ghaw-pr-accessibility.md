@@ -100,8 +100,9 @@ respectively. Native framework session logs need no custom receipts.
 
 The PR comments start with **Accessibility · Triage** or **Accessibility · Deep review**,
 then a bold outcome, Full or Delta coverage and the workflow run link. Expand
-the details for the original diff assessment or evidence on a no-finding
-review. Findings and actions stay visible. Triage shows the effective route: a None delta can retain
+the details for the original diff assessment or evidence on a Full review
+without findings. Delta reports stay visible even when only earlier findings
+require action. Triage shows the effective route: a None delta can retain
 an earlier Related or Uncertain decision. Deep counts come from validated
 findings for the reviewed range only. A delta without findings does not clear
 earlier findings, and source review does not certify runtime behavior.
