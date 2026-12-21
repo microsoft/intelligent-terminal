@@ -31,21 +31,27 @@ export default {
     const rpc = context.client.rpc(bindingRpc);
     const options = { location: context.location };
     const controller = new AbortController();
+    const observed = new Map();
+    const observing = new Map();
+    const compatibilityNoted = new Set();
+    const retired = new Set();
     let bound;
+    let candidate;
     let generation = 0;
     let revision = 0;
     let desired;
     let intent = 0;
+    let permit = false;
     let connected = false;
     let disposed = false;
     let evictedSessionID;
-    const observed = new Map();
     let delivery = Promise.resolve();
-    let pending = [];
+    let refreshing;
+    let followup = false;
 
     function identity(owner) {
-      const { clientID, terminalID, paneID, sessionID, generation } = owner;
-      return { clientID, terminalID, paneID, sessionID, generation };
+      const { clientID, terminalID, paneID, sessionID, generation, serverEpoch } = owner;
+      return { clientID, terminalID, paneID, sessionID, generation, serverEpoch };
     }
     function enqueue(work) {
       const result = delivery.then(work);
@@ -58,174 +64,315 @@ export default {
       const session = context.data.session.get(route.sessionID);
       if (!session || session.parentID || !session.location?.directory) return;
       return {
-        sessionID: route.sessionID,
-        cwd: session.location.directory,
-        title: session.title || "",
+        sessionID: route.sessionID, cwd: session.location.directory, title: session.title || "",
         running: context.data.session.status(route.sessionID) === "running",
       };
     }
-    function matches(signal, owner) {
+    function matches(signal, owner, pending = false) {
       return owner &&
-        signal.clientID === owner.clientID &&
-        signal.terminalID === owner.terminalID &&
-        signal.paneID === owner.paneID &&
-        signal.sessionID === owner.sessionID &&
-        signal.generation === owner.generation;
+        ["clientID", "terminalID", "paneID", "sessionID", "generation"]
+          .every((key) => signal[key] === owner[key]) &&
+        (pending && !owner.expectedEpoch || signal.serverEpoch === (owner.expectedEpoch || owner.serverEpoch));
     }
-    async function release() {
-      if (!bound) return;
-      const old = bound;
-      const result = await rpc.unbind(identity(old), options);
-      if (result.detached) await bridge("agent.session.unbind", old.sessionID, {});
-      if (bound === old) bound = undefined;
+    function current(expected, owner) {
+      return !disposed && expected === intent && selected()?.sessionID === owner.sessionID;
     }
-    async function reconcile(snapshot, owner, initial) {
+    async function release(owner = bound) {
+      if (!owner) return;
+      try {
+        await rpc.unbind(identity(owner), options);
+      } catch (error) {
+        console.error("wt-agent-hooks: pane release failed", error);
+      }
+      if (bound === owner || bound?.clientID === owner.clientID &&
+          bound.sessionID === owner.sessionID && bound.generation <= owner.generation) bound = undefined;
+      await bridge("agent.session.unbind", owner.sessionID, {});
+    }
+    async function report(topic, owner, payload, expected) {
+      if (!current(expected, owner)) return false;
+      await bridge(topic, owner.sessionID, payload);
+      return current(expected, owner);
+    }
+    async function reconcile(snapshot, owner, initial, expected) {
+      if (!current(expected, owner)) return false;
       if (snapshot.status === "deleted") {
-        await bridge("agent.session.end", owner.sessionID, { reason: "deleted", pane_owner: false });
-        await bridge("agent.session.unbind", owner.sessionID, {});
+        if (!await report("agent.session.end", owner, { reason: "deleted", pane_owner: false }, expected)) return false;
+        if (!await report("agent.session.unbind", owner, {}, expected)) return false;
         observed.delete(owner.sessionID);
         if (bound === owner) bound = undefined;
-        return;
+        return true;
       }
+      const updates = [];
       if (!initial && snapshot.cwd && snapshot.cwd !== owner.cwd) {
-        await bridge("agent.cwd.changed", owner.sessionID, { cwd: snapshot.cwd, pane_owner: false });
+        updates.push(["agent.cwd.changed", { cwd: snapshot.cwd, pane_owner: false }]);
       }
       if (!initial && snapshot.title && snapshot.title !== owner.title) {
-        await bridge("agent.session.renamed", owner.sessionID, { title: snapshot.title, pane_owner: false });
+        updates.push(["agent.session.renamed", { title: snapshot.title, pane_owner: false }]);
+      }
+      if (snapshot.status === "working" && !initial) {
+        updates.push(["agent.prompt.submit", { pane_owner: false }]);
+      } else if (snapshot.status === "idle") {
+        updates.push(["agent.stop", { pane_owner: false }]);
+      } else if (snapshot.status === "attention") {
+        updates.push(["agent.notification", {
+          message: snapshot.notification || "OpenCode is waiting for input", pane_owner: false,
+        }]);
+      } else if (snapshot.status === "error") {
+        updates.push(["agent.error", { error: snapshot.error || "OpenCode session error", pane_owner: false }]);
+      }
+      for (const [topic, payload] of updates) {
+        if (!await report(topic, owner, payload, expected)) return false;
       }
       owner.cwd = snapshot.cwd || owner.cwd;
       owner.title = snapshot.title || owner.title;
-      if (snapshot.status === "working" && !initial) {
-        await bridge("agent.prompt.submit", owner.sessionID, { pane_owner: false });
-      } else if (snapshot.status === "idle") {
-        await bridge("agent.stop", owner.sessionID, { pane_owner: false });
-      } else if (snapshot.status === "attention") {
-        await bridge("agent.notification", owner.sessionID, {
-          message: snapshot.notification || "OpenCode is waiting for input", pane_owner: false,
-        });
-      } else if (snapshot.status === "error") {
-        await bridge("agent.error", owner.sessionID, {
-          error: snapshot.error || "OpenCode session error", pane_owner: false,
-        });
-      }
       revision = snapshot.revision;
+      return true;
     }
-    async function synchronize(expected = intent, reclaim = false) {
-      if (!connected || disposed || expected !== intent) return;
-      if (!desired) {
-        await release();
+    function begin(mode, next, expectedEpoch, previousEpoch) {
+      candidate = {
+        input: {
+          clientID, terminalID, paneID, sessionID: next.sessionID, generation: ++generation,
+          ...next, mode,
+          ...(expectedEpoch ? { expectedEpoch } : {}),
+          ...(previousEpoch ? { serverEpoch: previousEpoch } : {}),
+        },
+        expected: intent, sent: false, signals: [],
+      };
+      return candidate;
+    }
+    function unsupported(epoch) {
+      const key = `${intent}:${epoch}`;
+      if (compatibilityNoted.has(key)) return;
+      compatibilityNoted.add(key);
+      console.error("wt-agent-hooks: automatic binding recovery requires OpenCode 2.5.1 session/input APIs");
+    }
+    async function rejected(error, owner, attempt) {
+      if (disposed || attempt && candidate !== attempt) return;
+      if (attempt && !current(attempt.expected, owner)) return;
+      if (error?.type === "wt.binding_not_current" || error?.type === "wt.invalid_root") {
+        if (attempt) candidate = undefined;
+        evictedSessionID = owner.sessionID;
+        permit = false;
+        if (bound?.sessionID === owner.sessionID) await release();
         return;
       }
-      if (evictedSessionID === desired.sessionID) return;
-      if (bound?.sessionID === desired.sessionID && !reclaim) return;
-      if (bound && bound.sessionID !== desired.sessionID) await release();
-      if (disposed || expected !== intent) return;
-      const owner = {
-        clientID, terminalID, paneID, sessionID: desired.sessionID, generation: ++generation,
-      };
-      const snapshot = await rpc.bind({ ...owner, ...desired }, options);
+      if (error?.type === "wt.recovery_unsupported") {
+        unsupported(error.data?.serverEpoch);
+        if (attempt) candidate = undefined;
+        return;
+      }
+      if (error?.type === "wt.binding_lost" && typeof error.data?.serverEpoch === "string") {
+        if (!error.data.recoverySupported) {
+          unsupported(error.data.serverEpoch);
+          if (attempt) candidate = undefined;
+          return;
+        }
+        const next = selected();
+        if (!next || next.sessionID !== owner.sessionID || evictedSessionID === next.sessionID) return;
+        const replacement = begin(owner.serverEpoch ? "recover" : "retry", next,
+          error.data.serverEpoch, owner.serverEpoch);
+        // A second replacement is learned on this opportunity, not retried in a loop.
+        if (!attempt) await bind(replacement);
+        return;
+      }
+      throw error;
+    }
+    async function bind(attempt) {
+      if (!current(attempt.expected, attempt.input)) return;
+      const request = { ...attempt.input, mode: attempt.sent ? "retry" : attempt.input.mode };
+      attempt.sent = true;
+      let snapshot;
+      try {
+        snapshot = await rpc.bind(request, options);
+      } catch (error) {
+        await rejected(error, attempt.input, attempt);
+        return;
+      }
+      const owner = { ...identity({ ...attempt.input, serverEpoch: snapshot.serverEpoch }) };
+      if (!current(attempt.expected, owner) || candidate !== attempt) {
+        observed.set(owner.sessionID, owner);
+        await release(owner);
+        if (candidate === attempt) candidate = undefined;
+        return;
+      }
+      attempt.input.expectedEpoch = snapshot.serverEpoch;
       if (snapshot.status === "deleted") {
         if (bound?.sessionID === owner.sessionID) {
-          await bridge("agent.session.end", owner.sessionID, { reason: "deleted", pane_owner: false });
-          await bridge("agent.session.unbind", owner.sessionID, {});
-          observed.delete(owner.sessionID);
-          bound = undefined;
+          await reconcile(snapshot, bound, false, attempt.expected);
         }
+        observed.delete(owner.sessionID);
         await rpc.unbind(identity(owner), options);
+        candidate = undefined;
         return;
       }
-      if (disposed || expected !== intent) {
-        await rpc.unbind(identity(owner), options);
-        if (bound?.sessionID === owner.sessionID) {
-          const old = bound;
-          observed.set(owner.sessionID, owner);
-          if (disposed || desired?.sessionID !== old.sessionID) {
-            await bridge("agent.session.unbind", old.sessionID, {});
-          }
-          if (bound === old) bound = undefined;
-        }
-        return;
-      }
-      await bridge("agent.session.start", owner.sessionID, {
-        cwd: snapshot.cwd || desired.cwd,
-        title: snapshot.title || desired.title,
-        running: snapshot.status === "working" || snapshot.status === "attention",
-      });
-      bound = owner;
       observed.set(owner.sessionID, owner);
-      await reconcile(snapshot, owner, true);
-      const buffered = pending;
-      pending = [];
-      for (const signal of buffered) {
+      if (!await report("agent.session.start", owner, {
+        cwd: snapshot.cwd || selected()?.cwd,
+        title: snapshot.title || selected()?.title,
+        running: snapshot.status === "working" || snapshot.status === "attention",
+      }, attempt.expected)) {
+        await release(owner);
+        candidate = undefined;
+        return;
+      }
+      bound = owner;
+      revision = 0;
+      if (!await reconcile(snapshot, owner, true, attempt.expected)) {
+        await release(owner);
+        candidate = undefined;
+        return;
+      }
+      const signals = attempt.signals;
+      candidate = undefined;
+      for (const signal of signals) {
         if (matches(signal, owner)) await forward(signal);
       }
     }
     async function forward(signal) {
-      if (!matches(signal, bound)) return;
+      const owner = bound;
+      if (!matches(signal, owner) || !current(intent, owner)) return;
+      const expected = intent;
       if (signal.topic === "agent.session.unbind") {
-        await bridge("agent.session.unbind", signal.sessionID, {});
-        evictedSessionID = signal.sessionID;
+        if (!await report("agent.session.unbind", owner, {}, expected)) return;
+        evictedSessionID = owner.sessionID;
+        permit = false;
         bound = undefined;
         return;
       }
       if (signal.revision <= revision) return;
-      await bridge(signal.topic, signal.sessionID, { ...signal.payload, pane_owner: false });
+      if (!await report(signal.topic, owner, { ...signal.payload, pane_owner: false }, expected)) return;
       revision = signal.revision;
       if (signal.topic === "agent.session.end") {
-        await bridge("agent.session.unbind", signal.sessionID, {});
-        observed.delete(signal.sessionID);
+        if (!await report("agent.session.unbind", owner, {}, expected)) return;
+        observed.delete(owner.sessionID);
         bound = undefined;
       } else if (signal.topic === "agent.cwd.changed") {
-        bound.cwd = signal.payload.cwd;
+        owner.cwd = signal.payload.cwd;
       } else if (signal.topic === "agent.session.renamed") {
-        bound.title = signal.payload.title;
+        owner.title = signal.payload.title;
       }
     }
-    function update(explicitView = false) {
-      const next = selected();
-      if (explicitView || next?.sessionID !== desired?.sessionID) evictedSessionID = undefined;
-      desired = next;
-      const expected = ++intent;
-      void enqueue(() => synchronize(expected));
+    async function deletion(snapshot, owner, expected) {
+      if (disposed || observed.get(owner.sessionID) !== expected ||
+          bound?.sessionID === owner.sessionID || snapshot.status !== "deleted") return;
+      await bridge("agent.session.end", owner.sessionID, { reason: "deleted", pane_owner: false });
+      if (observed.get(owner.sessionID) === expected) observed.delete(owner.sessionID);
     }
     async function recoverDetached() {
       for (const [sessionID, owner] of observed) {
-        if (bound?.sessionID === sessionID) continue;
-        let snapshot;
+        if (bound?.sessionID === sessionID || disposed) continue;
+        const pending = { owner, signals: [] };
+        observing.set(sessionID, pending);
         try {
-          snapshot = await rpc.observe(identity(owner), options);
-        } catch (error) {
-          if (!(error instanceof Error) || !error.message.includes("OpenCode root session not found")) {
-            throw error;
+          const snapshot = await rpc.observe(identity(owner), options);
+          if (disposed || observed.get(sessionID) !== owner) continue;
+          const adopted = { ...owner, serverEpoch: snapshot.serverEpoch };
+          observed.set(sessionID, adopted);
+          await deletion(snapshot, adopted, adopted);
+          for (const signal of pending.signals) {
+            if (matches(signal, adopted)) await deletion({ status: "deleted" }, adopted, adopted);
           }
+        } catch (error) {
           console.error("wt-agent-hooks: detached session lookup failed", error);
-          continue;
-        }
-        if (snapshot.status === "deleted") {
-          await bridge("agent.session.end", sessionID, { reason: "deleted", pane_owner: false });
-          observed.delete(sessionID);
+        } finally {
+          if (observing.get(sessionID) === pending) observing.delete(sessionID);
         }
       }
+    }
+    async function cleanRetired() {
+      for (const attempt of retired) {
+        try {
+          const snapshot = await rpc.bind({ ...attempt.input, mode: "retry" }, options);
+          const owner = { ...identity({ ...attempt.input, serverEpoch: snapshot.serverEpoch }) };
+          await rpc.unbind(identity(owner), options);
+          if (!observed.has(owner.sessionID)) observed.set(owner.sessionID, owner);
+          retired.delete(attempt);
+        } catch (error) {
+          if (["wt.binding_not_current", "wt.binding_lost", "wt.invalid_root",
+            "wt.recovery_unsupported"].includes(error?.type)) retired.delete(attempt);
+          else console.error("wt-agent-hooks: canceled binding cleanup failed", error);
+        }
+      }
+    }
+    async function refresh() {
+      if (!connected || disposed) return;
+      const next = selected();
+      if (bound && bound.sessionID !== next?.sessionID) await release();
+      if (candidate && !current(candidate.expected, candidate.input)) {
+        const abandoned = candidate;
+        candidate = undefined;
+        if (abandoned.sent) retired.add(abandoned);
+      }
+      await cleanRetired();
+      try {
+        if (next && evictedSessionID !== next.sessionID) {
+          if (candidate) {
+            await bind(candidate);
+          } else if (permit) {
+            permit = false;
+            await bind(begin("claim", next));
+          } else if (bound) {
+            const owner = bound;
+            const expected = intent;
+            try {
+              const snapshot = await rpc.snapshot(identity(owner), options);
+              if (bound === owner && current(expected, owner) && snapshot.revision > revision) {
+                if (!await reconcile(snapshot, owner, false, expected)) await release(owner);
+              }
+            } catch (error) {
+              if (bound === owner && current(expected, owner)) await rejected(error, owner);
+            }
+          }
+        }
+      } finally {
+        await recoverDetached();
+      }
+    }
+    function requestRefresh() {
+      if (!connected || disposed) return Promise.resolve();
+      if (refreshing) return refreshing;
+      const result = enqueue(refresh);
+      refreshing = result;
+      void result.finally(() => {
+        if (refreshing === result) refreshing = undefined;
+        if (followup) {
+          followup = false;
+          void requestRefresh().catch(() => {});
+        }
+      }).catch(() => {});
+      return result;
+    }
+    function update() {
+      const next = selected();
+      if (next?.sessionID !== desired?.sessionID) {
+        ++intent;
+        permit = Boolean(next);
+        evictedSessionID = undefined;
+        if (refreshing) followup = true;
+      }
+      desired = next;
+      void requestRefresh().catch(() => {});
     }
     function receive(event) {
       const signal = event.data;
       if (event.location && context.location &&
           (event.location.directory !== context.location.directory ||
            event.location.workspaceID !== context.location.workspaceID)) return;
-      if (signal.clientID !== clientID || signal.terminalID !== terminalID ||
-          signal.paneID !== paneID) return;
-      if (signal.topic === "agent.session.end" && !matches(signal, bound) &&
-          matches(signal, observed.get(signal.sessionID))) {
-        void enqueue(async () => {
-          if (!matches(signal, observed.get(signal.sessionID))) return;
-          await bridge("agent.session.end", signal.sessionID, { ...signal.payload, pane_owner: false });
-          observed.delete(signal.sessionID);
-        });
-        return;
-      }
-      if (!bound || matches(signal, bound)) {
-        if (!bound) pending.push(signal);
-        else void enqueue(() => forward(signal));
+      if (signal.clientID !== clientID || signal.terminalID !== terminalID || signal.paneID !== paneID) return;
+      if (candidate && matches(signal, candidate.input, true)) {
+        candidate.signals.push(signal);
+      } else if (matches(signal, bound)) {
+        void enqueue(() => forward(signal)).catch(() => {});
+      } else if (signal.topic === "agent.session.end") {
+        const pending = observing.get(signal.sessionID);
+        if (pending && matches(signal, { ...pending.owner, expectedEpoch: undefined }, true)) {
+          pending.signals.push(signal);
+        } else {
+          const owner = observed.get(signal.sessionID);
+          if (matches(signal, owner)) {
+            void enqueue(() => deletion({ status: "deleted" }, owner, owner)).catch(() => {});
+          }
+        }
       }
     }
     async function watch() {
@@ -235,11 +382,7 @@ export default {
             if (disposed) return;
             if (event.type === "server.connected") {
               connected = true;
-              const expected = ++intent;
-              await enqueue(async () => {
-                await synchronize(expected, true);
-                await recoverDetached();
-              });
+              void requestRefresh().catch(() => {});
             } else if (event.type === "rpc.wt-agent-hooks.signal") {
               receive(event);
             }
@@ -255,49 +398,42 @@ export default {
       createEffect(() => { update(); });
       return stop;
     });
-    const onViewed = context.data.on("session.viewed", ({ data }) =>
-      update(data?.sessionID === selected()?.sessionID));
+    // session.viewed is shared server data, not a local navigation gesture.
+    const onViewed = context.data.on("session.viewed", () => update());
     const onCreated = context.data.on("session.created", () => update());
     const onDeleted = context.data.on("session.deleted", () => update());
     const watcher = watch();
-    const refresh = setInterval(() => {
-      if (disposed || !connected) return;
-      void enqueue(async () => {
-        if (!bound) {
-          await synchronize(intent);
-        } else {
-          const snapshot = await rpc.snapshot(identity(bound), options);
-          if (snapshot.revision > revision) await reconcile(snapshot, bound, false);
-        }
-        await recoverDetached();
-      });
-    }, 30000);
-
+    const timer = setInterval(() => { void requestRefresh().catch(() => {}); }, 30000);
     const dispose = async () => {
       if (disposed) return delivery;
       stopRouteEffect();
       onViewed();
       onCreated();
       onDeleted();
-      clearInterval(refresh);
-      controller.abort();
-      connected = true;
+      clearInterval(timer);
       disposed = true;
+      controller.abort();
       try {
         await enqueue(async () => {
-          try {
-            await release();
-          } finally {
-            await rpc.forget({ clientID }, options);
-            observed.clear();
+          if (candidate?.sent) retired.add(candidate);
+          candidate = undefined;
+          await cleanRetired();
+          if (bound) await release();
+          for (const serverEpoch of new Set([...observed.values()].map((owner) => owner.serverEpoch))) {
+            try { await rpc.forget({ clientID, serverEpoch, generation }, options); }
+            catch (error) { console.error("wt-agent-hooks: client cleanup failed", error); }
           }
+          observed.clear();
         });
       } finally {
         await watcher;
       }
       await delivery;
     };
-    dispose.flush = () => delivery;
+    dispose.flush = async () => {
+      let pending;
+      do { pending = delivery; await pending; await Promise.resolve(); } while (pending !== delivery);
+    };
     return dispose;
   },
 };

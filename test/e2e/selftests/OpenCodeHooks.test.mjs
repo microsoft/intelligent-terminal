@@ -131,9 +131,8 @@ describe("OpenCode bundled hook behavior", { skip: process.platform !== "win32" 
       sdk.rpc.publish({ type: "server.connected", data: {} })
       await new Promise(setImmediate)
       await stopTui.flush()
-      assert.equal(calls.at(-1).topic, "agent.session.start")
-      assert.equal(calls.at(-1).payload.running, true)
-      assert.equal(calls.at(-1).payload.title, "Updated")
+      assert.equal(calls.at(-1).topic, "agent.prompt.submit")
+      assert.equal(calls.findLast((call) => call.topic === "agent.session.renamed").payload.title, "Updated")
       route = { type: "home" }
       handlers.get("session.viewed")({ data: {} })
       await stopTui.flush()
@@ -210,10 +209,7 @@ describe("OpenCode bundled hook behavior", { skip: process.platform !== "win32" 
       sdk.rpc.publish({ type: "server.connected", data: {} })
       await new Promise(setImmediate)
       await stopTui.flush()
-      assert.deepEqual(calls.slice(-2).map((call) => call.topic), [
-        "agent.session.start", "agent.stop",
-      ])
-      assert.equal(calls.at(-2).payload.running, false)
+      assert.deepEqual(calls.map((call) => call.topic), ["agent.session.start", "agent.stop"])
       assert.equal(calls.at(-1).payload.pane_owner, false)
     } finally {
       await stopTui()
@@ -333,7 +329,7 @@ describe("OpenCode bundled hook behavior", { skip: process.platform !== "win32" 
   })
 
   for (const nextRoute of ["same session", "home"]) {
-    it(`reconciles an interrupted reconnect bind after switching to ${nextRoute}`, async (t) => {
+    it(`reconciles an interrupted explicit bind after switching to ${nextRoute}`, async (t) => {
       const errors = []
       t.mock.method(console, "error", (...args) => errors.push(String(args[0])))
       let refresh
@@ -386,13 +382,17 @@ describe("OpenCode bundled hook behavior", { skip: process.platform !== "win32" 
         await new Promise(setImmediate)
         await stopTui.flush()
         assert.equal(calls.filter((call) => call.topic === "agent.session.start").length, 1)
-        sdk.rpc.publish({ type: "server.connected", data: {} })
+        route = { type: "home" }
+        handlers.get("session.viewed")({ data: {} })
+        route = { type: "session", sessionID: "root" }
+        handlers.get("session.viewed")({ data: { sessionID: "root" } })
         await waiting.promise
         if (nextRoute === "home") {
           route = { type: "home" }
           handlers.get("session.viewed")({ data: {} })
         } else {
           session.title = "Updated"
+          await sdk.event("session.renamed", { sessionID: "root", title: "Updated" })
           handlers.get("session.created")({ data: { sessionID: "root" } })
         }
         resume.resolve()
@@ -408,7 +408,7 @@ describe("OpenCode bundled hook behavior", { skip: process.platform !== "win32" 
           assert.equal(calls.at(-1).topic, "agent.session.end")
         } else {
           assert.equal(calls.filter((call) => call.topic === "agent.session.start").length, 2)
-          assert.equal(calls.findLast((call) => call.topic === "agent.session.start").payload.title, "Updated")
+          assert.equal(calls.findLast((call) => call.topic === "agent.session.renamed").payload.title, "Updated")
         }
         assert.deepEqual(errors, [])
       } finally {
@@ -580,12 +580,19 @@ describe("OpenCode bundled hook behavior", { skip: process.platform !== "win32" 
 
   for (const lookupFailure of ["confirmed missing", "transient then missing"]) {
     it(`ends a still-viewed session after server downtime with ${lookupFailure}`, async (t) => {
+      let refresh
+      const interval = globalThis.setInterval
+      t.mock.method(globalThis, "setInterval", (callback, delay) => {
+        if (delay === 30000) refresh = callback
+        return interval(callback, delay)
+      })
       const errors = []
       if (lookupFailure === "transient then missing") {
         t.mock.method(console, "error", (...args) => errors.push(String(args[0])))
       }
       let lookup = "present"
       const sdk = createContext({
+        version: "2.5.1",
         getSession: async (sessionID) => {
           if (lookup === "transient") throw new Error("session lookup temporarily failed")
           if (lookup === "missing") {
@@ -593,7 +600,7 @@ describe("OpenCode bundled hook behavior", { skip: process.platform !== "win32" 
               _tag: "Session.NotFoundError", sessionID,
             })
           }
-          return { id: sessionID, location: sdk.location }
+          return { id: sessionID, location: sdk.location, time: { created: 0 } }
         },
       })
       let stopServer = await plugin.setup(sdk.context)
@@ -622,9 +629,7 @@ describe("OpenCode bundled hook behavior", { skip: process.platform !== "win32" 
           assert.equal(calls.some((call) => call.topic === "agent.session.end"), false)
           assert.ok(errors.some((message) => message.includes("pane sync failed")))
           lookup = "missing"
-          for (let retry = 0; retry < 60 && !calls.some((call) => call.topic === "agent.session.end"); retry++) {
-            await new Promise((resolve) => setTimeout(resolve, 50))
-          }
+          refresh()
           await stopTui.flush()
         }
         assert.deepEqual(calls.map(({ topic }) => topic), [
@@ -651,12 +656,19 @@ describe("OpenCode bundled hook behavior", { skip: process.platform !== "win32" 
     const session = { id: "root", location: sdk.location }
     function localTui() {
       const handlers = new Map()
+      let route = { type: "session", sessionID: "root" }
       return {
         handlers,
+        view() {
+          route = { type: "home" }
+          handlers.get("session.viewed")({ data: {} })
+          route = { type: "session", sessionID: "root" }
+          handlers.get("session.viewed")({ data: { sessionID: "root" } })
+        },
         context: {
           location: sdk.location,
           client: sdk.client,
-          ui: { router: { current: () => ({ type: "session", sessionID: "root" }) } },
+          ui: { router: { current: () => route } },
           data: {
             session: { get: () => session, status: () => "idle" },
             on: (name, handler) => {
@@ -685,14 +697,14 @@ describe("OpenCode bundled hook behavior", { skip: process.platform !== "win32" 
       sdk.rpc.publish({ type: "server.connected", data: {} })
       await new Promise(setImmediate)
       await Promise.all([stopFirst.flush(), stopSecond.flush()])
-      assert.equal(calls.filter((call) => call.topic === "agent.session.start").length, 3)
-      first.handlers.get("session.viewed")({ data: { sessionID: "root" } })
+      assert.equal(calls.filter((call) => call.topic === "agent.session.start").length, 2)
+      first.view()
       await new Promise(setImmediate)
       await Promise.all([stopFirst.flush(), stopSecond.flush()])
-      assert.equal(calls.filter((call) => call.topic === "agent.session.start").length, 4)
+      assert.equal(calls.filter((call) => call.topic === "agent.session.start").length, 3)
       refreshes[1]()
       await stopSecond.flush()
-      assert.equal(calls.filter((call) => call.topic === "agent.session.start").length, 4)
+      assert.equal(calls.filter((call) => call.topic === "agent.session.start").length, 3)
     } finally {
       await stopSecond?.()
       await stopFirst()
@@ -769,8 +781,8 @@ describe("OpenCode bundled hook behavior", { skip: process.platform !== "win32" 
       await sdk.event("session.deleted", { sessionID: "root" })
       await new Promise(setImmediate)
       const { cwd, title, running, ...identity } = owner
-      await assert.rejects(sdk.client.rpc(sdk.rpc.definition).snapshot(owner), /unexpected cwd,title,running/)
-      assert.equal((await sdk.client.rpc(sdk.rpc.definition).snapshot(identity)).status, "deleted")
+      await assert.rejects(sdk.client.rpc(sdk.rpc.definition).snapshot(owner), { type: "rpc.invalid_input" })
+      assert.equal((await sdk.client.rpc(sdk.rpc.definition).snapshot({ ...identity, serverEpoch: snapshot.serverEpoch })).status, "deleted")
       assert.deepEqual(sdk.rpc.emitted.filter((event) => event.data.topic === "agent.session.end")
         .map((event) => event.data.sessionID), ["root"])
     } finally { await dispose() }
