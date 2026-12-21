@@ -109,6 +109,7 @@ async fn auth_bridge_private_owner_and_shared_serialization_survive_disconnect()
         let (release, released) = tokio::sync::oneshot::channel::<()>();
         let (reply, result) = tokio::sync::oneshot::channel();
         let first = tokio::task::spawn_local(forward_shared_authentication(
+            Default::default(),
             Arc::clone(&bridge), Some(attempt), Some(owner),
             async move {
                 arrived.send(()).unwrap();
@@ -128,6 +129,7 @@ async fn auth_bridge_private_owner_and_shared_serialization_survive_disconnect()
         let (second_arrived, mut second_arrival) = tokio::sync::oneshot::channel();
         let (second_reply, second_result) = tokio::sync::oneshot::channel();
         let second = tokio::task::spawn_local(forward_shared_authentication(
+            Default::default(),
             Arc::clone(&bridge), None, Some(peer),
             async move {
                 second_arrived.send(()).unwrap();
@@ -159,6 +161,7 @@ async fn auth_bridge_bounds_provider_wait_and_releases_guard() {
             let (arrived, arrival) = tokio::sync::oneshot::channel();
             let (reply, result) = tokio::sync::oneshot::channel();
             let task = tokio::task::spawn_local(forward_shared_authentication(
+                Default::default(),
                 Arc::clone(&bridge),
                 Some(uuid::Uuid::new_v4()),
                 Some(owner),
@@ -1522,6 +1525,7 @@ async fn repeated_helper_initialization_acquires_and_binds_once() {
                 state,
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot: Arc::new(OnceLock::new()),
             };
             let acquisitions = AtomicUsize::new(0);
@@ -1574,6 +1578,7 @@ async fn concurrent_helper_initialization_publishes_only_the_winning_agent() {
                 state,
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot: Arc::new(OnceLock::new()),
             };
             let acquisitions = Arc::new(AtomicUsize::new(0));
@@ -5532,6 +5537,7 @@ fn model_handler(agent: Arc<AgentCli>, helper_id: u64) -> HelperHandler {
         state: make_state(),
         replacement_gate: Arc::new(Mutex::new(())),
         notif_tx,
+        diagnostic_trace: Default::default(),
         agent_side_slot: Arc::new(OnceLock::new()),
     }
 }
@@ -5712,6 +5718,7 @@ async fn new_session_timeout_is_enforced_by_master_forwarder() {
                 state: make_state(),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot: Arc::new(OnceLock::new()),
             };
 
@@ -5756,6 +5763,7 @@ async fn failed_pending_session_cleanup_retires_close_marked_recovery_state() {
         state: Arc::clone(&state),
         replacement_gate: Arc::new(Mutex::new(())),
         notif_tx,
+        diagnostic_trace: Default::default(),
         agent_side_slot: Arc::new(OnceLock::new()),
     };
 
@@ -5800,6 +5808,7 @@ async fn failed_pending_cleanup_reads_destructive_marker_under_ownership_gate() 
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot: Arc::new(OnceLock::new()),
             };
 
@@ -5865,6 +5874,7 @@ async fn load_session_gate_timeout_does_not_reach_agent_or_mutate_state() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             let gated_session = SessionId::new("gate-timeout-session");
@@ -5953,6 +5963,7 @@ async fn load_session_timeout_rolls_back_replacement_state_and_releases_gate() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             let timed_out_session = SessionId::new("timed-out-session");
@@ -6013,6 +6024,7 @@ fn cloned_helper_handlers_share_the_lazy_agent_binding() {
         state: make_state(),
         replacement_gate: Arc::new(Mutex::new(())),
         notif_tx,
+        diagnostic_trace: Default::default(),
         agent_side_slot: Arc::new(OnceLock::new()),
     };
     let request_handler = handler.clone();
@@ -6070,6 +6082,7 @@ async fn helper_close_session_physically_closes_and_retires_owned_session() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx: notif_tx.clone(),
+                diagnostic_trace: Default::default(),
                 agent_side_slot: Arc::new(OnceLock::new()),
             };
             bind_session_route(
@@ -6504,6 +6517,7 @@ async fn no_owner_retirement_fences_outgoing_publication_and_allows_replacement(
         state: Arc::clone(&state),
         replacement_gate: Arc::new(Mutex::new(())),
         notif_tx: notif_tx.clone(),
+        diagnostic_trace: Default::default(),
         agent_side_slot: Arc::new(OnceLock::new()),
     };
     let mut outgoing_request =
@@ -6534,6 +6548,7 @@ async fn no_owner_retirement_fences_outgoing_publication_and_allows_replacement(
         state: Arc::clone(&state),
         replacement_gate: Arc::new(Mutex::new(())),
         notif_tx,
+        diagnostic_trace: Default::default(),
         agent_side_slot: Arc::new(OnceLock::new()),
     };
     replacement_handler
@@ -6589,6 +6604,7 @@ async fn scope_all_fences_connected_helper_without_owner_after_completion() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx: notif_tx.clone(),
+                diagnostic_trace: Default::default(),
                 agent_side_slot: Arc::new(OnceLock::new()),
             };
             let mut request =
@@ -6615,6 +6631,7 @@ async fn scope_all_fences_connected_helper_without_owner_after_completion() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot: Arc::new(OnceLock::new()),
             };
             replacement_handler
@@ -6669,6 +6686,7 @@ async fn helper_connecting_during_scope_all_is_outgoing_but_replacement_is_admit
         state: Arc::clone(&state),
         replacement_gate: Arc::new(Mutex::new(())),
         notif_tx: notif_tx.clone(),
+        diagnostic_trace: Default::default(),
         agent_side_slot: Arc::new(OnceLock::new()),
     };
     let error = outgoing_handler
@@ -6690,6 +6708,7 @@ async fn helper_connecting_during_scope_all_is_outgoing_but_replacement_is_admit
         state: Arc::clone(&state),
         replacement_gate: Arc::new(Mutex::new(())),
         notif_tx,
+        diagnostic_trace: Default::default(),
         agent_side_slot: Arc::new(OnceLock::new()),
     };
     replacement_handler
@@ -6847,6 +6866,7 @@ async fn repeated_ownerless_stale_tab_retirement_keeps_fences_bounded() {
         state: Arc::clone(&state),
         replacement_gate: Arc::new(Mutex::new(())),
         notif_tx,
+        diagnostic_trace: Default::default(),
         agent_side_slot: Arc::new(OnceLock::new()),
     };
     handler
@@ -6883,6 +6903,7 @@ async fn ownerless_helper_cannot_claim_old_retired_tab_after_prior_fence_limits(
         state: Arc::clone(&state),
         replacement_gate: Arc::new(Mutex::new(())),
         notif_tx,
+        diagnostic_trace: Default::default(),
         agent_side_slot: Arc::new(OnceLock::new()),
     };
     handler
@@ -6916,6 +6937,7 @@ async fn ownerless_helper_publishing_different_owner_clears_unrelated_safety() {
         state: Arc::clone(&state),
         replacement_gate: Arc::new(Mutex::new(())),
         notif_tx,
+        diagnostic_trace: Default::default(),
         agent_side_slot: Arc::new(OnceLock::new()),
     };
     handler
@@ -7924,6 +7946,7 @@ async fn scope_all_waits_for_ownerless_pending_transaction_cleanup() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             let new_task = tokio::task::spawn_local(async move {
@@ -8459,6 +8482,7 @@ async fn retirement_waits_for_and_retires_late_session_new() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             let mut request = acp::schema::v1::NewSessionRequest::new(PathBuf::from("C:\\pending"));
@@ -8574,6 +8598,7 @@ async fn retirement_timeout_cleans_before_completion_and_fences_late_session_new
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             let mut request = acp::schema::v1::NewSessionRequest::new(PathBuf::from("C:\\pending"));
@@ -8957,6 +8982,7 @@ async fn close_by_tab_retires_session_new_that_finishes_after_tab_destruction() 
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             let mut request =
@@ -9095,6 +9121,7 @@ async fn disconnect_during_session_new_fences_late_result() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
 
@@ -9207,6 +9234,7 @@ async fn disconnect_tombstone_rejects_queued_replacement_after_in_flight_failure
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
 
@@ -9336,6 +9364,7 @@ async fn disconnect_during_session_load_fences_late_result() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             let mut request = acp::schema::v1::LoadSessionRequest::new(
@@ -9479,6 +9508,7 @@ async fn session_new_result_is_closed_when_helper_forwarder_disappears() {
                 notif_tx,
                 // Deliberately unset: the helper disconnected after the agent
                 // accepted session/new but before route installation.
+                diagnostic_trace: Default::default(),
                 agent_side_slot: Arc::new(OnceLock::new()),
             };
             let request =
@@ -9751,6 +9781,7 @@ async fn overlapping_new_sessions_retire_the_intermediate_replacement() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx: notif_tx.clone(),
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
 
@@ -9945,6 +9976,7 @@ async fn unsupported_session_close_capability_cancels_and_logically_retires_sess
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx: notif_tx.clone(),
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             bind_session_route(
@@ -10270,6 +10302,7 @@ async fn close_failure_keeps_predecessor_and_does_not_create_replacement() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx: notif_tx.clone(),
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             bind_session_route(
@@ -10470,6 +10503,7 @@ async fn load_close_failure_restores_target_route_and_capability() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx: notif_tx.clone(),
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             bind_session_route(
@@ -10616,6 +10650,7 @@ async fn load_close_failure_closes_target_when_restored_route_uses_another_agent
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx: notif_tx.clone(),
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             bind_session_route(
@@ -10737,6 +10772,7 @@ async fn run_target_rebound_during_predecessor_close_failure(rebound_to_current_
         state: Arc::clone(&state),
         replacement_gate: Arc::new(Mutex::new(())),
         notif_tx: notif_tx.clone(),
+        diagnostic_trace: Default::default(),
         agent_side_slot,
     };
     bind_session_route(
@@ -10886,6 +10922,7 @@ async fn orphan_rebind_close_failure_does_not_mark_target_owned_by_another_helpe
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx: notif_tx.clone(),
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             bind_session_route(
@@ -11104,6 +11141,7 @@ async fn load_reserves_time_to_close_loaded_target_after_predecessor_timeout() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx: notif_tx.clone(),
+                diagnostic_trace: Default::default(),
                 agent_side_slot,
             };
             bind_session_route(
@@ -11975,6 +12013,7 @@ async fn prompt_forward_survives_reentrant_permission() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx: notif_tx.clone(),
+                diagnostic_trace: Default::default(),
                 agent_side_slot: Arc::new(OnceLock::new()),
             };
             let (mock_helper_pipe, master_helper_pipe) = tokio::io::duplex(64 * 1024);
@@ -17192,6 +17231,7 @@ async fn sidebar_history_control_initialize_skips_agent_and_restricts_surface() 
         state: Arc::clone(&state),
         replacement_gate: Arc::new(Mutex::new(())),
         notif_tx,
+        diagnostic_trace: Default::default(),
         agent_side_slot: Arc::new(OnceLock::new()),
     };
 
@@ -17284,6 +17324,7 @@ async fn helper_retry_initialize_completes_while_history_is_pending() {
                 state: Arc::clone(&state),
                 replacement_gate: Arc::new(Mutex::new(())),
                 notif_tx,
+                diagnostic_trace: Default::default(),
                 agent_side_slot: Arc::new(OnceLock::new()),
             };
             let refresh_state = Arc::clone(&state);

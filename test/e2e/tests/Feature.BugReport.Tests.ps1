@@ -81,16 +81,17 @@ Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not
             }
             $manifest = $files['collection-manifest.json'] | ConvertFrom-Json
             $manifest.status | Should -Be 'partial'
-            $manifest.notCovered | Should -Contain 'auth'
+            $manifest.covered | Should -Contain 'authentication'
+            $manifest.firstRun.phase | Should -Be 'notRequired'
             $events = @($files['events/shell.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
             $startup = @($files['events/startup.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
-            $manifest.schemaVersion | Should -Be 2
+            $manifest.schemaVersion | Should -Be 3
             $startup.event | Should -Contain 'helperStarted'
             $ready = @($startup | Where-Object event -eq 'uiReady')
             $ready.Count | Should -Be 1
             $ready[0].operation | Should -BeGreaterThan 0
             $chain = @($startup | Where-Object { $_.helper -eq $ready[0].helper -and $_.operation -eq $ready[0].operation })
-            ($chain.event -join ',') | Should -Match 'pipeConnected,masterReceived,.*poolResolved,handshakeComplete,sessionRequested,sessionCreated,uiReady'
+            ($chain.event -join ',') | Should -Match 'pipeConnected,masterReceived,.*poolResolved,handshakeComplete,historyBootstrap(Received|Failed),sessionRequested,sessionCreated,uiReady'
             $manifest.startupMissingRecords | Should -Be 0
             ($events.Count + $startup.Count) | Should -Be $manifest.recordCount
             $completed = @($events | Where-Object event -eq 'shellCompletion')

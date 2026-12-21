@@ -1,6 +1,9 @@
 param(
     [Parameter(Mandatory)][string]$LogPath,
-    [string]$BrowserProgressTriggerPath = ''
+    [string]$BrowserProgressTriggerPath = '',
+    [string]$AuthenticationReleasePath = '',
+    [ValidateSet('Success', 'Reject', 'StillRequired', 'Timeout')]
+    [string]$Outcome = 'Success'
 )
 
 # Legacy Agent auth methods intentionally have no browser/device-code metadata.
@@ -53,6 +56,7 @@ try {
     while ($true) {
         foreach ($authentication in @($pending.ToArray())) {
             if ($clock.Elapsed.TotalSeconds -lt $authentication.Due) { continue }
+            if ($AuthenticationReleasePath -and !(Test-Path -LiteralPath $AuthenticationReleasePath)) { continue }
             $authenticated = $true
             Write-AuthenticationRecord -Method 'authenticate' -MethodId $authentication.MethodId
             if ($authentication.BrowserProgress) {
@@ -83,7 +87,7 @@ try {
             }
             'session/new' {
                 Write-AuthenticationRecord -Method 'session/new'
-                if (-not $authenticated) {
+                if (-not $authenticated -or $Outcome -eq 'StillRequired') {
                     Send-AcpMessage @{
                         jsonrpc = '2.0'; id = $request.id
                         error = @{ code = -32000; message = 'Authentication required' }
@@ -123,6 +127,14 @@ try {
                     continue
                 }
                 Write-AuthenticationRecord -Method 'authenticate' -MethodId $methodId
+                if ($Outcome -eq 'Timeout') { continue }
+                if ($Outcome -eq 'Reject') {
+                    Send-AcpMessage @{
+                        jsonrpc = '2.0'; id = $request.id
+                        error = @{ code = -32603; message = 'PrivateAuthenticationFixture59321' }
+                    }
+                    continue
+                }
                 $delay = if ($methodId -eq 'oauth-personal') { 12 } else { 0 }
                 $browserProgress = $methodId -eq 'oauth-personal' -and
                     $BrowserProgressTriggerPath -and (Test-Path -LiteralPath $BrowserProgressTriggerPath)

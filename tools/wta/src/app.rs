@@ -1,3 +1,4 @@
+use crate::diagnostics::startup::{helper_event as observe_startup, Stage as StartupStage};
 use crate::win32::ClipboardPaste;
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -2067,6 +2068,12 @@ impl App {
             self.pending_startup_retry.take() == Some(self.agent_binding_generation);
         let post_login_auth = self.needs_post_login_authenticate;
         self.needs_post_login_authenticate = false;
+        if post_login_auth {
+            observe_startup(StartupStage::PostLoginReconnect);
+            if self.event_tx.is_none() || self.deferred_acp.is_none() {
+                observe_startup(StartupStage::MissingMasterBinding);
+            }
+        }
         let requested_auth = self
             .pending_acp_authentication
             .as_ref()
@@ -2259,8 +2266,6 @@ impl App {
                                 ) {
                                     tracing::warn!(
                                         target: "auth_recovery",
-                                        agent_id = %recovery_agent_id,
-                                        tab_id = ?recovery_tab_id,
                                         failure_class = failure.class(),
                                         "post-login reconnect needs fresh master; requesting auth recovery"
                                     );
@@ -2307,6 +2312,7 @@ impl App {
                     // always carry a master pipe name. Direct-agent mode was
                     // removed; surface a clear error rather than panicking if
                     // we somehow reach here with no pipe.
+                    observe_startup(StartupStage::MissingMasterBinding);
                     tracing::error!(
                         target: "acp",
                         "try_start_acp: no master pipe in deferred params — \
@@ -4973,6 +4979,7 @@ impl App {
         }
         options.push(SetupOption::ChooseAgentSource);
         if let Some(setup) = self.setup.as_mut() {
+            observe_startup(StartupStage::AuthPicker);
             setup.options = options;
             setup.selected_index = 0;
             setup.phase = SetupPhase::Ready;
@@ -4999,6 +5006,7 @@ impl App {
             return;
         }
         self.cancel_acp_authentication();
+        observe_startup(StartupStage::AuthSelected);
         self.pending_acp_authentication = Some(PendingAcpAuthentication {
             attempt: crate::protocol::acp::authentication::AcpAuthenticationAttempt {
                 attempt_id: uuid::Uuid::new_v4(),
@@ -5034,10 +5042,15 @@ impl App {
                     use std::io::BufRead;
 
                     let invocation = match crate::agent_check::build_login_invocation(
-                        "copilot", &source, enterprise_host.as_deref(),
+                        "copilot",
+                        &source,
+                        enterprise_host.as_deref(),
                     ) {
                         Ok(invocation) => invocation,
-                        Err(error) => return (false, Some(error)),
+                        Err(error) => {
+                            observe_startup(StartupStage::DeviceLoginLaunchFailed);
+                            return (false, Some(error));
+                        }
                     };
 
                     // The device-verification URL follows the (optional)
@@ -5054,11 +5067,13 @@ impl App {
                     {
                         Ok(c) => c,
                         Err(e) => {
-                            tracing::warn!(target: "login", %e, "could not start source-bound login");
+                            observe_startup(StartupStage::DeviceLoginLaunchFailed);
+                            tracing::warn!(target: "login", "could not start source-bound login");
                             return (false, Some(e.to_string()));
                         }
                     };
 
+                    observe_startup(StartupStage::DeviceLoginStarted);
                     // Read both stdout and stderr — copilot login may
                     // write to either depending on buffering/version.
                     let stdout = child.stdout.take();
@@ -5072,8 +5087,6 @@ impl App {
                         if let Some(stderr) = stderr {
                             let reader = std::io::BufReader::new(stderr);
                             for line in reader.lines().map_while(Result::ok) {
-                                // Raw auth-flow output carries the device code — trace only.
-                                tracing::trace!(target: "login.content", "login stderr: {}", line);
                                 if line.contains("enter code") {
                                     if let Some(code) = line.split("enter code ").nth(1) {
                                         let code = code.trim_end_matches('.');
@@ -5106,8 +5119,6 @@ impl App {
                     if let Some(stdout) = stdout {
                         let reader = std::io::BufReader::new(stdout);
                         for line in reader.lines().map_while(Result::ok) {
-                            // Raw auth-flow output carries the device code — trace only.
-                            tracing::trace!(target: "login.content", "login stdout: {}", line);
                             if line.contains("enter code") {
                                 if let Some(code) = line.split("enter code ").nth(1) {
                                     let code = code.trim_end_matches('.');
@@ -5172,8 +5183,6 @@ impl App {
                 if !success {
                     tracing::warn!(
                         target: "login",
-                        agent = %id,
-                        reason = error.as_deref().unwrap_or("(no reason captured)"),
                         "login failed"
                     );
                 }
@@ -5255,6 +5264,7 @@ impl App {
             }
             KeyCode::Esc => {
                 if self.pending_acp_authentication.is_some() {
+                    observe_startup(StartupStage::AuthCancelRequested);
                     self.cancel_acp_authentication();
                     self.state = ConnectionState::Disconnected;
                     self.show_acp_authentication_methods();

@@ -3481,6 +3481,7 @@ pub async fn run_acp_client_over_pipe(
             .iter()
             .any(|method| method.id() == &attempt.method_id)
         {
+            trace.record(Stage::AuthMethodUnavailable);
             anyhow::bail!("selected authentication method is not advertised by this agent");
         }
         let _ = event_tx.send(AppEvent::ConnectionStage(
@@ -3491,14 +3492,22 @@ pub async fn run_acp_client_over_pipe(
                 .as_object()
                 .cloned(),
         );
+        trace.record(Stage::AuthRequested);
         let result = tokio::select! {
             biased;
-            _ = attempt.cancelled.cancelled() => return Ok(AcpClientExit::ChannelsClosed),
+            _ = attempt.cancelled.cancelled() => {
+                trace.record(Stage::AuthCancelled);
+                return Ok(AcpClientExit::ChannelsClosed);
+            }
             result = tokio::time::timeout(std::time::Duration::from_secs(300), conn.authenticate(request)) => result,
         };
         match result {
-            Ok(Ok(_)) => explicit_authentication_completed = true,
+            Ok(Ok(_)) => {
+                trace.record(Stage::AuthSucceeded);
+                explicit_authentication_completed = true;
+            }
             Ok(Err(error)) => {
+                trace.record(Stage::AuthFailed);
                 tracing::warn!(target: "auth", error_code = Into::<i32>::into(error.code), "agent authentication failed");
                 return Err(anyhow::Error::new(AgentFailure::HandshakeFailed {
                     stage: crate::protocol::acp::failure::HandshakeStage::Authenticate,
@@ -3506,6 +3515,7 @@ pub async fn run_acp_client_over_pipe(
                 }));
             }
             Err(_) => {
+                trace.record(Stage::AuthTimedOut);
                 return Err(anyhow::Error::new(AgentFailure::HandshakeFailed {
                     stage: crate::protocol::acp::failure::HandshakeStage::Authenticate,
                     detail: t!("auth.failure_wait_timeout").into_owned(),
@@ -3538,10 +3548,10 @@ pub async fn run_acp_client_over_pipe(
             ));
             tracing::info!(
                 target: "helper",
-                method_id = %method_id.0,
                 auth_methods_count = init_resp.auth_methods.len(),
                 "post-login reconnect: sending authenticate to agent"
             );
+            trace.record(Stage::PostLoginAuthRequested);
             let auth_result = tokio::time::timeout(
                 std::time::Duration::from_secs(10),
                 conn.authenticate(acp::schema::v1::AuthenticateRequest::new(method_id.clone())),
@@ -3549,35 +3559,37 @@ pub async fn run_acp_client_over_pipe(
             .await;
             match &auth_result {
                 Ok(Ok(_)) => {
+                    trace.record(Stage::AuthSucceeded);
                     tracing::info!(
                         target: "helper",
-                        method_id = %method_id.0,
                         "post-login authenticate succeeded"
                     );
                     post_login_authenticated = true;
                 }
                 Ok(Err(e)) => {
                     let failure = AgentFailure::from_acp_error(e);
+                    trace.record(if failure.is_auth() {
+                        Stage::PostLoginAuthRequired
+                    } else {
+                        Stage::AuthFailed
+                    });
                     tracing::error!(
                         target: "helper",
-                        method_id = %method_id.0,
                         error_code = Into::<i32>::into(e.code),
-                        error_message = %e.message,
                         "post-login authenticate failed"
                     );
                     if failure.is_auth() {
                         tracing::warn!(
                             target: "auth_recovery",
-                            method_id = %method_id.0,
                             "post-login authenticate still AuthRequired; requesting fresh-master recovery"
                         );
                     }
                     return Err(post_login_authenticate_error(&method_id.0, e));
                 }
                 Err(_timeout) => {
+                    trace.record(Stage::AuthTimedOut);
                     tracing::error!(
                         target: "helper",
-                        method_id = %method_id.0,
                         "post-login authenticate timed out (10s) — agent unresponsive"
                     );
                     return Err(anyhow::Error::new(AgentFailure::HandshakeFailed {
@@ -3591,6 +3603,7 @@ pub async fn run_acp_client_over_pipe(
                 }
             }
         } else {
+            trace.record(Stage::PostLoginAuthSkipped);
             tracing::warn!(
                 target: "helper",
                 "post-login reconnect: no auth_methods advertised in initialize response; \
@@ -3641,9 +3654,11 @@ pub async fn run_acp_client_over_pipe(
                 "alive-session bootstrap: {} sessions from master",
                 items.len()
             ));
+            trace.record(Stage::HistoryBootstrapReceived);
             let _ = event_tx.send(AppEvent::AliveSnapshotLoaded(items));
         }
         Err(_) => {
+            trace.record(Stage::HistoryBootstrapFailed);
             startup_probe.log("alive-session bootstrap skipped (list_sessions failed)");
         }
     }

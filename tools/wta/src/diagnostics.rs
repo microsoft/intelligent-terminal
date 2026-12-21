@@ -93,9 +93,63 @@ impl Record {
     }
 }
 
+// These private ordinal tables mirror FirstRun in FreDiagnostics.h.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct FirstRun {
+    phase: usize,
+    last_problem: usize,
+    last_policy: usize,
+    saves: u32,
+    completion_handled: bool,
+    settings_write_failed: bool,
+}
+
+impl FirstRun {
+    fn encode(&self) -> Result<serde_json::Value> {
+        const PHASES: &[&str] = &[
+            "unknown",
+            "notRequired",
+            "required",
+            "welcome",
+            "settings",
+            "saving",
+            "agentSetup",
+            "shellIntegration",
+            "hooks",
+            "blocked",
+            "saved",
+            "dismissed",
+        ];
+        const PROBLEMS: &[&str] = &[
+            "none",
+            "prerequisite",
+            "policy",
+            "shellIntegration",
+            "hooks",
+        ];
+        const POLICIES: &[&str] = &["unobserved", "notNeeded", "remediated", "failed"];
+        ensure!(
+            self.phase < PHASES.len()
+                && self.last_problem < PROBLEMS.len()
+                && self.last_policy < POLICIES.len(),
+            "unknown first-run observation"
+        );
+        Ok(serde_json::json!({
+            "phase": PHASES[self.phase],
+            "lastProblem": PROBLEMS[self.last_problem],
+            "lastPolicy": POLICIES[self.last_policy],
+            "saves": self.saves,
+            "completionHandled": self.completion_handled,
+            "settingsWriteFailed": self.settings_write_failed
+        }))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Snapshot {
+    first_run: FirstRun,
     shell: Vec<Record>,
     startup: Vec<startup::Channel>,
     evicted: u32,
@@ -121,18 +175,22 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
     let (startup_count, missing, unavailable) = startup::encode(&snapshot.startup, &mut startup)?;
     let count = records.len() + startup_count;
     let manifest = serde_json::json!({
-        "schemaVersion": 2,
+        "schemaVersion": 3,
+        "firstRun": snapshot.first_run.encode()?,
         "scope": "currentWindowInMemory",
-        "status": if count == 0 { "empty" } else { "partial" },
+        "status": if count == 0 && snapshot.first_run.phase == 0 { "empty" } else { "partial" },
         "recordCount": count,
         "droppedRecords": dropped.checked_add(missing).ok_or_else(|| anyhow::anyhow!("invalid loss count"))?,
         "startupMissingRecords": missing,
         "evictedHelpers": snapshot.evicted,
         "helpersWithoutStart": unavailable,
-        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup"],
-        "notCovered": ["auth", "fre", "agentInput", "sessions", "notifications",
+        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun"],
+        "notCovered": ["accountState", "agentInput", "sessions", "notifications",
                        "hooks", "wsl", "crashes", "previousRuns", "otherWindows", "analysisResults"],
         "interpretation": {
+            "firstRun": "Latest overlay phase. Last problem and policy result may precede a retry. Completion is not sign-in.",
+            "authentication": "Helper cancellation stops waiting, not the provider. A late provider result does not establish sign-in, a session, or readiness.",
+            "history": "Bootstrap response does not establish session list contents or visibility.",
             "startup": "Grouped by helper. Operation 0 is helper-wide. Milliseconds since lease request. Only the first 64 observations per retained helper are captured.",
             "pool": "Pool reuse includes waiting for another initializer. Spawn and initialize refer only to work done by this request, not background discovery.",
             "attempts": "Pipe events count connection attempts. Startup failure reports count attempts in the shared startup budget, including other requests. Zero means not applicable or unavailable.",
@@ -192,7 +250,7 @@ mod tests {
             "elapsedMs":10, "reportedStatus":"zero", "helper":"informational", "published":true});
         let snapshot = |events: serde_json::Value| {
             encode(
-                serde_json::json!({"shell":events,"startup":[],"evicted":0})
+                serde_json::json!({"shell":events,"startup":[],"evicted":0,"firstRun":{"phase":1,"lastProblem":0,"lastPolicy":0,"saves":0,"completionHandled":false,"settingsWriteFailed":false}})
                     .to_string()
                     .as_bytes(),
             )
@@ -207,5 +265,22 @@ mod tests {
         event.as_object_mut().unwrap().remove("command");
         event["helper"] = "private".into();
         assert!(encode_one(&event).is_err());
+    }
+
+    #[test]
+    fn first_run_retains_policy_failure_across_retry_without_free_text() {
+        let mut snapshot = serde_json::json!({"shell":[],"startup":[],"evicted":0,"firstRun":{
+            "phase":10,"lastProblem":2,"lastPolicy":3,"saves":2,"completionHandled":true,"settingsWriteFailed":false
+        }});
+        let entries = encode(snapshot.to_string().as_bytes()).unwrap();
+        let manifest: serde_json::Value = serde_json::from_slice(&entries[0].1).unwrap();
+        assert_eq!(manifest["status"], "partial");
+        assert_eq!(manifest["firstRun"]["phase"], "saved");
+        assert_eq!(manifest["firstRun"]["lastProblem"], "policy");
+        snapshot["firstRun"]["phase"] = 255.into();
+        assert!(encode(snapshot.to_string().as_bytes()).is_err());
+        snapshot["firstRun"]["phase"] = 1.into();
+        snapshot["firstRun"]["message"] = "private".into();
+        assert!(encode(snapshot.to_string().as_bytes()).is_err());
     }
 }

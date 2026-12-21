@@ -1459,9 +1459,11 @@ namespace winrt::TerminalApp::implementation
     {
         if (auto overlay = FindName(L"FreOverlayElement").try_as<winrt::TerminalApp::FreOverlay>())
         {
+            winrt::get_self<implementation::FreOverlay>(overlay)->SetDiagnostics(_firstRun);
             overlay.Initialize(_settings);
             overlay.Completed({ get_weak(), &TerminalPage::_OnFreCompleted });
             overlay.Visibility(Visibility::Visible);
+            _firstRun->phase = ::TerminalApp::Diagnostics::FirstRun::Phase::Welcome;
 
             // Focus the Next button so Enter triggers it immediately.
             // Also announce the page title to screen readers via
@@ -1521,6 +1523,7 @@ namespace winrt::TerminalApp::implementation
         // Persist: never show FRE again
         winrt::get_self<implementation::TabStrip>(_tabStrip)->SetHistoryExpanded(false);
         ApplicationState::SharedInstance().AgentFreCompleted(true);
+        _firstRun->completionHandled = true;
         _SetFreChromeVisible(true);
 
         // Flush settings to disk (FreOverlay already wrote to GlobalSettings
@@ -1533,6 +1536,7 @@ namespace winrt::TerminalApp::implementation
         }
         catch (...)
         {
+            _firstRun->settingsWriteFailed = true;
             LOG_CAUGHT_EXCEPTION();
         }
 
@@ -8980,7 +8984,12 @@ namespace winrt::TerminalApp::implementation
             // This covers the terminal content until the user clicks Next.
             if (_IsFreRequired())
             {
+                _firstRun->phase = ::TerminalApp::Diagnostics::FirstRun::Phase::Required;
                 _ShowFreOverlay();
+            }
+            else if (_firstRun->phase == ::TerminalApp::Diagnostics::FirstRun::Phase::Unknown)
+            {
+                _firstRun->phase = ::TerminalApp::Diagnostics::FirstRun::Phase::NotRequired;
             }
 
             Dispatcher().RunAsync(CoreDispatcherPriority::Low, [weak = get_weak()]() {

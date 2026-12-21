@@ -1996,7 +1996,8 @@ namespace winrt::TerminalApp::implementation
 
     static std::string _SerializeDiagnosticSnapshot(const std::vector<::TerminalApp::ShellDiagnostics::Record>& records,
                                                     const std::vector<::TerminalApp::StartupDiagnostics::Snapshot>& channels,
-                                                    const uint64_t evicted)
+                                                    const uint64_t evicted,
+                                                    const ::TerminalApp::Diagnostics::FirstRun& firstRun)
     {
         using namespace ::TerminalApp::ShellDiagnostics;
         Json::Value snapshot{ Json::arrayValue };
@@ -2027,6 +2028,13 @@ namespace winrt::TerminalApp::implementation
         Json::StreamWriterBuilder builder;
         builder["indentation"] = "";
         Json::Value root;
+        auto& fre = root["firstRun"];
+        fre["phase"] = static_cast<unsigned>(firstRun.phase);
+        fre["lastProblem"] = static_cast<unsigned>(firstRun.lastProblem);
+        fre["lastPolicy"] = static_cast<unsigned>(firstRun.lastPolicy);
+        fre["saves"] = firstRun.saves;
+        fre["completionHandled"] = firstRun.completionHandled;
+        fre["settingsWriteFailed"] = firstRun.settingsWriteFailed;
         root["shell"] = std::move(snapshot);
         root["evicted"] = Json::UInt64{ evicted };
         auto& startup = root["startup"] = Json::Value{ Json::arrayValue };
@@ -2114,10 +2122,11 @@ namespace winrt::TerminalApp::implementation
         {
             const auto records = _shellDiagnostics.Snapshot();
             const auto channels = _startupDiagnostics.Read();
+            const auto firstRun = *_firstRun;
             const auto evicted = _startupDiagnostics.Evicted();
             const auto wta = _DetectWtaPath();
             co_await winrt::resume_background();
-            _PackBugReport(wta, _SerializeDiagnosticSnapshot(records, channels, evicted));
+            _PackBugReport(wta, _SerializeDiagnosticSnapshot(records, channels, evicted, firstRun));
             co_return;
         }
         CATCH_LOG()

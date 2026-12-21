@@ -239,12 +239,9 @@ impl App {
                             normalized_host.as_deref().unwrap_or(""),
                         );
                         self.begin_auth_checking();
+                        observe_startup(StartupStage::DeviceLoginRequested);
                         tracing::info!(
                             target: "login",
-                            agent = %agent_id,
-                            enterprise = host.is_some(),
-                            host = host.as_deref().unwrap_or("github.com"),
-                            cmd = %login_cmd,
                             "starting copilot device-flow login"
                         );
                         self.spawn_login(&agent_id, &login_cmd);
@@ -283,6 +280,9 @@ impl App {
                         } else {
                             self.mode = AppMode::Chat;
                         }
+                    }
+                    if self.auth.as_ref().is_some_and(|auth| auth.checking) {
+                        observe_startup(StartupStage::DeviceLoginAbandoned);
                     }
                     self.auth = None;
                 }

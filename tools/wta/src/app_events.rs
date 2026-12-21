@@ -1141,6 +1141,8 @@ impl App {
                         success,
                         error,
                     });
+                } else {
+                    observe_startup(StartupStage::LoginResultIgnored);
                 }
             }
             AppEvent::ConnectionStage(stage) => {
@@ -1214,6 +1216,9 @@ impl App {
                 self.agent_model = model;
                 self.agent_version = version;
                 self.session_id = session_id.clone();
+                if matches!(self.auth_recovery_state, AuthRecoveryState::Connecting) {
+                    observe_startup(StartupStage::RecoveryConnected);
+                }
                 self.auth_recovery_state = AuthRecoveryState::Idle;
                 let (available_models, current_model_id) = if session_capabilities_ready {
                     self.session_model_configs
@@ -1992,7 +1997,6 @@ impl App {
                     } else {
                         "copilot".to_string()
                     };
-                    tracing::info!("AgentError: resolved agent_id={}", agent_id);
                     let profile = crate::agent_registry::lookup_profile(&agent_id);
                     // AuthRequired comes from an initialized source-bound ACP
                     // process; probing Windows here would misclassify WSL login.
@@ -2008,6 +2012,7 @@ impl App {
                             auto_installable: false,
                         },
                     );
+                    observe_startup(StartupStage::SignInOffered);
                 } else {
                     if session_id.is_none()
                         && self
@@ -2183,11 +2188,11 @@ impl App {
                 if std::mem::take(&mut self.suppress_next_failed_client_error) {
                     return;
                 }
+                observe_startup(StartupStage::RecoveryRequested);
                 tracing::warn!(
                     target: "auth_recovery",
                     failure_class = failure.class(),
-                    tab_id = ?tab_id,
-                    agent_id = %agent_id,
+                    has_owner_tab = tab_id.is_some(),
                     "post-login recovery: reconnecting via a fresh master \
                      (restart_agent_stack)"
                 );
@@ -2266,10 +2271,15 @@ impl App {
                     None
                 };
                 if let Some(phase) = timed_out_phase {
+                    observe_startup(match self.auth_recovery_state {
+                        AuthRecoveryState::WaitingForMaster { .. } => {
+                            StartupStage::RecoveryMasterTimedOut
+                        }
+                        _ => StartupStage::RecoveryConnectionTimedOut,
+                    });
                     self.auth_recovery_state = AuthRecoveryState::Idle;
                     tracing::warn!(
                         target: "auth_recovery",
-                        agent_id = %agent_id,
                         %phase,
                         "auth recovery phase did not complete within its deadline; \
                          falling back to the sign-in screen"
@@ -3305,10 +3315,11 @@ impl App {
                         return;
                     }
                     if self.deferred_acp.is_none() {
+                        if completes_auth_recovery {
+                            observe_startup(StartupStage::MissingMasterBinding);
+                        }
                         tracing::warn!(
                             target: "helper",
-                            %operation_id,
-                            %request_id,
                             "replacement master is ready but helper binding is unavailable"
                         );
                         return;
@@ -3316,12 +3327,11 @@ impl App {
 
                     tracing::info!(
                         target: "helper",
-                        %operation_id,
-                        %request_id,
                         "replacement master is ready; reconnecting retained helper"
                     );
                     self.restart_without_acp_pending = false;
                     if completes_auth_recovery {
+                        observe_startup(StartupStage::RecoveryMasterReady);
                         // Invalidate the longer master-readiness timer and arm
                         // the normal connection deadline for this new phase.
                         self.auth_recovery_generation =
@@ -4544,6 +4554,7 @@ impl App {
                 // code to the clipboard.
                 if let Some(ref mut auth) = self.auth {
                     if auth.checking {
+                        observe_startup(StartupStage::DevicePrompt);
                         auth.status_message = t!(
                             "auth.device_code_prompt",
                             url = verify_url.as_str(),
@@ -4585,13 +4596,12 @@ impl App {
                     .map(|a| a.agent_id == agent_id)
                     .unwrap_or(false);
                 if !active {
-                    tracing::info!(
-                        "LoginComplete ignored (no matching active auth attempt) agent={}",
-                        agent_id
-                    );
+                    observe_startup(StartupStage::LoginResultIgnored);
+                    tracing::info!("LoginComplete ignored (no matching active auth attempt)");
                     return;
                 }
                 if success {
+                    observe_startup(StartupStage::LoginSucceeded);
                     // Login succeeded → transition to Chat and start ACP
                     self.mode = AppMode::Chat;
                     self.setup = None;
@@ -4604,10 +4614,7 @@ impl App {
                     // try_start_acp can spawn a new ACP client.
                     if self.deferred_acp.is_none() {
                         let new_cmd = self.build_agent_cmd(&agent_id, &self.current_agent_source);
-                        tracing::info!(
-                            "LoginComplete: creating deferred_acp for reconnect cmd={}",
-                            new_cmd
-                        );
+                        tracing::info!("LoginComplete: creating deferred_acp for reconnect");
                         self.deferred_acp = Some(DeferredAcpParams {
                             agent_cmd: new_cmd,
                             agent_id: Some(agent_id),
@@ -4632,6 +4639,7 @@ impl App {
                     self.needs_post_login_authenticate = true;
                     self.auth = None;
                 } else {
+                    observe_startup(StartupStage::LoginFailed);
                     // Login failed — show auth screen again with feedback.
                     if let Some(ref mut auth) = self.auth {
                         auth.checking = false;

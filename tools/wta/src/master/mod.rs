@@ -2318,6 +2318,7 @@ async fn auth_subscriber_closed(subscriber: &Option<PrivateAuthSubscriber>) {
 }
 
 async fn forward_shared_authentication(
+    trace: crate::diagnostics::startup::Trace,
     bridge: Arc<AgentAuthenticationBridge>,
     attempt_id: Option<uuid::Uuid>,
     subscriber: Option<PrivateAuthSubscriber>,
@@ -2379,6 +2380,7 @@ async fn forward_shared_authentication(
     })
     .await
     .unwrap_or_else(|_| {
+        trace.record(crate::diagnostics::startup::Stage::MasterAuthTimedOut);
         Err(acp::Error::internal_error().data("authentication timed out after 300 seconds"))
     });
     // The requesting pipe may already have gone away.
@@ -3156,6 +3158,7 @@ fn notification_kind(notif: &acp::schema::v1::SessionNotification) -> &'static s
 /// Each helper gets its own `HelperHandler` instance.
 #[derive(Clone)]
 struct HelperHandler {
+    diagnostic_trace: Arc<OnceLock<crate::diagnostics::startup::Trace>>,
     helper_id: HelperId,
     /// The agent CLI this helper is bound to. Resolved lazily during
     /// `initialize` from the helper's declared `_meta.wta.agent_id`
@@ -3878,6 +3881,7 @@ impl HelperHandler {
                 helper_initialize_error(HelperInitializeFailure::AgentStartup, &e)
             })?;
         trace.record(Stage::PoolResolved);
+        let _ = self.diagnostic_trace.set(trace);
         let session_mcp_available = if agent
             .cached_init_resp
             .agent_capabilities
@@ -3963,19 +3967,25 @@ impl HelperHandler {
             target: "master",
             step = "helper→agent",
             op = "authenticate",
-            helper_id = ?self.helper_id,
             "forwarding authenticate"
         );
         let (response, result) = tokio::sync::oneshot::channel();
+        let trace = self.diagnostic_trace.get().copied().unwrap_or_default();
         tokio::task::spawn_local(forward_shared_authentication(
+            trace,
             bridge,
             browser_attempt,
             subscriber,
             async move {
-                authentication_result_for_helper(
-                    agent.conn.authenticate(args).await,
-                    attempt_id.is_some(),
-                )
+                use crate::diagnostics::startup::Stage;
+                trace.record(Stage::AuthForwarded);
+                let result = agent.conn.authenticate(args).await;
+                trace.record(if result.is_ok() {
+                    Stage::ProviderAuthSucceeded
+                } else {
+                    Stage::ProviderAuthFailed
+                });
+                authentication_result_for_helper(result, attempt_id.is_some())
             },
             response,
         ));
@@ -6872,6 +6882,7 @@ async fn serve_helper(
     let agent_side_slot: Arc<OnceLock<conn::AgentLink>> = Arc::new(OnceLock::new());
 
     let handler = HelperHandler {
+        diagnostic_trace: Default::default(),
         helper_id,
         // Resolved lazily during this helper's `initialize` (see
         // HelperHandler::initialize → get_or_spawn_agent).

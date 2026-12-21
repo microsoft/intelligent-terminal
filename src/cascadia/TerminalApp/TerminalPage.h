@@ -5,6 +5,7 @@
 #include "SidebarTelemetry.h"
 #include "ShellDiagnostics.h"
 #include "StartupDiagnostics.h"
+#include "FreDiagnostics.h"
 
 #include <ThrottledFunc.h>
 #include <atomic>
@@ -962,6 +963,7 @@ namespace winrt::TerminalApp::implementation
 
         ::TerminalApp::ShellDiagnostics::Timeline _shellDiagnostics;
         ::TerminalApp::StartupDiagnostics::Timeline _startupDiagnostics;
+        std::shared_ptr<::TerminalApp::Diagnostics::FirstRun> _firstRun{ std::make_shared<::TerminalApp::Diagnostics::FirstRun>() };
         safe_void_coroutine _CreateBugReportZipAsync();
         safe_void_coroutine _InitShellIntegration(const Microsoft::Terminal::Settings::Model::ShellIntegrationTarget target);
         safe_void_coroutine _ReconcileShellIntegration();

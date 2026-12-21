@@ -111,6 +111,10 @@ namespace winrt::TerminalApp::implementation
 
     void FreOverlay::_BeginProgressAttempt(const winrt::hstring& agentId)
     {
+        if (_firstRun)
+        {
+            ++_firstRun->saves;
+        }
         _agentPaneLog("[FRE] Progress: attempt=started");
 
         SavingStatusText().Text(RS_(L"FreOverlay_SettingUp"));
@@ -176,6 +180,16 @@ namespace winrt::TerminalApp::implementation
 
     void FreOverlay::_BeginProgressStep(const ProgressStep step)
     {
+        if (_firstRun)
+        {
+            switch (step)
+            {
+            case ProgressStep::Setup: _firstRun->phase = FirstRun::Phase::Saving; break;
+            case ProgressStep::Agent: _firstRun->phase = FirstRun::Phase::AgentSetup; break;
+            case ProgressStep::ErrorDetection: _firstRun->phase = FirstRun::Phase::ShellIntegration; break;
+            case ProgressStep::Sessions: _firstRun->phase = FirstRun::Phase::Hooks; break;
+            }
+        }
         FrameworkElement row{ nullptr };
         TextBlock text{ nullptr };
         FontIcon icon{ nullptr };
@@ -783,6 +797,10 @@ namespace winrt::TerminalApp::implementation
     {
         WelcomePage().Visibility(Visibility::Collapsed);
         SettingsPage().Visibility(Visibility::Visible);
+        if (_firstRun)
+        {
+            _firstRun->phase = FirstRun::Phase::Settings;
+        }
 
         // Focus the Save button so Enter triggers it on the Settings page.
         Dispatcher().RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::Low,
@@ -1479,6 +1497,16 @@ namespace winrt::TerminalApp::implementation
     // links to step-by-step manual-setup docs.
     void FreOverlay::_ShowProblem(FreProblemKind kind)
     {
+        if (_firstRun)
+        {
+            switch (kind)
+            {
+            case FreProblemKind::WingetMissing: _firstRun->Blocked(FirstRun::Problem::Prerequisite); break;
+            case FreProblemKind::ShellIntegrationExecutionPolicy: _firstRun->Blocked(FirstRun::Problem::Policy); break;
+            case FreProblemKind::ShellIntegration: _firstRun->Blocked(FirstRun::Problem::ShellIntegration); break;
+            case FreProblemKind::Hooks: _firstRun->Blocked(FirstRun::Problem::Hooks); break;
+            }
+        }
         // Base doc; prerequisites and shell integration deep-link to a section.
         static constexpr std::wstring_view baseUrl{ L"https://aka.ms/intelligent-terminal-dependency" };
 
@@ -1830,6 +1858,10 @@ namespace winrt::TerminalApp::implementation
             if (kind != FreWingetFailureKind::Success)
             {
                 _FinishProgressStep(ProgressStep::Agent, ProgressResult::Failed);
+                if (_firstRun)
+                {
+                    _firstRun->Blocked(FirstRun::Problem::Prerequisite);
+                }
                 _ShowWingetProblem(FreWingetPackage::Node,
                                    kind,
                                    _lastWingetHr,
@@ -2053,6 +2085,12 @@ namespace winrt::TerminalApp::implementation
             if (!self)
                 co_return;
 
+            if (_firstRun)
+            {
+                _firstRun->lastPolicy = !remediationSucceeded ? FirstRun::Policy::Failed :
+                                        remediation.attempted ? FirstRun::Policy::Remediated :
+                                                                FirstRun::Policy::NotNeeded;
+            }
             _FinishProgressStep(
                 ProgressStep::ErrorDetection,
                 shellIntegFailed  ? ProgressResult::Failed :
@@ -2119,6 +2157,10 @@ namespace winrt::TerminalApp::implementation
 
             _agentPaneLog("[FRE] Completed — raising Completed event");
             _autoInstallCopilotAfterCompletion = agentId == L"copilot";
+            if (_firstRun)
+            {
+                _firstRun->phase = FirstRun::Phase::Saved;
+            }
             // Restore the editable state before raising Completed so that
             // if anything keeps the overlay alive a moment longer, it
             // doesn't appear stuck in the "saving" visual.
@@ -2139,6 +2181,10 @@ namespace winrt::TerminalApp::implementation
                                          const RoutedEventArgs& /*args*/)
     {
         _autoInstallCopilotAfterCompletion = false;
+        if (_firstRun)
+        {
+            _firstRun->phase = FirstRun::Phase::Dismissed;
+        }
         Completed.raise(*this, nullptr);
     }
 

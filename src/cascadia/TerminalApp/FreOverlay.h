@@ -5,6 +5,7 @@
 
 #include "FreAgentEntry.g.h"
 #include "FreOverlay.g.h"
+#include "FreDiagnostics.h"
 #include "../inc/AgentAvailability.h"
 
 namespace winrt::TerminalApp::implementation
@@ -26,6 +27,8 @@ namespace winrt::TerminalApp::implementation
     struct FreOverlay : FreOverlayT<FreOverlay>
     {
         FreOverlay();
+        using FirstRun = ::TerminalApp::Diagnostics::FirstRun;
+        void SetDiagnostics(const std::shared_ptr<FirstRun>& diagnostics) noexcept { _firstRun = diagnostics; }
 
         // Initialize with settings to populate controls.
         void Initialize(const winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings& settings);
@@ -57,6 +60,7 @@ namespace winrt::TerminalApp::implementation
 
     private:
         winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings _settings{ nullptr };
+        std::shared_ptr<FirstRun> _firstRun;
         std::optional<::Microsoft::Terminal::AgentAvailability::HostAgentSnapshot> _hostAgentSnapshot;
         bool _updatingAgentComboBox{ false };
         bool _agentSelectionExplicitlyChanged{ false };
