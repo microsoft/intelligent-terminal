@@ -232,11 +232,17 @@ working directory holds trusted review policy. Do not run candidate code,
 Windows, or tests.
 
 Use the shared report format and include both snapshot SHAs. Submit one
-non-blocking `COMMENT` for actionable findings or a focused runtime check;
-keep proposed checks separate from findings and, for runtime-only advice,
-lead with the unverified behavior instead of a verdict. If there are no
-findings or proposed checks, call `noop` with scope and SHAs. If required
-source evidence is unavailable, call the runtime `report_incomplete` tool
-instead. Do not approve, open inline threads, or treat a proposed check as
-an executed result. After the tool call, briefly state what you recorded
-without requesting another outcome.
+non-blocking `COMMENT` for actionable findings or a focused runtime check:
+
+- For findings, put the shared verdict and findings table first, then the
+  `## Globalization review` heading before the scope and evidence.
+- For runtime-only advice, lead with `⚠️ Runtime verification needed`, then
+  `## Globalization review` and the proposed check marked **Not run**. Do
+  not count proposed checks as findings.
+
+If there are no findings or proposed checks, call `noop` with a
+`Globalization review` scope line and both SHAs. If required source evidence
+is unavailable, call `report_incomplete` with a `Globalization review`
+reason instead. Do not approve, open inline threads, or treat a proposed
+check as an executed result. After the tool call, briefly state what you
+recorded without requesting another outcome.
