@@ -50,6 +50,7 @@ pub enum AppEvent {
     /// BYOK session that reports no selector cannot erase clean-probed models.
     CloudModelsAvailable(Vec<AcpModelInfo>),
     AgentConnected {
+        diagnostic_trace: crate::diagnostics::startup::Trace,
         name: String,
         model: Option<String>,
         version: Option<String>,

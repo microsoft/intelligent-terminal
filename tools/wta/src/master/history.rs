@@ -784,7 +784,7 @@ impl HistoryProcess {
             target.provider.spawn_selection(),
         )
         .context(crate::agent_lifecycle::StartupPhase::Spawn)?;
-        let stderr = AgentStderrLog::new(format!("history-{}", target.agent_id));
+        let stderr = AgentStderrLog::new();
         if let Some(pipe) = spawned.child.stderr.take() {
             stderr.drain(pipe);
         }
@@ -901,7 +901,7 @@ impl HistoryProcess {
             conn: Some(conn),
             child: None,
             incoming: None,
-            stderr: AgentStderrLog::new("history-fixture"),
+            stderr: AgentStderrLog::new(),
             init_timeout: Duration::from_secs(15),
             initialized: true,
             io: None,

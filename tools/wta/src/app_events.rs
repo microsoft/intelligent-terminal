@@ -1193,6 +1193,7 @@ impl App {
                 }
             }
             AppEvent::AgentConnected {
+                diagnostic_trace,
                 name,
                 model,
                 version,
@@ -1234,6 +1235,11 @@ impl App {
                 self.agent_supports_load_session = load_session_supported;
                 self.agent_supports_image = image_supported;
                 self.state = ConnectionState::Connected;
+                diagnostic_trace.record(if session_capabilities_ready {
+                    crate::diagnostics::startup::Stage::UiReady
+                } else {
+                    crate::diagnostics::startup::Stage::UiPlaceholder
+                });
                 // A successful connect resolves any in-flight auth recovery:
                 // bump the generation so a still-pending dead-man timer becomes
                 // stale and can't later force the sign-in screen.
@@ -2788,6 +2794,7 @@ impl App {
                 generation,
                 result,
             } => {
+                use crate::diagnostics::startup::{helper_event, Stage};
                 let matches_pending = match &self.agent_reconnect_state {
                     AgentReconnectState::Preflighting(pending) => {
                         pending.operation_id == operation_id
@@ -2797,6 +2804,7 @@ impl App {
                     _ => false,
                 };
                 if !matches_pending {
+                    helper_event(Stage::StalePreflight);
                     tracing::debug!(
                         target: "agent_rebind",
                         operation_id = %operation_id,
@@ -2809,6 +2817,7 @@ impl App {
 
                 self.agent_reconnect_state = AgentReconnectState::Idle;
                 if result.all_passed() {
+                    helper_event(Stage::PreflightPassed);
                     self.pending_acp_start = true;
                     tracing::info!(
                         target: "agent_rebind",
@@ -2818,6 +2827,7 @@ impl App {
                         "target preflight passed; reconnecting helper"
                     );
                 } else {
+                    helper_event(Stage::PreflightFailed);
                     self.show_preflight_setup(result);
                     self.try_start_automatic_agent_install();
                 }

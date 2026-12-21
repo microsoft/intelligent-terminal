@@ -248,6 +248,7 @@ mod session_telemetry_tests {
 
     fn connected_with_binding(id: &str, ready: bool, binding: Option<bool>) -> AppEvent {
         AppEvent::AgentConnected {
+            diagnostic_trace: Default::default(),
             name: "Copilot".into(),
             model: None,
             version: None,

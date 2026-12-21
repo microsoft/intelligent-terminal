@@ -4535,7 +4535,9 @@ namespace winrt::TerminalApp::implementation
         auto environment = _BuildSharedWtaEnvironment();
 
         auto& shared = winrt::TerminalApp::implementation::SharedWta::Instance();
+        auto& startup = _startupDiagnostics.Begin();
         auto lease = shared.AcquirePane(std::wstring_view{ wtaPath }, extraArgs, environment);
+        startup.acquired = static_cast<bool>(lease);
         if (!lease)
         {
             _agentPaneLog("_AutoCreateHiddenAgentPaneShared: SharedWta::AcquirePane failed");
@@ -4568,6 +4570,10 @@ namespace winrt::TerminalApp::implementation
         helperCmd.append(wtaPath);
         helperCmd.push_back(L'"');
         helperCmd.append(L" --connect-master \"").append(masterPipeName).append(L"\"");
+        if (!startup.id.empty())
+        {
+            helperCmd.append(L" --diagnostic-channel ").append(startup.id);
+        }
         helperCmd.append(L" --owner-tab-id \"").append(std::wstring_view{ stableId }).append(L"\"");
         helperCmd.append(L" --owner-window-id \"").append(std::to_wstring(_WindowProperties.WindowId())).append(L"\"");
 

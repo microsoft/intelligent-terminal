@@ -4,6 +4,8 @@ use std::fs::File;
 use std::io::{Read, Write};
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
+pub(crate) mod startup;
+
 // Only the owning helper may reply. The random, single-completion
 // event names never enter the bundle. No extra wtcli process per command.
 pub(crate) fn acknowledge(
@@ -91,8 +93,17 @@ impl Record {
     }
 }
 
-fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 2]> {
-    let records: Vec<Record> = serde_json::from_slice(input)?;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Snapshot {
+    shell: Vec<Record>,
+    startup: Vec<startup::Channel>,
+    evicted: u32,
+}
+
+fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
+    let snapshot: Snapshot = serde_json::from_slice(input)?;
+    let records = snapshot.shell;
     ensure!(records.len() <= 128, "too many shell records");
     let mut events = Vec::new();
     let dropped = records
@@ -106,16 +117,26 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 2]> {
         serde_json::to_writer(&mut events, record)?;
         events.push(b'\n');
     }
+    let mut startup = Vec::new();
+    let (startup_count, missing, unavailable) = startup::encode(&snapshot.startup, &mut startup)?;
+    let count = records.len() + startup_count;
     let manifest = serde_json::json!({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "scope": "currentWindowInMemory",
-        "status": if records.is_empty() { "empty" } else { "partial" },
-        "recordCount": records.len(),
-        "droppedRecords": dropped,
-        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility"],
-        "notCovered": ["auth", "fre", "agentLifecycle", "agentInput", "sessions", "notifications",
+        "status": if count == 0 { "empty" } else { "partial" },
+        "recordCount": count,
+        "droppedRecords": dropped.checked_add(missing).ok_or_else(|| anyhow::anyhow!("invalid loss count"))?,
+        "startupMissingRecords": missing,
+        "evictedHelpers": snapshot.evicted,
+        "helpersWithoutStart": unavailable,
+        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup"],
+        "notCovered": ["auth", "fre", "agentInput", "sessions", "notifications",
                        "hooks", "wsl", "crashes", "previousRuns", "otherWindows", "analysisResults"],
         "interpretation": {
+            "startup": "Grouped by helper. Operation 0 is helper-wide. Milliseconds since lease request. Only the first 64 observations per retained helper are captured.",
+            "pool": "Pool reuse includes waiting for another initializer. Spawn and initialize refer only to work done by this request, not background discovery.",
+            "attempts": "Pipe events count connection attempts. Startup failure reports count attempts in the shared startup budget, including other requests. Zero means not applicable or unavailable.",
+            "ui": "Helper connected state with session capabilities (ready) or without (placeholder), not proof of rendering or prompt completion.",
             "reportedStatus": "Shell report only, not actual command success.",
             "helper": "Branch observed by snapshot; trigger does not confirm analysis or UI.",
             "detectedGroup": "XAML visibility for the linked completion sequence, not proof of user perception. Null means unlinked.",
@@ -125,6 +146,7 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 2]> {
     Ok([
         ("collection-manifest.json", serde_json::to_vec(&manifest)?),
         ("events/shell.jsonl", events),
+        ("events/startup.jsonl", startup),
     ])
 }
 
@@ -168,12 +190,18 @@ mod tests {
     fn rejects_untyped_or_discontinuous_evidence() {
         let mut event = serde_json::json!({"event":"shellCompletion", "pane":1, "sequence":5,
             "elapsedMs":10, "reportedStatus":"zero", "helper":"informational", "published":true});
-        let encode_one =
-            |e: &serde_json::Value| encode(serde_json::json!([e]).to_string().as_bytes());
+        let snapshot = |events: serde_json::Value| {
+            encode(
+                serde_json::json!({"shell":events,"startup":[],"evicted":0})
+                    .to_string()
+                    .as_bytes(),
+            )
+        };
+        let encode_one = |e: &serde_json::Value| snapshot(serde_json::json!([e]));
         let entries = encode_one(&event).unwrap();
         let manifest: serde_json::Value = serde_json::from_slice(&entries[0].1).unwrap();
         assert_eq!(manifest["droppedRecords"], 4);
-        assert!(encode(serde_json::json!([event, event]).to_string().as_bytes()).is_err());
+        assert!(snapshot(serde_json::json!([event, event])).is_err());
         event["command"] = "private".into();
         assert!(encode_one(&event).is_err());
         event.as_object_mut().unwrap().remove("command");

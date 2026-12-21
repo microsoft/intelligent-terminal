@@ -3052,15 +3052,17 @@ pub async fn run_acp_client_over_pipe(
     >,
     proposal_channels: Arc<crate::agent_tools::action_proposal::channel::ProposalChannelManager>,
 ) -> Result<AcpClientExit> {
+    use crate::diagnostics::startup::{Stage, Trace};
+    let trace = Trace::begin();
+    if retry_startup || post_login_reconnect {
+        trace.record(Stage::RetryRequested);
+    }
     let startup_probe = StartupProbe::new();
     let usage_family_id = agent_id.as_deref().and_then(|agent_id| {
         let family_id = agent_id.trim().to_ascii_lowercase();
         crate::agent_registry::is_known_id(&family_id).then_some(family_id)
     });
-    startup_probe.log(&format!(
-        "run_acp_client_over_pipe task start pipe={} acp_model={:?} wt_connected={}",
-        pipe_name, acp_model_override, wt_connected
-    ));
+    startup_probe.log("run_acp_client_over_pipe task start");
 
     // Whether this WTA process is hosting an Intelligent Terminal agent
     // pane: `--owner-tab-id` is the
@@ -3073,15 +3075,13 @@ pub async fn run_acp_client_over_pipe(
 
     // Connect to the master singleton over the named pipe. The C++
     // SharedWta side spawns the master and the helper basically back
-    // to back, so the helper races against master's startup — master
-    // has to spawn its agent CLI subprocess and call `initialize`
-    // (up to 60s for `npx` adapter cold-starts) BEFORE it opens the
-    // pipe. Retry-with-backoff until master is ready or we give up
-    // (spec Z-R6).
+    // to back, so the helper may race the listener. Pipe readiness
+    // does not imply that the selected agent has initialized.
+    trace.record(Stage::PipeOpening);
     let _ = event_tx.send(AppEvent::ConnectionStage(
         t!("connection.coordinator").into_owned(),
     ));
-    startup_probe.log(&format!("opening master pipe: {}", pipe_name));
+    startup_probe.log("opening master pipe");
     const ERROR_FILE_NOT_FOUND: i32 = 2;
     const ERROR_PIPE_BUSY: i32 = 231;
     let pipe = {
@@ -3094,13 +3094,13 @@ pub async fn run_acp_client_over_pipe(
         loop {
             match tokio::net::windows::named_pipe::ClientOptions::new().open(&pipe_name) {
                 Ok(pipe) => {
+                    trace.attempt(Stage::PipeConnected, attempt + 1);
                     // Always log the connect milestone at info (not just on
                     // retry) so a clean helper→master connect is visible in
                     // release logs, not only failures/retries.
                     tracing::info!(
                         target: "helper",
                         step = "pipe_connect",
-                        pipe = %pipe_name,
                         attempts = attempt + 1,
                         "master pipe connected"
                     );
@@ -3110,12 +3110,12 @@ pub async fn run_acp_client_over_pipe(
                     let raw = e.raw_os_error().unwrap_or(0);
                     let retryable = raw == ERROR_FILE_NOT_FOUND || raw == ERROR_PIPE_BUSY;
                     if !retryable || attempt as usize >= backoff_ms.len() {
+                        trace.attempt(Stage::PipeFailed, attempt + 1);
                         tracing::warn!(
                             target: "helper",
                             step = "pipe_connect",
-                            pipe = %pipe_name,
                             attempts = attempt + 1,
-                            error = %e,
+                            os_error = raw,
                             "master pipe connect giving up"
                         );
                         let detail = format!(
@@ -3134,10 +3134,9 @@ pub async fn run_acp_client_over_pipe(
                     tracing::debug!(
                         target: "helper",
                         step = "pipe_connect",
-                        pipe = %pipe_name,
                         attempt = attempt + 1,
                         wait_ms = wait,
-                        error = %e,
+                        os_error = raw,
                         "master pipe not ready, retrying"
                     );
                     tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
@@ -3287,8 +3286,8 @@ pub async fn run_acp_client_over_pipe(
         // unexpectedly". So BOTH arms must signal connection loss; keying only on
         // Err (the original F3 fix) would miss the common case.
         match handle_io.await {
-            Err(e) => {
-                tracing::warn!(target: "helper", error = %format!("{:#}", e), "ACP I/O loop to master failed");
+            Err(_) => {
+                tracing::warn!(target: "helper", "ACP I/O loop to master failed");
             }
             Ok(()) => {
                 io_probe.log("ACP handle_io completed (over pipe)");
@@ -3380,6 +3379,7 @@ pub async fn run_acp_client_over_pipe(
                     .then(|| "helper".to_string()),
                 startup_intent: (retry_startup || post_login_reconnect)
                     .then(|| "retry".to_string()),
+                diagnostic_trace: trace.metadata(),
                 ..Default::default()
             },
         );
@@ -3391,10 +3391,10 @@ pub async fn run_acp_client_over_pipe(
     log_acp_initialize_timeout_result("HelperPipe", init_started, &init_result);
     let mut init_resp = init_result
         .map_err(|_| {
+            trace.record(Stage::HandshakeTimedOut);
             tracing::error!(
                 target: "helper",
                 step = "acp_initialize",
-                pipe = %pipe_name,
                 timeout_secs = crate::agent_lifecycle::HELPER_STARTUP_TIMEOUT.as_secs(),
                 "ACP startup over master pipe exceeded its overall deadline"
             );
@@ -3404,16 +3404,19 @@ pub async fn run_acp_client_over_pipe(
             )
         })?
         .map_err(|e| {
+            trace.record(Stage::HandshakeFailed);
             tracing::error!(
                 target: "helper",
                 step = "acp_initialize",
-                pipe = %pipe_name,
-                error = %e,
                 "ACP initialize over master pipe failed"
             );
-            anyhow::Error::new(AgentFailure::from_initialize_error(&e))
-                .context("initialize over master pipe failed")
+            let failure = AgentFailure::from_initialize_error(&e);
+            if let AgentFailure::Startup(startup) = &failure {
+                trace.startup_failure(startup);
+            }
+            anyhow::Error::new(failure).context("initialize over master pipe failed")
         })?;
+    trace.record(Stage::HandshakeComplete);
     let wta_meta = crate::session_registry::extract_wta_meta(&mut init_resp.meta);
     if let Some(scope) = wta_meta
         .resolved_agent_id
@@ -3462,13 +3465,9 @@ pub async fn run_acp_client_over_pipe(
     tracing::info!(
         target: "helper",
         step = "acp_initialize",
-        pipe = %pipe_name,
         "ACP initialized over master pipe"
     );
-    startup_probe.log(&format!(
-        "Agent init response received (over pipe): {:?}",
-        init_resp
-    ));
+    startup_probe.log("Agent init response received (over pipe)");
     let _ = event_tx.send(AppEvent::AcpAuthenticationMethods {
         agent_id: agent_id.clone().unwrap_or_else(|| "copilot".to_string()),
         source: agent_source.clone(),
@@ -3644,10 +3643,8 @@ pub async fn run_acp_client_over_pipe(
             ));
             let _ = event_tx.send(AppEvent::AliveSnapshotLoaded(items));
         }
-        Err(e) => {
-            startup_probe.log(&format!(
-                "alive-session bootstrap skipped (list_sessions failed): {e}"
-            ));
+        Err(_) => {
+            startup_probe.log("alive-session bootstrap skipped (list_sessions failed)");
         }
     }
 
@@ -3677,10 +3674,7 @@ pub async fn run_acp_client_over_pipe(
             // processes the queued WtEvent — see `load_session_rx`
             // arm below for success/failure handling, including the
             // fallback-to-new-session on boot-time load failure.
-            startup_probe.log(&format!(
-                "skipping bootstrap session/new (initial_load_session_id={} set)",
-                load_sid,
-            ));
+            startup_probe.log("skipping bootstrap session/new for initial load");
             // No session/new runs here. Use a neutral connection stage until
             // AgentConnected; the activity row retains the queued resume context.
             let _ = event_tx.send(AppEvent::ConnectionStage(
@@ -3701,7 +3695,11 @@ pub async fn run_acp_client_over_pipe(
             let mut new_session_req = acp::schema::v1::NewSessionRequest::new(cwd.clone());
             inject_wta_pane_meta(&mut new_session_req.meta, proposal_commands_supported);
             let new_session_started = std::time::Instant::now();
+            trace.record(Stage::SessionRequested);
             let new_session_result = conn.new_session(new_session_req).await;
+            if new_session_result.is_ok() {
+                trace.record(Stage::SessionCreated);
+            }
             log_acp_new_session_result(
                 "HelperPipeStartup",
                 new_session_started,
@@ -3709,6 +3707,11 @@ pub async fn run_acp_client_over_pipe(
             );
             let mut session = new_session_result.map_err(|e| {
                 let failure = AgentFailure::from_acp_error(&e);
+                trace.record(if failure.is_auth() {
+                    Stage::AuthenticationRequired
+                } else {
+                    Stage::SessionFailed
+                });
                 if explicit_authentication_completed && failure.is_auth() {
                     return anyhow::Error::new(AgentFailure::HandshakeFailed {
                         stage: crate::protocol::acp::failure::HandshakeStage::NewSession,
@@ -3759,7 +3762,7 @@ pub async fn run_acp_client_over_pipe(
             }
 
             let session_id = session.session_id.clone();
-            startup_probe.log(&format!("Session created (over pipe): {}", session_id));
+            startup_probe.log("Session created (over pipe)");
             if is_agent_pane {
                 let pane_session_id = std::env::var("WT_SESSION").unwrap_or_default();
                 let pane_for_index = if pane_session_id.is_empty() {
@@ -3769,8 +3772,6 @@ pub async fn run_acp_client_over_pipe(
                 };
                 tracing::info!(
                     target: "agent_pane_origin",
-                    session_id = %session_id,
-                    pane_session_id = %pane_session_id,
                     "recording agent-pane session origin (startup over pipe)",
                 );
                 record_agent_pane_origin(&state, session_id.0.as_ref(), pane_for_index);
@@ -3806,10 +3807,7 @@ pub async fn run_acp_client_over_pipe(
                 )
                 .into_owned(),
             ));
-            startup_probe.log(&format!(
-                "Setting ACP session model to {} (over pipe)",
-                requested_model
-            ));
+            startup_probe.log("Setting ACP session model (over pipe)");
             let model_result = crate::protocol::acp::model_select::apply_session_model(
                 &conn,
                 session_id.clone(),
@@ -3831,24 +3829,18 @@ pub async fn run_acp_client_over_pipe(
                     } else {
                         current_model_id = Some(requested_model.clone());
                     }
-                    startup_probe.log(&format!(
-                        "ACP session model set to {} (over pipe)",
-                        requested_model
-                    ));
+                    startup_probe.log("ACP session model set (over pipe)");
                 }
                 Err(error) if is_redundant_startup_model_error(&prompt_usage_identity, &error) => {
                     tracing::warn!(
                         target: "helper",
-                        model = %requested_model,
                         "Gemini CLI does not implement session/set_model; using the model already supplied on its launch command"
                     );
-                    startup_probe.log(&format!(
-                        "Gemini startup model {} already applied by launch command",
-                        requested_model
-                    ));
+                    startup_probe.log("Gemini startup model already applied by launch command");
                     current_model_id = Some(requested_model.clone());
                 }
                 Err(error) => {
+                    trace.record(Stage::ModelSelectionFailed);
                     return Err(anyhow::anyhow!(
                         "failed to set requested model {}: {}",
                         requested_model,
@@ -3886,6 +3878,7 @@ pub async fn run_acp_client_over_pipe(
         );
     }
     let _ = event_tx.send(AppEvent::AgentConnected {
+        diagnostic_trace: trace,
         name: agent_name,
         // We have no `--agent` cmdline to mine a model identifier
         // from; the per-session `current_model_id` covers the UI.

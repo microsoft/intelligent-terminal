@@ -794,7 +794,6 @@ async fn run_acp_app(
                         Err(e) => {
                             tracing::error!(
                                 target: "helper",
-                                error = %e,
                                 "run_acp_client_over_pipe failed"
                             );
                             // Recover the typed classification: an auth error

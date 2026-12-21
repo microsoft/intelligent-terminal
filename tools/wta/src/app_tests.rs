@@ -3693,6 +3693,7 @@ fn agent_connected_does_not_add_disclaimer_while_resuming() {
     });
 
     app.handle_event(AppEvent::AgentConnected {
+        diagnostic_trace: Default::default(),
         name: "Copilot".to_string(),
         model: None,
         version: None,
@@ -4955,6 +4956,7 @@ fn initial_load_model_is_published_after_session_attach() {
     app.current_tab_mut().loading_target_session_id = Some("restored-session".into());
 
     app.handle_event(AppEvent::AgentConnected {
+        diagnostic_trace: Default::default(),
         name: "GitHub Copilot".into(),
         model: None,
         version: Some("v1.0.0".into()),
@@ -5055,6 +5057,7 @@ fn initial_load_model_preserves_config_updates_around_placeholder() {
             }
 
             app.handle_event(AppEvent::AgentConnected {
+                diagnostic_trace: Default::default(),
                 name: "Agent".into(),
                 model: None,
                 version: None,
@@ -5102,6 +5105,7 @@ fn initial_load_model_follows_subsequent_settings_changes() {
     app.current_tab_mut().loading_session = true;
     app.current_tab_mut().loading_target_session_id = Some("restored-session".into());
     app.handle_event(AppEvent::AgentConnected {
+        diagnostic_trace: Default::default(),
         name: "GitHub Copilot".into(),
         model: None,
         version: None,
@@ -5480,6 +5484,7 @@ fn fresh_agent_connection_model_replaces_stale_agent_default() {
     app.agent_current_model_id = Some("stale".into());
 
     app.handle_event(AppEvent::AgentConnected {
+        diagnostic_trace: Default::default(),
         name: "Agent".into(),
         model: None,
         version: None,
@@ -5503,6 +5508,7 @@ fn bootstrap_agent_connection_reconciles_global_yolo_state() {
     app.yolo_state.lock().unwrap().update_runtime(true, false);
 
     app.handle_event(AppEvent::AgentConnected {
+        diagnostic_trace: Default::default(),
         name: "Agent".into(),
         model: None,
         version: None,
@@ -5946,6 +5952,7 @@ fn initial_load_waits_for_attach_then_preserves_provider_restored_yolo() {
     tab.loading_target_session_id = Some("loaded-session".into());
 
     app.handle_event(AppEvent::AgentConnected {
+        diagnostic_trace: Default::default(),
         name: "Agent".into(),
         model: None,
         version: None,
@@ -6038,6 +6045,7 @@ fn initial_load_placeholder_binds_and_gates_the_helper_owner_tab() {
         .insert("active-other-tab".into(), TabSession::default());
 
     app.handle_event(AppEvent::AgentConnected {
+        diagnostic_trace: Default::default(),
         name: "Agent".into(),
         model: None,
         version: None,
@@ -7657,6 +7665,7 @@ fn settings_model_updates_other_restored_panes_after_local_model_pick() {
             app.current_tab_mut().loading_session = true;
             app.current_tab_mut().loading_target_session_id = Some(session_id.clone());
             app.handle_event(AppEvent::AgentConnected {
+                diagnostic_trace: Default::default(),
                 name: "Copilot".into(),
                 model: None,
                 version: None,
@@ -7914,6 +7923,7 @@ fn custom_model_catalog_hot_update_rebuilds_picker_without_stale_rows() {
     let mut app = test_app();
     app.current_agent_id = "copilot".into();
     app.handle_event(AppEvent::AgentConnected {
+        diagnostic_trace: Default::default(),
         name: "Copilot".into(),
         model: None,
         version: None,
@@ -8129,6 +8139,7 @@ fn same_agent_host_and_wsl_keep_host_catalogs_isolated() {
     let connect = |app: &mut App| {
         app.current_agent_id = "copilot".into();
         app.handle_event(AppEvent::AgentConnected {
+            diagnostic_trace: Default::default(),
             name: "Copilot".into(),
             model: None,
             version: None,
@@ -8217,6 +8228,7 @@ fn custom_model_hot_update_is_ignored_for_unsupported_profile_backend() {
     let mut app = test_app();
     app.current_agent_id = "claude".into();
     app.handle_event(AppEvent::AgentConnected {
+        diagnostic_trace: Default::default(),
         name: "Claude".into(),
         model: None,
         version: None,
@@ -11611,6 +11623,7 @@ fn agent_connected_restores_proposal_channels() {
     app.proposal_channels.set_agent_transport_available(false);
 
     app.handle_event(AppEvent::AgentConnected {
+        diagnostic_trace: Default::default(),
         name: "Copilot".to_string(),
         model: None,
         version: None,
@@ -18363,6 +18376,7 @@ fn successful_outgoing_connection_cancels_pending_replacement() {
     });
 
     app.handle_event(AppEvent::AgentConnected {
+        diagnostic_trace: Default::default(),
         name: "Copilot".into(),
         model: None,
         version: None,
@@ -23173,6 +23187,7 @@ fn resuming_pane_shows_connection_stage_then_resume_until_load_completes() {
                 assert!(!text.contains(&t!("connection.creating_session").replace(' ', "")));
             }
             app.handle_event(AppEvent::AgentConnected {
+                diagnostic_trace: Default::default(),
                 name: "Copilot".into(),
                 model: None,
                 version: None,
@@ -31264,6 +31279,7 @@ fn usage_lifecycle_load_and_new_connection_clear_but_model_change_preserves() {
 
     app.current_tab_mut().session_id = Some("old-session".to_string());
     app.handle_event(AppEvent::AgentConnected {
+        diagnostic_trace: Default::default(),
         name: "Agent".to_string(),
         model: None,
         version: None,

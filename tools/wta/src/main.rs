@@ -231,6 +231,7 @@ async fn main() -> Result<()> {
             if let Some(pipe_name) = cli.master.clone() {
                 master::run_master_mode(master_config(cli), pipe_name).await
             } else if let Some(pipe_name) = cli.connect_master.clone() {
+                diagnostics::startup::attach(cli.diagnostic_channel.as_deref());
                 helper::run_helper_mode(helper_config(cli), pipe_name).await
             } else {
                 Err(anyhow::anyhow!(

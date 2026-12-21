@@ -607,7 +607,7 @@ async fn start_wsl_relay(
     let mut child = command
         .spawn()
         .with_context(|| format!("start session MCP relay in WSL distro {distro}"))?;
-    let stderr_log = AgentStderrLog::new(format!("session MCP relay ({distro})"));
+    let stderr_log = AgentStderrLog::new();
     let stderr_task = child.stderr.take().map(|stderr| stderr_log.drain(stderr));
     let stdout = child
         .stdout

@@ -100,7 +100,7 @@ async fn auth_bridge_private_owner_and_shared_serialization_survive_disconnect()
         const URL: &str = "https://accounts.google.com/o/oauth2/auth?redirect_uri=http%3A%2F%2F127.0.0.1%3A8181%2Fcallback&state=fixture";
         let bridge = Arc::new(AgentAuthenticationBridge {
             gate: Mutex::new(()),
-            stderr: AgentStderrLog::new("test-agent"),
+            stderr: AgentStderrLog::new(),
         });
         let attempt = uuid::Uuid::new_v4();
         let (owner, mut owner_rx) = mpsc::unbounded_channel();
@@ -153,7 +153,7 @@ async fn auth_bridge_bounds_provider_wait_and_releases_guard() {
         .run_until(async {
             let bridge = Arc::new(AgentAuthenticationBridge {
                 gate: Mutex::new(()),
-                stderr: AgentStderrLog::new("test-agent"),
+                stderr: AgentStderrLog::new(),
             });
             let (owner, _owner_rx) = mpsc::unbounded_channel();
             let (arrived, arrival) = tokio::sync::oneshot::channel();
@@ -11450,7 +11450,7 @@ async fn runtime_cleanup_holds_shared_startup_admission() {
     let release_cleanup = child.stdin.take().unwrap();
     child.stop_token().cancel();
     {
-        let mut reaper = std::pin::pin!(wait_for_agent_exit(&state, &key, &key, &mut child));
+        let mut reaper = std::pin::pin!(wait_for_agent_exit(&state, &key, &mut child));
         std::future::poll_fn(|cx| {
             assert!(std::future::Future::poll(reaper.as_mut(), cx).is_pending());
             std::task::Poll::Ready(())
@@ -11490,7 +11490,7 @@ async fn runtime_cleanup_wait_does_not_block_admission_for_a_live_agent() {
     let mut child = runtime_exit_fixture("[Console]::In.ReadLine() | Out-Null", false);
     let release_process = child.stdin.take().unwrap();
     {
-        let mut reaper = std::pin::pin!(wait_for_agent_exit(&state, &key, &key, &mut child));
+        let mut reaper = std::pin::pin!(wait_for_agent_exit(&state, &key, &mut child));
         std::future::poll_fn(|cx| {
             assert!(std::future::Future::poll(reaper.as_mut(), cx).is_pending());
             std::task::Poll::Ready(())
@@ -11528,7 +11528,7 @@ async fn runtime_cleanup_failure_quarantines_independent_admission() {
     child.stop_token().cancel();
     let failure = tokio::time::timeout(
         std::time::Duration::from_secs(20),
-        wait_for_agent_exit(&state, &key, &key, &mut child),
+        wait_for_agent_exit(&state, &key, &mut child),
     )
     .await
     .unwrap()
@@ -21343,6 +21343,7 @@ async fn custom_catalog_refresh_preserves_clients_routes_and_last_valid_commands
                     &crate::agent_source::AgentSource::Host,
                     ProviderBinding::Native,
                     Vec::new(),
+                    Default::default(),
                 )
                 .await
                 .unwrap();

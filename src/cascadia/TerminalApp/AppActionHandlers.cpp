@@ -1994,7 +1994,9 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    static std::string _SerializeShellSnapshot(const std::vector<::TerminalApp::ShellDiagnostics::Record>& records)
+    static std::string _SerializeDiagnosticSnapshot(const std::vector<::TerminalApp::ShellDiagnostics::Record>& records,
+                                                    const std::vector<::TerminalApp::StartupDiagnostics::Snapshot>& channels,
+                                                    const uint64_t evicted)
     {
         using namespace ::TerminalApp::ShellDiagnostics;
         Json::Value snapshot{ Json::arrayValue };
@@ -2024,7 +2026,24 @@ namespace winrt::TerminalApp::implementation
         }
         Json::StreamWriterBuilder builder;
         builder["indentation"] = "";
-        return Json::writeString(builder, snapshot);
+        Json::Value root;
+        root["shell"] = std::move(snapshot);
+        root["evicted"] = Json::UInt64{ evicted };
+        auto& startup = root["startup"] = Json::Value{ Json::arrayValue };
+        for (const auto& channel : channels)
+        {
+            Json::Value item;
+            item["acquired"] = channel.acquired;
+            item["available"] = channel.available;
+            item["missing"] = Json::UInt64{ channel.missing };
+            auto& words = item["words"] = Json::Value{ Json::arrayValue };
+            for (const auto word : channel.words)
+            {
+                words.append(Json::Value{ Json::UInt64{ word } });
+            }
+            startup.append(std::move(item));
+        }
+        return Json::writeString(builder, root);
     }
 
     static void _PackBugReport(const winrt::hstring& wta, const std::string& snapshot)
@@ -2094,9 +2113,11 @@ namespace winrt::TerminalApp::implementation
         try
         {
             const auto records = _shellDiagnostics.Snapshot();
+            const auto channels = _startupDiagnostics.Read();
+            const auto evicted = _startupDiagnostics.Evicted();
             const auto wta = _DetectWtaPath();
             co_await winrt::resume_background();
-            _PackBugReport(wta, _SerializeShellSnapshot(records));
+            _PackBugReport(wta, _SerializeDiagnosticSnapshot(records, channels, evicted));
             co_return;
         }
         CATCH_LOG()

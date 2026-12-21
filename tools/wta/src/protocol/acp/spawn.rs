@@ -57,11 +57,9 @@ struct AgentStderrLogInner {
     auth_browser: Option<(uuid::Uuid, tokio::sync::mpsc::Sender<String>)>,
 }
 
-/// Keeps routine agent stderr at debug level while preserving startup failures
-/// in release logs. Only the bounded pre-initialize buffer is promoted.
+/// Keep bounded startup details for the pane, never for persistent logs.
 #[derive(Clone)]
 pub(crate) struct AgentStderrLog {
-    agent: Arc<str>,
     inner: Arc<Mutex<AgentStderrLogInner>>,
 }
 
@@ -88,9 +86,8 @@ impl Drop for AuthBrowserProgressGuard {
 }
 
 impl AgentStderrLog {
-    pub(crate) fn new(agent: impl Into<Arc<str>>) -> Self {
+    pub(crate) fn new() -> Self {
         Self {
-            agent: agent.into(),
             inner: Arc::new(Mutex::new(AgentStderrLogInner {
                 phase: StderrPhase::Startup,
                 startup_lines: VecDeque::with_capacity(STARTUP_STDERR_MAX_LINES),
@@ -185,7 +182,7 @@ impl AgentStderrLog {
         inner.startup_lines.clear();
     }
 
-    /// Promote the captured startup stderr to the log and return it.
+    /// Return captured startup stderr to the caller for display.
     ///
     /// Returns empty when the phase already advanced (a second call, or the
     /// agent had already initialized), so a caller can't double-report.
@@ -205,18 +202,9 @@ impl AgentStderrLog {
         if !startup_lines.is_empty() {
             tracing::warn!(
                 target: "agent_stderr",
-                agent = %self.agent,
                 phase = "startup_failure",
                 captured_lines = startup_lines.len(),
-                "agent startup failed; promoting captured stderr"
-            );
-        }
-        for line in &startup_lines {
-            tracing::warn!(
-                target: "agent_stderr",
-                agent = %self.agent,
-                phase = "startup_failure",
-                "{line}"
+                "agent startup failed"
             );
         }
         startup_lines
@@ -253,8 +241,6 @@ impl AgentStderrLog {
                 StderrPhase::Running | StderrPhase::Failed => {}
             }
         }
-
-        tracing::debug!(target: "agent_stderr", agent = %self.agent, "{redacted}");
     }
 }
 
@@ -275,19 +261,6 @@ fn truncate_stderr_line(line: &str) -> String {
 
 pub(crate) struct AgentSpawn {
     pub child: super::process::AgentProcess,
-    /// Original first token of `agent_cmd`, before path resolution.
-    pub raw_program: String,
-    /// For npx launches, the first `@`-prefixed arg (the adapter
-    /// package id, e.g. `@zed-industries/claude-code-acp`).
-    pub adapter_package: Option<String>,
-}
-
-impl AgentSpawn {
-    /// Human-readable agent label for error messages. Prefers the npx
-    /// adapter package id when present.
-    pub fn label(&self) -> &str {
-        self.adapter_package.as_deref().unwrap_or(&self.raw_program)
-    }
 }
 
 /// Spawn the ACP agent process.
@@ -343,13 +316,6 @@ fn spawn_host_agent_process(
     let is_npx = resolved_program.eq_ignore_ascii_case("npx")
         || resolved_program.eq_ignore_ascii_case("npx.cmd")
         || resolved_program.eq_ignore_ascii_case("npx.exe");
-    let adapter_package = if is_npx {
-        args.iter()
-            .find(|a| a.starts_with('@'))
-            .map(|s| s.to_string())
-    } else {
-        None
-    };
 
     // The claude-code-acp adapter refuses to start when its recursion-
     // guard env var is set — that guard exists to block recursive
@@ -445,11 +411,7 @@ fn spawn_host_agent_process(
     let child = super::process::AgentProcess::spawn(&mut cmd, None)
         .with_context(|| format!("failed to spawn agent '{agent_cmd}'"))?;
 
-    Ok(AgentSpawn {
-        child,
-        raw_program: raw_program.to_string(),
-        adapter_package,
-    })
+    Ok(AgentSpawn { child })
 }
 
 fn host_agent_command(
@@ -649,12 +611,6 @@ fn spawn_wsl_agent_process(
         .first()
         .cloned()
         .ok_or_else(|| anyhow!("empty agent command"))?;
-    let is_npx = ["npx", "npx.cmd", "npx.exe"]
-        .iter()
-        .any(|name| raw_program.eq_ignore_ascii_case(name));
-    let adapter_package = is_npx
-        .then(|| parts.iter().find(|arg| arg.starts_with('@')).cloned())
-        .flatten();
     let mut script = wsl_agent_launch_script(&parts, environment_policy);
     if resolve_spawn_profile(agent_cmd, agent_id).id == crate::agent_registry::ANTIGRAVITY_AGENT_ID
         && raw_program == "agy_acp_server.par"
@@ -686,11 +642,7 @@ fn spawn_wsl_agent_process(
                 format!("failed to spawn agent '{agent_cmd}' in WSL distro '{distro}'")
             })?;
 
-    Ok(AgentSpawn {
-        child,
-        raw_program,
-        adapter_package,
-    })
+    Ok(AgentSpawn { child })
 }
 
 fn wsl_agent_command(distro: &str, script: &str) -> tokio::process::Command {
@@ -1035,7 +987,7 @@ mod tests {
             process
         };
 
-        AgentStderrLog::new("startup-cleanup-regression")
+        AgentStderrLog::new()
             .finish_failed_startup(&mut spawned.child, None)
             .await
             .expect("failed startup must confirm descendant cleanup");
@@ -1388,7 +1340,7 @@ mod tests {
             StderrPhase::Running,
             StderrPhase::Failed,
         ] {
-            let log = AgentStderrLog::new("test-agent");
+            let log = AgentStderrLog::new();
             log.inner.lock().unwrap().phase = phase;
             let (guard, mut receiver) = log.subscribe_auth_browser();
             log.log_line(&format!("Open {URL}"));
@@ -1409,7 +1361,7 @@ mod tests {
 
     #[test]
     fn auth_bridge_old_guard_cannot_clear_new_subscriber_and_closed_receiver_retires() {
-        let log = AgentStderrLog::new("test-agent");
+        let log = AgentStderrLog::new();
         let (old_guard, _) = log.subscribe_auth_browser();
         let (new_guard, receiver) = log.subscribe_auth_browser();
         drop(old_guard);
@@ -1422,7 +1374,7 @@ mod tests {
 
     #[test]
     fn auth_bridge_stderr_never_retains_oauth_urls() {
-        let log = AgentStderrLog::new("test-agent");
+        let log = AgentStderrLog::new();
         log.log_line("Open https://accounts.google.com/o/oauth2/v2/auth?state=private-marker&redirect_uri=http%3A%2F%2Flocalhost%3A8181%2Fcallback");
         let captured = log.mark_failed().join("\n");
         assert!(!captured.contains("accounts.google.com"));
@@ -1432,7 +1384,7 @@ mod tests {
 
     #[test]
     fn stderr_heartbeats_do_not_displace_startup_diagnostics() {
-        let log = AgentStderrLog::new("heartbeat-fixture");
+        let log = AgentStderrLog::new();
         log.log_line("native failure detail");
         for _ in 0..STARTUP_STDERR_MAX_LINES + 1 {
             log.log_line("");
@@ -1455,7 +1407,7 @@ mod tests {
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
         let mut child = super::super::process::AgentProcess::spawn(&mut command, None).unwrap();
-        let log = AgentStderrLog::new("lossy-stderr-fixture");
+        let log = AgentStderrLog::new();
         let drain = log.drain(child.stderr.take().unwrap());
         tokio::time::timeout(Duration::from_secs(20), drain)
             .await
@@ -1470,7 +1422,7 @@ mod tests {
 
     #[test]
     fn stderr_log_promotes_only_failed_startup_lines() {
-        let log = AgentStderrLog::new("test-agent");
+        let log = AgentStderrLog::new();
         let clone = log.clone();
 
         for index in 0..STARTUP_STDERR_MAX_LINES + 1 {
@@ -1501,7 +1453,7 @@ mod tests {
     /// message. The second call returns empty so a caller can't double-report.
     #[test]
     fn mark_failed_returns_the_captured_lines_once() {
-        let log = AgentStderrLog::new("test-agent");
+        let log = AgentStderrLog::new();
         log.log_line("cannot preserve mount namespace");
         log.log_line("unexpected eof from helper process");
 
@@ -1520,7 +1472,7 @@ mod tests {
     /// later failure path can't resurrect stale startup noise.
     #[test]
     fn mark_failed_returns_nothing_after_initialize() {
-        let log = AgentStderrLog::new("test-agent");
+        let log = AgentStderrLog::new();
         log.log_line("startup detail");
         log.mark_initialized();
         assert!(log.mark_failed().is_empty());
@@ -1528,7 +1480,7 @@ mod tests {
 
     #[test]
     fn stderr_log_discards_buffer_after_initialize() {
-        let log = AgentStderrLog::new("test-agent");
+        let log = AgentStderrLog::new();
         log.log_line("startup detail");
         log.mark_initialized();
 

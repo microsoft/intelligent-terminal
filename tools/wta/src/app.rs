@@ -2230,7 +2230,6 @@ impl App {
                                 let _ = event_tx_for_pipe.send(AppEvent::AgentClientFailed);
                                 tracing::error!(
                                     target: "helper",
-                                    error = %e,
                                     "run_acp_client_over_pipe failed on reconnect"
                                 );
                                 let failure = crate::protocol::acp::failure::classify_anyhow(
@@ -4611,9 +4610,13 @@ impl App {
     }
 
     fn begin_pending_agent_reconnect_preflight(&mut self) -> Option<AgentReconnectRequest> {
+        use crate::diagnostics::startup::{helper_event, Stage};
         let latest = match std::mem::take(&mut self.agent_reconnect_state) {
             AgentReconnectState::Disconnecting(latest) => latest,
             state => {
+                if matches!(state, AgentReconnectState::Preflighting(_)) {
+                    helper_event(Stage::DuplicateRetirement);
+                }
                 self.agent_reconnect_state = state;
                 return None;
             }
@@ -4622,6 +4625,7 @@ impl App {
         self.initial_yolo_control_owner = None;
         self.reset_agent_scoped_state();
         self.agent_reconnect_state = AgentReconnectState::Preflighting(latest.clone());
+        helper_event(Stage::PreflightStarted);
         if let Some(tx) = self.event_tx.clone() {
             let operation_id = latest.operation_id.clone();
             let generation = latest.generation;

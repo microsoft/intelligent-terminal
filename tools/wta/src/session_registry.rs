@@ -180,6 +180,7 @@ pub struct WtaMeta {
     pub session_result: Option<String>,
     /// Explicit user retry; never inferred from refresh or a new helper.
     pub startup_intent: Option<String>,
+    pub diagnostic_trace: Option<String>,
 }
 
 impl WtaMeta {
@@ -211,6 +212,7 @@ impl WtaMeta {
             && blank(&self.proposal_mcp)
             && blank(&self.session_result)
             && blank(&self.startup_intent)
+            && blank(&self.diagnostic_trace)
     }
 }
 
@@ -266,6 +268,7 @@ pub fn extract_wta_meta(meta: &mut Option<acp::schema::v1::Meta>) -> WtaMeta {
         proposal_mcp: str_field("proposal_mcp"),
         session_result: str_field("session_result"),
         startup_intent: str_field("startup_intent"),
+        diagnostic_trace: str_field("diagnostic_trace"),
     }
 }
 
@@ -311,6 +314,7 @@ pub fn inject_wta_meta(meta: &mut Option<acp::schema::v1::Meta>, wta: &WtaMeta) 
     put("proposal_mcp", &wta.proposal_mcp);
     put("session_result", &wta.session_result);
     put("startup_intent", &wta.startup_intent);
+    put("diagnostic_trace", &wta.diagnostic_trace);
     // Every field was absent/whitespace-only after filtering — nothing
     // meaningful to attach, so don't litter the wire with an empty
     // `_meta.wta` object (a strict downstream implementer might reject it).
@@ -14760,6 +14764,7 @@ mod tests {
                 proposal_mcp: Some(" ".to_string()),
                 session_result: Some(" ".to_string()),
                 startup_intent: Some(" ".to_string()),
+                diagnostic_trace: None,
             },
         );
         assert!(meta.is_none(), "all-blank meta ⇒ no _meta.wta on the wire");
@@ -14806,6 +14811,7 @@ mod tests {
                 proposal_mcp: Some(" ".to_string()),
                 session_result: Some(" ".to_string()),
                 startup_intent: Some("\t".to_string()),
+                diagnostic_trace: None,
             }
             .is_empty(),
             "all-whitespace fields ⇒ empty"

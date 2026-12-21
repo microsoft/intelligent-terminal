@@ -13,7 +13,14 @@ Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
         $profileId = [guid]::NewGuid().ToString('B')
+        $fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpChatAgent.ps1')).Path
+        $requests = Join-Path $TestDrive 'requests.log'
+        $invocation = "& '$($fixture.Replace("'", "''"))' -LogPath '$($requests.Replace("'", "''"))'"
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($invocation))
         $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+            acpAgent = 'custom:diagnosticfixture'
+            acpCustomCommand = "pwsh.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand $encoded"
+            acpModel = ''
             autoFixEnabled = $false
             agentSessionManagementEnabled = $false
             defaultProfile = $profileId
@@ -29,9 +36,10 @@ Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not
     }
     AfterAll { if ($script:app) { Stop-Terminal -App $script:app } }
 
-    It 'Exports shell outcomes without command text or raw log files' {
+    It 'Correlates startup and shell outcomes without command text or raw log files' {
         if (-not (Test-WtWindowKeyFocusable -App $script:app)) { Set-ItResult -Skipped -Because 'WT window cannot take foreground for the Ctrl+Shift+P command palette (competing foreground app)'; return }
         $pane = (Get-ActivePane -App $script:app).session_id
+        Wait-AgentReady -App $script:app -TimeoutSec 45 | Should -BeTrue
         $marker = "private-$([guid]::NewGuid())"
         # Supply known OSC marks without installing shell integration into a user's profile.
         $emit = '[Console]::Write("`e]133;D;{0}`a")'
@@ -61,20 +69,30 @@ Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not
 
         $z = [System.IO.Compression.ZipFile]::OpenRead($zip)
         try {
-            $z.Entries.Count | Should -Be 2
+            $z.Entries.Count | Should -Be 3
             $files = @{}
             foreach ($entry in $z.Entries) {
-                ($entry.FullName -cin @('collection-manifest.json', 'events/shell.jsonl')) | Should -BeTrue
+                ($entry.FullName -cin @('collection-manifest.json', 'events/shell.jsonl', 'events/startup.jsonl')) | Should -BeTrue
                 $reader = [IO.StreamReader]::new($entry.Open())
                 try { $body = $reader.ReadToEnd() } finally { $reader.Dispose() }
                 ($body.Contains($marker) -or $body.Contains([string]$pane) -or $body.Contains('[Console]')) | Should -BeFalse
+                $body | Should -Not -Match 'EncodedCommand|diagnosticfixture|chat-fixture-|[0-9a-f]{8}-[0-9a-f]{4}-'
                 $files[$entry.FullName] = $body
             }
             $manifest = $files['collection-manifest.json'] | ConvertFrom-Json
             $manifest.status | Should -Be 'partial'
             $manifest.notCovered | Should -Contain 'auth'
             $events = @($files['events/shell.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
-            $events.Count | Should -Be $manifest.recordCount
+            $startup = @($files['events/startup.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
+            $manifest.schemaVersion | Should -Be 2
+            $startup.event | Should -Contain 'helperStarted'
+            $ready = @($startup | Where-Object event -eq 'uiReady')
+            $ready.Count | Should -Be 1
+            $ready[0].operation | Should -BeGreaterThan 0
+            $chain = @($startup | Where-Object { $_.helper -eq $ready[0].helper -and $_.operation -eq $ready[0].operation })
+            ($chain.event -join ',') | Should -Match 'pipeConnected,masterReceived,.*poolResolved,handshakeComplete,sessionRequested,sessionCreated,uiReady'
+            $manifest.startupMissingRecords | Should -Be 0
+            ($events.Count + $startup.Count) | Should -Be $manifest.recordCount
             $completed = @($events | Where-Object event -eq 'shellCompletion')
             $completed.Count | Should -BeGreaterOrEqual 2
             $completed[-2].reportedStatus | Should -Be 'zero'

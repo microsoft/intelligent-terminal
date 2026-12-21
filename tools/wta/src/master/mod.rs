@@ -3710,6 +3710,13 @@ impl HelperHandler {
             }
             None => false,
         };
+        use crate::diagnostics::startup::{Stage, Trace};
+        let trace = if requested_control {
+            Trace::default()
+        } else {
+            Trace::from_metadata(wta_meta.diagnostic_trace.as_deref())
+        };
+        trace.record(Stage::MasterReceived);
         if requested_control && wta_meta.startup_intent.is_some() {
             return Err(acp::Error::invalid_request()
                 .data("history control clients cannot request agent startup"));
@@ -3856,10 +3863,12 @@ impl HelperHandler {
                     &agent_source,
                     provider_binding.clone(),
                     supplied_cloud_models.clone(),
+                    trace,
                 )
             })
             .await
             .map_err(|e| {
+                trace.record(Stage::PoolFailed);
                 tracing::error!(
                     target: "master",
                     op = "initialize",
@@ -3868,6 +3877,7 @@ impl HelperHandler {
                 );
                 helper_initialize_error(HelperInitializeFailure::AgentStartup, &e)
             })?;
+        trace.record(Stage::PoolResolved);
         let session_mcp_available = if agent
             .cached_init_resp
             .agent_capabilities
@@ -3940,7 +3950,7 @@ impl HelperHandler {
             Arc::clone(bridges.entry(agent.instance_id).or_insert_with(|| {
                 Arc::new(AgentAuthenticationBridge {
                     gate: Mutex::new(()),
-                    stderr: AgentStderrLog::new("agent"),
+                    stderr: AgentStderrLog::new(),
                 })
             }))
         };
@@ -6173,12 +6183,15 @@ async fn get_or_spawn_agent(
     source: &crate::agent_source::AgentSource,
     provider_binding: ProviderBinding,
     supplied_cloud_models: Vec<crate::app::AcpModelInfo>,
+    trace: crate::diagnostics::startup::Trace,
 ) -> Result<Arc<AgentCli>> {
     let key = agent_cmd_key_with_provider(agent_cmd, agent_id, source, &provider_binding);
     let admission_key =
         agent_admission_key_with_provider(agent_cmd, agent_id, source, &provider_binding);
     let initialization_key = key.clone();
-    let agent = acquire_agent_from_pool_with_admission(state, &key, &admission_key, move |cell| {
+    let mut started_here = false;
+    let agent = acquire_agent_from_pool_with_admission(state, &key, &admission_key, |cell| {
+        started_here = true;
         let key = initialization_key.clone();
         let provider_binding = provider_binding.clone();
         let supplied_cloud_models = supplied_cloud_models.clone();
@@ -6192,11 +6205,15 @@ async fn get_or_spawn_agent(
                 source,
                 &provider_binding,
                 supplied_cloud_models,
+                trace,
             )
             .await
         }
     })
     .await?;
+    if !started_here {
+        trace.record(crate::diagnostics::startup::Stage::PoolReused);
+    }
     state.history_discovery_errors.lock().await.remove(&key);
     state.history_discovery_retries.lock().await.remove(&key);
     Ok(agent)
@@ -6209,7 +6226,7 @@ async fn get_or_spawn_agent(
 /// other tabs' agents keep running.
 /// How many captured stderr lines to fold into a startup-failure error.
 /// Bounded so a chatty CLI can't turn a pane's error banner into a wall of
-/// text; the full capture is always in the log.
+/// text. Keep details in memory for the pane only.
 const STARTUP_STDERR_IN_ERROR: usize = 4;
 
 /// Name the agent in a startup-failure message, including WHERE it runs.
@@ -6273,7 +6290,6 @@ async fn initialize_agent(
 
 async fn wait_for_agent_exit(
     state: &MasterStateInner,
-    key: &AgentCmdKey,
     admission_key: &str,
     child: &mut crate::protocol::acp::process::AgentProcess,
 ) -> Result<std::process::ExitStatus> {
@@ -6297,13 +6313,13 @@ async fn wait_for_agent_exit(
                         .context("ACP runtime cleanup failed")
                         .context(crate::agent_lifecycle::StartupPhase::Cleanup),
                 );
-                tracing::error!(target: "master", agent = %key, %failure,
+                tracing::error!(target: "master",
                     "replacement blocked after unconfirmed ACP cleanup");
                 Err(failure)
             }
         },
         Err(error) => {
-            tracing::error!(target: "master", agent = %key, %error,
+            tracing::error!(target: "master",
                 "failed to acquire runtime cleanup admission");
             Err(status.err().unwrap_or(error))
         }
@@ -6365,7 +6381,9 @@ async fn spawn_one_agent(
     source: &crate::agent_source::AgentSource,
     provider_binding: &ProviderBinding,
     supplied_cloud_models: Vec<crate::app::AcpModelInfo>,
+    trace: crate::diagnostics::startup::Trace,
 ) -> Result<Arc<AgentCli>> {
+    use crate::diagnostics::startup::Stage;
     let cold_start_started = std::time::Instant::now();
     let instance_id = AgentInstanceId::new_v4();
     let resolved_agent_id = agent_id
@@ -6382,10 +6400,12 @@ async fn spawn_one_agent(
     };
     let telemetry_model_source =
         provider_binding.telemetry_model_source(&resolved_agent_id, source);
+    trace.record(Stage::Preparing);
     let prepared =
         match crate::agent_lifecycle::providers::prepare(agent_cmd, agent_id, source).await {
             Ok(prepared) => prepared,
             Err(error) => {
+                trace.record(Stage::PreparationFailed);
                 cold_start.complete(Some(ColdStartFailureKind::DependencyInstallFailed));
                 return Err(error).context(crate::agent_lifecycle::StartupPhase::Preparation);
             }
@@ -6398,6 +6418,7 @@ async fn spawn_one_agent(
             error
         }
     };
+    trace.record(Stage::Spawning);
     let mut spawn_result = match spawn_agent_process_for_source_with_provider(
         agent_cmd,
         None,
@@ -6408,6 +6429,7 @@ async fn spawn_one_agent(
     ) {
         Ok(result) => result,
         Err(error) => {
+            trace.record(Stage::SpawnFailed);
             cold_start.complete(Some(ColdStartFailureKind::SpawnFailed));
             return Err(startup_error(
                 error,
@@ -6415,6 +6437,7 @@ async fn spawn_one_agent(
             ));
         }
     };
+    trace.record(Stage::Spawned);
     tracing::info!(
         target: "master",
         agent_id = crate::telemetry::sanitize_agent_id(&resolved_agent_id),
@@ -6433,7 +6456,7 @@ async fn spawn_one_agent(
     // Routine stderr stays at debug because it may contain prompt / file
     // content. Pre-initialize stderr is buffered and promoted to warning only
     // if startup fails, so release logs retain package-manager diagnostics.
-    let stderr_log = AgentStderrLog::new(key.to_string());
+    let stderr_log = AgentStderrLog::new();
     let stderr_task = spawn_result
         .child
         .stderr
@@ -6544,18 +6567,14 @@ async fn spawn_one_agent(
     // Drive I/O before initialize, but leave retirement to confirmed process
     // cleanup. Removing the slot here could race its still-live descendants.
     {
-        let key = key.clone();
         tokio::task::spawn_local(async move {
             match handle_io.await {
                 Ok(()) => tracing::info!(
                     target: "master",
-                    agent = %key,
                     "agent CLI ACP I/O loop ended cleanly — stopping its process"
                 ),
-                Err(e) => tracing::error!(
+                Err(_) => tracing::error!(
                     target: "master",
-                    agent = %key,
-                    error = %e,
                     "agent CLI ACP I/O loop ended with error — stopping its process"
                 ),
             }
@@ -6574,14 +6593,17 @@ async fn spawn_one_agent(
     // Initialize this CLI. Native and npx cold starts can be slow, so keep
     // the same generous timeout the single-agent master used.
     let init_timeout_secs = AGENT_INITIALIZE_TIMEOUT_SECS;
+    trace.record(Stage::Initializing);
     let init_outcome = initialize_agent(&conn).await;
 
     let mut init_resp = match init_outcome {
         Ok(Ok(resp)) => {
+            trace.record(Stage::Initialized);
             stderr_log.mark_initialized();
             resp
         }
         Ok(Err(e)) => {
+            trace.record(Stage::InitializeFailed);
             // Kill the child so its stdio closes → the I/O task above ends
             // → `reap_agent` clears the pool slot. `kill_on_drop` is a
             // backstop when `child` drops at return.
@@ -6603,6 +6625,7 @@ async fn spawn_one_agent(
             ));
         }
         Err(_) => {
+            trace.record(Stage::InitializeTimedOut);
             let stderr = cold_start
                 .failed(
                     ColdStartFailureKind::Timeout,
@@ -6632,11 +6655,10 @@ async fn spawn_one_agent(
         let admission_key =
             agent_admission_key_with_provider(agent_cmd, agent_id, source, provider_binding);
         tokio::task::spawn_local(async move {
-            let status = wait_for_agent_exit(&state, &key, &admission_key, &mut child).await;
+            let status = wait_for_agent_exit(&state, &admission_key, &mut child).await;
             tracing::error!(
                 target: "master",
-                agent = %key,
-                ?status,
+                status_known = status.is_ok(),
                 "agent CLI exited — removing from pool (master stays up for other agents)"
             );
             reap_agent(&state, &key, &cell, instance_id).await;
@@ -6784,7 +6806,6 @@ async fn reap_agent(
         .await;
     tracing::info!(
         target: "master",
-        agent = %key,
         pool_entry_removed = removed,
         capabilities_removed,
         "dead agent reaped; replacement pool entry preserved when present"
@@ -7097,7 +7118,6 @@ async fn retire_unbound_model_agent(state: &MasterStateInner, agent: &Arc<AgentC
     if removed {
         tracing::info!(
             target: "master",
-            agent = %agent.cmd_key,
             "retiring unbound model-specific agent CLI"
         );
         agent.conn.shutdown();
@@ -8387,6 +8407,7 @@ async fn refresh_host_history_agents(state: &Arc<MasterStateInner>, agent_ids: &
                 &crate::agent_source::AgentSource::Host,
                 ProviderBinding::Native,
                 Vec::new(),
+                Default::default(),
             )
             .await
         }
@@ -8506,8 +8527,6 @@ where
                 state.history_discovery_errors.lock().await.insert(key, HistoryRefreshFailure::Other);
                 tracing::warn!(
                     target: "master_history",
-                    agent_id,
-                    error = %format!("{error:#}"),
                     "could not initialize agent for sidebar history"
                 );
                 return false;

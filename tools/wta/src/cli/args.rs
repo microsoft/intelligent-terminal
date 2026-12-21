@@ -181,6 +181,9 @@ pub(crate) struct Cli {
     #[arg(long, hide = true)]
     pub(crate) owner_window_id: Option<String>,
 
+    #[arg(long, hide = true)]
+    pub(crate) diagnostic_channel: Option<String>,
+
     /// Boot-time hint: instead of letting the helper create a fresh ACP
     /// session via `session/new`, immediately resume the given session id
     /// via `session/load`. Used by the "Enter on Historical/Ended row in

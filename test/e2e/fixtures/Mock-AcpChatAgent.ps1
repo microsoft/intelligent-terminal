@@ -104,8 +104,12 @@ while ($true) {
             if ($StartupControlPath) {
                 $startup = Get-Content -LiteralPath $StartupControlPath -Raw |
                     ConvertFrom-Json -AsHashtable
-                if ($startup.mode -notin @('ready', 'fail')) {
-                    throw 'startup control must select ready or fail'
+                if ($startup.mode -notin @('ready', 'fail', 'timeout', 'sessionFail')) {
+                    throw 'Unknown startup control mode'
+                }
+                if ($startup.mode -eq 'timeout') {
+                    Start-Sleep -Seconds 90
+                    exit 24
                 }
                 if ($startup.mode -eq 'fail') {
                     if ($startup['failureStderr']) {
@@ -150,6 +154,13 @@ while ($true) {
             if ($HistoryPath -or $StartupControlPath) { Write-FixtureLog -Message "new|$([DateTimeOffset]::UtcNow.ToString('o'))|chat-fixture-$PID-$sessionCounter" }
             $result = @{ sessionId = "chat-fixture-$PID-$sessionCounter" }
             if ($StartupControlPath) {
+                if ($startup.mode -eq 'sessionFail') {
+                    Send-AcpMessage @{
+                        jsonrpc = '2.0'; id = $request.id
+                        error = @{ code = -32603; message = 'Controlled ACP session failure' }
+                    }
+                    continue
+                }
                 $result.configOptions = @(
                     @{
                         id = 'model'; name = 'Model'; category = 'model'; type = 'select'

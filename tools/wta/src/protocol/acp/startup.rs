@@ -69,7 +69,7 @@ pub(crate) async fn start_probe_with_provider(
         source = source.kind(),
         "ACP startup process created"
     );
-    let stderr = AgentStderrLog::new(spawned.label().to_string());
+    let stderr = AgentStderrLog::new();
     let stderr_task = spawned.child.stderr.take().map(|pipe| stderr.drain(pipe));
     let result: Result<_> = async {
         let output = spawned.child.take_stdout().await?;

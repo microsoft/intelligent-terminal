@@ -83,6 +83,13 @@ fn apply_dependency_privacy_cap(
     // Intersect with the original filter instead of adding a directive: an
     // ACP=info override would enable logs even for `off` or `warn,wta=trace`.
     filter.and_then(filter_fn(move |metadata| {
+        // Even WARN responses from this actor can include the complete
+        // provider error and startup stderr intended only for the pane.
+        if metadata.target() == "agent_client_protocol::jsonrpc::outgoing_actor"
+            && metadata.fields().field("error").is_some()
+        {
+            return false;
+        }
         explicit
             || *metadata.level() <= tracing::Level::INFO
             || !(metadata.target() == "agent_client_protocol"
@@ -942,6 +949,24 @@ mod tests {
         let filter = apply_dependency_privacy_cap(EnvFilter::new("debug"), Some("debug"));
         let log = capture_dependency_logs(filter);
         assert_logged_levels(&log, "agent_client_protocol", LevelFilter::INFO, "debug");
+    }
+
+    #[test]
+    fn outgoing_errors_do_not_persist_startup_details() {
+        for level in ["info", "debug"] {
+            let output = Arc::new(Mutex::new(Vec::new()));
+            let writer = output.clone();
+            let subscriber = tracing_subscriber::registry()
+                .with(apply_dependency_privacy_cap(EnvFilter::new(level), None))
+                .with(fmt::layer().with_writer(move || SharedWriter(writer.clone())));
+            tracing::subscriber::with_default(subscriber, || {
+                tracing::warn!(target: "agent_client_protocol::jsonrpc::outgoing_actor", error = "private-startup-detail", "response failed");
+                tracing::warn!(target: "helper", "public failure category");
+            });
+            let log = String::from_utf8(output.lock().unwrap().clone()).unwrap();
+            assert!(log.contains("public failure category"));
+            assert!(!log.contains("private-startup-detail"));
+        }
     }
 
     #[test]

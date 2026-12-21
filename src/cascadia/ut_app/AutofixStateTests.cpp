@@ -5,6 +5,7 @@
 
 #include "../TerminalApp/AutofixState.h"
 #include "../TerminalApp/ShellDiagnostics.h"
+#include "../TerminalApp/StartupDiagnostics.h"
 
 using namespace WEX::TestExecution;
 
@@ -21,7 +22,32 @@ namespace TerminalAppUnitTests
         TEST_METHOD(CompletionEvidenceIsContentFree);
         TEST_METHOD(RecentEvidenceIsBoundedAndOrdered);
         TEST_METHOD(VisibilityRequiresAnExactCompletion);
+        TEST_METHOD(StartupSnapshotSkipsUnpublishedReservations);
     };
+
+    void AutofixStateTests::StartupSnapshotSkipsUnpublishedReservations()
+    {
+        using namespace TerminalApp::StartupDiagnostics;
+        Timeline timeline;
+        auto& channel = timeline.Begin();
+        VERIFY_IS_TRUE(channel.mapping.is_valid());
+        MappedView view{ static_cast<LONG64*>(MapViewOfFile(channel.mapping.get(), FILE_MAP_WRITE, 0, 0, Channel::Bytes)) };
+        VERIFY_IS_TRUE(view.is_valid());
+        InterlockedExchange64(view.get() + 1, 2);
+        InterlockedExchange64(view.get() + 3, 42);
+        const auto snapshot = timeline.Read();
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, snapshot.front().missing);
+        VERIFY_ARE_EQUAL(size_t{ 1 }, snapshot.front().words.size());
+        VERIFY_ARE_EQUAL(uint64_t{ 42 }, snapshot.front().words.front());
+        InterlockedExchange64(view.get() + 2, 17);
+        VERIFY_ARE_EQUAL(uint64_t{ 0 }, timeline.Read().front().missing);
+        for (size_t i = 0; i < 16; ++i)
+        {
+            timeline.Begin();
+        }
+        VERIFY_ARE_EQUAL(uint64_t{ 1 }, timeline.Evicted());
+        VERIFY_IS_TRUE(timeline.Read().front().words.empty());
+    }
 
     void AutofixStateTests::CompletionEvidenceIsContentFree()
     {
