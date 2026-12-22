@@ -1758,7 +1758,7 @@ class WorkflowContractTests(unittest.TestCase):
         root = Path(__file__).parents[4]
         compiled = (root / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8")
         self.assertIn("--no-custom-instructions", compiled)
-        self.assertIn("--agent native-accessibility-reviewer", compiled)
+        self.assertIn("--agent accessibility-reviewer", compiled)
 
     def test_failed_validation_blocks_compiled_publication(self):
         root = Path(__file__).parents[4]

@@ -105,7 +105,7 @@ function reviewerEvents() {
       status: 'SOURCE_PASS', headSha: HEAD, patchSha256: DIGEST,
       evidence: 'Independent native source reads prove the localized repair; tests have not run.',
     }), toolRequests: [] } },
-    terminal(),
+    { ...terminal(), sessionId: 'independent-test-session' },
   ];
 }
 
@@ -459,6 +459,7 @@ test('real native driver credits only actual EOF-clamped rows and preserves blan
 
 function driverOptions(fixture, events = reviewerEvents(), hooks = {}) {
   let invocation = 0;
+  let primaryHome;
   return {
     ...fixture, argv: ['--agent', 'security', '--allow-tool', 'mcpscripts',
       '--allow-tool', 'safeoutputs', '--prompt-file', 'trusted-compiler-prompt.txt'],
@@ -478,8 +479,9 @@ function driverOptions(fixture, events = reviewerEvents(), hooks = {}) {
         '{"mcpServers":{"fixture":{}}}');
       assert.equal(args[args.lastIndexOf('--log-dir') + 1], join(options.env.HOME, 'logs'));
       invocation++;
+      assert.equal(args[args.lastIndexOf('--agent') + 1], 'security');
       if (invocation === 1) {
-        assert.equal(args[args.lastIndexOf('--agent') + 1], 'security');
+        primaryHome = options.env.COPILOT_HOME;
         const accepted = submitSecurityReport(JSON.stringify(hooks.candidate?.() ?? candidate()), scope, fixture.reportPath);
         return { status: 0, stdout: output([
           ...call('mcpscripts-read_security_diff', { baseSha: BASE, headSha: HEAD, diff: DIFF }, { paths_json: '[]' }),
@@ -488,7 +490,8 @@ function driverOptions(fixture, events = reviewerEvents(), hooks = {}) {
         ]) };
       }
       assert.equal(invocation, 2, 'Exactly two sequential fixed process invocations');
-      assert.equal(args[args.lastIndexOf('--agent') + 1], 'security-repair-verifier');
+      assert.notEqual(options.env.COPILOT_HOME, primaryHome);
+      assert(!args.includes('trusted-compiler-prompt.txt'));
       assert(!args.includes('--prompt-file'));
       assert(args.includes('mcpscripts(write_security_repair)'));
       assert(args.includes('mcpscripts(submit_security_report)'));
@@ -658,10 +661,10 @@ test('candidate validation still rejects claimed final validation, weak fixes, a
   assert.throws(() => validateCandidate(empty, scope), /pending independent review/);
 });
 
-test('compiler arguments retain transport and approvals but both fixed phases exclude delegation and execution', () => {
+test('one profile receives only the tools and grants of the trusted phase', () => {
   const argv = ['--agent=arbitrary', '--available-tools', '*', '--excluded-tools', 'view',
-    '--allow-tool', 'mcpscripts', '--prompt-file', 'trusted.txt', '--output-format=text'];
-  for (const phase of ['primary', 'reviewer']) {
+    '--allow-tool', 'mcpscripts', '--allow-tool=safeoutputs', '--prompt-file', 'trusted.txt', '--output-format=text'];
+  for (const phase of ['guide', 'repair', 'reviewer']) {
     const args = buildPhaseArguments(argv, phase, 'fixed reviewer prompt');
     assert(!args.includes('*'));
     assert(!args.includes('--agent=arbitrary'));
@@ -669,13 +672,50 @@ test('compiler arguments retain transport and approvals but both fixed phases ex
     assert(args.includes('shell') && args.includes('write'));
     assert(args.includes('mcpscripts-read_security_diff'));
     assert(args.includes('mcpscripts-read_security_source'));
-    assert(args.includes('mcpscripts-inspect_security_repair'));
+    assert.equal(args[args.indexOf('--agent') + 1], 'security');
+    assert.equal(args.includes('trusted.txt'), phase !== 'reviewer');
+    assert.equal(args.includes('fixed reviewer prompt'), phase === 'reviewer');
+    const grants = args.flatMap((flag, i) => flag === '--allow-tool' ? [args[i + 1]] : []);
+    assert(!grants.includes('mcpscripts') && !grants.includes('safeoutputs'));
+    assert.equal(grants.includes('mcpscripts(write_security_repair)'), phase === 'repair');
+    assert.equal(grants.includes('safeoutputs(noop)'), phase !== 'reviewer');
     const tools = args.slice(args.indexOf('--available-tools') + 1, args.indexOf('--deny-tool'));
-    assert.equal(tools.includes('mcpscripts-write_security_repair'), phase === 'primary');
-    assert.equal(tools.includes('mcpscripts-submit_security_report'), phase === 'primary');
-    assert.equal(tools.includes('safeoutputs-noop'), phase === 'primary');
+    assert.equal(tools.includes('mcpscripts-inspect_security_repair'), phase !== 'guide');
+    assert.equal(tools.includes('mcpscripts-write_security_repair'), phase === 'repair');
+    assert.equal(tools.includes('mcpscripts-submit_security_report'), phase !== 'reviewer');
+    assert.equal(tools.includes('safeoutputs-noop'), phase !== 'reviewer');
+    assert(!tools.some(name => name.includes('push')));
   }
-  assert.throws(() => buildPhaseArguments(['--resume', 'any-session'], 'primary'), /cannot resume/);
+  for (const option of ['--resume', '--session-id=old', '--continue', '--allow-all-tools', '--yolo']) {
+    assert.throws(() => buildPhaseArguments([option], 'guide'), /cannot resume/);
+  }
+  assert.throws(() => buildPhaseArguments([], 'unknown'), /unknown invocation phase/);
+});
+
+test('a reused primary session cannot approve its own proposal', () => {
+  withFixture(fixture => {
+    const events = reviewerEvents();
+    events.at(-1).sessionId = terminal().sessionId;
+    assert.throws(() => runSecurityReviewDriver(driverOptions(fixture, events)), /fresh session/);
+    assert.equal(JSON.parse(readFileSync(fixture.reportPath)).review.status, 'pending');
+    assert(!existsSync(join(dirname(fixture.reportPath), 'security-driver-completion.json')));
+  });
+});
+
+test('guide cannot complete after a repair tool call, even if the CLI rejected it', () => {
+  withFixture(fixture => {
+    const guide = buildScope(BASE, HEAD, 17, 'same-repo', `M\0${PATH}\0`, BASE, 'guide');
+    writeFileSync(fixture.scopePath, JSON.stringify(guide));
+    const options = driverOptions(fixture);
+    options.runChild = (_, args) => {
+      assert(!args.includes('mcpscripts-write_security_repair'));
+      return { status: 0, stdout: output([
+        ...call('mcpscripts-write_security_repair', {}, {}, false), terminal(),
+      ]) };
+    };
+    assert.throws(() => runSecurityReviewDriver(options), /unknown, recursive, or replayed tool/);
+    assert(!existsSync(join(dirname(fixture.reportPath), 'security-driver-completion.json')));
+  });
 });
 
 test('repair worker installs and invokes the protected metadata-only driver', () => {
@@ -729,7 +769,7 @@ test('fixed reviewer prompt requires native production ownership proof and rejec
     const options = driverOptions(fixture);
     const runChild = options.runChild;
     options.runChild = (binary, args, settings) => {
-      if (args[args.lastIndexOf('--agent') + 1] === 'security-repair-verifier') {
+      if (args.includes('--prompt')) {
         const prompt = args[args.lastIndexOf('--prompt') + 1];
         for (const requirement of [
           'Every proposed replacement must change production runtime code.',
@@ -740,16 +780,15 @@ test('fixed reviewer prompt requires native production ownership proof and rejec
           'Missing or ambiguous production ownership requires FAIL.',
           'Untouched original PR test changes and unrelated inline tests',
           'Rust conditional ownership is your semantic source-review gate',
+          'one separable dedicated commit per problem',
+          'Approval is source-only',
         ]) assert(prompt.includes(requirement), requirement);
       }
       return runChild(binary, args, settings);
     };
     assert.equal(runSecurityReviewDriver(options).reviewed, true);
   });
-  const profile = readFileSync(new URL('../../../agents/security-repair-verifier.agent.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   const skill = readFileSync(new URL('../SKILL.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert(profile.includes('Missing or ambiguous production ownership requires `FAIL`'));
-  assert(profile.includes('including inline `#[cfg(test)]` code'));
   assert(skill.includes('Missing or ambiguous production ownership leaves the finding `blocked`'));
   assert(skill.includes('semantic source-review gate, not deterministic Rust conditional parsing'));
 });
@@ -1038,7 +1077,8 @@ test('primary guide and repair no-patch coverage is enforced before accepting or
         options.emitPrimary = () => { emitted = true; };
         options.inspect = () => ({ headSha: HEAD, patch: '', paths: [],
           patchSha256: createHash('sha256').update('').digest('hex') });
-        options.runChild = () => {
+        options.runChild = (_, args) => {
+          assert.equal(args.includes('mcpscripts-write_security_repair'), mode === 'repair');
           const accepted = submitSecurityReport(JSON.stringify({
             ...createReportTemplate(current), summary: 'No findings after review.', summaryMarkdown: SUMMARY_MD,
           }), current, fixture.reportPath);
@@ -1122,7 +1162,7 @@ test('native reviewer evidence accepts exactly 500 characters and rejects 501 be
         let pendingBytes;
         const runChild = options.runChild;
         options.runChild = (...args) => {
-          if (args[1][args[1].lastIndexOf('--agent') + 1] === 'security-repair-verifier') {
+          if (args[1].includes('--prompt')) {
             pendingBytes = readFileSync(fixture.reportPath, 'utf8');
             assert(args[1].at(-1).includes('evidence at most 400 characters'));
           }
@@ -1347,7 +1387,7 @@ test('real WTA-only HEAD repair is source-approved despite newer restored truste
         { type: 'assistant.message', data: { phase: 'final_answer', content: JSON.stringify({
           status: 'SOURCE_PASS', headSha: current.headSha, patchSha256: native.patchSha256,
           evidence: 'Immutable source and exact production repair reviewed; tests have not run.',
-        }), toolRequests: [] } }, terminal(),
+        }), toolRequests: [] } }, { ...terminal(), sessionId: 'restored-verification' },
       ];
       return { status: 0, stdout: output(events) };
     };

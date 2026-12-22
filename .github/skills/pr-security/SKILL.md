@@ -129,8 +129,8 @@ review reasoning and the structured report.
    - each HIGH finding's source changes can form one independently attributable
      dedicated fix commit. Ambiguous or inseparable edits remain blocked; never
      combine multiple problems into one automatic fix commit;
-   - the trusted sequential driver launches the fixed independent read-only
-     reviewer after the primary exits. That reviewer fetches the FULL immutable original
+   - the trusted sequential driver starts a fresh, independent read-only
+     session of the same Security profile after the primary exits. That session fetches the FULL immutable original
      diff itself through `read-security-diff`, reads base/head source traces
      and invariants through `read-security-source`, and inspects the FULL final
      candidate through `inspect-security-repair`. The driver supplies the expected
@@ -144,7 +144,8 @@ review reasoning and the structured report.
      excerpts are not source proof. Missing or incomplete native source/patch
      evidence requires `FAIL`. Any later edit requires fresh inspection/review.
    Report the candidate as `proposed`, with `review.status: pending`,
-   `review.reviewer: security-repair-verifier`, and evidence explaining that
+   `review.reviewer: security-repair-verifier` (a report role, not an agent
+   selector), and evidence explaining that
    independent review has not run. Never invoke another agent or claim
    `source-pass`: repair MCP submission rejects model-supplied approval. The
    trusted driver alone validates successful native reviewer reads and the

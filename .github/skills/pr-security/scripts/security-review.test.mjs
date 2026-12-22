@@ -2575,12 +2575,10 @@ test('repair uses trusted fixed reviewer orchestration', () => {
   assert(repair.includes('install_copilot_cli.sh" 1.0.90'));
   assert(repair.includes('git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/security-review-driver.mjs"'));
   assert(!repair.includes('## agent:'));
-  for (const name of ['security', 'security-repair-verifier']) {
-    const profile = readFileSync(new URL(`../../../agents/${name}.agent.md`, import.meta.url), 'utf8');
-    const header = profile.split('---')[1];
-    assert(header.includes('tools:'));
-    assert(!/^\s*-\s*['"]?(?:agent|custom-agent|Task|execute|shell|bash|powershell|edit|\*)['"]?\s*$/im.test(header));
-  }
+  const profile = readFileSync(new URL('../../../agents/security.agent.md', import.meta.url), 'utf8');
+  const header = profile.split('---')[1];
+  assert(header.includes('tools:'));
+  assert(!/^\s*-\s*['"]?(?:agent|custom-agent|Task|execute|shell|bash|powershell|edit|\*)['"]?\s*$/im.test(header));
 });
 
 test('credential postcondition rejects retained helpers and headers rather than trusting cleanup exit', () => {
