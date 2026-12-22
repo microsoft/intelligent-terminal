@@ -42,14 +42,14 @@ Describe 'Feature §7 multi-pane and multi-tab' -Tag 'Feature' -Skip:(-not $scri
         }
         $seeded | Should -BeTrue -Because 'the first tab agent pane should answer with the marker'
 
-        # A new tab gets its OWN pre-warmed helper/session — opening its agent pane shows a fresh
+        # A new tab gets its OWN helper/session on first open. It shows a fresh
         # conversation that does NOT contain the first tab's marker. This is the §7 "does not mix
         # conversations" guarantee. (Same-tab chat preservation across stash/restore is covered by
         # the 'Stash preserves chat' case in the open/hide suite.)
         $tab2 = New-WtTab -App $script:app -Title 'multi-pane-tab2'
         Set-WtPaneFocus -App $script:app -SessionId $tab2.session_id
         Open-AgentPane -App $script:app | Out-Null
-        Wait-AgentReady -App $script:app -TimeoutSec 60 | Should -BeTrue -Because 'the second tab pre-warmed helper must connect'
+        Wait-AgentReady -App $script:app -TimeoutSec 60 | Should -BeTrue -Because 'the second tab helper must connect'
         $tab2Text = Get-AgentPaneText -App $script:app -MaxLines 80
         $tab2Text | Should -Not -Match 'ZEBRA7' -Because 'the second tab agent session is independent and must not show the first tab conversation'
     }

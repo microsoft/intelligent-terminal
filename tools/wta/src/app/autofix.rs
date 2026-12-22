@@ -163,6 +163,65 @@ impl App {
         }
     }
 
+    /// One diagnostic predating this helper's subscription. Never accept a
+    /// handoff for another helper, even a previous one on the same tab.
+    pub(super) fn handle_startup_diagnostic(
+        &mut self,
+        pane: &str,
+        tab_id: Option<&str>,
+        params: &serde_json::Value,
+    ) {
+        let (Some(tab), Some(window), Some(helper), Some(code)) = (
+            tab_id,
+            params["window_id"].as_str(),
+            params["helper_pane_id"].as_str(),
+            params["exit_code"]
+                .as_i64()
+                .and_then(|n| i32::try_from(n).ok()),
+        ) else {
+            return;
+        };
+        if pane.is_empty()
+            || code == 0
+            || self.owner_tab_id.as_deref() != Some(tab)
+            || self.window_id.as_deref() != Some(window)
+            || !self
+                .pane_id
+                .as_deref()
+                .is_some_and(|id| id.eq_ignore_ascii_case(helper))
+            || self.autofix_policy_state == crate::telemetry::AutoFixPolicyState::Disabled
+        {
+            return;
+        }
+        let mode = params["mode"].as_str();
+        if !matches!(mode, Some("detected" | "manual" | "automatic")) {
+            return;
+        }
+        let offer_id = uuid::Uuid::new_v4();
+        crate::telemetry::log_error_detected(
+            "Actionable",
+            "vt_sequence",
+            pane,
+            self.autofix_policy_state,
+            self.autofix_enabled,
+            offer_id,
+        );
+        let diagnostic = &mut self.tab_mut(tab).autofix;
+        diagnostic.detected_offer = Some((pane.to_owned(), offer_id));
+        diagnostic.detected_request_id = None;
+        let summary = format!("Command failed (exit {code})");
+        if mode == Some("automatic") && self.autofix_enabled {
+            self.enqueue_autofix(tab, pane, &summary, false);
+        } else {
+            self.emit_autofix_state_detected(tab, pane, &summary);
+            if mode == Some("manual") {
+                self.handle_autofix_execute_from_detected(pane, Some(tab));
+            }
+        }
+        self.tab_mut(tab).autofix.trigger_echo_pane =
+            (params["awaiting_prompt"] == true).then(|| pane.to_owned());
+    }
+
     /// Auto-fix: when a command fails in another pane, ask the coordinator
     /// agent to suggest a fix. The user confirms before execution.
     pub(super) fn maybe_trigger_autofix(&mut self, notification: &WtNotification) {

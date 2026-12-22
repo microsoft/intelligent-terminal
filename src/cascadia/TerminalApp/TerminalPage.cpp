@@ -488,6 +488,17 @@ namespace winrt::TerminalApp::implementation
             _lastAutoErrorDetectionEnabled = currentDetection;
             _lastAutoErrorDetectionHasExplicit = hasExplicit;
             _autoErrorDetectionSnapshotInitialized = true;
+            if (!isFirstLoad && (!currentDetection || _settings.GlobalSettings().IsAutoFixPolicyLocked()))
+            {
+                for (const auto& tab : _RuntimeTabs())
+                {
+                    if (const auto impl = _GetTabImpl(tab))
+                    {
+                        impl->ColdDiagnostic().reset();
+                    }
+                }
+                _UpdateBottomBarState();
+            }
             if (shouldReconcile)
             {
                 // Publish latest desired state BEFORE spawning the
@@ -2206,6 +2217,13 @@ namespace winrt::TerminalApp::implementation
             tab->AgentPanePositionOverride(savedPosition);
         }
 
+        // Older layouts can include a blank, hidden helper for every shell.
+        // Keep the tab's preferences but don't turn that into session/new.
+        if (stashed && fields.sessionId.empty() && !_settings.GlobalSettings().AgentPanePrewarmEnabled())
+        {
+            return false;
+        }
+
         return _AutoCreateHiddenAgentPaneShared(tab,
                                                 intoSessionsView,
                                                 /*autoStash*/ stashed,
@@ -3390,6 +3408,16 @@ namespace winrt::TerminalApp::implementation
             }
         }
 
+        if (const auto tab = _FindTabByStableId(winrt::to_hstring(tabId));
+            tab && tab->ColdDiagnostic() && tab->ColdDiagnostic()->paneId == paneId)
+        {
+            tab->ColdDiagnostic().reset();
+            if (_GetFocusedTabImpl() == tab)
+            {
+                _UpdateBottomBarState();
+            }
+        }
+
         if (!_panesWithEmittedTerminalEndState.emplace(std::string{ paneId }).second)
         {
             return false;
@@ -3518,21 +3546,8 @@ namespace winrt::TerminalApp::implementation
                     }
                     else
                     {
-                        // The old helper may already have closed and removed
-                        // its pane before this switch reached the tab. Restore
-                        // the background tab's normal pre-warmed state without
-                        // making the replacement pane visible.
-                        strongThis->_AutoCreateHiddenAgentPaneShared(
-                            currentTab,
-                            /*intoSessionsView*/ false,
-                            /*autoStash*/ true,
-                            {},
-                            {},
-                            {},
-                            {},
-                            {},
-                            {},
-                            /*focusPane*/ false);
+                        // A background tab without a pane has nothing to recreate.
+                        strongThis->_TryPrewarmAgentPane(currentTab);
                     }
                 }
             });
@@ -4727,13 +4742,8 @@ namespace winrt::TerminalApp::implementation
             }
         }
 
-        // Plan-C: bundle the resume request with helper spawn. Caller
-        // (currently `OnResumeInNewAgentTabRequested` via the pending-
-        // load-session map in `OnAgentStateChanged`) sets these when the
-        // session management Enter-on-Historical/Ended-row path needs the freshly-spawned
-        // helper to immediately ACP `session/load` instead of creating a
-        // fresh session. Helper-side flag handling lives in main.rs
-        // (`--initial-load-session-id` + `--initial-load-cwd`).
+        // Bundle resume with helper spawn so the first ACP request loads the
+        // selected session rather than allocating a blank one.
         if (!initialLoadSessionId.empty())
         {
             const auto sidW = winrt::to_hstring(initialLoadSessionId);
@@ -4904,7 +4914,7 @@ namespace winrt::TerminalApp::implementation
             tab->StashAgentPane();
             _UpdateBottomBarState();
             sidebarBatch.Commit();
-            _agentPaneLog("_AutoCreateHiddenAgentPaneShared: done — helper pre-warmed + stashed");
+            _agentPaneLog("_AutoCreateHiddenAgentPaneShared: done — helper started stashed");
             return true;
         }
 
@@ -5058,31 +5068,91 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    // Window-level bottom-bar "diagnostics" click. Targets the active tab's
-    // AgentPaneContent — fires the cached autofix for that tab, or asks
-    // wta to execute / dismiss / re-trigger the diagnosis depending on
-    // the autofix state.
+    // The first failure can precede the first helper. In detection-only mode
+    // show the hint without creating an ACP session or reading shell output.
+    void TerminalPage::_TrackColdAutofix(const winrt::com_ptr<Tab>& tab, const std::string& paneId, std::string_view sequence)
+    {
+        auto& pending = tab->ColdDiagnostic();
+        const bool cleared = pending && pending->SupersededBy(paneId, sequence);
+        if (cleared)
+        {
+            pending.reset();
+        }
+        using Diagnostic = ::TerminalApp::Autofix::ColdDiagnostic;
+        namespace Registry = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
+        if (const auto code = ::TerminalApp::Autofix::CommandFailure(sequence);
+            code && !tab->AgentPrewarmSuppressed() && !tab->FindAgentPane() && _GetTabIndex(*tab) &&
+            _startupActionReplayDepth == 0 && !_receivingContentTransfer && !_DetectWtaPath().empty() &&
+            (!AgentPolicy::IsAllowedAgentsPolicyConfigured() || !Registry::FilteredAcpAgents().empty()))
+        {
+            pending = Diagnostic{ paneId, *code };
+            if (_settings.GlobalSettings().EffectiveAutoFixEnabled())
+            {
+                pending->mode = Diagnostic::Mode::Automatic;
+                if (!_AutoCreateHiddenAgentPaneShared(tab, /*intoSessionsView*/ false, /*autoStash*/ true))
+                {
+                    pending.reset();
+                }
+            }
+        }
+        else if (!cleared)
+        {
+            return;
+        }
+        if (_GetFocusedTabImpl() == tab)
+        {
+            _UpdateBottomBarState();
+        }
+    }
+
+    // The helper requests restored bindings once its WT listener is subscribed.
+    // Hand off once, scoped to this physical helper. Do not rebroadcast a fake
+    // vt_sequence (other observers already saw the real command finish).
+    void TerminalPage::_DeliverColdAutofix(const winrt::com_ptr<Tab>& tab)
+    {
+        const auto pane = tab->FindAgentPane();
+        if (!pane || !tab->ColdDiagnostic())
+        {
+            return;
+        }
+        const auto pending = std::exchange(tab->ColdDiagnostic(), std::nullopt);
+        const auto& globals = _settings.GlobalSettings();
+        if (globals.EffectiveAutoErrorDetectionEnabled() && !globals.IsAutoFixPolicyLocked() &&
+            _FindTabIdForSessionId(pending->paneId) == winrt::to_string(tab->StableId()))
+        {
+            Json::Value params;
+            params["window_id"] = std::to_string(_WindowProperties.WindowId());
+            params["tab_id"] = winrt::to_string(tab->StableId());
+            params["helper_pane_id"] = winrt::to_string(Utils::GuidToPlainString(pane->GetSessionId()));
+            params["pane_id"] = pending->paneId;
+            params["exit_code"] = pending->exitCode;
+            params["awaiting_prompt"] = pending->awaitingPrompt;
+            using Mode = ::TerminalApp::Autofix::ColdDiagnostic::Mode;
+            const bool automatic = pending->mode == Mode::Automatic && globals.EffectiveAutoFixEnabled();
+            params["mode"] = pending->mode == Mode::Manual ? "manual" : automatic ? "automatic" : "detected";
+            _RaiseProtocolEvent("autofix_startup", params);
+        }
+        if (_GetFocusedTabImpl() == tab)
+        {
+            _UpdateBottomBarState();
+        }
+    }
+
     void TerminalPage::_DiagnosticsButtonOnClick(const winrt::Windows::Foundation::IInspectable& /*sender*/,
                                                  const winrt::Windows::UI::Xaml::RoutedEventArgs& /*eventArgs*/)
     {
+        _TriggerAutofix();
+    }
+
+    bool TerminalPage::_TriggerAutofix()
+    {
         const auto activeTab = _GetFocusedTabImpl();
-        if (!activeTab)
+        if (!activeTab || !_settings.GlobalSettings().EffectiveAutoErrorDetectionEnabled() || _settings.GlobalSettings().IsAutoFixPolicyLocked())
         {
-            return;
+            return false;
         }
         const auto agentContent = activeTab->FindAgentPaneContent();
-        if (!agentContent)
-        {
-            return;
-        }
-        const auto impl = winrt::get_self<winrt::TerminalApp::implementation::AgentPaneContent>(agentContent);
-        if (!impl)
-        {
-            return;
-        }
         using AS = winrt::TerminalApp::implementation::AgentPaneContent::AutofixState;
-        const auto state = impl->GetAutofixState();
-        const auto paneId = impl->GetLastErrorPaneId();
         // Open or focus the active tab's agent pane so the user can read the
         // analysis / result in chat. Shared by Detected ("ask") and Review.
         // Opening the pane dismisses Review; Detected remains actionable
@@ -5102,7 +5172,30 @@ namespace winrt::TerminalApp::implementation
             }
         };
 
-        switch (state)
+        if (auto& pending = activeTab->ColdDiagnostic())
+        {
+            using Mode = ::TerminalApp::Autofix::ColdDiagnostic::Mode;
+            if (pending->mode != Mode::Detected || _FindTabIdForSessionId(pending->paneId) != winrt::to_string(activeTab->StableId()))
+            {
+                return false;
+            }
+            pending->mode = Mode::Manual;
+            openAgentPaneForReview();
+            if (pending && !activeTab->FindAgentPane())
+            {
+                pending->mode = Mode::Detected;
+                return false;
+            }
+            _UpdateBottomBarState();
+            return true;
+        }
+        if (!agentContent)
+        {
+            return false;
+        }
+        const auto impl = winrt::get_self<implementation::AgentPaneContent>(agentContent);
+        const auto paneId = impl->GetLastErrorPaneId();
+        switch (impl->GetAutofixState())
         {
         case AS::Detected:
         {
@@ -5113,18 +5206,13 @@ namespace winrt::TerminalApp::implementation
             params["pane_id"] = winrt::to_string(paneId);
             params["tab_id"] = winrt::to_string(activeTab->StableId());
             _RaiseProtocolEvent("autofix_execute_from_detected", params);
-            break;
+            return true;
         }
         case AS::Review:
-            // Result is ready in the pane chat — just open/focus the pane so
-            // the user can review and act manually. No auto-inject.
             openAgentPaneForReview();
-            break;
-        case AS::Pending:
-        case AS::Idle:
+            return true;
         default:
-            // No action.
-            break;
+            return false;
         }
     }
 
@@ -5135,8 +5223,7 @@ namespace winrt::TerminalApp::implementation
     //   - pane creation/teardown
     //
     // The bottom bar is hidden on non-terminal tabs (Settings, etc.); for a
-    // terminal tab with no agent pane the bar shows the "open agent" affordance
-    // with diagnostics disabled.
+    // terminal tab with no agent pane the bar can still show a failure hint.
     // Visibility-only refresh — sets the bottom bar to Visible on
     // terminal/agent tabs and Collapsed on Settings/etc. Factored out
     // of `_UpdateBottomBarState` so `_UpdatedSelectedTab` can call it
@@ -5195,8 +5282,7 @@ namespace winrt::TerminalApp::implementation
 
         // Look up the active tab's agent pane state. The pane is
         // window-level chrome, so when there's no AgentPaneContent on the
-        // active tab the bar still shows with both toggles unhighlighted and
-        // diagnostics disabled.
+        // active tab the bar still shows with both toggles unhighlighted.
         winrt::TerminalApp::AgentPaneContent activeAgent{ nullptr };
         if (focusedTabImpl)
         {
@@ -5254,24 +5340,18 @@ namespace winrt::TerminalApp::implementation
                 iconRight.Visibility(isVertical ? Visibility::Visible : Visibility::Collapsed);
         }
 
-        // Diagnostics button reflects the active tab's autofix state
-        // (Idle when there's no agent pane).
+        // The shell owns the hint until a helper subscribes; after handoff
+        // the helper owns diagnostics, even when its pane is stashed.
         using AS = winrt::TerminalApp::implementation::AgentPaneContent::AutofixState;
         AS autofixState = AS::Idle;
         winrt::hstring hotkeyHint;
         winrt::hstring detectedSummary;
-        // Autofix-state read must NOT be gated on pane visibility. The
-        // helper keeps running and detecting command failures even when
-        // the agent pane is stashed (pre-warm path: helper is spawned
-        // and observing from the moment the tab opens, even while ACP
-        // connects). `OnAutofixStateChanged` writes the latest state into
-        // AgentPaneContent's cache regardless of stash, so the bar
-        // should reflect it regardless of stash too. (The toggle-button
-        // highlights above DO gate on `paneOpen` — that's correct, they
-        // mean "which view is currently shown.") Without this, the bar
-        // shows Idle forever until the user opens the pane, which
-        // defeats autofix-without-toggle.
-        if (activeAgent)
+        if (focusedTabImpl && focusedTabImpl->ColdDiagnostic())
+        {
+            const auto& pending = *focusedTabImpl->ColdDiagnostic();
+            autofixState = pending.mode == ::TerminalApp::Autofix::ColdDiagnostic::Mode::Detected ? AS::Detected : AS::Pending;
+        }
+        else if (activeAgent)
         {
             if (const auto impl = winrt::get_self<winrt::TerminalApp::implementation::AgentPaneContent>(activeAgent))
             {
@@ -8788,6 +8868,14 @@ namespace winrt::TerminalApp::implementation
         _PrewarmAgentPanesAfterStartup();
     }
 
+    void TerminalPage::_TryPrewarmAgentPane(const winrt::com_ptr<Tab>& tab)
+    {
+        if (_settings.GlobalSettings().AgentPanePrewarmEnabled() && !tab->AgentPrewarmSuppressed() && !tab->FindAgentPane())
+        {
+            _AutoCreateHiddenAgentPaneShared(tab, /*intoSessionsView*/ false, /*autoStash*/ true);
+        }
+    }
+
     // Give the tabs that skipped their own pre-warm — because a replay was in
     // flight when they were created — a stashed helper now, unless the replay
     // already restored one. Pre-warm is deferred for the duration of a replay
@@ -8808,16 +8896,10 @@ namespace winrt::TerminalApp::implementation
         auto pending = std::exchange(_tabsAwaitingPrewarm, {});
         for (const auto& weakTab : pending)
         {
-            const auto tabImpl = weakTab.get();
-            if (!tabImpl || !_GetTabIndex(*tabImpl) || tabImpl->FindAgentPane() || tabImpl->AgentPrewarmSuppressed())
+            if (const auto tab = weakTab.get(); tab && _GetTabIndex(*tab))
             {
-                continue;
+                _TryPrewarmAgentPane(tab);
             }
-
-            _agentPaneLog(
-                std::string{ "_PrewarmAgentPanesAfterStartup: pre-warming stashed agent pane on tab " } +
-                winrt::to_string(tabImpl->StableId()));
-            _AutoCreateHiddenAgentPaneShared(tabImpl, /*intoSessionsView*/ false, /*autoStash*/ true);
         }
     }
 
@@ -8938,9 +9020,6 @@ namespace winrt::TerminalApp::implementation
             });
             _sidebarIntroductionTimer.Start();
         }
-
-        // No auto-create-on-first-tab pre-warm under the per-tab model.
-        // Each tab independently spawns an agent pane on user request.
 
         // GH#632 - It's possible that the user tried to create the terminal
         // with only one tab, with only an elevated profile. If that happens,
@@ -11132,31 +11211,7 @@ namespace winrt::TerminalApp::implementation
                     // spawn path. View defaults to chat unless `view=sessions`.
                     const bool intoSessions = view.has_value() && *view == "sessions";
 
-                    // Plan-C: consume any pending load-session hint for
-                    // this tab. Set by `OnResumeInNewAgentTabRequested`
-                    // when the user pressed Enter on a Historical/Ended
-                    // row in session management view — the new helper boots straight into a
-                    // `session/load` of the requested session id instead
-                    // of creating a fresh session. One-shot: the entry
-                    // is moved out and erased here so a later
-                    // `agent_state_changed` for the same tab (e.g. a
-                    // tab_changed echo) doesn't accidentally re-spawn.
-                    std::string pendingSid;
-                    std::string pendingCwd;
-                    bool resumedPendingSession = false;
-                    if (const auto it = _pendingLoadSessions.find(tabId); it != _pendingLoadSessions.end())
-                    {
-                        pendingSid = std::move(it->second.sessionId);
-                        pendingCwd = std::move(it->second.cwd);
-                        _pendingLoadSessions.erase(it);
-                        resumedPendingSession = true;
-                        _agentPaneLog("OnAgentStateChanged: consuming pending load_session for tab " + winrt::to_string(tabId));
-                    }
-                    _AutoCreateHiddenAgentPaneShared(targetTab, intoSessions, /*autoStash*/ false, pendingSid, pendingCwd);
-                    if (resumedPendingSession)
-                    {
-                        _selectedTabItem(targetTab->TabViewItem());
-                    }
+                    _AutoCreateHiddenAgentPaneShared(targetTab, intoSessions);
                 }
             }
             else
@@ -11875,17 +11930,9 @@ namespace winrt::TerminalApp::implementation
     //                          params:{window_id, session_id, cwd, agent_id,
     //                                  agent_model, agent_source, wsl_distro, tab_id?}}.
     // Sent by the session view's Enter handler on a Historical/Ended row
-    // (Plan-C ResumeInAgentPane path). We:
-    //   1. Reserve the exact Agent provider and load request before creating
-    //      a new tab, suppressing its ordinary deferred Agent pre-warm.
-    //   2. Bind the reservation to the new tab's StableId during
-    //      `_InitializeTab`.
-    //   3. Ask wta to mark the new tab's agent pane as open. wta echoes
-    //      `agent_state_changed{pane_open:true, tab_id:<new>}` which
-    //      lands in `OnAgentStateChanged`; the pending entry is consumed
-    //      there and passed to `_AutoCreateHiddenAgentPaneShared` so the
-    //      newly-spawned helper boots with `--initial-load-session-id`
-    //      (atomic spawn + `session/load` via main.rs Plan-C glue).
+    // (Plan-C ResumeInAgentPane path). Start the new tab's own helper with
+    // --initial-load-session-id. A shell-only tab has no helper to echo a
+    // set_agent_state request, and other tabs' helpers must ignore it.
     //
     // No separate `load_session` VT broadcast — the prior design had a
     // race where the broadcast often arrived at the WRONG helper because
@@ -12120,37 +12167,21 @@ namespace winrt::TerminalApp::implementation
             newTerminalArgs.StartingDirectory(winrt::to_hstring(cwdStr));
         }
 
-        // Reserve the provider before `_InitializeTab` queues ordinary pre-warm.
-        _pendingNewTabLoadSession = _PendingLoadSession{
-            sessionIdStr,
-            cwdStr,
-            winrt::hstring{ backend->agentId },
-            winrt::to_hstring(agentModelStr),
-            winrt::to_hstring(agentSourceStr),
-            winrt::hstring{ backend->wslDistro },
-        };
-        const auto clearReservation = wil::scope_exit([&]() {
-            _pendingNewTabLoadSession.reset();
-        });
-        const auto hr = _OpenNewTab(newTerminalArgs, /*openInBackground*/ false);
-        if (FAILED(hr))
+        // Bind to the actual creation result, never whichever tab is focused
+        // after an elevation redirect. Do this before deferred prewarm runs.
+        winrt::com_ptr<Tab> newTab;
+        if (FAILED(_OpenNewTab(newTerminalArgs, /*openInBackground*/ false, &newTab)) || !newTab)
         {
-            _agentPaneLog("OnResumeInNewAgentTabRequested: _OpenNewTab failed");
+            _agentPaneLog("OnResumeInNewAgentTabRequested: no new local tab");
             return;
         }
-
-        // Step 2: ask wta to mark the new tab as having an open agent pane.
-        // `_InitializeTab` already moved the reservation into
-        // `_pendingLoadSessions` before queueing ordinary pre-warm. The resulting
-        // `agent_state_changed{pane_open:true}` lands in
-        // `OnAgentStateChanged`, which consumes the pending entry and
-        // spawns the helper with the bundled resume request.
-        const auto newTab = _GetFocusedTabImpl();
-        if (!newTab)
-        {
-            _agentPaneLog("OnResumeInNewAgentTabRequested: no focused tab after _OpenNewTab");
-            return;
-        }
+        newTab->SuppressAgentPrewarm();
+        newTab->SetAgentOverride(winrt::hstring{ backend->agentId },
+                                 winrt::to_hstring(agentModelStr),
+                                 {},
+                                 winrt::to_hstring(agentSourceStr),
+                                 winrt::hstring{ backend->wslDistro },
+                                 Tab::AgentOverrideOrigin::Restore);
         const auto newStableId = newTab->StableId();
         if (params["sidebar_activation_id"].isString())
         {
@@ -12161,19 +12192,11 @@ namespace winrt::TerminalApp::implementation
                 _historyActivationAges.erase(age);
             }
         }
-        if (newStableId.empty())
+        if (!_AutoCreateHiddenAgentPaneShared(newTab, /*intoSessionsView*/ false, /*autoStash*/ false, sessionIdStr, cwdStr))
         {
-            _agentPaneLog("OnResumeInNewAgentTabRequested: new tab has empty StableId");
-            return;
+            _pendingSidebarResumeTelemetry.erase(newStableId);
+            _agentPaneLog("OnResumeInNewAgentTabRequested: could not start resume helper");
         }
-        if (!_pendingLoadSessions.contains(newStableId))
-        {
-            _agentPaneLog("OnResumeInNewAgentTabRequested: reservation was not bound to new tab");
-            return;
-        }
-        _agentPaneLog("OnResumeInNewAgentTabRequested: bound pending load_session for tab " +
-                      winrt::to_string(newStableId) + " session_id=" + sessionIdStr);
-        _RequestAgentStateForTab(newTab, std::nullopt, /*pane_open*/ true);
     }
 
     void TerminalPage::_NotifyRestoredSessionBindings(const winrt::com_ptr<Tab>& tab)
@@ -12480,6 +12503,7 @@ namespace winrt::TerminalApp::implementation
                 if (const auto tab = _FindTabByStableId(winrt::to_hstring(params.get("tab_id", "").asString())))
                 {
                     _ReplayRestoredSessionBindings(tab);
+                    _DeliverColdAutofix(tab);
                 }
             }
             return;
@@ -16185,6 +16209,10 @@ namespace winrt::TerminalApp::implementation
                                 params["foreground_retirement"] = std::move(promptContext);
                             }
                             page->_RaiseProtocolEvent("vt_sequence", params);
+                            if (const auto tab = page->_FindTabByStableId(winrt::to_hstring(tabIdStr)))
+                            {
+                                page->_TrackColdAutofix(tab, paneIdStr, isShellPrompt ? "osc:133;A" : std::string_view{ seqStr });
+                            }
                         });
                 });
 
@@ -17994,6 +18022,7 @@ namespace winrt::TerminalApp::implementation
         if (!firstSplit)
         {
             destinationTab->CopyKeepRunningState(*sourceTab);
+            destinationTab->ColdDiagnostic() = std::exchange(sourceTab->ColdDiagnostic(), std::nullopt);
             if (sourceTab->AgentPrewarmSuppressed())
             {
                 destinationTab->SuppressAgentPrewarm();

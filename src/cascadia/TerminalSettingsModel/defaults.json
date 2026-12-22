@@ -37,6 +37,7 @@
 
     // Agent Integration
     "agentPanePosition": "bottom",
+    "agentPanePrewarmEnabled": false,
 
     "profiles":
     [

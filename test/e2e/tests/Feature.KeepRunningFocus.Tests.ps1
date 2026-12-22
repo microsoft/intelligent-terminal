@@ -116,6 +116,7 @@ namespace ItE2E {
             startupActions = ''
             windowingBehavior = 'useNew'
             autoErrorDetectionEnabled = $false
+            agentPanePrewarmEnabled = $true
             acpAgent = 'custom:keep-running-fixture'
             acpCustomCommand = "pwsh -NoProfile -EncodedCommand $encoded"
             acpModel = ''

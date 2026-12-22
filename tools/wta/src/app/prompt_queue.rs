@@ -1051,6 +1051,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cold_diagnostics_require_the_owning_helper_and_explicit_demand() {
+        let _locale = crate::test_support::lock_locale();
+        for (mode, enabled, expected) in [
+            ("detected", true, None),
+            ("automatic", false, None),
+            ("automatic", true, Some(RequestKind::AutomaticFix)),
+            ("manual", false, Some(RequestKind::ManualFix)),
+        ] {
+            let (mut app, _rx) = app();
+            app.owner_tab_id = Some("queue-tab".into());
+            app.window_id = Some("window".into());
+            app.pane_id = Some("helper".into());
+            app.autofix_enabled = enabled;
+            app.state = ConnectionState::Connecting("agent".into());
+            let channel = Arc::new(AdmissionCaptureChannel::new(false));
+            app.shell_mgr = Arc::new(ShellManager::new().with_wt_channel(channel.clone()));
+            let event = |tab: &str, window: &str, helper: &str| AppEvent::WtEvent {
+                method: "autofix_startup".into(),
+                pane_id: "source".into(),
+                tab_id: Some(tab.into()),
+                params: serde_json::json!({
+                    "window_id": window, "helper_pane_id": helper, "exit_code": 7,
+                    "mode": mode, "awaiting_prompt": false,
+                }),
+            };
+            for wrong_owner in [
+                event("other", "window", "helper"),
+                event("queue-tab", "other", "helper"),
+                event("queue-tab", "window", "previous"),
+            ] {
+                app.handle_event_and_capture(wrong_owner).await;
+                assert!(matches!(
+                    app.current_tab().autofix.bar_snapshot,
+                    AutofixBarSnapshot::Idle
+                ));
+            }
+            app.handle_event_and_capture(event("queue-tab", "window", "helper"))
+                .await;
+            let tab = app.current_tab();
+            assert!(tab.autofix.trigger_echo_pane.is_none());
+            assert_eq!(
+                channel.requests.load(Ordering::Relaxed),
+                usize::from(expected.is_some())
+            );
+            assert_eq!(
+                tab.prompt_queue.entries.front().map(|entry| entry.kind),
+                expected
+            );
+            if expected.is_none() {
+                assert!(matches!(
+                    tab.autofix.bar_snapshot,
+                    AutofixBarSnapshot::Detected { .. }
+                ));
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn autofix_admission_awaits_capture_even_while_dispatch_is_blocked() {
         let _locale = crate::test_support::lock_locale();
         for kind in [

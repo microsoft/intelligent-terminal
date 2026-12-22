@@ -1933,64 +1933,7 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_HandleTriggerAutofix(const IInspectable& /*sender*/,
                                              const ActionEventArgs& args)
     {
-        // Per-tab: read autofix state from the active tab's AgentPaneContent.
-        const auto activeTab = _GetFocusedTabImpl();
-        if (!activeTab)
-        {
-            return;
-        }
-        const auto agentContent = activeTab->FindAgentPaneContent();
-        if (!agentContent)
-        {
-            return;
-        }
-        const auto impl = winrt::get_self<winrt::TerminalApp::implementation::AgentPaneContent>(agentContent);
-        if (!impl)
-        {
-            return;
-        }
-        using AS = winrt::TerminalApp::implementation::AgentPaneContent::AutofixState;
-        const auto state = impl->GetAutofixState();
-        // Open or focus the active tab's agent pane (shared by Detected and
-        // Review). Opening the pane dismisses Review, not Detected.
-        const auto openAgentPaneForReview = [&]() {
-            const auto agentPane = activeTab->FindAgentPane();
-            if (agentPane && !agentPane->IsHidden())
-            {
-                if (agentContent.IsSessionsView())
-                {
-                    _RequestAgentStateForTab(activeTab, "chat", std::nullopt);
-                }
-            }
-            else
-            {
-                _OpenOrReuseAgentPane(/*intoSessionsView*/ false, L"Autofix");
-            }
-        };
-        if (state == AS::Detected)
-        {
-            // "Ask the agent for a fix": open the pane, then fire the LLM.
-            openAgentPaneForReview();
-            Json::Value evt;
-            evt["type"] = "event";
-            evt["method"] = "autofix_execute_from_detected";
-            Json::Value params;
-            params["pane_id"] = winrt::to_string(impl->GetLastErrorPaneId());
-            params["tab_id"] = winrt::to_string(activeTab->StableId());
-            evt["params"] = params;
-            Json::StreamWriterBuilder wb;
-            wb["indentation"] = "";
-            ProtocolVtSequenceReceived.raise(
-                *this,
-                winrt::to_hstring(Json::writeString(wb, evt)));
-            args.Handled(true);
-        }
-        else if (state == AS::Review)
-        {
-            // Result is ready in the pane chat — just open it for review.
-            openAgentPaneForReview();
-            args.Handled(true);
-        }
+        args.Handled(_TriggerAutofix());
     }
 
     // Bundle WTA / Intelligent Terminal diagnostic logs into a timestamped zip on the

@@ -94,6 +94,7 @@ Author(s):
     X(hstring, DelegateCustomCommand, "delegateCustomCommand", L"")                                                                                                                                    \
     X(winrt::Windows::Foundation::Collections::IVector<winrt::hstring>, DelegateCustomCommands, "delegateCustomCommands", winrt::single_threaded_vector<winrt::hstring>())                               \
     X(hstring, AgentPanePosition, "agentPanePosition", L"bottom")                                                                                                                                       \
+    X(bool, AgentPanePrewarmEnabled, "agentPanePrewarmEnabled", false)                                                                                                                                 \
     X(bool, AgentPaneYoloMode, "agentPane.yoloMode", false)                                                                                                                                             \
     X(bool, AiCoordinatorEnabled, "aiIntegration.coordinator.enabled", false)                                                                                                                          \
     X(hstring, AiCoordinatorCommandline, "aiIntegration.coordinator.commandline", L"wta")                                                                                                                     \

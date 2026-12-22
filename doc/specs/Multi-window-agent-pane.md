@@ -395,6 +395,19 @@ First agent-pane request anywhere in Terminal:
 
 #### Helper spawn (per pane)
 
+`agentPanePrewarmEnabled` defaults to `false`. A normal shell tab has no
+agent pane, helper, or ACP session until an open, focus, resume or fix request.
+SharedWta's background history discovery is separate: initializing a pooled
+CLI isn't a `session/new`. When opted in, only eligible new tabs get a stashed
+helper; disabling prewarm cancels queued work, not existing sessions.
+
+Before first use, a failed command can show the Detected hint without a
+helper. The tab stores only the source pane ID, exit code and prompt/activation
+state. A manual fix opens chat; automatic suggestions start a stashed helper.
+The helper's `restore_bindings_requested` signals listener readiness. The host
+hands off the current diagnostic once via `autofix_startup`, scoped to the
+window, tab and helper pane. It never replays the original shell event.
+
 ```
 Per agent pane:
  ├─ ConptyConnection with cmdline:
@@ -415,13 +428,12 @@ Per agent pane:
  ├─ helper opens named pipe to master
  │   └─ sends ACP `initialize` (handshake — master responds with cached
  │       initialize state)
- │   └─ sends ACP `session/new` lazily when the first prompt is submitted
- │       (or eagerly if --eager-session is set)
+ │   └─ requests `session/new` for a fresh pane or `session/load` for resume
  │
  └─ helper renders welcome screen; awaits user input
 ```
 
-#### Per-tab session creation (first prompt)
+#### Per-tab prompt dispatch
 
 ```
 User types a prompt, hits Enter:
@@ -1015,8 +1027,8 @@ work:
   (`OnAgentStateChanged`) updates from `agent_state_changed`. Cross-
   tab and cross-window leaks are gated by the `tab_id` / `window_id`
   filters described in §7.
-- **Pre-warming**: not implemented. First user toggle creates the
-  helper on demand.
+- **Pre-warming** is opt-in via `agentPanePrewarmEnabled`. The default is
+  on-demand creation as described under “Helper spawn”.
 
 ### Z-R9. Provider-native Yolo mode
 

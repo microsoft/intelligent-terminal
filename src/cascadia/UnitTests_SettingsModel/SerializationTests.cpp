@@ -40,6 +40,7 @@ namespace SettingsModelUnitTests
         TEST_METHOD(GlobalSettings);
         TEST_METHOD(SidebarFilterSettingsRoundtrip);
         TEST_METHOD(SidebarCollapsedRoundtrip);
+        TEST_METHOD(AgentPanePrewarmRoundtrip);
         TEST_METHOD(RenderAgentMarkdown);
         TEST_METHOD(Profile);
         TEST_METHOD(ColorScheme);
@@ -131,6 +132,7 @@ namespace SettingsModelUnitTests
             "showTokenUsageAndCost",
             "renderAgentMarkdown",
             "agentPanePosition",
+            "agentPanePrewarmEnabled",
             "agentPane.yoloMode",
             "aiIntegration.coordinator.enabled",
             "aiIntegration.coordinator.commandline",
@@ -340,6 +342,21 @@ namespace SettingsModelUnitTests
                 VERIFY_ARE_EQUAL(!agentsOnly, settings->ToJson()["sidebarShowAgentsOnly"].asBool());
                 VERIFY_ARE_EQUAL(recentSessions, settings->ToJson()["sidebarShowRecentAgentSessions"].asBool());
             }
+        }
+    }
+
+    void SerializationTests::AgentPanePrewarmRoundtrip()
+    {
+        const auto defaults = implementation::GlobalAppSettings::FromJson(VerifyParseSucceeded("{}"));
+        VERIFY_IS_FALSE(defaults->AgentPanePrewarmEnabled());
+        for (const bool enabled : { true, false })
+        {
+            auto json = VerifyParseSucceeded("{}");
+            json["agentPanePrewarmEnabled"] = enabled;
+            const auto settings = implementation::GlobalAppSettings::FromJson(json);
+            VERIFY_ARE_EQUAL(enabled, settings->AgentPanePrewarmEnabled());
+            VERIFY_IS_TRUE(settings->ToJson()["agentPanePrewarmEnabled"].isBool());
+            VERIFY_ARE_EQUAL(enabled, settings->ToJson()["agentPanePrewarmEnabled"].asBool());
         }
     }
 

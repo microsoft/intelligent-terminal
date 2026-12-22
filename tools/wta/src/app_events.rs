@@ -3312,6 +3312,11 @@ impl App {
                     return;
                 }
 
+                if method == "autofix_startup" {
+                    self.handle_startup_diagnostic(&pane_id, tab_id.as_deref(), &params);
+                    return;
+                }
+
                 if method == "autofix_execute_from_detected" {
                     // User pressed the pill / hotkey in Detected state.
                     // Queue the requested diagnosis; Pending starts at dispatch.

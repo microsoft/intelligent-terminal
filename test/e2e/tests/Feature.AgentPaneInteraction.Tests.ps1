@@ -58,14 +58,16 @@ Describe 'Feature: agent pane open/hide/focus + input + slash + chat' -Tag 'Feat
             Set-WtPanePosition -App $script:app -Position 'bottom' | Out-Null
             Open-AgentPane -App $script:app | Out-Null
         }
-        It 'Tab close cleans up (closing a tab tears down its pre-warmed helper and ACP session)' {
-            # Each tab owns a helper and an ACP session. Closing the tab must cross the real
+        It 'Tab close tears down its on-demand helper and ACP session' {
+            # Opening the assistant gives this tab a helper. Closing the tab must cross the real
             # Terminal -> helper -> master -> Copilot boundary and release both resources.
             $rootPid = $script:app.Pid
             $before = @(Get-DescendantWtaIds -RootPid $rootPid).Count
             $tab = New-WtTab -App $script:app -Title 'cleanup'
+            Set-WtPaneFocus -App $script:app -SessionId $tab.session_id
+            Invoke-UiElement -App $script:app -Selector 'AgentToggleButton' | Out-Null
             $grew = Test-Until -TimeoutSec 15 -IntervalSec 1 -Condition { @(Get-DescendantWtaIds -RootPid $rootPid).Count -gt $before }
-            $grew | Should -BeTrue -Because 'a new tab pre-warms its own helper (one more wta.exe child)'
+            $grew | Should -BeTrue -Because 'first use starts a new helper'
             $agentSession = Wait-NewAgentPaneSession -App $script:app -OwnerPaneSessionId $tab.session_id -TimeoutSec 90
             $agentSession.AcpSessionId |
                 Should -Not -BeNullOrEmpty -Because 'the tab must own a physical Copilot ACP session before it closes'

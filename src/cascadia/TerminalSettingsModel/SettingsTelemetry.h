@@ -38,6 +38,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
                 "showTokenUsageAndCost",
                 "renderAgentMarkdown",
                 "agentPanePosition",
+                "agentPanePrewarmEnabled",
                 "agentPane.yoloMode",
                 "aiIntegration.coordinator.enabled",
                 "aiIntegration.coordinator.commandline",

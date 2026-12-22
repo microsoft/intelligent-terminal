@@ -662,34 +662,6 @@ namespace winrt::TerminalApp::implementation
         // _OnTabSelectionChanged once a terminal tab is active.
         bool _pendingAgentSettingsReconciliation{ false };
 
-        // Plan-C resume-into-new-tab bookkeeping. When the session
-        // manager's Enter handler on a Historical/Ended row creates a
-        // new tab, it stashes the requested session id + cwd here keyed
-        // by the new tab's StableId. `OnAgentStateChanged` consumes the
-        // entry the moment it spawns the new helper for that tab —
-        // passing the values down as `--initial-load-session-id` +
-        // `--initial-load-cwd` so the boot-time ACP `session/load` is
-        // atomic with helper spawn. Replaces the prior race-prone
-        // "spawn helper, then broadcast `load_session` VT event" path
-        // (the VT broadcast often landed in the wrong helper because
-        // every helper subscribed to the same shared COM event stream).
-        //
-        // Entries are one-shot; an unconsumed entry leaks until the
-        // page is torn down (only happens if the user closes the new
-        // tab before its `agent_state_changed{pane_open:true}` round-
-        // trips back from wta). Tiny worst-case memory cost.
-        struct _PendingLoadSession
-        {
-            std::string sessionId;
-            std::string cwd;
-            winrt::hstring agentId;
-            winrt::hstring agentModel;
-            winrt::hstring agentSource;
-            winrt::hstring agentWslDistro;
-        };
-        std::optional<_PendingLoadSession> _pendingNewTabLoadSession;
-        std::unordered_map<winrt::hstring, _PendingLoadSession> _pendingLoadSessions;
-
         // Depth of in-flight `ProcessStartupActions` replays. A restored agent
         // pane arrives as one of those actions, so a tab created during a
         // replay must not also pre-warm a blank one — it would race the
@@ -868,12 +840,9 @@ namespace winrt::TerminalApp::implementation
         // the prior race-prone "spawn, then broadcast `load_session` VT"
         // design).
         //
-        // `autoStash=true` is the pre-warm path called from `_InitializeTab`:
-        // the helper conpty is spawned but the pane is immediately stashed
-        // (`Tab::StashAgentPane`) so the user sees only the terminal pane.
-        // Focus stays on the original terminal; no telemetry fires (the
-        // pane wasn't *opened*, just pre-warmed). This is what makes
-        // autofix work without the user ever opening the agent pane.
+        // `autoStash` controls visibility, not whether creation is speculative.
+        // Restores, recreation and automatic fixes may need a hidden helper
+        // even when per-tab prewarming is disabled.
         bool _AutoCreateHiddenAgentPaneShared(winrt::com_ptr<Tab> tab,
                                               bool intoSessionsView = false,
                                               bool autoStash = false,
@@ -889,7 +858,11 @@ namespace winrt::TerminalApp::implementation
         winrt::hstring _GetAgentPaneCustomCommand(Tab* tab) const;
         void _ScheduleStartupStructureSettled() noexcept;
         void _OnStartupStructureSettled();
+        void _TryPrewarmAgentPane(const winrt::com_ptr<Tab>& tab);
         void _PrewarmAgentPanesAfterStartup();
+        void _TrackColdAutofix(const winrt::com_ptr<Tab>& tab, const std::string& paneId, std::string_view sequence);
+        void _DeliverColdAutofix(const winrt::com_ptr<Tab>& tab);
+        bool _TriggerAutofix();
         void _CompletePendingFreAgentPaneVisibility();
         // Rebuild an agent pane from a persisted layout entry. `contentArgs`
         // carries only the stable resume command line; everything runtime-bound
@@ -970,7 +943,7 @@ namespace winrt::TerminalApp::implementation
         winrt::Windows::UI::Xaml::Controls::MenuFlyoutItem _CreateNewTabFlyoutAction(const winrt::hstring& actionId, const winrt::hstring& iconPathOverride);
 
         void _OpenNewTabDropdown();
-        HRESULT _OpenNewTab(const Microsoft::Terminal::Settings::Model::INewContentArgs& newContentArgs, bool openInBackground = false);
+        HRESULT _OpenNewTab(const Microsoft::Terminal::Settings::Model::INewContentArgs& newContentArgs, bool openInBackground = false, winrt::com_ptr<Tab>* createdTab = nullptr);
         TerminalApp::Tab _CreateNewTabFromPane(std::shared_ptr<Pane> pane, uint32_t insertPosition = -1, bool openInBackground = false);
 
         std::wstring _evaluatePathForCwd(std::wstring_view path);

@@ -116,6 +116,8 @@ All shortcuts are customizable through Intelligent Terminal settings.
 
 Configure agent features under **Settings > Agents**. The agent pane and command palette have separate agent selections.
 
+By default, opening a terminal tab doesn't start an assistant session. Opening the agent pane or requesting a fix starts one for that tab. Hiding and reopening the pane keeps the same session. To start a hidden assistant in each new tab instead, set `"agentPanePrewarmEnabled": true` at the top level of `settings.json`. This doesn't change existing sessions or sidebar discovery.
+
 | Setting | Options | Shortcut / command |
 |---------|---------|--------------------|
 | Agent | Choose the agent for the agent pane. GitHub Copilot is the default; other built-in agents and custom ACP-compatible commands are supported. | `/agent` |

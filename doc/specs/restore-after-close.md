@@ -127,8 +127,9 @@ the agent CLIs while Terminal's own `WM_ENDSESSION` save is still queued.
 
 An empty pre-warmed helper contributes no conversation: wta only projects a
 session id through `TabSession::resumable_session_id` once the conversation is
-meaningful, so a tab the user never chatted in restores its pane layout and no
-conversation.
+meaningful. With pre-warm off, a saved hidden pane with no conversation
+restores its tab preferences without starting a helper. Visible panes and
+hidden panes with saved conversations still restore normally.
 
 ## Restoring
 
@@ -202,10 +203,10 @@ selection. Model updates carry the target window, tab, agent, and current
 model-follow mode so a helper's spawn-time binding cannot leave it permanently
 excluded.
 
-Pre-warm is suppressed for the duration of a startup replay
-(`_replayingStartupActions`), because a tab is created before the `splitPane`
-that carries its agent pane. `_PrewarmAgentPanesAfterStartup` then gives a
-stashed helper to every tab the replay left without one.
+Shell-only tabs remain shell-only by default. With `agentPanePrewarmEnabled`
+set to `true`, pre-warm is deferred for the duration of startup replay because
+`splitPane` can restore an agent after its tab is created. Only eligible tabs
+still missing a pane are pre-warmed. Explicit agent restores run in either mode.
 
 ## Capabilities and limitations
 

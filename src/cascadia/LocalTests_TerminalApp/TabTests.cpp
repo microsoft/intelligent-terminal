@@ -1011,6 +1011,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(ContentTransferReviewSinglePaneKeepsSuppressedDestination);
         TEST_METHOD(DetachLastTerminalPaneClosesAgentOnlyTab);
         TEST_METHOD(DetachTerminalPanePreservesRemainingFocus);
+        TEST_METHOD(AgentPrewarmIsOptInDuringStartup);
         TEST_METHOD(ClosingAgentPaneSuppressesPrewarm);
         TEST_METHOD(HiddenAgentPrewarmPreservesFullSize);
         TEST_METHOD(StashingAgentPanePreservesTabFocus);
@@ -38937,11 +38938,51 @@ namespace TerminalAppLocalTests
         });
     }
 
+    void TabTests::AgentPrewarmIsOptInDuringStartup()
+    {
+        auto page = _commonSetup();
+        TestOnUIThread([&]() {
+            const auto globals = page->_settings.GlobalSettings();
+            VERIFY_IS_FALSE(globals.AgentPanePrewarmEnabled());
+            page->_startupActionReplayDepth++;
+            winrt::com_ptr<winrt::TerminalApp::implementation::Tab> shell;
+            VERIFY_SUCCEEDED(page->_OpenNewTab(NewTerminalArgs{}, false, &shell));
+            VERIFY_IS_NOT_NULL(shell);
+            VERIFY_IS_TRUE(page->_tabsAwaitingPrewarm.empty());
+
+            globals.AgentPanePrewarmEnabled(true);
+            winrt::com_ptr<winrt::TerminalApp::implementation::Tab> queued;
+            VERIFY_SUCCEEDED(page->_OpenNewTab(NewTerminalArgs{}, false, &queued));
+            VERIFY_IS_NOT_NULL(queued);
+            VERIFY_ARE_EQUAL(size_t{ 1 }, page->_tabsAwaitingPrewarm.size());
+            VERIFY_IS_TRUE(page->_tabsAwaitingPrewarm.front().get() == queued);
+
+            // A reload while replay is yielding must cancel the pending work.
+            globals.AgentPanePrewarmEnabled(false);
+            page->_startupActionReplayDepth--;
+            page->_PrewarmAgentPanesAfterStartup();
+            VERIFY_IS_TRUE(page->_tabsAwaitingPrewarm.empty());
+            VERIFY_IS_NULL(queued->FindAgentPane());
+            VERIFY_IS_NULL(shell->FindAgentPane());
+
+            // A persisted layout from a prewarming build may still describe
+            // a hidden pane with no resumable ACP conversation.
+            namespace Restore = ::Microsoft::Terminal::AgentPaneRestore;
+            NewTerminalArgs emptyStash;
+            emptyStash.SetContentType(winrt::hstring{ Restore::StashedPaneType });
+            emptyStash.Commandline(winrt::hstring{ Restore::BuildPaneCommandline(L"wta.exe", {}) });
+            VERIFY_IS_FALSE(page->_RestoreAgentPaneFromLayout(shell, emptyStash, SplitDirection::Left, 0.5f));
+            VERIFY_IS_NULL(shell->FindAgentPane());
+            VERIFY_ARE_EQUAL(winrt::hstring{ L"left" }, shell->AgentPanePositionOverride().value());
+        });
+    }
+
     void TabTests::ClosingAgentPaneSuppressesPrewarm()
     {
         auto page = _commonSetup();
 
         TestOnUIThread([&]() {
+            page->_settings.GlobalSettings().AgentPanePrewarmEnabled(true);
             const auto focusedTab = page->_GetFocusedTabImpl();
             auto agentPane = page->_WrapInAgentPaneContent(page->_MakePane(nullptr, nullptr, nullptr));
             agentPane->IsAgentPane(true);

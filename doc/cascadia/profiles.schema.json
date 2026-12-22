@@ -2715,6 +2715,11 @@
           "minimum": 180,
           "maximum": 480
         },
+        "agentPanePrewarmEnabled": {
+          "default": false,
+          "description": "Start a hidden AI assistant and its session in each new terminal tab instead of waiting until the assistant is needed. Changing this setting does not close existing sessions.",
+          "type": "boolean"
+        },
         "sidebarShowAgentsOnly": {
           "default": false,
           "description": "Whether the sidebar's Agents only filter is checked. Saved automatically when toggled in the sidebar or through an action, and restored when a window opens. A nonempty search temporarily includes all tabs without changing this preference.",

@@ -35,21 +35,15 @@ Describe 'Feature: agent pane working directory' -Tag 'Feature' -Skip:(-not $scr
             acpModel = ''
         }
 
-        Wait-NewAgentPaneSession -App $script:app -TimeoutSec 30 | Out-Null
-        # Exclude every run-local pane that exists before the workspace tab.
-        # OwnerPaneSessionId uses a VT probe whose tab identity is a stable GUID,
-        # while active-pane/new-tab expose numeric protocol indices; creation
-        # order plus explicit exclusion avoids conflating those identity domains.
-        $existingAgentPanes = @(
-            Get-AgentPaneSessions -App $script:app |
-                ForEach-Object { $_.PaneSessionId }
-        )
-
+        $initial = Get-ActivePane -App $script:app
         $workspaceTab = New-WtTab -App $script:app -Cwd $script:workspace -Title 'agent-cwd-workspace'
+        Set-WtPaneFocus -App $script:app -SessionId $initial.session_id
         Set-WtPaneFocus -App $script:app -SessionId $workspaceTab.session_id
+        @(Get-AgentPaneSessions -App $script:app) | Should -HaveCount 0
+        @(Get-CimInstance Win32_Process -Filter "Name='wta.exe' AND ParentProcessId=$($script:app.Pid)" |
+            Where-Object { $_.CommandLine -match '--connect-master' }) | Should -HaveCount 0
         Open-AgentPane -App $script:app | Out-Null
-        $script:agentSession = Wait-NewAgentPaneSession -App $script:app `
-            -ExcludePaneSessionId $existingAgentPanes -TimeoutSec 30
+        $script:agentSession = Wait-NewAgentPaneSession -App $script:app -TimeoutSec 30
         Wait-AgentReady -App $script:app -PaneSessionId $script:agentSession.PaneSessionId -TimeoutSec 60 |
             Should -BeTrue -Because 'the deterministic cwd fixture must connect in the workspace tab'
     }
@@ -65,6 +59,16 @@ Describe 'Feature: agent pane working directory' -Tag 'Feature' -Skip:(-not $scr
         if ($script:root -and (Test-Path -LiteralPath $script:root)) {
             Remove-Item -LiteralPath $script:root -Recurse -Force
         }
+    }
+
+    It 'First open creates one physical session and toggling reuses it' {
+        Stop-AgentPane -App $script:app | Out-Null
+        Open-AgentPane -App $script:app | Out-Null
+        $sessions = @(Get-AgentPaneSessions -App $script:app)
+        $sessions | Should -HaveCount 1
+        $sessions[0].HelperProcessId | Should -Be $script:agentSession.HelperProcessId
+        $sessions[0].AcpSessionId | Should -Be $script:agentSession.AcpSessionId
+        @(Select-String -LiteralPath $script:requestLog -Pattern '\|session/new\|') | Should -HaveCount 1
     }
 
     It 'ACP sessions inherit the source workspace across /new' {

@@ -19,7 +19,10 @@ function Test-AgentPaneOpen {
         # product-owned state transition so a retry does not toggle a pane that is already open.
         $log = Get-ItLogText -App $App -Name 'terminal-agent-pane.log' -SinceStart
         $states = [regex]::Matches($log, 'OnAgentStateChanged:.*\bpane_open=(true|false)\b')
-        $states.Count -gt 0 -and $states[$states.Count - 1].Groups[1].Value -eq 'true'
+        if (!$states.Count -or $states[$states.Count - 1].Groups[1].Value -ne 'true') { return $false }
+        # A cold tab has no helper to publish pane_open=false when selected.
+        # Never use a different tab's last log entry as evidence for this tab.
+        @(Get-WtTabs -App $App).Count -eq 1 -and @(Get-WtWindows -App $App).Count -eq 1
     }
 }
 
@@ -33,17 +36,14 @@ function Open-AgentPane {
     process {
         if (Test-AgentPaneOpen -App $App) { return $App }
         # Invoke the toggle, then poll; if the pane hasn't appeared within a slice, re-invoke
-        # (the first click can land on a busy frame / before the pre-warm helper is ready,
-        # especially after several consecutive launches under load).
+        # the first click can land on a busy frame during startup.
         $deadline = (Get-Date).AddSeconds($TimeoutSec)
         $attempt = 0
         do {
             $attempt++
             # The only reliable open is the UIA toggle button; WT's command-palette
             # accelerator is not reachable from this harness (send-keys reaches the conpty,
-            # not WT's keybinding handler), so there is no send-keys fallback. Re-invoke if
-            # the pane hasn't appeared (the first click can land on a busy frame / before
-            # the pre-warm helper is ready, especially after several launches under load).
+            # not WT's keybinding handler), so there is no send-keys fallback.
             try { Invoke-UiElement -App $App -Selector 'AgentToggleButton' -TimeoutSec 8 | Out-Null }
             catch { Write-ItLog -Level WARN -Message "AgentToggleButton invoke failed (attempt $attempt): $_" }
             if (Test-Until -TimeoutSec 12 -IntervalSec 1 -Condition { Test-AgentPaneOpen -App $App }) { return $App }

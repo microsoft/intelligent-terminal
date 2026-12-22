@@ -22,9 +22,9 @@ BeforeDiscovery {
 Describe 'Feature: session hook fan-out routing' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ agentPanePrewarmEnabled = $true }
 
-        # Extra tabs, NOT agent panes. Every eligible tab pre-warms a stashed helper,
+        # Opt in so every eligible tab pre-warms a stashed helper,
         # and a stashed helper is already connected to master and already subscribed
         # to the COM broadcast - which is all these cases need. Going through the UIA
         # agent-pane toggle would add a `winapp` dependency and an ACP handshake that

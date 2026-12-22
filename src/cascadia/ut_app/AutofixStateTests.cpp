@@ -13,11 +13,28 @@ namespace TerminalAppUnitTests
     {
         TEST_CLASS(AutofixStateTests);
 
+        TEST_METHOD(ColdDiagnosticTracksOnlyTheFailingShell);
         TEST_METHOD(IdleHasNoDiagnostics);
         TEST_METHOD(ActionableStatesHaveDiagnostics);
         TEST_METHOD(DetectionVisibilityDoesNotRequireConnectionState);
         TEST_METHOD(DisabledDetectionHidesAllDiagnosticStates);
     };
+
+    void AutofixStateTests::ColdDiagnosticTracksOnlyTheFailingShell()
+    {
+        using namespace TerminalApp::Autofix;
+        VERIFY_IS_FALSE(CommandFailure("osc:133;D;0").has_value());
+        VERIFY_IS_FALSE(CommandFailure("osc:133;D;1;untrusted").has_value());
+        VERIFY_ARE_EQUAL(-2, CommandFailure("osc:133;D;-2").value());
+        ColdDiagnostic diagnostic{ "shell", 1 };
+        VERIFY_IS_FALSE(diagnostic.SupersededBy("other", "osc:133;D;0"));
+        VERIFY_IS_FALSE(diagnostic.SupersededBy("other", "osc:133;A"));
+        VERIFY_IS_FALSE(diagnostic.SupersededBy("shell", "osc:133;A"));
+        VERIFY_IS_FALSE(diagnostic.SupersededBy("shell", "osc:133;B"));
+        VERIFY_IS_TRUE(diagnostic.SupersededBy("shell", "osc:133;A"));
+        VERIFY_IS_TRUE(diagnostic.SupersededBy("shell", "osc:133;C"));
+        VERIFY_IS_TRUE(diagnostic.SupersededBy("shell", "osc:133;D;0"));
+    }
 
     void AutofixStateTests::IdleHasNoDiagnostics()
     {
