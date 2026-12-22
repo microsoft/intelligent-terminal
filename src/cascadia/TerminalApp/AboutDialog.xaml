@@ -36,7 +36,8 @@
                 <mux:ProgressRing Width="16"
                                   Height="16"
                                   IsActive="True"
-                                  IsIndeterminate="True" />
+                                  IsIndeterminate="True"
+                                  IsTabStop="True" />
                 <TextBlock x:Uid="AboutDialog_CheckingForUpdatesLabel" />
             </StackPanel>
             <StackPanel Padding="0,16,0,16"

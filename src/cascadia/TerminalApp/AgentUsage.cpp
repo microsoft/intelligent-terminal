@@ -301,9 +301,11 @@ namespace
                 fullText += L" / ";
                 fullText += til::u8u16(item->limitDisplayText.value_or(*item->limitDecimalText));
                 fullText += L" ";
-                fullText += tokensUnit;
+                fullText += tokensUnit == L"tokens" ? tokensUnit : std::wstring_view{ L"tokens" };
                 fullText += L" (";
-                fullText += percentageText;
+                fullText += item->reportedPercent && *item->reportedPercent <= 100 ?
+                                std::to_wstring(*item->reportedPercent) + L"%" :
+                                formatContextPercentage(*used, *size);
                 fullText += L")";
 
                 displayItems.emplace_back(PrimaryDisplayItem{
