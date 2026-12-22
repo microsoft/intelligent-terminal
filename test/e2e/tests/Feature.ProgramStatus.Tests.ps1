@@ -83,6 +83,50 @@ Describe 'Feature: OSC 7501 program status' -Tag @('Feature', 'ProgramStatus') {
         if ($script:app) { Stop-Terminal -App $script:app }
     }
 
+    It 'OSC 7501 vertical tab hover changes from unique task details to pane counts' {
+        $message = 'Testing-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($message))
+        $root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$script:app.Hwnd)
+        $root.Current.ProcessId | Should -Be $script:app.Pid
+        $findRow = {
+            $list = $root.FindFirst([Windows.Automation.TreeScope]::Descendants,
+                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'ItemsList'))
+            $list.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
+                Where-Object { $_.Current.ProcessId -eq $script:app.Pid -and
+                    $_.Current.ControlType -in @([Windows.Automation.ControlType]::TreeItem, [Windows.Automation.ControlType]::ListItem) -and
+                    $_.Current.HelpText.Contains($script:paneTitle) } | Select-Object -First 1
+        }
+        Write-ProgramWire (New-ProgramWire @("state=working:title=U3VpdGU=:msg=$encoded"))
+        Wait-ProgramSnapshot { param($value) $value.state -eq 'working' } | Out-Null
+        $row = Wait-Until -TimeoutSec 12 -Because 'single-pane vertical tooltip' -Condition {
+            $item = & $findRow
+            if ($item.Current.HelpText.Contains($message)) { $item }
+        }
+        $help = $row.Current.HelpText
+        [regex]::Matches($help, $message).Count | Should -Be 1
+        $help.IndexOf('Suite') | Should -BeGreaterThan $help.IndexOf($message)
+        $second = Split-WtPane -App $script:app -SessionId $script:pane.session_id -Direction right -Size 0.5 -Command $script:shell
+        $first = $script:pane
+        try {
+            $script:pane = $second
+            Write-ProgramWire (New-ProgramWire @('state=error:msg=RmFpbGVk'))
+            Wait-ProgramSnapshot { param($value) $value.state -eq 'error' } | Out-Null
+            Set-WtPaneFocus -App $script:app -SessionId $first.session_id | Out-Null
+            $splitHelp = Wait-Until -TimeoutSec 12 -Because 'one count per reported pane' -Condition {
+                $text = (& $findRow).Current.HelpText
+                if ($text.Contains("1 Working `u{00b7} 1 Error")) { $text }
+            }
+            $splitHelp | Should -Not -Match "$message|Suite|Failed"
+        }
+        finally {
+            $script:pane = $first
+            Close-WtPane -App $script:app -SessionId $second.session_id
+        }
+        Wait-Until -TimeoutSec 12 -Because 'single-pane details restored after closing the split' -Condition {
+            (& $findRow).Current.HelpText.Contains($message)
+        } | Should -BeTrue
+    }
+
     It 'OSC 7501 hierarchy reaches pane and tab metadata' {
         Write-ProgramWire (New-ProgramWire @(
             'state=done',
