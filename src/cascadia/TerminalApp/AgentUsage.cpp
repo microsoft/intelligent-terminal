@@ -327,6 +327,7 @@ namespace
                         const auto parsed = std::from_chars(item->valueDecimalText.data(), item->valueDecimalText.data() + item->valueDecimalText.size(), amount);
                         winrt::check_hresult(parsed.ec != std::errc{} || parsed.ptr != item->valueDecimalText.data() + item->valueDecimalText.size() || !std::isfinite(amount) ? E_INVALIDARG : S_OK);
                         using namespace winrt::Windows::Globalization::NumberFormatting;
+                        // Format the display amount using the requested language tag.
                         CurrencyFormatter formatter{
                             til::u8u16(item->unitId),
                             winrt::single_threaded_vector<winrt::hstring>({ winrt::hstring{ languageTag } }),

@@ -21,7 +21,7 @@ namespace Microsoft::Console::VirtualTerminal
 
         if (options.empty())
         {
-            // We save all current attributes.
+            // Without options, save all current attributes.
             validParts.set(SgrSaveRestoreStackOptions::All);
         }
         else
