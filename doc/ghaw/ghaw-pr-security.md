@@ -232,11 +232,11 @@ relax evidence requirements, change models, or lower review budgets.
 The `ghaw-pr-security` workflow, artifact names and checkpoint marker keep
 their orchestration identity. The controller adds `## Security · Review`,
 the publication outcome and full source scope; a commit receipt is not
-build/test evidence. The specialist names are independent of the host.
-Use matching profiles, driver and validator from one trusted revision;
-previous runs retain their pinned inputs, not a second reviewer alias.
+build/test evidence. Use the profile, driver and validator from one trusted
+revision. `security-repair-verifier` identifies the independent report role,
+not another agent or an alias for `--agent security`.
 
-The retained repair worker uses `.github/agents/pr-security.agent.md` and the shared
+The retained repair worker uses `.github/agents/security.agent.md` and the shared
 `.github/skills/pr-security/SKILL.md`. The primary has bounded immutable
 reads, `inspect-security-repair`, the repair-mode-only bounded writer, report
 submission, and one terminal `noop`; it has no generic shell/edit/delegation
@@ -244,8 +244,15 @@ or mutable GitHub tools. The writer accepts 1–8 unique exact-text replacements
 at most 8 KiB, in authorized existing modified WTA source. All prospective
 edits are checked before source bytes change.
 
-The independent `.github/agents/pr-security-reviewer.agent.md` has only
-read-only native capabilities. It cannot execute, edit, delegate, submit a
+For review only, the trusted caller supplies a `guide` scope. The driver
+allows evidence reads and the existing report handoff but withholds repair
+inspection and writes. A prose request cannot grant repair authority.
+The hosted repair workflow still requires its existing same-repository gates.
+
+After a proposal, the driver launches `--agent security` again with a new
+home, session, fixed verification prompt and read-only tool list. It passes
+the validated hypothesis and bindings, not the primary transcript.
+The verification session cannot execute, edit, delegate, submit a
 report, or publish. It fetches the full original diff, immutable base/head
 source and invariants, and full candidate patch itself; parent excerpts are
 not proof. Successful correlated native reads must cover the original diff,

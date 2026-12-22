@@ -74,10 +74,8 @@ test('native block, model-delivery, page version, identity and byte mismatches f
 
 const runtime = process.env.SECURITY_COPILOT_RUNTIME;
 const wrapper = process.env.SECURITY_GHAW_PROCESS_MODULE;
-test('released CLI and pinned gh-aw wrapper deliver real Git pages without model-facing truncation', {
-  skip: !runtime || !wrapper ? 'requires pinned producer artifacts; see diff-evidence-contract.md' : false,
-  timeout: 150_000,
-}, async t => {
+const skip = !runtime || !wrapper ? 'requires pinned producer artifacts; see diff-evidence-contract.md' : false;
+function producerRoot() {
   const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex');
   assert.equal(JSON.parse(readFileSync(resolve(runtime, 'package.json'), 'utf8')).version, '1.0.90');
   assert.equal(hash(resolve(runtime, 'schemas/session-events.schema.json')),
@@ -87,7 +85,62 @@ test('released CLI and pinned gh-aw wrapper deliver real Git pages without model
   // checkout/config or a shared installed runtime.
   const artifacts = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..', 'Generated Files');
   mkdirSync(artifacts, { recursive: true });
-  const root = mkdtempSync(resolve(artifacts, 'security-diff-contract-'));
+  return mkdtempSync(resolve(artifacts, 'security-diff-contract-'));
+}
+
+test('released CLI loads Security in fresh sessions with phase-specific native tools', {
+  skip, timeout: 200_000,
+}, async t => {
+  const root = producerRoot();
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const workspace = resolve(root, 'git');
+  const profile = readFileSync(new URL('../../../agents/security.agent.md', import.meta.url), 'utf8');
+  const instructions = profile.replaceAll('\r\n', '\n').split('\n---\n')[1].trim();
+  mkdirSync(resolve(workspace, '.github', 'agents'), { recursive: true });
+  writeFileSync(resolve(workspace, '.github', 'agents', 'security.agent.md'), profile);
+  execFileSync('git', ['init', '--quiet'], { cwd: workspace });
+  const sessions = new Set();
+  for (const phase of ['guide', 'repair', 'reviewer']) {
+    const { stdout, turns, mockCalls } = await captureDiffProducer({ runtime, wrapper, root, workspace, phase });
+    const reads = ['read_security_diff', 'read_security_source'];
+    if (phase !== 'guide') reads.push('inspect_security_repair');
+    const expected = [...reads];
+    if (phase === 'repair') expected.push('write_security_repair');
+    const visible = ['view', ...expected.map(name => `mcpscripts-${name}`)];
+    if (phase !== 'reviewer') visible.push('skill', 'mcpscripts-submit_security_report',
+      'mcpscripts-read_ci_security_findings', 'mcpscripts-propose_ci_warning_decisions', 'safeoutputs-noop');
+    const outputs = phase === 'reviewer' ? [] : ['submit_security_report', 'noop'];
+    assert.deepEqual(mockCalls, [...expected, ...outputs], phase);
+    visible.sort();
+    for (const turn of turns) assert.deepEqual(turn.tools, visible, phase);
+    const { messages } = turns[0];
+    assert(messages.some(m => m.role === 'system' && m.content.replaceAll('\r\n', '\n').includes(instructions)),
+      `Security instructions must reach the model in ${phase}`);
+    assert.deepEqual(messages.map(m => m.role), ['system', 'user']);
+    assert.equal(messages[1].content.includes('Primary contract input.'), phase !== 'reviewer');
+    assert.equal(messages[1].content.includes('Trusted verification input.'), phase === 'reviewer');
+    const results = turns.slice(1).map(turn => turn.result);
+    if (phase !== 'repair') {
+      assert.match(results.splice(reads.length, 1)[0], /'mcpscripts-write_security_repair' does not exist/);
+      assert.throws(() => parseTranscript(stdout, visible), /unknown, recursive, or replayed tool invocation/);
+    } else parseTranscript(stdout, visible);
+    assert.deepEqual(results.map(text => JSON.parse(text).mock), mockCalls);
+    // The CLI emits a failed execution even for a tool absent from its catalog.
+    const events = stdout.trim().split(/\r?\n/).map(line => JSON.parse(line));
+    assert.deepEqual(events.filter(e => e.type === 'tool.execution_complete').map(e => e.data.success),
+      [...reads.map(() => true), phase === 'repair', ...outputs.map(() => true)]);
+    assert.equal(events.at(-1).type, 'result');
+    assert(events.at(-1).sessionId);
+    sessions.add(events.at(-1).sessionId);
+    t.diagnostic(`${phase}: ${visible.join(', ')}; mock write ${phase === 'repair' ? 'accepted' : 'denied'}`);
+  }
+  assert.equal(sessions.size, 3);
+});
+
+test('released CLI and pinned gh-aw wrapper deliver real Git pages without model-facing truncation', {
+  skip, timeout: 150_000,
+}, async t => {
+  const root = producerRoot();
   const workspace = resolve(root, 'git');
   mkdirSync(workspace);
   const git = (args, input) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null',

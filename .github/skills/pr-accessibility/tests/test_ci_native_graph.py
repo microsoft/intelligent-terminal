@@ -139,7 +139,7 @@ class CiNativeGraphTests(unittest.TestCase):
 
     def test_domain_procedure_delegates_execution_but_retains_evidence_and_repairs(self):
         skill = (ROOT / ".github/skills/pr-accessibility/SKILL.md").read_text(encoding="utf-8")
-        agent = (ROOT / ".github/agents/pr-accessibility.agent.md").read_text(encoding="utf-8")
+        agent = (ROOT / ".github/agents/accessibility-reviewer.agent.md").read_text(encoding="utf-8")
         # Execution belongs to the caller, not an alternate hosted/local procedure.
         self.assertIn("owns execution, tools, paths, provisioning", skill)
         self.assertNotIn("## Validation", skill)
