@@ -86,10 +86,15 @@ namespace winrt::TerminalApp::implementation
         return it != _content.end() ? it->second.core : ControlInteractivity{ nullptr };
     }
 
-    void ContentManager::RegisterCopilotResumeReports(const ITerminalConnection& connection, std::string token)
+    void ContentManager::RegisterCopilotResumeReports(const ITerminalConnection& connection, const winrt::hstring& providerId, std::string token)
     {
+        const auto provider = ::Microsoft::Terminal::Settings::Model::AgentRegistry::CanonicalNativeAgentProviderId(providerId);
+        if (provider != L"copilot")
+        {
+            return; // No other provider admission rule is enabled.
+        }
         std::lock_guard lock{ _mutex };
-        CopilotResumeRegistration registration{ winrt::make_weak(connection), ::Microsoft::Terminal::CopilotResume::Receiver{ std::move(token) } };
+        CopilotResumeRegistration registration{ winrt::make_weak(connection), ::Microsoft::Terminal::CopilotResume::Receiver{ std::move(token) }, winrt::hstring{ provider } };
         for (auto& [id, content] : _content)
         {
             if (content.core.Core().Connection() == connection)
@@ -142,7 +147,8 @@ namespace winrt::TerminalApp::implementation
             content.agentRestoreState = {
                 identity->sessionId.empty() ? NativeAgentRestoreState::Kind::Withdrawn : NativeAgentRestoreState::Kind::Exact,
                 identity->sessionId,
-                identity->cwd
+                identity->cwd,
+                content.copilotResumeReceiver->providerId
             };
         }
     }
@@ -517,6 +523,7 @@ namespace winrt::TerminalApp::implementation
         {
             return;
         }
+        content.observation.advisoryHistoryKey = {};
         auto& owner = content.lastConfirmedOwner;
         const auto changed = !owner.sessionId.empty() &&
                              (!::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(owner.providerId, providerId) ||
@@ -602,6 +609,23 @@ namespace winrt::TerminalApp::implementation
             it->second.observation.qualifiedSessionId = sessionId;
             it->second.observation.qualifiedLocation = location;
             it->second.observationOwnerGeneration = it->second.ownerGeneration;
+        }
+    }
+
+    void ContentManager::ProjectNativeAgentAdvisoryHistory(
+        const uint64_t contentId,
+        const uint64_t modeEpoch,
+        const uint64_t receiverGeneration,
+        Json::Value key)
+    {
+        std::lock_guard lock{ _mutex };
+        if (const auto it = _content.find(contentId);
+            it != _content.end() && !it->second.agentHelper && modeEpoch != 0 &&
+            it->second.observation.modeEpoch == modeEpoch &&
+            it->second.observation.receiverGeneration == receiverGeneration &&
+            it->second.observationOwnerGeneration == it->second.ownerGeneration)
+        {
+            it->second.observation.advisoryHistoryKey = std::move(key);
         }
     }
 

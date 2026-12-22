@@ -1078,7 +1078,7 @@ namespace winrt::TerminalApp::implementation
             uint64_t windowId{ 0 };
             std::string tabId;
             Json::Value location;
-            Json::Value inferredHistoryKey;
+            Json::Value inferredHistoryKey; // Transient WTA input; moved into the content observation at accepted ingress.
             bool inputRequired{};
             bool canonicalError{};
             bool canonicalWorking{};
@@ -1087,6 +1087,8 @@ namespace winrt::TerminalApp::implementation
             std::optional<uint64_t> oscAuthoritySinceRevision;
             uint64_t oscAuthorityModeEpoch{ 0 };
         };
+        bool _MatchesNativeAgentSnapshotForControl(const Microsoft::Terminal::Control::TermControl& control, const _RichTabAgentInfo& info, uint64_t receiverGeneration);
+        void _ProjectNativeAgentAdvisoryHistory(const Microsoft::Terminal::Control::TermControl& control, uint64_t receiverGeneration);
         static bool _IsBuiltinAgentProviderId(std::string_view id);
         static bool _ShouldUseIncomingAgentProvider(std::string_view existingProviderId, std::string_view incomingProviderId);
         static bool _ShouldReplaceReportedAgentState(const _RichTabAgentInfo& existing, const _RichTabAgentInfo& incoming);

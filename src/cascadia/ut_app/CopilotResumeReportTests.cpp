@@ -16,6 +16,8 @@ namespace TerminalAppUnitTests
         TEST_METHOD(RejectsUntrustedOrStaleReportsWithoutChangingIdentity);
         TEST_METHOD(AuthenticatedClearAndRejectionRetireOldIdentity);
         TEST_METHOD(StrictlyValidatesResumeArguments);
+        TEST_METHOD(WireDecodingDoesNotAdmitAnotherProvider);
+        TEST_METHOD(ActivityEvidenceIsNotAResumeIdentity);
 
         static std::string _base64(const std::wstring_view text)
         {
@@ -109,5 +111,39 @@ namespace TerminalAppUnitTests
         {
             VERIFY_IS_TRUE(receiver.Receive(_sign("pid=123:time=1000:argv=" + argv), 1000)->sessionId.empty());
         }
+    }
+
+    void CopilotResumeReportTests::WireDecodingDoesNotAdmitAnotherProvider()
+    {
+        namespace Wire = Microsoft::Terminal::ProgramResume;
+        const auto body = "pid=123:time=1000:argv=" + _base64(L"future-agent") + "," +
+                          _base64(L"--resume=11111111-2222-4333-8444-555555555555") + ":cwd=" + _base64(L"C:\\same cwd");
+        Wire::Receiver wire{ "test-token" };
+        const auto decoded = wire.Receive(_sign(body), 1000);
+        VERIFY_IS_TRUE(decoded.has_value());
+        VERIFY_ARE_EQUAL(size_t{ 2 }, decoded->argv.size());
+        VERIFY_ARE_EQUAL(std::wstring{ L"future-agent" }, decoded->argv.front());
+        VERIFY_ARE_EQUAL(std::wstring{ L"C:\\same cwd" }, decoded->cwd);
+        VERIFY_IS_TRUE(Resume::Admit(*decoded).sessionId.empty());
+        Resume::Receiver copilot{ "test-token" };
+        VERIFY_IS_TRUE(copilot.Receive(_sign(body), 1000)->sessionId.empty());
+
+        // The wire layer does not impose Copilot's UUID rule either.
+        Wire::Receiver nonUuid{ "test-token" };
+        const auto unsupportedId = nonUuid.Receive(_sign(_body(L"future-provider-id")), 1000);
+        VERIFY_ARE_EQUAL(size_t{ 2 }, unsupportedId->argv.size());
+        VERIFY_IS_TRUE(Resume::Admit(*unsupportedId).sessionId.empty());
+        VERIFY_IS_FALSE(wire.Receive(_sign(body, "another-token"), 1000).has_value());
+    }
+
+    void CopilotResumeReportTests::ActivityEvidenceIsNotAResumeIdentity()
+    {
+        Resume::Receiver receiver{ "test-token" };
+        // OSC 7501's task IDs and application labels are activity text, even
+        // when they happen to look like a supported conversation identity.
+        const std::string activity = "id=11111111-2222-4333-8444-555555555555:app=copilot:state=working";
+        VERIFY_IS_FALSE(receiver.Receive(activity, 1000).has_value());
+        VERIFY_IS_TRUE(receiver.Receive(_sign("pid=123:time=1000:" + activity), 1000)->sessionId.empty());
+        VERIFY_IS_FALSE(receiver.Receive("\x1b]7501;" + activity + "\x1b\\", 1000).has_value());
     }
 }

@@ -8,6 +8,32 @@ a record or a slash-delimited subtree. Reports replace a record, including its
 optional fields; they do not patch older fields. Tasks are scoped to the actual
 terminal connection, not a title, executable name or inferred conversation.
 
+OSC 7501 is provider-neutral **activity only**. Task IDs and application labels
+are not conversation IDs: they must never establish a pane/session binding or
+populate a saved conversation resume target.
+
+### Exact conversation resume is separate
+
+Copilot reports its exact conversation through **OSC 7577 Program Resume**, not
+OSC 7501. For a registered managed Copilot launch, a connection-scoped token
+authenticates the report; a separate Copilot admission rule accepts only its
+supported resume command and UUID. The admitted provider comes from that
+registered launch, not from task text or a reported application label. Reported
+commands are never executed: restore uses the existing managed-profile builder,
+preserving explicit launch selectors, profile arguments and cwd.
+
+The 7577 wire authenticator/decoder is reusable independently of Copilot's
+admission rule. Only Copilot is enabled and live-proven; enabling another
+provider requires a separately validated exact-ID/command admission rule and
+its supported managed resume behavior. Decoding an arbitrary argv is not
+sufficient evidence. An authenticated clear withdraws the restore fact, not
+the terminal or WTA runtime session.
+
+WTA's hookless best-guess history key remains separately and explicitly
+advisory. The accepted, qualified WTA snapshot projects it into the existing
+content observation for Recent-session suppression. It is never promoted into
+a confirmed owner, replay identity or automatic saved conversation ID.
+
 The wire field for explanatory text is `msg` (base64 UTF-8), not `message`.
 It is exposed as `message` in internal snapshots and events. The status line
 appends the current task's message when present; otherwise, it uses the title. Tooltips

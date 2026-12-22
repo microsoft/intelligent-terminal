@@ -789,14 +789,14 @@ namespace winrt::TerminalApp::implementation
             }
             // Eligibility applies only to the two new identity sources, never
             // to an existing page binding or the action's saved launch intent.
-            const auto canStampNewIdentity = [&]() {
+            const auto canStampNewIdentity = [&](const winrt::hstring& providerId) {
                 try
                 {
                     namespace Profiles = ::Microsoft::Terminal::AgentProfiles;
                     const auto profile = args.Profile().empty() ? Profile{ nullptr } :
                                                                   _settings.FindProfile(Utils::GuidFromString(args.Profile().c_str()));
                     if (!profile || !Profiles::IsManaged(profile) ||
-                        !::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(profile.AgentProfileId(), L"copilot"))
+                        !::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(profile.AgentProfileId(), providerId))
                     {
                         return false;
                     }
@@ -812,9 +812,9 @@ namespace winrt::TerminalApp::implementation
                 CATCH_LOG()
                 return false;
             };
-            if (restore.kind == Kind::Exact && canStampNewIdentity())
+            if (restore.kind == Kind::Exact && canStampNewIdentity(restore.providerId))
             {
-                return _PaneAgentSession{ winrt::hstring{ restore.sessionId }, L"copilot", {}, L"host:copilot", winrt::hstring{ restore.cwd } };
+                return _PaneAgentSession{ winrt::hstring{ restore.sessionId }, restore.providerId, {}, winrt::hstring{ L"host:" + std::wstring{ restore.providerId } }, winrt::hstring{ restore.cwd } };
             }
             if (recorded != _paneAgentSessions.end())
             {
@@ -825,7 +825,7 @@ namespace winrt::TerminalApp::implementation
                 ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(identity->providerId, L"copilot") &&
                 winrt::get_self<Settings::TerminalSettings>(control.Settings())->UsesManagedAgentCommand())
             {
-                if (canStampNewIdentity())
+                if (canStampNewIdentity(identity->providerId))
                 {
                     return _PaneAgentSession{ winrt::to_hstring(identity->qualifiedSessionId), identity->providerId, {}, L"host:copilot" };
                 }
@@ -2581,12 +2581,12 @@ namespace winrt::TerminalApp::implementation
                                                                 winrt::hstring{ ::Microsoft::Console::Utils::GuidToPlainString(connection.SessionId()) } });
                                 return;
                             }
-                            if (canonical && connection && canonical->sessionId.empty() &&
-                                canonical->paneSessionId == connection.SessionId() &&
-                                canonical->paneSessionId == pane->GetSessionId() &&
-                                canonical->inferredHistoryKey.isObject())
+                            const auto observation = winrt::get_self<ContentManager>(_manager)->NativeAgentObservationForContent(control.ContentId());
+                            if (connection && connection.SessionId() == pane->GetSessionId() && observation &&
+                                observation->receiverGeneration == SharedWta::Instance().MasterGeneration() &&
+                                observation->advisoryHistoryKey.isObject())
                             {
-                                const auto& key = canonical->inferredHistoryKey;
+                                const auto& key = observation->advisoryHistoryKey;
                                 const auto& location = key["location"];
                                 const auto host = location.isString() && location.asString() == "Host";
                                 representedSessions.push_back({ winrt::to_hstring(key["session_id"].asString()),

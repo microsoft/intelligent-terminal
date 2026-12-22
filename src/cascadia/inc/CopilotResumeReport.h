@@ -18,15 +18,16 @@
 
 #pragma comment(lib, "bcrypt.lib")
 
-namespace Microsoft::Terminal::CopilotResume
+namespace Microsoft::Terminal::ProgramResume
 {
-    // A deliberately narrow consumer of the Program Resume Protocol:
+    // Provider-neutral Program Resume (OSC 7577) wire validation/decoding:
     // https://www.superlogical.com/rex/docs/build/program-resume
-    // Never execute the reported argv. Only a Copilot UUID is used, through the
-    // existing managed-profile resume builder. Tokens and reports are not saved.
-    struct Identity
+    // OSC 7501 is activity only: its task IDs/labels cannot identify a conversation.
+    // Decoding an argv is not permission to execute it or bind a conversation.
+    // Each enabled provider must separately admit an exact resume identity.
+    struct Report
     {
-        std::wstring sessionId;
+        std::vector<std::wstring> argv;
         std::wstring cwd;
     };
 
@@ -69,9 +70,9 @@ namespace Microsoft::Terminal::CopilotResume
     public:
         explicit Receiver(std::string token) : _token{ std::move(token) } {}
 
-        // nullopt means ignored; an empty identity is an authenticated
+        // nullopt means ignored; an empty argv is an authenticated
         // withdrawal. The receiver owns validation state, never restore state.
-        std::optional<Identity> Receive(const std::string_view report, const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count())
+        std::optional<Report> Receive(const std::string_view report, const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count())
         {
             constexpr std::string_view macKey = ":mac=";
             if (report.size() > 16384 || report.size() < macKey.size() + 64)
@@ -126,7 +127,7 @@ namespace Microsoft::Terminal::CopilotResume
             _lastTime = *time;
             if (!valid || fields.contains("mac"))
             {
-                return Identity{};
+                return Report{};
             }
             if (const auto need = fields.find("need"); need != fields.end())
             {
@@ -134,71 +135,38 @@ namespace Microsoft::Terminal::CopilotResume
                 {
                     if (key != "pid" && key != "time" && key != "mac" && key != "argv" && key != "cwd" && key != "clear" && key != "need")
                     {
-                        return Identity{};
+                        return Report{};
                     }
                 }
             }
             if (fields.contains("clear") || !fields.contains("argv"))
             {
-                return Identity{};
+                return Report{};
             }
-            std::vector<std::wstring> argv;
+            Report decodedReport;
             for (const auto encoded : _split(fields["argv"], ','))
             {
                 const auto decoded = _decode(encoded);
                 if (!decoded)
                 {
-                    return Identity{};
+                    return Report{};
                 }
-                argv.push_back(*decoded);
+                decodedReport.argv.push_back(*decoded);
             }
-            if (argv.empty())
+            if (decodedReport.argv.empty())
             {
-                return Identity{};
-            }
-            const std::filesystem::path executable{ argv.front() };
-            const auto name = executable.filename().wstring();
-            if ((name != L"copilot" && name != L"copilot.exe" && name != L"copilot.cmd") ||
-                (executable.has_parent_path() && !executable.is_absolute()))
-            {
-                return Identity{};
-            }
-            Identity identity;
-            for (size_t i = 1; i < argv.size(); ++i)
-            {
-                std::wstring_view id;
-                if (argv[i].starts_with(L"--resume="))
-                {
-                    id = std::wstring_view{ argv[i] }.substr(9);
-                }
-                else if (argv[i] == L"--resume" && i + 1 < argv.size())
-                {
-                    id = argv[++i];
-                }
-                else
-                {
-                    continue;
-                }
-                if (!identity.sessionId.empty() || !_uuid(id))
-                {
-                    return Identity{};
-                }
-                identity.sessionId = id;
-            }
-            if (identity.sessionId.empty())
-            {
-                return Identity{};
+                return Report{};
             }
             if (const auto cwd = fields.find("cwd"); cwd != fields.end())
             {
                 const auto decoded = _decode(cwd->second);
                 if (!decoded || !std::filesystem::path{ *decoded }.is_absolute())
                 {
-                    return Identity{};
+                    return Report{};
                 }
-                identity.cwd = *decoded;
+                decodedReport.cwd = *decoded;
             }
-            return identity;
+            return decodedReport;
         }
 
     private:
@@ -233,30 +201,6 @@ namespace Microsoft::Terminal::CopilotResume
                            parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size() ?
                        std::optional{ value } :
                        std::nullopt;
-        }
-
-        static bool _uuid(const std::wstring_view text) noexcept
-        {
-            if (text.size() != 36)
-            {
-                return false;
-            }
-            for (size_t i = 0; i < text.size(); ++i)
-            {
-                if (i == 8 || i == 13 || i == 18 || i == 23)
-                {
-                    if (text[i] != L'-')
-                    {
-                        return false;
-                    }
-                }
-                else if (!((text[i] >= L'0' && text[i] <= L'9') ||
-                           (text[i] >= L'a' && text[i] <= L'f') || (text[i] >= L'A' && text[i] <= L'F')))
-                {
-                    return false;
-                }
-            }
-            return true;
         }
 
         static std::optional<std::wstring> _decode(std::string_view encoded)
@@ -318,5 +262,104 @@ namespace Microsoft::Terminal::CopilotResume
             }
             return text;
         }
+    };
+}
+
+namespace Microsoft::Terminal::CopilotResume
+{
+    using ProgramResume::Digest;
+    using ProgramResume::NewToken;
+
+    struct Identity
+    {
+        std::wstring sessionId;
+        std::wstring cwd;
+    };
+
+    inline bool IsSessionId(const std::wstring_view text) noexcept
+    {
+        if (text.size() != 36)
+        {
+            return false;
+        }
+        for (size_t i = 0; i < text.size(); ++i)
+        {
+            if (i == 8 || i == 13 || i == 18 || i == 23)
+            {
+                if (text[i] != L'-')
+                {
+                    return false;
+                }
+            }
+            else if (!((text[i] >= L'0' && text[i] <= L'9') ||
+                       (text[i] >= L'a' && text[i] <= L'f') || (text[i] >= L'A' && text[i] <= L'F')))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Only Copilot is enabled/proven. Future providers need their own admission
+    // rule and managed resume builder; never execute the reported argv.
+    inline Identity Admit(const ProgramResume::Report& report)
+    {
+        const auto& argv = report.argv;
+        if (argv.empty())
+        {
+            return {};
+        }
+        const std::filesystem::path executable{ argv.front() };
+        const auto name = executable.filename().wstring();
+        if ((name != L"copilot" && name != L"copilot.exe" && name != L"copilot.cmd") ||
+            (executable.has_parent_path() && !executable.is_absolute()))
+        {
+            return {};
+        }
+        Identity identity;
+        for (size_t i = 1; i < argv.size(); ++i)
+        {
+            std::wstring_view id;
+            if (argv[i].starts_with(L"--resume="))
+            {
+                id = std::wstring_view{ argv[i] }.substr(9);
+            }
+            else if (argv[i] == L"--resume" && i + 1 < argv.size())
+            {
+                id = argv[++i];
+            }
+            else
+            {
+                continue;
+            }
+            if (!identity.sessionId.empty() || !IsSessionId(id))
+            {
+                return {};
+            }
+            identity.sessionId = id;
+        }
+        if (!identity.sessionId.empty())
+        {
+            identity.cwd = report.cwd;
+        }
+        return identity;
+    }
+
+    class Receiver
+    {
+    public:
+        explicit Receiver(std::string token) : _wire{ std::move(token) } {}
+
+        std::optional<Identity> Receive(const std::string_view report, const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count())
+        {
+            if (const auto decoded = _wire.Receive(report, now))
+            {
+                return Admit(*decoded);
+            }
+            return std::nullopt;
+        }
+
+    private:
+        ProgramResume::Receiver _wire;
     };
 }
