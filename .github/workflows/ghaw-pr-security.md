@@ -63,7 +63,7 @@ env:
 
 engine:
   id: copilot
-  agent: pr-security
+  agent: security-review-and-repair
   version: '1.0.90'
   env:
     SECURITY_CI_REQUIRED: 'true'
@@ -78,7 +78,7 @@ engine:
     max-retries: 0
     watchdog-timeout: 600
 imports:
-  - .github/agents/pr-security.agent.md
+  - .github/agents/security-review-and-repair.agent.md
   - shared/ghaw-pr-security-tools.md
   - shared/review-evidence.md
 

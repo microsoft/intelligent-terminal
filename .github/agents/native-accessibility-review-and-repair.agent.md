@@ -1,11 +1,11 @@
 ---
-name: 'Native Accessibility Reviewer'
+name: 'Native Accessibility Review and Repair'
 description: 'Reviews and narrowly repairs native WinUI/XAML/C++ accessibility regressions using the repository accessibility skill'
 user-invocable: true
 disable-model-invocation: false
 ---
 
-# Native Accessibility Reviewer
+# Native Accessibility Review and Repair
 
 Review native Windows accessibility changes and make only caller-authorized
 repairs.
