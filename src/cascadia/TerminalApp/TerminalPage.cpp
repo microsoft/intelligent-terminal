@@ -10060,6 +10060,7 @@ namespace winrt::TerminalApp::implementation
 
         TerminalConnection::ITerminalConnection connection{ nullptr };
         bool managedAgent = false;
+        std::string copilotResumeToken;
 
         auto connectionType = profile.ConnectionType();
         Windows::Foundation::Collections::ValueSet valueSet;
@@ -10085,6 +10086,25 @@ namespace winrt::TerminalApp::implementation
             auto settingsInternal{ winrt::get_self<Settings::TerminalSettings>(settings) };
             managedAgent = settingsInternal->UsesManagedAgentCommand();
             auto environment = settingsInternal->EnvironmentVariables();
+            if (managedAgent && ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(profile.AgentProfileId(), L"copilot"))
+            {
+                // Advertise the supported CLI report, not a caller-generated
+                // --session-id (which triggers Copilot's cloud lookup path).
+                copilotResumeToken = ::Microsoft::Terminal::CopilotResume::NewToken();
+                auto overrides = winrt::single_threaded_map<winrt::hstring, winrt::hstring>();
+                if (environment)
+                {
+                    for (const auto& [key, value] : environment)
+                    {
+                        if (_wcsicmp(key.c_str(), L"OSC7577_TOKEN") != 0)
+                        {
+                            overrides.Insert(key, value);
+                        }
+                    }
+                }
+                overrides.Insert(L"OSC7577_TOKEN", winrt::to_hstring(copilotResumeToken));
+                environment = overrides.GetView();
+            }
             HRESULT startupError = S_OK;
             winrt::hstring startupErrorMessage;
             if (settingsInternal->UsesManagedAgentCommand())
@@ -10178,6 +10198,10 @@ namespace winrt::TerminalApp::implementation
         }
 
         connection.Initialize(valueSet);
+        if (!copilotResumeToken.empty())
+        {
+            winrt::get_self<ContentManager>(_manager)->RegisterCopilotResumeReports(connection, profile.AgentProfileId(), std::move(copilotResumeToken));
+        }
         const auto agentId = managedAgent ? AgentSessionTelemetry::AgentId(winrt::to_string(profile.AgentProfileId())) : "none";
         const auto defaultProfile = profile.Guid() == _settings.GlobalSettings().DefaultProfile();
         if (managedAgent && std::string_view{ _sidebarLaunchSource } != "other")
@@ -13482,12 +13506,51 @@ namespace winrt::TerminalApp::implementation
             response["native_observation_listener_ready"].asBool();
     }
 
-    void TerminalPage::_PreserveNativeAgentIdentity(const TermControl& control)
+    bool TerminalPage::_MatchesNativeAgentSnapshotForControl(
+        const TermControl& control,
+        const _RichTabAgentInfo& info,
+        const uint64_t receiverGeneration)
     {
         const auto paneId = _TryParsePaneSessionId(_FindSessionIdForControl(control));
         const auto manager = winrt::get_self<ContentManager>(_manager);
         const auto identity = manager->NativeAgentObservationForContent(control.ContentId());
-        if (!paneId || !identity || identity->receiverGeneration != _nativeAgentStatusSnapshotReceiverGeneration)
+        return paneId && identity && identity->receiverGeneration == receiverGeneration &&
+               info.paneSessionId == paneId && info.modeEpoch == identity->modeEpoch &&
+               ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(
+                   winrt::to_hstring(info.providerId), identity->providerId) &&
+               info.windowId == identity->windowId && info.tabId == identity->tabId &&
+               (identity->agentSessionId.empty() || info.sessionId == identity->agentSessionId) &&
+               (identity->location.empty() || info.location == _NativeAgentObservationLocation(identity->location));
+    }
+
+    void TerminalPage::_ProjectNativeAgentAdvisoryHistory(const TermControl& control, const uint64_t receiverGeneration)
+    {
+        const auto manager = winrt::get_self<ContentManager>(_manager);
+        const auto identity = manager->NativeAgentObservationForContent(control.ContentId());
+        if (!identity || identity->receiverGeneration != receiverGeneration)
+        {
+            return;
+        }
+        Json::Value key;
+        const auto paneId = _TryParsePaneSessionId(_FindSessionIdForControl(control));
+        if (const auto row = paneId ? _richTabAgentStatusByPaneId.find(*paneId) : _richTabAgentStatusByPaneId.end();
+            row != _richTabAgentStatusByPaneId.end())
+        {
+            // Keep one durable projection, not a second page-local key cache.
+            auto incoming = std::exchange(row->second.inferredHistoryKey, Json::Value{});
+            if (row->second.sessionId.empty() && incoming.isObject() &&
+                _MatchesNativeAgentSnapshotForControl(control, row->second, receiverGeneration))
+            {
+                key = std::move(incoming);
+            }
+        }
+        manager->ProjectNativeAgentAdvisoryHistory(control.ContentId(), identity->modeEpoch, receiverGeneration, std::move(key));
+    }
+
+    void TerminalPage::_PreserveNativeAgentIdentity(const TermControl& control)
+    {
+        const auto paneId = _TryParsePaneSessionId(_FindSessionIdForControl(control));
+        if (!paneId)
         {
             return;
         }
@@ -13497,12 +13560,7 @@ namespace winrt::TerminalApp::implementation
             return;
         }
         const auto& info = row->second;
-        if (info.sessionId.empty() || info.paneSessionId != paneId || info.modeEpoch != identity->modeEpoch ||
-            !::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(
-                winrt::to_hstring(info.providerId), identity->providerId) ||
-            info.windowId != identity->windowId || info.tabId != identity->tabId ||
-            (!identity->agentSessionId.empty() && info.sessionId != identity->agentSessionId) ||
-            (!identity->location.empty() && info.location != _NativeAgentObservationLocation(identity->location)))
+        if (info.sessionId.empty() || !_MatchesNativeAgentSnapshotForControl(control, info, _nativeAgentStatusSnapshotReceiverGeneration))
         {
             return;
         }
@@ -13518,7 +13576,10 @@ namespace winrt::TerminalApp::implementation
         }
         if (!location.empty())
         {
-            manager->RetainQualifiedNativeAgentIdentity(control.ContentId(), identity->modeEpoch, info.sessionId, location);
+            const auto manager = winrt::get_self<ContentManager>(_manager);
+            // Commit against the epoch that was validated, never a later
+            // observation sampled after the snapshot/lifetime check.
+            manager->RetainQualifiedNativeAgentIdentity(control.ContentId(), *info.modeEpoch, info.sessionId, location);
         }
     }
 
@@ -15249,6 +15310,10 @@ namespace winrt::TerminalApp::implementation
                                 if (const auto control = pane->GetTerminalControl())
                                 {
                                     page->_PreserveNativeAgentIdentity(control);
+                                    if (receiverMatches)
+                                    {
+                                        page->_ProjectNativeAgentAdvisoryHistory(control, receiverGeneration);
+                                    }
                                     page->_AttachOrUpdateRichTabControl(control);
                                     page->_UpdateRichTabFirstPartyFields(control);
                                 }
@@ -15785,6 +15850,12 @@ namespace winrt::TerminalApp::implementation
 
             term.VtSequenceReceived(
                 [weakThis = get_weak(), weakTerm, publication](auto&&, const winrt::hstring& seq) {
+                    if (std::wstring_view{ seq }.starts_with(L"osc:7577;"))
+                    {
+                        // Already applied synchronously by the content-owned
+                        // receiver. Never queue or broadcast private reports.
+                        return;
+                    }
                     if (publication && !publication->load(std::memory_order_acquire))
                     {
                         return;
@@ -16530,7 +16601,7 @@ namespace winrt::TerminalApp::implementation
         auto actions = tab->BuildStartupActions(BuildStartupKind::Persist, !elevated);
         if (!elevated)
         {
-            _StampAgentResumeCommandlines(actions);
+            _StampAgentResumeCommandlines(actions, tab->GetRootPane());
         }
         return actions;
     }
@@ -19693,7 +19764,7 @@ namespace winrt::TerminalApp::implementation
                 _ForgetPaneAgentIdentity(*oldPaneSessionId);
             }
         }
-        manager->RestartNativeAgentConnectionTracking(termControl.ContentId());
+        manager->RestartNativeAgentConnectionTracking(termControl.ContentId(), connection);
         // Reset the terminal's VT state before attaching the new connection.
         // The previous client may have left dirty modes (e.g., bracketed
         // paste, mouse tracking, alternate buffer, kitty keyboard) that

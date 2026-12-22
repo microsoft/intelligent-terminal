@@ -391,7 +391,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         void _raiseReadOnlyWarning();
         void _updateAntiAliasingMode();
-        void _connectionOutputHandler(winrt::array_view<const char16_t> str);
+        void _connectionOutputHandler(winrt::array_view<const char16_t> str, const TerminalConnection::ITerminalConnection& source);
         void _connectionStateChangedHandler(const TerminalConnection::ITerminalConnection&, const Windows::Foundation::IInspectable&);
         void _updateHoveredCell(const std::optional<til::point> terminalPosition);
         void _refreshHoveredCell();
