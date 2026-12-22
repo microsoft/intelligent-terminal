@@ -36,6 +36,151 @@ fn reconciliation_refreshes_configured_copilot_home_without_changing_default_pro
     assert_catalog_repair(true, true);
 }
 
+#[test]
+fn enabled_reconciliation_preserves_legacy_cleanup_boundary() {
+    for query_success in [false, true] {
+        for relocated in [false, true] {
+            for banner in [false, true] {
+                assert_enabled_cleanup_boundary(query_success, relocated, banner);
+            }
+        }
+    }
+}
+
+fn assert_enabled_cleanup_boundary(query_success: bool, relocated: bool, banner: bool) {
+    let fixture = Fixture {
+        child: None,
+        root: std::env::temp_dir()
+            .join(format!("wta-marketplace-enabled-{}", uuid::Uuid::new_v4())),
+    };
+    let root = &fixture.root;
+    let default = root.join(".copilot");
+    let active = if relocated {
+        root.join("active-copilot")
+    } else {
+        default.clone()
+    };
+    let old = root.join(
+        "WindowsApps/Microsoft.IntelligentTerminal_0.3.3301.0_x64__8wekyb3d8bbwe/wt-agent-hooks/copilot",
+    );
+    let resolved = root.join(if relocated {
+        "WindowsApps/Microsoft.IntelligentTerminal_0.3.3302.0_x64__8wekyb3d8bbwe/wt-agent-hooks"
+    } else {
+        "dev-tree/wt-agent-hooks"
+    });
+    let target = resolved.join("copilot");
+    let shipped = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("wt-agent-hooks/copilot");
+    for source in [&old, &target] {
+        for relative in [
+            ".github/plugin/marketplace.json",
+            "wt-agent-hooks/plugin.json",
+        ] {
+            let destination = source.join(relative);
+            std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+            std::fs::copy(shipped.join(relative), destination).unwrap();
+        }
+    }
+    let plugin: Value =
+        serde_json::from_slice(&std::fs::read(shipped.join("wt-agent-hooks/plugin.json")).unwrap())
+            .unwrap();
+    let version = plugin["version"].as_str().unwrap();
+    let mut expected = json!({
+        "enabledPlugins": {"wt-agent-hooks@wt-local": true},
+        "extraKnownMarketplaces": {
+            "wt-local": {"source": {"source": "directory", "path": old}}
+        },
+        "keep": [1, 2, 3]
+    });
+    let header = if banner {
+        "// Enabled fixture\r\n\r\n"
+    } else {
+        ""
+    };
+    let before = format!("{header}{expected}");
+    for profile in [&default, &active] {
+        std::fs::create_dir_all(profile).unwrap();
+        std::fs::write(profile.join("settings.json"), &before).unwrap();
+        std::fs::write(profile.join("config.json"), "{\"keep\":\"config\"}").unwrap();
+    }
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let exit = if query_success { 0 } else { 1 };
+    let mutations = root.join("mutations.txt");
+    std::fs::write(
+        bin.join("copilot.cmd"),
+        format!(
+            "@echo off\r\n\
+             if \"%*\"==\"plugin list\" goto plugins\r\n\
+             if \"%*\"==\"plugin marketplace list\" goto marketplaces\r\n\
+             echo %*>>\"%IT_MARKETPLACE_CLI_LOG%\"\r\n\
+             exit /b 0\r\n\
+             :plugins\r\n\
+             echo wt-agent-hooks@wt-local ^(v{version}^) ^(enabled^)\r\n\
+             exit /b {exit}\r\n\
+             :marketplaces\r\n\
+             echo Registered marketplaces:\r\n\
+             echo wt-local ^(directory^)\r\n\
+             exit /b {exit}\r\n"
+        ),
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_wta"))
+        .args(["--json", "hooks", "install", "--cli", "copilot"])
+        .current_dir(root)
+        .env("USERPROFILE", root)
+        .env("HOME", root)
+        .env("COPILOT_HOME", &active)
+        .env("LOCALAPPDATA", root)
+        .env("APPDATA", root)
+        .env("PATH", &bin)
+        .env("WTA_HOOKS_BUNDLE_DIR", &resolved)
+        .env("IT_MARKETPLACE_CLI_LOG", &mutations)
+        .env("WT_WTCLI_PATH", bin.join("missing-wtcli.exe"))
+        .env_remove("WT_COM_CLSID")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    // Failed queries deliberately select Install; successful queries select
+    // Upgrade. A preserved banner registration can remain stale to legacy
+    // verification, so CLI success is not the no-write oracle.
+    assert_eq!(
+        output.status.success(),
+        query_success && !banner,
+        "queries={query_success}, relocated={relocated}, banner={banner}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let calls = std::fs::read_to_string(mutations).unwrap();
+    assert!(
+        if query_success {
+            calls.contains("plugin update wt-agent-hooks@wt-local")
+        } else {
+            calls.contains("plugin marketplace add ") && calls.contains("plugin install ")
+        },
+        "legacy writer must actually be reached: {calls}"
+    );
+    expected["extraKnownMarketplaces"]["wt-local"]["source"]["path"] = json!(target);
+    let updated = serde_json::to_string_pretty(&expected).unwrap();
+    let default_expected = if banner { &before } else { &updated };
+    assert_eq!(
+        std::fs::read_to_string(default.join("settings.json")).unwrap(),
+        *default_expected,
+        "legacy default-profile parsing changed"
+    );
+    if relocated {
+        assert_eq!(
+            std::fs::read_to_string(active.join("settings.json")).unwrap(),
+            format!("{header}{updated}"),
+            "narrow maintenance must still repair the configured profile"
+        );
+    }
+    for profile in [&default, &active] {
+        assert_eq!(
+            std::fs::read_to_string(profile.join("config.json")).unwrap(),
+            "{\"keep\":\"config\"}"
+        );
+    }
+}
+
 fn assert_catalog_repair(relocated: bool, reconcile_cli: bool) {
     let id = uuid::Uuid::new_v4();
     let mut fixture = Fixture {

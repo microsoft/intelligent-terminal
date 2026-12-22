@@ -4165,7 +4165,8 @@ fn cleanup_stale_copilot_marketplace(
     settings_path: &Path,
     expected_source: &Path,
 ) -> std::io::Result<()> {
-    // Explicit installs retain the broader custom/development bundle repair.
+    // Legacy install/upgrade callers retain strict JSON parsing and the
+    // broader custom/development bundle repair.
     rewrite_copilot_marketplace_path(settings_path, expected_source, false)
 }
 
@@ -4181,14 +4182,17 @@ fn rewrite_copilot_marketplace_path(
         Err(e) => return Err(e),
     };
 
-    // Copilot writes a leading comment banner. Preserve it verbatim rather
-    // than rejecting an otherwise valid catalog registration or stripping the
-    // user's comments. Unsupported JSONC inside the body stays untouched.
-    let header_len = text
-        .split_inclusive('\n')
-        .take_while(|line| line.trim().is_empty() || line.trim_start().starts_with("//"))
-        .map(str::len)
-        .sum();
+    // Only narrow package maintenance accepts Copilot's leading banner.
+    // Legacy install/upgrade parsing must stay strict JSON, as before.
+    // Unsupported JSONC inside the body remains untouched in either mode.
+    let header_len = if require_official_package {
+        text.split_inclusive('\n')
+            .take_while(|line| line.trim().is_empty() || line.trim_start().starts_with("//"))
+            .map(str::len)
+            .sum()
+    } else {
+        0
+    };
     let (header, json) = text.split_at(header_len);
     let mut settings: Value = match serde_json::from_str(json) {
         Ok(v) => v,

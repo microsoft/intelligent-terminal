@@ -2754,7 +2754,16 @@ fn copilot_marketplace_reconciliation_preserves_official_catalog_for_nonpackage_
             before,
             "path-only maintenance must not replace an official catalog with a Dev/override bundle"
         );
-        // Explicit installation retains the existing broader bundle behavior.
+        // Legacy installation retains strict-JSON parsing, even for an
+        // otherwise supported broader bundle target.
+        cleanup_stale_copilot_marketplace(&settings, &target).unwrap();
+        assert_eq!(fs::read(&settings).unwrap(), before);
+        fs::write(
+            &settings,
+            strip_jsonc_line_comments(&String::from_utf8(before).unwrap()),
+        )
+        .unwrap();
+        // Strict-JSON installation retains the broader bundle behavior.
         cleanup_stale_copilot_marketplace(&settings, &target).unwrap();
         let actual: Value = serde_json::from_str(&strip_jsonc_line_comments(
             &fs::read_to_string(&settings).unwrap(),
@@ -2824,6 +2833,37 @@ fn copilot_settings_with(market: Value) -> Value {
         "extraKnownMarketplaces": market,
         "model": "sonnet"
     })
+}
+
+#[test]
+fn cleanup_stale_copilot_marketplace_retains_legacy_strict_json_contract() {
+    let dir = unique_dir("copilot-legacy-json-contract");
+    let path = dir.join("settings.json");
+    let old = dir.join(
+        "WindowsApps/Microsoft.IntelligentTerminal_0.3.3301.0_x64__8wekyb3d8bbwe/wt-agent-hooks/copilot",
+    );
+    let expected = dir.join("dev-tree/wt-agent-hooks/copilot");
+    let mut settings = serde_json::json!({
+        "enabledPlugins": {"wt-agent-hooks@wt-local": true},
+        "extraKnownMarketplaces": {
+            "wt-local": {"source": {"source": "directory", "path": old}}
+        },
+        "keep": [1, 2, 3]
+    });
+    for header in ["", " \r\n\t", "// Copilot settings\r\n\r\n"] {
+        settings["extraKnownMarketplaces"]["wt-local"]["source"]["path"] = serde_json::json!(old);
+        let before = format!("{header}{settings}");
+        fs::write(&path, &before).unwrap();
+        cleanup_stale_copilot_marketplace(&path, &expected).unwrap();
+        let after = fs::read_to_string(&path).unwrap();
+        if header.starts_with("//") {
+            assert_eq!(after, before, "legacy callers must not gain JSONC writes");
+        } else {
+            settings["extraKnownMarketplaces"]["wt-local"]["source"]["path"] =
+                serde_json::json!(expected);
+            assert_eq!(after, serde_json::to_string_pretty(&settings).unwrap());
+        }
+    }
 }
 
 #[test]
