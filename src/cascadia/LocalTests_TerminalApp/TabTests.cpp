@@ -87,6 +87,28 @@ namespace winrt
 
 namespace TerminalAppLocalTests
 {
+    static auto CreateInertCopilotFixture()
+    {
+        SetLastError(ERROR_SUCCESS);
+        const auto pathPresent = GetEnvironmentVariableW(L"PATH", nullptr, 0) != 0 || GetLastError() != ERROR_ENVVAR_NOT_FOUND;
+        const auto originalPath = wil::TryGetEnvironmentVariableW<std::wstring>(L"PATH");
+        const auto directory = std::filesystem::path{ winrt::Windows::Storage::ApplicationData::Current().TemporaryFolder().Path().c_str() } /
+                               (L"CopilotRestore-" + std::wstring{ Utils::GuidToString(Utils::CreateGuid()) });
+        std::filesystem::create_directory(directory);
+        auto cleanup = wil::scope_exit([directory, originalPath, pathPresent]() {
+            LOG_IF_WIN32_BOOL_FALSE(SetEnvironmentVariableW(L"PATH", pathPresent ? originalPath.c_str() : nullptr));
+            std::filesystem::remove_all(directory);
+        });
+        {
+            // Discovery only: detached panes never Start this non-executable file.
+            std::ofstream executable{ directory / L"copilot.exe" };
+            executable.put('\n');
+            VERIFY_IS_TRUE(executable.good());
+        }
+        VERIFY_WIN32_BOOL_SUCCEEDED(SetEnvironmentVariableW(L"PATH", directory.c_str()));
+        return cleanup;
+    }
+
     static Profile AddNativeAgentIconProfile(const CascadiaSettings& settings, const winrt::hstring& providerId, const winrt::hstring& icon)
     {
         Profile profile{ ::Microsoft::Terminal::AgentProfiles::GeneratedGuid(std::wstring_view{ providerId }) };
@@ -1937,6 +1959,11 @@ namespace TerminalAppLocalTests
 
     void TabTests::CopilotResumeReportsAcquirePersistAndRestoreDistinctManagedTabs()
     {
+        BEGIN_TEST_METHOD_PROPERTIES()
+            TEST_METHOD_PROPERTY(L"IsolationLevel", L"Method")
+        END_TEST_METHOD_PROPERTIES()
+
+        const auto executableFixture = CreateInertCopilotFixture();
         namespace Resume = ::Microsoft::Terminal::CopilotResume;
         using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
         using Manager = winrt::TerminalApp::implementation::ContentManager;
@@ -29045,6 +29072,11 @@ namespace TerminalAppLocalTests
 
     void TabTests::NativeAgentConfirmedSnapshotPersistsWithoutPageBinding()
     {
+        BEGIN_TEST_METHOD_PROPERTIES()
+            TEST_METHOD_PROPERTY(L"IsolationLevel", L"Method")
+        END_TEST_METHOD_PROPERTIES()
+
+        const auto executableFixture = CreateInertCopilotFixture();
         using Page = winrt::TerminalApp::implementation::TerminalPage;
         using Manager = winrt::TerminalApp::implementation::ContentManager;
         using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
