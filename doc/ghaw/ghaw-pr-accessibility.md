@@ -98,6 +98,15 @@ remain evidence if later validation or publication fails. Original-head PR CI
 and the safe-output job remain authoritative for native checks and publication,
 respectively. Native framework session logs need no custom receipts.
 
+The PR comments start with **Accessibility · Triage** or **Accessibility · Deep review**,
+then a bold outcome, Full or Delta coverage and the workflow run link. Expand
+the details for the original diff assessment or evidence on a Full review
+without findings. Delta reports stay visible even when only earlier findings
+require action. Triage shows the effective route: a None delta can retain
+an earlier Related or Uncertain decision. Deep counts come from validated
+findings for the reviewed range only. A delta without findings does not clear
+earlier findings, and source review does not certify runtime behavior.
+
 The source agent does not execute candidate code or load candidate instructions.
 Trusted preparation and patch validation remain outside the model. Only the
 existing `AXSTATIC001-remove-raw-view` recipe is eligible: remove the prepared
@@ -118,7 +127,7 @@ Use gh-aw v0.87.10; compile and validate both accessibility workflows and
 ```powershell
 python -m unittest discover -s .github/skills/pr-accessibility/tests -p "test_*.py"
 python build/scripts/test_ci_accessibility_payload.py
-node --test .github/skills/ghaw-pr-security/scripts/security-review.test.mjs
+node --test .github/skills/pr-security/scripts/security-review.test.mjs
 ```
 
 Local fixtures prove contracts, not hosted execution. Product fixes have no

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { buildScope, nativeBuildsSkipped, nativeCiReference, readImmutableHunks, validateCiDefinition, validateCiPull, validateCiRun, verifyCiSecurity } from '../../../skills/ghaw-pr-security/scripts/security-review.mjs';
+import { buildScope, nativeBuildsSkipped, nativeCiReference, readImmutableHunks, validateCiDefinition, validateCiPull, validateCiRun, verifyCiSecurity } from '../../../skills/pr-security/scripts/security-review.mjs';
 
 export function validatePerformanceProvenance(run, proof) {
     if (proof.commit?.sha !== proof.reference.sha || proof.commit.parents?.length !== 2 ||

@@ -441,7 +441,7 @@ export function validateReport(report, scope, phase = 'final') {
         fail(`finding ${index + 1} proposed disposition requires high confidence and strong evidence`);
       }
       if (review.status !== (phase === 'candidate' ? 'pending' : 'source-pass') ||
-          review.reviewer !== 'ghaw-pr-security-reviewer') {
+          review.reviewer !== 'pr-security-reviewer') {
         fail(`finding ${index + 1} proposed disposition requires the independent security review gate`);
       }
     }

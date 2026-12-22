@@ -251,6 +251,8 @@ test('native capture fails closed for missing, malformed, mismatched and empty m
     assert.throws(p.verify, /exactly one/);
     p.output.items = [{ type: 'noop' }];
     assert.throws(p.verify, /discard proposal/);
+    p.output.errors = ['incomplete ingestion'];
+    assert.throws(p.verify, /ingestion errors/);
 });
 
 test('scope checking does not freeze production after an interleaved test-only helper', t => {

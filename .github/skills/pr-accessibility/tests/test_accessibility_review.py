@@ -1740,7 +1740,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("producerJob: 'native / Native accessibility / Native Axe.Windows smoke'", workflow)
         self.assertIn("files.some(f => relevantPath(f.filename)", workflow)
         self.assertIn("relevantPath(f.previous_filename", workflow)
-        shared = (root / ".github/skills/ghaw-pr-security/scripts/security-review.mjs").read_text()
+        shared = (root / ".github/skills/pr-security/scripts/security-review.mjs").read_text()
         self.assertIn("validateCiDefinition(api(", shared)
 
     def test_agent_and_detection_have_explicit_spend_caps(self):

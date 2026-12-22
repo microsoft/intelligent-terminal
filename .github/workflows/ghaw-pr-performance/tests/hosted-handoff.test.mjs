@@ -145,7 +145,8 @@ test('hosted Windows artifacts reach the real Linux consumer and report transpor
                 },
                 issues: { listComments: 'comments',
                     async createComment(value) { comments.push(value); } },
-                pulls: { async get() { return { data: { head: { sha: sinkHead } } }; } },
+                pulls: { async get() { return { data: { state: 'open', head: { sha: sinkHead },
+                    base: { sha: result.baseSha, ref: 'main' } } }; } },
             }, async paginate() { return []; } };
             const core = { warning(value) { warnings.push(value); },
                 summary: { addRaw() { return this; }, async write() {} } };
@@ -153,6 +154,8 @@ test('hosted Windows artifacts reach the real Linux consumer and report transpor
             const env = { ...environment, RUNNER_TEMP: temporary, GITHUB_WORKSPACE: root,
                 PR_NUMBER: '1367', WORKER_RUN_ID: environment.GITHUB_RUN_ID,
                 RUN_OUTCOME: scenario, WORKER_CONCLUSION: scenario,
+                REVIEW_MODE: 'full', REVIEW_BASE_SHA: result.baseSha,
+                EXPECTED_BASE_SHA: result.baseSha, EXPECTED_BASE_REF: 'main',
                 REVIEWED_HEAD_SHA: result.headSha, COMPARISON_BASE_SHA: result.baseSha,
                 CONTROLLER_RUN_URL: `${environment.GITHUB_SERVER_URL}/${environment.GITHUB_REPOSITORY}/actions/runs/${environment.GITHUB_RUN_ID}`,
                 WORKER_RUN_URL: `${environment.GITHUB_SERVER_URL}/${environment.GITHUB_REPOSITORY}/actions/runs/${environment.GITHUB_RUN_ID}` };
@@ -165,8 +168,9 @@ test('hosted Windows artifacts reach the real Linux consumer and report transpor
             assert.equal(checks[0].conclusion, scenario);
             assert.equal(comments.length, 1);
             assert.match(comments[0].body, new RegExp(`<!-- comparison-base: ${result.baseSha} -->`));
-            assert.ok(comments[0].body.endsWith(markdown), 'report must retain original Markdown');
-            assert.match(checks[0].output.summary, /Summary delivery: \*\*completed\*\*/);
+            assert.equal(comments[0].body.includes(markdown), scenario === 'success');
+            assert.match(checks[0].output.summary, scenario === 'success'
+                ? /Summary delivery: \*\*completed\*\*/ : /Review incomplete .*retry/);
             assert.deepEqual(warnings, []);
             proof.reportSha256 = digest(markdown);
             proof.check = checks[0];

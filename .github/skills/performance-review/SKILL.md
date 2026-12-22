@@ -161,16 +161,21 @@ validation and may revert the fix commit." Do not repeat it for each finding.
 
 ## Results template
 
-Keep the opening summary as prose. Use tables for findings and checks, ordered
+For a standalone report, lead with a bold outcome and the next action, then
+the Full or Delta range actually reviewed. If the caller supplies this wrapper,
+start at findings. Keep material gaps and required actions visible; never give
+an incomplete review a clean verdict. Use tables for findings and checks, ordered
 HIGH, MEDIUM, LOW; within a severity, show validated corrections, proposals,
 manual handoffs and advice in that order. Include exact commands/results and
 missing evidence. With no actionable findings, use that plain statement
 instead of placeholder rows.
 
 ```markdown
-## Performance review
+## Performance · Review
 
-<One sentence describing the outcome and most important impact.>
+**<Outcome and next action.>**
+
+Coverage: <Full or Delta, revisions, material limitations and evidence link>
 
 ### Findings
 
@@ -181,11 +186,14 @@ instead of placeholder rows.
 <For committed proposals, put one shared build/test ownership and rollback
 notice here; omit it when nothing was committed.>
 
-### Checks performed
+<details>
+<summary>Checks performed</summary>
 
 | Check | Scope / command | Result | Missing evidence |
 | --- | --- | --- | --- |
 | <analyzer or architecture rule> | <actual scope and command/inspection> | Completed / Failed / Not run | <gap, or None> |
+
+</details>
 ```
 
 `Completed` records that a check ran; it does not imply no findings or measured

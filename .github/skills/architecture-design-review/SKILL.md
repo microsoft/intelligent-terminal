@@ -132,7 +132,10 @@ with the evidence needed to resolve them, not in speculative finding rows.
 
 ## Report
 
-Return concise Markdown with the exact snapshot and consequential findings first.
+Start with `## Architecture and design · Review` unless the caller adds it.
+Give the verdict and next action, review range (Full or Delta when supplied),
+material limits and consequential findings first. Collapse the exact snapshot
+and supporting checks under `<details>` when rendering Markdown.
 Each finding needs an impact-led title and severity, the impacted scenario, the
 applicable principle and how this design violates it, the concrete adverse
 consequence in the current code, and recommendations grounded in its requirements,

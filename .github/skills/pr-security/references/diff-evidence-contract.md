@@ -76,7 +76,7 @@ Set `SECURITY_COPILOT_RUNTIME` to the extracted runtime's `package` directory
 and `SECURITY_GHAW_PROCESS_MODULE` to that exact downloaded wrapper, then run:
 
 ```powershell
-node --test .github/skills/ghaw-pr-security/scripts/security-review-diff-pages.test.mjs
+node --test .github/skills/pr-security/scripts/security-review-diff-pages.test.mjs
 ```
 
 The test verifies the schema/package and wrapper identities before execution.

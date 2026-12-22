@@ -155,8 +155,8 @@ export function verifyFixCommits(expected, revision = 'HEAD') {
 
 export function verifyProposalTransport(expected, output, resolveTransportPaths, repository) {
     identity(expected);
-    if (!Array.isArray(output?.items) || output.items.length !== 1)
-        fail('exactly one native push or noop is required');
+    if (!Array.isArray(output?.items) || output.items.length !== 1 || output.errors?.length)
+        fail('exactly one native push or noop is required without ingestion errors');
     const [item] = output.items;
     const recordedHead = git(['rev-parse', 'HEAD']).trim();
     if (item.type === 'noop') {
@@ -166,7 +166,7 @@ export function verifyProposalTransport(expected, output, resolveTransportPaths,
     const branch = `performance-proposal-${expected.prNumber}`;
     if (item.type !== 'push_to_pull_request_branch' ||
         (item.branch !== undefined && item.branch !== branch) ||
-        (item.repo !== undefined && item.repo !== repository) || output.errors?.length)
+        (item.repo !== undefined && item.repo !== repository))
         fail('native push must use the proposal branch and repository without ingestion errors');
     const { bundlePath } = resolveTransportPaths({ ...item, branch }, repository);
     if (!bundlePath || !fs.lstatSync(bundlePath).isFile() || fs.lstatSync(bundlePath).isSymbolicLink())

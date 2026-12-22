@@ -222,6 +222,7 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
     const script = block?.match(/script: \|\r?\n((?: {10}[^\r\n]*(?:\r?\n|$))+)/)?.[1].split(/\r?\n/)
         .map(line => line.slice(10)).join('\n');
     assert.ok(script);
+    assert.ok(job(compiled, 'safe_outputs').replace(/^ {12}/gm, '').replaceAll('\r\n', '\n').includes(script.trim()));
     const execute = new AsyncFunction('github', 'context', 'process', 'require', 'core', script);
     const repo = { id: 4, full_name: 'example/project' };
     const expected = { number: 2, state: 'open', draft: false,
@@ -229,9 +230,9 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
         head: { sha: 'a'.repeat(40), ref: 'feature', repo } };
     const context = { payload: { pull_request: expected, repository: repo }, repo: { owner: 'example', repo: 'project' } };
     const environment = { env: { GITHUB_WORKSPACE: fileURLToPath(new URL('../../../../', import.meta.url)),
-        COMPARISON_BASE: expected.base.sha } };
+        COMPARISON_BASE: expected.base.sha, REVIEW_MODE: 'full' } };
     const require = createRequire(import.meta.url);
-    for (const mutation of [null, 'existing', 'head', 'base', 'closed', 'draft', 'incomplete', 'missing', 'mixed']) {
+    for (const mutation of [null, 'existing', 'head', 'base', 'closed', 'draft', 'incomplete', 'missing', 'mixed', 'errors']) {
         const pr = structuredClone(expected);
         if (mutation === 'head') pr.head.sha = 'c'.repeat(40);
         if (mutation === 'base') pr.base.sha = 'c'.repeat(40);
@@ -247,12 +248,13 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
             assert.equal(request.pull_number, 2);
             return { data: pr };
         } } } };
-        const report = { type: 'add_comment', body: 'Review at the admitted head' };
+        environment.env.REVIEW_MODE = mutation === 'existing' ? 'delta' : 'full';
+        const report = { type: 'add_comment', body: '⚠️ Action needed: 2 LOW\n\n| Severity | Location |' };
         const incomplete = { type: 'report_incomplete', reason: 'Source unavailable' };
         const items = mutation === 'incomplete' ? [incomplete] : mutation === 'missing' ? [] :
             mutation === 'mixed' ? [report, incomplete] : [report];
         let consumed = false;
-        const read = module => module === 'node:fs' ? { readFileSync: () => JSON.stringify({ items }),
+        const read = module => module === 'node:fs' ? { readFileSync: () => JSON.stringify({ items, errors: mutation === 'errors' ? ['invalid output'] : [] }),
             writeFileSync: (_, data) => { consumed = JSON.parse(data).items.length === 0; } } :
             require(module);
         const publishAfterDetection = () => execute(github, context, environment, read, {});
@@ -264,6 +266,7 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
             await publishAfterDetection();
             assert.equal(published.length, 1);
             assert.equal(published[0].comment_id, mutation === 'existing' ? 100 : undefined);
+            assert.ok(published[0].body.includes(`\n\n## Architecture and design · Review (${mutation === 'existing' ? 'Delta' : 'Full'})\n\n${report.body}\n\nWorkflow:`));
             assert.match(published[0].body, new RegExp(`^<!-- ghaw-pr-architecture-design -->\\n<!-- reviewed-head: ${expected.head.sha} -->\\n<!-- comparison-base: ${expected.base.sha} -->\\n<!-- review-state: complete -->`));
             assert.equal(consumed, true);
         }

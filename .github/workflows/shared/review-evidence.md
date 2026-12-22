@@ -30,20 +30,27 @@ description: 'Shared evidence and reporting method for agentic reviews.'
 
 ## Report format
 
-Use this format when the agent writes the PR comment body itself. It does not
-apply to controller-wrapped reports (such as Security and Performance), even
-to their agent-written sections. Keep their report templates, other required
-artifact formats and native outcomes unchanged.
+For a public report, after any publisher-owned metadata:
 
-- Put the verdict on the first visible line, before any heading. For zero
-  findings, use `✅ No action needed`. Show only the verdict and a short scope
-  line before `Details (scope, tradeoffs, coverage)`. Put full snapshot
-  information, accepted tradeoffs, tests and coverage gaps inside the details.
-  This is not approval; use the native incomplete outcome if required evidence
-  is missing.
-- For one or more findings, use `⚠️ Action needed: <severity counts>` with only
-  nonzero counts, highest severity first. Put the table immediately below the
-  verdict, then give brief evidence and scope. Use the review's severity labels.
+1. Start with `## <domain> · <stage>` (Review, Triage, Deep review or Repair).
+   Use the reviewer's domain, not the bot or workflow ID.
+2. Give the outcome and next action immediately. Triage routes work; it
+   cannot clear a change or claim deep review ran. Failed, cancelled or
+   incomplete work needs follow-up, never a clean verdict. Delivery is not
+   completion. Committed proposals still need validation.
+3. Identify Full or Delta scope, material limits and the evidence link.
+   Keep findings and actions visible. Collapse supporting checks, snapshot
+   details and tradeoffs in `<details>`; do not hide a decision or blocker.
+
+Write only the portion assigned by the workflow. Never duplicate a publisher's
+heading or outcome. Preserve native handoffs, templates, safe outputs and
+incomplete/skip behavior. For runtime-only advice, lead the outcome with
+the unverified behavior and proposed check, not a verdict. Do not put
+presentation text in structured fields.
+When authoring the verdict, use `✅ No action needed` only for a completed
+review without findings in scope, not approval. Otherwise report actionable
+findings as `⚠️ Action needed: <severity counts>` (nonzero, highest first)
+with the table directly below, using the review's severity labels.
 
 ## PR finding delivery
 
@@ -96,9 +103,11 @@ summary.
 Clean review:
 
 ```markdown
-✅ No action needed
+## Architecture and design · Review
 
-Scope: Architecture and design review of the settings panel change.
+**✅ No action needed**
+
+Scope: Full source review of the settings panel change; no runtime checks.
 
 <details>
 <summary>Details (scope, tradeoffs, coverage)</summary>
@@ -113,12 +122,14 @@ Scope: Architecture and design review of the settings panel change.
 Review with findings (single-comment fallback):
 
 ```markdown
-⚠️ Action needed: 1 MEDIUM
+## Architecture and design · Review
+
+**⚠️ Action needed: 1 MEDIUM**
 
 | Severity | Location | Issue | Suggested action |
 | --- | --- | --- | --- |
 | MEDIUM | `SettingsPanel.cpp:84` | Apply saves an old value after Reset | Read the current draft when Apply runs. |
 
 Evidence: Apply captures the original value; Reset replaces the draft without
-updating that capture. Scope: settings panel Apply and Reset paths; no tests run.
+updating that capture. Scope: Delta, settings panel Apply and Reset paths; no tests run.
 ```

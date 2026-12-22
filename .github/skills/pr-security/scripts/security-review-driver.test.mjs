@@ -47,7 +47,7 @@ function validateReviewerTranscript(output, scope, inspection, originalDiff, pat
 function candidate() {
   return {
     ...createReportTemplate(scope), summary: 'A localized HIGH-confidence repair is proposed.', summaryMarkdown: PROPOSAL_MD,
-    review: { status: 'pending', reviewer: 'ghaw-pr-security-reviewer', evidence: 'Trusted driver review has not run.' },
+    review: { status: 'pending', reviewer: 'pr-security-reviewer', evidence: 'Trusted driver review has not run.' },
     findings: [{
       rule: 'session-route-target-binding', severity: 'high', confidence: 'high', category: 'session-routing',
       file: PATH, startLine: 1, endLine: 2, observed: 'A changed route omits its owner check.',
@@ -460,7 +460,7 @@ test('real native driver credits only actual EOF-clamped rows and preserves blan
 function driverOptions(fixture, events = reviewerEvents(), hooks = {}) {
   let invocation = 0;
   return {
-    ...fixture, argv: ['--agent', 'ghaw-pr-security', '--allow-tool', 'mcpscripts',
+    ...fixture, argv: ['--agent', 'pr-security', '--allow-tool', 'mcpscripts',
       '--allow-tool', 'safeoutputs', '--prompt-file', 'trusted-compiler-prompt.txt'],
     inspect: () => inspection, readDiff: () => DIFF,
     readSource: (scope, revision, path, start, end) => sourceForRange(revision, path, start, end),
@@ -479,7 +479,7 @@ function driverOptions(fixture, events = reviewerEvents(), hooks = {}) {
       assert.equal(args[args.lastIndexOf('--log-dir') + 1], join(options.env.HOME, 'logs'));
       invocation++;
       if (invocation === 1) {
-        assert.equal(args[args.lastIndexOf('--agent') + 1], 'ghaw-pr-security');
+        assert.equal(args[args.lastIndexOf('--agent') + 1], 'pr-security');
         const accepted = submitSecurityReport(JSON.stringify(hooks.candidate?.() ?? candidate()), scope, fixture.reportPath);
         return { status: 0, stdout: output([
           ...call('mcpscripts-read_security_diff', { baseSha: BASE, headSha: HEAD, diff: DIFF }, { paths_json: '[]' }),
@@ -488,7 +488,7 @@ function driverOptions(fixture, events = reviewerEvents(), hooks = {}) {
         ]) };
       }
       assert.equal(invocation, 2, 'Exactly two sequential fixed process invocations');
-      assert.equal(args[args.lastIndexOf('--agent') + 1], 'ghaw-pr-security-reviewer');
+      assert.equal(args[args.lastIndexOf('--agent') + 1], 'pr-security-reviewer');
       assert(!args.includes('--prompt-file'));
       assert(args.includes('mcpscripts(write_security_repair)'));
       assert(args.includes('mcpscripts(submit_security_report)'));
@@ -685,7 +685,7 @@ test('repair worker installs and invokes the protected metadata-only driver', ()
     assert(workflow.includes('install_copilot_cli.sh" 1.0.90'));
     assert(workflow.includes('max-retries: 0'));
     assert(workflow.includes('watchdog-timeout: 600'));
-    assert(workflow.includes('git show "$TRUSTED_SHA:.github/skills/ghaw-pr-security/scripts/security-review-driver.mjs"'));
+    assert(workflow.includes('git show "$TRUSTED_SHA:.github/skills/pr-security/scripts/security-review-driver.mjs"'));
     assert(workflow.includes('cp "$trusted_validator" "$driver_dir/security-review.mjs"'));
   }
 });
@@ -729,7 +729,7 @@ test('fixed reviewer prompt requires native production ownership proof and rejec
     const options = driverOptions(fixture);
     const runChild = options.runChild;
     options.runChild = (binary, args, settings) => {
-      if (args[args.lastIndexOf('--agent') + 1] === 'ghaw-pr-security-reviewer') {
+      if (args[args.lastIndexOf('--agent') + 1] === 'pr-security-reviewer') {
         const prompt = args[args.lastIndexOf('--prompt') + 1];
         for (const requirement of [
           'Every proposed replacement must change production runtime code.',
@@ -746,7 +746,7 @@ test('fixed reviewer prompt requires native production ownership proof and rejec
     };
     assert.equal(runSecurityReviewDriver(options).reviewed, true);
   });
-  const profile = readFileSync(new URL('../../../agents/ghaw-pr-security-reviewer.agent.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  const profile = readFileSync(new URL('../../../agents/pr-security-reviewer.agent.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   const skill = readFileSync(new URL('../SKILL.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert(profile.includes('Missing or ambiguous production ownership requires `FAIL`'));
   assert(profile.includes('including inline `#[cfg(test)]` code'));
@@ -1122,7 +1122,7 @@ test('native reviewer evidence accepts exactly 500 characters and rejects 501 be
         let pendingBytes;
         const runChild = options.runChild;
         options.runChild = (...args) => {
-          if (args[1][args[1].lastIndexOf('--agent') + 1] === 'ghaw-pr-security-reviewer') {
+          if (args[1][args[1].lastIndexOf('--agent') + 1] === 'pr-security-reviewer') {
             pendingBytes = readFileSync(fixture.reportPath, 'utf8');
             assert(args[1].at(-1).includes('evidence at most 400 characters'));
           }
@@ -1193,7 +1193,7 @@ test('same-repository C++ no-patch guidance emits accepted authored Markdown wit
     options.emitPrimary = value => { emitted = value; };
     options.runChild = (binary, args) => {
       assert.equal(++launches, 1, 'no independent repair reviewer is needed for unpatched C++ guidance');
-      assert.equal(args[args.lastIndexOf('--agent') + 1], 'ghaw-pr-security');
+      assert.equal(args[args.lastIndexOf('--agent') + 1], 'pr-security');
       const accepted = submitSecurityReport(JSON.stringify(guidance), current, fixture.reportPath);
       acceptedTranscript = output([
         ...call('mcpscripts-read_security_diff', { baseSha: BASE, headSha: HEAD, diff }, { paths_json: '[]' }),
@@ -1522,7 +1522,7 @@ test('existing raw evidence is neither rewritten nor deleted', () => {
 test('entrypoint never forwards source-bearing native error messages to harness stderr', () => {
   const sentinel = 'DUMMY_SOURCE_SECRET_SENTINEL_NOT_A_REAL_SECRET';
   assert.throws(() => execFileSync(process.execPath, [
-    resolve('.github/skills/ghaw-pr-security/scripts/security-review-driver.mjs'), resolve(sentinel),
+    resolve('.github/skills/pr-security/scripts/security-review-driver.mjs'), resolve(sentinel),
   ], { cwd: process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), error => {
     assert.equal(error.status, 1);
     assert(!error.stdout.includes(sentinel));
@@ -1535,7 +1535,7 @@ test('entrypoint never forwards source-bearing native error messages to harness 
 test('real failing native Git source reads capture stderr without leaking it from a subprocess', () => {
   const sentinel = 'DUMMY_SOURCE_SECRET_SENTINEL_NOT_A_REAL_SECRET';
   withSourceFixture('old\n', 'new\n', (current, workspace) => {
-    const module = pathToFileURL(resolve('.github/skills/ghaw-pr-security/scripts/security-review.mjs')).href;
+    const module = pathToFileURL(resolve('.github/skills/pr-security/scripts/security-review.mjs')).href;
     const program = `
       import { readSecuritySource } from ${JSON.stringify(module)};
       try {

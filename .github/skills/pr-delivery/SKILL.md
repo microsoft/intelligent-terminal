@@ -43,7 +43,7 @@ Start verification, independent review and PR preparation as their inputs become
 | Native UI, keyboard or focus | [Accessibility](../pr-accessibility/SKILL.md) |
 | Customer-facing strings | [Localization](../ensure-localization/SKILL.md) |
 | Responsiveness or resource use | [Performance](../performance-review/SKILL.md) |
-| Trust or authorization | Review the local diff read-only. After publication, check applicable [hosted findings](../ghaw-pr-security/SKILL.md) against the published head. |
+| Trust or authorization | Review the local diff read-only. After publication, check applicable [hosted findings](../pr-security/SKILL.md) against the published head. |
 
 ## Review in the fork before publishing
 
