@@ -1,5 +1,5 @@
 ---
-name: 'Security Review and Repair'
+name: 'Security'
 description: 'Reviews immutable Intelligent Terminal diffs and proposes source-reviewed HIGH fixes before build/test'
 user-invocable: false
 disable-model-invocation: true
@@ -16,7 +16,7 @@ tools:
   - safeoutputs/noop
 ---
 
-# Security Review and Repair
+# Security
 
 Perform one evidence-based security review of the immutable pull request
 revision supplied by the caller.

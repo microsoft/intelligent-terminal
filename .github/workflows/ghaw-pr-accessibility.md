@@ -38,14 +38,14 @@ concurrency:
 engine:
   id: copilot
   model: auto
-  agent: native-accessibility-review-and-repair
+  agent: native-accessibility-reviewer
   bare: true
 
 timeout-minutes: 15
 max-ai-credits: 500
 max-daily-ai-credits: 100000
 imports:
-  - .github/agents/native-accessibility-review-and-repair.agent.md
+  - .github/agents/native-accessibility-reviewer.agent.md
   - shared/review-evidence.md
 
 env:

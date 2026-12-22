@@ -1,5 +1,5 @@
 ---
-name: 'Independent Security Repair Reviewer'
+name: 'Security Repair Verifier'
 description: 'Independently verifies an immutable security finding and exact proposed repair with read-only native tools'
 user-invocable: false
 disable-model-invocation: true

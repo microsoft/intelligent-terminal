@@ -144,7 +144,7 @@ review reasoning and the structured report.
      excerpts are not source proof. Missing or incomplete native source/patch
      evidence requires `FAIL`. Any later edit requires fresh inspection/review.
    Report the candidate as `proposed`, with `review.status: pending`,
-   `review.reviewer: security-repair-reviewer`, and evidence explaining that
+   `review.reviewer: security-repair-verifier`, and evidence explaining that
    independent review has not run. Never invoke another agent or claim
    `source-pass`: repair MCP submission rejects model-supplied approval. The
    trusted driver alone validates successful native reviewer reads and the
@@ -316,7 +316,7 @@ For a patched candidate, the primary supplies this `review` object:
 ```json
 {
   "status": "pending",
-  "reviewer": "security-repair-reviewer",
+  "reviewer": "security-repair-verifier",
   "evidence": "Awaiting the trusted driver's independent source review. Native tests have not run."
 }
 ```
@@ -328,7 +328,7 @@ strict JSON result, and unchanged candidate bindings:
 ```json
 {
   "status": "source-pass",
-  "reviewer": "security-repair-reviewer",
+  "reviewer": "security-repair-verifier",
   "headSha": "<native immutable head, 40 hex>",
   "patchSha256": "<native inspect-security-repair digest, 64 hex>",
   "evidence": "Independent reviewer returned SOURCE_PASS for the complete original diff and exact candidate. Native tests have not run."

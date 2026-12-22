@@ -47,7 +47,7 @@ function validateReviewerTranscript(output, scope, inspection, originalDiff, pat
 function candidate() {
   return {
     ...createReportTemplate(scope), summary: 'A localized HIGH-confidence repair is proposed.', summaryMarkdown: PROPOSAL_MD,
-    review: { status: 'pending', reviewer: 'security-repair-reviewer', evidence: 'Trusted driver review has not run.' },
+    review: { status: 'pending', reviewer: 'security-repair-verifier', evidence: 'Trusted driver review has not run.' },
     findings: [{
       rule: 'session-route-target-binding', severity: 'high', confidence: 'high', category: 'session-routing',
       file: PATH, startLine: 1, endLine: 2, observed: 'A changed route omits its owner check.',
@@ -460,7 +460,7 @@ test('real native driver credits only actual EOF-clamped rows and preserves blan
 function driverOptions(fixture, events = reviewerEvents(), hooks = {}) {
   let invocation = 0;
   return {
-    ...fixture, argv: ['--agent', 'security-review-and-repair', '--allow-tool', 'mcpscripts',
+    ...fixture, argv: ['--agent', 'security', '--allow-tool', 'mcpscripts',
       '--allow-tool', 'safeoutputs', '--prompt-file', 'trusted-compiler-prompt.txt'],
     inspect: () => inspection, readDiff: () => DIFF,
     readSource: (scope, revision, path, start, end) => sourceForRange(revision, path, start, end),
@@ -479,7 +479,7 @@ function driverOptions(fixture, events = reviewerEvents(), hooks = {}) {
       assert.equal(args[args.lastIndexOf('--log-dir') + 1], join(options.env.HOME, 'logs'));
       invocation++;
       if (invocation === 1) {
-        assert.equal(args[args.lastIndexOf('--agent') + 1], 'security-review-and-repair');
+        assert.equal(args[args.lastIndexOf('--agent') + 1], 'security');
         const accepted = submitSecurityReport(JSON.stringify(hooks.candidate?.() ?? candidate()), scope, fixture.reportPath);
         return { status: 0, stdout: output([
           ...call('mcpscripts-read_security_diff', { baseSha: BASE, headSha: HEAD, diff: DIFF }, { paths_json: '[]' }),
@@ -488,7 +488,7 @@ function driverOptions(fixture, events = reviewerEvents(), hooks = {}) {
         ]) };
       }
       assert.equal(invocation, 2, 'Exactly two sequential fixed process invocations');
-      assert.equal(args[args.lastIndexOf('--agent') + 1], 'security-repair-reviewer');
+      assert.equal(args[args.lastIndexOf('--agent') + 1], 'security-repair-verifier');
       assert(!args.includes('--prompt-file'));
       assert(args.includes('mcpscripts(write_security_repair)'));
       assert(args.includes('mcpscripts(submit_security_report)'));
@@ -729,7 +729,7 @@ test('fixed reviewer prompt requires native production ownership proof and rejec
     const options = driverOptions(fixture);
     const runChild = options.runChild;
     options.runChild = (binary, args, settings) => {
-      if (args[args.lastIndexOf('--agent') + 1] === 'security-repair-reviewer') {
+      if (args[args.lastIndexOf('--agent') + 1] === 'security-repair-verifier') {
         const prompt = args[args.lastIndexOf('--prompt') + 1];
         for (const requirement of [
           'Every proposed replacement must change production runtime code.',
@@ -746,7 +746,7 @@ test('fixed reviewer prompt requires native production ownership proof and rejec
     };
     assert.equal(runSecurityReviewDriver(options).reviewed, true);
   });
-  const profile = readFileSync(new URL('../../../agents/security-repair-reviewer.agent.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  const profile = readFileSync(new URL('../../../agents/security-repair-verifier.agent.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   const skill = readFileSync(new URL('../SKILL.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert(profile.includes('Missing or ambiguous production ownership requires `FAIL`'));
   assert(profile.includes('including inline `#[cfg(test)]` code'));
@@ -1122,7 +1122,7 @@ test('native reviewer evidence accepts exactly 500 characters and rejects 501 be
         let pendingBytes;
         const runChild = options.runChild;
         options.runChild = (...args) => {
-          if (args[1][args[1].lastIndexOf('--agent') + 1] === 'security-repair-reviewer') {
+          if (args[1][args[1].lastIndexOf('--agent') + 1] === 'security-repair-verifier') {
             pendingBytes = readFileSync(fixture.reportPath, 'utf8');
             assert(args[1].at(-1).includes('evidence at most 400 characters'));
           }
@@ -1193,7 +1193,7 @@ test('same-repository C++ no-patch guidance emits accepted authored Markdown wit
     options.emitPrimary = value => { emitted = value; };
     options.runChild = (binary, args) => {
       assert.equal(++launches, 1, 'no independent repair reviewer is needed for unpatched C++ guidance');
-      assert.equal(args[args.lastIndexOf('--agent') + 1], 'security-review-and-repair');
+      assert.equal(args[args.lastIndexOf('--agent') + 1], 'security');
       const accepted = submitSecurityReport(JSON.stringify(guidance), current, fixture.reportPath);
       acceptedTranscript = output([
         ...call('mcpscripts-read_security_diff', { baseSha: BASE, headSha: HEAD, diff }, { paths_json: '[]' }),

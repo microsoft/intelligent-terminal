@@ -236,7 +236,7 @@ build/test evidence. The specialist names are independent of the host.
 Use matching profiles, driver and validator from one trusted revision;
 previous runs retain their pinned inputs, not a second reviewer alias.
 
-The retained repair worker uses `.github/agents/security-review-and-repair.agent.md` and the shared
+The retained repair worker uses `.github/agents/security.agent.md` and the shared
 `.github/skills/pr-security/SKILL.md`. The primary has bounded immutable
 reads, `inspect-security-repair`, the repair-mode-only bounded writer, report
 submission, and one terminal `noop`; it has no generic shell/edit/delegation
@@ -244,7 +244,7 @@ or mutable GitHub tools. The writer accepts 1–8 unique exact-text replacements
 at most 8 KiB, in authorized existing modified WTA source. All prospective
 edits are checked before source bytes change.
 
-The independent `.github/agents/security-repair-reviewer.agent.md` has only
+The independent `.github/agents/security-repair-verifier.agent.md` has only
 read-only native capabilities. It cannot execute, edit, delegate, submit a
 report, or publish. It fetches the full original diff, immutable base/head
 source and invariants, and full candidate patch itself; parent excerpts are
