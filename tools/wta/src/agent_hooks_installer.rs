@@ -1394,8 +1394,11 @@ pub fn reconcile_agent_hooks(scope: CliScope) -> ReconciliationResult {
     // install, update or enable a plugin as part of this maintenance.
     let mut spawn_failures = Vec::new();
     if let Some(home) = home_dir() {
+        let config_dir = std::env::var_os("COPILOT_HOME")
+            .filter(|path| !path.is_empty())
+            .map_or_else(|| home.join(".copilot"), PathBuf::from);
         let expected = expected_registration_dir_for(CliKind::Copilot);
-        if let Err(error) = reconcile_copilot_marketplace(scope, &home, expected.as_deref()) {
+        if let Err(error) = reconcile_copilot_marketplace(scope, &config_dir, expected.as_deref()) {
             spawn_failures.push(InstallFailure {
                 cli: CliKind::Copilot.name(),
                 reason: format!("failed to refresh the Copilot marketplace path: {error}"),
@@ -1436,9 +1439,16 @@ pub fn refresh_copilot_marketplace_path() -> Result<(), String> {
     let Some(home) = home_dir() else {
         return Ok(());
     };
+    let config_dir = std::env::var_os("COPILOT_HOME")
+        .filter(|path| !path.is_empty())
+        .map_or_else(|| home.join(".copilot"), PathBuf::from);
     let expected = expected_registration_dir_for(CliKind::Copilot);
-    reconcile_copilot_marketplace(CliScope::One(CliKind::Copilot), &home, expected.as_deref())
-        .map_err(|error| format!("failed to refresh the Copilot marketplace path: {error}"))
+    reconcile_copilot_marketplace(
+        CliScope::One(CliKind::Copilot),
+        &config_dir,
+        expected.as_deref(),
+    )
+    .map_err(|error| format!("failed to refresh the Copilot marketplace path: {error}"))
 }
 
 /// Per-CLI dispatch for the first-run install flow.
@@ -4045,11 +4055,11 @@ fn entry_is_wta_tagged(entry: &Value) -> bool {
 
 /// Catalog maintenance is deliberately independent of hook opt-out checks.
 /// Called under the hook mutation lock, before automatic plugin planning.
-/// Only repair old shipped release catalogs; custom registrations, unresolved
-/// bundles and other CLI scopes remain strictly read-only.
+/// Only move between shipped release catalogs; custom registrations, Dev/override
+/// targets, unresolved bundles and other CLI scopes remain strictly read-only.
 fn reconcile_copilot_marketplace(
     scope: CliScope,
-    home: &Path,
+    config_dir: &Path,
     expected_source: Option<&Path>,
 ) -> std::io::Result<()> {
     if !scope.includes(CliKind::Copilot) {
@@ -4058,6 +4068,9 @@ fn reconcile_copilot_marketplace(
     let Some(expected_source) = expected_source else {
         return Ok(());
     };
+    if !is_official_copilot_catalog(&expected_source.to_string_lossy()) {
+        return Ok(());
+    }
     // Do not replace one missing catalog with another. Resolution normally
     // guarantees this; check again in case the package disappeared meanwhile.
     if !expected_source
@@ -4066,11 +4079,7 @@ fn reconcile_copilot_marketplace(
     {
         return Ok(());
     }
-    rewrite_copilot_marketplace_path(
-        &home.join(".copilot").join("settings.json"),
-        expected_source,
-        true,
-    )
+    rewrite_copilot_marketplace_path(&config_dir.join("settings.json"), expected_source, true)
 }
 
 /// Recognize shipped release catalogs lexically: the old package may be gone.

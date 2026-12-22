@@ -2647,7 +2647,7 @@ fn copilot_marketplace_reconciliation_survives_removed_packages_without_enabling
 
         // This is the maintenance step in automatic reconciliation, before
         // plugin planning. It cannot invoke a plugin CLI or enable hooks.
-        reconcile_copilot_marketplace(CliScope::All, &home, Some(&source_b)).unwrap();
+        reconcile_copilot_marketplace(CliScope::All, &config_dir, Some(&source_b)).unwrap();
         let info = copilot_marketplace_info(&home);
         assert!(info.valid);
         assert!(paths_equivalent(
@@ -2672,7 +2672,7 @@ fn copilot_marketplace_reconciliation_survives_removed_packages_without_enabling
         assert!(failures.is_empty());
 
         // A second pass against B is byte-for-byte inert.
-        reconcile_copilot_marketplace(CliScope::All, &home, Some(&source_b)).unwrap();
+        reconcile_copilot_marketplace(CliScope::All, &config_dir, Some(&source_b)).unwrap();
         assert_eq!(fs::read_to_string(&settings_path).unwrap(), after);
         fs::remove_dir_all(home).unwrap();
     }
@@ -2712,7 +2712,7 @@ fn copilot_marketplace_reconciliation_preserves_custom_directory_registrations()
             fs::read_to_string(&settings).unwrap()
         );
         fs::write(&settings, &before).unwrap();
-        reconcile_copilot_marketplace(CliScope::All, &home, Some(&source)).unwrap();
+        reconcile_copilot_marketplace(CliScope::All, &config_dir, Some(&source)).unwrap();
         assert_eq!(fs::read_to_string(&settings).unwrap(), before);
     }
     for old in [
@@ -2722,8 +2722,48 @@ fn copilot_marketplace_reconciliation_preserves_custom_directory_registrations()
     ] {
         write_copilot_settings(&config_dir, Path::new(old), Some(false));
         let before = fs::read(&settings).unwrap();
-        reconcile_copilot_marketplace(CliScope::All, &home, Some(&source)).unwrap();
+        reconcile_copilot_marketplace(CliScope::All, &config_dir, Some(&source)).unwrap();
         assert_eq!(fs::read(&settings).unwrap(), before);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn copilot_marketplace_reconciliation_preserves_official_catalog_for_nonpackage_targets() {
+    let home = unique_dir("copilot-nonpackage-target");
+    let config_dir = home.join(".copilot");
+    fs::create_dir_all(&config_dir).unwrap();
+    let current = home.join(
+        "WindowsApps/Microsoft.IntelligentTerminal_0.3.3301.0_x64__8wekyb3d8bbwe/wt-agent-hooks/copilot",
+    );
+    fs::create_dir_all(current.join(".github/plugin")).unwrap();
+    fs::write(current.join(".github/plugin/marketplace.json"), "{}").unwrap();
+    for target in [
+        "dev-tree/tools/wta/wt-agent-hooks/copilot",
+        "override/copilot",
+    ] {
+        let target = home.join(target);
+        fs::create_dir_all(target.join(".github/plugin")).unwrap();
+        fs::write(target.join(".github/plugin/marketplace.json"), "{}").unwrap();
+        write_copilot_settings(&config_dir, &current, Some(false));
+        let settings = config_dir.join("settings.json");
+        let before = fs::read(&settings).unwrap();
+        reconcile_copilot_marketplace(CliScope::All, &config_dir, Some(&target)).unwrap();
+        assert_eq!(
+            fs::read(&settings).unwrap(),
+            before,
+            "path-only maintenance must not replace an official catalog with a Dev/override bundle"
+        );
+        // Explicit installation retains the existing broader bundle behavior.
+        cleanup_stale_copilot_marketplace(&settings, &target).unwrap();
+        let actual: Value = serde_json::from_str(&strip_jsonc_line_comments(
+            &fs::read_to_string(&settings).unwrap(),
+        ))
+        .unwrap();
+        assert_eq!(
+            actual["extraKnownMarketplaces"][MARKETPLACE_NAME]["source"]["path"],
+            target.to_string_lossy().as_ref()
+        );
     }
     fs::remove_dir_all(home).unwrap();
 }
@@ -2733,21 +2773,22 @@ fn copilot_marketplace_reconciliation_requires_scope_and_a_current_catalog() {
     let home = unique_dir("copilot-catalog-guards");
     let config_dir = home.join(".copilot");
     fs::create_dir_all(&config_dir).unwrap();
-    let source = home.join("package-b/wt-agent-hooks/copilot");
+    let source = home.join("WindowsApps/Microsoft.IntelligentTerminal_0.3.3302.0_x64__8wekyb3d8bbwe/wt-agent-hooks/copilot");
     write_copilot_settings(
         &config_dir,
-        &home.join("removed-package/copilot"),
+        &home.join("WindowsApps/Microsoft.IntelligentTerminal_0.3.3301.0_x64__8wekyb3d8bbwe/wt-agent-hooks/copilot"),
         Some(false),
     );
     let settings = config_dir.join("settings.json");
     let before = fs::read_to_string(&settings).unwrap();
     for expected in [None, Some(source.as_path())] {
-        reconcile_copilot_marketplace(CliScope::All, &home, expected).unwrap();
+        reconcile_copilot_marketplace(CliScope::All, &config_dir, expected).unwrap();
         assert_eq!(fs::read_to_string(&settings).unwrap(), before);
     }
     fs::create_dir_all(source.join(".github/plugin")).unwrap();
     fs::write(source.join(".github/plugin/marketplace.json"), "{}").unwrap();
-    reconcile_copilot_marketplace(CliScope::One(CliKind::Claude), &home, Some(&source)).unwrap();
+    reconcile_copilot_marketplace(CliScope::One(CliKind::Claude), &config_dir, Some(&source))
+        .unwrap();
     assert_eq!(fs::read_to_string(&settings).unwrap(), before);
     fs::remove_dir_all(home).unwrap();
 }
@@ -2757,11 +2798,11 @@ fn copilot_marketplace_reconciliation_leaves_unowned_and_unreadable_settings_unt
     let home = unique_dir("copilot-catalog-negative");
     let config_dir = home.join(".copilot");
     fs::create_dir_all(&config_dir).unwrap();
-    let source = home.join("package-b/wt-agent-hooks/copilot");
+    let source = home.join("WindowsApps/Microsoft.IntelligentTerminal_0.3.3302.0_x64__8wekyb3d8bbwe/wt-agent-hooks/copilot");
     fs::create_dir_all(source.join(".github/plugin")).unwrap();
     fs::write(source.join(".github/plugin/marketplace.json"), "{}").unwrap();
     let settings = config_dir.join("settings.json");
-    reconcile_copilot_marketplace(CliScope::All, &home, Some(&source)).unwrap();
+    reconcile_copilot_marketplace(CliScope::All, &config_dir, Some(&source)).unwrap();
     assert!(!settings.exists());
     for before in [
         "",
@@ -2771,7 +2812,7 @@ fn copilot_marketplace_reconciliation_leaves_unowned_and_unreadable_settings_unt
         r#"{"extraKnownMarketplaces":{"wt-local":{"source":{"source":"github","repo":"user/override"}}}}"#,
     ] {
         fs::write(&settings, before).unwrap();
-        reconcile_copilot_marketplace(CliScope::All, &home, Some(&source)).unwrap();
+        reconcile_copilot_marketplace(CliScope::All, &config_dir, Some(&source)).unwrap();
         assert_eq!(fs::read_to_string(&settings).unwrap(), before);
     }
     fs::remove_dir_all(home).unwrap();

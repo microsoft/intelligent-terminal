@@ -23,13 +23,32 @@ impl Drop for Fixture {
 
 #[test]
 fn master_refreshes_removed_package_catalog_with_sessions_and_hooks_disabled() {
+    assert_catalog_repair(false, false);
+}
+
+#[test]
+fn master_refreshes_configured_copilot_home_without_changing_default_profile() {
+    assert_catalog_repair(true, false);
+}
+
+#[test]
+fn reconciliation_refreshes_configured_copilot_home_without_changing_default_profile() {
+    assert_catalog_repair(true, true);
+}
+
+fn assert_catalog_repair(relocated: bool, reconcile_cli: bool) {
     let id = uuid::Uuid::new_v4();
     let mut fixture = Fixture {
         child: None,
         root: std::env::temp_dir().join(format!("wta-marketplace-startup-{id}")),
     };
     let root = &fixture.root;
-    let copilot = root.join(".copilot");
+    let default_copilot = root.join(".copilot");
+    let copilot = if relocated {
+        root.join("configured-copilot")
+    } else {
+        default_copilot.clone()
+    };
     let old_package =
         root.join("WindowsApps/Microsoft.IntelligentTerminal_0.3.3301.0_x64__8wekyb3d8bbwe");
     let new_package =
@@ -73,6 +92,20 @@ fn master_refreshes_removed_package_catalog_with_sessions_and_hooks_disabled() {
     std::fs::write(&settings, format!("{header}{expected}")).unwrap();
     let config = "// Copilot config\r\n{\"userSetting\":\"keep\"}";
     std::fs::write(copilot.join("config.json"), config).unwrap();
+    let default_before = if relocated {
+        std::fs::create_dir_all(&default_copilot).unwrap();
+        // The inactive default profile also has an official stale registration.
+        // It must not be repaired when COPILOT_HOME selects a different profile.
+        std::fs::write(
+            default_copilot.join("settings.json"),
+            format!("// Inactive default profile\r\n{expected}"),
+        )
+        .unwrap();
+        std::fs::write(default_copilot.join("config.json"), config).unwrap();
+        Some(std::fs::read(default_copilot.join("settings.json")).unwrap())
+    } else {
+        None
+    };
     std::fs::remove_dir_all(&old_package).unwrap();
     assert!(!old_source.exists());
 
@@ -84,41 +117,50 @@ fn master_refreshes_removed_package_catalog_with_sessions_and_hooks_disabled() {
         "@echo off\r\necho %*>>\"%IT_MARKETPLACE_CLI_LOG%\"\r\nexit /b 1\r\n",
     )
     .unwrap();
-    fixture.child = Some(
-        Command::new(env!("CARGO_BIN_EXE_wta"))
-            .args([
-                "--master",
-                &format!(r"\\.\pipe\wta-marketplace-startup-{id}"),
-                "--agent",
-                "fixture-agent-unavailable",
-                "--agent-id",
-                "custom:marketplace-test",
-                "--allowed-agent-ids",
-                "__none__",
-                "--no-session-management",
-            ])
-            .current_dir(root)
-            .env("USERPROFILE", root)
-            .env("HOME", root)
-            .env("COPILOT_HOME", &copilot)
-            .env("LOCALAPPDATA", root)
-            .env("APPDATA", root)
-            .env("PATH", &bin)
-            .env("WTA_HOOKS_BUNDLE_DIR", &new_bundle)
-            .env("IT_MARKETPLACE_CLI_LOG", &cli_log)
-            .env("WT_WTCLI_PATH", bin.join("missing-wtcli.exe"))
-            .env_remove("WT_COM_CLSID")
-            .env_remove("WTA_MASTER_GENERATION")
-            .env_remove("WTA_SHUTDOWN_EVENT")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
+    let mut command = Command::new(env!("CARGO_BIN_EXE_wta"));
+    if reconcile_cli {
+        command.args(["--json", "hooks", "install", "--cli", "copilot"]);
+    } else {
+        command.args([
+            "--master",
+            &format!(r"\\.\pipe\wta-marketplace-startup-{id}"),
+            "--agent",
+            "fixture-agent-unavailable",
+            "--agent-id",
+            "custom:marketplace-test",
+            "--allowed-agent-ids",
+            "__none__",
+            "--no-session-management",
+        ]);
+    }
+    command
+        .current_dir(root)
+        .env("USERPROFILE", root)
+        .env("HOME", root)
+        .env("COPILOT_HOME", &copilot)
+        .env("LOCALAPPDATA", root)
+        .env("APPDATA", root)
+        .env("PATH", &bin)
+        .env("WTA_HOOKS_BUNDLE_DIR", &new_bundle)
+        .env("IT_MARKETPLACE_CLI_LOG", &cli_log)
+        .env("WT_WTCLI_PATH", bin.join("missing-wtcli.exe"))
+        .env_remove("WT_COM_CLSID")
+        .env_remove("WTA_MASTER_GENERATION")
+        .env_remove("WTA_SHUTDOWN_EVENT")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    fixture.child = Some(command.spawn().unwrap());
     expected["extraKnownMarketplaces"]["wt-local"]["source"]["path"] = json!(new_source);
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
+        if let Some(before) = &default_before {
+            assert_eq!(
+                &std::fs::read(default_copilot.join("settings.json")).unwrap(),
+                before,
+                "COPILOT_HOME must leave the inactive default profile byte-identical"
+            );
+        }
         let after = std::fs::read_to_string(&settings).unwrap();
         if let Some(body) = after.strip_prefix(header) {
             if serde_json::from_str::<Value>(body).ok().as_ref() == Some(&expected) {
@@ -141,12 +183,42 @@ fn master_refreshes_removed_package_catalog_with_sessions_and_hooks_disabled() {
         );
         std::thread::sleep(Duration::from_millis(25));
     }
+    if reconcile_cli {
+        loop {
+            if let Some(status) = fixture.child.as_mut().unwrap().try_wait().unwrap() {
+                assert!(status.success(), "reconciliation failed: {status}");
+                break;
+            }
+            assert!(Instant::now() < deadline, "reconciliation did not finish");
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
     assert_eq!(
         std::fs::read_to_string(copilot.join("config.json")).unwrap(),
         config
     );
-    assert!(
-        !cli_log.exists(),
-        "path-only maintenance must not invoke Copilot"
-    );
+    if let Some(before) = &default_before {
+        assert_eq!(
+            &std::fs::read(default_copilot.join("settings.json")).unwrap(),
+            before
+        );
+        assert_eq!(
+            std::fs::read_to_string(default_copilot.join("config.json")).unwrap(),
+            config
+        );
+    }
+    if reconcile_cli {
+        let calls = std::fs::read_to_string(&cli_log).unwrap_or_default();
+        assert!(
+            calls
+                .lines()
+                .all(|line| matches!(line.trim(), "plugin list" | "plugin marketplace list")),
+            "reconciliation must not invoke mutating Copilot commands: {calls}"
+        );
+    } else {
+        assert!(
+            !cli_log.exists(),
+            "path-only maintenance must not invoke Copilot"
+        );
+    }
 }
