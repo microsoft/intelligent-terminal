@@ -2595,6 +2595,188 @@ fn cleanup_legacy_claude_hooks_skips_malformed_json() {
 //     }
 //   }
 
+#[test]
+fn copilot_marketplace_reconciliation_survives_removed_packages_without_enabling_hooks() {
+    for (disable_in_settings, remove_old_package) in
+        [(false, true), (true, true), (false, false), (true, false)]
+    {
+        let home = unique_dir("copilot-package-upgrade");
+        let config_dir = home.join(".copilot");
+        fs::create_dir_all(&config_dir).unwrap();
+        let package_a =
+            home.join("WindowsApps/Microsoft.IntelligentTerminal_0.3.3301.0_x64__8wekyb3d8bbwe");
+        let package_b =
+            home.join("WindowsApps/Microsoft.IntelligentTerminal_0.3.3302.0_x64__8wekyb3d8bbwe");
+        let source_a = package_a.join("wt-agent-hooks/copilot");
+        let source_b = package_b.join("wt-agent-hooks/copilot");
+        for source in [&source_a, &source_b] {
+            fs::create_dir_all(source.join(".github/plugin")).unwrap();
+            fs::create_dir_all(source.join(PLUGIN_NAME)).unwrap();
+            fs::write(source.join(".github/plugin/marketplace.json"), "{}").unwrap();
+            fs::write(
+                source.join(PLUGIN_NAME).join("plugin.json"),
+                r#"{"name":"wt-agent-hooks","version":"0.1.7"}"#,
+            )
+            .unwrap();
+        }
+        write_copilot_settings(&config_dir, &source_a, disable_in_settings.then_some(false));
+        let settings_path = config_dir.join("settings.json");
+        let config_path = config_dir.join("config.json");
+        let config = r#"// Copilot configuration
+{"installedPlugins":[{"name":"wt-agent-hooks","marketplace":"wt-local","enabled":false}],"userSetting":"keep"}"#;
+        fs::write(&config_path, config).unwrap();
+        let header = "// User settings belong in settings.json.\n";
+        let mut expected: Value = serde_json::from_str(&strip_jsonc_line_comments(
+            &fs::read_to_string(&settings_path).unwrap(),
+        ))
+        .unwrap();
+        expected["unrelated"] = serde_json::json!({"keep": [1, 2, 3]});
+        expected["extraKnownMarketplaces"]["other"] =
+            serde_json::json!({"source":{"source":"directory","path":"keep"}});
+        fs::write(
+            &settings_path,
+            format!("{header}{}", serde_json::to_string(&expected).unwrap()),
+        )
+        .unwrap();
+
+        if remove_old_package {
+            fs::remove_dir_all(&package_a).unwrap();
+        }
+        assert_eq!(copilot_marketplace_info(&home).valid, !remove_old_package);
+        assert!(preserve_hook_config(CliKind::Copilot, &home));
+
+        // This is the maintenance step in automatic reconciliation, before
+        // plugin planning. It cannot invoke a plugin CLI or enable hooks.
+        reconcile_copilot_marketplace(CliScope::All, &home, Some(&source_b)).unwrap();
+        let info = copilot_marketplace_info(&home);
+        assert!(info.valid);
+        assert!(paths_equivalent(
+            Path::new(info.path.as_deref().unwrap()),
+            &source_b
+        ));
+        expected["extraKnownMarketplaces"]["wt-local"]["source"]["path"] =
+            Value::String(source_b.to_string_lossy().into_owned());
+        let after = fs::read_to_string(&settings_path).unwrap();
+        assert!(after.starts_with(header));
+        assert_eq!(
+            serde_json::from_str::<Value>(&strip_jsonc_line_comments(&after)).unwrap(),
+            expected
+        );
+        assert_eq!(fs::read_to_string(&config_path).unwrap(), config);
+        assert!(preserve_hook_config(CliKind::Copilot, &home));
+        let failures = apply_install_plan_locked_with(
+            &[(CliKind::Copilot, InstallAction::Install)],
+            &home,
+            |_, _| panic!("catalog maintenance must not bypass plugin opt-out"),
+        );
+        assert!(failures.is_empty());
+
+        // A second pass against B is byte-for-byte inert.
+        reconcile_copilot_marketplace(CliScope::All, &home, Some(&source_b)).unwrap();
+        assert_eq!(fs::read_to_string(&settings_path).unwrap(), after);
+        fs::remove_dir_all(home).unwrap();
+    }
+}
+
+#[test]
+fn copilot_marketplace_reconciliation_preserves_custom_directory_registrations() {
+    let home = unique_dir("copilot-custom-catalog");
+    let config_dir = home.join(".copilot");
+    fs::create_dir_all(&config_dir).unwrap();
+    let source = home
+        .join("WindowsApps/Microsoft.IntelligentTerminal_0.3.3302.0_x64__8wekyb3d8bbwe/wt-agent-hooks/copilot");
+    fs::create_dir_all(source.join(".github/plugin")).unwrap();
+    fs::write(source.join(".github/plugin/marketplace.json"), "{}").unwrap();
+    let settings = config_dir.join("settings.json");
+    for old in [
+        "unrelated/catalog",
+        "missing-custom/wt-agent-hooks/copilot",
+        "WindowsApps/Other.Package_1.0/wt-agent-hooks/copilot",
+        "Microsoft.IntelligentTerminal_0.3.3301.0_x64/wt-agent-hooks/copilot",
+        "WindowsApps/Microsoft.IntelligentTerminal_0.3.3301.0_x64/other/copilot",
+        "WindowsApps/Microsoft.IntelligentTerminal_custom/wt-agent-hooks/copilot",
+        "WindowsApps/Microsoft.IntelligentTerminal_custom_x64__8wekyb3d8bbwe/wt-agent-hooks/copilot",
+        "WindowsApps/Microsoft.IntelligentTerminal_0.3.3301.0_custom__8wekyb3d8bbwe/wt-agent-hooks/copilot",
+        "WindowsApps/Microsoft.IntelligentTerminal_0.3.3301_x64__8wekyb3d8bbwe/wt-agent-hooks/copilot",
+        "WindowsApps/Microsoft.IntelligentTerminal_0.3.3301.0_x64__8wekyb3d8bbwe/../wt-agent-hooks/copilot",
+        "WindowsApps/Microsoft.IntelligentTerminal_0.3.3301.0_x64__8wekyb3d8bbwe/./wt-agent-hooks/copilot",
+    ] {
+        let old = home.join(old);
+        if old.ends_with("unrelated/catalog") {
+            fs::create_dir_all(old.join(".github/plugin")).unwrap();
+            fs::write(old.join(".github/plugin/marketplace.json"), "{}").unwrap();
+        }
+        write_copilot_settings(&config_dir, &old, Some(false));
+        let before = format!(
+            "// Preserve custom catalog and disabled intent.\n{}",
+            fs::read_to_string(&settings).unwrap()
+        );
+        fs::write(&settings, &before).unwrap();
+        reconcile_copilot_marketplace(CliScope::All, &home, Some(&source)).unwrap();
+        assert_eq!(fs::read_to_string(&settings).unwrap(), before);
+    }
+    for old in [
+        r"WindowsApps\Microsoft.IntelligentTerminal_custom\wt-agent-hooks\copilot",
+        r"WindowsApps\Microsoft.IntelligentTerminal_0.3.3301.0_x64__8wekyb3d8bbwe\wt-agent-hooks\copilot",
+        r"C:WindowsApps\Microsoft.IntelligentTerminal_0.3.3301.0_x64__8wekyb3d8bbwe\wt-agent-hooks\copilot",
+    ] {
+        write_copilot_settings(&config_dir, Path::new(old), Some(false));
+        let before = fs::read(&settings).unwrap();
+        reconcile_copilot_marketplace(CliScope::All, &home, Some(&source)).unwrap();
+        assert_eq!(fs::read(&settings).unwrap(), before);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn copilot_marketplace_reconciliation_requires_scope_and_a_current_catalog() {
+    let home = unique_dir("copilot-catalog-guards");
+    let config_dir = home.join(".copilot");
+    fs::create_dir_all(&config_dir).unwrap();
+    let source = home.join("package-b/wt-agent-hooks/copilot");
+    write_copilot_settings(
+        &config_dir,
+        &home.join("removed-package/copilot"),
+        Some(false),
+    );
+    let settings = config_dir.join("settings.json");
+    let before = fs::read_to_string(&settings).unwrap();
+    for expected in [None, Some(source.as_path())] {
+        reconcile_copilot_marketplace(CliScope::All, &home, expected).unwrap();
+        assert_eq!(fs::read_to_string(&settings).unwrap(), before);
+    }
+    fs::create_dir_all(source.join(".github/plugin")).unwrap();
+    fs::write(source.join(".github/plugin/marketplace.json"), "{}").unwrap();
+    reconcile_copilot_marketplace(CliScope::One(CliKind::Claude), &home, Some(&source)).unwrap();
+    assert_eq!(fs::read_to_string(&settings).unwrap(), before);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn copilot_marketplace_reconciliation_leaves_unowned_and_unreadable_settings_untouched() {
+    let home = unique_dir("copilot-catalog-negative");
+    let config_dir = home.join(".copilot");
+    fs::create_dir_all(&config_dir).unwrap();
+    let source = home.join("package-b/wt-agent-hooks/copilot");
+    fs::create_dir_all(source.join(".github/plugin")).unwrap();
+    fs::write(source.join(".github/plugin/marketplace.json"), "{}").unwrap();
+    let settings = config_dir.join("settings.json");
+    reconcile_copilot_marketplace(CliScope::All, &home, Some(&source)).unwrap();
+    assert!(!settings.exists());
+    for before in [
+        "",
+        "{malformed",
+        "{\n// inline JSONC is not rewritten\n}",
+        r#"{"extraKnownMarketplaces":{"other":{"source":{"source":"directory","path":"keep"}}}}"#,
+        r#"{"extraKnownMarketplaces":{"wt-local":{"source":{"source":"github","repo":"user/override"}}}}"#,
+    ] {
+        fs::write(&settings, before).unwrap();
+        reconcile_copilot_marketplace(CliScope::All, &home, Some(&source)).unwrap();
+        assert_eq!(fs::read_to_string(&settings).unwrap(), before);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
 fn copilot_settings_with(market: Value) -> Value {
     serde_json::json!({
         "askedSetupTerminals": ["windows-terminal"],
