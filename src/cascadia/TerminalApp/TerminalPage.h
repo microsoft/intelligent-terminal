@@ -1341,6 +1341,7 @@ namespace winrt::TerminalApp::implementation
             };
             std::optional<VerifiedHost> verifiedHost;
         };
+        std::optional<_PaneAgentSession> _ResolvePaneAgentRestoreBinding(const winrt::Microsoft::Terminal::Settings::Model::NewTerminalArgs& args);
         // Most recent resumable agent session observed in each shell pane.
         // Retained after the CLI exits so a persisted-layout restore can
         // relaunch it; removed only when the pane itself closes or a new

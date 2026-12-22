@@ -10040,6 +10040,7 @@ namespace winrt::TerminalApp::implementation
 
         TerminalConnection::ITerminalConnection connection{ nullptr };
         bool managedAgent = false;
+        std::string copilotResumeToken;
 
         auto connectionType = profile.ConnectionType();
         Windows::Foundation::Collections::ValueSet valueSet;
@@ -10065,6 +10066,25 @@ namespace winrt::TerminalApp::implementation
             auto settingsInternal{ winrt::get_self<Settings::TerminalSettings>(settings) };
             managedAgent = settingsInternal->UsesManagedAgentCommand();
             auto environment = settingsInternal->EnvironmentVariables();
+            if (managedAgent && ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(profile.AgentProfileId(), L"copilot"))
+            {
+                // Advertise the supported CLI report, not a caller-generated
+                // --session-id (which triggers Copilot's cloud lookup path).
+                copilotResumeToken = ::Microsoft::Terminal::CopilotResume::NewToken();
+                auto overrides = winrt::single_threaded_map<winrt::hstring, winrt::hstring>();
+                if (environment)
+                {
+                    for (const auto& [key, value] : environment)
+                    {
+                        if (_wcsicmp(key.c_str(), L"OSC7577_TOKEN") != 0)
+                        {
+                            overrides.Insert(key, value);
+                        }
+                    }
+                }
+                overrides.Insert(L"OSC7577_TOKEN", winrt::to_hstring(copilotResumeToken));
+                environment = overrides.GetView();
+            }
             HRESULT startupError = S_OK;
             winrt::hstring startupErrorMessage;
             if (settingsInternal->UsesManagedAgentCommand())
@@ -10158,6 +10178,10 @@ namespace winrt::TerminalApp::implementation
         }
 
         connection.Initialize(valueSet);
+        if (!copilotResumeToken.empty())
+        {
+            winrt::get_self<ContentManager>(_manager)->RegisterCopilotResumeReports(connection, std::move(copilotResumeToken));
+        }
         const auto agentId = managedAgent ? AgentSessionTelemetry::AgentId(winrt::to_string(profile.AgentProfileId())) : "none";
         const auto defaultProfile = profile.Guid() == _settings.GlobalSettings().DefaultProfile();
         if (managedAgent && std::string_view{ _sidebarLaunchSource } != "other")
@@ -15719,6 +15743,12 @@ namespace winrt::TerminalApp::implementation
 
             term.VtSequenceReceived(
                 [weakThis = get_weak(), weakTerm, publication](auto&&, const winrt::hstring& seq) {
+                    if (std::wstring_view{ seq }.starts_with(L"osc:7577;"))
+                    {
+                        // Already applied synchronously by the content-owned
+                        // receiver. Never queue or broadcast private reports.
+                        return;
+                    }
                     if (publication && !publication->load(std::memory_order_acquire))
                     {
                         return;
@@ -19627,7 +19657,7 @@ namespace winrt::TerminalApp::implementation
                 _ForgetPaneAgentIdentity(*oldPaneSessionId);
             }
         }
-        manager->RestartNativeAgentConnectionTracking(termControl.ContentId());
+        manager->RestartNativeAgentConnectionTracking(termControl.ContentId(), connection);
         // Reset the terminal's VT state before attaching the new connection.
         // The previous client may have left dirty modes (e.g., bracketed
         // paste, mouse tracking, alternate buffer, kitty keyboard) that

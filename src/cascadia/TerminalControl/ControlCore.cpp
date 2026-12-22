@@ -547,7 +547,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             }
 
             // This event is explicitly revoked in the destructor: does not need weak_ref
-            _connectionOutputEventRevoker = _connection.TerminalOutput(winrt::auto_revoke, { this, &ControlCore::_connectionOutputHandler });
+            _connectionOutputEventRevoker = _connection.TerminalOutput(winrt::auto_revoke, [this, source = winrt::make_weak(_connection)](const winrt::array_view<const char16_t> str) {
+                _connectionOutputHandler(str, source.get());
+            });
         }
 
         // Fire off a connection state changed notification, to let our hosting
@@ -2655,7 +2657,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         auto noticeArgs = winrt::make<NoticeEventArgs>(NoticeLevel::Info, RS_(L"TermControlReadOnly"));
         RaiseNotice.raise(*this, std::move(noticeArgs));
     }
-    void ControlCore::_connectionOutputHandler(const winrt::array_view<const char16_t> str)
+    void ControlCore::_connectionOutputHandler(const winrt::array_view<const char16_t> str, const TerminalConnection::ITerminalConnection& source)
     {
         try
         {
@@ -2683,7 +2685,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             // Now outside the lock — safe to raise events that may block on pipe I/O.
             for (const auto& seq : vtSequences)
             {
-                VtSequenceReceived.raise(*this, seq);
+                // Preserve the emission-time connection, not whichever
+                // connection a retained core has when a subscriber runs.
+                VtSequenceReceived.raise(source, seq);
             }
 
             if (!_pendingResponses.empty())

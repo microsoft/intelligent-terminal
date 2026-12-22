@@ -765,6 +765,76 @@ namespace winrt::TerminalApp::implementation
             ->SetAgentRestoreIdentity(_GetAgentPaneIdentity(tab), _GetAgentPaneCustomCommand(tab));
     }
 
+    // Restore-only precedence. A report never changes WTA runtime ownership.
+    // nullopt leaves existing launch intent alone; an empty binding explicitly
+    // withdraws older report, snapshot, hook and saved launch identities.
+    std::optional<TerminalPage::_PaneAgentSession> TerminalPage::_ResolvePaneAgentRestoreBinding(const NewTerminalArgs& args)
+    {
+        const auto recorded = _paneAgentSessions.find(args.SessionId());
+        const auto manager = winrt::get_self<ContentManager>(_manager);
+        for (const auto& runtimeTab : _RuntimeTabs())
+        {
+            const auto tab = _GetTabImpl(runtimeTab);
+            const auto pane = tab && tab->GetRootPane() ? tab->GetRootPane()->FindPaneBySessionId(args.SessionId()) : nullptr;
+            const auto control = pane ? pane->GetTerminalControl() : nullptr;
+            if (!control)
+            {
+                continue;
+            }
+            const auto restore = manager->AgentRestoreStateForContent(control.ContentId());
+            using Kind = ContentManager::NativeAgentRestoreState::Kind;
+            if (restore.kind == Kind::Withdrawn)
+            {
+                return _PaneAgentSession{};
+            }
+            // Eligibility applies only to the two new identity sources, never
+            // to an existing page binding or the action's saved launch intent.
+            const auto canStampNewIdentity = [&]() {
+                try
+                {
+                    namespace Profiles = ::Microsoft::Terminal::AgentProfiles;
+                    const auto profile = args.Profile().empty() ? Profile{ nullptr } :
+                                                                  _settings.FindProfile(Utils::GuidFromString(args.Profile().c_str()));
+                    if (!profile || !Profiles::IsManaged(profile) ||
+                        !::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(profile.AgentProfileId(), L"copilot"))
+                    {
+                        return false;
+                    }
+                    const auto resumeArguments = Profiles::ParseArguments(profile.AgentProfileResumeArguments());
+                    return resumeArguments.size() == 1 &&
+                           (resumeArguments.front() == L"--resume" || resumeArguments.front() == L"-r") &&
+                           std::ranges::none_of(Profiles::ParseArguments(profile.AgentProfileArguments()), [](const auto& argument) {
+                               const auto flag = std::wstring_view{ argument }.substr(0, argument.find(L'='));
+                               return flag == L"--resume" || flag == L"-r" || flag == L"--continue" ||
+                                      flag == L"--session-id" || flag == L"--session" || flag == L"--conversation";
+                           });
+                }
+                CATCH_LOG()
+                return false;
+            };
+            if (restore.kind == Kind::Exact && canStampNewIdentity())
+            {
+                return _PaneAgentSession{ winrt::hstring{ restore.sessionId }, L"copilot", {}, L"host:copilot", winrt::hstring{ restore.cwd } };
+            }
+            if (recorded != _paneAgentSessions.end())
+            {
+                return recorded->second;
+            }
+            if (const auto identity = manager->NativeAgentObservationForContent(control.ContentId());
+                identity && !identity->qualifiedSessionId.empty() && identity->qualifiedLocation == "Host" &&
+                ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(identity->providerId, L"copilot") &&
+                winrt::get_self<Settings::TerminalSettings>(control.Settings())->UsesManagedAgentCommand())
+            {
+                if (canStampNewIdentity())
+                {
+                    return _PaneAgentSession{ winrt::to_hstring(identity->qualifiedSessionId), identity->providerId, {}, L"host:copilot" };
+                }
+            }
+            break;
+        }
+        return recorded != _paneAgentSessions.end() ? std::optional{ recorded->second } : std::nullopt;
+    }
+
     // Rewrites each shell pane that is running an agent CLI so its persisted
     // command line resumes that conversation.
     //
@@ -806,9 +876,14 @@ namespace winrt::TerminalApp::implementation
                 continue;
             }
 
-            const auto binding = _paneAgentSessions.find(terminalArgs.SessionId());
-            if (binding == _paneAgentSessions.end())
+            const auto binding = _ResolvePaneAgentRestoreBinding(terminalArgs);
+            if (!binding)
             {
+                continue;
+            }
+            if (binding->sessionId.empty())
+            {
+                terminalArgs.NativeAgentSessionId(L"");
                 continue;
             }
 
@@ -820,13 +895,13 @@ namespace winrt::TerminalApp::implementation
             const auto provider = profile ? profile.AgentProfileId() :
                                             (terminalArgs.Commandline().empty() ? terminalArgs.NativeAgentProviderId() : winrt::hstring{});
             const auto profileResume = !provider.empty() &&
-                                       ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(provider, binding->second.agent) &&
-                                       (binding->second.backend.empty() || std::wstring_view{ binding->second.backend }.starts_with(L"host:"));
+                                       ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(provider, binding->agent) &&
+                                       (binding->backend.empty() || std::wstring_view{ binding->backend }.starts_with(L"host:"));
             if (profileResume)
             {
                 // Keep the existing profile GUID and conversation ID, not a frozen
                 // command. Recompute from effective settings at the next launch.
-                terminalArgs.NativeAgentSessionId(binding->second.sessionId);
+                terminalArgs.NativeAgentSessionId(binding->sessionId);
                 terminalArgs.Commandline(L"");
             }
 
@@ -836,23 +911,23 @@ namespace winrt::TerminalApp::implementation
             // agent absent from `ResumeInvocations`, or a session id that
             // fails validation — rather than dropping the binding entirely.
             namespace Restore = ::Microsoft::Terminal::AgentPaneRestore;
-            auto resume = profileResume || binding->second.agent.empty() ?
+            auto resume = profileResume || binding->agent.empty() ?
                               winrt::hstring{} :
                               winrt::hstring{ Restore::BuildResumeCommandline(
-                                  binding->second.backend.empty() ? binding->second.agent : binding->second.backend,
-                                  binding->second.sessionId,
-                                  binding->second.cwd) };
+                                  binding->backend.empty() ? binding->agent : binding->backend,
+                                  binding->sessionId,
+                                  binding->cwd) };
             if (!profileResume && resume.empty())
             {
-                resume = binding->second.resumeCommandline;
+                resume = binding->resumeCommandline;
             }
             if (profileResume || !resume.empty())
             {
                 const auto backend = ::Microsoft::Terminal::Settings::Model::AgentPaneBackend::Parse(
-                    std::wstring_view{ binding->second.backend });
-                if ((binding->second.backend.empty() ||
+                    std::wstring_view{ binding->backend });
+                if ((binding->backend.empty() ||
                      (backend && backend->source == ::Microsoft::Terminal::Settings::Model::AgentPaneBackendSource::Host)) &&
-                    !binding->second.cwd.empty())
+                    !binding->cwd.empty())
                 {
                     bool hasReportedCwd = false;
                     for (const auto& runtimeTab : _RuntimeTabs())
@@ -871,7 +946,7 @@ namespace winrt::TerminalApp::implementation
                     }
                     if (!hasReportedCwd)
                     {
-                        terminalArgs.StartingDirectory(binding->second.cwd);
+                        terminalArgs.StartingDirectory(binding->cwd);
                     }
                 }
                 if (!profileResume)
