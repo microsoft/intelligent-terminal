@@ -22,6 +22,7 @@ namespace Microsoft.Terminal.Settings.Editor
         IHostedInWindow WindowRoot { get; };
         IInspectable ViewModel { get; };
         String ElementToFocus { get; };
+        NavigateToPageArgs(IInspectable viewModel, IHostedInWindow windowRoot, String elementToFocus);
     }
 
     enum BreadcrumbSubPage
@@ -43,6 +44,8 @@ namespace Microsoft.Terminal.Settings.Editor
         BreadcrumbSubPage SubPage;
     }
 
+    delegate Boolean AgentProfilesIntroductionPresentationGate();
+
     [default_interface] runtimeclass MainPage : Windows.UI.Xaml.Controls.Page, IHostedInWindow
     {
         MainPage(Microsoft.Terminal.Settings.Model.CascadiaSettings settings);
@@ -63,5 +66,8 @@ namespace Microsoft.Terminal.Settings.Editor
         Windows.UI.Xaml.Media.Brush BackgroundBrush { get; };
 
         void NavigateToAIAgents();
+
+        void SetAgentProfilesIntroductionPresentationGate(AgentProfilesIntroductionPresentationGate gate);
+        event Windows.Foundation.TypedEventHandler<Object, Windows.UI.Xaml.Controls.ContentDialog> ShowDialogRequested;
     }
 }

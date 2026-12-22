@@ -26,20 +26,20 @@
 
 use std::future::Future;
 
-use agent_client_protocol as acp;
 use acp::schema::v1::{
-    self, AuthenticateRequest, AuthenticateResponse, CancelNotification, CreateTerminalRequest,
-    CreateTerminalResponse, ExtNotification, ExtRequest, ExtResponse, InitializeRequest,
-    InitializeResponse,
-    KillTerminalRequest, KillTerminalResponse, ListSessionsRequest, ListSessionsResponse,
-    LoadSessionRequest, LoadSessionResponse, NewSessionRequest, NewSessionResponse,
-    PromptRequest, PromptResponse, ReadTextFileRequest, ReadTextFileResponse,
-    ReleaseTerminalRequest, ReleaseTerminalResponse, RequestPermissionRequest,
-    RequestPermissionResponse, SessionId, SessionNotification, SetSessionConfigOptionRequest,
-    SetSessionConfigOptionResponse, SetSessionModeRequest, SetSessionModeResponse,
-    TerminalOutputRequest, TerminalOutputResponse, WaitForTerminalExitRequest,
-    WaitForTerminalExitResponse, WriteTextFileRequest, WriteTextFileResponse,
+    self, AuthenticateRequest, AuthenticateResponse, CancelNotification, CloseSessionRequest,
+    CloseSessionResponse, CreateTerminalRequest, CreateTerminalResponse, ExtNotification,
+    ExtRequest, ExtResponse, InitializeRequest, InitializeResponse, KillTerminalRequest,
+    KillTerminalResponse, ListSessionsRequest, ListSessionsResponse, LoadSessionRequest,
+    LoadSessionResponse, NewSessionRequest, NewSessionResponse, PromptRequest, PromptResponse,
+    ReadTextFileRequest, ReadTextFileResponse, ReleaseTerminalRequest, ReleaseTerminalResponse,
+    RequestPermissionRequest, RequestPermissionResponse, SessionId, SessionNotification,
+    SetSessionConfigOptionRequest, SetSessionConfigOptionResponse, SetSessionModeRequest,
+    SetSessionModeResponse, TerminalOutputRequest, TerminalOutputResponse,
+    WaitForTerminalExitRequest, WaitForTerminalExitResponse, WriteTextFileRequest,
+    WriteTextFileResponse,
 };
+use agent_client_protocol as acp;
 use serde::{Deserialize, Serialize};
 
 /// Legacy `session/set_model` request, removed from schema 1.1 but still spoken
@@ -95,7 +95,9 @@ async fn await_ready<T: Clone>(ready: &Ready<T>) -> acp::Result<T> {
             return Ok(v.clone());
         }
         if ready.failed.load(std::sync::atomic::Ordering::Acquire) {
-            return Err(acp::Error::internal_error().data("ACP connection setup failed before ready"));
+            return Err(
+                acp::Error::internal_error().data("ACP connection setup failed before ready")
+            );
         }
         notified.await;
     }
@@ -107,6 +109,7 @@ async fn await_ready<T: Clone>(ready: &Ready<T>) -> acp::Result<T> {
 #[derive(Clone, Debug)]
 pub struct ClientLink {
     cell: std::sync::Arc<Ready<acp::ConnectionTo<acp::Agent>>>,
+    shutdown: std::sync::Arc<TransportDeath>,
 }
 
 impl ClientLink {
@@ -118,7 +121,10 @@ impl ClientLink {
         self.cx().await?.send_request(req).block_task().await
     }
 
-    pub async fn authenticate(&self, req: AuthenticateRequest) -> acp::Result<AuthenticateResponse> {
+    pub async fn authenticate(
+        &self,
+        req: AuthenticateRequest,
+    ) -> acp::Result<AuthenticateResponse> {
         self.cx().await?.send_request(req).block_task().await
     }
 
@@ -130,8 +136,27 @@ impl ClientLink {
         self.cx().await?.send_request(req).block_task().await
     }
 
+    pub async fn close_session(
+        &self,
+        req: CloseSessionRequest,
+    ) -> acp::Result<CloseSessionResponse> {
+        self.cx().await?.send_request(req).block_task().await
+    }
+
     pub async fn prompt(&self, req: PromptRequest) -> acp::Result<PromptResponse> {
         self.cx().await?.send_request(req).block_task().await
+    }
+
+    pub async fn prompt_if(
+        &self,
+        req: PromptRequest,
+        should_send: impl FnOnce() -> bool,
+    ) -> acp::Result<Option<PromptResponse>> {
+        let connection = self.cx().await?;
+        if !should_send() {
+            return Ok(None);
+        }
+        connection.send_request(req).block_task().await.map(Some)
     }
 
     /// Non-blocking counterpart of [`ClientLink::prompt`], for use **from
@@ -143,8 +168,9 @@ impl ClientLink {
     /// loop, so a reentrant `request_permission` / `create_terminal` the agent
     /// issues *during* the prompt can never have its response read — the exact
     /// hazard the ACP `ordering` docs call out. Instead of awaiting, this
-    /// registers `on_response` (run by the SDK when the agent finally replies)
-    /// and returns as soon as the request is on the wire, keeping the loop free.
+    /// registers the response callback and returns as soon as the request is
+    /// queued, keeping the loop free. A separate completion task also settles
+    /// the caller when EOF drops the SDK callback without invoking it.
     pub async fn prompt_forwarding<Fut>(
         &self,
         req: PromptRequest,
@@ -153,10 +179,29 @@ impl ClientLink {
     where
         Fut: Future<Output = acp::Result<()>> + 'static + Send,
     {
+        let (response_tx, response_rx) = tokio::sync::oneshot::channel();
         self.cx()
             .await?
             .send_request(req)
-            .on_receiving_result(on_response)
+            .on_receiving_result(move |result| async move {
+                // A retired caller may no longer be waiting for this response.
+                let _ = response_tx.send(result);
+                Ok(())
+            })?;
+        tokio::task::spawn_local(async move {
+            let result = response_rx.await.unwrap_or_else(|_| {
+                Err(acp::Error::internal_error()
+                    .data("ACP connection closed before prompt response"))
+            });
+            if let Err(error) = on_response(result).await {
+                tracing::warn!(
+                    target: "acp",
+                    error = %error,
+                    "ACP prompt response forwarding failed"
+                );
+            }
+        });
+        Ok(())
     }
 
     pub async fn cancel(&self, notif: CancelNotification) -> acp::Result<()> {
@@ -184,16 +229,60 @@ impl ClientLink {
         self.cx().await?.send_request(req).block_task().await
     }
 
-    pub async fn list_sessions(&self, req: ListSessionsRequest) -> acp::Result<ListSessionsResponse> {
+    pub async fn list_sessions(
+        &self,
+        req: ListSessionsRequest,
+    ) -> acp::Result<ListSessionsResponse> {
         self.cx().await?.send_request(req).block_task().await
     }
 
+    pub async fn start_list_sessions(
+        &self,
+    ) -> acp::Result<tokio::sync::oneshot::Receiver<acp::Result<ListSessionsResponse>>> {
+        self.start_list_sessions_page(ListSessionsRequest::new())
+            .await
+    }
+
+    pub async fn start_list_sessions_page(
+        &self,
+        req: ListSessionsRequest,
+    ) -> acp::Result<tokio::sync::oneshot::Receiver<acp::Result<ListSessionsResponse>>> {
+        let (response, receiver) = tokio::sync::oneshot::channel();
+        self.cx()
+            .await?
+            .send_request(req)
+            .on_receiving_result(move |result| async move {
+                // A retired history instance deliberately drops its receiver.
+                let _ = response.send(result);
+                Ok(())
+            })?;
+        Ok(receiver)
+    }
+
     pub async fn ext_method(&self, req: ExtRequest) -> acp::Result<ExtResponse> {
-        let value = self.cx().await?.send_request(v1::ClientRequest::ExtMethodRequest(req))
+        let value = self
+            .cx()
+            .await?
+            .send_request(v1::ClientRequest::ExtMethodRequest(req))
             .block_task()
             .await?;
         serde_json::from_value(value)
             .map_err(|e| acp::Error::internal_error().data(format!("ext response decode: {e}")))
+    }
+
+    /// End this client transport intentionally. The connection task owns the
+    /// pipe, so dropping a `ClientLink` alone cannot close it; signaling the
+    /// shared transport latch lets `connect_with` unwind and release the pipe.
+    pub fn shutdown(&self) {
+        self.shutdown.signal();
+    }
+
+    /// Whether the transport latch has already observed peer death or an
+    /// intentional shutdown.
+    pub fn transport_ended(&self) -> bool {
+        self.shutdown
+            .dead
+            .load(std::sync::atomic::Ordering::Acquire)
     }
 }
 
@@ -258,8 +347,22 @@ impl AgentLink {
         self.cx().await?.send_request(req).block_task().await
     }
 
-    pub async fn kill_terminal(&self, req: KillTerminalRequest) -> acp::Result<KillTerminalResponse> {
+    pub async fn kill_terminal(
+        &self,
+        req: KillTerminalRequest,
+    ) -> acp::Result<KillTerminalResponse> {
         self.cx().await?.send_request(req).block_task().await
+    }
+
+    pub async fn ext_method(&self, req: ExtRequest) -> acp::Result<ExtResponse> {
+        let value = self
+            .cx()
+            .await?
+            .send_request(v1::AgentRequest::ExtMethodRequest(req))
+            .block_task()
+            .await?;
+        serde_json::from_value(value)
+            .map_err(|e| acp::Error::internal_error().data(format!("ext response decode: {e}")))
     }
 
     pub async fn session_notification(&self, notif: SessionNotification) -> acp::Result<()> {
@@ -370,6 +473,7 @@ where
     let WatchedTransport { inner, death } = transport;
     let cell = std::sync::Arc::new(Ready::default());
     let fill = cell.clone();
+    let shutdown = death.clone();
     let (done_tx, done_rx) = tokio::sync::oneshot::channel();
     tokio::task::spawn_local(async move {
         let result = builder
@@ -400,12 +504,13 @@ where
             });
             // Connection ended; if it never became ready, wake waiters so they
             // surface an error instead of spinning/blocking forever.
-            cell.failed.store(true, std::sync::atomic::Ordering::Release);
+            cell.failed
+                .store(true, std::sync::atomic::Ordering::Release);
             cell.notify.notify_waiters();
             r
         }
     };
-    (ClientLink { cell }, handle_io)
+    (ClientLink { cell, shutdown }, handle_io)
 }
 
 /// Drive a pre-wired agent builder over `transport`, returning an [`AgentLink`]
@@ -449,7 +554,8 @@ where
                 Err(acp::Error::internal_error()
                     .data("ACP connection task ended without reporting a result"))
             });
-            cell.failed.store(true, std::sync::atomic::Ordering::Release);
+            cell.failed
+                .store(true, std::sync::atomic::Ordering::Release);
             cell.notify.notify_waiters();
             r
         }
@@ -499,8 +605,7 @@ use v1 as _schema_marker;
 mod transport_death_tests {
     //! Regression guard for AgentMasterDeath (#329): `spawn_client` /
     //! `spawn_agent`'s `handle_io` must resolve when the transport peer dies, so
-    //! the helper can leave `Connected` and show the `/restart` degraded state
-    //! (`client.rs`: `handle_io.await` -> `AgentFailure::TransportLost`).
+    //! the helper can terminate when `client.rs` observes `handle_io.await`.
     //!
     //! Under ACP 1.0 a `pending` `main_fn` left `connect_with` hung on a *clean*
     //! EOF (exactly what killing wta-master produces), so `handle_io` never fired
@@ -523,34 +628,125 @@ mod transport_death_tests {
             let (near, far) = tokio::io::duplex(64 * 1024);
             let (near_r, near_w) = tokio::io::split(near);
 
-            let builder = acp::Client
-                .builder()
-                .name("test-client")
-                .on_receive_request(
-                    |_req: v1::AgentRequest, responder: acp::Responder<serde_json::Value>, _cx| async move {
-                        responder.respond_with_error(acp::Error::method_not_found())
-                    },
-                    acp::on_receive_request!(),
-                )
-                .on_receive_notification(
-                    |_notif: v1::AgentNotification, _cx| async move { Ok(()) },
-                    acp::on_receive_notification!(),
-                );
+            let builder =
+                acp::Client
+                    .builder()
+                    .name("test-client")
+                    .on_receive_request(
+                        |_req: v1::AgentRequest,
+                         responder: acp::Responder<serde_json::Value>,
+                         _cx| async move {
+                            responder.respond_with_error(acp::Error::method_not_found())
+                        },
+                        acp::on_receive_request!(),
+                    )
+                    .on_receive_notification(
+                        |_notif: v1::AgentNotification, _cx| async move { Ok(()) },
+                        acp::on_receive_notification!(),
+                    );
 
-            let (_link, handle_io) =
-                spawn_client(builder, byte_streams(near_w.compat_write(), near_r.compat()));
+            let (_link, handle_io) = spawn_client(
+                builder,
+                byte_streams(near_w.compat_write(), near_r.compat()),
+            );
 
             // Simulate wta-master death: closing the far end makes `near` read EOF.
             drop(far);
 
-            let res =
-                tokio::time::timeout(std::time::Duration::from_secs(3), handle_io).await;
+            let res = tokio::time::timeout(std::time::Duration::from_secs(3), handle_io).await;
             assert!(
                 res.is_ok(),
                 "client handle_io must resolve when the master (transport far end) \
                  dies, but it hung — the helper would stay Connected forever"
             );
         });
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn forwarded_prompt_settles_on_transport_end_without_losing_completed_reply() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+
+        tokio::task::LocalSet::new()
+            .run_until(async {
+                for intentional_shutdown in [false, true] {
+                    let (near, far) = tokio::io::duplex(64 * 1024);
+                    let (near_r, near_w) = tokio::io::split(near);
+                    let (link, handle_io) = spawn_client(
+                        acp::Client.builder().name("forwarding-lifecycle"),
+                        byte_streams(near_w.compat_write(), near_r.compat()),
+                    );
+                    let (completed, mut responses) = tokio::sync::mpsc::unbounded_channel();
+                    for session in ["completed", "interrupted"] {
+                        let completed = completed.clone();
+                        link.prompt_forwarding(
+                            PromptRequest::new(SessionId::new(session), vec!["fixture".into()]),
+                            move |result| async move {
+                                completed.send((session, result)).unwrap();
+                                Ok(())
+                            },
+                        )
+                        .await
+                        .unwrap();
+                    }
+                    drop(completed);
+                    let mut far = tokio::io::BufReader::new(far);
+                    let mut requests = Vec::new();
+                    for _ in 0..2 {
+                        let mut line = String::new();
+                        tokio::time::timeout(
+                            std::time::Duration::from_secs(3),
+                            far.read_line(&mut line),
+                        )
+                        .await
+                        .unwrap()
+                        .unwrap();
+                        requests.push(serde_json::from_str::<serde_json::Value>(&line).unwrap());
+                    }
+                    let reply = serde_json::json!({
+                        "jsonrpc": "2.0",
+                        "id": requests[0]["id"],
+                        "result": { "stopReason": "end_turn" }
+                    });
+                    far.get_mut()
+                        .write_all(format!("{reply}\n").as_bytes())
+                        .await
+                        .unwrap();
+                    let (session, result) =
+                        tokio::time::timeout(std::time::Duration::from_secs(3), responses.recv())
+                            .await
+                            .unwrap()
+                            .unwrap();
+                    assert_eq!(session, "completed");
+                    assert_eq!(result.unwrap().stop_reason, v1::StopReason::EndTurn);
+
+                    let retained = link.clone();
+                    drop(link);
+                    let mut peer = Some(far);
+                    if intentional_shutdown {
+                        retained.shutdown();
+                    } else {
+                        drop(peer.take());
+                    }
+                    tokio::time::timeout(std::time::Duration::from_secs(3), handle_io)
+                        .await
+                        .expect("the transport driver must terminate")
+                        .unwrap();
+                    let (session, result) =
+                        tokio::time::timeout(std::time::Duration::from_secs(3), responses.recv())
+                            .await
+                            .expect("a retained connection must not strand a forwarded prompt")
+                            .expect("the interrupted prompt must invoke its callback");
+                    assert_eq!(session, "interrupted");
+                    assert!(result.is_err());
+                    assert!(retained.transport_ended());
+                    assert!(
+                        responses.try_recv().is_err(),
+                        "each prompt must settle once"
+                    );
+                    drop(peer);
+                }
+            })
+            .await;
     }
 
     /// Symmetric guard for the master side: when a helper (or the agent CLI) dies,
@@ -566,27 +762,31 @@ mod transport_death_tests {
             let (near, far) = tokio::io::duplex(64 * 1024);
             let (near_r, near_w) = tokio::io::split(near);
 
-            let builder = acp::Agent
-                .builder()
-                .name("test-agent")
-                .on_receive_request(
-                    |_req: v1::ClientRequest, responder: acp::Responder<serde_json::Value>, _cx| async move {
-                        responder.respond_with_error(acp::Error::method_not_found())
-                    },
-                    acp::on_receive_request!(),
-                )
-                .on_receive_notification(
-                    |_notif: v1::ClientNotification, _cx| async move { Ok(()) },
-                    acp::on_receive_notification!(),
-                );
+            let builder =
+                acp::Agent
+                    .builder()
+                    .name("test-agent")
+                    .on_receive_request(
+                        |_req: v1::ClientRequest,
+                         responder: acp::Responder<serde_json::Value>,
+                         _cx| async move {
+                            responder.respond_with_error(acp::Error::method_not_found())
+                        },
+                        acp::on_receive_request!(),
+                    )
+                    .on_receive_notification(
+                        |_notif: v1::ClientNotification, _cx| async move { Ok(()) },
+                        acp::on_receive_notification!(),
+                    );
 
-            let (_link, handle_io) =
-                spawn_agent(builder, byte_streams(near_w.compat_write(), near_r.compat()));
+            let (_link, handle_io) = spawn_agent(
+                builder,
+                byte_streams(near_w.compat_write(), near_r.compat()),
+            );
 
             drop(far);
 
-            let res =
-                tokio::time::timeout(std::time::Duration::from_secs(3), handle_io).await;
+            let res = tokio::time::timeout(std::time::Duration::from_secs(3), handle_io).await;
             assert!(
                 res.is_ok(),
                 "agent handle_io must resolve when the peer (transport far end) dies"
@@ -751,5 +951,20 @@ mod transport_death_tests {
         d.signal();
         d.signal(); // a second signal must be a harmless no-op
         assert!(is_dead(&d));
+    }
+
+    #[test]
+    fn client_link_shutdown_signals_its_transport() {
+        let death = std::sync::Arc::new(TransportDeath::default());
+        let link = ClientLink {
+            cell: std::sync::Arc::new(Ready::default()),
+            shutdown: death.clone(),
+        };
+
+        assert!(!link.transport_ended());
+        link.shutdown();
+
+        assert!(link.transport_ended());
+        assert!(is_dead(&death));
     }
 }

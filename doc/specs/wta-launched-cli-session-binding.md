@@ -47,9 +47,12 @@ directly into the `wta-master` registry. Independently mergeable on `main`.
 - **No `SessionOrigin` / UI change.** Sessions stay `Unknown` (Class B); no
   change to `OriginFilter`, `/sessions` rendering or Enter/Resume routing,
   registry serialization, or `history_loader`.
-- **Codex is out of scope.** It cannot pin `--session-id`, so it keeps using
-  `main`'s existing Codex hook (`wt-agent-hooks/codex/.../send-event.ps1`)
-  unchanged.
+- **Codex is out of scope.** It cannot pin `--session-id`, so it stays on the
+  hook-based tracking path (`wt-agent-hooks/codex/.../hooks.json`) rather than
+  becoming born-bound. That hook's *implementation* is not frozen — PR #571
+  moves every CLI, Codex included, from the PowerShell bridge to the native
+  `wtcli agent-hook` command; what is unchanged here is which tracking path
+  Codex uses, not how the hook is spelled.
 - **User-typed (non-WTA-launched) sessions** are untouched here — they stay on
   the existing hook path.
 
@@ -132,7 +135,7 @@ unknown/custom). The launch path only does born-bound registration when this is
 ### Transport
 
 - **(a)** runs in the short-lived `wta delegate` process. It opens its own
-  connection to the master pipe (`master-pipe.txt` rendezvous), registers, and
+  connection to the owning master pipe passed by Terminal as `--master`, registers, and
   exits — the same transport `wta sessions list` already uses. Master not
   running → no-op (no registry to populate; harmless).
 - **(c)** runs in the helper, which already creates the resume tab and binds its
@@ -236,3 +239,94 @@ executor its own master sender like (a)'s. Threading that through without
 disturbing the recommendation's other steps is why (b) is deferred to its own
 change. It will reuse the exact same id-pinning and born-bound registration as
 (a); only the transport differs.
+
+## Managed native agent profiles
+
+Managed native profiles do not reserve conversation UUIDs, append session-ID
+flags, or pre-bind conversations when Terminal creates their ConPTY connections.
+The CLI creates its own conversation ID, and the existing hook and session
+discovery paths can establish the actual binding. Profile restarts follow the same
+behavior. Restore and resume bindings for known conversations remain unchanged.
+
+### Copilot managed-profile layout restoration
+
+Copilot CLI documents `OSC7577_TOKEN` and the
+[Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume).
+For a managed Host Copilot profile, Terminal supplies a new random token in that
+connection's environment. An interactive local CLI reports its actual foreground
+session as `copilot --resume=<UUID>` using OSC 7577. This does not select or reserve
+a session and does not trigger the cloud lookup that motivated #1285's removal
+of #1258's generated `--session-id`.
+
+The app validates the report's token-derived SHA-256 MAC, time window, owner,
+syntax, base64, UTF-8, and UUID. The receiver retains validation state, not a
+conversation binding. Each terminal content owns normalized restore state:
+Unknown, Exact (UUID and optional absolute cwd), or Withdrawn. Parsed reports are
+applied synchronously outside the terminal write lock, before UI dispatch, and
+fenced to the originating connection, including output delivered while that
+connection is still Connecting. Closing, closed, and failed connections cannot
+update the state. A pane transfer retains this content; a
+replacement connection starts Unknown with a new token. Reports are consumed
+privately, not forwarded to protocol clients.
+
+One read-only save resolver prefers Exact state, otherwise existing confirmed
+bindings or previously qualified canonical snapshots for managed Host Copilot,
+then saved explicit launch intent. Saving never qualifies an identity. Withdrawn
+blocks all older identity fallbacks, including saved launch IDs;
+unauthenticated/stale reports leave state unchanged. A report, replacement
+report, or withdrawal never binds, retires, detaches, or otherwise changes WTA's
+runtime ownership/status registry.
+
+New report/snapshot stamps require `--resume` or its documented `-r` alias and
+no session-selection flag in the profile's launch arguments. Ineligible new
+candidates fall back to an existing page binding or leave saved launch intent
+untouched; they never erase it. Only authenticated withdrawal clears older IDs.
+
+On layout save an exact report takes precedence over hook/discovery snapshots.
+The existing profile GUID, `nativeAgentSessionId` and cwd are serialized. Restore
+uses the existing managed-profile resume builder with the effective model,
+arguments and resume arguments; it never executes the reported argv. This works
+with Session Management off and without hooks, and disambiguates multiple panes
+sharing a directory. No latest-session, title, cwd, ordering or
+`inferred_history_key` inference is promoted to a restore identity.
+
+This is deliberately not general-purpose program resumption or a replacement for
+WTA's session/status registry. Ordinary shells, handwritten command overrides,
+other agents and WTA delegation are unchanged. Fresh managed restarts remain
+fresh; explicit resume behavior remains explicit. CLI versions without this
+reporting feature still need an existing authoritative binding. Existing saved
+layouts lacking conversation IDs cannot safely be repaired retrospectively.
+Copilot documents
+that custom-config-directory sessions and session-only sandbox choices suppress
+reports; Terminal does not guess an identity when reports are unavailable.
+
+Command previews and profile settings do not contain a generated UUID.
+Handwritten command overrides, resume/continue commands, help/version commands,
+and providers without new-session ID support keep their existing command behavior.
+
+All managed native profiles also publish their evaluated launch directory as
+pane-only metadata for the native status fallback. This supplies an initial cwd
+for Codex, Antigravity, and OpenCode without inventing a conversation ID or
+binding a history row. Empty managed starting directories use the window's
+virtual cwd or capture the inherited host cwd before delayed connection startup.
+Relative managed Host directories are resolved to absolute Windows paths at
+connection creation, so bindings and saved layouts do not depend on a later
+launcher's directory.
+A confirmed session cwd takes precedence where supported;
+Antigravity's existing shell-session cwd suppression remains unchanged, with the
+Terminal-authored launch directory available as a fallback.
+
+All managed native profiles display an initial Idle state and their fixed
+ConPTY launch cwd without waiting for master or hooks, regardless of session
+management mode. This presentation-only fallback does not invent conversation
+IDs or change native signal ownership. Confirmed pane/session status takes
+precedence, and closing or failed connections do not retain the launch fallback.
+
+Replacing a managed profile connection explicitly retires the old pane in
+master before announcing its replacement, even if a failure was already reported.
+Host resume actions retain the evaluated session cwd when the terminal has no
+usable cwd report, rather than saving an empty or relative profile directory.
+
+A known session ID is not proof that a conversation was persisted. Restore uses the
+saved resume command without inspecting Claude transcripts or replacing its
+session ID; an empty Claude session can still report that no conversation exists.

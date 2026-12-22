@@ -15,6 +15,10 @@
   <Import Project="..\..\..\common.openconsole.props" Condition="'$(OpenConsoleDir)'==''" />
   <Import Project="$(OpenConsoleDir)src\common.nugetversions.props" />
   <Import Project="$(OpenConsoleDir)src\cppwinrt.build.pre.props" />
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+    <!-- Incremental-link thunks for STL virtual destructors can be absent from the CFG target table. -->
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Formatting.cpp" />
@@ -22,6 +26,7 @@
   <ItemGroup>
     <ClInclude Include="Formatting.h" />
     <ClInclude Include="wtcli_functions.h" />
+    <ClInclude Include="..\..\cascadia\TerminalProtocol\ProtocolMarshaling.h" />
   </ItemGroup>
   <ItemDefinitionGroup>
     <ClCompile>
@@ -39,7 +44,7 @@
   <ItemGroup>
     <!-- Build dependency — OpenConsoleProxy must build first so
          ITerminalProtocol.h exists before we compile. Build-order only; the
-         proxy/stub itself is loaded at runtime via the package manifest. -->
+         proxy/stub itself is loaded from beside wtcli at runtime. -->
     <ProjectReference Include="$(OpenConsoleDir)src\host\proxy\Host.Proxy.vcxproj">
       <Project>{71CC9D78-BA29-4D93-946F-BEF5D9A3A6EF}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
@@ -47,4 +52,9 @@
   </ItemGroup>
   <Import Project="$(OpenConsoleDir)src\cppwinrt.build.post.props" />
   <Import Project="$(OpenConsoleDir)src\common.nugetversions.targets" />
+  <Target Name="CopyOpenConsoleProxy" AfterTargets="Build" Condition="'$(Configuration)'!='Fuzzing'">
+    <Copy SourceFiles="$(OpenConsoleCommonOutDir)OpenConsoleProxy.dll"
+          DestinationFolder="$(TargetDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
 </Project>

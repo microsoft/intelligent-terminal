@@ -2,6 +2,9 @@
 // Licensed under the MIT license.
 
 #include "pch.h"
+#include "TabStrip.h"
+#include "../inc/AgentPaneRestore.h"
+#include "../inc/ProfileSplitPolicy.h"
 #include "App.h"
 
 #include "TerminalPage.h"
@@ -66,10 +69,13 @@ namespace winrt::TerminalApp::implementation
         args.Handled(true);
     }
 
-    void TerminalPage::_HandleDuplicateTab(const IInspectable& /*sender*/,
+    void TerminalPage::_HandleDuplicateTab(const IInspectable& sender,
                                            const ActionEventArgs& args)
     {
-        _DuplicateFocusedTab();
+        if (const auto tab = _senderOrFocusedTab(sender))
+        {
+            _DuplicateTab(*tab);
+        }
         args.Handled(true);
     }
 
@@ -179,6 +185,18 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
+    void TerminalPage::_HandleNextSidebarTab(const IInspectable& /*sender*/,
+                                             const ActionEventArgs& args)
+    {
+        args.Handled(_SelectAdjacentSidebarTab(true));
+    }
+
+    void TerminalPage::_HandlePrevSidebarTab(const IInspectable& /*sender*/,
+                                             const ActionEventArgs& args)
+    {
+        args.Handled(_SelectAdjacentSidebarTab(false));
+    }
+
     void TerminalPage::_HandleSendInput(const IInspectable& sender,
                                         const ActionEventArgs& args)
     {
@@ -285,16 +303,66 @@ namespace winrt::TerminalApp::implementation
                 return;
             }
 
-            const auto& duplicateFromTab{ realArgs.SplitMode() == SplitType::Duplicate ? _GetFocusedTab() : nullptr };
-
             const auto& activeTab{ _senderOrFocusedTab(sender) };
+            auto contentArgs = realArgs.ContentArgs();
+            winrt::TerminalApp::Tab duplicateFromTab{ nullptr };
+            if (realArgs.SplitMode() == SplitType::Duplicate && activeTab)
+            {
+                duplicateFromTab = *activeTab;
+            }
+            if (realArgs.SplitMode() == SplitType::Profile && activeTab)
+            {
+                const auto decision = ::Microsoft::Terminal::ProfileSplits::Resolve(
+                    _settings, _SourceTerminalProfileForTab(activeTab), contentArgs);
+                if (decision.duplicate)
+                {
+                    duplicateFromTab = *activeTab;
+                }
+                else if (decision.target)
+                {
+                    if (decision.unavailable)
+                    {
+                        LOG_HR_MSG(E_INVALIDARG, "Configured default split profile is unavailable; using the global default");
+                        if (auto presenter{ _dialogPresenter.get() })
+                        {
+                            Controls::ContentDialog dialog;
+                            dialog.Title(winrt::box_value(RS_(L"SplitProfileUnavailableTitle")));
+                            dialog.Content(winrt::box_value(RS_(L"SplitProfileUnavailableMessage")));
+                            dialog.CloseButtonText(RS_(L"Ok"));
+                            presenter.ShowDialog(dialog);
+                        }
+                    }
+                    const auto terminalArgs = contentArgs.try_as<NewTerminalArgs>();
+                    NewTerminalArgs splitArgs{ terminalArgs ? terminalArgs.Copy().as<NewTerminalArgs>() : NewTerminalArgs{} };
+                    splitArgs.Profile(::Microsoft::Console::Utils::GuidToString(decision.target.Guid()));
+                    contentArgs = splitArgs;
+                }
+            }
 
-            _SplitPane(activeTab,
-                       realArgs.SplitDirection(),
-                       // This is safe, we're already filtering so the value is (0, 1)
-                       realArgs.SplitSize(),
-                       _MakePane(realArgs.ContentArgs(), duplicateFromTab));
-            args.Handled(true);
+            // A persisted agent pane replays as an ordinary splitPane action,
+            // but it cannot be built by `_MakePane`: the helper needs this
+            // run's master pipe and owner ids, and its agent has to be
+            // re-checked against policy rather than taken from saved state.
+            // Hand it to the spawn path, which does its own split.
+            if (const auto& terminalArgs{ realArgs.ContentArgs().try_as<NewTerminalArgs>() };
+                terminalArgs && !terminalArgs.ContentId() && ::Microsoft::Terminal::AgentPaneRestore::IsPaneType(terminalArgs.Type()))
+            {
+                _RestoreAgentPaneFromLayout(activeTab, terminalArgs, realArgs.SplitDirection(), realArgs.SplitSize());
+                args.Handled(true);
+                return;
+            }
+
+            contentArgs = _PrepareSplitDirectory(activeTab, contentArgs, duplicateFromTab != nullptr);
+            const auto previousSource = std::exchange(_sidebarLaunchSource,
+                                                      _isVerticalLayout && _isVerticalRailVisible && _startupActionReplayDepth == 0 ? "split" : "other");
+            auto restoreSource = wil::scope_exit([&]() noexcept { _sidebarLaunchSource = previousSource; });
+            const auto pane = _MakePane(contentArgs, duplicateFromTab);
+            restoreSource.reset();
+            args.Handled(_SplitPane(activeTab,
+                                    realArgs.SplitDirection(),
+                                    // This is safe, we're already filtering so the value is (0, 1)
+                                    realArgs.SplitSize(),
+                                    pane));
         }
     }
 
@@ -490,7 +558,6 @@ namespace winrt::TerminalApp::implementation
         if (args == nullptr)
         {
             LOG_IF_FAILED(_OpenNewTab(nullptr));
-            args.Handled(true);
         }
         else if (const auto& realArgs = args.ActionArgs().try_as<NewTabArgs>())
         {
@@ -500,16 +567,49 @@ namespace winrt::TerminalApp::implementation
                 return;
             }
 
-            LOG_IF_FAILED(_OpenNewTab(realArgs.ContentArgs()));
-            args.Handled(true);
+            // Agent restore records are not executable command lines, including
+            // legacy layouts that place one in a newTab action.
+            if (const auto& terminalArgs{ realArgs.ContentArgs().try_as<NewTerminalArgs>() };
+                terminalArgs && !terminalArgs.ContentId() && ::Microsoft::Terminal::AgentPaneRestore::IsPaneType(terminalArgs.Type()))
+            {
+                terminalArgs.Commandline({});
+                terminalArgs.SetContentType({});
+            }
+
+            const auto result = _OpenNewTab(realArgs.ContentArgs());
+            LOG_IF_FAILED(result);
+            args.Handled(result == S_OK);
         }
     }
 
-    void TerminalPage::_HandleSwitchToTab(const IInspectable& /*sender*/,
+    void TerminalPage::_HandleSwitchToTab(const IInspectable& sender,
                                           const ActionEventArgs& args)
     {
         if (const auto& realArgs = args.ActionArgs().try_as<SwitchToTabArgs>())
         {
+            if (const auto chord = sender.try_as<KeyChord>(); chord && _isVerticalLayout &&
+                                                             _IsPresentedTabSwitchChord(chord, realArgs.TabIndex()))
+            {
+                const auto map = _settings.ActionMap();
+                const auto command = map ? map.GetActionByKeyChord(chord) : nullptr;
+                const auto effectiveArgs = command && command.ActionAndArgs().Action() == ShortcutAction::SwitchToTab ?
+                                               command.ActionAndArgs().Args().try_as<SwitchToTabArgs>() :
+                                               nullptr;
+                if (!effectiveArgs || effectiveArgs.TabIndex() != realArgs.TabIndex())
+                {
+                    _SelectTab({ realArgs.TabIndex() });
+                    args.Handled(true);
+                    return;
+                }
+                const auto target = _EvaluateTabSwitchTarget(chord);
+                if (target && target->canonicalIndex < _tabs.Size() &&
+                    _GetTabImpl(_tabs.GetAt(target->canonicalIndex)).get() == target->identity)
+                {
+                    _SelectTab({ target->canonicalIndex });
+                }
+                args.Handled(true);
+                return;
+            }
             _SelectTab({ realArgs.TabIndex() });
             args.Handled(true);
         }
@@ -625,6 +725,13 @@ namespace winrt::TerminalApp::implementation
         args.Handled(res);
     }
 
+    void TerminalPage::_HandleToggleSidebar(const IInspectable& /*sender*/,
+                                            const ActionEventArgs& args)
+    {
+        _OnVerticalRailCollapseRequested(nullptr, nullptr);
+        args.Handled(true);
+    }
+
     void TerminalPage::_HandleToggleFocusMode(const IInspectable& /*sender*/,
                                               const ActionEventArgs& args)
     {
@@ -683,6 +790,8 @@ namespace winrt::TerminalApp::implementation
         {
             const auto p = LoadCommandPalette();
             const auto v = p.Visibility() == Visibility::Visible ? Visibility::Collapsed : Visibility::Visible;
+            // Prepare the next mode while hidden, including when this action closes the palette.
+            p.Visibility(Visibility::Collapsed);
             p.EnableCommandPaletteMode(realArgs.LaunchMode());
             p.Visibility(v);
             args.Handled(true);
@@ -734,15 +843,33 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_HandleOpenTabColorPicker(const IInspectable& sender,
                                                  const ActionEventArgs& args)
     {
-        if (const auto activeTab{ _senderOrFocusedTab(sender) })
+        const auto activeTab = _senderOrFocusedTab(sender);
+        uint32_t index{};
+        if (!activeTab || !_tabs.IndexOf(activeTab.as<TerminalApp::Tab>(), index))
         {
-            if (!_tabColorPicker)
-            {
-                _tabColorPicker = winrt::make<ColorPickupFlyout>();
-            }
-
-            activeTab->AttachColorPicker(_tabColorPicker);
+            args.Handled(false);
+            return;
         }
+        if (_IsTabListProjectionActive() && !_IsTabVisibleInProjection(activeTab))
+        {
+            args.Handled(false);
+            return;
+        }
+        const auto anchor = _isVerticalLayout ?
+                                winrt::get_self<TabStrip>(_tabStrip)->ColorPickerAnchorForTab(activeTab->TabViewItem()) :
+                                activeTab->TabViewItem().Header().try_as<FrameworkElement>();
+        if (!anchor || !anchor.IsLoaded() || !anchor.XamlRoot() ||
+            anchor.ActualWidth() <= 0 || anchor.ActualHeight() <= 0)
+        {
+            LOG_HR(E_UNEXPECTED);
+            args.Handled(false);
+            return;
+        }
+        if (!_tabColorPicker)
+        {
+            _tabColorPicker = winrt::make<ColorPickupFlyout>();
+        }
+        activeTab->AttachColorPicker(_tabColorPicker, anchor);
         args.Handled(true);
     }
 
@@ -775,6 +902,11 @@ namespace winrt::TerminalApp::implementation
     {
         if (const auto activeTab{ _senderOrFocusedTab(sender) })
         {
+            if (_IsTabListProjectionActive() && !_IsTabVisibleInProjection(activeTab))
+            {
+                args.Handled(false);
+                return;
+            }
             activeTab->ActivateTabRenamer();
         }
         args.Handled(true);
@@ -797,6 +929,11 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_HandleCloseOtherTabs(const IInspectable& /*sender*/,
                                              const ActionEventArgs& actionArgs)
     {
+        if (_IsTabListPositionOperationBlocked())
+        {
+            actionArgs.Handled(false);
+            return;
+        }
         if (const auto& realArgs = actionArgs.ActionArgs().try_as<CloseOtherTabsArgs>())
         {
             uint32_t index;
@@ -836,6 +973,11 @@ namespace winrt::TerminalApp::implementation
     void TerminalPage::_HandleCloseTabsAfter(const IInspectable& /*sender*/,
                                              const ActionEventArgs& actionArgs)
     {
+        if (_IsTabListPositionOperationBlocked())
+        {
+            actionArgs.Handled(false);
+            return;
+        }
         if (const auto& realArgs = actionArgs.ActionArgs().try_as<CloseTabsAfterArgs>())
         {
             uint32_t index;
@@ -869,13 +1011,29 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    void TerminalPage::_HandleTabSearch(const IInspectable& /*sender*/,
+    void TerminalPage::_HandleTabSearch(const IInspectable& sender,
                                         const ActionEventArgs& args)
     {
-        const auto p = LoadCommandPalette();
-        p.SetTabs(_tabs, _mruTabs);
-        p.EnableTabSearchMode();
-        p.Visibility(Visibility::Visible);
+        const auto previousKeyboardAction = std::exchange(_sidebarKeyboardAction, sender.try_as<KeyChord>() != nullptr);
+        const auto restoreKeyboardAction = wil::scope_exit([&]() noexcept { _sidebarKeyboardAction = previousKeyboardAction; });
+        if (_isVerticalLayout && _isVerticalRailVisible)
+        {
+            if (_isVerticalRailCollapsed)
+            {
+                _OnVerticalRailCollapseRequested(nullptr, nullptr);
+            }
+            if (!winrt::get_self<implementation::TabStrip>(_tabStrip)->FocusTabSearch())
+            {
+                LOG_HR(E_FAIL);
+            }
+        }
+        else
+        {
+            const auto p = LoadCommandPalette();
+            p.SetTabs(_tabs, _mruTabs);
+            p.EnableTabSearchMode();
+            p.Visibility(Visibility::Visible);
+        }
 
         args.Handled(true);
     }
@@ -885,6 +1043,11 @@ namespace winrt::TerminalApp::implementation
     {
         if (const auto& realArgs = actionArgs.ActionArgs().try_as<MoveTabArgs>())
         {
+            if (_IsTabSearchEffective() && realArgs.Window().empty())
+            {
+                actionArgs.Handled(false);
+                return;
+            }
             const auto moved = _MoveTab(_senderOrFocusedTab(sender), realArgs);
             actionArgs.Handled(moved);
         }
@@ -1687,9 +1850,51 @@ namespace winrt::TerminalApp::implementation
         args.Handled(true);
     }
 
-    void TerminalPage::_HandleOpenAgentSessions(const IInspectable& /*sender*/,
+    void TerminalPage::_HandleToggleSidebarAgentsOnly(const IInspectable& sender, const ActionEventArgs& args)
+    {
+        if (!_isVerticalLayout || !_isVerticalRailVisible || !_tabStrip)
+        {
+            args.Handled(false);
+            return;
+        }
+        const auto previousMethod = std::exchange(_sidebarViewMethod, sender.try_as<KeyChord>() ? "keyboard" : "action");
+        const auto restoreMethod = wil::scope_exit([&]() noexcept { _sidebarViewMethod = previousMethod; });
+        const auto filters = _tabStrip.SidebarFilters();
+        filters.ShowAgentsOnly(!filters.ShowAgentsOnly());
+        if (filters.ShowAgentsOnly() && _isVerticalRailCollapsed)
+        {
+            _OnVerticalRailCollapseRequested(nullptr, nullptr);
+        }
+        args.Handled(true);
+    }
+
+    void TerminalPage::_HandleToggleSidebarRecentAgentSessions(const IInspectable& sender, const ActionEventArgs& args)
+    {
+        if (!_isVerticalLayout || !_isVerticalRailVisible || !_tabStrip)
+        {
+            args.Handled(false);
+            return;
+        }
+        const auto previousMethod = std::exchange(_sidebarViewMethod, sender.try_as<KeyChord>() ? "keyboard" : "action");
+        const auto restoreMethod = wil::scope_exit([&]() noexcept { _sidebarViewMethod = previousMethod; });
+        const auto filters = _tabStrip.SidebarFilters();
+        filters.ShowRecentAgentSessions(!filters.ShowRecentAgentSessions());
+        if (filters.ShowRecentAgentSessions() && _isVerticalRailCollapsed)
+        {
+            _OnVerticalRailCollapseRequested(nullptr, nullptr);
+        }
+        args.Handled(true);
+    }
+
+    void TerminalPage::_HandleOpenAgentSessions(const IInspectable& sender,
                                                 const ActionEventArgs& args)
     {
+        if (_isVerticalLayout)
+        {
+            _HandleToggleSidebarRecentAgentSessions(sender, args);
+            return;
+        }
+
         OutputDebugStringW(L"[AgentPane] _HandleOpenAgentSessions called\n");
         const auto activeTabPre = _GetFocusedTabImpl();
         const auto agentPanePre = activeTabPre ? activeTabPre->FindAgentPane() : nullptr;
@@ -1726,7 +1931,7 @@ namespace winrt::TerminalApp::implementation
     }
 
     void TerminalPage::_HandleTriggerAutofix(const IInspectable& /*sender*/,
-                                              const ActionEventArgs& args)
+                                             const ActionEventArgs& args)
     {
         // Per-tab: read autofix state from the active tab's AgentPaneContent.
         const auto activeTab = _GetFocusedTabImpl();
@@ -1747,8 +1952,7 @@ namespace winrt::TerminalApp::implementation
         using AS = winrt::TerminalApp::implementation::AgentPaneContent::AutofixState;
         const auto state = impl->GetAutofixState();
         // Open or focus the active tab's agent pane (shared by Detected and
-        // Review). Opening it makes the helper observe pane_open=true and
-        // flip the bar to Idle on its own.
+        // Review). Opening the pane dismisses Review, not Detected.
         const auto openAgentPaneForReview = [&]() {
             const auto agentPane = activeTab->FindAgentPane();
             if (agentPane && !agentPane->IsHidden())
@@ -1804,8 +2008,8 @@ namespace winrt::TerminalApp::implementation
         }
         const std::filesystem::path desktop{ desktopRaw.get() };
         // Archive the WTA log *root* (`...\logs`), not the per-version subdir,
-        // so the bug report captures every version's logs plus the flat
-        // hook-trace.log — the whole `logs\` tree is tarred recursively below.
+        // so the bug report captures every version's logs — the whole `logs\`
+        // tree is tarred recursively below.
         const std::filesystem::path logsDir = ::IntelligentTerminal::LogDir();
         if (logsDir.empty())
         {
@@ -1821,7 +2025,12 @@ namespace winrt::TerminalApp::implementation
         SYSTEMTIME st{};
         GetLocalTime(&st);
         const auto zipName = fmt::format(L"intelligent-terminal-logs-{:04d}{:02d}{:02d}-{:02d}{:02d}{:02d}.zip",
-                                          st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+                                         st.wYear,
+                                         st.wMonth,
+                                         st.wDay,
+                                         st.wHour,
+                                         st.wMinute,
+                                         st.wSecond);
         const auto zipPath = desktop / zipName;
 
         // Resolve absolute paths to tar.exe and explorer.exe up-front so we
@@ -1843,15 +2052,16 @@ namespace winrt::TerminalApp::implementation
         // leaking an absolute path. argv[0] must still be present in lpCommandLine
         // even though lpApplicationName provides the executable.
         auto cmdline = fmt::format(LR"("{}" -a -c -f "{}" -C "{}" logs)",
-                                    tarExe.wstring(), zipPath.wstring(), logsDir.parent_path().wstring());
+                                   tarExe.wstring(),
+                                   zipPath.wstring(),
+                                   logsDir.parent_path().wstring());
 
         STARTUPINFOW si{};
         si.cb = sizeof(si);
         si.dwFlags = STARTF_USESHOWWINDOW;
         si.wShowWindow = SW_HIDE;
         PROCESS_INFORMATION pi{};
-        if (!CreateProcessW(tarExe.c_str(), cmdline.data(), nullptr, nullptr, FALSE,
-                            CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+        if (!CreateProcessW(tarExe.c_str(), cmdline.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
         {
             co_return;
         }
@@ -1943,12 +2153,9 @@ namespace winrt::TerminalApp::implementation
         const auto weak = get_weak();
         const auto dispatcher = Dispatcher();
 
-        // Snapshot WSL profile commandlines AND which non-WSL shells the user has
-        // profiles for, on the UI thread BEFORE we go background.
-        // _settings.AllProfiles() is an observable vector; iterating it
-        // concurrently with a settings reload would be unsafe.
-        const auto wslCommandlines = ShellIntegrationSweep::SnapshotWslCommandlines(_settings);
-        const auto shellPresence = ShellIntegrationSweep::SnapshotShellPresence(_settings);
+        const auto installShellIntegration = ShellIntegrationSweep::PrepareInstall(
+            _settings,
+            ShellIntegrationSweep::InstallTargets::All);
 
         co_await winrt::resume_background();
 
@@ -1989,7 +2196,7 @@ namespace winrt::TerminalApp::implementation
                 // Skipped shells are reported as success-already-installed
                 // so the all-installed / any-failure UI verdict below
                 // doesn't flag a missing shell as a failure.
-                const auto results = ShellIntegrationSweep::RunInstall(shellPresence, wslCommandlines);
+                const auto results = installShellIntegration(ShellIntegrationSweep::PowerShellPolicyCheck::Probe);
 
                 // Aggregate verdict across ALL four flavors (pwsh, WinPS,
                 // bash, every WSL distro). The earlier two-flavor version
@@ -2028,9 +2235,18 @@ namespace winrt::TerminalApp::implementation
 
                 allAlreadyInstalled = true; // becomes false on first non-alreadyInstalled below
 
-                if (shellPresence.pwsh)              { consider(results.pwsh,              L"PowerShell"); }
-                if (shellPresence.windowsPowerShell) { consider(results.windowsPowerShell, L"Windows PowerShell"); }
-                if (shellPresence.bash)              { consider(results.bash,              L"bash"); }
+                if (results.shellPresence.pwsh)
+                {
+                    consider(results.pwsh, L"PowerShell");
+                }
+                if (results.shellPresence.windowsPowerShell)
+                {
+                    consider(results.windowsPowerShell, L"Windows PowerShell");
+                }
+                if (results.shellPresence.bash)
+                {
+                    consider(results.bash, L"bash");
+                }
                 for (const auto& [distName, wslRes] : results.wsl)
                 {
                     consider(wslRes, L"WSL bash (" + distName + L")");
@@ -2167,7 +2383,8 @@ namespace winrt::TerminalApp::implementation
             // profile for. A user keeping only "Developer PowerShell
             // for VS" (which uses Windows PowerShell) and no pwsh
             // profile must not get pwsh integration written.
-            (void)ShellIntegrationSweep::RunInstall(shellPresence, wslCommandlines);
+            // GH#613: startup/settings reloads leave WSL to the lazy new-tab path.
+            (void)ShellIntegrationSweep::RunInstall(shellPresence, {}, ShellIntegrationSweep::InstallTargets::WindowsShells);
         }
         else
         {

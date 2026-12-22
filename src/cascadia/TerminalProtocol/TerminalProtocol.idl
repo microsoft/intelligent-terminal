@@ -43,6 +43,7 @@ namespace Microsoft.Terminal.Protocol
         // shell has not reported its identity.
         String Shell;
         String ShellVersion;
+        String NativeAgentProviderId;
     };
 
     struct PaneOutput
@@ -55,6 +56,17 @@ namespace Microsoft.Terminal.Protocol
         // (i.e., shell integration produced a parseable command boundary).
         // False when no marks were available — the client should fall
         // back to a line-count read of the same pane.
+        Boolean HasMarks;
+    };
+
+    struct PaneContext
+    {
+        PaneInfo Pane;
+        String Content;
+        String OutputSource;
+        String FallbackReason;
+        Int32 LineCount;
+        Boolean Truncated;
         Boolean HasMarks;
     };
 
@@ -87,6 +99,14 @@ namespace Microsoft.Terminal.Protocol
     {
         Boolean Authenticated;
         String ProtocolVersion;
+    };
+
+    struct ProfileInfo
+    {
+        Guid Id;
+        String Name;
+        Boolean IsDefault;
+        String AgentId;
     };
 
     // Callback interface — implemented by clients (e.g. wtcli) to receive
@@ -131,5 +151,12 @@ namespace Microsoft.Terminal.Protocol
 
         // Client-originated event publishing (agent → WT → listeners)
         void SendEvent(String eventJson);
+
+        // Appended in protocol 2.3. Resolves the explicit or effective source
+        // pane and captures bounded context in one operation.
+        PaneContext GetPaneContext(Guid sourceSessionId, Boolean hasExplicitSource, Int32 maxLines, Int32 maxCharacters);
+
+        // Appended in protocol 2.4.
+        ProfileInfo[] ListProfiles();
     }
 }

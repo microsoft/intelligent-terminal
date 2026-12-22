@@ -1,18 +1,39 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 import "TerminalTabStatus.idl";
+import "HighlightedTextControl.idl";
 
 namespace TerminalApp
 {
+    [bindable]
+    [default_interface] runtimeclass TabHeaderPresentation : Windows.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        String Title;
+        String SearchText;
+        Double RenamerMaxWidth;
+        TerminalTabStatus TabStatus;
+        String MetadataText;
+        String MetadataAutomationName;
+        String AutomationName;
+        TextHighlightColor MetadataHighlightColor;
+        IVector<HighlightedRun> MetadataHighlightRanges;
+        Object IconSource;
+        Boolean HasUnreadActivity;
+        Boolean UnreadActivityProjectedToPaneRows;
+        IVector<TextEllipsisRange> MetadataEllipsisRanges;
+    };
+
     delegate void TitleChangeRequestedArgs(String title);
 
     [default_interface] runtimeclass TabHeaderControl : Windows.UI.Xaml.Controls.UserControl, Windows.UI.Xaml.Data.INotifyPropertyChanged
     {
         String Title { get; set; };
+        String SearchText { get; set; };
         Double RenamerMaxWidth { get; set; };
 
         TabHeaderControl();
         void BeginRename();
+        void CancelRename();
 
         Boolean InRename { get; };
 
@@ -20,5 +41,20 @@ namespace TerminalApp
 
         event TitleChangeRequestedArgs TitleChangeRequested;
         event Windows.Foundation.TypedEventHandler<Object, Object> RenameEnded;
+
+        String MetadataText { get; set; };
+        String MetadataAutomationName { get; set; };
+        Boolean IsMetadataVisible { get; set; };
+
+        TabHeaderPresentation Presentation { get; set; };
+        Boolean ShowProgressRing { get; set; };
+        Boolean ShowPinnedIcon { get; set; };
+        TextHighlightColor MetadataHighlightColor { get; set; };
+        IVector<HighlightedRun> MetadataHighlightRanges { get; set; };
+        Windows.UI.Xaml.Visibility PaneRowsVisibility { get; set; };
+        Boolean IsTitleHighlighted { get; };
+        Windows.UI.Xaml.UIElement LeadingContent;
+        Windows.UI.Xaml.UIElement TrailingContent;
+        Windows.UI.Xaml.Visibility TitleVisibility;
     }
 }

@@ -8,8 +8,13 @@ setup.title.sign_in: "Vyžaduje sa prihlásenie"
 # %{agent} is replaced with the agent display name at runtime.
 setup.subtitle.copilot_missing: "Váš agent \"%{agent}\" nie je nainštalovaný. Postupujte podľa krokov nižšie a nainštalujte ho. Ak chcete zmeniť agenta, prejdite do Inteligentný Terminál Settings > Agent."
 setup.subtitle.agent_missing: "Váš agent \"%{agent}\" nie je nainštalovaný. Preinštalujte ho manuálne a skúste to znova. Ak chcete zmeniť agenta, prejdite do Inteligentný Terminál Settings > Agent."
-setup.subtitle.copilot_auth: "Váš agent \"%{agent}\" vyžaduje overenie. Postupujte podľa krokov nižšie a prihláste sa. Ak chcete zmeniť agenta, prejdite do Inteligentný Terminál Settings > Agent."
-setup.subtitle.agent_auth: "Váš agent \"%{agent}\" vyžaduje overenie. Prihláste sa cez agenta a potom vyberte nižšie \"Prihlásil/a som sa\". Ak chcete zmeniť agenta, prejdite do Inteligentný Terminál Settings > Agent."
+setup.subtitle.authentication_required: "Váš agent \"%{agent}\" vyžaduje overenie."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "Postupujte podľa krokov nižšie a prihláste sa."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "Prihláste sa cez agenta a potom vyberte nižšie \"Prihlásil/a som sa\"."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "Vyberte spôsob prihlásenia a pokračujte tu."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "Ak chcete zmeniť agenta, prejdite do Inteligentný Terminál Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "Nepodarilo sa spustiť agenta %{agent}."
+setup.subtitle.acp_missing: "Server ACP pre agenta %{agent} nie je nainštalovaný. Nainštaluje sa automaticky."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(Bude nainštalovaný automaticky)"
 setup.option.signin: "Prihlásiť sa do %{agent}"
 setup.option.retry_detection: "Skúsiť znova"
 setup.option.retry_auth: "Prihlásil/a som sa — skúsiť sa znova pripojiť"
+setup.option.retry_connection: "Skúsiť sa znova pripojiť"
 setup.status.installing: "Inštalácia..."
+setup.status.installing_copilot_cli: "Inštalácia GitHub Copilot CLI"
+setup.status.installing_acp: "Inštalácia ACP pre agenta %{agent}"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "Pripájanie k %{agent}"
 setup.status.install_failed: "Inštalácia zlyhala: "
 setup.status.installing_winget: " Inštalácia cez winget..."
+setup.error.install_start_failed: "Inštalačný program sa nepodarilo spustiť. Výberom možnosti \"Skúsiť znova\" to skúste znova."
+setup.error.install_timed_out: "Časový limit inštalácie vypršal. Pred spustením ďalšej inštalácie vyberte \"Skúsiť znova\"."
+setup.error.install_detection_timed_out: "Inštalácia sa dokončila, ale Copilot ešte nie je viditeľný. Výberom možnosti \"Skúsiť znova\" vykonajte ďalšiu kontrolu."
 
 # ── Auth flow (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - acronym, common usage across Microsoft localizations
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Doména GitHub Enterprise: "
 auth.enterprise_hint_footer: "  Enter na prihlásenie · Esc pre github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Stlačením Enter to skúste znova alebo Esc pre github.com. Bežné príčiny: nesprávne zadaná alebo nedostupná doména, kód s uplynutou platnosťou alebo chýbajúci prístup Copilot na tomto hostiteľovi."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Stlačením Enter to skúste znova alebo Esc na návrat."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "Dokončite prihlásenie v prehliadači. Stlačením Esc zrušíte čakanie."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "Prehliadač sa neotvoril? Použite tento odkaz na prihlásenie. O: otvoriť · Y: kopírovať."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "Prehliadač sa nepodarilo otvoriť. Otvorte odkaz na prihlásenie manuálne."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "Odkaz na prihlásenie sa nepodarilo skopírovať. Vyberte ho a skopírujte manuálne."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "Prihlásenie sa nedokončilo včas. Keď budete pripravení, skúste to znova."  # Sign-in wait timeout; the user can retry later.
 
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Premýšľam..."
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "Vitajte v Inteligentný Terminál!"
-chat.welcome_disclaimer: "Inteligentný Terminál používa AI. Skontrolujte chyby."
+chat.welcome_disclaimer: "Inteligentný Terminál používa AI."
 chat.plan_header: "Plán:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "Automaticky diagnostikované nedávne zlyhanie príkazu"
 chat.turn_canceled: "(zrušené)"
 chat.turn_executed: "→ vykonané: %{title}"
+# Trvalé označenia kategórií nástrojov zobrazené za značkou stavu a pred predmetom.
+chat.tool_kind.run: "Spustenie"
+chat.tool_kind.insert: "Vložiť"
+chat.tool_kind.read: "Čítanie"
+chat.tool_kind.search: "Hľadanie"
+chat.tool_kind.edit: "Úprava"
+chat.tool_kind.delete: "Odstránenie"
+chat.tool_kind.move: "Presun"
+chat.tool_kind.fetch: "Načítanie"
+chat.tool_kind.think: "Premýšľanie"
+chat.tool_kind.mode: "Režim"
+chat.tool_kind.other: "Nástroj"
 
 # ── Input placeholders (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "Opýtajte sa čokoľvek, / pre príkazy.."  # {Locked="/"}
@@ -106,23 +135,73 @@ agent.install.launch_failed: "Failed to launch winget: %{error}"
 agent.install.winget_exited: "winget exited unexpectedly: %{error}"
 agent.install.winget_failed_code: "winget install failed (exit code %{code})"
 agent.install.unsupported: "Automatic install not supported for %{agent}"
+agent.install.acp_failed: "Nepodarilo sa nainštalovať server ACP pre agenta %{agent}: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "Uistite sa, že %{name} je nainštalovaný a je v PATH."  # {Locked="PATH"}
 
 # ── Agents view (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "Načítava sa..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - key combinations, do not translate
 agents.footer_hint: "(↑ ↓ na navigáciu • Enter na spustenie relácie • Esc na ukončenie • F5 na obnovenie • / na vyhľadávanie)"
-agents.status.active: "Aktívny"
+agents.status.active: "Pracuje"
 agents.status.waiting_for_input: "Čaká na vstup"
 agents.status.error: "Chyba"
 agents.status.idle: "Nečinný"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "Dokončené"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "Používa sa"
 
 # ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. zobraziť/skryť panel agenta • Ctrl+Shift+/ zobraziť/skryť reláciu agenta)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "Správy v rade: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "Správy v rade: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "Rad je plný. Zadaný text sa zachoval."
+queue.enqueued: "Správa bola pridaná do radu."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "Zrušené správy v rade: %{count}. Môžete odoslať novú správu."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "Správy v rade patria do tejto konverzácie. Pred zmenou relácie alebo konfigurácie ich odošlite alebo zahoďte."
+queue.paused_header: "Pozastavené: %{count} čakajúcich; neodosielajú sa automaticky"  # Pinned heading: automatic sending is stopped
+queue.recall: "Vrátiť poslednú"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "Odoslať zostávajúce"  # Button: resume sending pending requests
+queue.discard: "Zahodiť zostávajúce"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "Pred vrátením požiadavky z radu odošlite alebo vymažte aktuálny koncept."
+queue.enqueued_paused: "Pridané do zastaveného radu. Spustite ho voľbou Odoslať zostávajúce."
+queue.resubmit: "Vyžaduje opätovné odoslanie"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "Čakajúce požiadavky sa zatiaľ nedajú odoslať. Vyriešte problém s pripojením alebo dokončite aktívnu interakciu; vráťte požiadavky na opravu s uplynutou platnosťou a znova ich odošlite."
+queue.stopped: "Automatické odosielanie bolo zastavené. Čakajúce požiadavky používateľa boli zachované."
+queue.capture_failed: "Nepodarilo sa zachovať kontext chyby: %{error}"
+queue.auto: "Automatická oprava"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "Zhromažďovanie údajov pre automatickú opravu vyžaduje explicitne určený zdrojový panel."
+queue.snapshot_source_unavailable: "Zdrojový panel %{pane} pre automatickú opravu nie je dostupný."
+queue.snapshot_shell_unavailable: "Zdrojový panel %{pane} pre automatickú opravu nemá kontext prostredia shell."
+queue.snapshot_cwd_unavailable: "Zdrojový panel %{pane} pre automatickú opravu nemá pracovný adresár."
+queue.snapshot_output_unavailable: "Zdrojový panel %{pane} pre automatickú opravu nemá čitateľný výstup."
+queue.snapshot_context_changed: "Príkaz v zdrojovom paneli %{pane} sa zmenil skôr, než bolo možné zachovať kontext jeho chyby."
+
 # ── Connection state ────────────────────────────────────────────────────────
-connection.starting: "Spúšťanie agenta..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "Príprava pripojenia k agentovi..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "Reštartovanie agenta..."
 connection.reconnecting: "Opätovné pripájanie..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "Pripájanie k lokálnemu koordinátorovi..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "Inicializácia pripojenia k agentovi..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "Overovanie prihlásenia používateľa k agentovi..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "Čítanie zoznamu relácií..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "Vytváranie relácie agenta..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "Nastavovanie modelu relácie: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (obnovovanie %{session_id})"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "Pripájanie k agentovi…"
 connection.lost: "Pripojenie k agentovi sa stratilo. Zadaním /restart sa znova pripojíte."  # {Locked="/restart"}
 
@@ -143,8 +222,8 @@ system.resuming_session: "Obnovuje sa relácia %{session_id}..."
 system.unknown_command: "Neznámy príkaz \"%{command}\" — odoslaný ako výzva. Zoznam zobrazíte zadaním /help."  # {Locked="/help"}
 system.busy_use_stop: "Počkajte, kým sa aktuálna výzva dokončí, alebo najprv použite /stop."  # {Locked="/stop"}
 system.cannot_focus_session: "Nedá sa zamerať relácia %{session_id}: vyzerá ako živá, ale zatiaľ nie je naviazaný žiadny GUID tably. Skúste to o chvíľu znova."
-system.cannot_resume_no_load_session: "Nedá sa obnoviť v table agenta: %{agent} neohlásil schopnosť ACP `loadSession`. Stlačením Enter (bez Shift) namiesto toho obnovíte v novej terminálovej table."  # {Locked="ACP","loadSession","Enter","Shift"}
-system.cannot_resume_no_resume_flag: "Nedá sa obnoviť relácia %{agent}: tento agent nemá príznak v štýle `--resume`. Stlačte Shift+Enter a skúste obnoviť v table agenta cez ACP."  # {Locked="--resume","Shift","Enter","ACP"}
+system.cannot_resume_no_load_session: "Nedá sa obnoviť v table agenta: %{agent} neohlásil schopnosť ACP `loadSession`."  # {Locked="ACP","loadSession"}
+system.cannot_resume_no_resume_flag: "Nedá sa obnoviť relácia %{agent}: tento agent nemá príznak v štýle `--resume`."  # {Locked="--resume"}
 system.cannot_resume_unknown_agent: "Nedá sa obnoviť relácia %{session_id}: jej zdrojový agent nie je tejto zostave WTA známy."
 system.cannot_resume_phantom_via_flag: "Nedá sa obnoviť relácia %{agent} %{session_id}: bola spustená, ale nikdy nenazbierala žiadnu konverzáciu, takže samotný %{agent} by obnovenie odmietol. Riadok sa odstraňuje."
 system.cannot_resume_phantom_via_load: "Nedá sa obnoviť relácia %{agent} %{session_id}: bola spustená, ale nikdy nenazbierala žiadnu konverzáciu, takže %{agent} by načítanie odmietol. Riadok sa odstraňuje."
@@ -186,7 +265,7 @@ hooks.marketplace_path_stale: "⚠ marketplace path stale"
 hooks.installed_but_disabled: "⚠ installed but disabled"
 hooks.not_installed: "✗ not installed"
 hooks.uninstall_skipped: "skipped (CLI not on PATH)"
-hooks.install_attempted: "wt-agent-hooks install attempted (idempotent). Run `wta hooks status` to inspect the result. Trace log: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks installed for %{clis}"
 
 # ── Relative time + date formatting (src/ui/agents_view.rs) ─────────────────
 # rust-i18n has no CLDR plural support; Rust selects singular vs. other.
@@ -215,8 +294,21 @@ system.agent_switch_unavailable: "Prepínanie agentov nie je k dispozícii mimo 
 
 # ── Model picker (/model) ───────────────────────────────────────────────────
 commands.model.summary: "Vyberte model pre túto tablu (/model <id> na priame prepnutie)"  # {Locked="/model","<id>"}
+commands.config.summary: "Nakonfigurujte tuto reláciu agenta"  # Agent means an AI coding agent; shown for the /config command. {Locked="/config"}
 commands.move.summary: "Presunúť panel agenta pre túto kartu (/move <position>)"  # {Locked="/move","<position>"}
 model_picker.title: "Vybrať model (↑ ↓ • Enter • Esc)"  # {Locked="↑","↓","Enter","Esc"}
 system.no_models: "Pripojený agent neohlásil žiadne vybrateľné modely."
 system.model_set: "Model pre túto tablu je nastavený na %{model}."  # {Locked="%{model}"}
+
+# ── Session configuration picker (src/ui/config_popup.rs) ───────────────────
+# {Locked="↑","↓","Enter","Esc","ACP"} - key names and protocol name
+config_picker.title: "Konfigurácia relácie (↑ ↓ • Enter • Esc)"
+# Shown when /config is used but the AI agent exposed no ACP select options.
+system.no_config_options: "Pripojený agent nenabídol žiadne konfigurateľné možnosti relácie."
+# {option} is an Agent-provided option name; {error} is the ACP error.
+system.config_update_failed: "Obnovenie %{option} zlyhalo: %{error}"
+system.yolo_disable_pending: "poskytovateľ nepotvrdil požadovaný neprivilegovaný stav relácie"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: Automatické schvaľovanie je zakázané politikou vašej organizácie."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "Neznámy model %{model} — zadaním /model zobrazíte dostupný zoznam."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "V prihlasovacom prostredí distribúcie %{distro} sa nepodarilo nájsť \"%{agent}\". Skontrolujte inštaláciu, PATH a profil shellu tohto používateľa Linuxu a skúste to znova."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

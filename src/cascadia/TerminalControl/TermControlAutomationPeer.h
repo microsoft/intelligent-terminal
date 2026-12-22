@@ -28,7 +28,7 @@ Modifications:
 
 #pragma once
 
-#include "ControlInteractivity.h"
+#include "TermControl.h"
 #include "TermControlAutomationPeer.g.h"
 #include "../types/TermControlUiaProvider.hpp"
 #include "../types/IUiaEventDispatcher.h"
@@ -36,8 +36,6 @@ Modifications:
 
 namespace winrt::Microsoft::Terminal::Control::implementation
 {
-    struct TermControl;
-
     struct TermControlAutomationPeer :
         public TermControlAutomationPeerT<TermControlAutomationPeer>,
         ::Microsoft::Console::Types::IUiaEventDispatcher
@@ -51,6 +49,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         void SetControlPadding(const Core::Padding padding);
         void RecordKeyEvent(const WORD vkey);
         void Close();
+        Control::InteractivityAutomationPeer InteractivityPeer() const noexcept { return _contentAutomationPeer; }
 
 #pragma region FrameworkElementAutomationPeer
         hstring GetClassNameCore() const;

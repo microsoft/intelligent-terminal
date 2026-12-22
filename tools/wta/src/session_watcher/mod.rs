@@ -11,6 +11,7 @@ pub mod classify_claude;
 pub mod classify_codex;
 pub mod classify_copilot;
 pub mod classify_gemini;
+pub(crate) mod copilot_status;
 pub mod discover;
 
 use std::collections::HashMap;
@@ -85,10 +86,7 @@ pub fn process_change(path: &Path, progress: &mut HashMap<PathBuf, Progress>) ->
             if entry.gemini_key.is_none() {
                 entry.gemini_key = read_gemini_session_id(path);
             }
-            let key = entry
-                .gemini_key
-                .clone()
-                .unwrap_or_else(|| disc.key.clone());
+            let key = entry.gemini_key.clone().unwrap_or_else(|| disc.key.clone());
 
             let from = entry.offset;
             let Ok((text, len)) = read_appended(path, from) else {
@@ -145,7 +143,7 @@ pub fn process_change(path: &Path, progress: &mut HashMap<PathBuf, Progress>) ->
                 // ignored and drop everything: it inherits the parent's history,
                 // so tracking it would duplicate the parent's row.
                 if matches!(disc.cli, CliSource::Codex)
-                    && crate::history_loader::codex_record_is_subagent_meta(&val)
+                    && classify_codex::record_is_subagent_meta(&val)
                 {
                     entry.ignored = true;
                     return Vec::new();
@@ -157,7 +155,11 @@ pub fn process_change(path: &Path, progress: &mut HashMap<PathBuf, Progress>) ->
                     _ => Vec::new(),
                 };
                 for event in events {
-                    out.push(Emitted { cli: disc.cli.clone(), key: disc.key.clone(), event });
+                    out.push(Emitted {
+                        cli: disc.cli.clone(),
+                        key: disc.key.clone(),
+                        event,
+                    });
                 }
             }
         }
@@ -255,9 +257,7 @@ fn read_gemini_session_id(path: &Path) -> Option<String> {
 /// (ReadDirectoryChangesW) can coalesce/drop the event for a turn's final write
 /// (e.g. Codex `task_complete`), which may briefly leave a fallback row on its
 /// last status until the next file write; that imperfection is acceptable for a
-/// fallback. The watcher now only supplies STATUS to #266 born-bound rows (it
-/// no longer surfaces user-typed sessions); those rows end via their pane's
-/// `PaneClosed` event, not a pid poll.
+/// fallback.
 pub fn watch(tx: Sender<Emitted>) -> notify::Result<()> {
     use notify::{RecursiveMode, Watcher};
 
@@ -380,8 +380,15 @@ mod tests {
             .write_all(b"_end\",\"data\":{\"turnId\":\"0\"}}\n")
             .unwrap();
         let second = process_change(&path, &mut progress);
-        assert_eq!(second.len(), 1, "the completed record must now classify (not be lost)");
-        assert!(matches!(second[0].event, SessionEvent::ToolCompleted { .. }));
+        assert_eq!(
+            second.len(),
+            1,
+            "the completed record must now classify (not be lost)"
+        );
+        assert!(matches!(
+            second[0].event,
+            SessionEvent::ToolCompleted { .. }
+        ));
     }
 
     #[test]
@@ -468,7 +475,11 @@ mod tests {
 
         let mut progress = HashMap::new();
         let out = process_change(&path, &mut progress);
-        assert!(out.is_empty(), "subagent rollout must emit nothing, got {:?}", out);
+        assert!(
+            out.is_empty(),
+            "subagent rollout must emit nothing, got {:?}",
+            out
+        );
 
         // Even after the subagent does work, it stays ignored.
         std::fs::OpenOptions::new()

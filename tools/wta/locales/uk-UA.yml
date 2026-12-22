@@ -8,8 +8,13 @@ setup.title.sign_in: "Потрібен вхід"
 # %{agent} замінюється на відображуване ім'я агента під час виконання.
 setup.subtitle.copilot_missing: "Ваш агент \"%{agent}\" не встановлено. Виконайте наведені нижче кроки, щоб його встановити. Щоб змінити агента, перейдіть до Інтелектуальний Термінал Settings > Agent."
 setup.subtitle.agent_missing: "Ваш агент \"%{agent}\" не встановлено. Перевстановіть його вручну та повторіть спробу. Щоб змінити агента, перейдіть до Інтелектуальний Термінал Settings > Agent."
-setup.subtitle.copilot_auth: "Ваш агент \"%{agent}\" потребує автентифікації. Виконайте наведені нижче кроки для входу. Щоб змінити агента, перейдіть до Інтелектуальний Термінал Settings > Agent."
-setup.subtitle.agent_auth: "Ваш агент \"%{agent}\" потребує автентифікації. Увійдіть через агента та виберіть \"Я увійшов\" нижче. Щоб змінити агента, перейдіть до Інтелектуальний Термінал Settings > Agent."
+setup.subtitle.authentication_required: "Ваш агент \"%{agent}\" потребує автентифікації."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "Виконайте наведені нижче кроки для входу."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "Увійдіть через агента та виберіть \"Я увійшов\" нижче."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "Виберіть спосіб входу, щоб продовжити тут."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "Щоб змінити агента, перейдіть до Інтелектуальний Термінал Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "Не вдалося запустити %{agent}."
+setup.subtitle.acp_missing: "Сервер ACP для %{agent} не встановлено. Його буде встановлено автоматично."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(Буде встановлено автоматич�
 setup.option.signin: "Увійти в %{agent}"
 setup.option.retry_detection: "Спробувати знову"
 setup.option.retry_auth: "Я увійшов — спробувати підключитися знову"
+setup.option.retry_connection: "Спробувати підключитися знову"
 setup.status.installing: "Встановлення..."
+setup.status.installing_copilot_cli: "Інсталяція GitHub Copilot CLI"
+setup.status.installing_acp: "Інсталяція ACP для %{agent}"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "Підключення до %{agent}"
 setup.status.install_failed: "Помилка встановлення: "
 setup.status.installing_winget: " Встановлення через winget..."
+setup.error.install_start_failed: "Не вдалося запустити інсталятор. Виберіть \"Спробувати знову\", щоб повторити спробу."
+setup.error.install_timed_out: "Час очікування інсталяції минув. Перш ніж запускати іншу інсталяцію, виберіть \"Спробувати знову\"."
+setup.error.install_detection_timed_out: "Інсталяцію завершено, але Copilot ще не відображається. Виберіть \"Спробувати знову\", щоб перевірити ще раз."
 
 # ── Потік автентифікації (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - абревіатура, не перекладати
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Домен GitHub Enterprise: "
 auth.enterprise_hint_footer: "  Enter, щоб увійти · Esc для github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Натисніть Enter, щоб спробувати знову, або Esc для github.com. Поширені причини: неправильно введений або недоступний домен, прострочений код або відсутність доступу Copilot на цьому хості."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Натисніть Enter, щоб спробувати знову, або Esc, щоб повернутися."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "Завершіть вхід у браузері. Натисніть Esc, щоб скасувати очікування."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "Браузер не відкрився? Скористайтеся цим посиланням для входу. O: відкрити · Y: копіювати."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "Не вдалося відкрити браузер. Відкрийте посилання для входу вручну."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "Не вдалося скопіювати посилання для входу. Виділіть і скопіюйте його вручну."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "Вхід не завершився вчасно. Спробуйте ще раз, коли будете готові."  # Sign-in wait timeout; the user can retry later.
 
 # ── Перегляд чату (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Думаю…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "Ласкаво просимо до Інтелектуальний Термінал!"
-chat.welcome_disclaimer: "Інтелектуальний Термінал використовує AI. Перевіряйте помилки."
+chat.welcome_disclaimer: "Інтелектуальний Термінал використовує AI."
 chat.plan_header: "План:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "Автоматично діагностовано нещодавню помилку команди"
 chat.turn_canceled: "(скасовано)"
 chat.turn_executed: "→ виконано: %{title}"
+# Постійні мітки категорій інструментів, що відображаються після маркера стану та перед об’єктом дії.
+chat.tool_kind.run: "Запуск"
+chat.tool_kind.insert: "Вставити"
+chat.tool_kind.read: "Читання"
+chat.tool_kind.search: "Пошук"
+chat.tool_kind.edit: "Редагування"
+chat.tool_kind.delete: "Видалення"
+chat.tool_kind.move: "Переміщення"
+chat.tool_kind.fetch: "Отримання"
+chat.tool_kind.think: "Міркування"
+chat.tool_kind.mode: "Режим"
+chat.tool_kind.other: "Інструмент"
 
 # ── Заповнювачі введення (src/ui/input.rs) ────────────────────────────────────────────
 input.placeholder.connected: "Запитайте будь-що, / для команд.."  # {Locked="/"}
@@ -106,23 +135,73 @@ agent.install.launch_failed: "Не вдалося запустити winget: %{e
 agent.install.winget_exited: "winget завершився несподівано: %{error}"
 agent.install.winget_failed_code: "Встановлення winget не вдалося (код завершення %{code})"
 agent.install.unsupported: "Автоматичне встановлення не підтримується для %{agent}"
+agent.install.acp_failed: "Не вдалося встановити сервер ACP для %{agent}: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "Переконайтеся, що %{name} встановлено та є в PATH."  # {Locked="PATH"}
 
 # ── Перегляд агентів (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "Завантаження..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - комбінації клавіш, не перекладати
 agents.footer_hint: "(↑ ↓ навігація • Enter запустити сеанс • Esc вихід • F5 оновити • / шукати)"
-agents.status.active: "Активний"
+agents.status.active: "Працює"
 agents.status.waiting_for_input: "Очікування введення"
 agents.status.error: "Помилка"
 agents.status.idle: "Бездіяльний"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "Завершено"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "Використовується"
 
 # ── Підказка привітання макету (src/ui/layout.rs) ──────────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. — показати/сховати панель агента • Ctrl+Shift+/ — показати/сховати сеанс агента)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "Повідомлень у черзі: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "Повідомлень у черзі: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "Чергу заповнено. Введений текст збережено."
+queue.enqueued: "Повідомлення додано до черги."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "Скасовано повідомлень у черзі: %{count}. Ви можете надіслати нове повідомлення."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "Повідомлення в черзі належать до цієї розмови. Надішліть або видаліть їх, перш ніж змінювати сеанс чи конфігурацію."
+queue.paused_header: "Призупинено: %{count} в очікуванні; не надсилаються автоматично"  # Pinned heading: automatic sending is stopped
+queue.recall: "Повернути останній"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "Надіслати решту"  # Button: resume sending pending requests
+queue.discard: "Видалити решту"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "Надішліть або очистьте поточну чернетку, перш ніж повертати запит із черги."
+queue.enqueued_paused: "Додано до зупиненої черги. Виберіть «Надіслати решту», щоб запустити її."
+queue.resubmit: "Потрібне повторне надсилання"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "Запити в очікуванні поки що не можна надіслати. Усуньте проблему з підключенням або завершіть активну взаємодію; поверніть прострочені запити на виправлення й надішліть їх повторно."
+queue.stopped: "Автоматичне надсилання зупинено. Запити користувача в очікуванні збережено."
+queue.capture_failed: "Не вдалося зберегти контекст помилки: %{error}"
+queue.auto: "Автоматичне виправлення"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "Для збирання даних автоматичного виправлення потрібно явно вказати вихідну панель."
+queue.snapshot_source_unavailable: "Вихідна панель %{pane} для автоматичного виправлення недоступна."
+queue.snapshot_shell_unavailable: "Вихідна панель %{pane} для автоматичного виправлення не має контексту оболонки."
+queue.snapshot_cwd_unavailable: "Вихідна панель %{pane} для автоматичного виправлення не має робочого каталогу."
+queue.snapshot_output_unavailable: "Вихідна панель %{pane} для автоматичного виправлення не має доступних для читання вихідних даних."
+queue.snapshot_context_changed: "Команда у вихідній панелі %{pane} змінилася, перш ніж вдалося зберегти контекст її помилки."
+
 # ── Стан підключення ────────────────────────────────────────────────────────────
-connection.starting: "Запуск агента..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "Підготовка підключення до агента..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "Перезапуск агента..."
 connection.reconnecting: "Перепідключення..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "Підключення до локального координатора..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "Ініціалізація підключення до агента..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "Автентифікація користувача в агента..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "Читання списку сеансів..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "Створення сеансу агента..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "Налаштування моделі сеансу: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (відновлення %{session_id})"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "Підключення до агента…"
 connection.lost: "Підключення до агента втрачено. Введіть /restart, щоб підключитися знову."  # {Locked="/restart"}
 
@@ -143,8 +222,8 @@ system.resuming_session: "Відновлення сеансу %{session_id}..."
 system.unknown_command: "Невідома команда \"%{command}\" — надіслано як запит. Введіть /help, щоб переглянути список."  # {Locked="/help"}
 system.busy_use_stop: "Дочекайтеся завершення поточного запиту або спочатку скористайтеся /stop."  # {Locked="/stop"}
 system.cannot_focus_session: "Не вдається сфокусувати сеанс %{session_id}: він виглядає активним, але GUID панелі ще не прив’язано. Спробуйте ще раз за мить."
-system.cannot_resume_no_load_session: "Не вдається відновити в панелі агента: %{agent} не оголосив можливість ACP `loadSession`. Натисніть Enter (без Shift), щоб натомість відновити в новій панелі термінала."  # {Locked="ACP","loadSession","Enter","Shift"}
-system.cannot_resume_no_resume_flag: "Не вдається відновити сеанс %{agent}: цей агент не має прапорця в стилі `--resume`. Натисніть Shift+Enter, щоб спробувати відновити всередині панелі агента через ACP."  # {Locked="--resume","Shift","Enter","ACP"}
+system.cannot_resume_no_load_session: "Не вдається відновити в панелі агента: %{agent} не оголосив можливість ACP `loadSession`."  # {Locked="ACP","loadSession"}
+system.cannot_resume_no_resume_flag: "Не вдається відновити сеанс %{agent}: цей агент не має прапорця в стилі `--resume`."  # {Locked="--resume"}
 system.cannot_resume_unknown_agent: "Не вдається відновити сеанс %{session_id}: його вихідний агент невідомий цій збірці WTA."
 system.cannot_resume_phantom_via_flag: "Не вдається відновити сеанс %{agent} %{session_id}: його було запущено, але в ньому не накопичилося жодної розмови, тому сам %{agent} відхилив би відновлення. Рядок видаляється."
 system.cannot_resume_phantom_via_load: "Не вдається відновити сеанс %{agent} %{session_id}: його було запущено, але в ньому не накопичилося жодної розмови, тому %{agent} відхилив би завантаження. Рядок видаляється."
@@ -186,7 +265,7 @@ hooks.marketplace_path_stale: "⚠ Застарілий шлях до marketplac
 hooks.installed_but_disabled: "⚠ Встановлено, але вимкнено"
 hooks.not_installed: "✗ Не встановлено"
 hooks.uninstall_skipped: "Пропущено (CLI не в PATH)"
-hooks.install_attempted: "Спроба встановлення wt-agent-hooks (ідемпотентно). Виконайте `wta hooks status` для перевірки результату. Журнал трасування: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks встановлено для %{clis}"
 
 # ── Relative time + date formatting (src/ui/agents_view.rs) ─────────────────
 # rust-i18n has no CLDR plural support; Rust selects singular vs. other.
@@ -215,8 +294,21 @@ system.agent_switch_unavailable: "Перемикання агентів недо
 
 # ── Model picker (/model) ───────────────────────────────────────────────────
 commands.model.summary: "Виберіть модель для цієї панелі (/model <id> для прямого перемикання)"  # {Locked="/model","<id>"}
+commands.config.summary: "Налаштувати цей сеанс агента"  # Agent means an AI coding agent; shown for the /config command. {Locked="/config"}
 commands.move.summary: "Перемістити панель агента цієї вкладки (/move <position>)"  # {Locked="/move","<position>"}
 model_picker.title: "Виберіть модель (↑ ↓ • Enter • Esc)"  # {Locked="↑","↓","Enter","Esc"}
 system.no_models: "Підключений агент не оголосив жодної моделі, яку можна вибрати."
 system.model_set: "Модель для цієї панелі встановлено на %{model}."  # {Locked="%{model}"}
+
+# ── Session configuration picker (src/ui/config_popup.rs) ───────────────────
+# {Locked="↑","↓","Enter","Esc","ACP"} - key names and protocol name
+config_picker.title: "Конфігурація сеансу (↑ ↓ • Enter • Esc)"
+# Shown when /config is used but the AI agent exposed no ACP select options.
+system.no_config_options: "Підключений агент не оголосив жодного налаштовуваного параметра сеансу."
+# {option} is an Agent-provided option name; {error} is the ACP error.
+system.config_update_failed: "Не вдалося оновити %{option}: %{error}"
+system.yolo_disable_pending: "постачальник не підтвердив потрібний непривілейований стан сеансу"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: Автоматичне схвалення вимкнено політикою вашої організації."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "Невідома модель %{model} — введіть /model, щоб переглянути доступний список."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "Не вдалося знайти \"%{agent}\" у середовищі входу %{distro}. Перевірте встановлення, PATH і профіль оболонки цього користувача Linux, а потім спробуйте ще раз."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

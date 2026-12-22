@@ -4,12 +4,12 @@ Frequently asked questions about the current release of Intelligent Terminal. So
 
 ## 1. Why is the first-run experience (FRE) taking so long, or failing?
 
-Depending on which agent you pick, the first-run setup may need to download dependencies — [`winget`](https://learn.microsoft.com/windows/package-manager/winget/) is used to install GitHub Copilot CLI and (when needed) Node.js LTS, `npm install -g` fetches the bring-your-own agent CLIs, and `npx` fetches the ACP wrapper for Claude and Codex on first launch. On slow, throttled, or unreliable networks any of these downloads can take **more than 10 minutes**, and on intermittent connections they can fail outright.
+Depending on which agent you pick, the first-run setup may need to download Node.js LTS, install session hooks, or configure shell integration. GitHub Copilot CLI installation is deferred to the agent pane so it cannot block FRE completion. On slow, throttled, or unreliable systems the remaining setup operations can still take time or fail.
 
 **Workaround:**
 
 - Make sure you're on a stable, unrestricted internet connection before running the FRE.
-- If the FRE fails or times out, you can install the missing dependencies manually by following [`installing-dependencies.md`](./installing-dependencies.md), then re-open Intelligent Terminal — the FRE will detect what's already installed and skip those steps.
+- If the FRE fails or times out, you can install the missing Node or integration dependencies manually by following [`installing-dependencies.md`](./installing-dependencies.md), then retry. If Copilot is missing, finish its setup from the agent pane after entering the terminal.
 
 ## 2. What Windows version does Intelligent Terminal require?
 
@@ -19,18 +19,18 @@ The package manifest sets `MinVersion="10.0.19041.0"` (Windows 10, version 2004)
 
 ## 3. I installed a new agent CLI after the FRE — why isn't it tracked in agent session management?
 
-You completed the FRE with one agent (say, Copilot), then later installed Claude or Codex (or another bring-your-own ACP-compatible CLI) and switched the **agent pane** to it in Settings. The agent pane may not work, or **agent session management** doesn't track its sessions.
+You completed the FRE with one agent (say, Copilot), then later installed Claude or Codex and switched the **agent pane** to it in Settings.
 
-The FRE only sets up the session-tracking hooks for the agents you went through it with. Agents installed *after* the FRE need a one-time manual setup. (The ACP wrapper itself is auto-fetched on demand via `npx`, so there is no wrapper "install" to run — see [Step 3.2.3](./installing-dependencies.md#step-323--acp-wrapper-no-install-action-required) / [Step 3.3.3](./installing-dependencies.md#step-333--acp-wrapper-no-install-action-required) — but you do need to make sure the prerequisites the wrapper depends on are in place.)
+The FRE installs session-tracking hooks only for the selected agent when it has a bundled hook integration. With **Session management** enabled, Intelligent Terminal automatically installs or updates those hooks for newly detected supported Windows CLIs when `wta-master` starts and when you select a different built-in agent. Antigravity requires the separate `agy` CLI for its shell-session hooks; the ACP server alone does not provide that CLI.
 
-**Workaround:**
+If the new agent is not tracked:
 
 1. **Make sure the prerequisites are in place.** Follow the steps in [`installing-dependencies.md`](./installing-dependencies.md) that match your agent — install Node.js LTS and the agent's own CLI (via `npm install -g <package>`):
    - Claude: [Steps 3.2.1 – 3.2.3](./installing-dependencies.md#32-claude-code-bring-your-own) — Intelligent Terminal launches Claude through an ACP wrapper that is fetched automatically via `npx` on first launch.
    - Codex: [Steps 3.3.1 – 3.3.3](./installing-dependencies.md#33-openai-codex-bring-your-own) — same wrapper-via-`npx` pattern as Claude.
    - Gemini: [Section 3.4](./installing-dependencies.md#34-gemini-cli-bring-your-own) — Gemini speaks ACP natively, so no wrapper is needed; just install the CLI itself.
 
-2. **Re-install the session-tracking hooks.** Open Intelligent Terminal **Settings → Agent**, scroll to the **Agent session tracking (hooks)** row ("Track sessions across agents. Required for agent session management."), expand it, and click the **Install hooks** button next to *Install agent hook script*. This wires the newly installed CLI into agent session management so its sessions show up in the panel.
+2. Open a fresh Intelligent Terminal window so the new CLI is on `PATH`, confirm **Settings → Agent → Sessions** is on, and select the new built-in agent. Automatic reconciliation runs in the background. For manual repair, run `wta hooks install --cli <agent>`.
 
 ## 4. Can I use a custom ACP-compatible agent (Qwen, Cline, Goose, Cursor, …)?
 
@@ -43,7 +43,33 @@ Yes. Intelligent Terminal can drive any agent CLI that implements the [Agent Cli
 
 You must install and authenticate the agent CLI yourself first (Intelligent Terminal does not install bring-your-own agents — see [`installing-dependencies.md`](./installing-dependencies.md) for the pattern).
 
-**Limitation:** **Agent session management does not yet work for custom agents.** Session-tracking hooks ship for Copilot, Claude, Codex, Gemini, and OpenCode. Other custom agent sessions will not appear in the agent session management panel even after you install hooks; the agent pane and delegate flows themselves still work normally.
+**Limitation:** **Agent session management does not yet work for custom agents.** Session-tracking hooks ship for Copilot, Claude, Codex, Gemini, OpenCode, and Antigravity. Other custom agent sessions will not appear in the agent session management panel even after you install hooks; the agent pane and delegate flows themselves still work normally.
+
+## Can I use Google Antigravity on Windows or WSL?
+
+Antigravity is a built-in ACP provider on both Windows and WSL. Installing `agy`
+alone is not sufficient: install the separate official ACP archive and keep its
+server and companion executable together on `PATH`. Windows uses
+`agy_acp_server.exe`; a WSL distro uses `agy_acp_server.par --uid=`.
+See [the setup instructions](./installing-dependencies.md#google-antigravity-acp-windows-and-wsl).
+
+Complete the authentication offered by the agent pane. An ordinary CLI login is
+not a substitute for selecting the ACP server's authentication method. Models and
+configuration choices come from the connected server, rather than a hard-coded
+model list or `agy --model` flags.
+
+The separately installed `agy` CLI supports interactive delegation, `--conversation`
+resume and session-tracking hooks. Windows hook setup uses `wta hooks install --cli
+antigravity`; install the packaged plugin separately inside WSL with `agy plugin
+install`. Its agent-pane connection uses the same shared ACP and per-tab
+source-routing paths as the other providers.
+
+The CLI and ACP server use separate conversation stores. Known CLI sessions can
+resume through the CLI and saved layouts preserve their Windows/WSL source, but the
+ACP history API cannot discover cold-start CLI history. Hook tracking begins with
+the first model invocation; fully idle completion and provider errors update the
+session, while shell/pane lifecycle supplies exit detection. Shared Terminal BYOK
+configuration and provider-private quota statistics are not supported.
 
 ## 5. Why does the Model dropdown stay greyed out / show "default" after I change agents?
 

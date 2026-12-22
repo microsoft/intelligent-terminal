@@ -126,7 +126,12 @@ impl ShellManager {
         args.push("--".to_string());
         if !config.env.is_empty() {
             args.push("env".to_string());
-            args.extend(config.env.iter().map(|(name, value)| format!("{name}={value}")));
+            args.extend(
+                config
+                    .env
+                    .iter()
+                    .map(|(name, value)| format!("{name}={value}")),
+            );
         }
         args.push(config.command);
         args.extend(config.args);
@@ -171,9 +176,7 @@ impl ShellManager {
         params.insert("background".into(), true.into());
 
         if let Ok(active) = self.wt_get_active_pane().await {
-            if let Some(profile) =
-                crate::coordinator::resolve_agent_profile(None, Some(&active))
-            {
+            if let Some(profile) = crate::coordinator::resolve_agent_profile(None, Some(&active)) {
                 params.insert("profile".into(), profile.into());
             }
         }
@@ -481,6 +484,13 @@ impl ShellManager {
             .ok_or_else(|| anyhow::anyhow!("No Windows Terminal channel available"))
     }
 
+    pub async fn wt_publish_event(
+        &self,
+        event: serde_json::Value,
+    ) -> anyhow::Result<serde_json::Value> {
+        self.wt()?.request("publish", event).await
+    }
+
     /// List all WT windows.
     pub async fn wt_list_windows(&self) -> anyhow::Result<serde_json::Value> {
         self.wt()?
@@ -516,7 +526,26 @@ impl ShellManager {
         title: Option<&str>,
         profile: Option<&str>,
     ) -> anyhow::Result<serde_json::Value> {
+        self.wt_create_tab_with_background(commandline, cwd, title, profile, false, None)
+            .await
+    }
+
+    pub async fn wt_create_tab_with_background(
+        &self,
+        commandline: Option<&str>,
+        cwd: Option<&str>,
+        title: Option<&str>,
+        profile: Option<&str>,
+        background: bool,
+        native_agent_provider_id: Option<&str>,
+    ) -> anyhow::Result<serde_json::Value> {
         let mut params = serde_json::Map::new();
+        if let Some(provider) = native_agent_provider_id {
+            params.insert("native_agent_provider_id".into(), provider.into());
+        }
+        if background {
+            params.insert("background".into(), true.into());
+        }
         if let Some(cmd) = commandline {
             params.insert("commandline".into(), cmd.into());
         }
@@ -529,9 +558,15 @@ impl ShellManager {
         if let Some(p) = profile {
             params.insert("profile".into(), p.into());
         }
-        self.wt()?
-            .request("create_tab", serde_json::Value::Object(params))
+        self.wt_create_tab_request(serde_json::Value::Object(params))
             .await
+    }
+
+    pub(crate) async fn wt_create_tab_request(
+        &self,
+        params: serde_json::Value,
+    ) -> anyhow::Result<serde_json::Value> {
+        self.wt()?.request("create_tab", params).await
     }
 
     /// Split an existing pane. Returns the raw response JSON.
@@ -543,8 +578,12 @@ impl ShellManager {
         direction: Option<&str>,
         size: Option<f64>,
         profile: Option<&str>,
+        native_agent_provider_id: Option<&str>,
     ) -> anyhow::Result<serde_json::Value> {
         let mut params = serde_json::Map::new();
+        if let Some(provider) = native_agent_provider_id {
+            params.insert("native_agent_provider_id".into(), provider.into());
+        }
         params.insert("session_id".into(), pane_id.into());
         if let Some(cmd) = commandline {
             params.insert("commandline".into(), cmd.into());
@@ -600,15 +639,30 @@ impl ShellManager {
     /// from a pane. Returns an empty `content` string if shell integration
     /// (OSC 133) is not active or no prompt has completed yet — callers
     /// should fall back to `wt_read_pane_output` in that case.
-    pub async fn wt_read_last_prompt(
-        &self,
-        pane_id: &str,
-    ) -> anyhow::Result<serde_json::Value> {
+    pub async fn wt_read_last_prompt(&self, pane_id: &str) -> anyhow::Result<serde_json::Value> {
         let params = serde_json::json!({
             "session_id": pane_id,
             "source": "last_prompt",
         });
         self.wt()?.request("read_pane_output", params).await
+    }
+
+    /// Resolve an explicit source pane, or the effective active pane when no
+    /// source is provided, and capture bounded context in one wtcli request.
+    pub async fn wt_get_pane_context(
+        &self,
+        pane_id: Option<&str>,
+        max_lines: u32,
+        max_chars: usize,
+    ) -> anyhow::Result<serde_json::Value> {
+        let mut params = serde_json::json!({
+            "max_lines": max_lines,
+            "max_chars": max_chars,
+        });
+        if let Some(pane_id) = pane_id {
+            params["session_id"] = pane_id.into();
+        }
+        self.wt()?.request("get_pane_context", params).await
     }
 
     /// Switch focus to a pane (switching tab if needed).
@@ -632,11 +686,10 @@ mod tests {
 
     #[test]
     fn wsl_source_wraps_terminal_command_cwd_and_environment() {
-        let manager = ShellManager::new().with_agent_source(
-            crate::agent_source::AgentSource::Wsl {
+        let manager =
+            ShellManager::new().with_agent_source(crate::agent_source::AgentSource::Wsl {
                 distro: "Ubuntu".to_string(),
-            },
-        );
+            });
         let wrapped = manager
             .prepare_terminal_config(TerminalConfig {
                 command: "bash".to_string(),
@@ -668,11 +721,10 @@ mod tests {
 
     #[test]
     fn wsl_source_rejects_windows_terminal_cwd() {
-        let manager = ShellManager::new().with_agent_source(
-            crate::agent_source::AgentSource::Wsl {
+        let manager =
+            ShellManager::new().with_agent_source(crate::agent_source::AgentSource::Wsl {
                 distro: "Ubuntu".to_string(),
-            },
-        );
+            });
         let error = manager
             .prepare_terminal_config(TerminalConfig {
                 command: "bash".to_string(),
@@ -683,5 +735,4 @@ mod tests {
             .expect_err("Windows cwd must not leak into a WSL tool request");
         assert!(error.to_string().contains("non-Linux terminal cwd"));
     }
-
 }

@@ -94,7 +94,7 @@ MSBuild picks up `wta.exe` automatically from the Cargo output via a `<Content>`
 - x64: `tools\wta\target\x86_64-pc-windows-msvc\release\wta.exe`
 - ARM64: `tools\wta\target\aarch64-pc-windows-msvc\release\wta.exe`
 
-> **Always pass `--target` explicitly.** The wapproj's `<Content>` items prefer `tools\wta\target\<triple>\release\wta.exe` over the bare `tools\wta\target\release\wta.exe` fallback. If a stale binary exists at the explicit-target path (e.g., from a previous `--target` build), a bare `cargo build --release` writes to a different directory and MSBuild silently packages the stale one. Using `--target` for both arches keeps the two paths symmetric and avoids the trap. 0.7.0.0 and 0.7.0.1 were burned by this.
+> **Always pass `--target` explicitly.** For x86, use `i686-pc-windows-msvc`. Debug packages require `debug` instead of `release` (omit `--release`). MSBuild fails if the matching artifact is absent. A host-target build does not refresh an existing explicit-target binary.
 
 > **Always re-run cargo even if you think source didn't change.** Cargo's incremental check is fast (~seconds for a no-op) and serves as cheap insurance against the "wta source did change but I forgot" footgun that bit 0.7.0.12.
 
@@ -229,15 +229,15 @@ Built by [`build\scripts\New-WtaLocalInstaller.ps1`](../build/scripts/New-WtaLoc
 | `-Destination` | `artifacts\local-installer` | Output directory |
 | `-BuildTerminal` | (off) | Build Terminal MSIX from source before packaging |
 | `-SkipWtaBuild` | (off) | Skip Rust build; requires `-WtaExePath` |
-| `-WtaExePath` | (auto) | Path to pre-built `wta.exe` |
+| `-WtaExePath` | (auto) | Path to pre-built `wta.exe`; with `-BuildTerminal` it must be the matching explicit-target output |
 | `-TerminalMsix` | (auto-detect) | Override path to Terminal MSIX |
 | `-XamlAppx` | (auto-detect) | Override path to XAML dependency |
 
 ### What it does
 
-1. Locates (or builds) the Terminal MSIX and XAML dependency
-2. Runs [`New-UnpackagedTerminalDistribution.ps1`](../build/scripts/New-UnpackagedTerminalDistribution.ps1) to extract the MSIX into a portable layout
-3. Builds `wta.exe` (Rust, release, static CRT) for the target platform
+1. Builds `wta.exe` (Rust, static CRT) for the requested platform and configuration unless `-SkipWtaBuild` is set
+2. Locates (or builds) the Terminal MSIX and XAML dependency
+3. Runs [`New-UnpackagedTerminalDistribution.ps1`](../build/scripts/New-UnpackagedTerminalDistribution.ps1) to extract the MSIX into a portable layout
 4. Injects `wta.exe`, `wtcli.exe`, and prompt templates into the layout
 5. Creates `payload.zip` from the layout
 6. Builds the Rust bootstrap EXE ([`installer\bootstrap\`](../installer/bootstrap/))

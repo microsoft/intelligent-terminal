@@ -1,6 +1,8 @@
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
 use ratatui::prelude::Modifier;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use unicode_width::UnicodeWidthStr;
 
@@ -14,6 +16,7 @@ struct Point {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SelectionKind {
+    All,
     Linear,
     Word,
     Lines,
@@ -38,16 +41,97 @@ struct ClickRecord {
 #[derive(Default)]
 pub(crate) struct TextSelection {
     buffer: Option<Buffer>,
+    click_buffer: Option<Buffer>,
     selection: Option<Selection>,
     last_click: Option<ClickRecord>,
+    copied: bool,
+    pub(crate) transcript: Option<crate::transcript_selection::Selection>,
+    transcript_click: Option<crate::transcript_selection::ClickToken>,
+    transcript_click_released_at: Option<Instant>,
 }
 
 impl TextSelection {
+    pub(crate) fn select_all(&mut self) {
+        self.transcript = None;
+        self.transcript_click = None;
+        self.copied = false;
+        let Some(buffer) = self.buffer.as_ref() else {
+            self.clear();
+            return;
+        };
+        let area = buffer.area;
+        let Some(focus_x) = area
+            .x
+            .checked_add(area.width)
+            .and_then(|right| right.checked_sub(1))
+        else {
+            self.clear();
+            return;
+        };
+        let Some(focus_y) = area
+            .y
+            .checked_add(area.height)
+            .and_then(|bottom| bottom.checked_sub(1))
+        else {
+            self.clear();
+            return;
+        };
+        let selection = Selection {
+            anchor: Point {
+                x: area.x,
+                y: area.y,
+            },
+            focus: Point {
+                x: focus_x,
+                y: focus_y,
+            },
+            kind: SelectionKind::All,
+            moved: true,
+            atomic: true,
+        };
+        if selected_text(buffer, selection).is_some_and(|text| !text.is_empty()) {
+            self.click_buffer = None;
+            self.selection = Some(selection);
+            self.last_click = None;
+        } else {
+            self.clear();
+        }
+    }
+
     pub(crate) fn handle_mouse(&mut self, mouse: MouseEvent) -> Option<String> {
-        self.handle_mouse_at(mouse, Instant::now())
+        self.handle_mouse_at(mouse, tokio::time::Instant::now().into_std())
     }
 
     fn handle_mouse_at(&mut self, mouse: MouseEvent, now: Instant) -> Option<String> {
+        if !matches!(mouse.kind, MouseEventKind::Down(MouseButton::Left)) {
+            if let Some(selection) = &mut self.transcript {
+                match mouse.kind {
+                    MouseEventKind::Drag(MouseButton::Left) => {
+                        if selection.is_dragging() {
+                            selection.update(mouse.column, mouse.row);
+                            self.copied = false;
+                            if selection.moved() {
+                                self.last_click = None;
+                                self.click_buffer = None;
+                                self.transcript_click = None;
+                            }
+                        }
+                    }
+                    MouseEventKind::Up(MouseButton::Left) => {
+                        selection.update(mouse.column, mouse.row);
+                        selection.stop();
+                        if !selection.moved() {
+                            self.selection = None;
+                        }
+                    }
+                    _ => {}
+                }
+                return None;
+            }
+        } else {
+            self.transcript = None;
+            self.transcript_click_released_at = None;
+        }
         let point = self
             .buffer
             .as_ref()
@@ -55,11 +139,22 @@ impl TextSelection {
 
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
+                self.copied = false;
                 let Some(point) = point else {
                     self.clear();
                     return None;
                 };
                 let click_count = self.register_click(point, now);
+                if click_count == 1 {
+                    self.transcript_click = None;
+                    self.click_buffer = self.buffer.clone();
+                } else if let Some(buffer) = self
+                    .click_buffer
+                    .as_ref()
+                    .filter(|_| self.transcript_click.is_none())
+                {
+                    self.buffer = Some(buffer.clone());
+                }
                 let buffer = self.buffer.as_ref()?;
                 self.selection = Some(match click_count {
                     2 => {
@@ -90,6 +185,7 @@ impl TextSelection {
                 None
             }
             MouseEventKind::Drag(MouseButton::Left) => {
+                self.copied = false;
                 let Some(point) = point else {
                     return None;
                 };
@@ -101,6 +197,7 @@ impl TextSelection {
                 }
                 if self.selection.is_some_and(|selection| selection.moved) {
                     self.last_click = None;
+                    self.click_buffer = None;
                 }
                 None
             }
@@ -123,20 +220,191 @@ impl TextSelection {
     }
 
     pub(crate) fn selected_text(&self) -> Option<String> {
+        if let Some(selection) = &self.transcript {
+            return selection.selected_text();
+        }
         let buffer = self.buffer.as_ref()?;
         let selection = self.selection?;
         selected_text(buffer, selection).filter(|text| !text.is_empty())
     }
 
+    pub(crate) fn has_selection_or_gesture(&self) -> bool {
+        self.transcript.as_ref().map_or_else(
+            || self.selection.is_some(),
+            |selection| selection.is_selection_or_gesture(),
+        )
+    }
+
+    pub(crate) fn attach_transcript(
+        &mut self,
+        document: Arc<crate::transcript_selection::Document>,
+        area: Rect,
+        offset: usize,
+        column: u16,
+        row: u16,
+    ) {
+        if !area.contains((column, row).into()) {
+            return;
+        }
+        if self.click_count().unwrap_or(1) > 1 {
+            if let Some(selection) = self.transcript_click.as_ref().and_then(|token| {
+                token.selection(
+                    document.clone(),
+                    area,
+                    offset,
+                    (column, row),
+                    self.click_count().unwrap_or(1),
+                )
+            }) {
+                self.transcript = Some(selection);
+                return;
+            }
+            tracing::debug!(target: "text_selection", "painted multi-click target changed; starting a new gesture");
+            if let Some(click) = &mut self.last_click {
+                click.count = 1;
+            }
+            let point = Point { x: column, y: row };
+            self.selection = Some(Selection {
+                anchor: point,
+                focus: point,
+                kind: SelectionKind::Linear,
+                moved: false,
+                atomic: false,
+            });
+            self.click_buffer = self.buffer.clone();
+        }
+        let Some(mut selection) =
+            crate::transcript_selection::Selection::new(document, area, offset, column, row)
+        else {
+            if area.contains((column, row).into()) {
+                self.clear();
+            }
+            return;
+        };
+        self.transcript_click = self.click_buffer.as_ref().and_then(|buffer| {
+            let point = point_in_buffer(buffer, column, row)?;
+            let (start, end) = word_bounds(buffer, point);
+            selection.click_token(((start.x, start.y), (end.x, end.y)))
+        });
+        if let Some(legacy) = self.selection {
+            match legacy.kind {
+                SelectionKind::Word => selection.select_cells(
+                    (legacy.anchor.x, legacy.anchor.y),
+                    (legacy.focus.x, legacy.focus.y),
+                ),
+                SelectionKind::Lines => {
+                    selection.select_cells((area.x, row), (area.right().saturating_sub(1), row))
+                }
+                _ => {}
+            }
+        }
+        self.transcript = Some(selection);
+    }
+
+    pub(crate) fn cancel_drag(&mut self) {
+        if let Some(selection) = &mut self.transcript {
+            selection.stop();
+        }
+    }
+
+    pub(crate) fn scroll_transcript(&mut self, delta: isize) -> Option<usize> {
+        let selection = self.transcript.as_mut()?;
+        let offset = selection.scroll(delta);
+        if selection.is_dragging() {
+            self.copied = false;
+        }
+        self.selection = None;
+        self.click_buffer = None;
+        self.last_click = None;
+        self.transcript_click = None;
+        self.transcript_click_released_at = None;
+        Some(offset)
+    }
+
+    pub(crate) fn advance_transcript(&mut self) {
+        if self.transcript_click_expired() {
+            self.clear();
+        } else if let Some(selection) = &mut self.transcript {
+            selection.tick();
+        }
+    }
+
+    fn transcript_click_expired(&self) -> bool {
+        self.transcript
+            .as_ref()
+            .is_some_and(|selection| selection.click_expired())
+            || (self.transcript.is_none()
+                && self.transcript_click.is_some()
+                && self
+                    .transcript_click_released_at
+                    .or_else(|| self.last_click.map(|click| click.at))
+                    .is_some_and(|at| {
+                        tokio::time::Instant::now().into_std().duration_since(at)
+                            >= MULTI_CLICK_WINDOW
+                    }))
+    }
+
+    pub(crate) fn transcript_needs_redraw(&self) -> bool {
+        self.transcript_click_expired()
+            || self
+                .transcript
+                .as_ref()
+                .is_some_and(|selection| selection.needs_redraw())
+    }
+
+    pub(crate) fn has_released_transcript_click(&self) -> bool {
+        self.transcript
+            .as_ref()
+            .is_some_and(|selection| !selection.is_dragging() && !selection.moved())
+    }
+
+    pub(crate) fn release_transcript_click(&mut self) {
+        self.transcript = None;
+        self.transcript_click_released_at = Some(tokio::time::Instant::now().into_std());
+    }
+
+    pub(crate) fn restore_transcript_click_revision(
+        &mut self,
+        revision: crate::transcript_entities::Revision,
+    ) {
+        if let Some(token) = &mut self.transcript_click {
+            token.restore_revision(revision);
+        }
+    }
+
+    pub(crate) fn end_transcript_click_action(&mut self) {
+        self.release_transcript_click();
+    }
+
+    pub(crate) fn click_count(&self) -> Option<u8> {
+        self.last_click.map(|click| click.count)
+    }
+
+    pub(crate) fn was_copied(&self) -> bool {
+        self.copied
+    }
+
+    pub(crate) fn mark_copied(&mut self) {
+        self.copied = true;
+    }
+
     pub(crate) fn clear(&mut self) {
+        self.click_buffer = None;
         self.selection = None;
         self.last_click = None;
+        self.copied = false;
+        self.transcript = None;
+        self.transcript_click = None;
+        self.transcript_click_released_at = None;
     }
 
     /// Capture the unmodified frame for text extraction, then paint the
     /// selection overlay onto the frame that will be flushed.
     pub(crate) fn snapshot_and_render(&mut self, buffer: &mut Buffer) {
         self.buffer = Some(buffer.clone());
+        if self.transcript.is_some() {
+            return;
+        }
         let Some(selection) = self.selection else {
             return;
         };
@@ -203,13 +471,21 @@ fn normalize_wide_cell_x(buffer: &Buffer, x: u16, y: u16) -> u16 {
 
 fn selection_contains(selection: Selection, buffer: &Buffer, point: Point) -> bool {
     let area = buffer.area;
-    let min_y = selection.anchor.y.min(selection.focus.y);
-    let max_y = selection.anchor.y.max(selection.focus.y);
+    let (min_y, max_y) = if selection.kind == SelectionKind::All {
+        (area.y, area.y.saturating_add(area.height).saturating_sub(1))
+    } else {
+        (
+            selection.anchor.y.min(selection.focus.y),
+            selection.anchor.y.max(selection.focus.y),
+        )
+    };
     if point.y < min_y || point.y > max_y {
         return false;
     }
     match selection.kind {
-        SelectionKind::Lines => point.x >= area.x && point.x < area.x.saturating_add(area.width),
+        SelectionKind::All | SelectionKind::Lines => {
+            point.x >= area.x && point.x < area.x.saturating_add(area.width)
+        }
         SelectionKind::Word => {
             let min_x = selection.anchor.x.min(selection.focus.x);
             let max_x = selection.anchor.x.max(selection.focus.x);
@@ -235,12 +511,26 @@ fn selection_contains(selection: Selection, buffer: &Buffer, point: Point) -> bo
 fn selected_text(buffer: &Buffer, selection: Selection) -> Option<String> {
     let area = buffer.area;
     let right = area.x.checked_add(area.width)?.checked_sub(1)?;
-    let (start, end) = ordered_points(selection.anchor, selection.focus);
+    let bottom = area.y.checked_add(area.height)?.checked_sub(1)?;
+    let (start, end) = if selection.kind == SelectionKind::All {
+        (
+            Point {
+                x: area.x,
+                y: area.y,
+            },
+            Point {
+                x: right,
+                y: bottom,
+            },
+        )
+    } else {
+        ordered_points(selection.anchor, selection.focus)
+    };
 
     let mut rows = Vec::new();
     for y in start.y..=end.y {
         let (min_x, max_x) = match selection.kind {
-            SelectionKind::Lines => (area.x, right),
+            SelectionKind::All | SelectionKind::Lines => (area.x, right),
             SelectionKind::Word => (start.x, end.x),
             SelectionKind::Linear if start.y == end.y => (start.x, end.x),
             SelectionKind::Linear if y == start.y => (start.x, right),
@@ -260,6 +550,11 @@ fn selected_text(buffer: &Buffer, selection: Selection) -> Option<String> {
             }
         }
         rows.push(row.trim_end_matches(char::is_whitespace).to_string());
+    }
+    if selection.kind == SelectionKind::All {
+        while rows.last().is_some_and(String::is_empty) {
+            rows.pop();
+        }
     }
     Some(rows.join("\r\n"))
 }
@@ -345,7 +640,7 @@ fn cell_class(buffer: &Buffer, x: u16, y: u16) -> CellClass {
 mod tests {
     use super::*;
     use crossterm::event::KeyModifiers;
-    use ratatui::prelude::{Line, Rect};
+    use ratatui::prelude::{Line, Rect, Style};
 
     fn buffer() -> Buffer {
         Buffer::with_lines([
@@ -369,6 +664,91 @@ mod tests {
         let mut buffer = buffer();
         selection.snapshot_and_render(&mut buffer);
         selection
+    }
+
+    #[test]
+    fn select_all_extracts_and_highlights_the_current_frame() {
+        let mut state = seeded_selection();
+        state.select_all();
+
+        assert_eq!(
+            state.selected_text().as_deref(),
+            Some("alpha beta\r\ngamma delta\r\n宽字 ok")
+        );
+
+        let mut rendered = buffer();
+        state.snapshot_and_render(&mut rendered);
+        assert!(rendered
+            .content
+            .iter()
+            .all(|cell| cell.modifier.contains(Modifier::REVERSED)));
+    }
+
+    #[test]
+    fn select_all_omits_trailing_empty_rows() {
+        let mut state = TextSelection::default();
+        let mut frame = Buffer::empty(Rect::new(0, 0, 8, 3));
+        frame.set_string(0, 0, "visible", Style::default());
+        state.snapshot_and_render(&mut frame);
+
+        state.select_all();
+
+        assert_eq!(state.selected_text().as_deref(), Some("visible"));
+    }
+
+    #[test]
+    fn copied_selection_state_resets_on_select_all_mouse_down_drag_and_clear() {
+        let mut state = seeded_selection();
+        for kind in [
+            None,
+            Some(MouseEventKind::Down(MouseButton::Left)),
+            Some(MouseEventKind::Drag(MouseButton::Left)),
+        ] {
+            state.mark_copied();
+            assert!(state.was_copied());
+            if let Some(kind) = kind {
+                state.handle_mouse(mouse(kind, 1, 0, KeyModifiers::NONE));
+            } else {
+                state.select_all();
+            }
+            assert!(!state.was_copied());
+        }
+        state.mark_copied();
+        state.clear();
+        assert!(!state.was_copied());
+        assert!(state.selected_text().is_none());
+    }
+
+    #[test]
+    fn select_all_tracks_the_latest_frame_snapshot() {
+        let mut state = TextSelection::default();
+        let mut initial = Buffer::empty(Rect::new(0, 0, 4, 1));
+        initial.set_string(0, 0, "old", Style::default());
+        state.snapshot_and_render(&mut initial);
+        state.select_all();
+
+        let mut latest = Buffer::empty(Rect::new(0, 0, 8, 2));
+        latest.set_string(0, 0, "new row", Style::default());
+        latest.set_string(0, 1, "second", Style::default());
+        state.snapshot_and_render(&mut latest);
+
+        assert_eq!(state.selected_text().as_deref(), Some("new row\r\nsecond"));
+        assert!(latest
+            .content
+            .iter()
+            .all(|cell| cell.modifier.contains(Modifier::REVERSED)));
+    }
+
+    #[test]
+    fn select_all_rejects_an_empty_frame() {
+        let mut state = TextSelection::default();
+        let mut frame = Buffer::empty(Rect::new(0, 0, 4, 2));
+        state.snapshot_and_render(&mut frame);
+
+        state.select_all();
+
+        assert!(state.selection.is_none());
+        assert!(state.selected_text().is_none());
     }
 
     #[test]
@@ -405,10 +785,7 @@ mod tests {
             ),
             None
         );
-        assert_eq!(
-            state.selected_text().as_deref(),
-            Some("beta\r\ngamma")
-        );
+        assert_eq!(state.selected_text().as_deref(), Some("beta\r\ngamma"));
     }
 
     #[test]
@@ -479,10 +856,7 @@ mod tests {
             ),
             now,
         );
-        assert_eq!(
-            state.selected_text().as_deref(),
-            Some("beta\r\ngamma")
-        );
+        assert_eq!(state.selected_text().as_deref(), Some("beta\r\ngamma"));
     }
 
     #[test]
@@ -553,10 +927,7 @@ mod tests {
             ),
             now,
         );
-        assert_eq!(
-            state.selected_text().as_deref(),
-            Some("beta\r\ngam")
-        );
+        assert_eq!(state.selected_text().as_deref(), Some("beta\r\ngam"));
     }
 
     #[test]
@@ -697,11 +1068,9 @@ mod tests {
         let mut rendered = buffer();
         state.snapshot_and_render(&mut rendered);
         assert!(rendered[(0, 0)].modifier.contains(Modifier::REVERSED));
-        assert!(
-            !state.buffer.as_ref().unwrap()[(0, 0)]
-                .modifier
-                .contains(Modifier::REVERSED)
-        );
+        assert!(!state.buffer.as_ref().unwrap()[(0, 0)]
+            .modifier
+            .contains(Modifier::REVERSED));
     }
 
     #[test]

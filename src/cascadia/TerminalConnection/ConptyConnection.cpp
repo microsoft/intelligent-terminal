@@ -9,7 +9,9 @@
 
 #include "CTerminalHandoff.h"
 #include "../../types/inc/utils.hpp"
+#include "../inc/CmdShellIntegration.h"
 #include "../inc/IntelligentTerminalPaths.h"
+#include "../inc/TerminalProtocolEnvironment.h"
 
 #include "ConptyConnection.g.cpp"
 
@@ -53,7 +55,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             nullptr,
             nullptr));
 
-        auto cmdline{ wil::ExpandEnvironmentStringsW<std::wstring>(_commandline.c_str()) }; // mutable copy -- required for CreateProcessW
+        std::wstring cmdline{ _commandline }; // mutable copy -- required for CreateProcessW
         auto environment = _initialEnv;
 
         {
@@ -69,32 +71,46 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             // in other terminals that launch the same shell.
             environment.as_map().insert_or_assign(L"INTELLIGENT_TERMINAL", L"1");
 
-            // Protocol server credentials — read from the Terminal process env
-            // (set by WindowEmperor::_initializeProtocolServer). These must be
-            // injected here because regenerate() builds _initialEnv from the
-            // registry, not the process environment block.
+            // Directory hook integrations may write diagnostics into.
+            //
+            // Two consumers, with different lifetimes. The pre-0.1.5 PowerShell
+            // bridge wrote its ENTER/DISPATCHED trace here and can still be
+            // cached on disk for one agent lifetime after an upgrade replaces
+            // it. The OpenCode plugin also writes here, permanently: it spawns
+            // the bridge by argv and cannot report a spawn failure through the
+            // bridge itself, so a plain file is the only channel that survives
+            // the failure it is describing.
+            //
+            // Injected after regenerate() on the per-connection environment so
+            // concurrent pane launches cannot race.
+            //
+            // RETIREMENT (#620): the pre-0.1.5 reader goes away once no
+            // supported upgrade path can leave that bundle installed. The
+            // variable itself must stay for the OpenCode plugin.
             {
-                wchar_t buf[512];
-                if (GetEnvironmentVariableW(L"WT_COM_CLSID", buf, ARRAYSIZE(buf)))
-                    environment.as_map().insert_or_assign(L"WT_COM_CLSID", buf);
-            }
-
-            // Hand the WTA log directory to the agent CLIs' PowerShell hooks
-            // (send-event.ps1) that run inside this shell. They can't resolve
-            // the package-private path themselves — a hook process is
-            // unpackaged and only sees the un-redirected %LOCALAPPDATA%, with
-            // no way to learn the package family name — so we inject the
-            // already-resolved path here, the same way WT_COM_CLSID is. (The
-            // Rust side sets the same var in spawn.rs for agent-pane CLIs,
-            // which don't come through ConptyConnection.) Must be injected
-            // here for the same reason as WT_COM_CLSID: regenerate() builds
-            // _initialEnv from the registry, not the process environment block.
-            {
-                // Versioned dir so hook-trace.log lands in `logs\<pkgver>\`
-                // alongside the Rust and C++ logs (not the flat root).
                 const auto wtaLogDir = ::IntelligentTerminal::LogDirVersioned();
                 if (!wtaLogDir.empty())
                     environment.as_map().insert_or_assign(L"WTA_HOOK_LOG_DIR", wtaLogDir.wstring());
+            }
+
+            // Absolute path to the hook bridge, for integrations that cannot use
+            // the `wtcli.exe` on PATH. That PATH entry is the MSIX
+            // app-execution alias — a zero-byte reparse point — which
+            // `CreateProcess` resolves but a launcher performing its own PATH
+            // lookup does not. OpenCode's plugin spawns an argv array through
+            // Bun and fails with "Executable not found in $PATH", silently,
+            // because the plugin swallows spawn errors by design.
+            //
+            // Injected rather than baked into the plugin at install time: the
+            // packaged path is version-stamped, so a recorded copy breaks on
+            // every upgrade, and the mechanism that would refresh it is the
+            // hook auto-upgrade — which cannot run while a CLI holds its plugin
+            // directory open. Consumers fall back to plain `wtcli.exe` when the
+            // variable is absent, which is what unpackaged dev builds want.
+            {
+                const auto bridge = ::IntelligentTerminal::BridgeExecutable();
+                if (!bridge.empty())
+                    environment.as_map().insert_or_assign(L"WTCLI_PATH", bridge.wstring());
             }
 
             // WSLENV is a colon-delimited list of environment variables (+flags) that should appear inside WSL
@@ -184,6 +200,13 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             }
         }
 
+        // Host registration is authoritative over snapshots and profile overrides.
+        // Missing registration removes stale discovery data; other read failures
+        // abort the launch rather than silently selecting another server.
+        const auto hostClsid = wil::TryGetEnvironmentVariableW<std::wstring>(L"WT_COM_CLSID");
+        ::Microsoft::Terminal::Protocol::ApplyHostClsid(environment, hostClsid);
+        ::Microsoft::Terminal::ShellIntegration::ApplyCmdCwdReporting(environment, cmdline);
+
         auto newEnvVars = environment.to_string();
         const auto lpEnvironment = newEnvVars.empty() ? nullptr : newEnvVars.data();
 
@@ -211,6 +234,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             &siEx.StartupInfo, // lpStartupInfo
             &_piClient // lpProcessInformation
             ));
+        _processStarted.store(true, std::memory_order_release);
 
         DeleteProcThreadAttributeList(siEx.lpAttributeList);
 
@@ -287,8 +311,13 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
             // It'll just return null
 
             _commandline = unbox_prop_or<winrt::hstring>(settings, L"commandline", _commandline);
+            // Capture the launch command once, just like the resolved launch cwd.
+            // Later settings or environment changes must not change its identity.
+            _commandline = winrt::hstring{ wil::ExpandEnvironmentStringsW<std::wstring>(_commandline.c_str()) };
             _startingDirectory = unbox_prop_or<winrt::hstring>(settings, L"startingDirectory", _startingDirectory);
             _startingTitle = unbox_prop_or<winrt::hstring>(settings, L"startingTitle", _startingTitle);
+            _startupError = unbox_prop_or<int32_t>(settings, L"startupError", S_OK);
+            _startupErrorMessage = unbox_prop_or<winrt::hstring>(settings, L"startupErrorMessage", {});
             _rows = unbox_prop_or<uint32_t>(settings, L"initialRows", _rows);
             _cols = unbox_prop_or<uint32_t>(settings, L"initialCols", _cols);
             _sessionId = unbox_prop_or<winrt::guid>(settings, L"sessionId", _sessionId);
@@ -394,6 +423,7 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         ownedSignal.release();
 
         _piClient.hProcess = ownedClient.release();
+        _processStarted.store(true, std::memory_order_release);
 
         _startupInfo.title = winrt::hstring{ startupInfo->pszTitle, SysStringLen(startupInfo->pszTitle) };
         _startupInfo.iconPath = winrt::hstring{ startupInfo->pszIconPath, SysStringLen(startupInfo->pszIconPath) };
@@ -423,6 +453,11 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
         return _commandline;
     }
 
+    winrt::hstring ConptyConnection::StartingDirectory() const
+    {
+        return _startingDirectory;
+    }
+
     winrt::hstring ConptyConnection::StartingTitle() const
     {
         return _startupInfo.title;
@@ -437,6 +472,8 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
     try
     {
         _transitionToState(ConnectionState::Connecting);
+
+        THROW_IF_FAILED(_startupError);
 
         const til::size dimensions{ gsl::narrow<til::CoordType>(_cols), gsl::narrow<til::CoordType>(_rows) };
 
@@ -519,6 +556,12 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
 
         // GH#11556 - make sure to format the error code to this string as an UNSIGNED int
         auto failureText = RS_fmt(L"ProcessFailedToLaunch", _formatStatus(hr), _commandline);
+
+        if (!_startupErrorMessage.empty())
+        {
+            failureText.append(L"\r\n");
+            failureText.append(_startupErrorMessage);
+        }
 
         // If the path was invalid, let's present an informative message to the user
         if (hr == HRESULT_FROM_WIN32(ERROR_DIRECTORY))
@@ -698,6 +741,12 @@ namespace winrt::Microsoft::Terminal::TerminalConnection::implementation
     {
 #pragma warning(disable : 26490) // Don't use reinterpret_cast (type.1).
         return reinterpret_cast<uint64_t>(_piClient.hProcess);
+    }
+
+    bool ConptyConnection::ProcessStarted() const noexcept
+    {
+        // Process cleanup precedes Failed; retain launch evidence for this connection.
+        return _processStarted.load(std::memory_order_acquire);
     }
 
     void ConptyConnection::Close() noexcept

@@ -1,6 +1,7 @@
 aci
 adbea
 affordance
+agente
 agentic
 aiagents
 alacritty
@@ -13,6 +14,8 @@ azmcp
 bestpractices
 breadcrumb
 breadcrumbs
+byok
+byom
 caac
 CACHEDIR
 capturep
@@ -26,6 +29,7 @@ chpwd
 Cim
 claude
 CLAUDECODE
+CLF
 clickable
 clippy
 clis
@@ -34,10 +38,12 @@ cmark
 cmdkey
 cmdlines
 CMMI
+coalescer
 colorbrewer
 commandlines
 consvc
 contextualizing
+cooldown
 copyable
 crossterm
 Crossterm
@@ -46,6 +52,7 @@ damerau
 dcs
 Dedented
 dedups
+deepseek
 demotable
 deselection
 desync
@@ -59,6 +66,7 @@ drx
 dtx
 eef
 eku
+ellipsized
 Emacspeak
 entrancy
 ession
@@ -74,6 +82,8 @@ formedness
 FTCS
 gantt
 gfm
+GHAW
+ghaw
 ghe
 Ghostty
 github
@@ -98,9 +108,11 @@ intellterm
 interoperates
 IOCP
 ipfs
+JPY
 Kbds
 keyspace
 killp
+KWD
 libfuzzer
 liga
 Llast
@@ -152,6 +164,7 @@ nullglob
 Nushell
 obra
 Oids
+ollama
 oobe
 ools
 openai
@@ -191,6 +204,7 @@ Remappings
 reparents
 reparses
 replacen
+reqwest
 reserialization
 reserializes
 respawned
@@ -210,6 +224,7 @@ rubyw
 runtimes
 rustc
 rustflags
+rustls
 rustup
 sandboxing
 screenshots
@@ -225,6 +240,7 @@ sids
 SIGKILLs
 signtool
 slnt
+snwprintf
 spams
 splitn
 splitw
@@ -240,6 +256,7 @@ sxn
 synthesises
 sysnative
 Tencent
+TOCTOU
 THH
 tokio
 tombstoned
@@ -258,22 +275,26 @@ undercounted
 undercounting
 undercounts
 unfocusable
+unhighlighted
 unrecognised
 unstash
 unstashes
 unstashing
 upserting
 upserts
+usd
 usize
 vcxprojs
 vendored
 vsdevcmd
 vte
+wcsicmp
 westus
 Wez
 wezterm
 workarounds
 WSLs
+wslenv
 XBox
 YBox
 yeelam

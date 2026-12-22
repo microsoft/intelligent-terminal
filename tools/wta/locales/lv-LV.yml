@@ -8,8 +8,13 @@ setup.title.sign_in: "Nepieciešama pierakstīšanās"
 # %{agent} is replaced with the agent display name at runtime.
 setup.subtitle.copilot_missing: "Jūsu aģents \"%{agent}\" nav instalēts. Izpildiet tālāk norādītās darbības, lai to instalētu. Lai mainītu aģentu, dodieties uz Viedais Terminālis Settings > Agent."
 setup.subtitle.agent_missing: "Jūsu aģents \"%{agent}\" nav instalēts. Pārinstalējiet to manuāli un mēģiniet vēlreiz. Lai mainītu aģentu, dodieties uz Viedais Terminālis Settings > Agent."
-setup.subtitle.copilot_auth: "Jūsu aģents \"%{agent}\" pieprasa autentifikāciju. Izpildiet tālāk norādītās darbības, lai pierakstītos. Lai mainītu aģentu, dodieties uz Viedais Terminālis Settings > Agent."
-setup.subtitle.agent_auth: "Jūsu aģents \"%{agent}\" pieprasa autentifikāciju. Pierakstieties, izmantojot aģentu, un izvēlieties \"Esmu pierakstījies\" zemāk. Lai mainītu aģentu, dodieties uz Viedais Terminālis Settings > Agent."
+setup.subtitle.authentication_required: "Jūsu aģents \"%{agent}\" pieprasa autentifikāciju."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "Izpildiet tālāk norādītās darbības, lai pierakstītos."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "Pierakstieties, izmantojot aģentu, un izvēlieties \"Esmu pierakstījies\" zemāk."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "Izvēlieties pierakstīšanās metodi, lai turpinātu šeit."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "Lai mainītu aģentu, dodieties uz Viedais Terminālis Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "Neizdevās startēt %{agent}."
+setup.subtitle.acp_missing: "Aģenta %{agent} ACP serveris nav instalēts. Tas tiks instalēts automātiski."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(Tiks instalēts automātiski)"
 setup.option.signin: "Pierakstīties %{agent}"
 setup.option.retry_detection: "Mēģināt vēlreiz"
 setup.option.retry_auth: "Esmu pierakstījies — mēģināt savienoties vēlreiz"
+setup.option.retry_connection: "Mēģināt vēlreiz izveidot savienojumu"
 setup.status.installing: "Instalē..."
+setup.status.installing_copilot_cli: "Instalē GitHub Copilot CLI"
+setup.status.installing_acp: "Instalē aģenta %{agent} ACP serveri"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "Veido savienojumu ar %{agent}"
 setup.status.install_failed: "Instalēšana neizdevās: "
 setup.status.installing_winget: " Instalē, izmantojot winget..."
+setup.error.install_start_failed: "Neizdevās palaist instalēšanas programmu. Lai mēģinātu vēlreiz, atlasiet \"Mēģināt vēlreiz\"."
+setup.error.install_timed_out: "Instalēšanai iestājās taimauts. Pirms citas instalēšanas sākšanas atlasiet \"Mēģināt vēlreiz\"."
+setup.error.install_detection_timed_out: "Instalēšana ir pabeigta, bet Copilot vēl nav redzams. Lai pārbaudītu vēlreiz, atlasiet \"Mēģināt vēlreiz\"."
 
 # ── Auth flow (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - acronym, common usage across Microsoft localizations
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Enterprise domēns: "
 auth.enterprise_hint_footer: "  Enter = pierakstīties · Esc = github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Nospiediet Enter, lai mēģinātu vēlreiz, vai Esc, lai izmantotu github.com. Biežākie cēloņi: nepareizi ievadīts vai nesasniedzams domēns, beidzies koda derīguma termiņš vai nav Copilot piekļuves šajā resursdatorā."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Nospiediet Enter, lai mēģinātu vēlreiz, vai Esc, lai atgrieztos."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "Pabeidziet pierakstīšanos pārlūkprogrammā. Nospiediet Esc, lai atceltu gaidīšanu."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "Pārlūkprogramma neatvērās? Izmantojiet šo pierakstīšanās saiti. O: atvērt · Y: kopēt."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "Neizdevās atvērt pārlūkprogrammu. Atveriet pierakstīšanās saiti manuāli."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "Neizdevās kopēt pierakstīšanās saiti. Atlasiet un kopējiet to manuāli."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "Pierakstīšanās netika pabeigta laikus. Mēģiniet vēlreiz, kad esat gatavs."  # Sign-in wait timeout; the user can retry later.
 
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Domā..."
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "Laipni lūdzam Viedais Terminālis!"
-chat.welcome_disclaimer: "Viedais Terminālis izmanto AI. Pārbaudiet kļūdas."
+chat.welcome_disclaimer: "Viedais Terminālis izmanto AI."
 chat.plan_header: "Plāns:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "Automātiski diagnosticēta nesena komandas kļūme"
 chat.turn_canceled: "(atcelts)"
 chat.turn_executed: "→ izpildīts: %{title}"
+# Persistent tool-category labels shown after a status marker and before a subject.
+chat.tool_kind.run: "Izpildīt"
+chat.tool_kind.insert: "Ievietot"
+chat.tool_kind.read: "Lasīt"
+chat.tool_kind.search: "Meklēt"
+chat.tool_kind.edit: "Rediģēt"
+chat.tool_kind.delete: "Dzēst"
+chat.tool_kind.move: "Pārvietot"
+chat.tool_kind.fetch: "Iegūt"
+chat.tool_kind.think: "Domāt"
+chat.tool_kind.mode: "Režīms"
+chat.tool_kind.other: "Rīks"
 
 # ── Input placeholders (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "Jautājiet jebko, / komandām.."  # {Locked="/"}
@@ -97,23 +126,73 @@ agent.install.launch_failed: "Failed to launch winget: %{error}"
 agent.install.winget_exited: "winget exited unexpectedly: %{error}"
 agent.install.winget_failed_code: "winget install failed (exit code %{code})"
 agent.install.unsupported: "Automatic install not supported for %{agent}"
+agent.install.acp_failed: "Neizdevās instalēt aģenta %{agent} ACP serveri: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "Pārliecinieties, ka %{name} ir instalēts un atrodas jūsu PATH."  # {Locked="PATH"}
 
 # ── Agents view (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "Ielādē..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - key combinations, do not translate
 agents.footer_hint: "(↑ ↓ lai pārvietotos • Enter lai sāktu sesiju • Esc lai izietu • F5 lai atsvaidzinātu • / lai meklētu)"
-agents.status.active: "Aktīvs"
+agents.status.active: "Darbojas"
 agents.status.waiting_for_input: "Gaida ievadi"
 agents.status.error: "Kļūda"
 agents.status.idle: "Dīkstāvē"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "Pabeigts"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "Lietošanā"
 
 # ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. lai rādītu/paslēptu aģenta paneli • Ctrl+Shift+/ lai rādītu/paslēptu aģenta sesiju)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "Ziņojumi rindā: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "Ziņojumi rindā: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "Rinda ir pilna. Jūsu ievade ir saglabāta."
+queue.enqueued: "Ziņojums pievienots rindai."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "Atceltie ziņojumi rindā: %{count}. Varat nosūtīt jaunu ziņojumu."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "Rindā esošie ziņojumi pieder šai sarunai. Pirms sesijas vai konfigurācijas maiņas nosūtiet vai atmetiet tos."
+queue.paused_header: "Pauzēts: %{count} gaida; netiek sūtīti automātiski"  # Pinned heading: automatic sending is stopped
+queue.recall: "Atgūt pēdējo"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "Sūtīt atlikušos"  # Button: resume sending pending requests
+queue.discard: "Atmest atlikušos"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "Pirms pieprasījuma atgūšanas no rindas iesniedziet vai notīriet pašreizējo melnrakstu."
+queue.enqueued_paused: "Pievienots apturētajai rindai. Lai to palaistu, izvēlieties Sūtīt atlikušos."
+queue.resubmit: "Jāiesniedz atkārtoti"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "Gaidošos pieprasījumus vēl nevar nosūtīt. Atrisiniet savienojuma problēmu vai pabeidziet aktīvo mijiedarbību; atgūstiet labošanas pieprasījumus ar beigušos derīgumu un iesniedziet tos atkārtoti."
+queue.stopped: "Automātiskā sūtīšana apturēta. Gaidošie lietotāja pieprasījumi ir saglabāti."
+queue.capture_failed: "Neizdevās saglabāt kļūdas kontekstu: %{error}"
+queue.auto: "Automātiska labošana"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "Lai iegūtu datus automātiskai labošanai, ir skaidri jānorāda avota panelis."
+queue.snapshot_source_unavailable: "Automātiskās labošanas avota panelis %{pane} nav pieejams."
+queue.snapshot_shell_unavailable: "Automātiskās labošanas avota panelim %{pane} nav čaulas konteksta."
+queue.snapshot_cwd_unavailable: "Automātiskās labošanas avota panelim %{pane} nav darba direktorija."
+queue.snapshot_output_unavailable: "Automātiskās labošanas avota panelim %{pane} nav lasāmas izvades."
+queue.snapshot_context_changed: "Komanda avota panelī %{pane} mainījās, pirms varēja saglabāt tās kļūdas kontekstu."
+
 # ── Connection state ────────────────────────────────────────────────────────
-connection.starting: "Startē aģentu..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "Sagatavo savienojumu ar aģentu..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "Restartē aģentu..."
 connection.reconnecting: "Atkārtoti savienojas..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "Veido savienojumu ar lokālo koordinatoru..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "Inicializē savienojumu ar aģentu..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "Autentificē lietotāju pie aģenta..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "Lasa sesiju sarakstu..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "Izveido aģenta sesiju..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "Iestata sesijas modeli: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (atsāk %{session_id})"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "Savienojas ar aģentu…"
 connection.lost: "Savienojums ar aģentu tika zaudēts. Ierakstiet /restart, lai izveidotu savienojumu atkārtoti."  # {Locked="/restart"}
 
@@ -134,8 +213,8 @@ system.resuming_session: "Tiek atsākta sesija %{session_id}..."
 system.unknown_command: "Nezināma komanda \"%{command}\" — nosūtīta kā uzvedne. Sarakstam ierakstiet /help."  # {Locked="/help"}
 system.busy_use_stop: "Uzgaidiet, līdz pašreizējā uzvedne tiek pabeigta, vai vispirms izmantojiet /stop."  # {Locked="/stop"}
 system.cannot_focus_session: "Nevar fokusēt sesiju %{session_id}: tā šķiet aktīva, bet vēl nav piesaistīts neviens rūts GUID. Pēc brīža mēģiniet vēlreiz."
-system.cannot_resume_no_load_session: "Nevar atsākt aģenta rūtī: %{agent} nepaziņoja ACP `loadSession` iespēju. Nospiediet Enter (bez Shift), lai tā vietā atsāktu jaunā termināļa rūtī."  # {Locked="ACP","loadSession","Enter","Shift"}
-system.cannot_resume_no_resume_flag: "Nevar atsākt %{agent} sesiju: šim aģentam nav `--resume` stila karoga. Nospiediet Shift+Enter, lai mēģinātu atsākt aģenta rūtī, izmantojot ACP."  # {Locked="--resume","Shift","Enter","ACP"}
+system.cannot_resume_no_load_session: "Nevar atsākt aģenta rūtī: %{agent} nepaziņoja ACP `loadSession` iespēju."  # {Locked="ACP","loadSession"}
+system.cannot_resume_no_resume_flag: "Nevar atsākt %{agent} sesiju: šim aģentam nav `--resume` stila karoga."  # {Locked="--resume"}
 system.cannot_resume_unknown_agent: "Nevar atsākt sesiju %{session_id}: tās avota aģents šim WTA būvējumam nav zināms."
 system.cannot_resume_phantom_via_flag: "Nevar atsākt %{agent} sesiju %{session_id}: tā tika sākta, bet tajā nav uzkrāta neviena saruna, tāpēc pats %{agent} noraidītu atsākšanu. Rinda tiek noņemta."
 system.cannot_resume_phantom_via_load: "Nevar atsākt %{agent} sesiju %{session_id}: tā tika sākta, bet tajā nav uzkrāta neviena saruna, tāpēc %{agent} noraidītu ielādi. Rinda tiek noņemta."
@@ -177,7 +256,7 @@ hooks.marketplace_path_stale: "⚠ marketplace path stale"
 hooks.installed_but_disabled: "⚠ installed but disabled"
 hooks.not_installed: "✗ not installed"
 hooks.uninstall_skipped: "skipped (CLI not on PATH)"
-hooks.install_attempted: "wt-agent-hooks install attempted (idempotent). Run `wta hooks status` to inspect the result. Trace log: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks installed for %{clis}"
 
 # ── Relative time and date formatting (src/ui/agents_view.rs) ───────────────
 time.just_now: "tikko"
@@ -215,8 +294,21 @@ system.agent_switch_unavailable: "Aģenta pārslēgšana nav pieejama ārpus Win
 
 # ── Model picker (/model) ───────────────────────────────────────────────────
 commands.model.summary: "Izvēlieties šīs rūts modeli (/model <id>, lai pārslēgtu tieši)"  # {Locked="/model","<id>"}
+commands.config.summary: "Konfigurēt šo aģenta sesiju"  # Agent means an AI coding agent; shown for the /config command. {Locked="/config"}
 commands.move.summary: "Pārvietot šīs cilnes aģenta paneli (/move <position>)"  # {Locked="/move","<position>"}
 model_picker.title: "Izvēlieties modeli (↑ ↓ • Enter • Esc)"  # {Locked="↑","↓","Enter","Esc"}
 system.no_models: "Pievienotais aģents nepaziņoja nevienu atlasāmu modeli."
 system.model_set: "Šīs rūts modelis iestatīts uz %{model}."  # {Locked="%{model}"}
+
+# ── Session configuration picker (src/ui/config_popup.rs) ───────────────────
+# {Locked="↑","↓","Enter","Esc","ACP"} - key names and protocol name
+config_picker.title: "Sesijas konfigurācija (↑ ↓ • Enter • Esc)"
+# Shown when /config is used but the AI agent exposed no ACP select options.
+system.no_config_options: "Savienotais aģents nereklamēja nekādas konfigurējamas sesijas opcijas."
+# {option} is an Agent-provided option name; {error} is the ACP error.
+system.config_update_failed: "Neizdevās atjaunināt opciju %{option}: %{error}"
+system.yolo_disable_pending: "AI aģenta nodrošinātājs nav apstiprinājis, ka sesija ir nepieciešamajā stāvoklī bez paaugstinātām privilēģijām"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: Automātisko apstiprināšanu ir atspējojusi jūsu organizācijas politika."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "Nezināms modelis %{model} — ierakstiet /model, lai redzētu pieejamo sarakstu."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "Neizdevās atrast \"%{agent}\" izplatījuma %{distro} pieteikšanās vidē. Pārbaudiet šī Linux lietotāja instalāciju, PATH un čaulas profilu, pēc tam mēģiniet vēlreiz."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

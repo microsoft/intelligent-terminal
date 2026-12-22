@@ -8,8 +8,13 @@ setup.title.sign_in: "Accesso richiesto"
 # %{agent} viene sostituito con il nome visualizzato dell'agente in fase di esecuzione.
 setup.subtitle.copilot_missing: "L'agente \"%{agent}\" non è installato. Segui i passaggi seguenti per installarlo. Per cambiare agente, vai a Impostazioni di Terminale Intelligente > Agente."
 setup.subtitle.agent_missing: "L'agente \"%{agent}\" non è installato. Reinstallalo manualmente, quindi riprova. Per cambiare agente, vai a Impostazioni di Terminale Intelligente > Agente."
-setup.subtitle.copilot_auth: "L'agente \"%{agent}\" richiede l'autenticazione. Segui i passaggi seguenti per accedere. Per cambiare agente, vai a Impostazioni di Terminale Intelligente > Agente."
-setup.subtitle.agent_auth: "L'agente \"%{agent}\" richiede l'autenticazione. Accedi tramite l'agente, quindi seleziona \"Ho effettuato l'accesso\" di seguito. Per cambiare agente, vai a Impostazioni di Terminale Intelligente > Agente."
+setup.subtitle.authentication_required: "L'agente \"%{agent}\" richiede l'autenticazione."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "Segui i passaggi seguenti per accedere."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "Accedi tramite l'agente, quindi seleziona \"Ho effettuato l'accesso\" di seguito."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "Seleziona un metodo di accesso per continuare qui."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "Per cambiare agente, vai a Terminale Intelligente Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "Non è stato possibile avviare %{agent}."
+setup.subtitle.acp_missing: "Il server ACP di %{agent} non è installato. Verrà installato automaticamente."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(Verrà installato automaticamente)"
 setup.option.signin: "Accedi a %{agent}"
 setup.option.retry_detection: "Riprova"
 setup.option.retry_auth: "Ho effettuato l'accesso — riprova a connetterti"
+setup.option.retry_connection: "Riprova a connetterti"
 setup.status.installing: "Installazione in corso..."
+setup.status.installing_copilot_cli: "Installazione di GitHub Copilot CLI"
+setup.status.installing_acp: "Installazione di ACP per %{agent}"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "Connessione a %{agent}"
 setup.status.install_failed: "Installazione non riuscita: "
 setup.status.installing_winget: " Installazione tramite winget..."
+setup.error.install_start_failed: "Non è stato possibile avviare il programma di installazione. Seleziona \"Riprova\" per riprovare."
+setup.error.install_timed_out: "Il tempo per l'installazione è scaduto. Seleziona \"Riprova\" prima di avviare un'altra installazione."
+setup.error.install_detection_timed_out: "L'installazione è terminata, ma Copilot non è ancora visibile. Seleziona \"Riprova\" per verificare di nuovo."
 
 # ── Flusso di autenticazione (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - abbreviazione, non tradurre
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Dominio Enterprise: "
 auth.enterprise_hint_footer: "  Enter per accedere · Esc per github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Premi Enter per riprovare, oppure Esc per github.com. Cause comuni: dominio digitato in modo errato o non raggiungibile, codice scaduto oppure nessun accesso a Copilot su quell'host."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Premi Enter per riprovare, oppure Esc per tornare indietro."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "Completa l'accesso nel browser. Premi Esc per annullare l'attesa."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "Il browser non si è aperto? Usa questo link di accesso. O: apri · Y: copia."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "Impossibile aprire il browser. Apri il link di accesso manualmente."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "Impossibile copiare il link di accesso. Selezionalo e copialo manualmente."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "L'accesso non è stato completato in tempo. Riprova quando sei pronto."  # Sign-in wait timeout; the user can retry later.
 
 # ── Vista chat (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Elaborazione in corso…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "Benvenuto in Terminale Intelligente!"
-chat.welcome_disclaimer: "Terminale Intelligente usa l'IA. Verifica la presenza di errori."
+chat.welcome_disclaimer: "Terminale Intelligente usa l'IA."
 chat.plan_header: "Piano:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "Diagnosticato automaticamente un errore recente di un comando"
 chat.turn_canceled: "(annullato)"
 chat.turn_executed: "→ eseguito: %{title}"
+# Etichette persistenti delle categorie di strumenti mostrate dopo un indicatore di stato e prima del soggetto.
+chat.tool_kind.run: "Esegui"
+chat.tool_kind.insert: "Inserisci"
+chat.tool_kind.read: "Leggi"
+chat.tool_kind.search: "Cerca"
+chat.tool_kind.edit: "Modifica"
+chat.tool_kind.delete: "Elimina"
+chat.tool_kind.move: "Sposta"
+chat.tool_kind.fetch: "Recupera"
+chat.tool_kind.think: "Pensa"
+chat.tool_kind.mode: "Modalità"
+chat.tool_kind.other: "Strumento"
 
 # ── Segnaposto di input (src/ui/input.rs) ────────────────────────────────────────────
 input.placeholder.connected: "Chiedi qualsiasi cosa, / per i comandi.."  # {Locked="/"}
@@ -97,23 +126,73 @@ agent.install.launch_failed: "Impossibile avviare winget: %{error}"
 agent.install.winget_exited: "winget terminato in modo imprevisto: %{error}"
 agent.install.winget_failed_code: "Installazione winget non riuscita (codice di uscita %{code})"
 agent.install.unsupported: "L'installazione automatica non è supportata per %{agent}"
+agent.install.acp_failed: "Impossibile installare il server ACP di %{agent}: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "Assicurati che %{name} sia installato e nel PATH."  # {Locked="PATH"}
 
 # ── Vista agenti (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "Caricamento..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - combinazioni di tasti, non tradurre
 agents.footer_hint: "(↑ ↓ per navigare • Enter per avviare la sessione • Esc per uscire • F5 per aggiornare • / per cercare)"
-agents.status.active: "Attivo"
+agents.status.active: "Al lavoro"
 agents.status.waiting_for_input: "In attesa di input"
 agents.status.error: "Errore"
 agents.status.idle: "Inattivo"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "Completato"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "In uso"
 
 # ── Suggerimento di benvenuto del layout (src/ui/layout.rs) ──────────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. per mostrare/nascondere il riquadro agente • Ctrl+Shift+/ per mostrare/nascondere la sessione dell'agente)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "Messaggi in coda: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "Messaggi in coda: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "La coda è piena. Il testo immesso è stato conservato."
+queue.enqueued: "Messaggio aggiunto alla coda."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "Annullati %{count} messaggi in coda. Puoi inviare un nuovo messaggio."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "I messaggi in coda appartengono a questa conversazione. Inviali o eliminali prima di cambiare sessione o configurazione."
+queue.paused_header: "In pausa: %{count} in attesa; nessun invio automatico"  # Pinned heading: automatic sending is stopped
+queue.recall: "Recupera ultima"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "Invia rimanenti"  # Button: resume sending pending requests
+queue.discard: "Elimina rimanenti"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "Invia o cancella la bozza corrente prima di recuperare una richiesta dalla coda."
+queue.enqueued_paused: "Aggiunto alla coda interrotta. Scegli Invia rimanenti per avviarla."
+queue.resubmit: "Richiede un nuovo invio"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "Le richieste in attesa non possono ancora essere inviate. Risolvi il problema di connessione o completa l'interazione attiva; recupera e invia di nuovo le richieste di correzione scadute."
+queue.stopped: "Invio automatico interrotto. Le richieste in attesa dell'utente sono state conservate."
+queue.capture_failed: "Impossibile conservare il contesto dell'errore: %{error}"
+queue.auto: "Correzione automatica"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "La raccolta dei dati diagnostici per la correzione automatica richiede un riquadro di origine specificato esplicitamente."
+queue.snapshot_source_unavailable: "Il riquadro di origine %{pane} per la correzione automatica non è disponibile."
+queue.snapshot_shell_unavailable: "Il riquadro di origine %{pane} per la correzione automatica non ha un contesto della shell."
+queue.snapshot_cwd_unavailable: "Il riquadro di origine %{pane} per la correzione automatica non ha una directory di lavoro."
+queue.snapshot_output_unavailable: "Il riquadro di origine %{pane} per la correzione automatica non ha output leggibile."
+queue.snapshot_context_changed: "Il comando nel riquadro di origine %{pane} è cambiato prima che fosse possibile conservarne il contesto di errore."
+
 # ── Stato della connessione ────────────────────────────────────────────────────────────
-connection.starting: "Avvio dell'agente..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "Preparazione della connessione all'agente..."
 connection.reconnecting: "Riconnessione..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "Riavvio dell'agente..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "Connessione al coordinatore locale..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "Inizializzazione della connessione all'agente..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "Autenticazione dell'utente presso l'agente..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "Lettura dell'elenco delle sessioni..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "Creazione della sessione dell'agente..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "Impostazione del modello della sessione: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (ripresa di %{session_id})"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "Connessione all'agente…"
 connection.lost: "La connessione all'agente è stata persa. Digita /restart per riconnetterti."  # {Locked="/restart"}
 
@@ -134,8 +213,8 @@ system.resuming_session: "Ripresa della sessione %{session_id}..."
 system.unknown_command: "Comando sconosciuto \"%{command}\" — inviato come prompt. Digitare /help per visualizzare l’elenco."
 system.busy_use_stop: "Attendere il completamento del prompt corrente oppure usare prima /stop."
 system.cannot_focus_session: "Non è possibile attivare la sessione %{session_id}: sembra attiva, ma nessun GUID di riquadro è ancora associato. Riprovare tra qualche istante."
-system.cannot_resume_no_load_session: "Non è possibile riprendere nel riquadro dell’agente: %{agent} non ha annunciato la funzionalità ACP `loadSession`. Premere Enter (senza Shift) per riprendere invece in un nuovo riquadro del terminale."
-system.cannot_resume_no_resume_flag: "Non è possibile riprendere la sessione %{agent}: questo agente non dispone di un flag in stile `--resume`. Premere Shift+Enter per provare a riprendere all’interno del riquadro dell’agente tramite ACP."
+system.cannot_resume_no_load_session: "Non è possibile riprendere nel riquadro dell’agente: %{agent} non ha annunciato la funzionalità ACP `loadSession`."
+system.cannot_resume_no_resume_flag: "Non è possibile riprendere la sessione %{agent}: questo agente non dispone di un flag in stile `--resume`."
 system.cannot_resume_unknown_agent: "Non è possibile riprendere la sessione %{session_id}: l’agente di origine è sconosciuto a questa build."
 system.cannot_resume_phantom_via_flag: "Non è possibile riprendere la sessione %{agent} %{session_id}: è stata avviata ma non ha mai accumulato alcuna conversazione, quindi %{agent} rifiuterebbe la ripresa. Rimozione della riga."
 system.cannot_resume_phantom_via_load: "Non è possibile riprendere la sessione %{agent} %{session_id}: è stata avviata ma non ha mai accumulato alcuna conversazione, quindi %{agent} rifiuterebbe il caricamento. Rimozione della riga."
@@ -177,7 +256,7 @@ hooks.marketplace_path_stale: "⚠ Percorso del marketplace obsoleto"
 hooks.installed_but_disabled: "⚠ Installato ma disabilitato"
 hooks.not_installed: "✗ Non installato"
 hooks.uninstall_skipped: "Ignorato (CLI non nel PATH)"
-hooks.install_attempted: "Installazione di wt-agent-hooks tentata (idempotente). Esegui `wta hooks status` per ispezionare il risultato. Log di traccia: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks installato per %{clis}"
 
 # ── Relative time + date formatting (src/ui/agents_view.rs) ─────────────────
 time.just_now: "proprio ora"
@@ -215,8 +294,21 @@ system.agent_switch_unavailable: "La commutazione dell'agente non è disponibile
 
 # ── Model picker (/model) ───────────────────────────────────────────────────
 commands.model.summary: "Scegli il modello per questo riquadro (/model <id> per cambiare direttamente)"  # {Locked="/model","<id>"}
+commands.config.summary: "Configura questa sessione dell’agente"  # Agent means an AI coding agent; shown for the /config command. {Locked="/config"}
 commands.move.summary: "Sposta il riquadro agente di questa scheda (/move <position>)"  # {Locked="/move","<position>"}
 model_picker.title: "Seleziona modello (↑ ↓ • Enter • Esc)"  # {Locked="↑","↓","Enter","Esc"}
 system.no_models: "L'agente connesso non ha annunciato alcun modello selezionabile."
 system.model_set: "Modello per questo riquadro impostato su %{model}."  # {Locked="%{model}"}
+
+# ── Session configuration picker (src/ui/config_popup.rs) ───────────────────
+# {Locked="↑","↓","Enter","Esc","ACP"} - key names and protocol name
+config_picker.title: "Configurazione sessione (↑ ↓ • Enter • Esc)"
+# Shown when /config is used but the AI agent exposed no ACP select options.
+system.no_config_options: "L’agente connesso non ha annunciato alcuna opzione di sessione configurabile."
+# {option} is an Agent-provided option name; {error} is the ACP error.
+system.config_update_failed: "Aggiornamento di %{option} non riuscito: %{error}"
+system.yolo_disable_pending: "il provider non ha confermato lo stato di sessione non privilegiato richiesto"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: L'approvazione automatica è disabilitata dai criteri della tua organizzazione."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "Modello sconosciuto %{model} — digita /model per visualizzare l'elenco disponibile."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "Non abbiamo trovato \"%{agent}\" nell'ambiente di accesso di %{distro}. Controlla l'installazione, PATH e il profilo della shell di questo utente Linux, quindi riprova."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

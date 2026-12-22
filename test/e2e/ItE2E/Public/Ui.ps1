@@ -40,7 +40,7 @@ function Get-UiTarget {
 # WT's accelerator handler. Foreground-focus dependent (so a bit fragile under parallel runs /
 # a locked session), hence the SetForegroundWindow + verify + retry below.
 function Initialize-WtWin32Input {
-    if ('ItWtWin32Input' -as [type]) { return }
+    if ('ItE2E.ItWtWin32Input' -as [type]) { return }
     Add-Type -Namespace 'ItE2E' -Name 'ItWtWin32Input' -MemberDefinition @'
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -51,6 +51,21 @@ function Initialize-WtWin32Input {
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(uint dwProcessId);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint command);
+    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+    [DllImport("user32.dll", SetLastError=true)] public static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("user32.dll", SetLastError=true)] public static extern bool GetCursorPos(out POINT point);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint message, UIntPtr wParam, IntPtr lParam, uint flags, uint timeout, out UIntPtr result);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int virtualKey);
+    [DllImport("user32.dll", SetLastError=true)] public static extern uint SendInput(uint count, INPUT[] inputs, int size);
     [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
     [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, System.UIntPtr dwExtraInfo);
@@ -63,29 +78,156 @@ function Initialize-WtWin32Input {
     const uint ASFW_ANY = unchecked((uint)-1);
     const byte VK_MENU = 0x12;   // ALT
     const uint KEYUP = 0x2;
+    const uint INPUT_MOUSE = 0;
+    const uint MOUSEEVENTF_WHEEL = 0x0800;
 
-    // Aggressively bring a window to the foreground, defeating the foreground-lock that otherwise
-    // makes SetForegroundWindow a no-op when the caller doesn't own foreground. Combines every
-    // documented workaround: zero the foreground-lock timeout, tap ALT (registers input from this
-    // context so Windows permits the switch), AllowSetForegroundWindow, attach to the current
-    // foreground thread's input queue, un-minimize, and push the window active/focused. Returns
-    // true only if the window actually holds the foreground afterwards.
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MOUSEINPUT {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public UIntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    public struct INPUTUNION {
+        [FieldOffset(0)] public MOUSEINPUT mouse;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct INPUT {
+        public uint type;
+        public INPUTUNION data;
+    }
+
+    public static uint GetWindowProcessId(IntPtr hWnd) {
+        uint pid;
+        GetWindowThreadProcessId(hWnd, out pid);
+        return pid;
+    }
+
+    public static bool IsOwnedRootOrPopup(IntPtr window, IntPtr root, uint pid) {
+        if (!IsWindow(root) || GetAncestor(root, 2) != root || GetWindowProcessId(root) != pid)
+            return false;
+        for (int depth = 0; window != IntPtr.Zero && depth < 32; depth++) {
+            if (!IsWindow(window) || GetWindowProcessId(window) != pid) return false;
+            window = GetAncestor(window, 2);
+            if (window == root) return true;
+            if (GetWindowProcessId(window) != pid) return false;
+            window = GetWindow(window, 4); // GW_OWNER, bounded and same-process at every hop.
+        }
+        return false;
+    }
+
+    public static int[] GetCursorPosition() {
+        POINT point;
+        if (!GetCursorPos(out point)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        return new int[] { point.X, point.Y };
+    }
+
+    public static bool IsKeyDown(int virtualKey) {
+        return (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
+    }
+
+    public static bool SendMouseWheel(int delta, int count) {
+        for (int wheel = 0; wheel < count; wheel++) {
+            var inputs = new INPUT[1];
+            inputs[0].type = INPUT_MOUSE;
+            inputs[0].data.mouse.mouseData = unchecked((uint)delta);
+            inputs[0].data.mouse.dwFlags = MOUSEEVENTF_WHEEL;
+            if (SendInput(1, inputs, Marshal.SizeOf(typeof(INPUT))) != 1) return false;
+        }
+        return true;
+    }
+
+    public static int[] LastCaptionPoint;
+    public static string CaptionActivationResult;
+
+    public static bool ClickOwnedPoint(IntPtr root, uint pid, int x, int y) {
+        var inputs = new INPUT[2];
+        inputs[0].data.mouse.dwFlags = 2;
+        inputs[1].data.mouse.dwFlags = 4;
+        foreach (int key in new int[] { 1, 2, 4, 5, 6, 16, 17, 18, 91, 92 })
+            if (IsKeyDown(key)) return false;
+        POINT cursor;
+        if (!IsWindow(root) || GetAncestor(root, 2) != root || GetWindowProcessId(root) != pid ||
+            !GetCursorPos(out cursor) || cursor.X != x || cursor.Y != y) return false;
+        IntPtr pointWindow = WindowFromPoint(cursor);
+        if (GetAncestor(pointWindow, 2) != root || GetWindowProcessId(pointWindow) != pid) return false;
+        return SendInput(2, inputs, Marshal.SizeOf(typeof(INPUT))) == 2;
+    }
+
+    // A real caption click can establish last-input ownership when background ASFW is denied.
+    // Never click a covered point or a titlebar control, and never send keys to the old foreground.
+    public static bool ClickOwnedCaption(IntPtr hWnd, uint pid) {
+        LastCaptionPoint = null;
+        CaptionActivationResult = "NoUncoveredOwnedCaption";
+        if (!IsWindow(hWnd) || GetAncestor(hWnd, 2) != hWnd || GetWindowProcessId(hWnd) != pid ||
+            !IsWindowVisible(hWnd) || IsIconic(hWnd)) return false;
+        foreach (int key in new int[] { 1, 2, 4, 16, 17, 18 })
+            if (IsKeyDown(key)) { CaptionActivationResult = "UserInputHeld"; return false; }
+        IntPtr dpi = SetThreadDpiAwarenessContext(new IntPtr(-4));
+        if (dpi == IntPtr.Zero) { CaptionActivationResult = "PhysicalCoordinateContextUnavailable"; return false; }
+        int[] original = null;
+        try {
+            RECT rect;
+            if (!GetWindowRect(hWnd, out rect)) return false;
+            if (!SetWindowPos(hWnd, IntPtr.Zero, 0, 0, 0, 0, 0x13)) return false; // NOACTIVATE | NOMOVE | NOSIZE
+            original = GetCursorPosition();
+            for (int yOffset = 8; yOffset <= 32; yOffset += 8) {
+                for (int fraction = 3; fraction <= 7; fraction++) {
+                    POINT point = new POINT {
+                        X = rect.Left + (rect.Right - rect.Left) * fraction / 10,
+                        Y = rect.Top + yOffset
+                    };
+                    if (point.X < -32768 || point.X > 32767 || point.Y < -32768 || point.Y > 32767) continue;
+                    if (GetAncestor(WindowFromPoint(point), 2) != hWnd) continue;
+                    UIntPtr hit;
+                    IntPtr packed = new IntPtr(unchecked((point.Y << 16) | (point.X & 0xffff)));
+                    if (SendMessageTimeout(hWnd, 0x84, UIntPtr.Zero, packed, 0x22, 500, out hit) == IntPtr.Zero ||
+                        hit.ToUInt64() != 2) continue; // WM_NCHITTEST must return HTCAPTION.
+                    if (!SetCursorPos(point.X, point.Y)) return false;
+                    if (!IsWindow(hWnd) || GetWindowProcessId(hWnd) != pid ||
+                        GetAncestor(WindowFromPoint(point), 2) != hWnd) return false;
+                    if (SendMessageTimeout(hWnd, 0x84, UIntPtr.Zero, packed, 0x22, 500, out hit) == IntPtr.Zero ||
+                        hit.ToUInt64() != 2) return false;
+                    LastCaptionPoint = new int[] { point.X, point.Y };
+                    if (!ClickOwnedPoint(hWnd, pid, point.X, point.Y)) {
+                        CaptionActivationResult = "OwnedPointOrInputRejected";
+                        return false;
+                    }
+                    System.Threading.Thread.Sleep(150);
+                    CaptionActivationResult = GetForegroundWindow() == hWnd ? "OwnedForegroundConfirmed" : "ClickDidNotAcquireForeground";
+                    return GetForegroundWindow() == hWnd;
+                }
+            }
+            return false;
+        }
+        finally {
+            if (original != null) SetCursorPos(original[0], original[1]);
+            if (dpi != IntPtr.Zero) SetThreadDpiAwarenessContext(dpi);
+        }
+    }
+
+    // Attach only to the selected target. Never inject an ALT into an unrelated foreground app
+    // or change the user's global foreground-lock settings.
     public static bool ForceForeground(IntPtr hWnd) {
-        if (GetForegroundWindow() == hWnd) return true;
-
-        uint prev = 0; SystemParametersInfo(SPI_GETFOREGROUNDLOCKTIMEOUT, 0, ref prev, 0);
-        uint zero = 0; SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, ref zero, SPIF_SENDCHANGE);
-
-        // Tap ALT: Windows allows a foreground change if the calling thread received the last input.
-        keybd_event(VK_MENU, 0, 0, System.UIntPtr.Zero);
-        keybd_event(VK_MENU, 0, KEYUP, System.UIntPtr.Zero);
-
-        AllowSetForegroundWindow(ASFW_ANY);
-
+        if (!IsWindow(hWnd) || GetAncestor(hWnd, 2) != hWnd) return false;
+        AllowSetForegroundWindow(GetWindowProcessId(hWnd));
         uint tidThis = GetCurrentThreadId();
-        IntPtr fg = GetForegroundWindow();
-        uint fgPid; uint tidFg = (fg == IntPtr.Zero) ? 0 : GetWindowThreadProcessId(fg, out fgPid);
-        bool attached = (tidFg != 0 && tidFg != tidThis) && AttachThreadInput(tidThis, tidFg, true);
+        uint targetPid; uint tidTarget = GetWindowThreadProcessId(hWnd, out targetPid);
+        bool attached = tidTarget != tidThis && AttachThreadInput(tidThis, tidTarget, true);
         try {
             if (IsIconic(hWnd)) { ShowWindow(hWnd, SW_RESTORE); }
             BringWindowToTop(hWnd);
@@ -94,10 +236,8 @@ function Initialize-WtWin32Input {
             SetFocus(hWnd);
         }
         finally {
-            if (attached) { AttachThreadInput(tidThis, tidFg, false); }
-            uint restore = prev; SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, ref restore, SPIF_SENDCHANGE);
+            if (attached) { AttachThreadInput(tidThis, tidTarget, false); }
         }
-        System.Threading.Thread.Sleep(120);
         return GetForegroundWindow() == hWnd;
     }
 '@
@@ -109,6 +249,8 @@ function Set-WtWindowForeground {
         Ensure the WT window IS in the foreground so a subsequent window-level key send lands on it.
         Applies the full foreground-forcing combo (see ForceForeground) and RETRIES until the window
         actually holds the foreground or the attempts run out.
+        Explicit RequireOwnedForeground contexts may then use one identity-checked, uncovered
+        HTCAPTION mouse click, preserving the cursor. No input is sent to a foreign window.
     .OUTPUTS
         [bool] $true if the WT window is confirmed foreground; $false if it could not be forced
         (a competing foreground app is holding it — caller should treat as a precondition skip).
@@ -119,11 +261,66 @@ function Set-WtWindowForeground {
         if (-not $App.Hwnd) { throw "Set-WtWindowForeground needs `$App.Hwnd (launch via Start-Terminal)." }
         Initialize-WtWin32Input
         $hwnd = [IntPtr][int64]$App.Hwnd
+        $root = [ItE2E.ItWtWin32Input]::GetAncestor($hwnd, 2)
+        if ($root -ne [IntPtr]::Zero -and [ItE2E.ItWtWin32Input]::GetWindowProcessId($root) -eq $App.Pid) {
+            $hwnd = $root
+            $App.Hwnd = $root.ToInt64()
+        }
+        if ([ItE2E.ItWtWin32Input]::GetWindowProcessId($hwnd) -ne $App.Pid) {
+            throw 'Foreground target no longer belongs to the selected Terminal process.'
+        }
+        if ($App.PSObject.Properties['RequireOwnedForeground'] -and $App.RequireOwnedForeground) {
+            if (-not $App.Launched -or -not $App.OwnedProcess -or $App.OwnedProcess.HasExited -or
+                $App.OwnedProcess.Id -ne $App.Pid -or
+                $App.OwnedProcess.Path -ne (Join-Path $App.InstallLocation 'WindowsTerminal.exe')) {
+                throw 'Foreground acquisition requires the original test-owned executable identity.'
+            }
+            $current = Get-Process -Id $App.Pid -ErrorAction Stop
+            if ($current.StartTime -ne $App.OwnedProcess.StartTime -or $current.Path -ne $App.OwnedProcess.Path) {
+                throw 'Foreground acquisition requires the captured process/start-time lease.'
+            }
+            if ([ItE2E.ItWtWin32Input]::IsOwnedRootOrPopup(
+                [ItE2E.ItWtWin32Input]::GetForegroundWindow(), $hwnd, [uint32]$App.Pid)) {
+                return $true
+            }
+        }
+        try {
+            $desktop = [ItE2E.ItWtWin32Input]::OpenInputDesktop(0, $false, 1)
+            if ($desktop -eq [IntPtr]::Zero) { throw 'Interactive input desktop unavailable; stop the batch before sending input.' }
+            [void][ItE2E.ItWtWin32Input]::CloseDesktop($desktop)
+            $null = [ItE2E.ItWtWin32Input]::GetCursorPosition()
+        }
+        catch {
+            if ($env:ITE2E_INPUT_FAILURE_RECEIPT) {
+                @{ reason = 'InputDesktopUnavailable'; at = [datetimeoffset]::UtcNow.ToString('o')
+                    error = $_.Exception.Message; owned_pid = $App.Pid; hwnd = $hwnd.ToInt64()
+                } | ConvertTo-Json | Set-Content -LiteralPath $env:ITE2E_INPUT_FAILURE_RECEIPT
+            }
+            throw
+        }
         for ($i = 0; $i -lt $Attempts; $i++) {
             if ([ItE2E.ItWtWin32Input]::ForceForeground($hwnd)) { return $true }
             Start-Sleep -Milliseconds $DelayMs
         }
-        [ItE2E.ItWtWin32Input]::ForceForeground($hwnd)
+        if ($App.PSObject.Properties['RequireOwnedForeground'] -and $App.RequireOwnedForeground) {
+            $current = Get-Process -Id $App.Pid -ErrorAction Stop
+            if ($current.StartTime -ne $App.OwnedProcess.StartTime -or
+                $current.Path -ne $App.OwnedProcess.Path -or $App.OwnedProcess.HasExited) {
+                throw 'Caption activation requires the original live test-owned process/start-time identity.'
+            }
+            if ([ItE2E.ItWtWin32Input]::ClickOwnedCaption($hwnd, [uint32]$App.Pid)) { return $true }
+        }
+        if ($env:ITE2E_INPUT_FAILURE_RECEIPT) {
+            @{
+                reason = 'OwnedForegroundUnavailable'; at = [datetimeoffset]::UtcNow.ToString('o')
+                hwnd = $hwnd.ToInt64(); owned_pid = $App.Pid
+                foreground_hwnd = [ItE2E.ItWtWin32Input]::GetForegroundWindow().ToInt64()
+                foreground_pid = [ItE2E.ItWtWin32Input]::GetWindowProcessId([ItE2E.ItWtWin32Input]::GetForegroundWindow())
+                caption_activation = [ItE2E.ItWtWin32Input]::CaptionActivationResult
+                caption_point = [ItE2E.ItWtWin32Input]::LastCaptionPoint
+            } | ConvertTo-Json | Set-Content -LiteralPath $env:ITE2E_INPUT_FAILURE_RECEIPT
+        }
+        $false
     }
 }
 
@@ -195,6 +392,60 @@ function Test-WtWindowKeyFocusable {
     }
 }
 
+function Invoke-WtWindowWheel {
+    <#
+    .SYNOPSIS
+        Send physical mouse-wheel input at an absolute screen coordinate in the test-owned window.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, ValueFromPipeline)]$App,
+        [Parameter(Mandatory)][int]$ScreenX,
+        [Parameter(Mandatory)][int]$ScreenY,
+        [ValidateSet(-120, 120)][int]$Delta,
+        [ValidateRange(1, 100)][int]$Count = 1,
+        [switch]$Ctrl,
+        [bool]$RestoreCursor = $true
+    )
+    process {
+        if (-not $App.Hwnd -or -not $App.Pid) {
+            throw 'Invoke-WtWindowWheel requires App.Hwnd and App.Pid from Start-Terminal.'
+        }
+        Initialize-WtWin32Input
+        $hwnd = [IntPtr][int64]$App.Hwnd
+        $actualPid = [ItE2E.ItWtWin32Input]::GetWindowProcessId($hwnd)
+        if ([int]$actualPid -ne [int]$App.Pid) {
+            throw "HWND $($App.Hwnd) belongs to process $actualPid, not expected process $($App.Pid)."
+        }
+        if (-not (Set-WtWindowForeground -App $App)) {
+            throw "Invoke-WtWindowWheel could not bring HWND $($App.Hwnd) to the foreground; no input was sent."
+        }
+
+        $original = if ($RestoreCursor) { [ItE2E.ItWtWin32Input]::GetCursorPosition() } else { $null }
+        $pressedCtrl = $false
+        try {
+            if (-not [ItE2E.ItWtWin32Input]::SetCursorPos($ScreenX, $ScreenY)) {
+                throw "Invoke-WtWindowWheel could not move the cursor to screen coordinate ($ScreenX,$ScreenY)."
+            }
+            if ($Ctrl -and -not [ItE2E.ItWtWin32Input]::IsKeyDown(0x11)) {
+                [ItE2E.ItWtWin32Input]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+                $pressedCtrl = $true
+            }
+            if (-not [ItE2E.ItWtWin32Input]::SendMouseWheel($Delta, $Count)) {
+                $code = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+                throw "Invoke-WtWindowWheel SendInput failed with Win32 error $code."
+            }
+        }
+        finally {
+            if ($pressedCtrl) { [ItE2E.ItWtWin32Input]::keybd_event(0x11, 0, 0x2, [UIntPtr]::Zero) }
+            if ($original) { [void][ItE2E.ItWtWin32Input]::SetCursorPos($original[0], $original[1]) }
+        }
+
+        Start-Sleep -Milliseconds 250
+        $App
+    }
+}
+
 function Open-WtSettings {
     <#
     .SYNOPSIS
@@ -237,11 +488,83 @@ function Invoke-WinAppUi {
         (ExitCode/StdOut/StdErr). Telemetry is opted out.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][string[]]$UiArgs, [int]$TimeoutSec = 30, [switch]$NoTarget)
+    param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][AllowEmptyString()][string[]]$UiArgs, [int]$TimeoutSec = 30, [switch]$NoTarget)
+    if ($UiArgs[0] -eq 'drag') { throw 'Opaque winapp drag is refused; use guarded native Invoke-UiMouseDrag.' }
+    if ($UiArgs[0] -eq 'hover') {
+        if ($NoTarget) { throw 'Hover requires its exact owned root target.' }
+        $dwell = 1200
+        $index = [array]::IndexOf($UiArgs, '--dwell-time')
+        if ($index -ge 0) { $dwell = [int]$UiArgs[$index + 1] }
+        Invoke-ItOwnedHover -App $App -Selector $UiArgs[1] -DwellMs $dwell | Out-Null
+        return [pscustomobject]@{ ExitCode = 0; StdOut = ''; StdErr = ''; TimedOut = $false }
+    }
     $winapp = Get-WinAppPath
     $args = @('ui') + $UiArgs
+    if ($App.PSObject.Properties['RequireOwnedForeground'] -and $App.RequireOwnedForeground -and
+        $UiArgs[0] -in @('click', 'invoke', 'set-value')) {
+        if ($NoTarget -or -not $App.Launched -or -not $App.OwnedProcess -or
+            $App.OwnedProcess.HasExited -or $App.OwnedProcess.Id -ne $App.Pid) {
+            throw 'UI input requires the captured live test-owned Terminal.'
+        }
+        Initialize-WtWin32Input
+        $hwnd = [IntPtr][int64]$App.Hwnd
+        $current = Get-Process -Id $App.Pid -ErrorAction Stop
+        if ($current.StartTime -ne $App.OwnedProcess.StartTime -or
+            $current.Path -ne (Join-Path $App.InstallLocation 'WindowsTerminal.exe') -or
+            [ItE2E.ItWtWin32Input]::GetAncestor($hwnd, 2) -ne $hwnd -or
+            [ItE2E.ItWtWin32Input]::GetWindowProcessId($hwnd) -ne $App.Pid -or
+            @($UiArgs | Where-Object { $_ -match '^(?:-a|-w|--app|--window)(?:=|$)' }).Count) {
+            throw 'UI input requires the original root-scoped HWND and process/start-time lease.'
+        }
+        # invoke and set-value use UIA patterns, not physical input (winapp 0.6.1 help).
+        # Refocusing the root here can dismiss the owned popup containing the target.
+        if ($UiArgs[0] -eq 'click' -and -not (Set-WtWindowForeground -App $App -Attempts 3 -DelayMs 150)) {
+            $foregroundPid = [ItE2E.ItWtWin32Input]::GetWindowProcessId(
+                [ItE2E.ItWtWin32Input]::GetForegroundWindow())
+            throw "Owned Terminal cannot acquire foreground; competing PID=$foregroundPid. No UI input sent."
+        }
+    }
     if (-not $NoTarget) { $args += (Get-UiTarget -App $App) }
-    Invoke-Native -FilePath $winapp -Arguments $args -TimeoutSec $TimeoutSec -Environment @{ WINAPP_CLI_TELEMETRY_OPTOUT = '1' }
+    $start = [Diagnostics.ProcessStartInfo]::new($winapp)
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.Environment['WINAPP_CLI_TELEMETRY_OPTOUT'] = '1'
+    foreach ($argument in $args) { $start.ArgumentList.Add($argument) }
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        $timedOut = -not (Wait-ItProcessDeadline -Process $process -TimeoutSec $TimeoutSec)
+        if ($timedOut -and -not $process.HasExited) {
+            [void]$process.CloseMainWindow()
+            if (-not (Wait-ItProcessDeadline -Process $process -TimeoutSec 1)) {
+                if (-not $process.HasExited) { $process.Kill() }
+                if (-not (Wait-ItProcessDeadline -Process $process -TimeoutSec 2)) {
+                    throw 'Owned winapp process did not exit after bounded shutdown.'
+                }
+            }
+        }
+        # Descendants retaining redirected pipes must not turn a bounded process wait into an
+        # unbounded GetResult. Keep failed drains explicit rather than fabricating UI success.
+        $drainDeadline = [datetimeoffset]::UtcNow.AddSeconds(2)
+        $drainClock = [Diagnostics.Stopwatch]::StartNew()
+        while (-not ($stdout.IsCompleted -and $stderr.IsCompleted)) {
+            if (Test-ItProcessDeadline $drainDeadline $drainClock.Elapsed.TotalSeconds 2) {
+                throw 'winapp output streams did not close within the drain deadline.'
+            }
+            Start-Sleep -Milliseconds 50
+        }
+        [pscustomobject]@{
+            ExitCode = if ($timedOut) { -1 } else { $process.ExitCode }
+            StdOut = $stdout.GetAwaiter().GetResult()
+            StdErr = $stderr.GetAwaiter().GetResult()
+            TimedOut = $timedOut
+            Command = "$winapp $($args -join ' ')"
+        }
+    }
+    finally { $process.Dispose() }
 }
 
 function Get-WtWindowHwnds {
@@ -332,9 +655,254 @@ function Invoke-UiClick {
     }
 }
 
+function Find-ItExactTextRange {
+    param(
+        [Parameter(Mandatory)]$DocumentRange,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Text
+    )
+    $range = $DocumentRange.FindText($Text, $false, $false)
+    if (-not $range) { throw 'UIA text was not found in the requested control.' }
+    $observed = $range.GetText(-1)
+    if ([string]::Equals($observed, $Text, [StringComparison]::Ordinal)) { return $range }
+    if (-not $observed.StartsWith($Text, [StringComparison]::Ordinal)) {
+        throw 'UIA range does not exactly match the requested text.'
+    }
+
+    # Some providers include a trailing cell. Shorten in provider units, not UTF-16 offsets.
+    $remaining = $observed.Length - $Text.Length
+    while ($remaining-- -gt 0) {
+        $moved = $range.MoveEndpointByUnit(
+            [System.Windows.Automation.Text.TextPatternRangeEndpoint]::End,
+            [System.Windows.Automation.Text.TextUnit]::Character, -1)
+        if ($moved -ne -1) { throw 'UIA could not adjust the text range endpoint.' }
+        $next = $range.GetText(-1)
+        if ([string]::Equals($next, $Text, [StringComparison]::Ordinal)) { return $range }
+        if ($next.Length -ge $observed.Length -or -not $next.StartsWith($Text, [StringComparison]::Ordinal)) {
+            throw 'UIA range does not exactly match the requested text after endpoint adjustment.'
+        }
+        $observed = $next
+    }
+    throw 'UIA could not establish the exact text range endpoint.'
+}
+
+function Get-UiTextBounds {
+    <# Return UIA TextPattern bounding rectangles for exact text in a named control. #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, ValueFromPipeline)]$App,
+        [Parameter(Mandatory)][string]$Text,
+        [string]$ControlName = 'Agent Pane'
+    )
+    process {
+        if (-not $App.Hwnd) { throw "Get-UiTextBounds needs `$App.Hwnd (launch via Start-Terminal)." }
+        Add-Type -AssemblyName UIAutomationClient
+        Add-Type -AssemblyName UIAutomationTypes
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][int64]$App.Hwnd)
+        if (-not $root -or $root.Current.ProcessId -ne $App.Pid) {
+            throw 'The UIA text window does not belong to the test application.'
+        }
+        $condition = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::NameProperty,
+            $ControlName
+        )
+        $controls = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)) |
+            Where-Object { $_.Current.ClassName -eq 'TermControl' -and -not $_.Current.IsOffscreen }
+        if (@($controls).Count -ne 1) { throw "Expected one visible UIA text control named '$ControlName'." }
+        $pattern = $controls[0].GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
+        $range = Find-ItExactTextRange -DocumentRange $pattern.DocumentRange -Text $Text
+        @($range.GetBoundingRectangles())
+    }
+}
+
+function Invoke-UiMouseDrag {
+    <# Send a real mouse drag between absolute screen coordinates through Windows App CLI. #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, ValueFromPipeline)]$App,
+        [Parameter(Mandatory)][int]$FromX,
+        [Parameter(Mandatory)][int]$FromY,
+        [Parameter(Mandatory)][int]$ToX,
+        [Parameter(Mandatory)][int]$ToY,
+        [switch]$Right,
+        [int]$HoldMs = 50
+    )
+    process {
+        if ($Right -or $FromX -ne $ToX -or $FromY -ne $ToY) {
+            throw 'Native drag is disabled: safe release after foreign-surface loss is not guaranteed. Use the verified canonical context-menu helper.'
+        }
+        $peer = Get-ItOwnedPointerPeer -App $App -X $FromX -Y $FromY
+        $root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$App.Hwnd)
+        $target = $peer
+        $invoke = $null
+        while ($target -and -not [Windows.Automation.Automation]::Compare($target, $root)) {
+            if ($target.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) { break }
+            if ($target.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem) { break }
+            $target = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($target)
+        }
+        if (-not $invoke) { throw 'The exact owned same-point activation exposes no public InvokePattern; physical drag fallback is refused.' }
+        [void](Get-ItOwnedPointerPeer -App $App -X $FromX -Y $FromY -ExpectedPeer $target)
+        $invoke.Invoke()
+        $App
+    }
+}
+
+function Assert-ItPointerFacts {
+    param([Parameter(Mandatory)][hashtable]$Facts)
+    foreach ($key in @('Lease', 'RunReceipt', 'NativeRoot', 'Foreground', 'NativeHit', 'DeepHit',
+        'StablePeer', 'VisiblePeer', 'Cursor', 'NoHeldInput', 'NoOverlay')) {
+        if (-not $Facts[$key]) { throw "Owned pointer input refused: $key" }
+    }
+}
+
+function Get-ItOwnedPointerPeer {
+    param($App, [int]$X, [int]$Y, $ExpectedPeer, [int]$AllowedHeldButton = 0, $ExpectedCursor)
+    Initialize-WtWin32Input
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $root = [IntPtr][long]$App.Hwnd
+    $current = Get-Process -Id $App.Pid -ErrorAction Stop
+    $records = @(Get-Content -LiteralPath $App.InputReceiptPath -ErrorAction Stop | ForEach-Object { $_ | ConvertFrom-Json })
+    $point = [ItE2E.ItWtWin32Input+POINT]::new(); $point.X = $X; $point.Y = $Y
+    $native = [ItE2E.ItWtWin32Input]::WindowFromPoint($point)
+    $cursor = [ItE2E.ItWtWin32Input]::GetCursorPosition()
+    $peer = [Windows.Automation.AutomationElement]::FromPoint([Windows.Point]::new($X, $Y))
+    $window = [Windows.Automation.AutomationElement]::FromHandle($root)
+    $deep = -not [Windows.Automation.Automation]::Compare($peer, $window)
+    $stable = -not $ExpectedPeer
+    $overlay = $false
+    $ancestor = $peer
+    while ($ancestor) {
+        if ($ExpectedPeer -and [Windows.Automation.Automation]::Compare($ancestor, $ExpectedPeer)) { $stable = $true }
+        if ($ancestor.Current.ClassName -match 'Popup|Flyout|ContentDialog|FreOverlay' -or
+            $ancestor.Current.ControlType -in @([Windows.Automation.ControlType]::ToolTip, [Windows.Automation.ControlType]::Menu)) { $overlay = $true }
+        if ([Windows.Automation.Automation]::Compare($ancestor, $window)) { break }
+        $ancestor = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($ancestor)
+    }
+    $deep = $deep -and $ancestor -and [Windows.Automation.Automation]::Compare($ancestor, $window)
+    $held = @(1, 2, 4, 5, 6, 16, 17, 18, 91, 92) | Where-Object {
+        $_ -ne $AllowedHeldButton -and [ItE2E.ItWtWin32Input]::IsKeyDown($_)
+    }
+    Assert-ItPointerFacts @{
+        Lease = ($App.Launched -and $App.OwnedProcess -and -not $App.OwnedProcess.HasExited -and
+            $App.OwnedProcess.Id -eq $current.Id -and $current.StartTime -eq $App.OwnedProcess.StartTime -and
+            $current.Path -eq (Join-Path $App.InstallLocation 'WindowsTerminal.exe'))
+        RunReceipt = (@($records | Where-Object { $_.pid -eq $App.Pid -and $_.path -eq $current.Path -and
+            $_.run_token -ceq $App.InputRunToken -and ([datetimeoffset]$_.start_utc).UtcDateTime.Ticks -eq
+                $current.StartTime.ToUniversalTime().Ticks }).Count -eq 1)
+        NativeRoot = ([ItE2E.ItWtWin32Input]::IsWindow($root) -and
+            [ItE2E.ItWtWin32Input]::GetAncestor($root, 2) -eq $root -and
+            [ItE2E.ItWtWin32Input]::GetWindowProcessId($root) -eq $App.Pid)
+        Foreground = ([ItE2E.ItWtWin32Input]::GetForegroundWindow() -eq $root)
+        NativeHit = ([ItE2E.ItWtWin32Input]::GetAncestor($native, 2) -eq $root -and
+            [ItE2E.ItWtWin32Input]::GetWindowProcessId($native) -eq $App.Pid)
+        DeepHit = $deep; StablePeer = $stable
+        VisiblePeer = ($peer.Current.ProcessId -eq $App.Pid -and -not $peer.Current.IsOffscreen -and
+            $peer.Current.BoundingRectangle.Contains([Windows.Point]::new($X, $Y)))
+        Cursor = (-not $ExpectedCursor -or ($cursor[0] -eq $ExpectedCursor[0] -and $cursor[1] -eq $ExpectedCursor[1]))
+        NoHeldInput = (-not @($held).Count); NoOverlay = (-not $overlay)
+    }
+    $peer
+}
+
+function Send-ItPointerButton {
+    param($App, [uint32]$Flag, [int]$X, [int]$Y, $Peer, [int]$AllowedHeldButton = 0)
+    [void](Get-ItOwnedPointerPeer -App $App -X $X -Y $Y -ExpectedPeer $Peer `
+        -AllowedHeldButton $AllowedHeldButton -ExpectedCursor @($X, $Y))
+    throw 'Unpaired mouse-button injection is disabled; use the trusted paired canonical input path or UIA InvokePattern.'
+}
+
+function Invoke-ItOwnedPointer {
+    param($App, [int]$FromX, [int]$FromY, [int]$ToX, [int]$ToY,
+        [switch]$Right, [int]$HoldMs = 50, [int]$HoverMs = 0, $ExpectedPeer, [scriptblock]$DuringHover)
+    if (-not $HoverMs) { throw 'Mouse-down drag injection is disabled; no foreign-surface mouse-up cleanup is attempted.' }
+    Initialize-WtWin32Input
+    $original = [ItE2E.ItWtWin32Input]::GetCursorPosition()
+    $from = Get-ItOwnedPointerPeer -App $App -X $FromX -Y $FromY -ExpectedPeer $ExpectedPeer
+    $to = Get-ItOwnedPointerPeer -App $App -X $ToX -Y $ToY
+    $down = $false; $primary = $null; $button = if ($Right) { 2 } else { 1 }
+    $dpi = [ItE2E.ItWtWin32Input]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
+    if ($dpi -eq [IntPtr]::Zero) { throw 'Owned pointer physical-coordinate context unavailable.' }
+    try {
+        [void](Get-ItOwnedPointerPeer -App $App -X $FromX -Y $FromY -ExpectedPeer $from -ExpectedCursor $original)
+        [ItE2E.ItWtWin32Input]::SetCursorPos($FromX, $FromY) | Out-Null
+        [void](Get-ItOwnedPointerPeer -App $App -X $FromX -Y $FromY -ExpectedPeer $from -ExpectedCursor @($FromX, $FromY))
+        if ($HoverMs) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            while ($clock.ElapsedMilliseconds -lt $HoverMs) {
+                Start-Sleep -Milliseconds 100
+                [void](Get-ItOwnedPointerPeer -App $App -X $FromX -Y $FromY -ExpectedPeer $from -ExpectedCursor @($FromX, $FromY))
+            }
+            if ($DuringHover) { & $DuringHover }
+        }
+        else {
+            Send-ItPointerButton -App $App -Flag $(if ($Right) { 8 } else { 2 }) -X $FromX -Y $FromY -Peer $from
+            $down = $true
+            Start-Sleep -Milliseconds $HoldMs
+            [void](Get-ItOwnedPointerPeer -App $App -X $ToX -Y $ToY -ExpectedPeer $to -AllowedHeldButton $button -ExpectedCursor @($FromX, $FromY))
+            [ItE2E.ItWtWin32Input]::SetCursorPos($ToX, $ToY) | Out-Null
+            [void](Get-ItOwnedPointerPeer -App $App -X $ToX -Y $ToY -ExpectedPeer $to -AllowedHeldButton $button -ExpectedCursor @($ToX, $ToY))
+            Send-ItPointerButton -App $App -Flag $(if ($Right) { 16 } else { 4 }) -X $ToX -Y $ToY -Peer $to -AllowedHeldButton $button
+            $down = $false
+        }
+    }
+    catch { $primary = $_; throw }
+    finally {
+        try {
+            if ($down) {
+                $cursor = [ItE2E.ItWtWin32Input]::GetCursorPosition()
+                $releasePeer = if ($cursor[0] -eq $ToX -and $cursor[1] -eq $ToY) { $to } else { $from }
+                Send-ItPointerButton -App $App -Flag $(if ($Right) { 16 } else { 4 }) `
+                    -X $cursor[0] -Y $cursor[1] -Peer $releasePeer -AllowedHeldButton $button
+            }
+            $cursor = [ItE2E.ItWtWin32Input]::GetCursorPosition()
+            [void](Get-ItOwnedPointerPeer -App $App -X $cursor[0] -Y $cursor[1] -ExpectedCursor $cursor)
+            [ItE2E.ItWtWin32Input]::SetCursorPos($original[0], $original[1]) | Out-Null
+        }
+        catch {
+            if ($primary) { throw [AggregateException]::new('Pointer action and owned cleanup both failed.',
+                [Exception[]]@($primary.Exception, $_.Exception)) }
+            throw
+        }
+        finally { [void][ItE2E.ItWtWin32Input]::SetThreadDpiAwarenessContext($dpi) }
+    }
+}
+
+function Invoke-ItOwnedHover {
+    param($App, [string]$Selector, [ValidateRange(1, 10000)][int]$DwellMs = 1200, [scriptblock]$DuringHover)
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$App.Hwnd)
+    $condition = [Windows.Automation.OrCondition]::new(
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $Selector),
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Selector))
+    $peers = @($root.FindAll([Windows.Automation.TreeScope]::Descendants, $condition) | Where-Object {
+        $_.Current.ProcessId -eq $App.Pid -and -not $_.Current.IsOffscreen -and $_.Current.IsEnabled
+    })
+    if ($peers.Count -eq 0) {
+        # Decorative icon wrappers can be absent from FindAll's projected view.
+        $walker = [Windows.Automation.TreeWalker]::RawViewWalker
+        $pending = [Collections.Generic.Stack[Windows.Automation.AutomationElement]]::new()
+        $pending.Push($root)
+        while ($pending.Count) {
+            $child = $walker.GetFirstChild($pending.Pop())
+            while ($child) {
+                $info = $child.Current
+                if (($info.AutomationId -ceq $Selector -or $info.Name -ceq $Selector) -and
+                    $info.ProcessId -eq $App.Pid -and -not $info.IsOffscreen -and $info.IsEnabled) {
+                    $peers += $child
+                }
+                $pending.Push($child)
+                $child = $walker.GetNextSibling($child)
+            }
+        }
+    }
+    if ($peers.Count -ne 1) { throw 'Hover requires one exact visible owned UIA peer; opaque selector fallback refused.' }
+    $bounds = $peers[0].Current.BoundingRectangle
+    $x = [int]($bounds.Left + $bounds.Width / 2); $y = [int]($bounds.Top + $bounds.Height / 2)
+    Invoke-ItOwnedPointer -App $App -FromX $x -FromY $y -ToX $x -ToY $y -HoverMs $DwellMs -ExpectedPeer $peers[0] -DuringHover $DuringHover
+}
+
 function Set-UiValue {
     [CmdletBinding()]
-    param([Parameter(Mandatory, ValueFromPipeline)]$App, [Parameter(Mandatory)][string]$Selector, [Parameter(Mandatory)][string]$Value)
+    param([Parameter(Mandatory, ValueFromPipeline)]$App, [Parameter(Mandatory)][string]$Selector, [Parameter(Mandatory)][AllowEmptyString()][string]$Value)
     process {
         $r = Invoke-WinAppUi -App $App -UiArgs @('set-value', $Selector, $Value)
         if ($r.ExitCode -ne 0) { throw "winapp ui set-value '$Selector' failed: $($r.StdErr.Trim())" }
@@ -377,11 +945,30 @@ function Test-UiElementEnabled {
     process { $el = Get-UiElement -App $App -Selector $Selector; [bool]($el -and $el.isEnabled) }
 }
 
+function Get-ItUiValuePatternPeer {
+    param([Parameter(Mandatory)]$App, [Parameter(Mandatory)][string]$Selector)
+    if (-not $App.Hwnd -or -not $App.Pid) { throw 'ValuePattern requires an exact HWND/PID target.' }
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$App.Hwnd)
+    if ($root.Current.ProcessId -ne $App.Pid) { throw 'ValuePattern window ownership changed.' }
+    $peers = @($root.FindAll([Windows.Automation.TreeScope]::Descendants,
+        [Windows.Automation.PropertyCondition]::new(
+            [Windows.Automation.AutomationElement]::AutomationIdProperty, $Selector)) |
+        Where-Object { -not $_.Current.IsOffscreen -and $_.Current.ProcessId -eq $App.Pid })
+    if ($peers.Count -ne 1) { throw "ValuePattern requires exactly one visible '$Selector' peer; found $($peers.Count)." }
+    $peers[0]
+}
+
 function Get-UiValue {
-    <# Read an element value (smart fallback chain). Returns the text. #>
+    <# Read winapp's display-text fallback, or the exact UIA value with -ValuePattern (AutomationId only). #>
     [CmdletBinding()]
-    param([Parameter(Mandatory, ValueFromPipeline)]$App, [Parameter(Mandatory)][string]$Selector)
+    param([Parameter(Mandatory, ValueFromPipeline)]$App, [Parameter(Mandatory)][string]$Selector, [switch]$ValuePattern)
     process {
+        if ($ValuePattern) {
+            $peer = Get-ItUiValuePatternPeer -App $App -Selector $Selector
+            # winapp get-value substitutes Name for an empty value, including TextBox placeholders.
+            return [string]$peer.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value
+        }
         $r = Invoke-WinAppUi -App $App -UiArgs @('get-value', $Selector, '--json')
         $j = $r.StdOut | ConvertFrom-JsonSafe
         if ($null -ne $j -and ($j.PSObject.Properties.Name -contains 'text')) { return $j.text }

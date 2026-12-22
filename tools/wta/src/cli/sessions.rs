@@ -3,39 +3,113 @@ use anyhow::{Context, Result};
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 const MASTER_NOT_RUNNING: &str = "wta-master not running. Start Windows Terminal first.";
+const SIDEBAR_HISTORY_CONTROL_CLIENT: &str = "sidebar-history-v1";
+
+#[derive(Debug)]
+struct MasterUnavailable;
+
+impl std::fmt::Display for MasterUnavailable {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(MASTER_NOT_RUNNING)
+    }
+}
+
+impl std::error::Error for MasterUnavailable {}
+
+fn control_initialize_request(
+    name: &'static str,
+    title: &'static str,
+) -> acp::schema::v1::InitializeRequest {
+    let mut request = acp::schema::v1::InitializeRequest::new(acp::schema::ProtocolVersion::V1)
+        .client_capabilities(acp::schema::v1::ClientCapabilities::new())
+        .client_info(
+            acp::schema::v1::Implementation::new(name, env!("CARGO_PKG_VERSION")).title(title),
+        );
+    crate::session_registry::inject_wta_meta(
+        &mut request.meta,
+        &crate::session_registry::WtaMeta {
+            control_client: Some(SIDEBAR_HISTORY_CONTROL_CLIENT.to_string()),
+            ..Default::default()
+        },
+    );
+    request
+}
 
 pub(crate) async fn run_list(
-    master_override: Option<String>,
+    master: String,
     origin_filter: crate::agent_sessions::OriginFilter,
+    params: crate::session_registry::SessionsListParams,
     json_mode: bool,
+    include_status: bool,
 ) -> Result<()> {
     let local = tokio::task::LocalSet::new();
-    let sessions = local.run_until(fetch_from_master(master_override)).await?;
+    let result = local
+        .run_until(fetch_with_badge_dispositions(master, params))
+        .await;
+    let (mut snapshot, dispositions) = match result {
+        Ok(snapshot) => snapshot,
+        Err(error) => {
+            if include_status && error.is::<MasterUnavailable>() {
+                println!(
+                    "{}",
+                    serde_json::json!({"error": {"kind": "master_unavailable"}})
+                );
+            }
+            return Err(error);
+        }
+    };
+    filter_snapshot(&mut snapshot, origin_filter);
+    if include_status {
+        snapshot
+            .history_status
+            .context("master does not report history loading status")?;
+        let mut output = serde_json::to_value(&snapshot)?;
+        if let Some(dispositions) = dispositions {
+            output["program_badge_dispositions"] = dispositions;
+        }
+        println!("{output}");
+    } else if json_mode {
+        print!("{}", format_json_lines(&snapshot.sessions)?);
+    } else {
+        print!("{}", format_table(&snapshot.sessions));
+    }
+    Ok(())
+}
+
+fn filter_snapshot(
+    snapshot: &mut crate::session_registry::SessionsListResponse,
+    origin_filter: crate::agent_sessions::OriginFilter,
+) {
     // Origin filter is applied client-side: master always returns the
     // full registry so this command can act as the debug eye-of-god
     // view (default `--origin all`). `--origin shell` matches what
     // the MVP sessions picker shows; `--origin agent-pane` surfaces the
     // rows MVP sessions hides.
-    let mut filtered: Vec<crate::session_registry::SessionInfo> = sessions
-        .into_iter()
-        .filter(|s| origin_filter.matches_opt(s.origin.as_ref()))
-        .collect();
+    snapshot
+        .sessions
+        .retain(|s| origin_filter.matches_opt(s.origin.as_ref()));
     // Match the `/sessions` picker, which renders newest-activity-first.
     // `None` (no timestamp) sorts last.
-    filtered.sort_by(|a, b| b.last_activity_at_ms.cmp(&a.last_activity_at_ms));
-    if json_mode {
-        print!("{}", format_json_lines(&filtered)?);
-    } else {
-        print!("{}", format_table(&filtered));
-    }
-    Ok(())
+    snapshot
+        .sessions
+        .sort_by(|a, b| b.last_activity_at_ms.cmp(&a.last_activity_at_ms));
 }
 
-async fn fetch_from_master(
-    master_override: Option<String>,
-) -> Result<Vec<crate::session_registry::SessionInfo>> {
-    let pipe_name = resolve_master_pipe(master_override).await?;
-    let pipe = open_master_pipe(&pipe_name).await?;
+pub(crate) async fn fetch_from_master(
+    master: String,
+    params: crate::session_registry::SessionsListParams,
+) -> Result<crate::session_registry::SessionsListResponse> {
+    Ok(fetch_with_badge_dispositions(master, params).await?.0)
+}
+
+async fn fetch_with_badge_dispositions(
+    master: String,
+    params: crate::session_registry::SessionsListParams,
+) -> Result<(
+    crate::session_registry::SessionsListResponse,
+    Option<serde_json::Value>,
+)> {
+    let pipe = connect_master_pipe(&master).await?;
     let (read_half, write_half) = tokio::io::split(pipe);
     let outgoing = write_half.compat_write();
     let incoming = read_half.compat();
@@ -43,42 +117,138 @@ async fn fetch_from_master(
         acp::Client.builder().name("wta-sessions"),
         crate::protocol::acp::conn::byte_streams(outgoing, incoming),
     );
-    tokio::task::spawn_local(async move {
+    let io_task = tokio::task::spawn_local(async move {
         let _ = handle_io.await;
     });
 
-    let init_started = std::time::Instant::now();
-    let init_result = conn
-        .initialize(
-            acp::schema::v1::InitializeRequest::new(acp::schema::ProtocolVersion::V1)
-                .client_capabilities(acp::schema::v1::ClientCapabilities::new())
-                .client_info(
-                    acp::schema::v1::Implementation::new("wta-sessions", env!("CARGO_PKG_VERSION"))
-                        .title("Windows Terminal Agent sessions CLI"),
-                ),
-        )
-        .await;
-    crate::telemetry::log_acp_initialize_complete(
-        init_started.elapsed().as_secs_f64() * 1000.0,
-        init_result.is_ok(),
-        "SessionsCli",
-        if init_result.is_ok() { "" } else { "AcpError" },
-        init_result
-            .as_ref()
-            .err()
-            .map(|e| e.code.into())
-            .unwrap_or(0),
-    );
-    init_result.map_err(|_| anyhow::anyhow!(MASTER_NOT_RUNNING))?;
+    let result = async {
+        let init_started = std::time::Instant::now();
+        let init_result = conn
+            .initialize(control_initialize_request(
+                "wta-sessions",
+                "Windows Terminal Agent sessions CLI",
+            ))
+            .await;
+        crate::telemetry::log_acp_initialize_complete(
+            init_started.elapsed().as_secs_f64() * 1000.0,
+            init_result.is_ok(),
+            "SessionsCli",
+            if init_result.is_ok() { "" } else { "AcpError" },
+            init_result
+                .as_ref()
+                .err()
+                .map(|e| e.code.into())
+                .unwrap_or(0),
+        );
+        init_result.context("initialize wta-master sessions client")?;
 
-    let req = crate::session_registry::build_sessions_list_request(false);
-    let resp = conn
-        .ext_method(req)
-        .await
-        .map_err(|_| anyhow::anyhow!(MASTER_NOT_RUNNING))?;
-    let parsed = crate::session_registry::parse_sessions_list_response(&resp.0)
-        .context("parse sessions/list response")?;
-    Ok(parsed.sessions)
+        let req = crate::session_registry::build_sessions_list_request_with_params(params);
+        let resp = conn
+            .ext_method(req)
+            .await
+            .context("request sessions/list from wta-master")?;
+        let snapshot = crate::session_registry::parse_sessions_list_response(&resp.0)
+            .context("parse sessions/list response")?;
+        #[derive(serde::Deserialize)]
+        struct BadgeFacet {
+            program_badge_dispositions: Option<serde_json::Value>,
+        }
+        let facet: BadgeFacet = serde_json::from_str(resp.0.get())?;
+        Ok((snapshot, facet.program_badge_dispositions))
+    }
+    .await;
+    drop(conn);
+    io_task.abort();
+    let _ = io_task.await;
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn run_activate(
+    master: String,
+    session_id: &str,
+    provider: &str,
+    location: &str,
+    wsl_distro: Option<&str>,
+    universe: Option<String>,
+    window_id: u64,
+    activation_id: String,
+    status_only: bool,
+    json_mode: bool,
+) -> Result<()> {
+    let location = match location {
+        "host" => crate::agent_sessions::SessionLocation::Host,
+        "wsl" => crate::agent_sessions::SessionLocation::Wsl {
+            distro: wsl_distro
+                .filter(|value| !value.trim().is_empty())
+                .context("--wsl-distro is required for WSL sessions")?
+                .to_string(),
+        },
+        _ => anyhow::bail!("unsupported session location"),
+    };
+    let history_key =
+        crate::session_registry::HistoryRowKey::new(provider, location, session_id, universe)
+            .context("session identity is incomplete")?;
+    let identity = crate::session_registry::SessionIdentity {
+        session_id: acp::schema::v1::SessionId::new(session_id.to_string()),
+        history_key: Some(history_key),
+    };
+
+    let local = tokio::task::LocalSet::new();
+    let response = local
+        .run_until(async move {
+            let pipe = connect_master_pipe(&master).await?;
+            let (read_half, write_half) = tokio::io::split(pipe);
+            let outgoing = write_half.compat_write();
+            let incoming = read_half.compat();
+            let (conn, handle_io) = crate::protocol::acp::conn::spawn_client(
+                acp::Client.builder().name("wta-sidebar-history"),
+                crate::protocol::acp::conn::byte_streams(outgoing, incoming),
+            );
+            let io_task = tokio::task::spawn_local(async move {
+                let _ = handle_io.await;
+            });
+            let result = async {
+                conn.initialize(control_initialize_request(
+                    "wta-sidebar-history",
+                    "Windows Terminal Sidebar History",
+                ))
+                .await
+                .context("initialize wta-master activation client")?;
+                let request = crate::session_registry::build_session_activate_request(
+                    identity,
+                    window_id,
+                    activation_id,
+                    status_only,
+                );
+                let raw = conn
+                    .ext_method(request)
+                    .await
+                    .map_err(|error| anyhow::anyhow!("session activation failed: {error}"))?;
+                crate::session_registry::parse_session_activate_response(&raw.0)
+                    .context("parse session activation response")
+            }
+            .await;
+            drop(conn);
+            io_task.abort();
+            let _ = io_task.await;
+            result
+        })
+        .await?;
+
+    if json_mode {
+        println!("{}", serde_json::to_string(&response)?);
+    } else if response.accepted {
+        println!("{}", response.action);
+    } else {
+        anyhow::bail!(
+            "{}",
+            response
+                .detail
+                .unwrap_or_else(|| "session is not resumable".to_string())
+        );
+    }
+    Ok(())
 }
 
 /// Best-effort: register a WTA-launched CLI session with `wta-master` as a
@@ -91,12 +261,20 @@ async fn fetch_from_master(
 /// populate, so the registration is dropped (logged at `warn`) and the tab
 /// still opens normally.
 pub(crate) async fn register_launched(
+    master: Option<&str>,
     session_id: &str,
     pane_session_id: &str,
     cli_id: &str,
     cwd: Option<&str>,
     wsl_distro: Option<&str>,
 ) {
+    let Some(master) = master else {
+        tracing::warn!(
+            target: "delegate",
+            "live session registration skipped: no owning master specified"
+        );
+        return;
+    };
     let event = crate::agent_sessions::SessionEvent::SessionStarted {
         key: session_id.to_string(),
         cli_source: crate::agent_sessions::CliSource::from(
@@ -109,8 +287,8 @@ pub(crate) async fn register_launched(
         title: String::new(),
     };
     // A WSL delegate carries its distro so the master stamps the row
-    // `Wsl { distro }` → the session view shows the `[WSL-<distro>]`
-    // prefix.
+    // `Wsl { distro }` → the session view names the distro in the row
+    // suffix.
     let req = match wsl_distro {
         Some(distro) => crate::session_registry::build_born_bound_request_wsl(&event, distro),
         None => crate::session_registry::build_born_bound_request(&event),
@@ -121,8 +299,7 @@ pub(crate) async fn register_launched(
     let local = tokio::task::LocalSet::new();
     let result: Result<()> = local
         .run_until(async move {
-            let pipe_name = resolve_master_pipe(None).await?;
-            let pipe = open_master_pipe(&pipe_name).await?;
+            let pipe = connect_master_pipe(master).await?;
             let (read_half, write_half) = tokio::io::split(pipe);
             let outgoing = write_half.compat_write();
             let incoming = read_half.compat();
@@ -164,40 +341,38 @@ pub(crate) async fn register_launched(
     }
 }
 
-async fn resolve_master_pipe(master_override: Option<String>) -> Result<String> {
-    if let Some(pipe) = master_override.filter(|s| !s.trim().is_empty()) {
-        return Ok(pipe);
-    }
-
-    for attempt in 0..2 {
-        if let Some(path) = crate::runtime_paths::master_pipe_file_path() {
-            if let Ok(contents) = std::fs::read_to_string(path) {
-                let pipe = contents.trim();
-                if !pipe.is_empty() {
-                    return Ok(pipe.to_string());
-                }
-            }
-        }
-        if attempt == 0 {
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        }
-    }
-    Err(anyhow::anyhow!(MASTER_NOT_RUNNING))
+async fn connect_master_pipe(
+    master: &str,
+) -> Result<tokio::net::windows::named_pipe::NamedPipeClient> {
+    connect_master_pipe_with(master, |pipe| {
+        tokio::net::windows::named_pipe::ClientOptions::new().open(pipe)
+    })
+    .await
 }
 
-async fn open_master_pipe(
-    pipe_name: &str,
-) -> Result<tokio::net::windows::named_pipe::NamedPipeClient> {
-    for attempt in 0..2 {
-        match tokio::net::windows::named_pipe::ClientOptions::new().open(pipe_name) {
-            Ok(pipe) => return Ok(pipe),
-            Err(_) if attempt == 0 => {
-                tokio::time::sleep(std::time::Duration::from_millis(100)).await
-            }
-            Err(_) => return Err(anyhow::anyhow!(MASTER_NOT_RUNNING)),
-        }
+async fn connect_master_pipe_with<T>(
+    master: &str,
+    open: impl Fn(&str) -> std::io::Result<T>,
+) -> Result<T> {
+    if master.trim().is_empty() {
+        return Err(
+            anyhow::anyhow!("owning master pipe is not available").context(MasterUnavailable)
+        );
     }
-    Err(anyhow::anyhow!(MASTER_NOT_RUNNING))
+    let result = super::retry_named_pipe_open(master, || async {
+        tracing::debug!(target: "cli_pipe", pipe = %master, "connecting to owning master pipe");
+        open(master)
+    })
+    .await;
+    result.map_err(|error| {
+        let unavailable = super::is_retryable_pipe_error(&error);
+        let error = anyhow::Error::new(error).context("connect to wta-master pipe");
+        if unavailable {
+            error.context(MasterUnavailable)
+        } else {
+            error
+        }
+    })
 }
 
 fn format_json_lines(sessions: &[crate::session_registry::SessionInfo]) -> Result<String> {
@@ -255,6 +430,7 @@ fn cli_source_label(source: Option<&crate::agent_sessions::CliSource>) -> String
         Some(crate::agent_sessions::CliSource::Copilot) => "Copilot".to_string(),
         Some(crate::agent_sessions::CliSource::Gemini) => "Gemini".to_string(),
         Some(crate::agent_sessions::CliSource::OpenCode) => "OpenCode".to_string(),
+        Some(crate::agent_sessions::CliSource::Antigravity) => "Antigravity".to_string(),
         Some(crate::agent_sessions::CliSource::Unknown(s)) if !s.is_empty() => s.clone(),
         _ => "-".to_string(),
     }
@@ -280,6 +456,7 @@ fn location_label(location: &crate::agent_sessions::SessionLocation) -> String {
     match location {
         crate::agent_sessions::SessionLocation::Host => "host".to_string(),
         crate::agent_sessions::SessionLocation::Wsl { distro } => format!("wsl:{distro}"),
+        crate::agent_sessions::SessionLocation::Unknown => "unknown".to_string(),
     }
 }
 
@@ -320,6 +497,167 @@ fn format_epoch_ms_utc(ms: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
+    use std::io;
+    use std::time::Duration;
+
+    #[tokio::test(start_paused = true)]
+    async fn master_connection_retries_the_same_owner_across_restart() {
+        for code in [2, 231] {
+            let attempts = Cell::new(0);
+            let result = connect_master_pipe_with("explicit-pipe", |pipe| {
+                assert_eq!(pipe, "explicit-pipe");
+                attempts.set(attempts.get() + 1);
+                if attempts.get() < 3 {
+                    Err(io::Error::from_raw_os_error(code))
+                } else {
+                    Ok(())
+                }
+            })
+            .await;
+            result.unwrap();
+            assert_eq!(attempts.get(), 3);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn owned_master_failure_never_falls_back_to_another_instance() {
+        for master in [r"\\.\pipe\wta-master-normal", r"\\.\pipe\wta-master-admin"] {
+            let attempts = Cell::new(0);
+            let error = connect_master_pipe_with(master, |pipe| {
+                assert_eq!(pipe, master);
+                attempts.set(attempts.get() + 1);
+                Err::<(), _>(io::Error::from_raw_os_error(2))
+            })
+            .await
+            .unwrap_err();
+            assert!(error.is::<MasterUnavailable>());
+            assert_eq!(attempts.get(), 7);
+        }
+    }
+
+    #[tokio::test]
+    async fn empty_explicit_master_is_not_an_unscoped_request() {
+        for master in ["", " \r\n"] {
+            let error = connect_master_pipe_with::<()>(master, |_| {
+                panic!("an empty endpoint must not be opened")
+            })
+            .await
+            .unwrap_err();
+            assert!(error.is::<MasterUnavailable>());
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn born_bound_registration_is_best_effort_for_an_unavailable_owner() {
+        let missing = format!(
+            r"\\.\pipe\wta-registration-missing-{}",
+            uuid::Uuid::new_v4()
+        );
+        for (master, elapsed) in [
+            (None, Duration::ZERO),
+            (Some(""), Duration::ZERO),
+            (Some(missing.as_str()), Duration::from_millis(1870)),
+        ] {
+            let started = tokio::time::Instant::now();
+            register_launched(master, "session", "pane", "copilot", None, None).await;
+            assert_eq!(started.elapsed(), elapsed);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn master_connection_unavailable_is_typed_and_bounded() {
+        for code in [2, 231] {
+            let attempts = Cell::new(0);
+            let started = tokio::time::Instant::now();
+            let error = connect_master_pipe_with("unavailable-pipe", |_| {
+                attempts.set(attempts.get() + 1);
+                Err::<(), _>(io::Error::from_raw_os_error(code))
+            })
+            .await
+            .unwrap_err();
+            assert!(error.is::<MasterUnavailable>());
+            assert_eq!(
+                error.downcast_ref::<io::Error>().unwrap().raw_os_error(),
+                Some(code)
+            );
+            assert_eq!(attempts.get(), 7);
+            assert_eq!(started.elapsed(), Duration::from_millis(1870));
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn master_connection_access_denied_is_not_loading_or_retried() {
+        let opens = Cell::new(0);
+        let started = tokio::time::Instant::now();
+        let error = connect_master_pipe_with("denied-pipe", |_| {
+            opens.set(opens.get() + 1);
+            Err::<(), _>(io::Error::from_raw_os_error(5))
+        })
+        .await
+        .unwrap_err();
+        assert!(!error.is::<MasterUnavailable>());
+        assert_eq!(
+            error.downcast_ref::<io::Error>().unwrap().raw_os_error(),
+            Some(5)
+        );
+        assert_eq!(opens.get(), 1);
+        assert_eq!(started.elapsed(), Duration::ZERO);
+    }
+
+    #[test]
+    fn status_snapshot_preserves_loading_state_and_shell_filter_order() {
+        use crate::agent_sessions::{OriginFilter, SessionOrigin};
+        use crate::session_registry::{HistoryLoadStatus, SessionInfo, SessionsListResponse};
+        let row = |id: &str, origin, activity| {
+            let mut row = SessionInfo::new(
+                acp::schema::v1::SessionId::new(id.to_string()),
+                std::path::PathBuf::from("C:\\repo"),
+            );
+            row.origin = Some(origin);
+            row.last_activity_at_ms = Some(activity);
+            row
+        };
+        for status in [
+            HistoryLoadStatus::Loading,
+            HistoryLoadStatus::Ready,
+            HistoryLoadStatus::Error,
+        ] {
+            let mut snapshot = SessionsListResponse {
+                pane_statuses: Vec::new(),
+                native_observation_receiver_generation: None,
+                native_observation_listener_ready: None,
+                native_pane_observations: Vec::new(),
+                sessions: vec![
+                    row("older", SessionOrigin::Unknown, 1),
+                    row("agent-pane", SessionOrigin::AgentPane, 3),
+                    row("newer", SessionOrigin::Unknown, 2),
+                ],
+                history_status: Some(status),
+                history_error_kind: None,
+            };
+            filter_snapshot(&mut snapshot, OriginFilter::ShellOnly);
+            assert_eq!(snapshot.history_status, Some(status));
+            assert_eq!(snapshot.sessions.len(), 2);
+            assert_eq!(snapshot.sessions[0].session_id.0.as_ref(), "newer");
+            assert_eq!(snapshot.sessions[1].session_id.0.as_ref(), "older");
+            let json = serde_json::to_value(&snapshot).unwrap();
+            assert!(json["sessions"].is_array());
+            assert_eq!(
+                json["history_status"],
+                serde_json::to_value(status).unwrap()
+            );
+
+            filter_snapshot(&mut snapshot, OriginFilter::AgentPaneOnly);
+            assert!(snapshot.sessions.is_empty());
+            assert_eq!(snapshot.history_status, Some(status));
+        }
+        assert_eq!(
+            format_json_lines(&[]).unwrap(),
+            "",
+            "legacy empty JSONL stays empty"
+        );
+    }
 
     #[test]
     fn json_lines_prints_one_session_info_per_line() {
@@ -339,6 +677,25 @@ mod tests {
         assert_eq!(value["status"], "Working");
         assert_eq!(value["cli_source"], "Copilot");
         assert_eq!(value["current_tool"], "shell");
+    }
+
+    #[test]
+    fn external_in_use_json_and_table_do_not_expose_detailed_activity() {
+        let mut row = crate::session_registry::SessionInfo::new(
+            acp::schema::v1::SessionId::new("external"),
+            std::path::PathBuf::from("C:\\repo"),
+        );
+        row.status = Some(crate::agent_sessions::AgentStatus::InUse);
+        row.cli_source = Some(crate::agent_sessions::CliSource::Copilot);
+        let output = format_json_lines(std::slice::from_ref(&row)).unwrap();
+        let value: serde_json::Value = serde_json::from_str(output.trim()).unwrap();
+        assert_eq!(value["status"], "InUse");
+        assert!(value["pane_session_id"].is_null());
+        assert!(value["current_tool"].is_null());
+        let table = format_table(&[row]);
+        assert!(table.contains("InUse"));
+        assert!(!table.contains("Working"));
+        assert!(!table.contains("Idle"));
     }
 
     #[test]

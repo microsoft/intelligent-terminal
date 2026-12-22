@@ -5,13 +5,17 @@ use ratatui::{
     widgets::{List, ListItem, ListState, Paragraph},
     Frame,
 };
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    collections::HashMap,
+    time::{SystemTime, UNIX_EPOCH},
+};
 use unicode_width::UnicodeWidthStr;
 
 use crate::agent_sessions::{
-    AgentSession, AgentSessionRegistry, AgentStatus, CliSource, OriginFilter, SessionOrigin,
+    AgentSession, AgentSessionRegistry, AgentStatus, CliSource, OriginFilter, SessionLocation,
+    SessionOrigin,
 };
-use crate::session_registry::SessionInfo;
+use crate::session_registry::{PaneAgentStatus, ProgramState, SessionInfo};
 use crate::theme;
 use crate::ui::shimmer;
 
@@ -21,8 +25,8 @@ use crate::ui::shimmer;
 const ACCENT_GREEN: Color = Color::Green; // Active status badge
 const ACCENT_YELLOW: Color = Color::Yellow; // Waiting for input
 const ACCENT_RED: Color = Color::Red; // Error
-// Idle / timestamp: a fixed mid-gray reads as "muted" on both light and dark
-// backgrounds (a true middle gray, unlike ANSI 7/8 which flip per scheme).
+                                      // Idle / timestamp: a fixed mid-gray reads as "muted" on both light and dark
+                                      // backgrounds (a true middle gray, unlike ANSI 7/8 which flip per scheme).
 const SOFT_WHITE: Color = Color::Rgb(0x8b, 0x8b, 0x8b); // Idle
 const MUTED_WHITE: Color = Color::Rgb(0x8b, 0x8b, 0x8b); // timestamp
 
@@ -34,6 +38,12 @@ pub fn render(
     list_state: &mut ListState,
     activity_frame: usize,
     cli_filter: Option<&CliSource>,
+    // Execution source of the agent this pane drives. Host Copilot and
+    // Copilot in a WSL distro share a `CliSource`, so the CLI filter alone
+    // leaves every Copilot pane rendering one merged list. Must match whatever
+    // `App::agents_rows_for_tab` applies; caller threads
+    // `App::current_location_filter`.
+    source_filter: &SessionLocation,
     // MVP origin filter — `ShellOnly` by default, see
     // `app.rs::MVP_SESSIONS_ORIGIN_FILTER`. Must match whatever filter
     // `App::agents_rows_for_tab` applies so the rendered rows line
@@ -120,13 +130,7 @@ pub fn render(
         (None, content_area)
     };
     if let Some(search_area) = search_area {
-        render_search(
-            f,
-            search_area,
-            search_query,
-            search_focused,
-            pane_focused,
-        );
+        render_search(f, search_area, search_query, search_focused, pane_focused);
     }
 
     let folded_query = search_query.to_lowercase();
@@ -153,6 +157,7 @@ pub fn render(
             // SessionOrigin::Unknown so `matches(&s.origin)` is correct
             // for the snapshot path too.
             rows.retain(|s| origin_filter.matches(&s.origin));
+            rows.retain(|s| matches_source(s, source_filter));
             (rows, total)
         } else {
             let total = reg.iter_sorted().len();
@@ -160,6 +165,7 @@ pub fn render(
                 .iter_sorted_with_filters(cli_filter, origin_filter)
                 .into_iter()
                 .cloned()
+                .filter(|s| matches_source(s, source_filter))
                 .collect();
             (rows, total)
         };
@@ -224,6 +230,20 @@ pub fn render(
         return;
     }
 
+    let program_panes: HashMap<(&str, &str, &SessionLocation), &PaneAgentStatus> = snapshot
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            Some((
+                (
+                    row.session_id.0.as_ref(),
+                    row.pane_session_id.as_deref()?,
+                    &row.location,
+                ),
+                row.pane_status.as_ref()?,
+            ))
+        })
+        .collect();
     let selected = list_state.selected();
     let row_width = list_area.width as usize;
     let rows: Vec<ListItem> = sorted
@@ -236,6 +256,11 @@ pub fn render(
                 pane_focused,
                 row_width,
                 &folded_query,
+                s.pane_session_id.as_deref().and_then(|pane| {
+                    program_panes
+                        .get(&(s.key.as_str(), pane, &s.location))
+                        .copied()
+                }),
             )
         })
         .collect();
@@ -352,6 +377,7 @@ fn row_for(
     pane_focused: bool,
     row_width: usize,
     folded_query: &str,
+    program: Option<&PaneAgentStatus>,
 ) -> ListItem<'static> {
     let origin_prefix = origin_prefix_for(s);
     let prefix_w = origin_prefix
@@ -359,8 +385,18 @@ fn row_for(
         .map(UnicodeWidthStr::width)
         .unwrap_or(0);
     let title_text = display_title(s, prefix_w);
-    let badge = status_badge(s);
-    let badge_style = badge_style(s);
+    let (badge, badge_style) = program
+        .filter(|_| {
+            matches!(
+                s.status,
+                AgentStatus::Idle
+                    | AgentStatus::Working
+                    | AgentStatus::Attention
+                    | AgentStatus::Error
+            )
+        })
+        .and_then(program_status_badge)
+        .unwrap_or_else(|| (status_badge(s), badge_style(s)));
     let age = relative_age(s.last_activity_at);
 
     // Unselected rows: no `.fg(...)` override — fall through to the
@@ -370,9 +406,9 @@ fn row_for(
     // look faded compared to a normal pane).
     //
     // Only the selection cursor is colored: cyan accent on the keyboard-
-    // selected row. The status badge after the title (Active / Waiting for
+    // selected row. The status badge after the title (Working / Waiting for
     // input / Error) carries its own color, independent of selection — so
-    // an unselected Working session still gets a cyan "Active" badge but
+    // an unselected Working session still gets a cyan "Working" badge but
     // its title stays the default foreground.
     let title_style = if selected {
         if pane_focused {
@@ -476,6 +512,17 @@ fn row_for(
     ListItem::new(Line::from(spans))
 }
 
+/// Whether a row's artefacts live where this pane's agent runs.
+///
+/// Host Copilot, Copilot in WSL Debian, and Copilot in WSL Ubuntu all report
+/// `CliSource::Copilot`, so filtering by CLI alone leaves a Debian pane listing
+/// host and Ubuntu sessions it cannot resume — those session files sit on
+/// another filesystem, reachable only by that distro's own CLI. Match the
+/// execution source exactly.
+pub(crate) fn matches_source(session: &AgentSession, pane_location: &SessionLocation) -> bool {
+    &session.location == pane_location
+}
+
 pub(crate) fn matches_folded_query(session: &AgentSession, folded_query: &str) -> bool {
     if folded_query.is_empty() {
         return true;
@@ -498,10 +545,7 @@ fn highlight_matches(text: &str, folded_query: &str, base_style: Style) -> Vec<S
         if cursor < start {
             spans.push(Span::styled(text[cursor..start].to_string(), base_style));
         }
-        spans.push(Span::styled(
-            text[start..end].to_string(),
-            highlight_style,
-        ));
+        spans.push(Span::styled(text[start..end].to_string(), highlight_style));
         cursor = end;
     }
     if cursor < text.len() {
@@ -566,53 +610,121 @@ fn cwd_basename(s: &AgentSession) -> String {
         .to_string()
 }
 
-/// Inline status text shown next to the title. Empty for Ended / Historical
-/// rows — those carry no live state. Idle gets a soft "Idle" tag so the
-/// user can tell at a glance that the session is bound to a pane but not
-/// actively running a tool.
+fn program_status_badge(pane: &PaneAgentStatus) -> Option<(String, Style)> {
+    let state = pane.program_display_state()?;
+    let (mut label, color) = match state {
+        ProgramState::Blocked => (
+            t!("agents.status.waiting_for_input").into_owned(),
+            ACCENT_YELLOW,
+        ),
+        ProgramState::Error => (t!("agents.status.error").into_owned(), ACCENT_RED),
+        ProgramState::Working => (t!("agents.status.active").into_owned(), ACCENT_GREEN),
+        ProgramState::Done => (t!("agents.status.completed").into_owned(), ACCENT_GREEN),
+        ProgramState::Idle => (t!("agents.status.idle").into_owned(), SOFT_WHITE),
+    };
+    if let Some(program) = &pane.program_status {
+        if state == ProgramState::Working && program.working == 1 {
+            if let Some(progress) = program.progress {
+                label.push_str(&format!(" {progress}%"));
+            }
+        }
+        let description = if pane.input_required
+            || (pane.status == AgentStatus::Attention
+                && program.blocked == 0
+                && !pane.canonical_error)
+        {
+            pane.input_message.as_deref()
+        } else if !pane.canonical_error && program.state == Some(state) {
+            program
+                .message
+                .as_deref()
+                .filter(|message| !message.is_empty())
+                .or(program.title.as_deref())
+        } else {
+            None
+        };
+        if let Some(description) = description {
+            let description: String = description
+                .chars()
+                .filter(|ch| {
+                    !ch.is_control()
+                        && !matches!(
+                            ch,
+                            '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+                        )
+                })
+                .collect();
+            if !description.is_empty() {
+                label.push_str(" · \u{2068}");
+                label.push_str(&description);
+                label.push('\u{2069}');
+            }
+        }
+    }
+    Some((label, Style::default().fg(color)))
+}
+
+/// Inline canonical activity; ended and historical rows carry no live badge.
 fn status_badge(s: &AgentSession) -> String {
     match s.status {
         AgentStatus::Working => t!("agents.status.active").into_owned(),
         AgentStatus::Attention => t!("agents.status.waiting_for_input").into_owned(),
         AgentStatus::Error => t!("agents.status.error").into_owned(),
         AgentStatus::Idle => t!("agents.status.idle").into_owned(),
+        AgentStatus::InUse => t!("agents.status.in_use").into_owned(),
         AgentStatus::Ended | AgentStatus::Historical => String::new(),
     }
 }
 
 fn badge_style(s: &AgentSession) -> Style {
     match s.status {
-        // "Active" reads as a healthy / running state, so green — leaving
+        // "Working" reads as a healthy / running state, so green — leaving
         // cyan as the dedicated "selection cursor" color so the two don't
         // collide visually when a non-selected row is running a tool.
         AgentStatus::Working => Style::default().fg(ACCENT_GREEN),
         AgentStatus::Attention => Style::default().fg(ACCENT_YELLOW),
         AgentStatus::Error => Style::default().fg(ACCENT_RED),
         // Idle: muted off-white so it reads as a real status badge but
-        // stays visually quieter than the colored Active/Waiting tags.
-        AgentStatus::Idle => Style::default().fg(SOFT_WHITE),
+        // stays visually quieter than the colored Working/Waiting tags.
+        AgentStatus::Idle | AgentStatus::InUse => Style::default().fg(SOFT_WHITE),
         AgentStatus::Ended | AgentStatus::Historical => Style::default(),
     }
 }
 
-/// Show the CLI provider (`claude`, `codex`, `copilot`, `gemini`, `opencode`) only on the
-/// active row or the keyboard-selected row — matches the Figma where the
-/// agent icon appears only on the currently-engaged session and avoids
-/// cluttering the historical list.
+/// Show the CLI provider (`claude`, `codex`, `copilot`, `gemini`, `opencode`) and,
+/// for in-distro rows, the WSL distro that runs it — only on the active row or
+/// the keyboard-selected row, matching the Figma where the agent icon appears
+/// only on the currently-engaged session and avoids cluttering the historical
+/// list.
+///
+/// The distro rides this suffix ("· copilot · Ubuntu") rather than a leading
+/// `[WSL-Ubuntu]` tag: `matches_source` already narrows the list to the viewing
+/// pane's own execution source, so every visible row shares one location and the
+/// distro reads as identity, not as disambiguation.
 fn cli_suffix_for(s: &AgentSession, selected: bool) -> String {
     let surface = selected || matches!(s.status, AgentStatus::Working | AgentStatus::Attention);
     if !surface {
         return String::new();
     }
-    let label = match s.cli_source {
-        CliSource::Claude => "claude",
-        CliSource::Codex => "codex",
-        CliSource::Copilot => "copilot",
-        CliSource::Gemini => "gemini",
-        CliSource::OpenCode => "opencode",
-        CliSource::Unknown(_) => return String::new(),
+    let cli = match s.cli_source {
+        CliSource::Claude => Some("claude"),
+        CliSource::Codex => Some("codex"),
+        CliSource::Copilot => Some("copilot"),
+        CliSource::Gemini => Some("gemini"),
+        CliSource::OpenCode => Some("opencode"),
+        CliSource::Antigravity => Some("antigravity"),
+        CliSource::Unknown(_) => None,
     };
-    format!("· {}", label)
+    let distro = match &s.location {
+        SessionLocation::Wsl { distro } => Some(distro.as_str()),
+        SessionLocation::Host | SessionLocation::Unknown => None,
+    };
+    [cli, distro]
+        .into_iter()
+        .flatten()
+        .map(|part| format!("· {part}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Surface a tiny "originated from the Intelligent Terminal agent pane"
@@ -627,12 +739,6 @@ fn cli_suffix_for(s: &AgentSession, selected: bool) -> String {
 /// is live, and historical rows benefit because their badge area is
 /// empty.
 fn origin_prefix_for(s: &AgentSession) -> Option<String> {
-    // WSL rows get a bracketed `WSL-<distro>` tag (e.g. "[WSL-Ubuntu] ") so
-    // the user can tell in-distro sessions from host ones. WSL rows are never
-    // AgentPane, so this branch is exclusive with the one below.
-    if let crate::agent_sessions::SessionLocation::Wsl { distro } = &s.location {
-        return Some(format!("[WSL-{distro}] "));
-    }
     if s.origin == SessionOrigin::AgentPane {
         // Take the first 8 chars of the ACP/CLI session id. For real
         // sessions this is the leading group of the UUID
@@ -814,6 +920,8 @@ mod tests {
             last_error: None,
             current_tool: None,
             attention_reason: None,
+            attention_timestamp_ms: None,
+            attention_cooldown_until_ms: None,
             log_path: None,
             origin: SessionOrigin::Unknown,
             location: crate::agent_sessions::SessionLocation::Host,
@@ -855,6 +963,34 @@ mod tests {
         let s = relative_age(t);
         assert!(!s.is_empty(), "expected calendar date, got empty");
         assert!(!s.ends_with("ago"), "expected calendar date, got {:?}", s);
+    }
+
+    /// Host Copilot and Copilot inside a WSL distro report the same
+    /// `CliSource`, so the CLI filter alone cannot separate them — every
+    /// Copilot pane would render one merged list of sessions from every
+    /// source, including rows whose files live on another filesystem and which
+    /// that pane's CLI cannot resume.
+    #[test]
+    fn source_filter_keeps_only_rows_from_the_panes_own_execution_source() {
+        let debian = SessionLocation::Wsl {
+            distro: "Debian".into(),
+        };
+        let ubuntu = SessionLocation::Wsl {
+            distro: "Ubuntu".into(),
+        };
+
+        let mut row = sample_session();
+
+        // A host pane sees host rows only.
+        row.location = SessionLocation::Host;
+        assert!(matches_source(&row, &SessionLocation::Host));
+        assert!(!matches_source(&row, &debian));
+
+        // A Debian pane sees Debian rows, not host or a sibling distro's.
+        row.location = debian.clone();
+        assert!(matches_source(&row, &debian));
+        assert!(!matches_source(&row, &SessionLocation::Host));
+        assert!(!matches_source(&row, &ubuntu));
     }
 
     #[test]
@@ -1071,48 +1207,65 @@ mod tests {
     #[test]
     fn cli_suffix_renders_codex_label_on_selected_row() {
         let s = AgentSession {
-            key:              "k".to_string(),
-            cli_source:       CliSource::Codex,
-            pane_session_id:  None,
-            window_id:        None,
-            tab_id:           None,
-            title:            "codex — test".to_string(),
-            cwd:              std::path::PathBuf::from("."),
-            started_at:       SystemTime::now(),
+            key: "k".to_string(),
+            cli_source: CliSource::Codex,
+            pane_session_id: None,
+            window_id: None,
+            tab_id: None,
+            title: "codex — test".to_string(),
+            cwd: std::path::PathBuf::from("."),
+            started_at: SystemTime::now(),
             last_activity_at: SystemTime::now(),
-            status:           AgentStatus::Idle,
-            last_error:       None,
-            current_tool:     None,
+            status: AgentStatus::Idle,
+            last_error: None,
+            current_tool: None,
             attention_reason: None,
-            log_path:         None,
-            origin:           SessionOrigin::default(),
-            location:         crate::agent_sessions::SessionLocation::Host,
+            attention_timestamp_ms: None,
+            attention_cooldown_until_ms: None,
+            log_path: None,
+            origin: SessionOrigin::default(),
+            location: crate::agent_sessions::SessionLocation::Host,
         };
-        assert_eq!(cli_suffix_for(&s, true),  "· codex");
+        assert_eq!(cli_suffix_for(&s, true), "· codex");
         assert_eq!(cli_suffix_for(&s, false), String::new());
     }
 
     #[test]
-    fn origin_prefix_shows_distro_for_wsl_rows() {
+    fn cli_suffix_appends_the_wsl_distro() {
         let s = AgentSession {
-            key:              "abc".to_string(),
-            cli_source:       CliSource::Copilot,
-            pane_session_id:  None,
-            window_id:        None,
-            tab_id:           None,
-            title:            "hi".to_string(),
-            cwd:              std::path::PathBuf::from("/home/u"),
-            started_at:       std::time::SystemTime::UNIX_EPOCH,
+            key: "abc".to_string(),
+            cli_source: CliSource::Copilot,
+            pane_session_id: None,
+            window_id: None,
+            tab_id: None,
+            title: "hi".to_string(),
+            cwd: std::path::PathBuf::from("/home/u"),
+            started_at: std::time::SystemTime::UNIX_EPOCH,
             last_activity_at: std::time::SystemTime::UNIX_EPOCH,
-            status:           AgentStatus::Historical,
-            last_error:       None,
-            current_tool:     None,
+            status: AgentStatus::Historical,
+            last_error: None,
+            current_tool: None,
             attention_reason: None,
-            log_path:         None,
-            origin:           SessionOrigin::Unknown,
-            location:         crate::agent_sessions::SessionLocation::Wsl { distro: "Ubuntu".to_string() },
+            attention_timestamp_ms: None,
+            attention_cooldown_until_ms: None,
+            log_path: None,
+            origin: SessionOrigin::Unknown,
+            location: crate::agent_sessions::SessionLocation::Wsl {
+                distro: "Ubuntu".to_string(),
+            },
         };
-        assert_eq!(origin_prefix_for(&s).as_deref(), Some("[WSL-Ubuntu] "));
+        assert_eq!(cli_suffix_for(&s, true), "· copilot · Ubuntu");
+        // The distro follows the provider's surfacing rule, so an unselected
+        // idle row stays clean.
+        assert_eq!(cli_suffix_for(&s, false), String::new());
+        // No provider to name still leaves the distro worth showing.
+        let unknown = AgentSession {
+            cli_source: CliSource::Unknown(String::new()),
+            ..s.clone()
+        };
+        assert_eq!(cli_suffix_for(&unknown, true), "· Ubuntu");
+        // WSL rows no longer carry a leading tag.
+        assert_eq!(origin_prefix_for(&s), None);
     }
 
     /// Release checklist §4 "Session states": the inline activity badge shown next to a session
@@ -1123,10 +1276,11 @@ mod tests {
     /// the badge TEXT is locked down here instead.
     ///
     /// Contract (status_badge):
-    ///   Working  -> "Active"            (running/working state)
+    ///   Working  -> "Working"           (running/working state)
     ///   Attention-> "Waiting for input" (waiting-for-input state)
     ///   Idle     -> "Idle"              (live, ready-for-next-prompt state)
     ///   Error    -> "Error"
+    ///   InUse    -> "In use"            (unregistered in IT; activity is not shown)
     ///   Ended / Historical -> ""        (terminal/on-disk rows carry NO badge, so an Ended row is
     ///                                     visually distinct from any live/idle row — this is why an
     ///                                     Ended row cannot be "falsely live").
@@ -1135,29 +1289,111 @@ mod tests {
         let _g = crate::test_support::lock_locale();
         set_test_locale();
         let mk = |status: AgentStatus| AgentSession {
-            key:              "k".to_string(),
-            cli_source:       CliSource::Copilot,
-            pane_session_id:  None,
-            window_id:        None,
-            tab_id:           None,
-            title:            "t".to_string(),
-            cwd:              std::path::PathBuf::from("."),
-            started_at:       std::time::SystemTime::UNIX_EPOCH,
+            key: "k".to_string(),
+            cli_source: CliSource::Copilot,
+            pane_session_id: None,
+            window_id: None,
+            tab_id: None,
+            title: "t".to_string(),
+            cwd: std::path::PathBuf::from("."),
+            started_at: std::time::SystemTime::UNIX_EPOCH,
             last_activity_at: std::time::SystemTime::UNIX_EPOCH,
             status,
-            last_error:       None,
-            current_tool:     None,
+            last_error: None,
+            current_tool: None,
             attention_reason: None,
-            log_path:         None,
-            origin:           SessionOrigin::default(),
-            location:         crate::agent_sessions::SessionLocation::Host,
+            attention_timestamp_ms: None,
+            attention_cooldown_until_ms: None,
+            log_path: None,
+            origin: SessionOrigin::default(),
+            location: crate::agent_sessions::SessionLocation::Host,
         };
-        assert_eq!(status_badge(&mk(AgentStatus::Working)), "Active");
-        assert_eq!(status_badge(&mk(AgentStatus::Attention)), "Waiting for input");
+        assert_eq!(status_badge(&mk(AgentStatus::Working)), "Working");
+        assert_eq!(
+            status_badge(&mk(AgentStatus::Attention)),
+            "Waiting for input"
+        );
         assert_eq!(status_badge(&mk(AgentStatus::Idle)), "Idle");
+        assert_eq!(status_badge(&mk(AgentStatus::InUse)), "In use");
         assert_eq!(status_badge(&mk(AgentStatus::Error)), "Error");
         // Terminal / on-disk rows render an empty badge — no live activity to show.
         assert_eq!(status_badge(&mk(AgentStatus::Ended)), "");
         assert_eq!(status_badge(&mk(AgentStatus::Historical)), "");
+    }
+
+    #[test]
+    fn program_status_badge_preserves_canonical_authority() {
+        let _guard = crate::test_support::lock_locale();
+        set_test_locale();
+        let mut pane: PaneAgentStatus = serde_json::from_value(serde_json::json!({
+            "pane_id": "pane", "provider_id": "codex", "status": "Idle",
+            "program_status": {
+                "revision": 1, "observed": true, "state": "done",
+                "done": 1, "unseen_done": 1
+            }
+        }))
+        .unwrap();
+        assert_eq!(program_status_badge(&pane).unwrap().0, "Completed");
+        pane.canonical_working = true;
+        assert_eq!(program_status_badge(&pane).unwrap().0, "Working");
+        pane.program_status.as_mut().unwrap().unseen_error = 1;
+        assert_eq!(program_status_badge(&pane).unwrap().0, "Working");
+        pane.program_status.as_mut().unwrap().unseen_error = 0;
+        pane.canonical_error = true;
+        assert_eq!(program_status_badge(&pane).unwrap().0, "Error");
+        pane.input_required = true;
+        pane.input_message = Some("Approve deployment".into());
+        assert_eq!(
+            program_status_badge(&pane).unwrap().0,
+            "Waiting for input · \u{2068}Approve deployment\u{2069}"
+        );
+        assert_eq!(pane.status, AgentStatus::Idle);
+        pane.program_status.as_mut().unwrap().observed = false;
+        assert!(program_status_badge(&pane).is_none());
+        pane.input_required = false;
+        pane.canonical_error = false;
+        pane.canonical_working = false;
+        pane.program_status.as_mut().unwrap().observed = true;
+        rust_i18n::set_locale("zh-CN");
+        assert_eq!(program_status_badge(&pane).unwrap().0, "已完成");
+    }
+
+    #[test]
+    fn program_status_badge_appends_current_messages_without_result_badges() {
+        let _guard = crate::test_support::lock_locale();
+        set_test_locale();
+        for (state, label, unseen_done, unseen_error) in [
+            ("idle", "Idle", 0, 0),
+            ("working", "Working", 1, 1),
+            ("blocked", "Waiting for input", 1, 1),
+            ("done", "Completed", 1, 0),
+            ("error", "Error", 1, 1),
+            ("error", "Error", 0, 0),
+        ] {
+            let mut pane: PaneAgentStatus = serde_json::from_value(serde_json::json!({
+                "pane_id": "pane", "provider_id": "codex", "status": "Idle",
+                "program_status": {
+                    "revision": 1, "observed": true, "state": state,
+                    "working": u32::from(state == "working"),
+                    "blocked": u32::from(state == "blocked"),
+                    "done": u32::from(state == "done"),
+                    "error": u32::from(state == "error"),
+                    "unseen_done": unseen_done,
+                    "unseen_error": unseen_error,
+                    "title": "Task title",
+                    "message": "Current\u{202e} message"
+                }
+            }))
+            .unwrap();
+            assert_eq!(
+                program_status_badge(&pane).unwrap().0,
+                format!("{label} · \u{2068}Current message\u{2069}")
+            );
+            pane.program_status.as_mut().unwrap().message = Some(String::new());
+            assert_eq!(
+                program_status_badge(&pane).unwrap().0,
+                format!("{label} · \u{2068}Task title\u{2069}")
+            );
+        }
     }
 }

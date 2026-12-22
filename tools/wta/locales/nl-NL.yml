@@ -8,8 +8,13 @@ setup.title.sign_in: "Aanmelden vereist"
 # %{agent} wordt tijdens runtime vervangen door de weergavenaam van de agent.
 setup.subtitle.copilot_missing: "Uw agent \"%{agent}\" is niet geïnstalleerd. Volg de onderstaande stappen om deze te installeren. Om van agent te wisselen, ga naar Intelligente Terminal-instellingen > Agent."
 setup.subtitle.agent_missing: "Uw agent \"%{agent}\" is niet geïnstalleerd. Installeer deze handmatig opnieuw en probeer het opnieuw. Om van agent te wisselen, ga naar Intelligente Terminal-instellingen > Agent."
-setup.subtitle.copilot_auth: "Uw agent \"%{agent}\" vereist verificatie. Volg de onderstaande stappen om u aan te melden. Om van agent te wisselen, ga naar Intelligente Terminal-instellingen > Agent."
-setup.subtitle.agent_auth: "Uw agent \"%{agent}\" vereist verificatie. Meld u aan via de agent en selecteer hieronder \"Ik heb me aangemeld\". Om van agent te wisselen, ga naar Intelligente Terminal-instellingen > Agent."
+setup.subtitle.authentication_required: "Uw agent \"%{agent}\" vereist verificatie."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "Volg de onderstaande stappen om u aan te melden."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "Meld u aan via de agent en selecteer hieronder \"Ik heb me aangemeld\"."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "Selecteer een aanmeldmethode om hier verder te gaan."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "Om van agent te wisselen, ga naar Intelligente Terminal Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "We konden %{agent} niet starten."
+setup.subtitle.acp_missing: "De ACP-server voor %{agent} is niet geïnstalleerd. Deze wordt automatisch geïnstalleerd."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(Wordt automatisch geïnstalleerd)"
 setup.option.signin: "Aanmelden bij %{agent}"
 setup.option.retry_detection: "Opnieuw proberen"
 setup.option.retry_auth: "Ik heb me aangemeld — opnieuw verbinden"
+setup.option.retry_connection: "Opnieuw verbinding maken"
 setup.status.installing: "Installeren..."
+setup.status.installing_copilot_cli: "GitHub Copilot CLI installeren"
+setup.status.installing_acp: "ACP voor %{agent} installeren"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "Verbinding maken met %{agent}"
 setup.status.install_failed: "Installatie mislukt: "
 setup.status.installing_winget: " Installeren via winget..."
+setup.error.install_start_failed: "Het installatieprogramma kon niet worden gestart. Selecteer \"Opnieuw proberen\" om het opnieuw te proberen."
+setup.error.install_timed_out: "Er is een time-out opgetreden tijdens de installatie. Selecteer \"Opnieuw proberen\" voordat u een andere installatie start."
+setup.error.install_detection_timed_out: "De installatie is voltooid, maar Copilot is nog niet zichtbaar. Selecteer \"Opnieuw proberen\" om opnieuw te controleren."
 
 # ── Verificatiestroom (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - afkorting, niet vertalen
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Enterprise-domein: "
 auth.enterprise_hint_footer: "  Enter om aan te melden · Esc voor github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  Druk op Enter om het opnieuw te proberen, of Esc voor github.com. Veelvoorkomende oorzaken: een verkeerd getypt of onbereikbaar domein, een verlopen code of geen Copilot-toegang op die host."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  Druk op Enter om het opnieuw te proberen, of Esc om terug te gaan."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "Voltooi de aanmelding in uw browser. Druk op Esc om het wachten te annuleren."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "Browser niet geopend? Gebruik deze aanmeldlink. O: openen · Y: kopiëren."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "De browser kon niet worden geopend. Open de aanmeldlink handmatig."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "De aanmeldlink kon niet worden gekopieerd. Selecteer en kopieer deze handmatig."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "De aanmelding is niet op tijd voltooid. Probeer het opnieuw wanneer u klaar bent."  # Sign-in wait timeout; the user can retry later.
 
 # ── Chatweergave (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Bezig met nadenken…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "Welkom bij Intelligente Terminal!"
-chat.welcome_disclaimer: "Intelligente Terminal maakt gebruik van AI. Controleer op fouten."
+chat.welcome_disclaimer: "Intelligente Terminal maakt gebruik van AI."
 chat.plan_header: "Plan:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "Recente opdrachtfout automatisch gediagnosticeerd"
 chat.turn_canceled: "(geannuleerd)"
 chat.turn_executed: "→ uitgevoerd: %{title}"
+# Persistent tool-category labels shown after a status marker and before a subject.
+chat.tool_kind.run: "Uitvoeren"
+chat.tool_kind.insert: "Invoegen"
+chat.tool_kind.read: "Lezen"
+chat.tool_kind.search: "Zoeken"
+chat.tool_kind.edit: "Bewerken"
+chat.tool_kind.delete: "Verwijderen"
+chat.tool_kind.move: "Verplaatsen"
+chat.tool_kind.fetch: "Ophalen"
+chat.tool_kind.think: "Denken"
+chat.tool_kind.mode: "Modus"
+chat.tool_kind.other: "Hulpprogramma"
 
 # ── Invoertijdelijke aanduidingen (src/ui/input.rs) ────────────────────────────────────────────
 input.placeholder.connected: "Stel een vraag, / voor opdrachten.."  # {Locked="/"}
@@ -97,23 +126,73 @@ agent.install.launch_failed: "Kan winget niet starten: %{error}"
 agent.install.winget_exited: "winget is onverwacht gestopt: %{error}"
 agent.install.winget_failed_code: "winget-installatie mislukt (afsluitcode %{code})"
 agent.install.unsupported: "Automatische installatie niet ondersteund voor %{agent}"
+agent.install.acp_failed: "De ACP-server voor %{agent} kon niet worden geïnstalleerd: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "Zorg dat %{name} is geïnstalleerd en in het PATH staat."  # {Locked="PATH"}
 
 # ── Agentweergave (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "Laden..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - toetscombinaties, niet vertalen
 agents.footer_hint: "(↑ ↓ navigeren • Enter sessie starten • Esc afsluiten • F5 vernieuwen • / zoeken)"
-agents.status.active: "Actief"
+agents.status.active: "Bezig"
 agents.status.waiting_for_input: "Wachten op invoer"
 agents.status.error: "Fout"
 agents.status.idle: "Inactief"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "Voltooid"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "In gebruik"
 
 # ── Welkomsthint voor indeling (src/ui/layout.rs) ──────────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. om het agentdeelvenster te tonen/verbergen • Ctrl+Shift+/ om de agentsessie te tonen/verbergen)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "Berichten in de wachtrij: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "Berichten in de wachtrij: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "De wachtrij is vol. Uw invoer is bewaard."
+queue.enqueued: "Bericht in de wachtrij geplaatst."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "%{count} berichten in de wachtrij geannuleerd. U kunt een nieuw bericht verzenden."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "Berichten in de wachtrij horen bij dit gesprek. Verzend of verwijder ze voordat u van sessie of configuratie wisselt."
+queue.paused_header: "Gepauzeerd: %{count} in afwachting; worden niet automatisch verzonden"  # Pinned heading: automatic sending is stopped
+queue.recall: "Laatste terughalen"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "Resterende verzenden"  # Button: resume sending pending requests
+queue.discard: "Resterende verwijderen"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "Verzend of wis het huidige concept voordat u een verzoek uit de wachtrij terughaalt."
+queue.enqueued_paused: "Toegevoegd aan de gestopte wachtrij. Kies Resterende verzenden om deze te starten."
+queue.resubmit: "Opnieuw indienen vereist"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "Wachtende verzoeken kunnen nog niet worden verzonden. Los het verbindingsprobleem op of rond de actieve interactie af; haal verlopen correctieverzoeken terug en dien ze opnieuw in."
+queue.stopped: "Automatisch verzenden gestopt. Wachtende gebruikersverzoeken zijn behouden."
+queue.capture_failed: "De foutcontext kon niet worden bewaard: %{error}"
+queue.auto: "Automatische correctie"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "Voor het vastleggen van gegevens voor automatische correctie moet expliciet een brondeelvenster worden opgegeven."
+queue.snapshot_source_unavailable: "Brondeelvenster %{pane} voor automatische correctie is niet beschikbaar."
+queue.snapshot_shell_unavailable: "Brondeelvenster %{pane} voor automatische correctie heeft geen shellcontext."
+queue.snapshot_cwd_unavailable: "Brondeelvenster %{pane} voor automatische correctie heeft geen werkmap."
+queue.snapshot_output_unavailable: "Brondeelvenster %{pane} voor automatische correctie heeft geen leesbare uitvoer."
+queue.snapshot_context_changed: "De opdracht in brondeelvenster %{pane} is gewijzigd voordat de foutcontext ervan kon worden bewaard."
+
 # ── Verbindingsstatus ────────────────────────────────────────────────────────────
-connection.starting: "Agent starten..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "Verbinding met de agent voorbereiden..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "Agent opnieuw starten..."
 connection.reconnecting: "Opnieuw verbinden..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "Verbinding maken met de lokale coördinator..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "Verbinding met de agent initialiseren..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "Gebruiker bij de agent verifiëren..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "Sessielijst lezen..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "Agentsessie maken..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "Sessiemodel instellen: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (%{session_id} hervatten)"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "Verbinding maken met agent…"
 connection.lost: "De verbinding met de agent is verbroken. Typ /restart om opnieuw verbinding te maken."  # {Locked="/restart"}
 
@@ -134,8 +213,8 @@ system.resuming_session: "Sessie %{session_id} wordt hervat..."
 system.unknown_command: "Onbekende opdracht \"%{command}\" — verzonden als prompt. Typ /help voor de lijst."
 system.busy_use_stop: "Wacht tot de huidige prompt is voltooid, of gebruik eerst /stop."
 system.cannot_focus_session: "Kan sessie %{session_id} niet focussen: deze lijkt live, maar er is nog geen deelvenster-GUID gekoppeld. Probeer het zo opnieuw."
-system.cannot_resume_no_load_session: "Kan niet hervatten in agentdeelvenster: %{agent} heeft de ACP `loadSession`-mogelijkheid niet aangekondigd. Druk op Enter (zonder Shift) om in plaats daarvan te hervatten in een nieuw terminaldeelvenster."
-system.cannot_resume_no_resume_flag: "Kan %{agent}-sessie niet hervatten: deze agent heeft geen vlag in de stijl `--resume`. Druk op Shift+Enter om in plaats daarvan via ACP te proberen te hervatten binnen het agentdeelvenster."
+system.cannot_resume_no_load_session: "Kan niet hervatten in agentdeelvenster: %{agent} heeft de ACP `loadSession`-mogelijkheid niet aangekondigd."
+system.cannot_resume_no_resume_flag: "Kan %{agent}-sessie niet hervatten: deze agent heeft geen vlag in de stijl `--resume`."
 system.cannot_resume_unknown_agent: "Kan sessie %{session_id} niet hervatten: de bronagent is onbekend voor deze build."
 system.cannot_resume_phantom_via_flag: "Kan %{agent}-sessie %{session_id} niet hervatten: deze is gestart maar heeft nooit een gesprek opgebouwd, waardoor %{agent} zelf het hervatten zou weigeren. Rij wordt verwijderd."
 system.cannot_resume_phantom_via_load: "Kan %{agent}-sessie %{session_id} niet hervatten: deze is gestart maar heeft nooit een gesprek opgebouwd, waardoor %{agent} het laden zou weigeren. Rij wordt verwijderd."
@@ -177,7 +256,7 @@ hooks.marketplace_path_stale: "⚠ Marketplace-pad verouderd"
 hooks.installed_but_disabled: "⚠ Geïnstalleerd maar uitgeschakeld"
 hooks.not_installed: "✗ Niet geïnstalleerd"
 hooks.uninstall_skipped: "Overgeslagen (CLI niet in PATH)"
-hooks.install_attempted: "wt-agent-hooks-installatie geprobeerd (idempotent). Voer `wta hooks status` uit om het resultaat te bekijken. Traceerlogboek: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks geïnstalleerd voor %{clis}"
 
 # ── Relative time + date formatting (src/ui/agents_view.rs) ─────────────────
 time.just_now: "zojuist"
@@ -215,8 +294,21 @@ system.agent_switch_unavailable: "Schakelen tussen agents is niet beschikbaar bu
 
 # ── Model picker (/model) ───────────────────────────────────────────────────
 commands.model.summary: "Het model voor dit deelvenster kiezen (/model <id> om direct te wisselen)"  # {Locked="/model","<id>"}
+commands.config.summary: "Deze agentsessie configureren"  # Agent means an AI coding agent; shown for the /config command. {Locked="/config"}
 commands.move.summary: "Het agentdeelvenster van dit tabblad verplaatsen (/move <position>)"  # {Locked="/move","<position>"}
 model_picker.title: "Model selecteren (↑ ↓ • Enter • Esc)"  # {Locked="↑","↓","Enter","Esc"}
 system.no_models: "De verbonden agent heeft geen selecteerbare modellen aangekondigd."
 system.model_set: "Model voor dit deelvenster ingesteld op %{model}."  # {Locked="%{model}"}
+
+# ── Session configuration picker (src/ui/config_popup.rs) ───────────────────
+# {Locked="↑","↓","Enter","Esc","ACP"} - key names and protocol name
+config_picker.title: "Sessieconfiguratie (↑ ↓ • Enter • Esc)"
+# Shown when /config is used but the AI agent exposed no ACP select options.
+system.no_config_options: "De verbonden agent heeft geen configureerbare sessie-opties geadverteerd."
+# {option} is an Agent-provided option name; {error} is the ACP error.
+system.config_update_failed: "Bijwerken van %{option} is mislukt: %{error}"
+system.yolo_disable_pending: "de leverancier van de AI-agent heeft niet bevestigd dat de sessie zich in de vereiste niet-geprivilegieerde status bevindt"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: Automatische goedkeuring is uitgeschakeld door het beleid van uw organisatie."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "Onbekend model %{model} — typ /model om de beschikbare lijst te zien."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "We konden \"%{agent}\" niet vinden in de aanmeldomgeving van %{distro}. Controleer de installatie, PATH en het shellprofiel van deze Linux-gebruiker en probeer het opnieuw."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

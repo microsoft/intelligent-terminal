@@ -9,8 +9,10 @@ acidev
 ACIOSS
 ACL'd
 acp
+Acq
 actctx
 ACTCTXW
+actionlint
 activedir
 ADDALIAS
 ADDREF
@@ -23,14 +25,17 @@ AFX
 AHelper
 ahicon
 ahz
+aic
 AImpl
 AInplace
+aiu
 ALIGNRIGHT
 allocing
 allsigned
 alpc
 ALTERNATENAME
 ALTF
+ALTGR
 ALTNUMPAD
 ALWAYSTIP
 ansicpg
@@ -78,10 +83,12 @@ autoscrolling
 Autowrap
 AVerify
 awch
+AZERTY
 azurecr
 backgrounded
 Backgrounder
 backgrounding
+backlink
 backstory
 Bazz
 bbccb
@@ -205,6 +212,7 @@ colortool
 COLORVALUE
 comctl
 commdlg
+commondir
 conapi
 conattrs
 conbufferout
@@ -251,6 +259,7 @@ conterm
 contsf
 contypes
 conwinuserrefs
+cooldown
 COPYCOLOR
 COPYDATA
 COPYDATASTRUCT
@@ -487,6 +496,7 @@ DSRCPR
 DSSCL
 DTo
 DTTERM
+DUNICODE
 dup'ed
 dvi
 dwl
@@ -600,6 +610,7 @@ frob
 frobnicate
 frontends
 fsanitize
+fsmonitor
 FSINFOCLASS
 ftcs
 fte
@@ -672,6 +683,8 @@ GHgh
 GHIJK
 GHIJKL
 gitcheckin
+gitdir
+gitfile
 gitfilters
 gle
 GLOBALFOCUS
@@ -680,6 +693,7 @@ GMEM
 Goldmine
 gonce
 goutput
+gpgsign
 gpo
 GPUs
 GREENSCROLL
@@ -751,6 +765,8 @@ HREDRAW
 hresult
 hscroll
 hstr
+HTBORDER
+HTBOTTOM
 HTBOTTOMLEFT
 HTBOTTOMRIGHT
 HTCAPTION
@@ -825,6 +841,7 @@ Ith
 IUI
 IWIC
 IXP
+ixx
 jconcpp
 JOBOBJECT
 JOBOBJECTINFOCLASS
@@ -841,6 +858,7 @@ kazum
 kernelbase
 kernelbasestaging
 KEYBDINPUT
+keycap
 keychord
 keydowns
 KEYFIRST
@@ -855,6 +873,8 @@ kinda
 KIYEOK
 KKP
 KLF
+klid
+KLLF
 KLMNO
 KOK
 KPRIORITY
@@ -993,6 +1013,7 @@ MENUSELECT
 metaproj
 Mgrs
 microsoftpublicsymbols
+microbenchmark
 midl
 mii
 MIIM
@@ -1041,6 +1062,7 @@ MSVCRTD
 MTSM
 murmurhash
 muxes
+MVVM
 myapplet
 mybranch
 mydir
@@ -1119,6 +1141,8 @@ NOSELECTION
 NOSENDCHANGING
 NOSIZE
 NOSNAPSHOT
+NOSYSTEM
+NOTELLSHELL
 NOTHOUSANDS
 NOTICKS
 notif
@@ -1152,6 +1176,7 @@ nullness
 nullonfailure
 nullopts
 NUMSCROLL
+numstat
 NUnit
 nupkg
 nvidia
@@ -1162,7 +1187,7 @@ oemcp
 OEMFONT
 OEMFORMAT
 OEMs
-OLEAUT
+oleaut
 OLECHAR
 onebranch
 onecore
@@ -1323,6 +1348,7 @@ prg
 processhost
 PROCESSINFOCLASS
 PRODEXT
+PROGRAMDATA
 PROPERTYID
 PROPERTYKEY
 propertyval
@@ -1344,6 +1370,7 @@ PSHNOTIFY
 PSINGLE
 psl
 psldl
+PSMODULEPATH
 PSNRET
 psp
 PSPCB
@@ -1360,6 +1387,7 @@ PWDDMCONSOLECONTEXT
 pws
 pwstr
 pwsz
+pyflakes
 pythonw
 QUERYOPEN
 quickedit
@@ -1413,7 +1441,10 @@ reparenting
 REPH
 replatformed
 Replymessage
+repointed
+repointing
 reportfileaccesses
+repositoryformatversion
 repositorypath
 rerasterize
 rescap
@@ -1447,6 +1478,7 @@ rosetta
 RRF
 RRRGGGBB
 rsas
+rstest
 rtcore
 RTEXT
 RTLREADING
@@ -1460,6 +1492,7 @@ runfuzz
 runsettings
 runtest
 runtimeclass
+runtimeobject
 runuia
 runut
 runxamlformat
@@ -1498,6 +1531,7 @@ SELCHANGE
 SELECTEDFONT
 SELECTSTRING
 Selfhosters
+selftests
 Serbo
 SERVERDLL
 SETACTIVE
@@ -1538,12 +1572,14 @@ SFUI
 sgr
 SHCo
 shcore
+shellcheck
 shellex
 SHFILEINFO
 SHGFI
 SHIFTJIS
 shlwapi
 SHORTPATH
+shortstat
 SHOWCURSOR
 SHOWDEFAULT
 SHOWMAXIMIZED
@@ -1640,6 +1676,7 @@ SYSLIB
 SYSLINK
 SYSMENU
 sysparams
+SYSTEMDRIVE
 SYSTEMHAND
 SYSTEMMENU
 SYSTEMTIME
@@ -1683,6 +1720,7 @@ textattribute
 TEXTATTRIBUTEID
 textboxes
 textbuffer
+textconv
 TEXTINCLUDE
 textinfo
 TEXTMETRIC
@@ -1803,6 +1841,7 @@ uwu
 uxtheme
 Vanara
 vararg
+VCINSTALLDIR
 vclib
 vcxitems
 VERCTRL
@@ -1852,6 +1891,7 @@ wapproj
 WAVEFORMATEX
 wbuilder
 wch
+wchan
 wchars
 WCIA
 WCIW
@@ -1927,9 +1967,11 @@ WNDCLASSEX
 WNDCLASSEXW
 WNDCLASSW
 Wndproc
+Wno
 wordiswrapped
 workarea
 worktree
+worktreeconfig
 WOWARM
 WOWx
 wparam
@@ -2068,3 +2110,8 @@ reorderable
 sacp
 Takeaways
 workstream
+AXSTATIC
+ghaw
+OTLP
+testhost
+ucrtbased

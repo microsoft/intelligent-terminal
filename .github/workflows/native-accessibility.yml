@@ -1,0 +1,261 @@
+# Caller telemetry environment and secrets are intentionally not inherited.
+name: Native accessibility smoke
+on:
+  workflow_call:
+    inputs:
+      head-sha:
+        required: true
+        type: string
+      payload-attempt:
+        description: Actual C++ producer attempt, retained when only a consumer is rerun.
+        required: true
+        type: string
+      trusted-sha:
+        description: Immutable CI workflow revision for the native harness, not a caller-selected ref.
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+env:
+  ACCESSIBILITY_RESULTS: ${{ github.workspace }}/Generated Files/accessibility-${{ github.run_id }}-${{ github.run_attempt }}/native
+  ACCESSIBILITY_PAYLOAD: ${{ github.workspace }}/Generated Files/accessibility-${{ github.run_id }}-${{ github.run_attempt }}/testhost-payload
+  EXPECTED_HEAD_SHA: ${{ inputs.head-sha }}
+  CI_RUN_ID: ${{ github.run_id }}
+  CI_RUN_ATTEMPT: ${{ github.run_attempt }}
+  PR_NUMBER: ${{ github.event.pull_request.number }}
+jobs:
+  native-smoke:
+    name: Native Axe.Windows smoke
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout immutable trusted consumer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: trusted-accessibility
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            test/accessibility
+            build/scripts/ci-accessibility-payload.py
+            build/scripts/Get-DependenciesFromAppxRecipe.ps1
+          sparse-checkout-cone-mode: false
+      - name: Verify immutable consumer
+        shell: pwsh
+        env:
+          EXPECTED_TRUSTED_SHA: ${{ github.workflow_sha }}
+          TRUSTED_HARNESS_SHA: ${{ inputs.trusted-sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_REPOSITORY_ID: ${{ github.event.pull_request.head.repo.id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_EVENT_NAME -ne 'pull_request' -or
+              $env:PR_REPOSITORY_ID -ne $env:GITHUB_REPOSITORY_ID -or
+              $env:EXPECTED_HEAD_SHA -ne $env:PR_HEAD_SHA -or
+              $env:TRUSTED_HARNESS_SHA -ne $env:EXPECTED_TRUSTED_SHA) {
+            throw 'Native CI requires the same-repository original PR head and immutable workflow harness.'
+          }
+      - name: Verify immutable trusted harness
+        shell: pwsh
+        env:
+          EXPECTED_TRUSTED_SHA: ${{ inputs.trusted-sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:EXPECTED_TRUSTED_SHA -notmatch '\A[0-9a-fA-F]{40}\z') {
+            throw 'Trusted harness revision must be an exact 40-character commit SHA.'
+          }
+          $actual = git --no-replace-objects -c core.fsmonitor=false -C trusted-accessibility rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:EXPECTED_TRUSTED_SHA) {
+            throw 'Trusted harness checkout does not match the immutable revision.'
+          }
+      - name: Download original build TestHost payload
+        id: payload
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: ci-accessibility-testhost-${{ github.run_id }}-${{ inputs.payload-attempt }}
+          path: ${{ env.ACCESSIBILITY_PAYLOAD }}
+      - name: Acquire pinned Axe.Windows CLI
+        id: axe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $uri = 'https://github.com/microsoft/axe-windows/releases/download/v2.4.2/AxeWindowsCLI-2.4.2.zip'
+          $expectedHash = 'AECA43F41C89B3FFB1DB84011539E609ECD7CB3BADD6E78FADA2ADA327D10A64'
+          $zip = Join-Path $env:RUNNER_TEMP 'AxeWindowsCLI-2.4.2.zip'
+          Invoke-WebRequest -Uri $uri -OutFile $zip
+          $actualHash = (Get-FileHash -Algorithm SHA256 $zip).Hash
+          if ($actualHash -ne $expectedHash) {
+            throw "Axe.Windows archive hash mismatch: $actualHash"
+          }
+          $destination = Join-Path $env:RUNNER_TEMP 'axe-windows'
+          Expand-Archive -LiteralPath $zip -DestinationPath $destination
+          "AXE_WINDOWS_PATH=$(Join-Path $destination 'AxeWindowsCLI.exe')" |
+            Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Install test host framework dependencies
+        id: dependencies
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location -LiteralPath $env:ACCESSIBILITY_PAYLOAD
+          $recipe = 'TestHostApp.build.appxrecipe'
+          $helper = Join-Path $env:GITHUB_WORKSPACE 'trusted-accessibility\build\scripts\Get-DependenciesFromAppxRecipe.ps1'
+          $dependencies = @(& $helper -Path $recipe)
+          if ($dependencies.Count -eq 0) {
+            throw 'The test host recipe contains no framework dependencies.'
+          }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $expectedFrameworks = @('Microsoft.UI.Xaml.2.8', 'Microsoft.VCLibs.140.00.Debug')
+          $expectedPublisher = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
+          foreach ($dependency in $dependencies) {
+            $archive = [IO.Compression.ZipFile]::OpenRead($dependency.FullName)
+            try {
+              $entry = $archive.GetEntry('AppxManifest.xml')
+              if (-not $entry) { throw "Framework package has no manifest: $dependency" }
+              $reader = [IO.StreamReader]::new($entry.Open())
+              try { [xml]$framework = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            } finally { $archive.Dispose() }
+            $identity = $framework.Package.Identity
+            if ($identity.Name -notin $expectedFrameworks -or
+                $identity.Publisher -ne $expectedPublisher -or
+                $identity.ProcessorArchitecture -ne 'x64' -or
+                -not [Xml.XmlConvert]::ToBoolean([string]$framework.Package.Properties.Framework)) {
+              throw "Recipe dependency is not an expected Microsoft x64 test host framework: $dependency"
+            }
+            $installed = @(Get-AppxPackage -Name $identity.Name | Where-Object {
+              $_.Architecture -eq $identity.ProcessorArchitecture -and
+              [version]$_.Version -ge [version]$identity.Version -and
+              $_.Publisher -eq $identity.Publisher
+            })
+            if ($installed.Count -gt 0) { continue }
+            Add-AppxPackage -Path $dependency.FullName -ErrorAction Stop
+          }
+      - name: Scan FRE
+        id: fre
+        continue-on-error: true
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ inputs.head-sha }}
+        run: |
+          & trusted-accessibility\test\accessibility\Invoke-AxeWindowsTestHost.ps1 `
+            -Surface fre `
+            -ManifestPath "$env:ACCESSIBILITY_PAYLOAD/app/AppxManifest.xml" `
+            -AxePath $env:AXE_WINDOWS_PATH `
+            -OutputDirectory "$env:ACCESSIBILITY_RESULTS" `
+            -SourceSha $env:SOURCE_SHA
+      - name: Scan Agents settings
+        id: agents
+        continue-on-error: true
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ inputs.head-sha }}
+        run: |
+          & trusted-accessibility\test\accessibility\Invoke-AxeWindowsTestHost.ps1 `
+            -Surface agents `
+            -ManifestPath "$env:ACCESSIBILITY_PAYLOAD/app/AppxManifest.xml" `
+            -AxePath $env:AXE_WINDOWS_PATH `
+            -OutputDirectory "$env:ACCESSIBILITY_RESULTS" `
+            -SourceSha $env:SOURCE_SHA
+      - name: Scan FRE settings
+        id: fre-settings
+        continue-on-error: true
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ inputs.head-sha }}
+        run: |
+          & trusted-accessibility\test\accessibility\Invoke-AxeWindowsTestHost.ps1 `
+            -Surface fre-settings `
+            -ManifestPath "$env:ACCESSIBILITY_PAYLOAD/app/AppxManifest.xml" `
+            -AxePath $env:AXE_WINDOWS_PATH `
+            -OutputDirectory "$env:ACCESSIBILITY_RESULTS" `
+            -SourceSha $env:SOURCE_SHA
+      - name: Scan Sidebar
+        id: sidebar
+        continue-on-error: true
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ inputs.head-sha }}
+        run: |
+          & trusted-accessibility\test\accessibility\Invoke-AxeWindowsTestHost.ps1 `
+            -Surface sidebar `
+            -ManifestPath "$env:ACCESSIBILITY_PAYLOAD/app/AppxManifest.xml" `
+            -AxePath $env:AXE_WINDOWS_PATH `
+            -OutputDirectory "$env:ACCESSIBILITY_RESULTS" `
+            -SourceSha $env:SOURCE_SHA
+      - name: Record native discovery outcomes
+        if: always()
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ inputs.head-sha }}
+          TRUSTED_SHA: ${{ inputs.trusted-sha }}
+          PAYLOAD_OUTCOME: ${{ steps.payload.outcome }}
+          AXE_OUTCOME: ${{ steps.axe.outcome }}
+          DEPENDENCIES_OUTCOME: ${{ steps.dependencies.outcome }}
+          FRE_OUTCOME: ${{ steps.fre.outcome }}
+          AGENTS_OUTCOME: ${{ steps.agents.outcome }}
+          FRE_SETTINGS_OUTCOME: ${{ steps.fre-settings.outcome }}
+          SIDEBAR_OUTCOME: ${{ steps.sidebar.outcome }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path $env:ACCESSIBILITY_RESULTS | Out-Null
+          $stages = [ordered]@{
+            payload = $env:PAYLOAD_OUTCOME
+            axe = $env:AXE_OUTCOME
+            dependencies = $env:DEPENDENCIES_OUTCOME
+          }
+          $scans = [ordered]@{
+            fre = $env:FRE_OUTCOME
+            agents = $env:AGENTS_OUTCOME
+            'fre-settings' = $env:FRE_SETTINGS_OUTCOME
+            sidebar = $env:SIDEBAR_OUTCOME
+          }
+          $incomplete = @(@($stages.Values) + @($scans.Values) |
+            Where-Object { $_ -ne 'success' })
+          [ordered]@{
+            version = 1
+            source_sha = $env:SOURCE_SHA
+            trusted_sha = $env:TRUSTED_SHA
+            run_id = $env:GITHUB_RUN_ID
+            attempt = $env:GITHUB_RUN_ATTEMPT
+            status = $(if ($incomplete.Count -gt 0) { 'incomplete' } else { 'scan-results-available' })
+            selection = 'Caller-selected Axe.Windows smoke; discovery only, not fix validation.'
+            selected_surfaces = @($scans.Keys)
+            stages = $stages
+            scans = $scans
+          } | ConvertTo-Json -Depth 5 |
+            Set-Content -LiteralPath (Join-Path $env:ACCESSIBILITY_RESULTS 'native-outcome.json') -Encoding utf8
+      - name: Record native CI results
+        id: results
+        if: always()
+        shell: pwsh
+        run: |
+          python trusted-accessibility/build/scripts/ci-accessibility-payload.py record-native --output "$env:ACCESSIBILITY_RESULTS"
+          $result = $LASTEXITCODE
+          Get-Content (Join-Path $env:ACCESSIBILITY_RESULTS 'native-summary.md') >> $env:GITHUB_STEP_SUMMARY
+          exit $result
+      - name: Upload native accessibility evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: ci-accessibility-native-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.ACCESSIBILITY_RESULTS }}
+          if-no-files-found: error
+          retention-days: 14
+      - name: Enforce native scan results
+        if: always()
+        shell: pwsh
+        env:
+          FRE_OUTCOME: ${{ steps.fre.outcome }}
+          AGENTS_OUTCOME: ${{ steps.agents.outcome }}
+          FRE_SETTINGS_OUTCOME: ${{ steps.fre-settings.outcome }}
+          SIDEBAR_OUTCOME: ${{ steps.sidebar.outcome }}
+          RESULTS_OUTCOME: ${{ steps.results.outcome }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RESULTS_OUTCOME -ne 'success' -or $env:FRE_OUTCOME -ne 'success' -or $env:AGENTS_OUTCOME -ne 'success' -or $env:FRE_SETTINGS_OUTCOME -ne 'success' -or $env:SIDEBAR_OUTCOME -ne 'success') {
+            throw "Native accessibility scan failed or was blocked: FRE=$env:FRE_OUTCOME Agents=$env:AGENTS_OUTCOME FRE-settings=$env:FRE_SETTINGS_OUTCOME Sidebar=$env:SIDEBAR_OUTCOME"
+          }

@@ -8,8 +8,13 @@ setup.title.sign_in: "সাইন ইন প্রয়োজন"
 # %{agent} রানটাইমে এজেন্ট প্রদর্শন নামে প্রতিস্থাপিত হয়।
 setup.subtitle.copilot_missing: "আপনার এজেন্ট \"%{agent}\" ইনস্টল করা নেই। ইনস্টল করতে নিচের ধাপগুলি অনুসরণ করুন। এজেন্ট পরিবর্তন করতে ইন্টেলিজেন্ট টার্মিনাল Settings > Agent-এ যান।"
 setup.subtitle.agent_missing: "আপনার এজেন্ট \"%{agent}\" ইনস্টল করা নেই। অনুগ্রহ করে নিজে পুনরায় ইনস্টল করুন, তারপর পুনরায় চেষ্টা করুন। এজেন্ট পরিবর্তন করতে ইন্টেলিজেন্ট টার্মিনাল Settings > Agent-এ যান।"
-setup.subtitle.copilot_auth: "আপনার এজেন্ট \"%{agent}\"-এর প্রমাণীকরণ প্রয়োজন। সাইন ইন করতে নিচের ধাপগুলি অনুসরণ করুন। এজেন্ট পরিবর্তন করতে ইন্টেলিজেন্ট টার্মিনাল Settings > Agent-এ যান।"
-setup.subtitle.agent_auth: "আপনার এজেন্ট \"%{agent}\"-এর প্রমাণীকরণ প্রয়োজন। অনুগ্রহ করে এজেন্ট দিয়ে সাইন ইন করুন, তারপর নীচে \"আমি সাইন ইন করেছি\" নির্বাচন করুন। এজেন্ট পরিবর্তন করতে ইন্টেলিজেন্ট টার্মিনাল Settings > Agent-এ যান।"
+setup.subtitle.authentication_required: "আপনার এজেন্ট \"%{agent}\"-এর প্রমাণীকরণ প্রয়োজন।"  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "সাইন ইন করতে নিচের ধাপগুলি অনুসরণ করুন।"  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "অনুগ্রহ করে এজেন্ট দিয়ে সাইন ইন করুন, তারপর নীচে \"আমি সাইন ইন করেছি\" নির্বাচন করুন।"  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "এখানে চালিয়ে যেতে একটি সাইন ইন পদ্ধতি নির্বাচন করুন।"  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "এজেন্ট পরিবর্তন করতে ইন্টেলিজেন্ট টার্মিনাল Settings > Agent-এ যান।"  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "আমরা %{agent} শুরু করতে পারিনি।"
+setup.subtitle.acp_missing: "%{agent}-এর ACP সার্ভার ইনস্টল করা নেই। এটি স্বয়ংক্রিয়ভাবে ইনস্টল হবে।"  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(স্বয়ংক্রিয়ভাবে �
 setup.option.signin: "%{agent}-এ সাইন ইন করুন"
 setup.option.retry_detection: "আবার চেষ্টা করুন"
 setup.option.retry_auth: "আমি সাইন ইন করেছি — আবার সংযোগ করার চেষ্টা করুন"
+setup.option.retry_connection: "আবার সংযোগ করার চেষ্টা করুন"
 setup.status.installing: "ইনস্টল হচ্ছে..."
+setup.status.installing_copilot_cli: "GitHub Copilot CLI ইনস্টল করা হচ্ছে"
+setup.status.installing_acp: "%{agent}-এর ACP ইনস্টল করা হচ্ছে"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "%{agent}-এর সাথে সংযোগ করা হচ্ছে"
 setup.status.install_failed: "ইনস্টল ব্যর্থ: "
 setup.status.installing_winget: " winget-এর মাধ্যমে ইনস্টল হচ্ছে..."
+setup.error.install_start_failed: "ইনস্টলার শুরু করা যায়নি। আবার চেষ্টা করতে \"আবার চেষ্টা করুন\" নির্বাচন করুন।"
+setup.error.install_timed_out: "ইনস্টলেশনের সময়সীমা শেষ হয়েছে। অন্য ইনস্টলেশন শুরু করার আগে \"আবার চেষ্টা করুন\" নির্বাচন করুন।"
+setup.error.install_detection_timed_out: "ইনস্টলেশন শেষ হয়েছে, কিন্তু Copilot এখনও দেখা যাচ্ছে না। আবার পরীক্ষা করতে \"আবার চেষ্টা করুন\" নির্বাচন করুন।"
 
 # ── প্রমাণীকরণ প্রবাহ (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - সংক্ষিপ্ত রূপ, Microsoft স্থানীয়করণে সাধারণ ব্যবহার
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Enterprise ডোমেন: "
 auth.enterprise_hint_footer: "  সাইন ইন করতে Enter · github.com-এর জন্য Esc"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  আবার চেষ্টা করতে Enter টিপুন, অথবা github.com-এর জন্য Esc. সাধারণ কারণ: ভুল টাইপ করা বা নাগালের বাইরে থাকা ডোমেন, মেয়াদোত্তীর্ণ কোড, অথবা সেই হোস্টে Copilot অ্যাক্সেস না থাকা."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  আবার চেষ্টা করতে Enter টিপুন, অথবা ফিরে যেতে Esc."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "আপনার ব্রাউজারে সাইন ইন সম্পূর্ণ করুন। অপেক্ষা বাতিল করতে Esc চাপুন।"  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "ব্রাউজার খোলেনি? সাইন ইন করতে এই লিঙ্ক ব্যবহার করুন। O: খুলুন · Y: কপি করুন।"  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "ব্রাউজার খোলা যায়নি। সাইন ইন লিঙ্কটি নিজে খুলুন।"  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "সাইন ইন লিঙ্কটি কপি করা যায়নি। নিজে নির্বাচন করে কপি করুন।"  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "নির্ধারিত সময়ের মধ্যে সাইন ইন সম্পূর্ণ হয়নি। আপনি প্রস্তুত হলে আবার চেষ্টা করুন।"  # Sign-in wait timeout; the user can retry later.
 
 # ── চ্যাট দৃশ্য (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "ভাবছে…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "ইন্টেলিজেন্ট টার্মিনাল-এ স্বাগতম!"
-chat.welcome_disclaimer: "ইন্টেলিজেন্ট টার্মিনাল AI ব্যবহার করে। ভুলের জন্য পরীক্ষা করুন।"
+chat.welcome_disclaimer: "ইন্টেলিজেন্ট টার্মিনাল AI ব্যবহার করে।"
 chat.plan_header: "পরিকল্পনা:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "সাম্প্রতিক কমান্ড ব্যর্থতা স্বয়ংক্রিয়ভাবে নির্ণয় করা হয়েছে"
 chat.turn_canceled: "(বাতিল করা হয়েছে)"
 chat.turn_executed: "→ সম্পন্ন: %{title}"
+# Persistent tool-category labels shown after a status marker and before a subject.
+chat.tool_kind.run: "চালান"
+chat.tool_kind.insert: "সন্নিবেশ করুন"
+chat.tool_kind.read: "পড়ুন"
+chat.tool_kind.search: "অনুসন্ধান"
+chat.tool_kind.edit: "সম্পাদনা"
+chat.tool_kind.delete: "মুছুন"
+chat.tool_kind.move: "সরান"
+chat.tool_kind.fetch: "আনুন"
+chat.tool_kind.think: "ভাবনা"
+chat.tool_kind.mode: "মোড"
+chat.tool_kind.other: "টুল"
 
 # ── ইনপুট প্লেসহোল্ডার (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "যেকোনো কিছু জিজ্ঞাসা করুন, / কমান্ডের জন্য.."  # {Locked="/"}
@@ -111,23 +140,73 @@ agent.install.launch_failed: "winget চালু করতে ব্যর্�
 agent.install.winget_exited: "winget অপ্রত্যাশিতভাবে বন্ধ হয়েছে: %{error}"
 agent.install.winget_failed_code: "winget ইনস্টল ব্যর্থ (এক্সিট কোড %{code})"
 agent.install.unsupported: "%{agent}-এর জন্য স্বয়ংক্রিয় ইনস্টল সমর্থিত নয়"
+agent.install.acp_failed: "%{agent}-এর ACP সার্ভার ইনস্টল করা যায়নি: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "নিশ্চিত করুন যে %{name} ইনস্টল আছে এবং আপনার PATH-এ আছে।"  # {Locked="PATH"}
 
 # ── এজেন্ট দৃশ্য (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "লোড হচ্ছে..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - কী সংমিশ্রণ, অনুবাদ করবেন না
 agents.footer_hint: "(↑ ↓ নেভিগেট করুন • Enter সেশন চালু করুন • Esc প্রস্থান • F5 রিফ্রেশ করুন • / অনুসন্ধান করুন)"
-agents.status.active: "সক্রিয়"
+agents.status.active: "কাজ করছে"
 agents.status.waiting_for_input: "ইনপুটের জন্য অপেক্ষা"
 agents.status.error: "ত্রুটি"
 agents.status.idle: "নিষ্ক্রিয়"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "সম্পন্ন হয়েছে"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "ব্যবহারাধীন"
 
 # ── লেআউট স্বাগত সংকেত (src/ui/layout.rs) ──────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. এজেন্ট পেন দেখান/লুকান • Ctrl+Shift+/ এজেন্ট সেশন দেখান/লুকান)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "অপেক্ষার সারিতে থাকা বার্তা: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "অপেক্ষার সারিতে থাকা বার্তা: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "অপেক্ষার সারি পূর্ণ। আপনার ইনপুট সংরক্ষণ করা হয়েছে।"
+queue.enqueued: "বার্তাটি অপেক্ষার সারিতে যোগ করা হয়েছে।"  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "অপেক্ষার সারিতে থাকা %{count}টি বার্তা বাতিল করা হয়েছে। আপনি একটি নতুন বার্তা পাঠাতে পারেন।"  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "অপেক্ষার সারিতে থাকা বার্তাগুলি এই কথোপকথনের অংশ। সেশন বা কনফিগারেশন পরিবর্তন করার আগে সেগুলি পাঠান বা বাদ দিন।"
+queue.paused_header: "সাময়িকভাবে বন্ধ: %{count}টি অপেক্ষারত; স্বয়ংক্রিয়ভাবে পাঠানো হবে না"  # Pinned heading: automatic sending is stopped
+queue.recall: "শেষটি ফিরিয়ে আনুন"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "বাকিগুলি পাঠান"  # Button: resume sending pending requests
+queue.discard: "বাকিগুলি বাদ দিন"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "সারিতে থাকা অনুরোধ ফিরিয়ে আনার আগে বর্তমান খসড়াটি জমা দিন বা মুছুন।"
+queue.enqueued_paused: "বন্ধ থাকা সারিতে যোগ করা হয়েছে। শুরু করতে বাকিগুলি পাঠান বেছে নিন।"
+queue.resubmit: "আবার জমা দিতে হবে"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "অপেক্ষারত অনুরোধগুলি এখনও পাঠানো যাবে না। সংযোগের সমস্যা সমাধান করুন বা সক্রিয় আদানপ্রদান সম্পূর্ণ করুন; মেয়াদোত্তীর্ণ সংশোধনের অনুরোধগুলি ফিরিয়ে এনে আবার জমা দিন।"
+queue.stopped: "স্বয়ংক্রিয়ভাবে পাঠানো বন্ধ হয়েছে। অপেক্ষারত ব্যবহারকারীর অনুরোধগুলি রাখা হয়েছে।"
+queue.capture_failed: "ত্রুটির প্রসঙ্গ সংরক্ষণ করা যায়নি: %{error}"
+queue.auto: "স্বয়ংক্রিয় সংশোধন"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "স্বয়ংক্রিয় সংশোধনের জন্য ত্রুটির প্রসঙ্গ সংগ্রহ করতে একটি স্পষ্টভাবে নির্দিষ্ট করা উৎস পেন প্রয়োজন।"
+queue.snapshot_source_unavailable: "স্বয়ংক্রিয় সংশোধনের উৎস পেন %{pane} উপলব্ধ নেই।"
+queue.snapshot_shell_unavailable: "স্বয়ংক্রিয় সংশোধনের উৎস পেন %{pane}-এ কোনো শেল প্রসঙ্গ নেই।"
+queue.snapshot_cwd_unavailable: "স্বয়ংক্রিয় সংশোধনের উৎস পেন %{pane}-এ কোনো কার্যকরী ডিরেক্টরি নেই।"
+queue.snapshot_output_unavailable: "স্বয়ংক্রিয় সংশোধনের উৎস পেন %{pane}-এ কোনো পাঠযোগ্য আউটপুট নেই।"
+queue.snapshot_context_changed: "উৎস পেন %{pane}-এ থাকা কমান্ডটির ত্রুটির প্রসঙ্গ সংরক্ষণ করার আগেই কমান্ডটি বদলে গেছে।"
+
 # ── সংযোগ অবস্থা ────────────────────────────────────────────────────────
-connection.starting: "এজেন্ট চালু হচ্ছে..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "এজেন্টের সংযোগ প্রস্তুত করা হচ্ছে..."
 connection.reconnecting: "পুনরায় সংযোগ হচ্ছে..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "এজেন্ট পুনরায় চালু করা হচ্ছে..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "স্থানীয় সমন্বয়কারীর সঙ্গে সংযোগ করা হচ্ছে..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "এজেন্টের সংযোগের প্রারম্ভিকীকরণ করা হচ্ছে..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "এজেন্টের কাছে ব্যবহারকারীর পরিচয় যাচাই করা হচ্ছে..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "সেশনের তালিকা পড়া হচ্ছে..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "এজেন্টের সেশন তৈরি করা হচ্ছে..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "সেশনের মডেল সেট করা হচ্ছে: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (%{session_id} পুনরায় চালিয়ে যাওয়া হচ্ছে)"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "এজেন্টের সাথে সংযোগ হচ্ছে…"
 connection.lost: "এজেন্টের সাথে সংযোগ হারিয়ে গেছে। পুনরায় সংযোগ করতে /restart টাইপ করুন।"  # {Locked="/restart"}
 
@@ -149,8 +228,8 @@ system.resuming_session: "সেশন %{session_id} পুনরায় শ�
 system.unknown_command: "অজানা কমান্ড \"%{command}\" — প্রম্পট হিসেবে পাঠানো হয়েছে। তালিকার জন্য /help টাইপ করুন।"  # {Locked="/help"} — slash-command name.
 system.busy_use_stop: "বর্তমান প্রম্পট শেষ হওয়া পর্যন্ত অপেক্ষা করুন, অথবা আগে /stop করুন।"  # {Locked="/stop"} — slash-command name.
 system.cannot_focus_session: "সেশন %{session_id}-এ ফোকাস করা যায়নি: এটি live বলে মনে হচ্ছে কিন্তু এখনও কোনও pane GUID বাঁধা নেই। কিছুক্ষণ পরে আবার চেষ্টা করুন।"
-system.cannot_resume_no_load_session: "agent pane-এ পুনরায় শুরু করা যায়নি: %{agent} ACP `loadSession` ক্ষমতা ঘোষণা করেনি। পরিবর্তে নতুন terminal pane-এ পুনরায় শুরু করতে Enter (Shift ছাড়া) চাপুন।"  # {Locked="ACP","loadSession","Enter","Shift"} — protocol/UI terms.
-system.cannot_resume_no_resume_flag: "%{agent} সেশন পুনরায় শুরু করা যায়নি: এই agent-এর `--resume`-ধরনের flag নেই। পরিবর্তে ACP-এর মাধ্যমে agent pane-এর ভিতরে পুনরায় শুরু করার চেষ্টা করতে Shift+Enter চাপুন।"  # {Locked="--resume","Shift","Enter","ACP"} — flag and UI terms.
+system.cannot_resume_no_load_session: "agent pane-এ পুনরায় শুরু করা যায়নি: %{agent} ACP `loadSession` ক্ষমতা ঘোষণা করেনি।"  # {Locked="ACP","loadSession"} — protocol/UI terms.
+system.cannot_resume_no_resume_flag: "%{agent} সেশন পুনরায় শুরু করা যায়নি: এই agent-এর `--resume`-ধরনের flag নেই।"  # {Locked="--resume"} — flag and UI terms.
 system.cannot_resume_unknown_agent: "সেশন %{session_id} পুনরায় শুরু করা যায়নি: এর উৎস agent এই WTA build-এর কাছে অজানা।"
 system.cannot_resume_phantom_via_flag: "%{agent} সেশন %{session_id} পুনরায় শুরু করা যায়নি: এটি শুরু হয়েছিল কিন্তু কোনও কথোপকথন জমা হয়নি, তাই %{agent} নিজেই resume প্রত্যাখ্যান করবে। সারিটি সরানো হচ্ছে।"
 system.cannot_resume_phantom_via_load: "%{agent} সেশন %{session_id} পুনরায় শুরু করা যায়নি: এটি শুরু হয়েছিল কিন্তু কোনও কথোপকথন জমা হয়নি, তাই %{agent} load প্রত্যাখ্যান করবে। সারিটি সরানো হচ্ছে।"
@@ -192,7 +271,7 @@ hooks.marketplace_path_stale: "⚠ মার্কেটপ্লেস পা�
 hooks.installed_but_disabled: "⚠ ইনস্টল আছে কিন্তু নিষ্ক্রিয়"
 hooks.not_installed: "✗ ইনস্টল নেই"
 hooks.uninstall_skipped: "এড়িয়ে যাওয়া হয়েছে (CLI PATH-এ নেই)"
-hooks.install_attempted: "wt-agent-hooks ইনস্টলের চেষ্টা করা হয়েছে (আইডেম্পোটেন্ট)। ফলাফল পরীক্ষা করতে `wta hooks status` চালান। ট্রেস লগ: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ %{clis}-এর জন্য wt-agent-hooks ইনস্টল করা হয়েছে"
 
 # ── Relative time and date formatting ─────────────────────────────────────
 time.just_now: "এইমাত্র"
@@ -218,8 +297,21 @@ system.agent_switch_unavailable: "উইন্ডোজ টার্মিনা
 
 # ── Model picker (/model) ───────────────────────────────────────────────────
 commands.model.summary: "এই পেনের জন্য মডেল নির্বাচন করুন (সরাসরি পরিবর্তন করতে /model <id>)"  # {Locked="/model","<id>"}
+commands.config.summary: "এই এজেন্ট সেশন কনফিগার করুন"  # Agent means an AI coding agent; shown for the /config command. {Locked="/config"}
 commands.move.summary: "এই ট্যাবের এজেন্ট পেনটি সরান (/move <position>)"  # {Locked="/move","<position>"}
 model_picker.title: "মডেল নির্বাচন করুন (↑ ↓ • Enter • Esc)"  # {Locked="↑","↓","Enter","Esc"}
 system.no_models: "সংযুক্ত এজেন্ট কোনো নির্বাচনযোগ্য মডেল ঘোষণা করেনি।"
 system.model_set: "এই পেনের জন্য মডেল %{model}-এ সেট করা হয়েছে।"  # {Locked="%{model}"}
+
+# ── Session configuration picker (src/ui/config_popup.rs) ───────────────────
+# {Locked="↑","↓","Enter","Esc","ACP"} - key names and protocol name
+config_picker.title: "সেশন কনফিগারেশন (↑ ↓ • Enter • Esc)"
+# Shown when /config is used but the AI agent exposed no ACP select options.
+system.no_config_options: "সংযুক্ত এজেন্ট কোনো কনফিগারযোগ্য সেশন বিকল্প বিজ্ঞাপন করেনি।"
+# {option} is an Agent-provided option name; {error} is the ACP error.
+system.config_update_failed: "%{option} আপডেট করতে ব্যর্থ হয়েছে: %{error}"
+system.yolo_disable_pending: "এজেন্ট প্রদানকারী এখনও সেই প্রয়োজনীয় সেশন অবস্থাটি নিশ্চিত করেনি যেখানে বিশেষাধিকার মোড বন্ধ থাকে"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: আপনার সংস্থার নীতি অনুসারে স্বয়ংক্রিয় অনুমোদন নিষ্ক্রিয় করা হয়েছে।"  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "অজানা মডেল %{model} — উপলব্ধ তালিকা দেখতে /model টাইপ করুন।"  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "%{distro}-এর লগইন পরিবেশে \"%{agent}\" খুঁজে পাওয়া যায়নি। এই Linux ব্যবহারকারীর ইনস্টলেশন, PATH এবং শেল প্রোফাইল পরীক্ষা করুন, তারপর আবার চেষ্টা করুন।"  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

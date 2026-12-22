@@ -24,6 +24,8 @@ namespace Microsoft.Terminal.Settings.Model
         Windows.Foundation.IReference<LaunchPosition> InitialPosition;
         Windows.Foundation.IReference<Windows.Foundation.Size> InitialSize;
         Windows.Foundation.IReference<LaunchMode> LaunchMode;
+        Windows.Foundation.IReference<Boolean> SidebarCollapsed;
+        Windows.Foundation.IReference<Windows.Foundation.Size> InitialPageSize;
     };
 
     [default_interface] runtimeclass ApplicationState {
@@ -50,5 +52,20 @@ namespace Microsoft.Terminal.Settings.Model
 
         Boolean AgentFreCompleted;
         Boolean AgentWelcomeShown;
+
+        Boolean SidebarLayoutMigrationCompleted;
+        Boolean SidebarIntroductionShown;
+        UInt64 TryBeginSidebarIntroduction();
+        void EndSidebarIntroduction(UInt64 claim, Boolean shown);
+
+        String SidebarRolloutName { get; };
+        String SidebarRolloutAssignment { get; };
+        Guid FeatureRolloutId { get; };
+
+        Boolean AgentProfilesIntroductionShown;
+        UInt64 TryBeginAgentProfilesIntroduction();
+        void EndAgentProfilesIntroduction(UInt64 claim, Boolean dismissed);
+
+        Boolean SidebarRecentSessionsExpanded;
     }
 }

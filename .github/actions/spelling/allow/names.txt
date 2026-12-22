@@ -28,6 +28,7 @@ jerrysh
 kaitao
 Kaiyu
 Kimi
+kimi
 Kiro
 leonardder
 lhecker
@@ -42,6 +43,9 @@ nguyen
 niksa
 nvaccess
 nvda
+Ollama
+OpenRouter
+openrouter
 osgwiki
 Ottosson
 pabhojwa

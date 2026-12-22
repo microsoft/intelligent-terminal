@@ -11,6 +11,7 @@
 #include "../WinRTUtils/inc/Utils.h"
 #include "../inc/AgentPaneBackend.h"
 #include "../inc/AgentRegistry.h"
+#include "../inc/AgentProfileUtils.h"
 #include "../inc/ShellIntegrationProfileGate.h"
 #include "../inc/WslShellIntegration.h"
 #include "../inc/WtaProcess.h"
@@ -45,19 +46,128 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 return winrt::hstring{ agent.displayName };
             }
         }
+        for (const auto& agent : Registry::BuiltinDelegateAgents)
+        {
+            if (agent.id == id)
+            {
+                return winrt::hstring{ agent.displayName };
+            }
+        }
         return id.empty() ? winrt::hstring{ L"Agent" } : winrt::hstring{ id };
     }
 
-    static bool _HostAgentInstalled(const std::wstring_view id)
+    hstring ProfileViewModel::LaunchCommandline() const
     {
-        wchar_t path[MAX_PATH];
-        const std::wstring executable{ id };
-        if (SearchPathW(nullptr, executable.c_str(), L".exe", MAX_PATH, path, nullptr) > 0)
+        if (std::wstring_view{ _profile.AgentProfileId() }.starts_with(L"custom:"))
         {
-            return true;
+            // Edit the native command independently of structured startup options;
+            // never save the composed preview back and append those options twice.
+            return Commandline();
         }
-        const auto commandShim = executable + L".cmd";
-        return SearchPathW(nullptr, commandShim.c_str(), nullptr, MAX_PATH, path, nullptr) > 0;
+        return IsManagedAgentProfile() ?
+                   hstring{ ::Microsoft::Terminal::AgentProfiles::Command(_profile) } :
+                   Commandline();
+    }
+
+    bool ProfileViewModel::IsManagedAgentProfile() const
+    {
+        return ::Microsoft::Terminal::AgentProfiles::IsManaged(_profile);
+    }
+
+    bool ProfileViewModel::IsAgentProfilePolicyBlocked() const
+    {
+        return false;
+    }
+
+    void ProfileViewModel::LaunchCommandline(const hstring& value)
+    {
+        if (value != LaunchCommandline())
+        {
+            _profile.Commandline(value);
+            _NotifyChanges(L"HasCommandline", L"Commandline");
+        }
+    }
+
+    static void _RebuildAgentBackendList(
+        const Windows::Foundation::Collections::IObservableVector<Editor::AgentEntry>& list,
+        const std::wstring_view globalId,
+        const std::wstring_view selected,
+        const std::unordered_set<std::wstring>& availableHostAgents,
+        const std::wstring_view wslDistro,
+        const std::vector<std::wstring>& availableWslAgents,
+        const std::vector<::Microsoft::Terminal::Settings::Model::AgentRegistry::BuiltinAgent>& allowedAgents)
+    {
+        namespace Backend = ::Microsoft::Terminal::Settings::Model;
+
+        std::vector<Editor::AgentEntry> entries;
+        entries.emplace_back(winrt::make<implementation::AgentEntry>(
+            L"",
+            winrt::hstring{ RS_fmt(
+                L"Profile_AgentPaneBackend_GlobalFormat",
+                std::wstring{ std::wstring_view{ _AgentDisplayName(globalId) } }) },
+            true));
+
+        for (const auto& agent : allowedAgents)
+        {
+            if (availableHostAgents.contains(std::wstring{ agent.id }))
+            {
+                entries.emplace_back(winrt::make<implementation::AgentEntry>(
+                    winrt::hstring{ Backend::AgentPaneBackend::Host(agent.id) },
+                    winrt::hstring{ RS_fmt(
+                        L"Profile_AgentPaneBackend_AgentFormat",
+                        std::wstring{ agent.displayName },
+                        std::wstring{ L"Windows" }) },
+                    true));
+            }
+        }
+
+        if (!wslDistro.empty())
+        {
+            for (const auto& agent : allowedAgents)
+            {
+                if (std::find(
+                        availableWslAgents.begin(),
+                        availableWslAgents.end(),
+                        std::wstring{ agent.id }) != availableWslAgents.end())
+                {
+                    entries.emplace_back(winrt::make<implementation::AgentEntry>(
+                        winrt::hstring{ Backend::AgentPaneBackend::Wsl(wslDistro, agent.id) },
+                        winrt::hstring{ RS_fmt(
+                            L"Profile_AgentPaneBackend_AgentFormat",
+                            std::wstring{ agent.displayName },
+                            std::wstring{ wslDistro }) },
+                        true));
+                }
+            }
+        }
+
+        const auto selectedPresent = std::any_of(entries.begin(), entries.end(), [&](const auto& entry) {
+            return std::wstring_view{ entry.Id() } == selected;
+        });
+        if (!selected.empty() && !selectedPresent)
+        {
+            std::wstring label{ selected };
+            if (const auto parsed = Backend::AgentPaneBackend::Parse(selected))
+            {
+                const auto location = parsed->source == Backend::AgentPaneBackendSource::Wsl ?
+                                          parsed->wslDistro :
+                                          std::wstring{ L"Windows" };
+                label = RS_fmt(L"Profile_AgentPaneBackend_AgentFormat",
+                               std::wstring{ std::wstring_view{ _AgentDisplayName(parsed->agentId) } },
+                               location);
+            }
+            label += RS_(L"Profile_AgentPaneBackend_UnavailableSuffix");
+            entries.emplace_back(winrt::make<implementation::AgentEntry>(
+                winrt::hstring{ selected },
+                winrt::hstring{ label },
+                true));
+        }
+
+        list.Clear();
+        for (const auto& entry : entries)
+        {
+            list.Append(entry);
+        }
     }
 
     ProfileViewModel::ProfileViewModel(const Model::Profile& profile, const Model::CascadiaSettings& appSettings, const Windows::UI::Core::CoreDispatcher& dispatcher) :
@@ -76,6 +186,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _InitializeCurrentBellSounds();
 
         _agentPaneBackendList = winrt::single_threaded_observable_vector<Editor::AgentEntry>();
+        _commandPaletteAgentList = winrt::single_threaded_observable_vector<Editor::AgentEntry>();
         _RefreshAgentPaneBackendList();
 
         // Add a property changed handler to our own property changed event.
@@ -98,9 +209,18 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             {
                 _NotifyChanges(L"CurrentAgentPaneBackend");
             }
+            else if (viewModelProperty == L"CommandPaletteAgent")
+            {
+                _NotifyChanges(L"CurrentCommandPaletteAgent");
+            }
+            else if (viewModelProperty == L"AgentProfileModel" || viewModelProperty == L"AgentProfileArguments")
+            {
+                _NotifyChanges(L"LaunchCommandline");
+            }
             else if (viewModelProperty == L"Commandline")
             {
                 _RefreshAgentPaneBackendList();
+                _NotifyChanges(L"IsManagedAgentProfile", L"LaunchCommandline");
             }
             else if (viewModelProperty == L"AntialiasingMode")
             {
@@ -203,13 +323,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     Editor::AgentEntry ProfileViewModel::CurrentAgentPaneBackend()
     {
-        auto selected = AgentPaneBackend();
-        const auto globalId = _appSettings.GlobalSettings().EffectiveAcpAgent();
-        if (!globalId.empty() &&
-            selected == winrt::hstring{ ::Microsoft::Terminal::Settings::Model::AgentPaneBackend::Host(std::wstring_view{ globalId }) })
-        {
-            selected = {};
-        }
+        const auto selected = AgentPaneBackend();
         for (uint32_t i = 0; i < _agentPaneBackendList.Size(); ++i)
         {
             const auto entry = _agentPaneBackendList.GetAt(i);
@@ -230,102 +344,60 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void ProfileViewModel::_RebuildAgentPaneBackendList(
-        const std::wstring_view wslDistro,
-        const std::vector<std::wstring>& availableWslAgents)
+    Editor::AgentEntry ProfileViewModel::CurrentCommandPaletteAgent()
+    {
+        const auto selected = CommandPaletteAgent();
+        for (uint32_t i = 0; i < _commandPaletteAgentList.Size(); ++i)
+        {
+            const auto entry = _commandPaletteAgentList.GetAt(i);
+            if (entry.Id() == selected)
+            {
+                return entry;
+            }
+        }
+        return _commandPaletteAgentList.Size() > 0 ? _commandPaletteAgentList.GetAt(0) : nullptr;
+    }
+
+    void ProfileViewModel::CurrentCommandPaletteAgent(const Editor::AgentEntry& value)
+    {
+        if (value && CommandPaletteAgent() != value.Id())
+        {
+            CommandPaletteAgent(value.Id());
+            _NotifyChanges(L"CurrentCommandPaletteAgent");
+        }
+    }
+
+    void ProfileViewModel::SetAvailableHostAgents(const std::unordered_set<std::wstring>& availableHostAgents)
+    {
+        _availableHostAgents = availableHostAgents;
+        _RebuildAgentBackendLists();
+    }
+
+    void ProfileViewModel::_RebuildAgentBackendLists()
     {
         namespace Registry = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
-        namespace Backend = ::Microsoft::Terminal::Settings::Model;
-
-        std::vector<Editor::AgentEntry> entries;
-        const auto globalId = _appSettings.GlobalSettings().EffectiveAcpAgent();
-        const auto globalName = _AgentDisplayName(std::wstring_view{ globalId });
-        const auto globalEntry = winrt::make<implementation::AgentEntry>(
-            L"",
-            winrt::hstring{ RS_fmt(
-                L"Profile_AgentPaneBackend_AgentFormat",
-                std::wstring{ std::wstring_view{ globalName } },
-                std::wstring{ L"Windows" }) },
-            true);
-
-        const auto allowedAgents = Registry::FilteredAcpAgents();
-        bool globalEntryAdded = false;
-        for (const auto& agent : allowedAgents)
-        {
-            if (_HostAgentInstalled(agent.id))
-            {
-                const bool isGlobalAgent = agent.id == std::wstring_view{ globalId };
-                entries.emplace_back(winrt::make<implementation::AgentEntry>(
-                    isGlobalAgent ?
-                        winrt::hstring{} :
-                        winrt::hstring{ Backend::AgentPaneBackend::Host(agent.id) },
-                    winrt::hstring{ RS_fmt(
-                        L"Profile_AgentPaneBackend_AgentFormat",
-                        std::wstring{ agent.displayName },
-                        std::wstring{ L"Windows" }) },
-                    true));
-                globalEntryAdded = globalEntryAdded || isGlobalAgent;
-            }
-        }
-        if (!globalEntryAdded)
-        {
-            entries.insert(entries.begin(), globalEntry);
-        }
-
-        if (!wslDistro.empty())
-        {
-            for (const auto& agent : allowedAgents)
-            {
-                if (std::find(
-                        availableWslAgents.begin(),
-                        availableWslAgents.end(),
-                        std::wstring{ agent.id }) != availableWslAgents.end())
-                {
-                    entries.emplace_back(winrt::make<implementation::AgentEntry>(
-                        winrt::hstring{ Backend::AgentPaneBackend::Wsl(wslDistro, agent.id) },
-                        winrt::hstring{ RS_fmt(
-                            L"Profile_AgentPaneBackend_AgentFormat",
-                            std::wstring{ agent.displayName },
-                            std::wstring{ wslDistro }) },
-                        true));
-                }
-            }
-        }
-
-        const auto selected = std::wstring{ AgentPaneBackend() };
-        const auto selectedIsGlobalHost =
-            !globalId.empty() &&
-            selected == Backend::AgentPaneBackend::Host(std::wstring_view{ globalId });
-        const auto selectedPresent =
-            selectedIsGlobalHost ||
-            std::any_of(entries.begin(), entries.end(), [&](const auto& entry) {
-                return std::wstring_view{ entry.Id() } == selected;
-            });
-        if (!selected.empty() && !selectedPresent)
-        {
-            std::wstring label{ selected };
-            if (const auto parsed = Backend::AgentPaneBackend::Parse(selected))
-            {
-                const auto location = parsed->source == Backend::AgentPaneBackendSource::Wsl ?
-                                          parsed->wslDistro :
-                                          std::wstring{ L"Windows" };
-                label = RS_fmt(L"Profile_AgentPaneBackend_AgentFormat",
-                               std::wstring{ std::wstring_view{ _AgentDisplayName(parsed->agentId) } },
-                               location);
-            }
-            label += RS_(L"Profile_AgentPaneBackend_UnavailableSuffix");
-            entries.emplace_back(winrt::make<implementation::AgentEntry>(
-                winrt::hstring{ selected },
-                winrt::hstring{ label },
-                true));
-        }
-
-        _agentPaneBackendList.Clear();
-        for (const auto& entry : entries)
-        {
-            _agentPaneBackendList.Append(entry);
-        }
-        _NotifyChanges(L"AgentPaneBackendList", L"CurrentAgentPaneBackend");
+        const auto& globals = _appSettings.GlobalSettings();
+        _RebuildAgentBackendList(
+            _agentPaneBackendList,
+            std::wstring_view{ globals.EffectiveAcpAgent() },
+            std::wstring_view{ AgentPaneBackend() },
+            _availableHostAgents,
+            _availableWslDistro,
+            _availableWslAgents,
+            Registry::FilteredAcpAgents());
+        _RebuildAgentBackendList(
+            _commandPaletteAgentList,
+            std::wstring_view{ globals.EffectiveDelegateAgent() },
+            std::wstring_view{ CommandPaletteAgent() },
+            _availableHostAgents,
+            _availableWslDistro,
+            _availableWslAgents,
+            Registry::FilteredDelegateAgents());
+        _NotifyChanges(
+            L"AgentPaneBackendList",
+            L"CurrentAgentPaneBackend",
+            L"CommandPaletteAgentList",
+            L"CurrentCommandPaletteAgent");
     }
 
     void ProfileViewModel::_RefreshAgentPaneBackendList()
@@ -334,12 +406,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto commandline = std::wstring{ Commandline() };
         if (::Microsoft::Terminal::ShellIntegration::IsWslProfile(commandline))
         {
-            _RebuildAgentPaneBackendList(L"WSL", {});
+            _availableWslDistro = L"WSL";
+            _availableWslAgents.clear();
+            _RebuildAgentBackendLists();
             _ProbeWslAgentPaneBackendsAsync(commandline, generation);
         }
         else
         {
-            _RebuildAgentPaneBackendList({}, {});
+            _availableWslDistro.clear();
+            _availableWslAgents.clear();
+            _RebuildAgentBackendLists();
         }
     }
 
@@ -396,7 +472,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         co_await wil::resume_foreground(dispatcher);
         if (generation == _agentPaneBackendProbeGeneration)
         {
-            _RebuildAgentPaneBackendList(distro, availableAgents);
+            _availableWslDistro = std::move(distro);
+            _availableWslAgents = std::move(availableAgents);
+            _RebuildAgentBackendLists();
         }
     }
 
@@ -582,7 +660,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     bool ProfileViewModel::CanDeleteProfile() const
     {
-        return !IsBaseLayer();
+        return !IsBaseLayer() && _profile.IsDeletable();
     }
 
     bool ProfileViewModel::Orphaned() const
@@ -1033,6 +1111,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void ProfileViewModel::DeleteProfile()
     {
+        if (!CanDeleteProfile())
+        {
+            return;
+        }
         const auto deleteProfileArgs{ winrt::make_self<DeleteProfileEventArgs>(Guid()) };
         DeleteProfileRequested.raise(*this, *deleteProfileArgs);
     }

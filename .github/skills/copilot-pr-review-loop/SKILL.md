@@ -71,9 +71,8 @@ enabled on the repo / account (the GraphQL mutation reports the bot
 isn't a valid reviewer), the agent skips step 2 and runs steps 3–8
 once, then calls `02-check-review-status.ps1 -SingleIteration` for
 the convergence check (which then ignores the stale-review checks
-that can't advance without a new Copilot review). `Converged: true`
-when `OpenThreadsAwaitingReply == 0`. Re-iteration happens only when
-a human posts new comments later — re-run the skill at that point.
+that can't advance without a new Copilot review). The thread check returns
+`Converged: true` when `OpenThreadsAwaitingReply == 0`.
 
 ```
 Request review → Wait for review (sub-agent) → List + categorize open
@@ -88,9 +87,10 @@ step that runs them defers to the target repo's own conventions —
 language-specific tooling, or whatever the repo uses. The skill's job
 is the review loop; the repo's job is to tell us how it's built.
 
-Convergence is computed by [scripts/02-check-review-status.ps1](scripts/02-check-review-status.ps1)
-as a single `Converged: true` boolean. Do **not** call `task_complete`
-until it returns true; print the proof (`HeadOid`,
+The thread check is computed by [scripts/02-check-review-status.ps1](scripts/02-check-review-status.ps1).
+In either mode, `Converged: true` is necessary but not sufficient: also perform
+the [gh-aw conversation check](references/workflow.md#gh-aw-conversation-check).
+Do **not** call `task_complete` before both checks pass; print the proof (`HeadOid`,
 `LatestCopilotReview.commitOid`, `submittedAt`) in the completion
 message.
 
@@ -128,9 +128,12 @@ message.
   merge owner can act on it. Resolving without a reply leaves no
   record of why the issue was considered addressed; resolving an
   escalated thread hides the hand-off from the human.
-- **Copilot threads are loop-owned; human / advanced-security /
-  other-bot
-  threads default to escalate-to-user.** Auto-replying or auto-
+- **Copilot and verified gh-aw inline threads are loop-owned; human /
+  advanced-security / other-bot threads default to escalate-to-user.**
+  An Actions bot author (`github-actions[bot]` in REST or `github-actions`
+  in GraphQL) alone does not identify gh-aw; verify
+  the workflow marker and publication evidence before owning a disposition.
+  Auto-replying or auto-
   resolving a human review thread can hide unaddressed concerns and
   is socially wrong. The triage rubric explicitly distinguishes
   reviewer types.

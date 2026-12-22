@@ -17,6 +17,9 @@ Abstract:
 
 #pragma once
 
+#include <mutex>
+#include "../inc/WindowPersistence.h"
+
 class AppHost;
 struct TerminalProtocolComServer;
 
@@ -31,6 +34,7 @@ public:
         WM_IDENTIFY_ALL_WINDOWS,
         WM_NOTIFY_FROM_NOTIFICATION_AREA,
         WM_GET_WINDOW_LIST,
+        WM_KEPT_SESSIONS_CHANGED,
     };
 
     // Used by WM_GET_WINDOW_LIST.  Callers allocate a vector on their
@@ -57,8 +61,10 @@ public:
 
     // Protocol server access
     const std::wstring& GetComClsid() const noexcept { return _comClsid; }
-    const std::vector<std::shared_ptr<::AppHost>>& GetWindows() const noexcept { return _windows; }
+    std::vector<std::shared_ptr<::AppHost>> GetWindows() const;
+    std::vector<winrt::TerminalApp::TerminalPage> GetProtocolPages() const;
     AppHost* GetMostRecentWindow() const noexcept { return _mostRecentWindow(); }
+    void TrackPaneAgentSession(const winrt::hstring& eventJson);
 
 private:
     struct SummonWindowSelectionArgs
@@ -84,11 +90,17 @@ private:
     void _postQuitMessageIfNeeded() const;
     safe_void_coroutine _showMessageBox(winrt::hstring message, bool error);
     void _notificationAreaMenuRequested(WPARAM wParam);
-    void _notificationAreaMenuClicked(WPARAM wParam, LPARAM lParam) const;
+    void _notificationAreaMenuClicked(WPARAM wParam, LPARAM lParam);
+    bool _restoreKeptGroup(const winrt::guid& groupId);
+    void _createWindowForKeptGroups(std::vector<winrt::guid> groups);
+    bool _restoreAllKeptGroups();
+    void _setupKeptSessions();
     void _hotkeyPressed(long hotkeyIndex);
     void _registerHotKey(int index, const winrt::Microsoft::Terminal::Control::KeyChord& hotkey) noexcept;
     void _unregisterHotKey(int index) noexcept;
     void _setupGlobalHotkeys();
+    bool _restorePersistedWindows(wil::zwstring_view currentDirectory, wil::zwstring_view envString, uint32_t showWindowCommand);
+    bool _restoreDeferredPersistedLayouts(wil::zwstring_view currentDirectory, wil::zwstring_view envString, uint32_t showWindowCommand);
     void _setupSessionPersistence(bool enabled);
     void _persistState(const winrt::Microsoft::Terminal::Settings::Model::ApplicationState& state) const;
     void _finalizeSessionPersistence() const;
@@ -97,7 +109,9 @@ private:
 
     wil::unique_hwnd _window;
     winrt::TerminalApp::App _app{ nullptr };
+    mutable std::mutex _windowsMutex;
     std::vector<std::shared_ptr<::AppHost>> _windows;
+    Microsoft::Terminal::WindowPersistence::Snapshot _lastClosedWindow;
 
     // Protocol server for AI CLI integration
     std::wstring _comClsid; // Stringified CLSID for WT_COM_CLSID env var
@@ -106,10 +120,26 @@ private:
     NOTIFYICONDATA _notificationIcon{};
     UINT WM_TASKBARCREATED = 0;
     HMENU _currentWindowMenu = nullptr;
+    static constexpr UINT _closeAllKeptTabsMenuId = 1;
     bool _notificationIconShown = false;
+    winrt::TerminalApp::ContentManager _keptManager{ nullptr };
+    mutable std::mutex _keptPagesMutex;
+    std::vector<winrt::TerminalApp::TerminalPage> _keptPages;
+    winrt::Windows::System::DispatcherQueue _keptDispatcher{ nullptr };
+    winrt::TerminalApp::ContentManager::KeptSessionsChanged_revoker _keptChanged;
+    winrt::TerminalApp::ContentManager::DetachedSessionEvent_revoker _keptEvents;
+    std::unordered_map<HMENU, winrt::guid> _keptSessionMenus;
     bool _skipPersistence = false;
     bool _needsPersistenceCleanup = false;
+    bool _deferPersistedLayoutRestore = false;
+    bool _restoringPersistedLayouts = false;
     SafeDispatcherTimer _persistStateTimer;
+    // Captured at startup so a deferred layout restore, which can be triggered
+    // long after HandleCommandlineArgs() returned, still sees the environment
+    // the process was launched with.
+    std::wstring _startupCurrentDirectory;
+    std::wstring _startupEnvironment;
+    uint32_t _startupShowWindowCommand = SW_SHOWDEFAULT;
     std::optional<bool> _currentSystemThemeIsDark;
     int32_t _windowCount = 0;
     int32_t _messageBoxCount = 0;

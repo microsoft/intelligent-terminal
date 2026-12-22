@@ -12,10 +12,18 @@
 
     # §2 agent pane open/hide/focus + slash
     'Different positions work'          = 'at all four pane positions'
+    # The short position title must not match unrelated names such as "Stopping".
+    'Top'                              = 'at all four pane positions'
     'Focus hotkey works'                = 'Focus hotkey / focus works'
     '/model works'                      = '/model opens the model picker'
     '/agent picker works'               = '/agent appears in the slash menu and opens a keyboard-operable picker'
     'Invalid /agent selection is safe'  = '/agent rejects an unavailable id without changing the pane or global setting'
+    # PR #505 provider-native Yolo. Publishable mappings are zero-token only. Real model/tool
+    # acceptance intentionally stays local-only and therefore has no release-report mapping.
+    'Yolo setting persists'             = 'Feature provider-native Yolo with Copilot\.Yolo setting persists'
+    'Settings hides unsupported automatic approval and forces it off' = 'Settings hides unsupported automatic approval and forces it off'
+    'Settings explains Gemini automatic approval restrictions' = 'Settings explains Gemini automatic approval restrictions'
+    'AllowAutomaticApproval hides automatic approval and turns it off' = 'AllowAutomaticApproval hides automatic approval and turns it off'
     'Esc/back navigation works'         = 'Esc/back navigation works|TRIGGERS the selected option'
     # §2/§5 WT accelerators + delegation palette (Feature.AgentHotkeys) — driven via window-level
     # OS keystrokes (Send-WtWindowKey), which reach WT's keybinding layer (the conpty path can't).
@@ -34,6 +42,7 @@
     'Custom delegate errors are clear'  = 'Custom delegate errors are clear'
 
     # §1 settings
+    'Settings follows UI direction'     = '^Feature Settings editor language direction\.Settings follows UI direction: complete matrix$'
     'Model control appears'             = 'Model control / model changes apply'
     'Model changes apply'               = 'Model control / model changes apply'
     # PR #481 profile-scoped WSL backend runtime. The profile picker UI is deliberately
@@ -41,6 +50,11 @@
     # cannot prove that the Settings picker renders or saves correctly.
     'Profile WSL agent routing is strict' = 'Hot reload routes the profile agent through its WSL distro without host fallback'
     'Profile WSL agent chat works'        = 'profile-selected WSL agent connects and answers a chat round trip'
+
+    # PR #488 profile-scoped delegate source routing. The profile picker UI is
+    # deliberately NOT mapped, same as #481's above: Feature.DelegateSource drives
+    # `wta delegate` directly and cannot prove the Settings picker renders or saves.
+    'Command palette agent source is strict' = 'never falls back to the Windows host|never diverted to WSL'
 
     # §0 FRE auto-error (on/off both covered by the single off/on test)
     'Automatic error detection on'      = 'Automatic error detection off/on'
@@ -61,9 +75,11 @@
     'PowerShell shell integration installed' = 'PowerShell shell integration emits|PowerShell-level errors emit a non-zero command-finished mark on Windows PowerShell 5\.1'
 
     # §4 session view / focus
-    # NOTE: 'Shift+Enter behavior works' is NOT E2E-mapped — its contract (Live row Shift+Enter ->
-    # FocusPane) is deterministically covered by the Rust unit test
-    # shift_enter_on_class_a_live_row_focuses; focus-pane semantics aren't stably observable in E2E.
+    # NOTE: 'Only a bare Enter activates a row' is NOT E2E-mapped — its contract (a modified Enter
+    # never activates a row) is deterministically covered by the Rust unit tests
+    # modified_enter_on_live_row_dispatches_nothing / modified_enter_on_class_a_dead_row_dispatches_nothing /
+    # modified_enter_on_class_b_dead_row_dispatches_nothing; "nothing happened" and focus-pane
+    # semantics aren't stably observable in E2E.
     #
     # NOTE: 'Idle state is correct' is covered end-to-end by Feature.SessionState (the It name
     # contains the item title, so the report auto-credits it): it runs a real shell copilot
@@ -81,18 +97,21 @@
     # 'Session view opens from chat' (C083): the checklist lists three triggers (`/sessions`, session
     # button, or Ctrl+Shift+/); the `/sessions` slash trigger is deterministically asserted by
     # Feature.SessionState's Idle test ("the /sessions slash command must open the session view",
-    # a hard Should -BeTrue before any skip path). The Ctrl+Shift+/ WT-accelerator variant (C110) is
-    # binding-covered by the Rust UT DefaultAgentKeybindings; its live open-behavior isn't stably
-    # observable in E2E (harness pane-resolution vs. the per-tab pre-warm's extra stashed pane).
+    # a hard Should -BeTrue before any skip path). The layout-aware Ctrl+Shift+/ path (C110)
+    # is separately covered by Feature.AgentHotkeys and the C++ DefaultAgentKeybindings test.
     'Session view opens from chat'      = 'Idle state is correct.*Idle badge'
     # C111 'Slash command works' (`/sessions` opens the session view) is the same hard assertion in
     # Feature.SessionState's Idle test as the C083 `/sessions` trigger above.
     'Slash command works'               = 'Idle state is correct.*Idle badge'
+    # AgentActionsParse pins openAgentSessions; the physical accelerator case exercises
+    # that same action's layout-specific dispatch, not WTA's independent /sessions command.
+    'Command action works'              = 'Feature: layout-aware agent history and sidebar hotkeys\.Agent history hotkey toggles the layout-appropriate history surface'
 
     # §0 FRE flow
     'FRE can be skipped or closed safely' = 'FRE can be closed safely'
     'FRE privacy / help links work'     = 'FRE privacy / help link'
-    'FRE save progress works'           = 'FRE save progress'
+    'FRE save progress works'           = 'Session management on installs agent hooks \(FRE Save\)'
+    'FRE execution-policy remediation is correct' = 'Feature §0 FRE automatic execution-policy remediation'
 
     # §4 session view switching
     # 'Ended state is correct' (C121-adjacent) — see below.
@@ -109,10 +128,15 @@
     # §10 diagnostics — bug-report zip (Feature.BugReport). The "Report a bug (collect logs)"
     # command palette entry zips the logs dir to the Desktop; assert it contains agent logs.
     'Bug report zip includes agent logs' = 'Bug report zip includes agent logs'
-    # §10 diagnostics — hook trace log (Feature.HookTrace). A hooked copilot prompt is traced.
-    'Hook trace log is written'         = 'Hook trace log is written'
+    # §10 diagnostics — native hook bridge (Feature.HookTrace).
+    'Native hook bridge publishes events' = 'wtcli agent-hook publishes a pane-scoped, redacted agent event'
+    # §8 legacy PowerShell hook bundle compatibility (Feature.LegacyHookBundle). The pane-less
+    # case pins that `wtcli send-event` without -p publishes an EMPTY pane_id rather than
+    # resolving the focused pane, which used to evict that pane's real session.
+    'Legacy hook bundle without WT_SESSION stays unattributed' = 'without WT_SESSION publishes unattributed'
     # §2 agent pane paste (Feature.Paste) — only the multiline case satisfies C065.
-    'Paste works'                       = 'Paste works \(multiline clipboard text stays in one agent draft without submitting\)'
+    'Paste works'                       = 'Paste works \(multiline text remains in one agent draft without submitting\)'
+    'Completed turns toggle and select from rendered prompt targets' = 'Clicking a multiline prompt row selects and collapses its completed turn'
     # §7 multi-window (Feature.MultiWindow) — move an agent tab to a new window via the command
     # palette (moveTab window:new), assert chat preserved + closing the source window is safe.
     'Move tab to new window preserves chat' = 'Move tab to new window preserves chat'
@@ -191,6 +215,8 @@
     'Add custom ACP agent'              = 'A configured custom ACP agent connects and chats'
     'Edit custom ACP agent'             = 'Edit custom ACP agent updates the command used by new agent panes'
     'Delete custom ACP agent'           = 'Delete custom ACP agent returns to a valid built-in selection'
+    # The existing Settings UI case checks Startup's optional task before opening Agents.
+    'AI Agents page opens'             = 'AI Agents settings page opens and shows the agent picker'
     # §6 "Model selection visible" — the Settings editor IS drivable: Open-WtSettings opens it via
     # the Ctrl+, accelerator (OS-level key to the WT window), then winapp navigates to the AI Agents
     # page and asserts the Model control renders for a custom agent (Feature.SettingsUi).

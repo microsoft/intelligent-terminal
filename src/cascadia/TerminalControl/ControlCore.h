@@ -56,6 +56,26 @@ public:                                                      \
 
 namespace winrt::Microsoft::Terminal::Control::implementation
 {
+    enum class CompletedTurnAction
+    {
+        None,
+        Collapse,
+        Expand,
+    };
+
+    constexpr CompletedTurnAction ParseCompletedTurnActionHyperlink(const std::wstring_view uri) noexcept
+    {
+        if (uri == L"wta-action://collapse")
+        {
+            return CompletedTurnAction::Collapse;
+        }
+        if (uri == L"wta-action://expand")
+        {
+            return CompletedTurnAction::Expand;
+        }
+        return CompletedTurnAction::None;
+    }
+
     struct SelectionColor : SelectionColorT<SelectionColor>
     {
         TextColor AsTextColor() const noexcept;
@@ -144,6 +164,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         void SetHoveredCell(Core::Point terminalPosition);
         void ClearHoveredCell();
+        void RefreshHoveredCell();
         winrt::hstring GetHyperlink(const Core::Point position) const;
         winrt::hstring HoveredUriText() const;
         Windows::Foundation::IReference<Core::Point> HoveredCell() const;
@@ -167,6 +188,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         hstring Title();
         Windows::Foundation::IReference<winrt::Windows::UI::Color> TabColor() noexcept;
         hstring WorkingDirectory() const;
+        bool WorkingDirectoryReportedByShell() const;
         hstring ShellName() const;
         hstring ShellVersion() const;
 
@@ -174,6 +196,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         int ScrollOffset();
         int ViewHeight() const;
+        int ViewWidth() const;
         int BufferHeight() const;
 
         bool HasSelection() const;
@@ -207,7 +230,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                             const unsigned int uiButton,
                             const ::Microsoft::Terminal::Core::ControlKeyStates states,
                             const short wheelDelta,
-                            const ::Microsoft::Console::VirtualTerminal::TerminalInput::MouseButtonState state);
+                            const ::Microsoft::Console::VirtualTerminal::TerminalInput::MouseButtonState state,
+                            bool* inputSubmitted = nullptr);
         void UserScrollViewport(const int viewTop);
 
         void ClearBuffer(Control::ClearBufferType clearType);
@@ -244,7 +268,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         void SetReadOnlyMode(const bool readOnlyState);
 
         hstring ReadEntireBuffer() const;
+        hstring ReadBufferTail(int32_t maxLogicalLines, int32_t maxCharacters) const;
         hstring ReadLastPrompt() const;
+        hstring ReadLastPromptBounded(int32_t maxLogicalLines, int32_t maxCharacters) const;
         Control::CommandHistoryContext CommandHistory() const;
         bool QuickFixesAvailable() const noexcept;
         void UpdateQuickFixes(const Windows::Foundation::Collections::IVector<hstring>& quickFixes);
@@ -259,6 +285,9 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         TerminalConnection::ITerminalConnection Connection();
         void Connection(const TerminalConnection::ITerminalConnection& connection);
         void HardResetWithoutErase();
+        hstring ProgramStatusJson();
+        void AcknowledgeProgramStatus(uint64_t revision);
+        void AcknowledgeProgramStatusForUserInput();
 
         void AnchorContextMenu(til::point viewportRelativeCharacterPosition);
 
@@ -299,6 +328,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         til::typed_event<IInspectable, Control::ShowNotificationEventArgs> ShowNotification;
         til::typed_event<> RefreshQuickFixUI;
         til::typed_event<IInspectable, Control::WindowSizeChangedEventArgs> WindowSizeChanged;
+        til::typed_event<> ProgramStatusChanged;
 
         til::typed_event<> CloseTerminalRequested;
         til::typed_event<> RestartTerminalRequested;
@@ -314,6 +344,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             std::shared_ptr<ThrottledFunc<Control::ScrollPositionChangedArgs>> updateScrollBar;
         };
 
+        struct ProgramStatusNotification
+        {
+            std::shared_ptr<ThrottledFunc<uint64_t>> callback;
+            std::atomic<bool> pending{ false };
+        };
+
         void _setupDispatcherAndCallbacks();
         void _closeConnection();
 
@@ -325,6 +361,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         void _handleControlC();
         void _sendInputToConnection(std::wstring_view wstr);
+        void _terminalProgramStatusChanged();
 
 #pragma region TerminalCoreCallbacks
         void _terminalWarningBell();
@@ -354,7 +391,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         void _raiseReadOnlyWarning();
         void _updateAntiAliasingMode();
-        void _connectionOutputHandler(winrt::array_view<const char16_t> str);
+        void _connectionOutputHandler(winrt::array_view<const char16_t> str, const TerminalConnection::ITerminalConnection& source);
         void _connectionStateChangedHandler(const TerminalConnection::ITerminalConnection&, const Windows::Foundation::IInspectable&);
         void _updateHoveredCell(const std::optional<til::point> terminalPosition);
         void _refreshHoveredCell();
@@ -378,7 +415,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 #ifndef NDEBUG
             if (_dispatcher)
             {
-                // _closing isn't atomic and may only be accessed from the main thread.
+                // Normal core access remains dispatcher-bound. Close() may also
+                // retire exclusively owned, abandoned content on a worker.
                 //
                 // Though, the unit tests don't actually run in TAEF's main
                 // thread, so we don't care when we're running in tests.
@@ -428,7 +466,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         uint16_t _lastHoveredId{ 0 };
         std::atomic<bool> _initializedTerminal{ false };
         bool _isReadOnly{ false };
-        bool _closing{ false };
+        std::atomic<bool> _closing{ false };
+        std::atomic<uint64_t> _programStatusGeneration{ 0 };
+        std::atomic<uint64_t> _lastProgramStatusSnapshotRevision{ 0 };
+        std::atomic<uint64_t> _programStatusPublication{ 0 };
+        std::atomic<std::shared_ptr<ProgramStatusNotification>> _programStatusNotification;
+        std::optional<std::string> _programStatusRepresentativeId;
 
         struct StashedColorScheme
         {

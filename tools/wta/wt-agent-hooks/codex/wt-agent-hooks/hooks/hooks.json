@@ -6,7 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}/hooks/send-event.ps1\" -CliSource codex agent.session.start"
+            "command": "command -v wtcli.exe >/dev/null 2>&1 && wtcli.exe agent-hook --cli-source codex --event agent.session.start; exit 0",
+            "commandWindows": "cmd.exe /d /s /c \"wtcli.exe agent-hook --cli-source codex --event agent.session.start >nul 2>&1 & exit /b 0\""
           }
         ]
       }
@@ -16,7 +17,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}/hooks/send-event.ps1\" -CliSource codex agent.notification"
+            "command": "command -v wtcli.exe >/dev/null 2>&1 && wtcli.exe agent-hook --cli-source codex --event agent.notification; exit 0",
+            "commandWindows": "cmd.exe /d /s /c \"wtcli.exe agent-hook --cli-source codex --event agent.notification >nul 2>&1 & exit /b 0\""
           }
         ]
       }
@@ -26,7 +28,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}/hooks/send-event.ps1\" -CliSource codex agent.prompt.submit"
+            "command": "command -v wtcli.exe >/dev/null 2>&1 && wtcli.exe agent-hook --cli-source codex --event agent.prompt.submit; exit 0",
+            "commandWindows": "cmd.exe /d /s /c \"wtcli.exe agent-hook --cli-source codex --event agent.prompt.submit >nul 2>&1 & exit /b 0\""
           }
         ]
       }
@@ -36,7 +39,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}/hooks/send-event.ps1\" -CliSource codex agent.stop"
+            "command": "command -v wtcli.exe >/dev/null 2>&1 && wtcli.exe agent-hook --cli-source codex --event agent.stop; exit 0",
+            "commandWindows": "cmd.exe /d /s /c \"wtcli.exe agent-hook --cli-source codex --event agent.stop >nul 2>&1 & exit /b 0\""
           }
         ]
       }

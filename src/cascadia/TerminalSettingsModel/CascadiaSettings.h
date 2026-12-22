@@ -25,6 +25,7 @@ Author(s):
 
 #include "GlobalAppSettings.h"
 #include "Profile.h"
+#include <functional>
 
 namespace winrt::Microsoft::Terminal::Settings::Model
 {
@@ -33,6 +34,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model
 
 namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 {
+    struct ApplicationState;
     std::string_view LoadStringResource(int resourceID);
     winrt::com_ptr<Profile> CreateChild(const winrt::com_ptr<Profile>& parent);
 
@@ -92,7 +94,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         void FindFragmentsAndMergeIntoUserSettings(bool generateExtensionPackages);
         void MergeFragmentIntoUserSettings(const winrt::hstring& source, const winrt::hstring& basePath, const std::string_view& content);
         void FinalizeLayering();
-        bool DisableDeletedProfiles();
+        bool DisableDeletedProfiles(ApplicationState& state);
         bool AddDynamicProfileFolders();
         bool RemapColorSchemeForProfile(const winrt::com_ptr<winrt::Microsoft::Terminal::Settings::Model::implementation::Profile>& profile);
         bool FixupUserSettings();
@@ -170,6 +172,9 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         void ResetApplicationState() const;
         void ResetToDefaultSettings();
         bool WriteSettingsToDisk();
+        // Called under ApplicationState::LockSidebarState, after a valid load.
+        bool MigrateSidebarLayout(ApplicationState& state, const std::function<bool()>& save);
+        void WarnSidebarPersistenceFailure();
         Json::Value ToJson() const;
         Model::Profile ProfileDefaults() const;
         Model::Profile CreateNewProfile();
@@ -197,6 +202,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         void ResolveMediaResources() { _validateMediaResources(); }
 
         void LogSettingChanges(bool isJsonLoad) const;
+        void LogAgentProviderChanges(const winrt::hstring& previousAcpAgent, const winrt::hstring& previousDelegateAgent) const noexcept;
 
     private:
         static const std::filesystem::path& _settingsPath();

@@ -33,17 +33,31 @@
 namespace winrt::TerminalApp::implementation
 {
     // The per-version WTA log directory (`logs\<pkgver>\`), resolved by the
-    // shared `IntelligentTerminal::LogDirVersioned()` so this logger, the Rust
-    // processes, and the PowerShell hooks all write into the same per-version
-    // folder. (The bug-report-zip action uses `LogDir()` — the root — so it can
-    // archive every version at once.)
+    // shared `IntelligentTerminal::LogDirVersioned()` so this logger and the
+    // Rust processes write into the same per-version folder. (The
+    // bug-report-zip action uses `LogDir()` — the root — so it can archive
+    // every version at once.)
     inline std::filesystem::path _intelligentTerminalLogDir()
     {
         return ::IntelligentTerminal::LogDirVersioned();
     }
 
-    inline void _agentPaneLog(const std::string& msg)
+    enum class AgentPaneLogLevel
     {
+        Info,
+        Debug,
+    };
+
+    inline void _agentPaneLog(const std::string& msg, AgentPaneLogLevel level = AgentPaneLogLevel::Info)
+    {
+#if !defined(_DEBUG)
+        if (level == AgentPaneLogLevel::Debug)
+        {
+            return;
+        }
+#else
+        (void)level;
+#endif
         std::filesystem::path logDir = _intelligentTerminalLogDir();
         if (logDir.empty())
         {

@@ -9,30 +9,36 @@
 
 use super::*;
 
-/// Per-tab autofix state machine. Each tab tracks its own pending /
-/// armed / suggested autofix independently so a failure in a background
-/// tab doesn't clobber an armed fix in the active tab and vice versa.
+/// Per-tab autofix state machine. Each tab tracks its own diagnostic,
+/// analysis, and result independently so a background failure cannot
+/// overwrite another tab's work.
 /// The bottom-bar projection is per-tab too: WTA only emits
 /// `autofix_state` events to C++ when the target tab is currently
 /// active, and re-emits the active tab's snapshot on tab_changed.
 #[derive(Debug, Clone, Default)]
 pub struct TabAutofixState {
-    /// Failing pane for Pending/Armed. Cleared when the user dismisses
+    /// Identity of the current analysis flow, retained when its card is regenerated.
+    pub(super) offer: Option<ErrorFixOffer>,
+    pub(super) detected_offer: Option<(String, uuid::Uuid)>,
+    /// Failing pane for an active analysis. Cleared when the user dismisses
     /// (Esc), the error resolves (exit 0 on the same pane), or the fix
     /// is executed.
     pub pane_id: Option<String>,
-    /// Monotonic timestamp captured when `pane_id` is armed, used for
-    /// ErrorFixResolved telemetry elapsed time.
+    /// Monotonic analysis-start timestamp captured when `pane_id` is armed.
+    /// This does not indicate that a fix has been applied.
     pub armed_at: Option<std::time::Instant>,
-    /// Failing pane for the Suggested terminal state (a non-actionable
-    /// explanation in chat — distinct from `pane_id` so the two
-    /// kinds of "the bar is showing something" can be reasoned about
-    /// independently).
+    /// Failing pane whose completed result is available for review.
     pub suggested_pane_id: Option<String>,
-    /// Bumped on every new trigger / cancel. Snapshotted into
-    /// `AutofixContext.generation` at submit time; chunks whose
+    /// Bumped when an autofix turn starts or is cancelled. Snapshotted into
+    /// `AutofixContext.generation` at dispatch time; chunks whose
     /// snapshot diverges are dropped as stale.
     pub generation: u64,
+    /// Accepted activation of the current Detected diagnostic. New failure
+    /// notifications reset this identity even when their pane and text are identical.
+    /// Independent of `generation`, which fences output from the active turn.
+    pub detected_request_id: Option<u64>,
+    /// Original manually admitted diagnostic, retained across result projection.
+    pub(super) admitted_diagnostic: Option<(u64, String, String, Option<uuid::Uuid>)>,
     /// Last bottom-bar state we emitted (or would have emitted, if the
     /// tab wasn't active). Used to re-emit on tab_changed so the bar
     /// shows the right state when the user comes back to this tab.
@@ -45,6 +51,15 @@ pub struct TabAutofixState {
     /// the user. Cleared when the echo A arrives, or when the state
     /// transitions out (set_bar_snapshot → Idle).
     pub trigger_echo_pane: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct ErrorFixOffer {
+    pub(super) id: uuid::Uuid,
+    pub(super) source: &'static str,
+    pub(super) prompt_id: u64,
+    pub(super) offered: bool,
+    pub(super) accepted: bool,
 }
 
 /// Snapshot of the bottom-bar autofix state for one tab. Mirrors the
@@ -63,25 +78,91 @@ pub enum AutofixBarSnapshot {
         summary: String,
         hotkey_hint: String,
     },
-    /// Analysis in progress ("Analyzing…"). Non-interactive.
-    Pending {
-        pane_id: String,
-        summary: String,
-    },
+    /// Accepted fix waiting in the queue or being analyzed ("Analyzing…").
+    /// Non-interactive; accepting a diagnostic does not start a turn yet.
+    Pending { pane_id: String, summary: String },
     /// Analysis finished; a result (a fix or an explanation) is waiting in
     /// the agent pane chat. Surfaced ONLY when the pane is not open — the
     /// bar invites the user to open the pane and review. Once the pane
     /// opens, the snapshot flips to `Idle` (the result is already visible
-    /// there, so the bar goes quiet). Replaces the old Armed/Suggested
-    /// split: autofix no longer auto-executes, so a fix and an explanation
-    /// surface identically (open pane → review → act manually).
+    /// there, so the bar goes quiet). A fix and an explanation surface
+    /// identically (open pane → review → act manually).
     Review {
         pane_id: String,
         hotkey_hint: String,
     },
 }
 
+fn autofix_pane_matches(tab: &TabSession, pane_id: &str) -> (bool, bool) {
+    let turn_matches = tab.turn.prompt().is_some_and(|prompt| {
+        tab.prompt_queue.active_automatic_id == Some(prompt.id)
+            && prompt.autofix.is_some()
+            && prompt.context.target_pane_id() == Some(pane_id)
+    });
+    let snapshot_matches = match &tab.autofix.bar_snapshot {
+        AutofixBarSnapshot::Detected {
+            pane_id: source, ..
+        }
+        | AutofixBarSnapshot::Pending {
+            pane_id: source, ..
+        }
+        | AutofixBarSnapshot::Review {
+            pane_id: source, ..
+        } => source == pane_id,
+        AutofixBarSnapshot::Idle => false,
+    };
+    let state_matches = tab.autofix.pane_id.as_deref() == Some(pane_id)
+        || tab.autofix.suggested_pane_id.as_deref() == Some(pane_id)
+        || snapshot_matches;
+    (turn_matches, state_matches)
+}
+
 impl App {
+    /// Called only after a successfully flushed frame. Hidden/stashed cards
+    /// remain eligible until they are actually displayed.
+    pub(super) fn log_error_fix_offered_if_visible(&mut self) {
+        if !self.recommendation_rendered || !self.current_tab().pane_open {
+            return;
+        }
+        let tab = self.current_tab_mut();
+        if !tab.turn.is_autofix()
+            || tab.turn.recommendations().is_none()
+            || tab.turn.autofix_generation() != Some(tab.autofix.generation)
+        {
+            return;
+        }
+        let Some(offer) = tab.autofix.offer.as_mut() else {
+            return;
+        };
+        if tab.turn.prompt_id() == Some(offer.prompt_id) && !offer.offered {
+            offer.offered = true;
+            crate::telemetry::log_error_fix_offered(offer.id, offer.source);
+        }
+    }
+
+    pub(super) fn error_fix_run_identity(
+        &self,
+        session_id: &str,
+    ) -> Option<crate::telemetry::FixRunIdentity> {
+        let tab = self.session_tab(session_id);
+        if !tab.turn.is_autofix()
+            || tab.turn.recommendations().is_none()
+            || tab.turn.autofix_generation() != Some(tab.autofix.generation)
+        {
+            return None;
+        }
+        let offer = tab.autofix.offer.as_ref()?;
+        if tab.turn.prompt_id() == Some(offer.prompt_id) && offer.offered && !offer.accepted {
+            Some(crate::telemetry::FixRunIdentity {
+                offer_id: offer.id,
+                run_id: uuid::Uuid::new_v4(),
+                source: offer.source,
+            })
+        } else {
+            None
+        }
+    }
+
     /// Auto-fix: when a command fails in another pane, ask the coordinator
     /// agent to suggest a fix. The user confirms before execution.
     pub(super) fn maybe_trigger_autofix(&mut self, notification: &WtNotification) {
@@ -94,10 +175,6 @@ impl App {
     /// auto-suggest setting is off, this just emits the Detected
     /// snapshot — the LLM is not invoked.
     pub(super) fn trigger_autofix_inner(&mut self, notification: &WtNotification, forced: bool) {
-        if self.state != ConnectionState::Connected {
-            return;
-        }
-
         // No `is_agent_pane` suppression here. This path is reached only
         // for `vt_sequence` notifications (see the dispatcher in
         // `handle_event`), and `vt_sequence` Actionable events come from
@@ -112,13 +189,8 @@ impl App {
         // the registry (e.g. left by a hook that misreported `pane_id`)
         // must not be allowed to eat a real shell command failure.
 
-        // Resolve the target tab: the tab that owns the failing pane.
-        // Without it we can't route the autofix to the right ACP session
-        // (the prior code fell back to `self.tab_id` and would land the
-        // fix in whichever tab WTA happened to be focused on — see
-        // comment block at `maybe_trigger_autofix` head). In release
-        // builds we drop the event with a warn instead of panicking,
-        // per Step 2 decision #4.
+        // Only the tab owning the failing pane can supply its ACP session.
+        // Missing routing identity must never fall back to the focused tab.
         let target_tab_id = match notification.tab_id.clone() {
             Some(t) => t,
             None => {
@@ -133,10 +205,16 @@ impl App {
 
         // Suggest-mode: when auto-suggest is off AND this isn't a user-
         // forced activation, just surface the Detected pill and let the
-        // user decide whether to call the LLM. Skips the busy / generation
-        // / submit logic below — none of that machinery applies until the
-        // user activates the pill.
-        if !self.autofix_enabled && !forced {
+        // user decide whether to call the LLM. No request is accepted until
+        // the user activates this diagnostic.
+        if !forced
+            && (!self.autofix_enabled
+                || self
+                    .tab_sessions
+                    .get(&target_tab_id)
+                    .is_some_and(|tab| tab.prompt_queue.paused))
+        {
+            self.tab_mut(&target_tab_id).autofix.detected_request_id = None;
             tracing::info!(
                 target: "autofix",
                 pane_id = %notification.pane_id,
@@ -156,136 +234,11 @@ impl App {
             return;
         }
 
-        // Latest event always wins — but only if we can actually act on it.
-        // The ACP transport single-flights at the tab level, so if the
-        // target tab already has a prompt in flight, submitting another
-        // one results in `tab.turn = Submitted(new)` + ACP `AgentBusy`
-        // rejection — the buffer and the wire diverge, and old chunks
-        // corrupt the new turn's state. Defer instead.
-        let (same_pane, already_busy, armed_pane_dbg) = {
-            let tab = self.tab_mut(&target_tab_id);
-            let same = tab.autofix.pane_id.as_deref() == Some(notification.pane_id.as_str());
-            let busy = !tab.turn.is_idle()
-                && !matches!(
-                    tab.turn,
-                    TurnState::Surfaced {
-                        end_pending: false,
-                        ..
-                    }
-                );
-            (same, busy, tab.autofix.pane_id.clone())
-        };
-
-        if already_busy {
-            if same_pane {
-                // Same pane re-trigger: refresh the bar's summary text but
-                // don't re-submit — the agent is already working on it.
-                tracing::info!(
-                    target: "autofix",
-                    pane_id = %notification.pane_id,
-                    tab_id = %target_tab_id,
-                    "autofix re-trigger same pane while pending — re-emit only",
-                );
-                // This branch is only reached on a fresh D event (the
-                // dispatcher routes vt_sequence here); arm the echo gate.
-                self.tab_mut(&target_tab_id).autofix.trigger_echo_pane =
-                    Some(notification.pane_id.clone());
-                self.emit_autofix_state_pending(
-                    &target_tab_id,
-                    &notification.pane_id,
-                    &notification.summary,
-                );
-            } else {
-                // Different pane while busy: drop. The user can Esc the
-                // current autofix to free the slot if they want this one.
-                tracing::info!(
-                    target: "autofix",
-                    pane_id = %notification.pane_id,
-                    tab_id = %target_tab_id,
-                    armed_pane = ?armed_pane_dbg,
-                    "skipping autofix: previous turn still in-flight",
-                );
-            }
-            return;
-        }
-
-        // For all other cases (different pane, or Armed state, or Idle):
-        // bump the target tab's generation to stale any in-flight response,
-        // then submit a new autofix turn via the state machine.
-        let new_gen = {
-            let tab = self.tab_mut(&target_tab_id);
-            tab.autofix.generation = tab.autofix.generation.wrapping_add(1);
-            // A new analysis supersedes any leftover suggestion. The C++ side
-            // will swap to Pending on the new pending event below; emitting an
-            // explicit cleared first would create a flicker.
-            tab.autofix.suggested_pane_id = None;
-            tab.autofix.generation
-        };
-
-        // The auto-fix kind is carried by PromptSubmission::is_autofix,
-        // so the text doesn't need a marker prefix — just the raw error
-        // summary + instruction.
-        let prompt_text = format!(
-            "{}\nDiagnose the error and suggest a fix.",
-            notification.summary
-        );
-
-        // Route through the target tab's ACP session. `tab_id` carries the
-        // failing tab's StableId so the ACP layer's `tab_to_session` map
-        // routes (or lazy-creates) to the right session even when the
-        // failing tab isn't currently focused. `source_pane_id` points at
-        // the failing pane so the agent can read its buffer.
-        let pane_context = PaneContext {
-            pane_id: self.pane_id.clone(),
-            tab_id: Some(target_tab_id.clone()),
-            window_id: self.window_id.clone(),
-            cwd: None,
-            source_pane_id: Some(notification.pane_id.clone()),
-        };
-
-        // Store the failing pane ID on the target tab so the Esc dismiss
-        // path can find it (legacy; the new state machine carries it via
-        // AutofixContext), and arm telemetry timing for resolution.
-        {
-            let tab = self.tab_mut(&target_tab_id);
-            tab.autofix.pane_id = Some(notification.pane_id.clone());
-            tab.autofix.armed_at = Some(std::time::Instant::now());
-        }
-
-        let prompt = PromptSubmission::new_autofix(prompt_text, Some(pane_context));
-        let submitted = SubmittedPrompt {
-            id: prompt.id,
-            text: prompt.text.clone(),
-            submitted_at_unix_s: prompt.submitted_at_unix_s,
-            autofix: Some(AutofixContext {
-                target_pane_id: notification.pane_id.clone(),
-                generation: new_gen,
-            }),
-        };
-        // Install the turn on the target tab — bypasses session_to_tab
-        // lookup so a tab with no ACP session yet still gets the prompt
-        // queued correctly (the ACP layer creates the session lazily when
-        // it processes the prompt).
-        self.turn_submit_prompt_for_tab(&target_tab_id, submitted);
-        tracing::info!(target: "autofix", pane_id = %notification.pane_id, tab_id = %target_tab_id, generation = new_gen, "sending auto-fix prompt");
-        let _ = self.prompt_tx.send(prompt);
-
-        // Light up the bottom-bar diagnostic icon in "Pending" state — the
-        // user knows something went wrong even before the agent responds.
-        // Arm the echo gate ONLY for D-driven entries (forced=false).
-        // The `execute_from_detected` path (forced=true) fires this on a
-        // stable prompt — no echo A is in flight, and arming would eat
-        // the user's first Enter as a fake echo. Bug repro: typo →
-        // Detected pill → click pill → Pending → Armed → press Enter
-        // (consumed as echo) → press Enter again (finally dismisses).
-        if !forced {
-            self.tab_mut(&target_tab_id).autofix.trigger_echo_pane =
-                Some(notification.pane_id.clone());
-        }
-        self.emit_autofix_state_pending(
+        self.enqueue_autofix(
             &target_tab_id,
             &notification.pane_id,
             &notification.summary,
+            forced,
         );
     }
 
@@ -301,7 +254,12 @@ impl App {
     // tab_changed, `project_active_tab_state` re-emits the new active
     // tab's snapshot so the bar matches.
 
-    pub(super) fn emit_autofix_state_pending(&mut self, target_tab_id: &str, pane_id: &str, summary: &str) {
+    pub(super) fn emit_autofix_state_pending(
+        &mut self,
+        target_tab_id: &str,
+        pane_id: &str,
+        summary: &str,
+    ) {
         let snapshot = AutofixBarSnapshot::Pending {
             pane_id: pane_id.to_string(),
             summary: summary.to_string(),
@@ -318,7 +276,14 @@ impl App {
     /// bar shows a clickable hint; the user activates the fix via the
     /// pill or the hotkey, which fires `autofix_execute_from_detected`
     /// and replays through `trigger_autofix_inner` with `force=true`.
-    pub(super) fn emit_autofix_state_detected(&mut self, target_tab_id: &str, pane_id: &str, summary: &str) {
+    pub(super) fn emit_autofix_state_detected(
+        &mut self,
+        target_tab_id: &str,
+        pane_id: &str,
+        summary: &str,
+    ) {
+        self.tab_mut(target_tab_id).autofix.admitted_diagnostic = None;
+        self.tab_mut(target_tab_id).autofix.suggested_pane_id = None;
         let snapshot = AutofixBarSnapshot::Detected {
             pane_id: pane_id.to_string(),
             summary: summary.to_string(),
@@ -352,30 +317,93 @@ impl App {
         self.set_bar_snapshot(target_tab_id, snapshot);
     }
 
-    /// Execute the currently armed autofix on behalf of the user (they
-    /// clicked the bottom-bar button or pressed Ctrl+. in the terminal
-    /// window). Mirrors the Enter-key path in the recommendations handler
-    /// but without requiring the agent pane to be focused.
+    pub(super) fn restore_cancelled_queued_autofix(&mut self, tab_id: &str) {
+        let diagnostic = self.tab_sessions.get(tab_id).and_then(|tab| {
+            let request_id = tab.autofix.detected_request_id?;
+            if tab.turn.prompt_id() == Some(request_id)
+                || tab
+                    .prompt_queue
+                    .entries
+                    .iter()
+                    .any(|entry| entry.submission.id == request_id && !entry.needs_resubmission)
+            {
+                return None;
+            }
+            match &tab.autofix.bar_snapshot {
+                AutofixBarSnapshot::Pending { pane_id, summary } => {
+                    Some((pane_id.clone(), summary.clone()))
+                }
+                _ => None,
+            }
+        });
+        if let Some((pane, summary)) = diagnostic {
+            self.emit_autofix_state_detected(tab_id, &pane, &summary);
+        }
+    }
+
     /// User activated the Detected pill (click or hotkey). Read the
     /// active tab's cached snapshot, synthesize a `WtNotification` from
     /// it, and replay through `trigger_autofix_inner` with `forced=true`
     /// so the auto-suggest off gate is bypassed and the LLM call fires.
-    pub(super) fn handle_autofix_execute_from_detected(&mut self) {
+    pub(super) fn handle_autofix_execute_from_detected(
+        &mut self,
+        requested_pane_id: &str,
+        requested_tab_id: Option<&str>,
+    ) {
         let active_tab = self.active_tab_key().to_string();
+        if requested_pane_id.is_empty()
+            || requested_tab_id.is_some_and(|tab| tab != active_tab)
+            || self
+                .owner_tab_id
+                .as_deref()
+                .is_some_and(|owner| owner != active_tab)
+        {
+            tracing::debug!(
+                target: "autofix",
+                requested_pane_id,
+                requested_tab_id,
+                active_tab,
+                "ignoring detected Autofix action: target is missing or tab does not match"
+            );
+            return;
+        }
+        self.restore_cancelled_queued_autofix(&active_tab);
         let snapshot = self.current_tab().autofix.bar_snapshot.clone();
         let (pane_id, summary) = match snapshot {
             AutofixBarSnapshot::Detected {
                 pane_id, summary, ..
-            } => (pane_id, summary),
+            } if pane_id == requested_pane_id => (pane_id, summary),
             other => {
                 tracing::info!(
                     target: "autofix",
+                    requested_pane_id,
                     state = ?other,
-                    "autofix_execute_from_detected: bar not in Detected state — ignoring",
+                    "autofix_execute_from_detected: no matching Detected pane — ignoring",
                 );
                 return;
             }
         };
+        let tab = self.current_tab();
+        if tab.pending_autofix_captures.iter().any(|entry| {
+            entry.kind == prompt_queue::RequestKind::ManualFix
+                && entry.source() == Some(requested_pane_id)
+                && entry.submission.autofix_text_kind
+                    == Some(crate::protocol::acp::client::AutofixTextKind::FailureSummary)
+        }) {
+            return;
+        }
+        if tab.autofix.detected_request_id.is_some_and(|request_id| {
+            tab.turn.prompt_id() == Some(request_id)
+                || tab
+                    .prompt_queue
+                    .entries
+                    .iter()
+                    .any(|entry| entry.submission.id == request_id)
+        }) {
+            tracing::debug!(target: "autofix", request_id = ?tab.autofix.detected_request_id,
+                requested_pane_id, "diagnostic activation already accepted");
+            return;
+        }
         let notification = WtNotification {
             severity: WtEventSeverity::Actionable,
             pane_id,
@@ -457,16 +485,33 @@ impl App {
         };
         let choice_label = choice.choice;
         if !routed {
+            let Some(prompt_id) = self.current_tab().turn.prompt_id() else {
+                return;
+            };
+            self.current_tab_mut().pending_queue_action = Some(prompt_id);
             let autofix = &mut self.current_tab_mut().autofix;
             autofix.pane_id = None;
             autofix.armed_at = None;
             self.clear_recommendations();
-            let _ = self
+            if self
                 .recommendation_tx
                 .send(crate::coordinator::ChoiceExecution {
+                    run: None,
                     choice,
                     insert_only: false,
-                });
+                    context: TurnContext::with_target_pane(armed_pane),
+                    completion: Some((active_tab.clone(), prompt_id)),
+                })
+                .is_err()
+            {
+                let tab = self.current_tab_mut();
+                tab.pending_queue_action = None;
+                tab.pause_pending_prompts();
+                tab.messages
+                    .push(ChatMessage::Error(t!("connection.lost").into_owned()));
+                self.emit_autofix_state_cleared(&active_tab);
+                return;
+            }
         }
         self.push_execution_info(format!("Auto-executing choice {}.", choice_label));
         self.emit_autofix_state_cleared(&active_tab);
@@ -476,7 +521,45 @@ impl App {
         self.recompute_chip_override(&active_tab);
     }
 
+    /// Clear autofix state whose source pane has closed. Cancelling a matching
+    /// turn also advances its generation so late agent output cannot restore
+    /// a result for a pane that no longer exists.
+    pub(super) fn handle_autofix_pane_closed(&mut self, event_tab_id: Option<&str>, pane_id: &str) {
+        if let Some(tab_id) = event_tab_id {
+            self.invalidate_pending_autofix_source(tab_id, pane_id, true);
+        } else {
+            for tab_id in self.tab_sessions.keys().cloned().collect::<Vec<_>>() {
+                self.invalidate_pending_autofix_source(&tab_id, pane_id, true);
+            }
+        }
+        let target_tab_id = event_tab_id.map(str::to_string).or_else(|| {
+            self.tab_sessions.iter().find_map(|(tab_id, tab)| {
+                let (turn_matches, state_matches) = autofix_pane_matches(tab, pane_id);
+                (turn_matches || state_matches).then(|| tab_id.clone())
+            })
+        });
+        let Some(target_tab_id) = target_tab_id else {
+            return;
+        };
+        let Some(tab) = self.tab_sessions.get(&target_tab_id) else {
+            return;
+        };
+        let (turn_matches, state_matches) = autofix_pane_matches(tab, pane_id);
+
+        if turn_matches {
+            self.request_background_turn_cancel_for_tab(&target_tab_id);
+        } else if state_matches {
+            let tab = self.tab_mut(&target_tab_id);
+            if tab.autofix.pane_id.as_deref() == Some(pane_id) {
+                tab.autofix.pane_id = None;
+                tab.autofix.armed_at = None;
+            }
+            self.emit_autofix_state_cleared(&target_tab_id);
+        }
+    }
+
     pub(super) fn emit_autofix_state_cleared(&mut self, target_tab_id: &str) {
+        self.tab_mut(target_tab_id).autofix.admitted_diagnostic = None;
         // `cleared` carries no pane info — C++ clears its
         // `lastErrorSessionId` based on the state alone. Reusing the
         // `Idle` snapshot means a subsequent tab switch re-emits a
@@ -496,6 +579,9 @@ impl App {
     /// Store a fresh bar snapshot on the target tab and, if that tab is
     /// currently active, forward it to WT so the bottom bar updates.
     pub(super) fn set_bar_snapshot(&mut self, target_tab_id: &str, snapshot: AutofixBarSnapshot) {
+        if matches!(snapshot, AutofixBarSnapshot::Idle) {
+            self.tab_mut(target_tab_id).autofix.detected_offer = None;
+        }
         self.tab_mut(target_tab_id).autofix.bar_snapshot = snapshot.clone();
         if target_tab_id == self.active_tab_key() {
             send_bar_event(&snapshot, Some(target_tab_id));

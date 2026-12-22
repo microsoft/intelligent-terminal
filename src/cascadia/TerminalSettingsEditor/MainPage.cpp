@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "MainPage.h"
 #include "MainPage.g.cpp"
+#include "NavigateToPageArgs.g.cpp"
 #include "Launch.h"
 #include "Interaction.h"
 #include "Compatibility.h"
@@ -24,11 +25,17 @@
 #include "NewTabMenuViewModel.h"
 #include "NewTabMenu.h"
 #include "NavConstants.h"
+#include "..\inc\AgentAvailability.h"
+#include "..\inc\AgentHooksRestore.h"
+#include "..\inc\AgentProfileUtils.h"
+#include "..\inc\AgentRegistry.h"
 #include "..\types\inc\utils.hpp"
 #include <..\WinRTUtils\inc\Utils.h>
 
 #include <dwmapi.h>
 #include <fmt/compile.h>
+#include <til/io.h>
+#include <winrt/Windows.UI.Xaml.Shapes.h>
 
 namespace winrt
 {
@@ -46,6 +53,136 @@ using namespace winrt::Windows::Foundation::Collections;
 
 namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 {
+    struct SessionHooksRequest
+    {
+        std::atomic<bool> cancelled{ false };
+        std::wstring name;
+        wil::unique_handle event;
+        wil::unique_handle registration;
+
+        SessionHooksRequest()
+        {
+            GUID id{};
+            if (SUCCEEDED(CoCreateGuid(&id)))
+            {
+                name = L"Local\\Microsoft.WindowsTerminal.SessionHooksRestore.";
+                name.append(winrt::to_hstring(winrt::guid{ id }));
+                event.reset(CreateEventW(nullptr, TRUE, FALSE, name.c_str()));
+            }
+        }
+    };
+}
+
+namespace
+{
+    namespace HooksRestore = ::Microsoft::Terminal::AgentHooksRestore;
+    namespace HookPolicy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
+    using winrt::Microsoft::Terminal::Settings::Editor::implementation::SessionHooksRequest;
+    std::mutex sessionHooksRequestMutex;
+    std::shared_ptr<SessionHooksRequest> activeSessionHooksRequest;
+
+    std::optional<bool> ReadStoredSessionsSetting() noexcept
+    {
+        try
+        {
+            return HooksRestore::ReadCommittedSessionsSetting(
+                til::io::read_file_as_utf8_string_if_exists(std::filesystem::path{ CascadiaSettings::SettingsPath().c_str() }));
+        }
+        CATCH_LOG();
+        return std::nullopt;
+    }
+
+    void CancelSessionHooksRequest()
+    {
+        if (activeSessionHooksRequest)
+        {
+            activeSessionHooksRequest->cancelled.store(true);
+            if (activeSessionHooksRequest->event)
+            {
+                SetEvent(activeSessionHooksRequest->event.get());
+            }
+            activeSessionHooksRequest.reset();
+        }
+    }
+
+    // Called with the Settings commit mutex held. Other windows can cancel a
+    // request even if its initiating Settings page no longer exists.
+    bool RegisterSessionHooksRequest(SessionHooksRequest* request)
+    {
+        const auto path = CascadiaSettings::SettingsPath();
+        if (request && request->event)
+        {
+            return HooksRestore::PublishPendingRestore(path.c_str(), request->name, request->registration.put());
+        }
+        const auto cleared = HooksRestore::PublishPendingRestore(path.c_str(), {}, nullptr);
+        return !request && cleared;
+    }
+
+    std::wstring DisplayHookProviders(const std::vector<std::string>& providers)
+    {
+        std::wstring names;
+        for (const auto& provider : providers)
+        {
+            const auto id = winrt::to_hstring(provider);
+            for (const auto& agent : ::Microsoft::Terminal::Settings::Model::AgentRegistry::BuiltinAcpAgents)
+            {
+                if (agent.id == std::wstring_view{ id })
+                {
+                    if (!names.empty())
+                    {
+                        names.append(L", ");
+                    }
+                    names.append(agent.displayName);
+                    break;
+                }
+            }
+        }
+        return names;
+    }
+}
+
+namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
+{
+    static std::optional<Rect> _agentProfilesIntroductionVisibleBounds(const FrameworkElement& element, const FrameworkElement& root)
+    {
+        if (!element || !element.IsLoaded() || element.ActualWidth() <= 0 || element.ActualHeight() <= 0)
+        {
+            return std::nullopt;
+        }
+        const auto bounds = element.TransformToVisual(root).TransformBounds(Rect{ 0, 0, static_cast<float>(element.ActualWidth()), static_cast<float>(element.ActualHeight()) });
+        const auto contains = [&](const Rect& viewport) {
+            return bounds.X >= viewport.X && bounds.Y >= viewport.Y &&
+                   bounds.X + bounds.Width <= viewport.X + viewport.Width &&
+                   bounds.Y + bounds.Height <= viewport.Y + viewport.Height;
+        };
+        if (!contains(Rect{ 0, 0, static_cast<float>(root.ActualWidth()), static_cast<float>(root.ActualHeight()) }))
+        {
+            return std::nullopt;
+        }
+        double opacity = 1;
+        for (auto ancestor = element.as<DependencyObject>(); ancestor; ancestor = Media::VisualTreeHelper::GetParent(ancestor))
+        {
+            if (const auto visual = ancestor.try_as<UIElement>())
+            {
+                opacity *= visual.Opacity();
+                if (visual.Visibility() != Visibility::Visible || opacity <= 0)
+                {
+                    return std::nullopt;
+                }
+                if (const auto clip = visual.Clip(); clip && !contains(visual.TransformToVisual(root).TransformBounds(clip.Bounds())))
+                {
+                    return std::nullopt;
+                }
+            }
+            if (const auto viewport = ancestor.try_as<ScrollViewer>();
+                viewport && !contains(viewport.TransformToVisual(root).TransformBounds(Rect{ 0, 0, static_cast<float>(viewport.ActualWidth()), static_cast<float>(viewport.ActualHeight()) })))
+            {
+                return std::nullopt;
+            }
+        }
+        return bounds;
+    }
+
     // GH#19927 - Walk the visual tree of the given element to find any
     // Popups and set the theme on their Child element. In XAML Islands,
     // popup children render in the PopupRoot (separate from the content
@@ -157,10 +294,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 contentFrame().Navigate(xaml_typename<Editor::Extensions>(), winrt::make<NavigateToPageArgs>(_extensionsVM, *this));
             }
         });
-
         // Make sure to initialize the profiles _after_ we have initialized the color schemes page VM, because we pass
         // that VM into the appearance VMs within the profiles
         _InitializeProfilesList();
+        _ProbeHostAgentAvailabilityAsync();
 
         // Apply icons and tooltips (GH#19688, long names may be truncated) to static nav items
         for (const auto& item : SettingsNav().MenuItems())
@@ -195,6 +332,50 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         _breadcrumbs = single_threaded_observable_vector<IInspectable>();
         _UpdateSearchIndex();
+
+        _agentProfilesIntroductionTimer = DispatcherTimer{};
+        _agentProfilesIntroductionTimer.Interval(std::chrono::milliseconds{ 500 });
+        _agentProfilesIntroductionTimer.Tick([weak = get_weak()](auto&&, auto&&) {
+            if (const auto page = weak.get())
+            {
+                page->_TryShowAgentProfilesIntroduction();
+            }
+        });
+        SettingsNav().DisplayModeChanged([weak = get_weak(), previousMode = SettingsNav().DisplayMode()](const auto& nav, const auto& args) mutable {
+            const auto mode = args.DisplayMode();
+            const auto closesPane = mode == MUX::Controls::NavigationViewDisplayMode::Minimal ||
+                                    (previousMode == MUX::Controls::NavigationViewDisplayMode::Expanded &&
+                                     mode == MUX::Controls::NavigationViewDisplayMode::Compact);
+            previousMode = mode;
+            // This event precedes the responsive ClosePane; a manually closed pane stays closed.
+            if (const auto page = weak.get();
+                page && closesPane && nav.IsPaneOpen() && page->_agentProfilesIntroductionRevealRequested &&
+                page->_agentProfilesIntroductionPhase != AgentProfilesIntroductionPhase::Confirmed &&
+                !ApplicationState::SharedInstance().AgentProfilesIntroductionShown())
+            {
+                page->_ReleaseAgentProfilesIntroduction();
+                page->_agentProfilesIntroductionRevealRequested = false;
+                page->_agentProfilesIntroductionScrollRequested = false;
+            }
+        });
+        Unloaded([weak = get_weak()](auto&&, auto&&) {
+            if (const auto page = weak.get())
+            {
+                page->_agentProfilesIntroductionTimer.Stop();
+                page->_ReleaseAgentProfilesIntroduction();
+                page->_agentProfilesIntroductionRevealRequested = false;
+                page->_agentProfilesIntroductionScrollRequested = false;
+            }
+        });
+    }
+
+    MainPage::~MainPage()
+    {
+        if (_agentProfilesIntroductionTimer)
+        {
+            _agentProfilesIntroductionTimer.Stop();
+        }
+        _ReleaseAgentProfilesIntroduction();
     }
 
     // Method Description:
@@ -205,8 +386,24 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     // - <none>
     void MainPage::UpdateSettings(const Model::CascadiaSettings& settings)
     {
+        const auto globals = settings.GlobalSettings();
+        if (!globals.EffectiveAgentSessionManagementEnabled())
+        {
+            std::scoped_lock lock{ sessionHooksRequestMutex };
+            if (globals.IsAgentSessionHooksPolicyLocked() || ReadStoredSessionsSetting() == false)
+            {
+                CancelSessionHooksRequest();
+                if (!_saveRetryPending)
+                {
+                    SessionHooksRestoreInfoBar().IsOpen(false);
+                }
+            }
+        }
+        // Reset reuses the source object and must still discard page editing state.
+        const auto externalReload = settings != _settingsSource;
         _settingsSource = settings;
         _settingsClone = settings.Copy();
+        _sessionsToggleEdited = false;
 
         _UpdateBackgroundForMica();
 
@@ -287,6 +484,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
                 if (foundNavigationParams)
                 {
+                    if (const auto agentsPage = contentFrame().Content().try_as<Editor::AIAgents>();
+                        externalReload && agentsPage && tag.try_as<hstring>() == hstring{ aiAgentsTag } &&
+                        agentsPage.ViewModel().TryUpdateSettings(_settingsClone.GlobalSettings()))
+                    {
+                        SettingsNav().SelectedItem(item);
+                        return;
+                    }
+
                     // found the one that was selected before the refresh
                     _Navigate(destination, subPage);
                     return;
@@ -396,6 +601,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto hasThemeForSettings{ theme.Settings() != nullptr };
         const auto requestedTheme = hasThemeForSettings ? theme.Settings().RequestedTheme() : theme.RequestedTheme();
         _setThemeOnPopups(SettingsSearchBox(), requestedTheme);
+        _agentProfilesIntroductionTimer.Start();
     }
 
     void MainPage::_AnnounceNavPaneState(bool opened)
@@ -418,6 +624,351 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void MainPage::SettingsNav_PaneClosed(const MUX::Controls::NavigationView&, const IInspectable&)
     {
         _AnnounceNavPaneState(false);
+        _ReleaseAgentProfilesIntroduction();
+    }
+
+    void MainPage::SetAgentProfilesIntroductionPresentationGate(const Editor::AgentProfilesIntroductionPresentationGate& gate)
+    {
+        _agentProfilesIntroductionPresentationGate = gate;
+    }
+
+    void MainPage::_TryShowAgentProfilesIntroduction()
+    try
+    {
+        const auto state = ApplicationState::SharedInstance();
+        if (_agentProfilesIntroductionPhase != AgentProfilesIntroductionPhase::Idle)
+        {
+            const auto tip = AgentProfilesIntroductionTip();
+            _UpdateAgentProfilesIntroductionPopup();
+            if (!tip.IsOpen() || !_CanShowAgentProfilesIntroduction())
+            {
+                _ReleaseAgentProfilesIntroduction();
+                return;
+            }
+            if (_agentProfilesIntroductionPhase == AgentProfilesIntroductionPhase::Confirmed)
+            {
+                if (_agentProfilesIntroductionClaim)
+                {
+                    state.EndAgentProfilesIntroduction(_agentProfilesIntroductionClaim, true);
+                    _agentProfilesIntroductionClaim = 0;
+                }
+            }
+            else if (_IsAgentProfilesIntroductionPopupVisible() && !_agentProfilesIntroductionRenderingRevoker)
+            {
+                _agentProfilesIntroductionRenderingRevoker = Media::CompositionTarget::Rendering(winrt::auto_revoke, [weak = get_weak(), generation = _agentProfilesIntroductionGeneration, claim = _agentProfilesIntroductionClaim, tip](auto&&, const IInspectable& args) {
+                    if (const auto page = weak.get();
+                        page && page->_agentProfilesIntroductionGeneration == generation &&
+                        page->_agentProfilesIntroductionClaim == claim &&
+                        page->_agentProfilesIntroductionPhase == AgentProfilesIntroductionPhase::Opening &&
+                        page->AgentProfilesIntroductionTip() == tip)
+                    {
+                        page->_ConfirmAgentProfilesIntroduction(args.as<Media::RenderingEventArgs>().RenderingTime());
+                    }
+                });
+            }
+            return;
+        }
+        if (state.AgentProfilesIntroductionShown())
+        {
+            _ReleaseAgentProfilesIntroduction();
+            _agentProfilesIntroductionTimer.Stop();
+            return;
+        }
+        if (!_CanShowAgentProfilesIntroduction(false))
+        {
+            _ReleaseAgentProfilesIntroduction();
+            return;
+        }
+        // Do not fight a manual collapse or repeat scrolling after an interrupted reveal.
+        if (_agentProfilesIntroductionRevealRequested && !SettingsNav().IsPaneOpen())
+        {
+            _ReleaseAgentProfilesIntroduction();
+            return;
+        }
+        const auto target = ProfilesNavHeader();
+        if (_agentProfilesIntroductionRevealRequested &&
+            (target.ActualWidth() <= 0 || target.ActualHeight() <= 0 ||
+             (_agentProfilesIntroductionScrollRequested && !_GetAgentProfilesIntroductionTargetBounds())))
+        {
+            _ReleaseAgentProfilesIntroduction();
+            return;
+        }
+        if (!_agentProfilesIntroductionClaim)
+        {
+            // Reserve the shared introduction before changing this window's navigation.
+            _agentProfilesIntroductionClaim = state.TryBeginAgentProfilesIntroduction();
+            if (!_agentProfilesIntroductionClaim)
+            {
+                return;
+            }
+        }
+        if (!_agentProfilesIntroductionRevealRequested)
+        {
+            _agentProfilesIntroductionRevealRequested = true;
+            SettingsNav().IsPaneOpen(true);
+            return;
+        }
+        if (!_agentProfilesIntroductionScrollRequested)
+        {
+            BringIntoViewOptions options;
+            options.AnimationDesired(false);
+            options.VerticalAlignmentRatio(0.5);
+            target.StartBringIntoView(options);
+            _agentProfilesIntroductionScrollRequested = true;
+            return;
+        }
+        const auto bounds = _GetAgentProfilesIntroductionTargetBounds();
+        if (!bounds)
+        {
+            _ReleaseAgentProfilesIntroduction();
+            return;
+        }
+        if (bounds != _agentProfilesIntroductionTargetBounds)
+        {
+            _agentProfilesIntroductionTargetBounds = bounds;
+            return;
+        }
+        const auto tip = FindName(L"AgentProfilesIntroductionTip").as<MUX::Controls::TeachingTip>();
+        tip.Target(target);
+        tip.RequestedTheme(ActualTheme());
+        Automation::AutomationProperties::SetName(tip, RS_(L"AgentProfilesIntroductionTitle/Text"));
+        Automation::AutomationProperties::SetHelpText(tip, RS_(L"AgentProfilesIntroductionDescription/Text"));
+        _agentProfilesIntroductionPhase = AgentProfilesIntroductionPhase::Opening;
+        const auto generation = ++_agentProfilesIntroductionGeneration;
+        _agentProfilesIntroductionLayoutRevoker = tip.Content().as<FrameworkElement>().LayoutUpdated(winrt::auto_revoke, [weak = get_weak(), generation, claim = _agentProfilesIntroductionClaim, tip](auto&&, auto&&) {
+            if (const auto page = weak.get();
+                page && page->_agentProfilesIntroductionGeneration == generation &&
+                page->_agentProfilesIntroductionClaim == claim &&
+                page->_agentProfilesIntroductionPhase == AgentProfilesIntroductionPhase::Opening &&
+                page->AgentProfilesIntroductionTip() == tip)
+            {
+                page->_TryShowAgentProfilesIntroduction();
+            }
+        });
+        tip.IsOpen(true);
+        _TryShowAgentProfilesIntroduction();
+    }
+    catch (...)
+    {
+        LOG_CAUGHT_EXCEPTION();
+        if (_agentProfilesIntroductionPhase != AgentProfilesIntroductionPhase::Confirmed)
+        {
+            _ReleaseAgentProfilesIntroduction();
+        }
+    }
+
+    bool MainPage::_CanShowAgentProfilesIntroduction(const bool requireTarget)
+    {
+        if (!IsLoaded() || !_hostingHwnd || GetForegroundWindow() != *_hostingHwnd ||
+            (_agentProfilesIntroductionPresentationGate && !_agentProfilesIntroductionPresentationGate()))
+        {
+            return false;
+        }
+        for (auto ancestor = SettingsNav().as<DependencyObject>(); ancestor; ancestor = Media::VisualTreeHelper::GetParent(ancestor))
+        {
+            if (const auto element = ancestor.try_as<UIElement>(); element && (element.Visibility() != Visibility::Visible || element.Opacity() <= 0))
+            {
+                return false;
+            }
+        }
+        if (requireTarget)
+        {
+            const auto bounds = _GetAgentProfilesIntroductionTargetBounds();
+            if (!bounds || (_agentProfilesIntroductionPhase != AgentProfilesIntroductionPhase::Idle && bounds != _agentProfilesIntroductionTargetBounds))
+            {
+                return false;
+            }
+        }
+        const auto hasAgentProfiles = std::ranges::any_of(_profileVMs, [](const auto& profile) {
+            return profile.Source() == ::Microsoft::Terminal::AgentProfiles::Source &&
+                   profile.IsManagedAgentProfile() && !profile.Orphaned() && !profile.Hidden();
+        });
+        if (!hasAgentProfiles)
+        {
+            return false;
+        }
+        const auto root = XamlRoot();
+        if (!root)
+        {
+            return false;
+        }
+        const auto openPopups = Media::VisualTreeHelper::GetOpenPopupsForXamlRoot(root);
+        for (const auto& popup : openPopups)
+        {
+            if (popup == _agentProfilesIntroductionPopup)
+            {
+                continue;
+            }
+            const auto popupChild = popup.Child();
+            if (popupChild.try_as<ToolTip>())
+            {
+                continue;
+            }
+            // XAML's path-only light-dismiss mask is not competing popup content.
+            const auto panel = popupChild.try_as<Panel>();
+            if (!panel || !std::ranges::all_of(panel.Children(), [](const UIElement& child) {
+                    return child.try_as<Windows::UI::Xaml::Shapes::Path>() != nullptr;
+                }))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void MainPage::_UpdateAgentProfilesIntroductionPopup() noexcept
+    try
+    {
+        // The host can close the popup without clearing TeachingTip::IsOpen.
+        if (_agentProfilesIntroductionPopup && !_agentProfilesIntroductionPopup.IsOpen())
+        {
+            _ReleaseAgentProfilesIntroduction();
+            return;
+        }
+        const auto root = XamlRoot();
+        if (_agentProfilesIntroductionPhase == AgentProfilesIntroductionPhase::Idle || !root)
+        {
+            return;
+        }
+        const auto tip = AgentProfilesIntroductionTip();
+        tip.RequestedTheme(ActualTheme());
+        _agentProfilesIntroductionPopup = nullptr;
+        const auto content = tip.Content().as<FrameworkElement>();
+        for (const auto& popup : Media::VisualTreeHelper::GetOpenPopupsForXamlRoot(root))
+        {
+            if (!popup.IsOpen() || Automation::AutomationProperties::GetAutomationId(popup) != Automation::AutomationProperties::GetAutomationId(tip))
+            {
+                continue;
+            }
+            for (auto ancestor = content.as<DependencyObject>(); ancestor; ancestor = Media::VisualTreeHelper::GetParent(ancestor))
+            {
+                if (ancestor == popup.Child())
+                {
+                    _agentProfilesIntroductionPopup = popup;
+                    break;
+                }
+            }
+            if (_agentProfilesIntroductionPopup)
+            {
+                break;
+            }
+        }
+        if (_agentProfilesIntroductionPopup)
+        {
+            if (const auto popupChild = _agentProfilesIntroductionPopup.Child().try_as<FrameworkElement>())
+            {
+                popupChild.RequestedTheme(ActualTheme());
+                const auto header = AgentProfilesIntroductionHeader();
+                const auto closeButton = tip.as<IControlProtected>().GetTemplateChild(L"AlternateCloseButton").try_as<Button>();
+                if (closeButton && header.ActualHeight() > 0 && closeButton.ActualHeight() > 0)
+                {
+                    const auto headerBounds = header.TransformToVisual(closeButton.Parent().as<UIElement>()).TransformBounds(Windows::Foundation::Rect{ 0, 0, static_cast<float>(header.ActualWidth()), static_cast<float>(header.ActualHeight()) });
+                    auto margin = closeButton.Margin();
+                    const auto top = headerBounds.Y + (headerBounds.Height - closeButton.ActualHeight()) / 2;
+                    if (margin.Top != top)
+                    {
+                        margin.Top = top;
+                        closeButton.Margin(margin);
+                    }
+                }
+            }
+        }
+    }
+    CATCH_LOG()
+
+    std::optional<Windows::Foundation::Rect> MainPage::_GetAgentProfilesIntroductionTargetBounds()
+    {
+        const auto root = XamlRoot();
+        const auto target = ProfilesNavHeader();
+        if (!IsLoaded() || !SettingsNav().IsPaneOpen() || !root ||
+            target.ActualWidth() <= 0 || target.ActualHeight() <= 0)
+        {
+            return std::nullopt;
+        }
+        return _agentProfilesIntroductionVisibleBounds(target, root.Content().as<FrameworkElement>());
+    }
+
+    bool MainPage::_IsAgentProfilesIntroductionPopupVisible()
+    {
+        const auto root = XamlRoot();
+        if (!root || !_agentProfilesIntroductionPopup || !_agentProfilesIntroductionPopup.IsOpen())
+        {
+            return false;
+        }
+        const auto rootElement = root.Content().as<FrameworkElement>();
+        return _agentProfilesIntroductionVisibleBounds(_agentProfilesIntroductionPopup.Child().try_as<FrameworkElement>(), rootElement).has_value() &&
+               _agentProfilesIntroductionVisibleBounds(AgentProfilesIntroductionTip().Content().try_as<FrameworkElement>(), rootElement).has_value();
+    }
+
+    void MainPage::_ConfirmAgentProfilesIntroduction(const TimeSpan frame) noexcept
+    try
+    {
+        _UpdateAgentProfilesIntroductionPopup();
+        if (!AgentProfilesIntroductionTip().IsOpen() || !_CanShowAgentProfilesIntroduction())
+        {
+            _ReleaseAgentProfilesIntroduction();
+            return;
+        }
+        if (!_IsAgentProfilesIntroductionPopupVisible())
+        {
+            _agentProfilesIntroductionRenderingRevoker.revoke();
+            _agentProfilesIntroductionFrame.reset();
+            return;
+        }
+        if (!_agentProfilesIntroductionFrame)
+        {
+            _agentProfilesIntroductionFrame = frame;
+            return;
+        }
+        if (*_agentProfilesIntroductionFrame == frame)
+        {
+            return;
+        }
+        _agentProfilesIntroductionLayoutRevoker.revoke();
+        _agentProfilesIntroductionRenderingRevoker.revoke();
+        _agentProfilesIntroductionPhase = AgentProfilesIntroductionPhase::Confirmed;
+        // The existing dismissal API consumes the claim after confirmed presentation.
+        // Retain the token and phase if persistence throws so cleanup/timer can retry.
+        ApplicationState::SharedInstance().EndAgentProfilesIntroduction(_agentProfilesIntroductionClaim, true);
+        _agentProfilesIntroductionClaim = 0;
+    }
+    catch (...)
+    {
+        LOG_CAUGHT_EXCEPTION();
+        if (_agentProfilesIntroductionPhase != AgentProfilesIntroductionPhase::Confirmed)
+        {
+            _ReleaseAgentProfilesIntroduction();
+        }
+    }
+
+    void MainPage::_ReleaseAgentProfilesIntroduction() noexcept
+    try
+    {
+        ++_agentProfilesIntroductionGeneration;
+        _agentProfilesIntroductionLayoutRevoker.revoke();
+        _agentProfilesIntroductionRenderingRevoker.revoke();
+        _agentProfilesIntroductionFrame.reset();
+        _agentProfilesIntroductionPopup = nullptr;
+        _agentProfilesIntroductionTargetBounds.reset();
+        if (const auto tip = AgentProfilesIntroductionTip(); tip && tip.IsOpen())
+        {
+            tip.IsOpen(false);
+        }
+        if (_agentProfilesIntroductionClaim)
+        {
+            ApplicationState::SharedInstance().EndAgentProfilesIntroduction(_agentProfilesIntroductionClaim, _agentProfilesIntroductionPhase == AgentProfilesIntroductionPhase::Confirmed);
+            _agentProfilesIntroductionClaim = 0;
+        }
+        _agentProfilesIntroductionPhase = AgentProfilesIntroductionPhase::Idle;
+    }
+    CATCH_LOG()
+
+    void MainPage::AgentProfilesIntroductionTip_Closed(const MUX::Controls::TeachingTip& sender, const IInspectable&)
+    {
+        if (!sender.IsOpen())
+        {
+            _ReleaseAgentProfilesIntroduction();
+        }
     }
 
     // Function Description:
@@ -525,6 +1076,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         if (page == ProfileSubPage::Base)
         {
+            _ApplyHostAgentAvailability(profile);
             contentFrame().Navigate(xaml_typename<Editor::Profiles_Base>(), winrt::make<NavigateToPageArgs>(profile, *this, elementToFocus));
         }
         else if (page == ProfileSubPage::Appearance)
@@ -658,6 +1210,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             else if (*clickedItemTag == aiAgentsTag)
             {
                 auto aiAgentsVm = winrt::make<AIAgentsViewModel>(_settingsClone.GlobalSettings());
+                winrt::get_self<AIAgentsViewModel>(aiAgentsVm)->SessionsToggleEdited([weak = get_weak()](auto&&, bool) {
+                    if (const auto page = weak.get())
+                    {
+                        page->_sessionsToggleEdited = true;
+                    }
+                });
                 aiAgentsVm.InitShellIntegrationRequested([weak = get_weak()](auto&&, auto target) {
                     if (auto s = weak.get())
                     {
@@ -665,6 +1223,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                     }
                 });
                 contentFrame().Navigate(xaml_typename<Editor::AIAgents>(), winrt::make<NavigateToPageArgs>(aiAgentsVm, *this, elementToFocus));
+                contentFrame().Content().as<Editor::AIAgents>().ShowDialogRequested([weak = get_weak()](auto&&, const ContentDialog& dialog) {
+                    if (const auto page = weak.get())
+                    {
+                        page->ShowDialogRequested.raise(*page, dialog);
+                    }
+                });
                 _breadcrumbs.Append(winrt::make<Breadcrumb>(vm, RS_(L"Nav_AIAgents/Content"), BreadcrumbSubPage::None));
 
                 // Dismiss the "NEW" badge after the user visits the page
@@ -680,6 +1244,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 if (!_profileDefaultsVM)
                 {
                     _profileDefaultsVM = _viewModelForProfile(_settingsClone.ProfileDefaults(), _settingsClone, Dispatcher());
+                    _ApplyHostAgentAvailability(_profileDefaultsVM);
                     _profileDefaultsVM.SetupAppearances(_colorSchemesPageVM.AllColorSchemes());
                     _profileDefaultsVM.IsBaseLayer(true);
                 }
@@ -896,24 +1461,190 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void MainPage::SaveButton_Click(const IInspectable& /*sender*/, const RoutedEventArgs& /*args*/)
     {
+        const auto globals = _settingsClone.GlobalSettings();
+        globals.ClearAgentPaneYoloModeIfUnavailableDefault();
+        globals.ClearAgentPaneYoloModeIfPolicyBlocked();
+
         _settingsClone.LogSettingChanges(false);
-        if (!_settingsClone.WriteSettingsToDisk())
+        std::shared_ptr<SessionHooksRequest> restore;
+        bool saved = false;
+        {
+            std::scoped_lock lock{ sessionHooksRequestMutex };
+            wil::unique_handle commitMutex{ CreateMutexW(nullptr, FALSE, HooksRestore::SettingsCommitMutexName) };
+            const auto wait = commitMutex ? WaitForSingleObject(commitMutex.get(), 0) : WAIT_FAILED;
+            const auto holdsCommitLock = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
+            if (!holdsCommitLock)
+            {
+                _saveRetryPending = true;
+                const auto infoBar = SessionHooksRestoreInfoBar();
+                infoBar.Severity(MUX::Controls::InfoBarSeverity::Warning);
+                infoBar.Message(RS_(L"Settings_SessionHooksSaveBusy"));
+                infoBar.IsOpen(true);
+                return;
+            }
+            const auto unlock = wil::scope_exit([&]() noexcept {
+                ReleaseMutex(commitMutex.get());
+            });
+            const auto before = _sessionsToggleEdited ? ReadStoredSessionsSetting() : std::nullopt;
+            saved = _settingsClone.WriteSettingsToDisk();
+            if (saved)
+            {
+                _sessionsToggleEdited = false;
+                if (std::exchange(_saveRetryPending, false))
+                {
+                    SessionHooksRestoreInfoBar().IsOpen(false);
+                }
+            }
+            const auto requested = globals.AgentSessionManagementEnabled();
+            const auto allowed = !globals.IsAgentSessionHooksPolicyLocked();
+            if (saved && (!requested || !allowed))
+            {
+                RegisterSessionHooksRequest(nullptr);
+                CancelSessionHooksRequest();
+                SessionHooksRestoreInfoBar().IsOpen(false);
+            }
+            if (HooksRestore::ShouldRestoreAfterSave(before, requested, saved, allowed))
+            {
+                CancelSessionHooksRequest();
+                SessionHooksRestoreInfoBar().IsOpen(false);
+                restore = std::make_shared<SessionHooksRequest>();
+                if (RegisterSessionHooksRequest(restore.get()))
+                {
+                    activeSessionHooksRequest = restore;
+                }
+                else
+                {
+                    restore->event.reset();
+                }
+            }
+        }
+        if (!saved)
         {
             ShowLoadWarningsDialog.raise(*this, _settingsClone.Warnings());
         }
+        if (restore)
+        {
+            _RestoreSessionHooksAsync(std::move(restore));
+        }
 
-        // Install shell integration if error detection was enabled. Detection
-        // is what needs the OSC 133 marks; auto-suggest is a strict subset and
-        // can't be on without it. Only raise once — _InitShellIntegration
-        // handles both targets and shows a single dialog when done.
+        // Both enabled modes require OSC 133 shell integration.
         if (_settingsClone.GlobalSettings().AutoErrorDetectionEnabled())
         {
             InitShellIntegrationRequested.raise(*this, ShellIntegrationTarget::Pwsh);
         }
     }
 
+    winrt::fire_and_forget MainPage::_RestoreSessionHooksAsync(std::shared_ptr<SessionHooksRequest> request)
+    try
+    {
+        // The published event also releases maintenance after this request completes.
+        const auto finish = wil::scope_exit([&]() noexcept {
+            if (request->event)
+            {
+                SetEvent(request->event.get());
+            }
+        });
+        const auto weak = get_weak();
+        const winrt::apartment_context ui;
+        co_await winrt::resume_background();
+
+        namespace Wta = ::Microsoft::Terminal::WtaProcess;
+        const auto policy = HookPolicy::GetSnapshot();
+        const auto allowClaude = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"claude", *policy);
+        const auto allowCopilot = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"copilot", *policy);
+        const auto allowAntigravity = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"antigravity", *policy);
+        const auto allowGemini = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"gemini", *policy);
+        const auto allowCodex = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"codex", *policy);
+        const auto allowOpenCode = ::Microsoft::Terminal::Settings::Model::AgentRegistry::IsNativeAgentProviderAllowed(L"opencode", *policy);
+        auto environment = Wta::BuildExtendedPathEnvBlock();
+        std::wstring args{ L"hooks restore-sessions --cancel-event " };
+        args.append(request->name);
+        args.append(L" --settings-path \"");
+        args.append(CascadiaSettings::SettingsPath().c_str());
+        args.append(L"\"");
+        if (allowClaude)
+        {
+            args.append(L" --allow-claude");
+        }
+        if (allowCopilot)
+        {
+            args.append(L" --allow-copilot");
+        }
+        if (allowAntigravity)
+        {
+            args.append(L" --allow-antigravity");
+        }
+        if (allowGemini)
+        {
+            args.append(L" --allow-gemini");
+        }
+        if (allowCodex)
+        {
+            args.append(L" --allow-codex");
+        }
+        if (allowOpenCode)
+        {
+            args.append(L" --allow-opencode");
+        }
+        Wta::CaptureResult result;
+        if (request->event && !request->cancelled.load() && WaitForSingleObject(request->event.get(), 0) == WAIT_TIMEOUT &&
+            HookPolicy::IsAgentSessionHooksAllowed() && ReadStoredSessionsSetting() == true)
+        {
+            result = Wta::RunWtaCapture(
+                Wta::ResolveWtaExePath(),
+                args,
+                HooksRestore::RestoreProcessTimeoutMs,
+                environment.empty() ? nullptr : environment.data(),
+                false,
+                &request->cancelled,
+                true);
+        }
+
+        const auto report = result.completed ? HooksRestore::ParseRestoreReport(result.output) : std::nullopt;
+        co_await ui;
+        if (const auto page = weak.get();
+            page && page->IsLoaded() && HookPolicy::IsAgentSessionHooksAllowed() && ReadStoredSessionsSetting() == true &&
+            HooksRestore::CanShowRestoreReport(request->event.get(), request->cancelled.load(), page->_saveRetryPending))
+        {
+            std::wstring message;
+            bool incomplete = true;
+            if (report)
+            {
+                if (const auto restored = DisplayHookProviders(report->reEnabled); !restored.empty())
+                {
+                    message = RS_fmt(L"Settings_SessionHooksRestored", restored);
+                }
+                incomplete = !report->notRestored.empty();
+                if (const auto notRestored = DisplayHookProviders(report->notRestored); !notRestored.empty())
+                {
+                    if (!message.empty())
+                    {
+                        message.append(L"\n");
+                    }
+                    message.append(RS_fmt(L"Settings_SessionHooksNotRestored", notRestored));
+                }
+            }
+            else
+            {
+                message.assign(RS_(L"Settings_SessionHooksRestoreUnverified"));
+            }
+            if (!message.empty())
+            {
+                const auto infoBar = page->SessionHooksRestoreInfoBar();
+                infoBar.Severity(incomplete ? MUX::Controls::InfoBarSeverity::Warning : MUX::Controls::InfoBarSeverity::Informational);
+                infoBar.Message(winrt::hstring{ message });
+                infoBar.IsOpen(true);
+            }
+        }
+    }
+    CATCH_LOG();
+
     void MainPage::ResetButton_Click(const IInspectable& /*sender*/, const RoutedEventArgs& /*args*/)
     {
+        if (std::exchange(_saveRetryPending, false))
+        {
+            SessionHooksRestoreInfoBar().IsOpen(false);
+        }
         UpdateSettings(_settingsSource);
     }
 
@@ -958,6 +1689,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             if (!profile.Deleted())
             {
                 auto profileVM = _viewModelForProfile(profile, _settingsClone, Dispatcher());
+                _ApplyHostAgentAvailability(profileVM);
                 profileVM.SetupAppearances(_colorSchemesPageVM.AllColorSchemes());
                 auto navItem = _CreateProfileNavViewItem(profileVM);
                 _menuItemSource.Append(navItem);
@@ -1016,6 +1748,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     {
         const auto newProfile{ profile ? profile : _settingsClone.CreateNewProfile() };
         const auto profileViewModel{ _viewModelForProfile(newProfile, _settingsClone, Dispatcher()) };
+        _ApplyHostAgentAvailability(profileViewModel);
         profileViewModel.SetupAppearances(_colorSchemesPageVM.AllColorSchemes());
         const auto navItem{ _CreateProfileNavViewItem(profileViewModel) };
 
@@ -1087,6 +1820,34 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         return profileNavItem;
     }
 
+    void MainPage::_ApplyHostAgentAvailability(const Editor::ProfileViewModel& profile)
+    {
+        winrt::get_self<implementation::ProfileViewModel>(profile)->SetAvailableHostAgents(_availableHostAgents);
+    }
+
+    safe_void_coroutine MainPage::_ProbeHostAgentAvailabilityAsync()
+    {
+        const auto dispatcher = Dispatcher();
+        auto weakThis = get_weak();
+        co_await winrt::resume_background();
+
+        auto availableHostAgents = ::Microsoft::Terminal::AgentAvailability::ProbeHostAgentIds();
+
+        co_await wil::resume_foreground(dispatcher);
+        if (auto strongThis = weakThis.get())
+        {
+            strongThis->_availableHostAgents = std::move(availableHostAgents);
+            for (const auto& profile : strongThis->_profileVMs)
+            {
+                strongThis->_ApplyHostAgentAvailability(profile);
+            }
+            if (strongThis->_profileDefaultsVM)
+            {
+                strongThis->_ApplyHostAgentAvailability(strongThis->_profileDefaultsVM);
+            }
+        }
+    }
+
     void MainPage::_DeleteProfile(const IInspectable /*sender*/, const Editor::DeleteProfileEventArgs& args)
     {
         // Delete profile from settings model
@@ -1096,6 +1857,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             if (profileList.GetAt(i).Guid() == guid)
             {
+                if (!profileList.GetAt(i).IsDeletable())
+                {
+                    return;
+                }
                 profileList.RemoveAt(i);
                 break;
             }

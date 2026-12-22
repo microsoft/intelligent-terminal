@@ -56,6 +56,16 @@
         <decimal value="0" />
       </disabledValue>
     </policy>
+    <policy name="AllowAutomaticApproval" class="Both" displayName="$(string.AllowAutomaticApproval)" explainText="$(string.AllowAutomaticApprovalText)" key="Software\Policies\Microsoft\IntelligentTerminal" valueName="AllowAutomaticApproval">
+      <parentCategory ref="IntelligentTerminal" />
+      <supportedOn ref="SUPPORTED_IntelligentTerminal_AgentPolicy" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
     <policy name="AllowAgentSessionHooks" class="Both" displayName="$(string.AllowAgentSessionHooks)" explainText="$(string.AllowAgentSessionHooksText)" key="Software\Policies\Microsoft\IntelligentTerminal" valueName="AllowAgentSessionHooks">
       <parentCategory ref="IntelligentTerminal" />
       <supportedOn ref="SUPPORTED_IntelligentTerminal_AgentPolicy" />

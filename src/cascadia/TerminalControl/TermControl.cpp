@@ -5,6 +5,7 @@
 #include "TermControl.h"
 
 #include <inputpaneinterop.h>
+#include <winrt/Windows.Data.Json.h>
 
 #include "TermControlAutomationPeer.h"
 #include "../../renderer/atlas/AtlasEngine.h"
@@ -331,6 +332,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         _revokers.VtSequenceReceived = _core.VtSequenceReceived(winrt::auto_revoke, { get_weak(), &TermControl::_bubbleVtSequenceReceived });
         _revokers.ShowNotification = _core.ShowNotification(winrt::auto_revoke, { get_weak(), &TermControl::_bubbleShowNotification });
         _revokers.WindowSizeChanged = _core.WindowSizeChanged(winrt::auto_revoke, { get_weak(), &TermControl::_bubbleWindowSizeChanged });
+        _revokers.ProgramStatusChanged = _core.ProgramStatusChanged(winrt::auto_revoke, { get_weak(), &TermControl::_bubbleProgramStatusChanged });
         _revokers.WriteToClipboard = _core.WriteToClipboard(winrt::auto_revoke, { get_weak(), &TermControl::_bubbleWriteToClipboard });
 
         _revokers.PasteFromClipboard = _interactivity.PasteFromClipboard(winrt::auto_revoke, { get_weak(), &TermControl::_bubblePasteFromClipboard });
@@ -426,6 +428,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             if (auto control{ weakThis.get() }; control && !control->_IsClosing())
             {
                 const auto& menu{ control->ContextMenu() };
+                control->_agentContextMenuClosed(menu);
                 menu.PrimaryCommands().Clear();
                 menu.SecondaryCommands().Clear();
                 for (const auto& e : control->_originalPrimaryElements)
@@ -438,10 +441,27 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                 }
             }
         });
+        SelectionContextMenu().Opened([weakThis = get_weak()](auto&&, auto&&) {
+            if (auto control{ weakThis.get() }; control && !control->_IsClosing())
+            {
+                // Reopening the overflow can make AppBar reuse an invalid focus state
+                // in an agent pane (#1411). Leave focus management to the outer flyout.
+                for (auto element = control->CopyCommandButton().as<DependencyObject>(); element;
+                     element = Windows::UI::Xaml::Media::VisualTreeHelper::GetParent(element))
+                {
+                    if (const auto bar = element.try_as<Controls::CommandBar>())
+                    {
+                        bar.IsSticky(control->_agentContextFlyout == control->SelectionContextMenu());
+                        break;
+                    }
+                }
+            }
+        });
         SelectionContextMenu().Closed([weakThis = get_weak()](auto&&, auto&&) {
             if (auto control{ weakThis.get() }; control && !control->_IsClosing())
             {
                 const auto& menu{ control->SelectionContextMenu() };
+                control->_agentContextMenuClosed(menu);
                 menu.PrimaryCommands().Clear();
                 menu.SecondaryCommands().Clear();
                 for (const auto& e : control->_originalSelectedPrimaryElements)
@@ -495,9 +515,78 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - The newly constructed TermControl.
     Control::TermControl TermControl::NewControlByAttachingContent(Control::ControlInteractivity content)
     {
+        const auto term = PrepareControlByAttachingContent(std::move(content));
+        term.CommitContentTransfer();
+        return term;
+    }
+
+    Control::TermControl TermControl::PrepareControlByAttachingContent(Control::ControlInteractivity content)
+    {
         const auto term{ winrt::make_self<TermControl>(content) };
+        term->_contentState = ContentState::Prepared;
         term->_initializeForAttach();
         return *term;
+    }
+
+    void TermControl::SuspendContentTransfer()
+    {
+        THROW_HR_IF(E_ILLEGAL_METHOD_CALL, _IsClosing() || _contentState != ContentState::Owned);
+        _transferOwningHwnd = OwningHwnd();
+        _contentState = ContentState::Suspended;
+        _interactivity.Detach();
+    }
+
+    bool TermControl::ResumeContentTransfer()
+    {
+        (void)_IsClosing();
+        if (!_closing && _contentState == ContentState::Suspended)
+        {
+            _contentState = ContentState::Owned;
+            _initializedTerminal = false;
+            _initializeForAttach();
+            OwningHwnd(_transferOwningHwnd);
+            if (_automationPeer)
+            {
+                const auto peer = winrt::get_self<implementation::TermControlAutomationPeer>(_automationPeer);
+                winrt::get_self<implementation::ControlInteractivity>(_interactivity)->AttachAutomationPeer(peer->InteractivityPeer());
+            }
+            if (_InitializeTerminal(InitializeReason::Reattach))
+            {
+                _layoutUpdatedRevoker.revoke();
+            }
+            if (_focused)
+            {
+                _GotFocusHandler(nullptr, nullptr);
+            }
+            else
+            {
+                _LostFocusHandler(nullptr, nullptr);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    void TermControl::CommitContentTransfer()
+    {
+        THROW_HR_IF(E_ILLEGAL_METHOD_CALL, _IsClosing() || _contentState != ContentState::Prepared);
+        _contentState = ContentState::Owned;
+    }
+
+    void TermControl::CommitContentDetach()
+    {
+        (void)_IsClosing();
+        THROW_HR_IF(E_ILLEGAL_METHOD_CALL, _closing || _contentState != ContentState::Suspended);
+        // The receiver already owns the renderer; do not detach it a second time.
+        _revokers = {};
+        _interactivity = nullptr;
+        _contentState = ContentState::Detached;
+    }
+
+    Control::ContentTransferState TermControl::TransferState() const noexcept
+    {
+        (void)_IsClosing();
+        return _closing ? ContentState::Closed : _contentState;
     }
 
     void TermControl::_initializeForAttach()
@@ -531,6 +620,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     }
     void TermControl::Connection(const TerminalConnection::ITerminalConnection& newConnection)
     {
+        _invalidateAgentContextMenu();
+        get_self<ControlInteractivity>(_interactivity)->ResetAgentContextMenu();
         _core.Connection(newConnection);
     }
 
@@ -550,20 +641,20 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // * we're already not closing
         // * caller already checked weak ptr to make sure we're still alive
 
-        _isInternalScrollBarUpdate = true;
-
         auto scrollBar = ScrollBar();
-        if (update.newValue)
         {
-            scrollBar.Value(*update.newValue);
+            const auto wasInternal = std::exchange(_isInternalScrollBarUpdate, true);
+            const auto restoreInternal = wil::scope_exit([&]() { _isInternalScrollBarUpdate = wasInternal; });
+            scrollBar.Maximum(update.newMaximum);
+            scrollBar.Minimum(update.newMinimum);
+            if (update.newValue)
+            {
+                scrollBar.Value(*update.newValue);
+            }
+            scrollBar.ViewportSize(update.newViewportSize);
+            // scroll one full screen worth at a time when the scroll bar is clicked
+            scrollBar.LargeChange(std::max(update.newViewportSize - 1, 0.));
         }
-        scrollBar.Maximum(update.newMaximum);
-        scrollBar.Minimum(update.newMinimum);
-        scrollBar.ViewportSize(update.newViewportSize);
-        // scroll one full screen worth at a time when the scroll bar is clicked
-        scrollBar.LargeChange(std::max(update.newViewportSize - 1, 0.));
-
-        _isInternalScrollBarUpdate = false;
 
         if (_showMarksInScrollbar)
         {
@@ -1253,7 +1344,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // MSFT 33353327: We're purposefully not using _initializedTerminal to ensure we're fully initialized.
         // Doing so makes us return nullptr when XAML requests an automation peer.
         // Instead, we need to give XAML an automation peer, then fix it later.
-        if (!_IsClosing() && !_detached)
+        if (!_IsClosing() && _contentState != ContentState::Detached)
         {
             // It's unexpected that interactivity is null even when we're not closing or in detached state.
             THROW_HR_IF_NULL(E_UNEXPECTED, _interactivity);
@@ -1329,14 +1420,14 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         switch (hr)
         {
-        case HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND):
-        case HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND):
+        case static_cast<uint32_t>(HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)):
+        case static_cast<uint32_t>(HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND)):
             message = RS_fmt(L"PixelShaderNotFound", parameter);
             break;
-        case D2DERR_SHADER_COMPILE_FAILED:
+        case static_cast<uint32_t>(D2DERR_SHADER_COMPILE_FAILED):
             message = RS_fmt(L"PixelShaderCompileFailed", parameter);
             break;
-        case DWRITE_E_NOFONT:
+        case static_cast<uint32_t>(DWRITE_E_NOFONT):
             message = RS_fmt(L"RendererErrorFontNotFound", parameter);
             break;
         case ATLAS_ENGINE_ERROR_MAC_TYPE:
@@ -1417,18 +1508,22 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         _core.EnablePainting();
 
-        auto bufferHeight = _core.BufferHeight();
-
-        ScrollBar().Maximum(0);
-        ScrollBar().Minimum(0);
-        ScrollBar().Value(0);
-        ScrollBar().ViewportSize(bufferHeight);
-        ScrollBar().LargeChange(bufferHeight); // scroll one "screenful" at a time when the scroll bar is clicked
-
         // Now that the renderer is set up, update the appearance for initialization
         _UpdateAppearanceFromUIThread(_core.FocusedAppearance());
 
         _initializedTerminal = true;
+        // Reattachment must not turn scrollbar initialization into user input
+        // that changes the existing core's viewport.
+        // Match ThrottledFunc's exception boundary for this synchronous update.
+        try
+        {
+            _throttledUpdateScrollbar(ScrollBarUpdate{
+                static_cast<double>(_core.ScrollOffset()),
+                static_cast<double>(_core.BufferHeight() - _core.ViewHeight()),
+                0,
+                static_cast<double>(_core.ViewHeight()) });
+        }
+        CATCH_LOG();
 
         // MSFT 33353327: If the AutomationPeer was created before we were done initializing,
         // make sure it's properly set up now.
@@ -1495,6 +1590,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         {
             return;
         }
+        _acknowledgeProgramStatusForUserInput();
 
         const auto ch = e.Character();
         const auto keyStatus = e.KeyStatus();
@@ -1526,8 +1622,33 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return _core.SendCharEvent(character, scanCode, modifiers);
     }
 
+    void TermControl::_acknowledgeProgramStatusForUserInput(const bool requireFocus)
+    {
+        if (!Feature_ProgramStatusProtocol::IsEnabled() || _IsClosing() || !IsLoaded() ||
+            (requireFocus && (!_focused || (_searchBox && _searchBox->ContainsFocus()))))
+        {
+            return;
+        }
+        const auto hwnd = reinterpret_cast<HWND>(OwningHwnd());
+        if (!hwnd || !IsWindowVisible(hwnd) || GetForegroundWindow() != GetAncestor(hwnd, GA_ROOT))
+        {
+            return;
+        }
+        for (auto element = get_strong().as<Windows::UI::Xaml::DependencyObject>(); element;
+             element = Windows::UI::Xaml::Media::VisualTreeHelper::GetParent(element))
+        {
+            if (const auto ui = element.try_as<Windows::UI::Xaml::UIElement>();
+                ui && ui.Visibility() != Windows::UI::Xaml::Visibility::Visible)
+            {
+                return;
+            }
+        }
+        get_self<ControlCore>(_core)->AcknowledgeProgramStatusForUserInput();
+    }
+
     void TermControl::RawWriteString(const winrt::hstring& text)
     {
+        _invalidateAgentContextMenu();
         _core.SendInput(text);
     }
 
@@ -1571,6 +1692,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     bool TermControl::_KeyHandler(WORD vkey, WORD scanCode, ControlKeyStates modifiers, bool keyDown)
     {
+        if (keyDown)
+        {
+            _invalidateAgentContextMenu();
+        }
         // If the current focused element is a child element of searchbox,
         // we do not send this event up to terminal
         if (_searchBox && _searchBox->ContainsFocus())
@@ -1599,6 +1724,21 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // about.
         if (_IsClosing() || vkey == VK_LWIN || vkey == VK_RWIN)
         {
+            return true;
+        }
+
+        if (_agentPasteShortcutFallbackEnabled &&
+            vkey == 'V' &&
+            modifiers.IsCtrlPressed() &&
+            !modifiers.IsShiftPressed() &&
+            !modifiers.IsAltPressed() &&
+            !modifiers.IsWinPressed())
+        {
+            if (keyDown)
+            {
+                _acknowledgeProgramStatusForUserInput();
+                _interactivity.RequestPasteTextFromClipboard();
+            }
             return true;
         }
 
@@ -1781,6 +1921,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             _altNumpadState = {};
         }
 
+        // If a composition just ended, its text is still queued up inside TSF. Hand it to
+        // the connection now, so that a key the IME passed on to us can't reach the
+        // connection before the text it finalized - neither by being forwarded to the PTY,
+        // nor by triggering an action bound to it. GH#20244
+        GetTSFHandle().FlushPendingComposition();
+
         // GH#2235: Terminal::Settings hasn't been modified to differentiate
         // between AltGr and Ctrl+Alt yet.
         // -> Don't check for key bindings if this is an AltGr key combination.
@@ -1896,6 +2042,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                        const ControlKeyStates modifiers,
                                        const bool keyDown)
     {
+        if (keyDown && vkey != VK_SHIFT && vkey != VK_LSHIFT && vkey != VK_RSHIFT &&
+            vkey != VK_CONTROL && vkey != VK_LCONTROL && vkey != VK_RCONTROL &&
+            vkey != VK_MENU && vkey != VK_LMENU && vkey != VK_RMENU)
+        {
+            _acknowledgeProgramStatusForUserInput();
+        }
         // Broadcast the key  to all listeners
         // only broadcast if there's an actual listener. Saves the overhead of some object creation.
         if (KeySent)
@@ -1912,6 +2064,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                        const winrt::Microsoft::Terminal::Core::ControlKeyStates modifiers,
                                        const bool keyDown)
     {
+        if (keyDown)
+        {
+            _invalidateAgentContextMenu();
+        }
         // If the terminal translated the key, mark the event as handled.
         // This will prevent the system from trying to get the character out
         // of it and sending us a CharacterReceived event.
@@ -1980,6 +2136,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         {
             Focus(FocusState::Pointer);
         }
+        _acknowledgeProgramStatusForUserInput(false);
 
         // Mark that this pointer event actually started within our bounds.
         // We'll need this later, for PointerMoved events.
@@ -2041,6 +2198,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                                                                        TermControl::GetPointerUpdateKind(point),
                                                                        ControlKeyStates(args.KeyModifiers()),
                                                                        pixelPosition);
+            _reassertCompletedTurnActionPointer();
 
             // GH#9109 - Only start an auto-scroll when the drag actually
             // started within our bounds. Otherwise, someone could start a drag
@@ -2146,16 +2304,21 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             return;
         }
 
+        _invalidateAgentContextMenu();
         RestorePointerCursor.raise(*this, nullptr);
 
         const auto point = args.GetCurrentPoint(*this);
         auto delta = point.Properties().MouseWheelDelta();
-        auto result = _interactivity.MouseWheel(ControlKeyStates{ args.KeyModifiers() },
-                                                point.Properties().IsHorizontalMouseWheel() ?
-                                                    Core::Point{ delta, 0 } :
-                                                    Core::Point{ 0, delta },
-                                                _toTerminalOrigin(point.Position()),
-                                                TermControl::GetPressedMouseButtons(point));
+        const auto modifiers = ControlKeyStates{ args.KeyModifiers() };
+        const auto wheelDelta = point.Properties().IsHorizontalMouseWheel() ?
+                                    Core::Point{ delta, 0 } :
+                                    Core::Point{ 0, delta };
+        const auto interactivity = winrt::get_self<implementation::ControlInteractivity>(_interactivity);
+        const auto result = interactivity->MouseWheel(modifiers,
+                                                      wheelDelta,
+                                                      _toTerminalOrigin(point.Position()),
+                                                      TermControl::GetPressedMouseButtons(point),
+                                                      _agentMouseWheelZoomEnabled);
         if (result)
         {
             args.Handled(true);
@@ -2185,7 +2348,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         WI_SetFlagIf(state, Control::MouseButtonState::IsMiddleButtonDown, midButtonDown);
         WI_SetFlagIf(state, Control::MouseButtonState::IsRightButtonDown, rightButtonDown);
 
-        return _interactivity.MouseWheel(modifiers, delta, _toTerminalOrigin(location), state);
+        const auto interactivity = winrt::get_self<implementation::ControlInteractivity>(_interactivity);
+        return interactivity->MouseWheel(modifiers, delta, _toTerminalOrigin(location), state, _agentMouseWheelZoomEnabled);
     }
 
     // Method Description:
@@ -2420,6 +2584,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         RestorePointerCursor.raise(*this, nullptr);
 
         _focused = false;
+        if (!_agentContextMenuVisible)
+        {
+            _invalidateAgentContextMenu();
+        }
 
         // This will disable the accessibility notifications, because the
         // UiaEngine lives in ControlInteractivity
@@ -2452,6 +2620,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         }
 
         const auto newSize = e.NewSize();
+        _invalidateAgentContextMenu();
         _core.SizeChanged(newSize.Width, newSize.Height);
 
         if (_automationPeer)
@@ -2551,6 +2720,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return _core.WorkingDirectory();
     }
 
+    bool TermControl::WorkingDirectoryReportedByShell() const
+    {
+        return _core.WorkingDirectoryReportedByShell();
+    }
+
     hstring TermControl::ShellName() const
     {
         return _core.ShellName();
@@ -2597,7 +2771,96 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - Initiate a paste operation.
     void TermControl::PasteTextFromClipboard()
     {
+        _acknowledgeProgramStatusForUserInput(false);
         _interactivity.RequestPasteTextFromClipboard();
+    }
+
+    void TermControl::EnableAgentRightClickContextMenu(bool enabled)
+    {
+        get_self<ControlInteractivity>(_interactivity)->EnableAgentRightClickContextMenu(enabled);
+    }
+
+    bool TermControl::RegisterAgentContextMenu(const hstring& epoch)
+    {
+        const auto accepted = get_self<ControlInteractivity>(_interactivity)->RegisterAgentContextMenu(epoch);
+        if (!accepted)
+        {
+            LOG_HR_MSG(E_INVALIDARG, "Agent context-menu helper epoch mismatch");
+        }
+        return accepted;
+    }
+
+    bool TermControl::ShowAgentContextMenu(const hstring& epoch, uint64_t sequence, const hstring& token, bool hasSelection, int32_t column, int32_t row)
+    {
+        const auto interactivity = get_self<ControlInteractivity>(_interactivity);
+        const auto position = interactivity->AgentContextMenuPosition(epoch, sequence, { column, row });
+        if (!position || token.empty() || _IsClosing() || _core.HasSelection() ||
+            (epoch == _agentContextEpoch && sequence <= _agentContextSequence))
+        {
+            LOG_HR_MSG(E_INVALIDARG, "Rejecting stale Agent context-menu request");
+            return false;
+        }
+        _agentContextEpoch = epoch;
+        _agentContextSequence = sequence;
+        _agentContextToken = token;
+        _agentContextCell = { column, row };
+        if (!_core.Settings().RightClickContextMenu())
+        {
+            _agentContextMenuAction(L"direct");
+            return true;
+        }
+        const auto inverseScale = 1.0f / static_cast<float>(XamlRoot().RasterizationScale());
+        const auto padding = GetPadding();
+        _showContextMenuAt({
+                               position->X * inverseScale + static_cast<float>(padding.Left),
+                               position->Y * inverseScale + static_cast<float>(padding.Top),
+                           },
+                           hasSelection);
+        return true;
+    }
+
+    void TermControl::_agentContextMenuClosed(const Controls::Primitives::FlyoutBase& menu)
+    {
+        if (menu == _agentContextFlyout && !menu.IsOpen())
+        {
+            _agentContextMenuVisible = false;
+            _agentContextFlyout = nullptr;
+            _agentContextMenuAction(L"dismiss");
+        }
+    }
+
+    void TermControl::_agentContextMenuAction(std::wstring_view action)
+    {
+        if (_agentContextToken.empty())
+        {
+            return;
+        }
+        using namespace Windows::Data::Json;
+        JsonObject params;
+        params.Insert(L"action", JsonValue::CreateStringValue(action));
+        params.Insert(L"epoch", JsonValue::CreateStringValue(_agentContextEpoch));
+        params.Insert(L"token", JsonValue::CreateStringValue(_agentContextToken));
+        params.Insert(L"sequence", JsonValue::CreateNumberValue(static_cast<double>(_agentContextSequence)));
+        const auto valid = get_self<ControlInteractivity>(_interactivity)->AgentContextMenuPosition(_agentContextEpoch, _agentContextSequence, _agentContextCell).has_value();
+        // Consume before Hide raises Closed: dismissal must not cancel an authorized Copy.
+        _agentContextToken.clear();
+        if (valid || action == L"dismiss")
+        {
+            AgentContextMenuAction.raise(*this, params.Stringify());
+        }
+        else
+        {
+            LOG_HR_MSG(E_INVALIDARG, "Agent context-menu action expired");
+        }
+    }
+
+    void TermControl::_invalidateAgentContextMenu()
+    {
+        _agentContextMenuAction(L"dismiss");
+        if (_interactivity)
+        {
+            get_self<ControlInteractivity>(_interactivity)->InvalidateAgentContextMenu();
+        }
     }
 
     void TermControl::SelectAll()
@@ -2653,9 +2916,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::Close()
     {
-        if (!_IsClosing())
+        (void)_IsClosing();
+        if (!_closing)
         {
             _closing = true;
+            _restoreCompletedTurnActionPointer();
             if (_automationPeer)
             {
                 auto autoPeerImpl{ winrt::get_self<implementation::TermControlAutomationPeer>(_automationPeer) };
@@ -2679,22 +2944,33 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             // ~TermControl() calls Close() so this should be safe.
             GetTSFHandle().Unfocus(&_tsfDataProvider);
 
-            if (!_detached)
+            if (_contentState != ContentState::Detached)
             {
-                _interactivity.Close();
+                if (_contentState == ContentState::Prepared)
+                {
+                    Detach();
+                }
+                else
+                {
+                    _interactivity.Close();
+                }
             }
         }
     }
 
     void TermControl::Detach()
     {
+        if (_contentState == ContentState::Detached)
+        {
+            return;
+        }
         _revokers = {};
 
         Control::ControlInteractivity old{ nullptr };
         std::swap(old, _interactivity);
         old.Detach();
 
-        _detached = true;
+        _contentState = ContentState::Detached;
     }
 
     // Method Description:
@@ -2718,6 +2994,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     int TermControl::ViewHeight() const
     {
         return _core.ViewHeight();
+    }
+
+    int TermControl::ViewWidth() const
+    {
+        return _core.ViewWidth();
     }
 
     int TermControl::BufferHeight() const
@@ -2962,6 +3243,10 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     // - <none>
     void TermControl::WindowVisibilityChanged(const bool showOrHide)
     {
+        if (!showOrHide)
+        {
+            _invalidateAgentContextMenu();
+        }
         _core.WindowVisibilityChanged(showOrHide);
     }
 
@@ -3106,6 +3391,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         {
             SetForegroundWindow(hwnd);
         }
+        _acknowledgeProgramStatusForUserInput(false);
 
         const auto weak = get_weak();
 
@@ -3478,6 +3764,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     void TermControl::_PointerExitedHandler(const Windows::Foundation::IInspectable& /*sender*/,
                                             const Windows::UI::Xaml::Input::PointerRoutedEventArgs& /*e*/)
     {
+        _restoreCompletedTurnActionPointer();
         _core.ClearHoveredCell();
     }
 
@@ -3486,11 +3773,20 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         const auto lastHoveredCell = _core.HoveredCell();
         if (!lastHoveredCell)
         {
+            _setCompletedTurnActionHover(CompletedTurnAction::None);
             return;
         }
 
         auto uriText = _core.HoveredUriText();
         if (uriText.empty())
+        {
+            _setCompletedTurnActionHover(CompletedTurnAction::None);
+            return;
+        }
+
+        const auto completedTurnAction = ParseCompletedTurnActionHyperlink(uriText);
+        _setCompletedTurnActionHover(completedTurnAction);
+        if (completedTurnAction != CompletedTurnAction::None)
         {
             return;
         }
@@ -3548,6 +3844,53 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         // Move the border to the top left corner of the cell
         OverlayCanvas().SetLeft(HyperlinkTooltipBorder(), locationInDIPs.X - offset.x);
         OverlayCanvas().SetTop(HyperlinkTooltipBorder(), locationInDIPs.Y - offset.y);
+    }
+
+    void TermControl::_setCompletedTurnActionHover(const CompletedTurnAction action)
+    {
+        const auto hoveringAction = action != CompletedTurnAction::None;
+        if (hoveringAction)
+        {
+            LinkTip().IsOpen(false);
+            if (const auto coreWindow = Windows::UI::Core::CoreWindow::GetForCurrentThread())
+            {
+                if (!_completedTurnActionHovered)
+                {
+                    _completedTurnPriorPointerCursor = coreWindow.PointerCursor();
+                }
+                coreWindow.PointerCursor(Windows::UI::Core::CoreCursor{ Windows::UI::Core::CoreCursorType::Hand, 0 });
+                _completedTurnActionHovered = true;
+            }
+        }
+        else if (!hoveringAction)
+        {
+            _restoreCompletedTurnActionPointer();
+        }
+    }
+
+    void TermControl::_restoreCompletedTurnActionPointer()
+    {
+        if (!_completedTurnActionHovered)
+        {
+            return;
+        }
+        if (const auto coreWindow = Windows::UI::Core::CoreWindow::GetForCurrentThread())
+        {
+            coreWindow.PointerCursor(_completedTurnPriorPointerCursor);
+        }
+        _completedTurnPriorPointerCursor = nullptr;
+        _completedTurnActionHovered = false;
+    }
+
+    void TermControl::_reassertCompletedTurnActionPointer()
+    {
+        if (_completedTurnActionHovered)
+        {
+            if (const auto coreWindow = Windows::UI::Core::CoreWindow::GetForCurrentThread())
+            {
+                coreWindow.PointerCursor(Windows::UI::Core::CoreCursor{ Windows::UI::Core::CoreCursorType::Hand, 0 });
+            }
+        }
     }
 
     safe_void_coroutine TermControl::_updateSelectionMarkers(IInspectable /*sender*/, Control::UpdateSelectionMarkersEventArgs args)
@@ -3654,6 +3997,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     void TermControl::_coreFontSizeChanged(const IInspectable& /*sender*/,
                                            const Control::FontSizeChangedArgs& args)
     {
+        _invalidateAgentContextMenu();
         // scale the selection markers to be the size of a cell
         const auto dpiScale = SwapChainPanel().CompositionScaleX();
         auto scaleMarker = [&args, &dpiScale](const Windows::UI::Xaml::Shapes::Path& shape) {
@@ -3744,9 +4088,17 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     {
         return _core.ReadEntireBuffer();
     }
+    hstring TermControl::ReadBufferTail(const int32_t maxLogicalLines, const int32_t maxCharacters) const
+    {
+        return _core.ReadBufferTail(maxLogicalLines, maxCharacters);
+    }
     hstring TermControl::ReadLastPrompt() const
     {
         return _core.ReadLastPrompt();
+    }
+    hstring TermControl::ReadLastPromptBounded(const int32_t maxLogicalLines, const int32_t maxCharacters) const
+    {
+        return _core.ReadLastPromptBounded(maxLogicalLines, maxCharacters);
     }
     Control::CommandHistoryContext TermControl::CommandHistory() const
     {
@@ -3860,6 +4212,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
     void TermControl::_coreOutputIdle(const IInspectable& /*sender*/, const IInspectable& /*args*/)
     {
+        get_self<ControlCore>(_core)->RefreshHoveredCell();
         _refreshSearch();
     }
 
@@ -3871,6 +4224,16 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     uint64_t TermControl::OwningHwnd()
     {
         return _core.OwningHwnd();
+    }
+
+    hstring TermControl::ProgramStatusJson()
+    {
+        return _core.ProgramStatusJson();
+    }
+
+    void TermControl::AcknowledgeProgramStatus(const uint64_t revision)
+    {
+        _core.AcknowledgeProgramStatus(revision);
     }
 
     void TermControl::PreviewInput(const winrt::hstring& text)
@@ -3949,8 +4312,15 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         });
     }
 
-    void TermControl::_showContextMenuAt(const winrt::Windows::Foundation::Point& controlRelativePos)
+    void TermControl::_showContextMenuAt(const winrt::Windows::Foundation::Point& controlRelativePos,
+                                         std::optional<bool> agentSelection)
     {
+        if (!agentSelection.has_value())
+        {
+            _invalidateAgentContextMenu();
+            _agentContextMenuVisible = false;
+            _agentContextFlyout = nullptr;
+        }
         Controls::Primitives::FlyoutShowOptions myOption{};
         myOption.ShowMode(Controls::Primitives::FlyoutShowMode::Standard);
         myOption.Placement(Controls::Primitives::FlyoutPlacementMode::TopEdgeAlignedLeft);
@@ -3965,9 +4335,13 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         SelectCommandWithSelectionButton().Visibility(shouldShowSelectCommand ? Visibility::Visible : Visibility::Collapsed);
         SelectOutputWithSelectionButton().Visibility(shouldShowSelectOutput ? Visibility::Visible : Visibility::Collapsed);
 
-        (_core.HasSelection() ? SelectionContextMenu() :
-                                ContextMenu())
-            .ShowAt(*this, myOption);
+        const auto menu = agentSelection.value_or(_core.HasSelection()) ? SelectionContextMenu() : ContextMenu();
+        if (agentSelection.has_value())
+        {
+            _agentContextFlyout = menu;
+            _agentContextMenuVisible = true;
+        }
+        menu.ShowAt(*this, myOption);
     }
 
     void TermControl::ShowContextMenu()
@@ -4120,6 +4494,8 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     void TermControl::_PasteCommandHandler(const IInspectable& /*sender*/,
                                            const IInspectable& /*args*/)
     {
+        _agentContextMenuAction(L"dismiss");
+        _acknowledgeProgramStatusForUserInput(false);
         _interactivity.RequestPasteTextFromClipboard();
         ContextMenu().Hide();
         SelectionContextMenu().Hide();
@@ -4127,8 +4503,15 @@ namespace winrt::Microsoft::Terminal::Control::implementation
     void TermControl::_CopyCommandHandler(const IInspectable& /*sender*/,
                                           const IInspectable& /*args*/)
     {
-        // formats = nullptr -> copy all formats
-        _interactivity.CopySelectionToClipboard(false, false, _core.Settings().CopyFormatting());
+        if (_agentContextMenuVisible)
+        {
+            _agentContextMenuAction(L"copy");
+        }
+        else
+        {
+            // formats = nullptr -> copy all formats
+            _interactivity.CopySelectionToClipboard(false, false, _core.Settings().CopyFormatting());
+        }
         ContextMenu().Hide();
         SelectionContextMenu().Hide();
     }

@@ -1,0 +1,1061 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!--
+    Microsoft ResX Schema
+
+    Version 2.0
+
+    The primary goals of this format is to allow a simple XML format
+    that is mostly human readable. The generation and parsing of the
+    various data types are done through the TypeConverter classes
+    associated with the data types.
+
+    Example:
+
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+
+    There are any number of "resheader" rows that contain simple
+    name/value pairs.
+
+    Each data row contains a name, and value. The row also contains a
+    type or mimetype. Type corresponds to a .NET class that support
+    text/value conversion through the TypeConverter architecture.
+    Classes that don't support this are serialized and stored with the
+    mimetype set.
+
+    The mimetype is used for serialized objects, and tells the
+    ResXResourceReader how to depersist the object. This is currently not
+    extensible. For a given mimetype the value must be set accordingly:
+
+    Note - application/x-microsoft.net.object.binary.base64 is the format
+    that the ResXResourceWriter will generate, however the reader can
+    read any of the formats listed below.
+
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="SetColorSchemeParentCommandName" xml:space="preserve">
+    <value>വർണ്ണപദ്ധതി തിരഞ്ഞെടുക്കുക...</value>
+  </data>
+  <data name="NewTabParentCommandName" xml:space="preserve">
+    <value>പുതിയ ടാബ്...</value>
+  </data>
+  <data name="SplitPaneParentCommandName" xml:space="preserve">
+    <value>പെയ്ൻ വിഭജിക്കുക...</value>
+  </data>
+  <data name="SnippetsPaneCommandName" xml:space="preserve">
+    <value>സ്നിപ്പറ്റുകളുടെ പെയ്ൻ തുറക്കുക</value>
+    <comment>This will open a pane with a list of the users's saved commands ("snippets") in it</comment>
+  </data>
+  <data name="ApplicationDisplayNamePortable" xml:space="preserve">
+    <value>ടെർമിനൽ (പോർട്ടബിൾ)</value>
+    <comment>This display name is used when the Terminal application is running in a "portable" mode, where settings are not stored in a shared location.</comment>
+  </data>
+  <data name="ApplicationDisplayNameUnpackaged" xml:space="preserve">
+    <value>ടെർമിനൽ (പാക്കേജുചെയ്യാത്തത്)</value>
+    <comment>This display name is used when the application's name cannot be determined</comment>
+  </data>
+  <data name="ApplicationVersionUnknown" xml:space="preserve">
+    <value>അജ്ഞാതം</value>
+    <comment>This is displayed when the version of the application cannot be determined</comment>
+  </data>
+  <data name="AdjustFontSizeCommandKey" xml:space="preserve">
+    <value>ഫോണ്ട് വലുപ്പം ക്രമീകരിക്കുക</value>
+  </data>
+  <data name="CloseOtherTabsCommandKey" xml:space="preserve">
+    <value>{0} സൂചികയിലെ ടാബൊഴികെയുള്ള ടാബുകൾ അടയ്ക്കുക</value>
+    <comment>{0} will be replaced with a number</comment>
+  </data>
+  <data name="CloseOtherTabsDefaultCommandKey" xml:space="preserve">
+    <value>മറ്റെല്ലാ ടാബുകളും അടയ്ക്കുക</value>
+  </data>
+  <data name="ClosePaneCommandKey" xml:space="preserve">
+    <value>പെയ്ൻ അടയ്ക്കുക</value>
+  </data>
+  <data name="CloseTabAtIndexCommandKey" xml:space="preserve">
+    <value>{0} സൂചികയിലെ ടാബ് അടയ്ക്കുക</value>
+    <comment>{0} will be replaced with a number</comment>
+  </data>
+  <data name="CloseTabCommandKey" xml:space="preserve">
+    <value>ടാബ് അടയ്ക്കുക</value>
+  </data>
+  <data name="CloseTabsAfterCommandKey" xml:space="preserve">
+    <value>{0} സൂചികയ്ക്കു ശേഷമുള്ള ടാബുകൾ അടയ്ക്കുക</value>
+    <comment>{0} will be replaced with a number</comment>
+  </data>
+  <data name="CopySuffix" xml:space="preserve">
+    <value>പകർപ്പ്</value>
+    <comment>The suffix we add to the name of a duplicated profile.</comment>
+  </data>
+  <data name="MoveTabCommandKey" xml:space="preserve">
+    <value>ടാബ് {0} നീക്കുക</value>
+    <comment>{0} will be replaced with a "forward (right)" / "backward (left)"</comment>
+  </data>
+  <data name="MoveTabToWindowCommandKey" xml:space="preserve">
+    <value>ടാബ് "{0}" വിൻഡോയിലേക്ക് നീക്കുക</value>
+    <comment>{0} will be replaced with a user-specified name of a window</comment>
+  </data>
+  <data name="MoveTabToNewWindowCommandKey" xml:space="preserve">
+    <value>ടാബ് പുതിയ വിൻഡോയിലേക്ക് നീക്കുക</value>
+  </data>
+  <data name="MoveTabDirectionForward" xml:space="preserve">
+    <value>മുന്നോട്ട് (വലത്തോട്ട്)</value>
+  </data>
+  <data name="MoveTabDirectionBackward" xml:space="preserve">
+    <value>പിന്നോട്ട് (ഇടത്തോട്ട്)</value>
+  </data>
+  <data name="CloseTabsAfterDefaultCommandKey" xml:space="preserve">
+    <value>നിലവിലെ ടാബിനു ശേഷമുള്ള എല്ലാ ടാബുകളും അടയ്ക്കുക</value>
+  </data>
+  <data name="CloseWindowCommandKey" xml:space="preserve">
+    <value>വിൻഡോ അടയ്ക്കുക</value>
+  </data>
+  <data name="OpenSystemMenuCommandKey" xml:space="preserve">
+    <value>സിസ്റ്റം മെനു തുറക്കുക</value>
+  </data>
+  <data name="CommandPromptDisplayName" xml:space="preserve">
+    <value>കമാൻഡ് പ്രോംപ്റ്റ്</value>
+    <comment>This is the name of "Command Prompt", as localized in Windows. The localization here should match the one in the Windows product for "Command Prompt"</comment>
+  </data>
+  <data name="CopyTextAsSingleLineCommandKey" xml:space="preserve">
+    <value>ടെക്സ്റ്റ് ഒറ്റ വരിയായി പകർത്തുക</value>
+  </data>
+  <data name="CopyTextCommandKey" xml:space="preserve">
+    <value>ടെക്സ്റ്റ് പകർത്തുക</value>
+  </data>
+  <data name="DecreaseFontSizeCommandKey" xml:space="preserve">
+    <value>ഫോണ്ട് വലുപ്പം കുറയ്ക്കുക</value>
+  </data>
+  <data name="DecreaseFontSizeWithAmountCommandKey" xml:space="preserve">
+    <value>ഫോണ്ട് വലുപ്പം കുറയ്ക്കുക, അളവ്: {0}</value>
+    <comment>{0} will be replaced with a positive number</comment>
+  </data>
+  <data name="DirectionDown" xml:space="preserve">
+    <value>താഴോട്ട്</value>
+  </data>
+  <data name="DirectionLeft" xml:space="preserve">
+    <value>ഇടത്തോട്ട്</value>
+  </data>
+  <data name="DirectionRight" xml:space="preserve">
+    <value>വലത്തോട്ട്</value>
+  </data>
+  <data name="DirectionUp" xml:space="preserve">
+    <value>മുകളിലേക്ക്</value>
+  </data>
+  <data name="DirectionPrevious" xml:space="preserve">
+    <value>മുമ്പത്തേത്</value>
+  </data>
+  <data name="DuplicatePaneCommandKey" xml:space="preserve">
+    <value>പെയ്നിന്റെ തനിപ്പകർപ്പുണ്ടാക്കുക</value>
+  </data>
+  <data name="SplitUpCurrentProfileCommandName" xml:space="preserve">
+    <value>പെയ്ൻ വിഭജിക്കുക (നിലവിലെ പ്രൊഫൈൽ), split: up</value>
+    <comment>Command Palette action to split upward, always using the focused pane's profile, not the global default or configured split target. The suffix matches the generated command name and must remain literal. {Locked=", split: up"}</comment>
+  </data>
+  <data name="SplitDownCurrentProfileCommandName" xml:space="preserve">
+    <value>പെയ്ൻ വിഭജിക്കുക (നിലവിലെ പ്രൊഫൈൽ), split: down</value>
+    <comment>Command Palette action to split downward, always using the focused pane's profile, not the global default or configured split target. The suffix matches the generated command name and must remain literal. {Locked=", split: down"}</comment>
+  </data>
+  <data name="SplitLeftCurrentProfileCommandName" xml:space="preserve">
+    <value>പെയ്ൻ വിഭജിക്കുക (നിലവിലെ പ്രൊഫൈൽ), split: left</value>
+    <comment>Command Palette action to split leftward, always using the focused pane's profile, not the global default or configured split target. The suffix matches the generated command name and must remain literal. {Locked=", split: left"}</comment>
+  </data>
+  <data name="SplitRightCurrentProfileCommandName" xml:space="preserve">
+    <value>പെയ്ൻ വിഭജിക്കുക (നിലവിലെ പ്രൊഫൈൽ), split: right</value>
+    <comment>Command Palette action to split rightward, always using the focused pane's profile, not the global default or configured split target. The suffix matches the generated command name and must remain literal. {Locked=", split: right"}</comment>
+  </data>
+  <data name="DuplicateTabCommandKey" xml:space="preserve">
+    <value>ടാബിന്റെ തനിപ്പകർപ്പുണ്ടാക്കുക</value>
+  </data>
+  <data name="ExecuteCommandlineCommandKey" xml:space="preserve">
+    <value>ഈ വിൻഡോയിൽ "{0}" കമാൻഡ് ലൈൻ പ്രവർത്തിപ്പിക്കുക</value>
+    <comment>{0} will be replaced with a user-defined commandline</comment>
+  </data>
+  <data name="FindCommandKey" xml:space="preserve">
+    <value>കണ്ടെത്തുക</value>
+  </data>
+  <data name="FindNextCommandKey" xml:space="preserve">
+    <value>അടുത്ത തിരയൽ പൊരുത്തം കണ്ടെത്തുക</value>
+  </data>
+  <data name="FindPrevCommandKey" xml:space="preserve">
+    <value>മുമ്പത്തെ തിരയൽ പൊരുത്തം കണ്ടെത്തുക</value>
+  </data>
+  <data name="IncreaseFontSizeCommandKey" xml:space="preserve">
+    <value>ഫോണ്ട് വലുപ്പം കൂട്ടുക</value>
+  </data>
+  <data name="IncreaseFontSizeWithAmountCommandKey" xml:space="preserve">
+    <value>ഫോണ്ട് വലുപ്പം കൂട്ടുക, അളവ്: {0}</value>
+    <comment>{0} will be replaced with a positive number</comment>
+  </data>
+  <data name="MoveFocusCommandKey" xml:space="preserve">
+    <value>ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="MoveFocusWithArgCommandKey" xml:space="preserve">
+    <value>ഫോക്കസ് {0} നീക്കുക</value>
+    <comment>{0} will be replaced with one of the four directions "DirectionLeft", "DirectionRight", "DirectionUp", "DirectionDown"</comment>
+  </data>
+  <data name="MoveFocusToLastUsedPane" xml:space="preserve">
+    <value>അവസാനം ഉപയോഗിച്ച പെയ്നിലേക്ക് ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="MoveFocusNextInOrder" xml:space="preserve">
+    <value>ക്രമത്തിൽ അടുത്ത പെയ്നിലേക്ക് ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="MoveFocusPreviousInOrder" xml:space="preserve">
+    <value>ക്രമത്തിൽ മുമ്പത്തെ പെയ്നിലേക്ക് ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="MoveFocusFirstPane" xml:space="preserve">
+    <value>ആദ്യ പെയ്നിലേക്ക് ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="MoveFocusParentPane" xml:space="preserve">
+    <value>മാതൃപെയ്നിലേക്ക് ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="MoveFocusChildPane" xml:space="preserve">
+    <value>ഉപപെയ്നിലേക്ക് ഫോക്കസ് നീക്കുക</value>
+  </data>
+  <data name="SwapPaneCommandKey" xml:space="preserve">
+    <value>പെയ്ൻ പരസ്പരം മാറ്റുക</value>
+  </data>
+  <data name="SwapPaneWithArgCommandKey" xml:space="preserve">
+    <value>പെയ്ൻ {0} പരസ്പരം മാറ്റുക</value>
+    <comment>{0} will be replaced with one of the four directions "DirectionLeft", "DirectionRight", "DirectionUp", "DirectionDown"</comment>
+  </data>
+  <data name="SwapPaneToLastUsedPane" xml:space="preserve">
+    <value>അവസാനം ഉപയോഗിച്ച പെയ്നുമായി പരസ്പരം മാറ്റുക</value>
+  </data>
+  <data name="SwapPaneNextInOrder" xml:space="preserve">
+    <value>ക്രമത്തിൽ അടുത്ത പെയ്നുമായി പരസ്പരം മാറ്റുക</value>
+  </data>
+  <data name="SwapPanePreviousInOrder" xml:space="preserve">
+    <value>ക്രമത്തിൽ മുമ്പത്തെ പെയ്നുമായി പരസ്പരം മാറ്റുക</value>
+  </data>
+  <data name="SwapPaneFirstPane" xml:space="preserve">
+    <value>ആദ്യ പെയ്നുമായി പരസ്പരം മാറ്റുക</value>
+  </data>
+  <data name="NewTabCommandKey" xml:space="preserve">
+    <value>പുതിയ ടാബ്</value>
+  </data>
+  <data name="NewWindowCommandKey" xml:space="preserve">
+    <value>പുതിയ വിൻഡോ</value>
+  </data>
+  <data name="IdentifyWindowCommandKey" xml:space="preserve">
+    <value>വിൻഡോ തിരിച്ചറിയുക</value>
+  </data>
+  <data name="IdentifyWindowsCommandKey" xml:space="preserve">
+    <value>വിൻഡോകൾ തിരിച്ചറിയുക</value>
+  </data>
+  <data name="NextTabCommandKey" xml:space="preserve">
+    <value>അടുത്ത ടാബ്</value>
+  </data>
+  <data name="NextSidebarTabCommandKey" xml:space="preserve">
+    <value>സൈഡ്ബാറിൽ ദൃശ്യമാകുന്ന അടുത്ത ടാബ്</value>
+    <comment>Command that activates the next currently displayed open tab in the vertical sidebar, wrapping from last to first. Filtered-out tabs and recent-session history rows are skipped.</comment>
+  </data>
+  <data name="PrevSidebarTabCommandKey" xml:space="preserve">
+    <value>സൈഡ്ബാറിൽ ദൃശ്യമാകുന്ന മുമ്പത്തെ ടാബ്</value>
+    <comment>Command that activates the previous currently displayed open tab in the vertical sidebar, wrapping from first to last. Filtered-out tabs and recent-session history rows are skipped.</comment>
+  </data>
+  <data name="OpenBothSettingsFilesCommandKey" xml:space="preserve">
+    <value>ക്രമീകരണ ഫയലും സ്ഥിരസ്ഥിതി ക്രമീകരണ ഫയലും തുറക്കുക (JSON)</value>
+    <comment>{Locked="JSON"}. "JSON" is the extension of the file that will be opened.</comment>
+  </data>
+  <data name="OpenDefaultSettingsCommandKey" xml:space="preserve">
+    <value>സ്ഥിരസ്ഥിതി ക്രമീകരണ ഫയൽ തുറക്കുക (JSON)</value>
+    <comment>{Locked="JSON"}. "JSON" is the extension of the file that will be opened.</comment>
+  </data>
+  <data name="OpenNewTabDropdownCommandKey" xml:space="preserve">
+    <value>പുതിയ ടാബിന്റെ ഡ്രോപ്പ്ഡൗൺ തുറക്കുക</value>
+  </data>
+  <data name="OpenSettingsCommandKey" xml:space="preserve">
+    <value>ക്രമീകരണ ഫയൽ തുറക്കുക (JSON)</value>
+    <comment>{Locked="JSON"}. "JSON" is the extension of the file that will be opened.</comment>
+  </data>
+  <data name="SettingsFileOpenInExplorerCommandKey" xml:space="preserve">
+    <value>ക്രമീകരണ ഫയലിന്റെ ഡയറക്ടറി തുറക്കുക</value>
+  </data>
+  <data name="OpenTabColorPickerCommandKey" xml:space="preserve">
+    <value>ടാബിന്റെ നിറം സജ്ജമാക്കുക...</value>
+  </data>
+  <data name="PasteTextCommandKey" xml:space="preserve">
+    <value>ഒട്ടിക്കുക</value>
+  </data>
+  <data name="PrevTabCommandKey" xml:space="preserve">
+    <value>മുമ്പത്തെ ടാബ്</value>
+  </data>
+  <data name="RenameTabCommandKey" xml:space="preserve">
+    <value>ടാബിന്റെ പേര് "{0}" ആക്കുക</value>
+    <comment>{0} will be replaced with a user-defined string</comment>
+  </data>
+  <data name="ResetFontSizeCommandKey" xml:space="preserve">
+    <value>ഫോണ്ട് വലുപ്പം പുനഃസജ്ജമാക്കുക</value>
+  </data>
+  <data name="ResetTabColorCommandKey" xml:space="preserve">
+    <value>ടാബിന്റെ നിറം പുനഃസജ്ജമാക്കുക</value>
+  </data>
+  <data name="ResetTabNameCommandKey" xml:space="preserve">
+    <value>ടാബിന്റെ ശീർഷകം പുനഃസജ്ജമാക്കുക</value>
+  </data>
+  <data name="OpenTabRenamerCommandKey" xml:space="preserve">
+    <value>ടാബിന്റെ പേര് മാറ്റുക</value>
+  </data>
+  <data name="ResizePaneCommandKey" xml:space="preserve">
+    <value>പെയ്നിന്റെ വലുപ്പം മാറ്റുക</value>
+  </data>
+  <data name="ResizePaneWithArgCommandKey" xml:space="preserve">
+    <value>പെയ്നിന്റെ വലുപ്പം {0} മാറ്റുക</value>
+    <comment>{0} will be replaced with one of the four directions "DirectionLeft", "DirectionRight", "DirectionUp", or "DirectionDown"</comment>
+  </data>
+  <data name="ScrollDownCommandKey" xml:space="preserve">
+    <value>താഴേക്ക് സ്ക്രോൾ ചെയ്യുക</value>
+  </data>
+  <data name="ScrollDownSeveralRowsCommandKey" xml:space="preserve">
+    <value>{0} വരി താഴേക്ക് സ്ക്രോൾ ചെയ്യുക</value>
+    <comment>{0} will be replaced with the number of lines to scroll"</comment>
+  </data>
+  <data name="ScrollDownPageCommandKey" xml:space="preserve">
+    <value>ഒരു പേജ് താഴേക്ക് സ്ക്രോൾ ചെയ്യുക</value>
+  </data>
+  <data name="ScrollUpCommandKey" xml:space="preserve">
+    <value>മുകളിലേക്ക് സ്ക്രോൾ ചെയ്യുക</value>
+  </data>
+  <data name="ScrollUpSeveralRowsCommandKey" xml:space="preserve">
+    <value>{0} വരി മുകളിലേക്ക് സ്ക്രോൾ ചെയ്യുക</value>
+    <comment>{0} will be replaced with the number of lines to scroll"</comment>
+  </data>
+  <data name="ScrollUpPageCommandKey" xml:space="preserve">
+    <value>ഒരു പേജ് മുകളിലേക്ക് സ്ക്രോൾ ചെയ്യുക</value>
+  </data>
+  <data name="ScrollToTopCommandKey" xml:space="preserve">
+    <value>ചരിത്രത്തിന്റെ തുടക്കത്തിലേക്ക് സ്ക്രോൾ ചെയ്യുക</value>
+  </data>
+  <data name="ScrollToBottomCommandKey" xml:space="preserve">
+    <value>ചരിത്രത്തിന്റെ അവസാനത്തിലേക്ക് സ്ക്രോൾ ചെയ്യുക</value>
+  </data>
+  <data name="ScrollToPreviousMarkCommandKey" xml:space="preserve">
+    <value>മുമ്പത്തെ അടയാളത്തിലേക്ക് സ്ക്രോൾ ചെയ്യുക</value>
+  </data>
+  <data name="ScrollToNextMarkCommandKey" xml:space="preserve">
+    <value>അടുത്ത അടയാളത്തിലേക്ക് സ്ക്രോൾ ചെയ്യുക</value>
+  </data>
+  <data name="ScrollToFirstMarkCommandKey" xml:space="preserve">
+    <value>ആദ്യ അടയാളത്തിലേക്ക് സ്ക്രോൾ ചെയ്യുക</value>
+  </data>
+  <data name="ScrollToLastMarkCommandKey" xml:space="preserve">
+    <value>അവസാന അടയാളത്തിലേക്ക് സ്ക്രോൾ ചെയ്യുക</value>
+  </data>
+  <data name="AddMarkCommandKey" xml:space="preserve">
+    <value>സ്ക്രോൾ അടയാളം ചേർക്കുക</value>
+  </data>
+  <data name="AddMarkWithColorCommandKey" xml:space="preserve">
+    <value>സ്ക്രോൾ അടയാളം ചേർക്കുക, color:{0}</value>
+    <comment>{Locked="color"}. "color" is a literal parameter name that shouldn't be translated. {0} will be replaced with a color in hexadecimal format, like `#123456`</comment>
+  </data>
+  <data name="ClearMarkCommandKey" xml:space="preserve">
+    <value>അടയാളം മായ്ക്കുക</value>
+  </data>
+  <data name="ClearAllMarksCommandKey" xml:space="preserve">
+    <value>എല്ലാ അടയാളങ്ങളും മായ്ക്കുക</value>
+  </data>
+  <data name="SendInputCommandKey" xml:space="preserve">
+    <value>ഇൻപുട്ട് അയയ്ക്കുക: "{0}"</value>
+    <comment>{0} will be replaced with a string of input as defined by the user</comment>
+  </data>
+  <data name="SetColorSchemeCommandKey" xml:space="preserve">
+    <value>വർണ്ണപദ്ധതി {0} ആയി സജ്ജമാക്കുക</value>
+    <comment>{0} will be replaced with the name of a color scheme as defined by the user.</comment>
+  </data>
+  <data name="SetTabColorCommandKey" xml:space="preserve">
+    <value>ടാബിന്റെ നിറം {0} ആയി സജ്ജമാക്കുക</value>
+    <comment>{0} will be replaced with a color, displayed in hexadecimal (#RRGGBB) notation.</comment>
+  </data>
+  <data name="SplitHorizontalCommandKey" xml:space="preserve">
+    <value>പെയ്ൻ തിരശ്ചീനമായി വിഭജിക്കുക</value>
+  </data>
+  <data name="MovePaneCommandKey" xml:space="preserve">
+    <value>പെയ്ൻ നീക്കുക</value>
+  </data>
+  <data name="MovePaneToNewWindowCommandKey" xml:space="preserve">
+    <value>പെയ്ൻ പുതിയ വിൻഡോയിലേക്ക് നീക്കുക</value>
+  </data>
+  <data name="SplitPaneCommandKey" xml:space="preserve">
+    <value>പെയ്ൻ വിഭജിക്കുക</value>
+  </data>
+  <data name="SplitVerticalCommandKey" xml:space="preserve">
+    <value>പെയ്ൻ ലംബമായി വിഭജിക്കുക</value>
+  </data>
+  <data name="SwitchToTabCommandKey" xml:space="preserve">
+    <value>ടാബിലേക്ക് മാറുക</value>
+  </data>
+  <data name="SwitchToLastTabCommandKey" xml:space="preserve">
+    <value>അവസാന ടാബിലേക്ക് മാറുക</value>
+  </data>
+  <data name="TabSearchCommandKey" xml:space="preserve">
+    <value>ടാബ് തിരയുക...</value>
+  </data>
+  <data name="ToggleAlwaysOnTopCommandKey" xml:space="preserve">
+    <value>എപ്പോഴും മുകളിൽ കാണിക്കുന്ന മോഡ് മാറ്റുക</value>
+  </data>
+  <data name="ToggleCommandPaletteCommandKey" xml:space="preserve">
+    <value>കമാൻഡ് പാലറ്റ് കാണിക്കുക/മറയ്ക്കുക</value>
+  </data>
+  <data name="ShowProtocolInfoCommandKey" xml:space="preserve">
+    <value>Terminal Protocol വിവരങ്ങൾ കാണിക്കുക</value>
+    <comment>{Locked="Terminal Protocol"}</comment>
+  </data>
+  <data name="SuggestionsCommandKey" xml:space="preserve">
+    <value>നിർദ്ദേശങ്ങൾ തുറക്കുക</value>
+  </data>
+  <data name="ToggleCommandPaletteCommandLineModeCommandKey" xml:space="preserve">
+    <value>കമാൻഡ് ലൈൻ മോഡിൽ കമാൻഡ് പാലറ്റ് കാണിക്കുക/മറയ്ക്കുക</value>
+  </data>
+  <data name="ToggleCommandPaletteAgentDelegationModeCommandKey" xml:space="preserve">
+    <value>ഏജന്റിന് ഏൽപ്പിക്കുന്ന മോഡിൽ കമാൻഡ് പാലറ്റ് കാണിക്കുക/മറയ്ക്കുക</value>
+  </data>
+  <data name="ToggleFocusModeCommandKey" xml:space="preserve">
+    <value>ഫോക്കസ് മോഡ് മാറ്റുക</value>
+    <comment>"Focus mode" is a mode with minimal UI elements, for a distraction-free experience</comment>
+  </data>
+  <data name="EnableFocusModeCommandKey" xml:space="preserve">
+    <value>ഫോക്കസ് മോഡ് പ്രവർത്തനക്ഷമമാക്കുക</value>
+  </data>
+  <data name="DisableFocusModeCommandKey" xml:space="preserve">
+    <value>ഫോക്കസ് മോഡ് പ്രവർത്തനരഹിതമാക്കുക</value>
+  </data>
+  <data name="ToggleFullscreenCommandKey" xml:space="preserve">
+    <value>പൂർണ്ണസ്ക്രീൻ മാറ്റുക</value>
+  </data>
+  <data name="EnableFullScreenCommandKey" xml:space="preserve">
+    <value>പൂർണ്ണസ്ക്രീൻ പ്രവർത്തനക്ഷമമാക്കുക</value>
+  </data>
+  <data name="DisableFullScreenCommandKey" xml:space="preserve">
+    <value>പൂർണ്ണസ്ക്രീൻ പ്രവർത്തനരഹിതമാക്കുക</value>
+  </data>
+  <data name="EnableMaximizedCommandKey" xml:space="preserve">
+    <value>വിൻഡോ പരമാവധി വലുതാക്കുക</value>
+  </data>
+  <data name="DisableMaximizedCommandKey" xml:space="preserve">
+    <value>പരമാവധി വലുതാക്കിയ വിൻഡോ പഴയ വലുപ്പത്തിലാക്കുക</value>
+  </data>
+  <data name="ToggleSplitOrientationCommandKey" xml:space="preserve">
+    <value>പെയ്ൻ വിഭജനത്തിന്റെ ദിശ മാറ്റുക</value>
+  </data>
+  <data name="TogglePaneZoomCommandKey" xml:space="preserve">
+    <value>പെയ്ൻ സൂം മാറ്റുക</value>
+  </data>
+  <data name="TogglePaneVisibilityCommandKey" xml:space="preserve">
+    <value>പെയ്ൻ കാണിക്കുക/മറയ്ക്കുക</value>
+  </data>
+  <data name="ToggleSidebarCommandKey" xml:space="preserve">
+    <value>സൈഡ്ബാർ കാണിക്കുക/മറയ്ക്കുക</value>
+    <comment>A command that shows or collapses the vertical tabs sidebar.</comment>
+  </data>
+  <data name="ToggleSidebarAgentsOnlyCommandKey" xml:space="preserve">
+    <value>സൈഡ്ബാറിലെ ഏജന്റുകൾ മാത്രം എന്ന ഫിൽട്ടർ മാറ്റുക</value>
+    <comment>Command that toggles whether the sidebar shows only open AI-agent tabs. It does not change the independent Recent agent sessions option. Global sidebar search includes all tabs regardless of this preference.</comment>
+  </data>
+  <data name="ToggleSidebarRecentAgentSessionsCommandKey" xml:space="preserve">
+    <value>സൈഡ്ബാറിലെ സമീപകാല ഏജന്റ് സെഷനുകൾ കാണിക്കുക/മറയ്ക്കുക</value>
+    <comment>Command that toggles the Recent agent sessions section in the sidebar without changing the independent Agents only filter. Recent sessions are also included while a global search query is present.</comment>
+  </data>
+  <data name="TogglePaneReadOnlyCommandKey" xml:space="preserve">
+    <value>പെയ്നിന്റെ വായിക്കാൻ മാത്രം മോഡ് മാറ്റുക</value>
+  </data>
+  <data name="EnablePaneReadOnlyCommandKey" xml:space="preserve">
+    <value>പെയ്നിന്റെ വായിക്കാൻ മാത്രം മോഡ് പ്രവർത്തനക്ഷമമാക്കുക</value>
+  </data>
+  <data name="DisablePaneReadOnlyCommandKey" xml:space="preserve">
+    <value>പെയ്നിന്റെ വായിക്കാൻ മാത്രം മോഡ് പ്രവർത്തനരഹിതമാക്കുക</value>
+  </data>
+  <data name="ToggleShaderEffectsCommandKey" xml:space="preserve">
+    <value>ടെർമിനൽ ദൃശ്യപ്രഭാവങ്ങൾ മാറ്റുക</value>
+  </data>
+  <data name="BreakIntoDebuggerCommandKey" xml:space="preserve">
+    <value>ഡീബഗറിൽ നിർത്തുക</value>
+  </data>
+  <data name="OpenSettingsUICommandKey" xml:space="preserve">
+    <value>ക്രമീകരണങ്ങൾ തുറക്കുക</value>
+  </data>
+  <data name="RenameWindowCommandKey" xml:space="preserve">
+    <value>വിൻഡോയുടെ പേര് "{0}" ആക്കുക</value>
+    <comment>{0} will be replaced with a user-defined string</comment>
+  </data>
+  <data name="ResetWindowNameCommandKey" xml:space="preserve">
+    <value>വിൻഡോയുടെ പേര് പുനഃസജ്ജമാക്കുക</value>
+  </data>
+  <data name="OpenWorkspaceCommandKey" xml:space="preserve">
+    <value>"{0}" വർക്ക്‌സ്‌പേസ് തുറക്കുക</value>
+    <comment>{0} will be replaced with the workspace name</comment>
+  </data>
+  <data name="OpenWorkspaceDefaultCommandKey" xml:space="preserve">
+    <value>വർക്ക്‌സ്‌പേസ് തുറക്കുക</value>
+  </data>
+  <data name="OpenWindowRenamerCommandKey" xml:space="preserve">
+    <value>വിൻഡോയുടെ പേര് മാറ്റുക...</value>
+  </data>
+  <data name="DisplayWorkingDirectoryCommandKey" xml:space="preserve">
+    <value>ടെർമിനലിന്റെ നിലവിലെ പ്രവർത്തന ഡയറക്ടറി കാണിക്കുക</value>
+  </data>
+  <data name="GlobalSummonCommandKey" xml:space="preserve">
+    <value>ടെർമിനൽ വിൻഡോ കാണിക്കുക/മറയ്ക്കുക</value>
+  </data>
+  <data name="QuakeModeCommandKey" xml:space="preserve">
+    <value>Quake വിൻഡോ കാണിക്കുക/മറയ്ക്കുക</value>
+    <comment>Quake is a well-known computer game and isn't related to earthquakes, etc. See https://en.wikipedia.org/wiki/Quake_(video_game)</comment>
+  </data>
+  <data name="FocusPaneCommandKey" xml:space="preserve">
+    <value>{0} പെയ്നിൽ ഫോക്കസ് ചെയ്യുക</value>
+    <comment>{0} will be replaced with a user-specified number</comment>
+  </data>
+  <data name="ExportBufferToPathCommandKey" xml:space="preserve">
+    <value>ടെക്സ്റ്റ് {0}-ലേക്ക് കയറ്റുമതിചെയ്യുക</value>
+    <comment>{0} will be replaced with a user-specified file path</comment>
+  </data>
+  <data name="ExportBufferCommandKey" xml:space="preserve">
+    <value>ടെക്സ്റ്റ് കയറ്റുമതിചെയ്യുക</value>
+  </data>
+  <data name="ClearAllCommandKey" xml:space="preserve">
+    <value>ബഫർ മായ്ക്കുക</value>
+    <comment>A command to clear the entirety of the Terminal output buffer</comment>
+  </data>
+  <data name="ClearViewportCommandKey" xml:space="preserve">
+    <value>വ്യൂപോർട്ട് മായ്ക്കുക</value>
+    <comment>A command to clear the active viewport of the Terminal</comment>
+  </data>
+  <data name="ClearScrollbackCommandKey" xml:space="preserve">
+    <value>സ്ക്രോൾബാക്ക് മായ്ക്കുക</value>
+    <comment>A command to clear the part of the buffer above the viewport</comment>
+  </data>
+  <data name="DefaultWindowsConsoleName" xml:space="preserve">
+    <value>Windows തീരുമാനിക്കട്ടെ</value>
+    <comment>This is the default option if a user doesn't choose to override Microsoft's choice of a Terminal.</comment>
+  </data>
+  <data name="InboxWindowsConsoleAuthor" xml:space="preserve">
+    <value>Microsoft Corporation</value>
+    <comment>Paired with `InboxWindowsConsoleName`, this is the application author... which is us: Microsoft.</comment>
+  </data>
+  <data name="InboxWindowsConsoleName" xml:space="preserve">
+    <value>Windows കൺസോൾ ഹോസ്റ്റ്</value>
+    <comment>Name describing the usage of the classic windows console as the terminal UI. (`conhost.exe`)</comment>
+  </data>
+  <data name="QuitCommandKey" xml:space="preserve">
+    <value>ടെർമിനലിൽ നിന്ന് പുറത്തുകടക്കുക</value>
+  </data>
+  <data name="SetOpacityParentCommandName" xml:space="preserve">
+    <value>പശ്ചാത്തലത്തിന്റെ അതാര്യത സജ്ജമാക്കുക...</value>
+  </data>
+  <data name="IncreaseOpacityCommandKey" xml:space="preserve">
+    <value>പശ്ചാത്തലത്തിന്റെ അതാര്യത {0}% കൂട്ടുക</value>
+    <comment>A command to change how transparent the background of the window is</comment>
+  </data>
+  <data name="DecreaseOpacityCommandKey" xml:space="preserve">
+    <value>പശ്ചാത്തലത്തിന്റെ അതാര്യത {0}% കുറയ്ക്കുക</value>
+    <comment>A command to change how transparent the background of the window is</comment>
+  </data>
+  <data name="AdjustOpacityCommandKey" xml:space="preserve">
+    <value>പശ്ചാത്തലത്തിന്റെ അതാര്യത {0}% ആക്കുക</value>
+    <comment>A command to change how transparent the background of the window is</comment>
+  </data>
+  <data name="RestoreLastClosedCommandKey" xml:space="preserve">
+    <value>അവസാനം അടച്ച പെയ്നോ ടാബോ പുനഃസ്ഥാപിക്കുക</value>
+  </data>
+  <data name="SelectAllCommandKey" xml:space="preserve">
+    <value>എല്ലാ ടെക്സ്റ്റും തിരഞ്ഞെടുക്കുക</value>
+  </data>
+  <data name="MarkModeCommandKey" xml:space="preserve">
+    <value>അടയാളപ്പെടുത്തൽ മോഡ് മാറ്റുക</value>
+    <comment>A command that will toggle "mark mode". This is a mode in the application where the user can mark the text by selecting portions of the text.</comment>
+  </data>
+  <data name="ToggleBlockSelectionCommandKey" xml:space="preserve">
+    <value>ബ്ലോക്ക് തിരഞ്ഞെടുപ്പ് മാറ്റുക</value>
+  </data>
+  <data name="SwitchSelectionEndpointCommandKey" xml:space="preserve">
+    <value>തിരഞ്ഞെടുപ്പിന്റെ അറ്റം മാറ്റുക</value>
+  </data>
+  <data name="ColorSelection_allMatches" xml:space="preserve">
+    <value>എല്ലാ പൊരുത്തങ്ങളും</value>
+    <comment>This is used in the description of an action which changes the color of selected text, to indicate that not only the selected text will be colored, but also all matching text.</comment>
+  </data>
+  <data name="ColorSelection_fg_action" xml:space="preserve">
+    <value>തിരഞ്ഞെടുപ്പിന് നിറം നൽകുക, മുൻഭാഗം: {0}{1}</value>
+    <comment>This is the description of an action which changes the color of selected text. {0}: the color. {1}: empty string OR a clause indicating that all matching text will be colored (ColorSelection_allMatches).</comment>
+  </data>
+  <data name="ColorSelection_bg_action" xml:space="preserve">
+    <value>തിരഞ്ഞെടുപ്പിന് നിറം നൽകുക, പശ്ചാത്തലം: {0}{1}</value>
+    <comment>This is the description of an action which changes the background color of selected text. {0}: the color. {1}: empty string OR a clause indicating that all matching text will be colored (ColorSelection_allMatches).</comment>
+  </data>
+  <data name="ColorSelection_fg_bg_action" xml:space="preserve">
+    <value>തിരഞ്ഞെടുപ്പിന് നിറം നൽകുക, മുൻഭാഗം: {0}, പശ്ചാത്തലം: {1}{2}</value>
+    <comment>This is the description of an action which changes the color of selected text and the background. {0}: the foreground color. {1}: the background color. {2}: empty string OR a clause indicating that all matching text will be colored (ColorSelection_allMatches).</comment>
+  </data>
+  <data name="ColorSelection_default_action" xml:space="preserve">
+    <value>തിരഞ്ഞെടുപ്പിന് നിറം നൽകുക, (സ്ഥിരസ്ഥിതി മുൻഭാഗം/പശ്ചാത്തലം){0}</value>
+    <comment>This is the description of an action which changes the color of selected text and the background to the default colors. {0}: empty string OR a clause indicating that all matching text will be colored (ColorSelection_allMatches).</comment>
+  </data>
+  <data name="ColorSelection_defaultColor" xml:space="preserve">
+    <value>[സ്ഥിരസ്ഥിതി]</value>
+    <comment>This is used in the description of an action which changes the color of selected text, as a placeholder for a color, to indicate that the default (foreground or background) color will be used.</comment>
+  </data>
+  <data name="ColorSelection_Black" xml:space="preserve">
+    <value>കറുപ്പ്</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_Red" xml:space="preserve">
+    <value>ചുവപ്പ്</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_Green" xml:space="preserve">
+    <value>പച്ച</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_Yellow" xml:space="preserve">
+    <value>മഞ്ഞ</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_Blue" xml:space="preserve">
+    <value>നീല</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_Purple" xml:space="preserve">
+    <value>പർപ്പിൾ</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_Cyan" xml:space="preserve">
+    <value>സയൻ</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_White" xml:space="preserve">
+    <value>വെള്ള</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightBlack" xml:space="preserve">
+    <value>തിളങ്ങുന്ന കറുപ്പ്</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightRed" xml:space="preserve">
+    <value>തിളങ്ങുന്ന ചുവപ്പ്</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightGreen" xml:space="preserve">
+    <value>തിളങ്ങുന്ന പച്ച</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightYellow" xml:space="preserve">
+    <value>തിളങ്ങുന്ന മഞ്ഞ</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightBlue" xml:space="preserve">
+    <value>തിളങ്ങുന്ന നീല</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightPurple" xml:space="preserve">
+    <value>തിളങ്ങുന്ന പർപ്പിൾ</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightCyan" xml:space="preserve">
+    <value>തിളങ്ങുന്ന സയൻ</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightWhite" xml:space="preserve">
+    <value>തിളങ്ങുന്ന വെള്ള</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ExpandSelectionToWordCommandKey" xml:space="preserve">
+    <value>തിരഞ്ഞെടുപ്പ് വാക്കിലേക്ക് വിപുലീകരിക്കുക</value>
+  </data>
+  <data name="ShowContextMenuCommandKey" xml:space="preserve">
+    <value>സന്ദർഭ മെനു കാണിക്കുക</value>
+  </data>
+  <data name="CloseOtherPanesCommandKey" xml:space="preserve">
+    <value>മറ്റെല്ലാ പെയ്നുകളും അടയ്ക്കുക</value>
+  </data>
+  <data name="ToggleBroadcastInputCommandKey" xml:space="preserve">
+    <value>എല്ലാ പെയ്നുകളിലേക്കുമുള്ള ഇൻപുട്ട് പ്രക്ഷേപണം മാറ്റുക</value>
+    <comment>When enabled, input will go to all panes in this tab simultaneously</comment>
+  </data>
+  <data name="RestartConnectionKey" xml:space="preserve">
+    <value>സെഷൻ പുനരാരംഭിക്കുക</value>
+  </data>
+  <data name="OpenScratchpadKey" xml:space="preserve">
+    <value>സ്ക്രാച്ച്പാഡ് തുറക്കുക</value>
+  </data>
+  <data name="SelectOutputNextCommandKey" xml:space="preserve">
+    <value>അടുത്ത കമാൻഡ് ഔട്ട്പുട്ട് തിരഞ്ഞെടുക്കുക</value>
+  </data>
+  <data name="SelectOutputPreviousCommandKey" xml:space="preserve">
+    <value>മുമ്പത്തെ കമാൻഡ് ഔട്ട്പുട്ട് തിരഞ്ഞെടുക്കുക</value>
+  </data>
+  <data name="SelectCommandNextCommandKey" xml:space="preserve">
+    <value>അടുത്ത കമാൻഡ് തിരഞ്ഞെടുക്കുക</value>
+  </data>
+  <data name="SelectCommandPreviousCommandKey" xml:space="preserve">
+    <value>മുമ്പത്തെ കമാൻഡ് തിരഞ്ഞെടുക്കുക</value>
+  </data>
+  <data name="SearchForTextCommandKey" xml:space="preserve">
+    <value>{0} തിരയുക</value>
+    <comment>{0} will be replaced with a user-specified URL to a web page</comment>
+  </data>
+  <data name="SearchWebCommandKey" xml:space="preserve">
+    <value>തിരഞ്ഞെടുത്ത ടെക്സ്റ്റിനായി വെബിൽ തിരയുക</value>
+    <comment>This will open a web browser to search for some user-selected text</comment>
+  </data>
+  <data name="OpenAboutCommandKey" xml:space="preserve">
+    <value>വിവരങ്ങളുടെ ഡയലോഗ് തുറക്കുക</value>
+    <comment>This will open the "about" dialog, to display version info and other documentation</comment>
+  </data>
+  <data name="BugReportCommandKey" xml:space="preserve">
+    <value>ബഗ് റിപ്പോർട്ടുചെയ്യുക (ലോഗുകൾ ശേഖരിക്കുക)</value>
+    <comment>Command palette entry that collects diagnostic log files into a zip archive on the user's Desktop, for attaching to a bug report.</comment>
+  </data>
+  <data name="SaveSnippetNamePrefix" xml:space="preserve">
+    <value>സ്നിപ്പറ്റ് സംരക്ഷിക്കുക</value>
+  </data>
+  <data name="QuickFixCommandKey" xml:space="preserve">
+    <value>ദ്രുതപരിഹാര മെനു തുറക്കുക</value>
+  </data>
+  <data name="OpenCWDCommandKey" xml:space="preserve">
+    <value>നിലവിലെ പ്രവർത്തന ഡയറക്ടറി തുറക്കുക</value>
+  </data>
+  <data name="OpenAgentPaneCommandKey" xml:space="preserve">
+    <value>AI അസിസ്റ്റന്റ് കാണിക്കുക/മറയ്ക്കുക</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="FocusAgentPaneCommandKey" xml:space="preserve">
+    <value>AI അസിസ്റ്റന്റ് പെയ്നിൽ ഫോക്കസ് ചെയ്യുക</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="OpenAgentSessionsCommandKey" xml:space="preserve">
+    <value>AI അസിസ്റ്റന്റ് സെഷനുകളുടെ പട്ടിക തുറക്കുക</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="TriggerAutofixCommandKey" xml:space="preserve">
+    <value>സ്വയമേവയുള്ള പരിഹാരം ആരംഭിക്കുക</value>
+  </data>
+  <data name="WorkspacesCommandKey" xml:space="preserve">
+    <value>വർക്ക്‌സ്‌പേസുകൾ...</value>
+  </data>
+  <data name="CloseTab" xml:space="preserve">
+    <value>ടാബ് അടയ്ക്കുക</value>
+  </data>
+  <data name="SendInput" xml:space="preserve">
+    <value>ഇൻപുട്ട് അയയ്ക്കുക</value>
+  </data>
+  <data name="SetFocusMode" xml:space="preserve">
+    <value>ഫോക്കസ് മോഡ് സജ്ജമാക്കുക</value>
+  </data>
+  <data name="SetFullScreen" xml:space="preserve">
+    <value>പൂർണ്ണസ്ക്രീൻ സജ്ജമാക്കുക</value>
+  </data>
+  <data name="SetMaximized" xml:space="preserve">
+    <value>പരമാവധി വലുപ്പം സജ്ജമാക്കുക</value>
+  </data>
+  <data name="SetColorScheme" xml:space="preserve">
+    <value>വർണ്ണപദ്ധതി സജ്ജമാക്കുക</value>
+  </data>
+  <data name="CloseOtherTabs" xml:space="preserve">
+    <value>മറ്റു ടാബുകൾ അടയ്ക്കുക</value>
+  </data>
+  <data name="CloseTabsAfter" xml:space="preserve">
+    <value>ശേഷമുള്ള ടാബുകൾ അടയ്ക്കുക</value>
+  </data>
+  <data name="MoveTab" xml:space="preserve">
+    <value>ടാബ് നീക്കുക</value>
+  </data>
+  <data name="FindMatch" xml:space="preserve">
+    <value>പൊരുത്തം കണ്ടെത്തുക</value>
+  </data>
+  <data name="SearchForText" xml:space="preserve">
+    <value>ടെക്സ്റ്റിനായി തിരയുക</value>
+  </data>
+  <data name="FocusPane" xml:space="preserve">
+    <value>പെയ്നിൽ ഫോക്കസ് ചെയ്യുക</value>
+  </data>
+  <data name="ExportBuffer" xml:space="preserve">
+    <value>ബഫർ കയറ്റുമതിചെയ്യുക</value>
+  </data>
+  <data name="ClearBuffer" xml:space="preserve">
+    <value>ബഫർ മായ്ക്കുക</value>
+  </data>
+  <data name="MultipleActions" xml:space="preserve">
+    <value>ഒന്നിലധികം പ്രവർത്തനങ്ങൾ</value>
+  </data>
+  <data name="AdjustOpacity" xml:space="preserve">
+    <value>അതാര്യത ക്രമീകരിക്കുക</value>
+  </data>
+  <data name="SelectCommand" xml:space="preserve">
+    <value>കമാൻഡ് തിരഞ്ഞെടുക്കുക</value>
+  </data>
+  <data name="SelectOutput" xml:space="preserve">
+    <value>ഔട്ട്പുട്ട് തിരഞ്ഞെടുക്കുക</value>
+  </data>
+  <data name="Suggestions" xml:space="preserve">
+    <value>നിർദ്ദേശങ്ങൾ</value>
+  </data>
+  <data name="ColorSelection" xml:space="preserve">
+    <value>തിരഞ്ഞെടുപ്പിന് നിറം നൽകുക</value>
+  </data>
+  <data name="WslDistroGeneratorDisplayName" xml:space="preserve">
+    <value>WSL വിതരണ പ്രൊഫൈൽ ജനറേറ്റർ</value>
+    <comment>The display name of a dynamic profile generator for WSL distros</comment>
+  </data>
+  <data name="PowershellCoreProfileGeneratorDisplayName" xml:space="preserve">
+    <value>PowerShell പ്രൊഫൈൽ ജനറേറ്റർ</value>
+    <comment>The display name of a dynamic profile generator for PowerShell</comment>
+  </data>
+  <data name="AzureCloudShellGeneratorDisplayName" xml:space="preserve">
+    <value>Azure Cloud Shell പ്രൊഫൈൽ ജനറേറ്റർ</value>
+    <comment>The display name of a dynamic profile generator for Azure Cloud Shell</comment>
+  </data>
+  <data name="VisualStudioGeneratorDisplayName" xml:space="preserve">
+    <value>Visual Studio പ്രൊഫൈൽ ജനറേറ്റർ</value>
+    <comment>The display name of a dynamic profile generator for Visual Studio</comment>
+  </data>
+  <data name="SshHostGeneratorDisplayName" xml:space="preserve">
+    <value>SSH ഹോസ്റ്റ് പ്രൊഫൈൽ ജനറേറ്റർ</value>
+    <comment>The display name of a dynamic profile generator for SSH hosts</comment>
+  </data>
+  <data name="DismissSelectionActionArgumentLocalized" xml:space="preserve">
+    <value>തിരഞ്ഞെടുപ്പ് ഒഴിവാക്കുക</value>
+  </data>
+  <data name="SingleLineActionArgumentLocalized" xml:space="preserve">
+    <value>ഒറ്റ വരി</value>
+  </data>
+  <data name="WithControlSequencesActionArgumentLocalized" xml:space="preserve">
+    <value>നിയന്ത്രണ സീക്വൻസുകളോടെ</value>
+  </data>
+  <data name="CopyFormattingActionArgumentLocalized" xml:space="preserve">
+    <value>ഫോർമാറ്റിംഗ് പകർത്തുക</value>
+  </data>
+  <data name="TabIndexActionArgumentLocalized" xml:space="preserve">
+    <value>ടാബ് സൂചിക</value>
+  </data>
+  <data name="WindowActionArgumentLocalized" xml:space="preserve">
+    <value>വിൻഡോ</value>
+  </data>
+  <data name="ResizeDirectionActionArgumentLocalized" xml:space="preserve">
+    <value>വലുപ്പം മാറ്റേണ്ട ദിശ</value>
+  </data>
+  <data name="FocusDirectionActionArgumentLocalized" xml:space="preserve">
+    <value>ഫോക്കസ് ദിശ</value>
+  </data>
+  <data name="DirectionActionArgumentLocalized" xml:space="preserve">
+    <value>ദിശ</value>
+  </data>
+  <data name="DeltaActionArgumentLocalized" xml:space="preserve">
+    <value>വ്യത്യാസം</value>
+  </data>
+  <data name="InputActionArgumentLocalized" xml:space="preserve">
+    <value>ഇൻപുട്ട്</value>
+  </data>
+  <data name="TargetActionArgumentLocalized" xml:space="preserve">
+    <value>ലക്ഷ്യം</value>
+  </data>
+  <data name="IsFocusModeActionArgumentLocalized" xml:space="preserve">
+    <value>ഫോക്കസ് മോഡിലാണോ</value>
+  </data>
+  <data name="IsMaximizedActionArgumentLocalized" xml:space="preserve">
+    <value>പരമാവധി വലുതാക്കിയിട്ടുണ്ടോ</value>
+  </data>
+  <data name="IsFullScreenActionArgumentLocalized" xml:space="preserve">
+    <value>പൂർണ്ണസ്ക്രീനിലാണോ</value>
+  </data>
+  <data name="SchemeNameActionArgumentLocalized" xml:space="preserve">
+    <value>പദ്ധതിയുടെ പേര്</value>
+  </data>
+  <data name="TabColorActionArgumentLocalized" xml:space="preserve">
+    <value>ടാബിന്റെ നിറം</value>
+  </data>
+  <data name="TitleActionArgumentLocalized" xml:space="preserve">
+    <value>ശീർഷകം</value>
+  </data>
+  <data name="CommandlineActionArgumentLocalized" xml:space="preserve">
+    <value>കമാൻഡ് ലൈൻ</value>
+  </data>
+  <data name="IndexActionArgumentLocalized" xml:space="preserve">
+    <value>സൂചിക</value>
+  </data>
+  <data name="RowsToScrollActionArgumentLocalized" xml:space="preserve">
+    <value>സ്ക്രോൾ ചെയ്യേണ്ട വരികൾ</value>
+  </data>
+  <data name="ColorActionArgumentLocalized" xml:space="preserve">
+    <value>നിറം</value>
+  </data>
+  <data name="LaunchModeActionArgumentLocalized" xml:space="preserve">
+    <value>ആരംഭ മോഡ്</value>
+  </data>
+  <data name="NameActionArgumentLocalized" xml:space="preserve">
+    <value>പേര്</value>
+  </data>
+  <data name="KeyChordActionArgumentLocalized" xml:space="preserve">
+    <value>കീ സംയോജനം</value>
+  </data>
+  <data name="SourceActionArgumentLocalized" xml:space="preserve">
+    <value>ഉറവിടം</value>
+  </data>
+  <data name="UseCommandlineActionArgumentLocalized" xml:space="preserve">
+    <value>കമാൻഡ് ലൈൻ ഉപയോഗിക്കുക</value>
+  </data>
+  <data name="SwitcherModeActionArgumentLocalized" xml:space="preserve">
+    <value>മാറ്റൽ മോഡ്</value>
+  </data>
+  <data name="QueryUrlActionArgumentLocalized" xml:space="preserve">
+    <value>അന്വേഷണ URL</value>
+  </data>
+  <data name="DesktopActionArgumentLocalized" xml:space="preserve">
+    <value>ഡെസ്ക്ടോപ്പ്</value>
+  </data>
+  <data name="MonitorActionArgumentLocalized" xml:space="preserve">
+    <value>മോണിറ്റർ</value>
+  </data>
+  <data name="ToggleVisibilityActionArgumentLocalized" xml:space="preserve">
+    <value>ദൃശ്യത മാറ്റുക</value>
+  </data>
+  <data name="DropdownDurationActionArgumentLocalized" xml:space="preserve">
+    <value>ഡ്രോപ്പ്ഡൗൺ ദൈർഘ്യം</value>
+  </data>
+  <data name="IdActionArgumentLocalized" xml:space="preserve">
+    <value>ഐഡി</value>
+  </data>
+  <data name="PathActionArgumentLocalized" xml:space="preserve">
+    <value>പാത</value>
+  </data>
+  <data name="ClearActionArgumentLocalized" xml:space="preserve">
+    <value>മായ്ക്കുക</value>
+  </data>
+  <data name="OpacityActionArgumentLocalized" xml:space="preserve">
+    <value>അതാര്യത</value>
+  </data>
+  <data name="RelativeActionArgumentLocalized" xml:space="preserve">
+    <value>ആപേക്ഷികം</value>
+  </data>
+  <data name="ForegroundActionArgumentLocalized" xml:space="preserve">
+    <value>മുൻഭാഗം</value>
+  </data>
+  <data name="BackgroundActionArgumentLocalized" xml:space="preserve">
+    <value>പശ്ചാത്തലം</value>
+  </data>
+  <data name="MatchModeActionArgumentLocalized" xml:space="preserve">
+    <value>പൊരുത്ത മോഡ്</value>
+  </data>
+  <data name="StartingDirectoryActionArgumentLocalized" xml:space="preserve">
+    <value>ആരംഭ ഡയറക്ടറി</value>
+  </data>
+  <data name="TabTitleActionArgumentLocalized" xml:space="preserve">
+    <value>ടാബിന്റെ ശീർഷകം</value>
+  </data>
+  <data name="ProfileIndexActionArgumentLocalized" xml:space="preserve">
+    <value>പ്രൊഫൈൽ സൂചിക</value>
+  </data>
+  <data name="ProfileActionArgumentLocalized" xml:space="preserve">
+    <value>പ്രൊഫൈൽ</value>
+  </data>
+  <data name="SuppressApplicationTitleActionArgumentLocalized" xml:space="preserve">
+    <value>ആപ്ലിക്കേഷൻ ശീർഷകം തടയുക</value>
+  </data>
+  <data name="ColorSchemeActionArgumentLocalized" xml:space="preserve">
+    <value>വർണ്ണപദ്ധതി</value>
+  </data>
+  <data name="ElevateActionArgumentLocalized" xml:space="preserve">
+    <value>ഉയർന്ന അനുമതികളോടെ പ്രവർത്തിപ്പിക്കുക</value>
+  </data>
+  <data name="ReloadEnvironmentVariablesActionArgumentLocalized" xml:space="preserve">
+    <value>എൻവയോൺമെന്റ് വേരിയബിളുകൾ വീണ്ടും ലോഡ് ചെയ്യുക</value>
+  </data>
+  <data name="SplitDirectionActionArgumentLocalized" xml:space="preserve">
+    <value>വിഭജനദിശ</value>
+  </data>
+  <data name="SplitModeActionArgumentLocalized" xml:space="preserve">
+    <value>വിഭജന മോഡ്</value>
+  </data>
+  <data name="SplitSizeActionArgumentLocalized" xml:space="preserve">
+    <value>വിഭജന വലുപ്പം</value>
+  </data>
+  <data name="PromptActionArgumentLocalized" xml:space="preserve">
+    <value>പ്രോംപ്റ്റ്</value>
+  </data>
+  <data name="OpenBackgroundAgentCommandKey" xml:space="preserve">
+    <value>പശ്ചാത്തല ഏജന്റിനെ പുതിയ ടാബിൽ തുറക്കുക</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentProfileGeneratorDisplayName" xml:space="preserve">
+    <value>AI ഏജന്റുകൾ</value>
+    <comment>Display name of the native AI agent profile generator source shown in Settings &gt; Extensions. This source generates profiles for installed native AI agent command-line applications.</comment>
+  </data>
+</root>

@@ -3,7 +3,11 @@
 
 This repository's dependencies come from NuGet, vcpkg, and the vendored `oss/` tree, and are restored automatically by the build.
 
-OpenConsole.slnx may be built from within Visual Studio or from the command-line using a set of convenience scripts & tools in the **/tools** directory:
+OpenConsole.slnx may be built from within Visual Studio or from the command-line using a set of convenience scripts & tools in the **/tools** directory.
+
+Before building a solution configuration that includes CascadiaPackage, build WTA from the repository root:
+`cargo build --target x86_64-pc-windows-msvc --manifest-path tools/wta/Cargo.toml` for x64 Debug.
+For x86 use `i686-pc-windows-msvc`; for ARM64 use `aarch64-pc-windows-msvc`. Add `--release` for Release.
 
 When using Visual Studio, be sure to set up the path for code formatting. To download the required clang-format.exe file, follow one of the building instructions below and run:
 ```powershell
@@ -60,6 +64,43 @@ Openconsole has three configuration types:
 
 AuditMode is an experimental mode that enables some additional static analysis from CppCoreCheck.
 
+### Opt-in C++ performance analysis
+
+After initializing the normal MSBuild environment, run from the repository root:
+
+```cmd
+msbuild OpenConsole.slnx /p:Configuration=Debug /p:Platform=x64 /t:Shared\types /m
+msbuild src\types\lib\types.vcxproj "/p:SolutionDir=%CD%\\" /p:Configuration=Debug /p:Platform=x64 /p:PerformanceAnalysis=Extended /t:ClangTidy /m
+```
+
+First build the owning project through the solution in Debug, so MSBuild
+prepares its solution-only dependencies. Then run the explicit analyzer target
+on the project, as native PR analysis does. `SolutionDir` supplies the
+repository-root imports and header filter for this direct invocation.
+Substitute the solution target and project relevant to your change. `PerformanceAnalysis=Extended`
+is the only named profile; unknown nonempty values fail the build. Omitting it
+preserves the normal configuration, including AuditMode's CppCoreCheck/PREfast gate.
+This reusable profile can analyze local work, branches, or pull requests.
+The profile uses Visual Studio's standard ClangTidy imports and explicit target,
+not automatic fixes or a replacement compiler. Install the Visual Studio C++
+Clang tools before using it.
+The opt-in profile defaults `ClangTidyExtraArgs` to `-Wno-error` unless explicitly
+overridden, keeping diagnostics advisory rather than inheriting MSVC's `/WX`.
+Real compiler/parser errors still fail. Ordinary builds are unchanged.
+
+The additional checks are `performance-inefficient-vector-operation`,
+`performance-for-range-copy`, `performance-unnecessary-value-param`, and
+`performance-move-const-arg`. The default header filter includes this repository's
+`src` headers, not dependency trees outside `src`; override `ClangTidyHeaderFilter`
+only when a different analyzed scope is needed.
+
+Warnings are advisory candidates for manual source inspection, not automatically
+HIGH-severity regressions or permission to apply fixes. Compare base/head with the
+same tool version, target, configuration, and scope; unchanged baseline warnings
+are not new defects. A failed or unavailable analyzer is not clean coverage.
+Verify the pinned CI toolchain's analyzer availability before enabling CI analysis.
+For the corresponding normal Rust commands, see [WTA's build instructions](../tools/wta/README.md#performance-analysis).
+
 ## Updating Nuget package references - Globally versioned
 Most Nuget package references in this project are centralized in a single configuration so that there is a single canonical version for everything.  This canonical version is restored before builds by the build pipeline, environment initialization scripts, or Visual Studio (as appropriate).
 
@@ -102,55 +143,66 @@ The Terminal is bundled as an `.msix`, which is produced by the `CascadiaPackage
 "%msbuild%" "%OPENCON%\OpenConsole.slnx" /p:Configuration=%_LAST_BUILD_CONF% /p:Platform=%ARCH% /p:AppxSymbolPackageEnabled=false /t:Terminal\CascadiaPackage /m
 ```
 
-This takes quite some time, and only generates an `msix`. It does not install the msix. To deploy the package:
+This generates an `msix`; it does not install it. For repeatable same-version
+Debug/Dev deployment, use [Loose Debug/Dev deployment](#loose-debug-and-dev-deployment)
+below rather than uninstalling and unpacking the MSIX into another layout.
+For signing and distributing an MSIX, see [Building Installers](building-installer.md);
+that distribution workflow is separate from the loose Dev inner loop.
+
+### Loose Debug and Dev deployment
+
+After building the package, deploy the canonical Intelligent Terminal Dev layout:
 
 ```powershell
-# If you haven't already:
-Import-Module .\tools\OpenConsole.psm1;
-Set-MsBuildDevEnvironment;
-
-# The Set-MsBuildDevEnvironment call is needed for finding the path to
-# makeappx. It also takes a little longer to run. If you're sticking in powershell, best to do that.
-
-Set-Location -Path src\cascadia\CascadiaPackage\AppPackages\CascadiaPackage_0.0.1.0_x64_Debug_Test;
-if ((Get-AppxPackage -Name 'WindowsTerminalDev*') -ne $null) {
-Remove-AppxPackage 'WindowsTerminalDev_0.0.1.0_x64__8wekyb3d8bbwe'
-};
-New-Item ..\loose -Type Directory -Force;
-makeappx unpack /v /o /p .\CascadiaPackage_0.0.1.0_x64_Debug.msix /d ..\loose\;
-Add-AppxPackage -Path ..\loose\AppxManifest.xml -Register -ForceUpdateFromAnyVersion -ForceApplicationShutdown
+.\build\scripts\Invoke-IntelligentTerminalDebugDeployment.ps1 `
+    -AppxRecipePath src\cascadia\CascadiaPackage\bin\x64\Debug\CascadiaPackage.build.appxrecipe
 ```
 
-Or the cmd.exe version:
-```cmd
-@rem razzle.cmd doesn't set:
-@rem set WindowsSdkDir=C:\Program Files (x86)\Windows Kits\10\
-@rem vsdevcmd.bat does a lot of logic to find that.
-@rem
-@rem I'm gonna hard code it below:
+The script uses Visual Studio's `DeployAppRecipe.exe`. With the **same identity,
+version, and registered layout**, it updates changed binaries and can re-register
+manifest changes without uninstalling. Do not automatically bump the version or
+remove the package between iterations; settings are retained. Downgrades remain
+blocked. Verify the deployed binary hashes before testing.
 
-powershell -Command Set-Location -Path %OPENCON%\src\cascadia\CascadiaPackage\AppPackages\CascadiaPackage_0.0.1.0_x64_Debug_Test;if ((Get-AppxPackage -Name 'WindowsTerminalDev*') -ne $null) { Remove-AppxPackage 'WindowsTerminalDev_0.0.1.0_x64__8wekyb3d8bbwe'};New-Item ..\loose -Type Directory -Force;C:\'Program Files (x86)'\'Windows Kits'\10\bin\10.0.19041.0\x64\makeappx unpack /v /o /p .\CascadiaPackage_0.0.1.0_x64_Debug.msix /d ..\Loose\;Add-AppxPackage -Path ..\loose\AppxManifest.xml -Register -ForceUpdateFromAnyVersion -ForceApplicationShutdown
+Plain `Add-AppxPackage -Register` is not equivalent: Windows can reject a changed
+same-version development manifest. This behavior is for loose Dev deployment,
+not Store/MSIX upgrades. The script refuses another registered layout; follow
+[the worktree guide](dev-worktree-package.md) for isolated packages.
+
+
+### Elevated Intelligent Terminal agent integration
+
+The Terminal protocol uses classic COM interfaces marshaled by
+`OpenConsoleProxy.dll`. Both normal and elevated `WindowsTerminal.exe` and
+`wtcli.exe` explicitly load their local DLL and register its factory for all
+eight protocol and handoff interfaces inside their own processes,
+without writing global COM registry entries. Keep `OpenConsoleProxy.dll` beside both executables;
+the loader verifies the loaded path and restricts dependency searches to its
+directory and system DLL directories. Packaged execution requires the current
+package's original installation path. Unpackaged Dev and actually elevated
+processes may load their own executable's sibling DLL; other package API errors
+do not enable that exception. No additional DLL signing requirement applies to Dev.
+
+An elevated shell outside the package can use the already-running Terminal
+factory when packaged class activation returns `REGDB_E_CLASSNOTREG`. This
+lookup does not launch another Terminal and does not bypass COM integrity-level
+isolation. Agent hooks continue to use the existing-only connection path.
+
+If the agent bar stays at its default title while chat works, inspect helper
+logs for `wtcli publish failed` and event-listener errors. A proxy/stub
+initialization error from `wtcli` identifies a missing or unusable adjacent DLL;
+`E_NOINTERFACE` during connection indicates custom-interface marshaling failed.
+
+The `ProtocolMarshalingTests` unit tests launch isolated native probes to test
+all eight interface registrations and missing adjacent DLL failures without requiring
+elevation. The scoped facade also retains its normal-process no-op gate; production
+uses the shared all-mode registration instead. After building `TerminalApp.UnitTests.vcxproj`, run:
+
+```powershell
+& .\bin\x64\Debug\UnitTests_TerminalApp\TE.exe `
+    .\bin\x64\Debug\UnitTests_TerminalApp\Terminal.App.Unit.Tests.dll `
+    '/name:*ProtocolMarshalingTests*'
 ```
-
-(yes, the cmd version is just calling powershell to do the powershell version. Too lazy to convert the rest by hand, I'm already copying from `.vscode\tasks.json`)
-
-Building the package from VS generates the loose layout to begin with, and then registers the loose manifest, skipping the msix stop. It's a lot faster than the commandline inner loop here, unfortunately.
-
-### 2022 Update
-
-The following command can be used to build the terminal package, and then deploy it.
-
-```cmd
-pushd %OPENCON%\src\cascadia\CascadiaPackage
-bx
-"C:\Program Files\Microsoft Visual Studio\2022\Preview\Common7\IDE\DeployAppRecipe.exe" bin\%ARCH%\%_LAST_BUILD_CONF%\CascadiaPackage.build.appxrecipe
-popd
-```
-
-The `bx` will build just the Terminal package, critically, populating the `CascadiaPackage.build.appxrecipe` file. Once that's been built, then the `DeployAppRecipe.exe` command can be used to deploy a loose layout in the same way that Visual Studio does.
-
-Notably, this method of building the Terminal package can't leverage the FastUpToDate check in Visual Studio, so the builds end up being considerably slower for the whole package, as cppwinrt does a lot of work before confirming that it's up to date and doing nothing.
-
 
 ### Are you seeing `DEP0700: Registration of the app failed`?
 

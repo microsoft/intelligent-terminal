@@ -93,6 +93,7 @@ pub(crate) fn prompt_timing_log(
 
 #[derive(Debug)]
 struct ActivePromptTiming {
+    telemetry: crate::telemetry::PromptIdentity,
     id: u64,
     preview: String,
     submitted_at_unix_s: f64,
@@ -118,6 +119,8 @@ struct ActivePromptTiming {
     permission_requested_at_unix_s: Option<f64>,
     permission_wait_total_s: f64,
     event_count: u64,
+    is_byok: bool,
+    agent_id: String,
 }
 
 /// Concurrent-prompt-aware timing tracker. With M3's spawn-per-prompt
@@ -129,22 +132,76 @@ struct ActivePromptTiming {
 #[derive(Default)]
 pub(crate) struct PromptTimingState {
     active: Mutex<HashMap<String, ActivePromptTiming>>,
+    user_prompt_ordinals: Mutex<HashMap<String, u8>>,
+    observation_ids: Mutex<HashMap<String, uuid::Uuid>>,
 }
 
 impl PromptTimingState {
+    pub(crate) fn observation_id(&self, session_id: &str) -> uuid::Uuid {
+        *self
+            .observation_ids
+            .lock()
+            .unwrap()
+            .entry(session_id.to_string())
+            .or_insert_with(uuid::Uuid::new_v4)
+    }
+
+    pub(crate) fn record_user_prompt_dispatch(
+        &self,
+        session_id: &str,
+        is_autofix: bool,
+    ) -> &'static str {
+        if is_autofix {
+            return "NotUserPrompt";
+        }
+        let mut ordinals = self.user_prompt_ordinals.lock().unwrap();
+        let ordinal = ordinals.entry(session_id.to_string()).or_default();
+        let category = match *ordinal {
+            0 => "First",
+            1 => "Second",
+            _ => "Later",
+        };
+        *ordinal = ordinal.saturating_add(1).min(2);
+        category
+    }
+
+    pub(crate) fn forget_session(&self, session_id: &str) {
+        self.user_prompt_ordinals.lock().unwrap().remove(session_id);
+        self.observation_ids.lock().unwrap().remove(session_id);
+    }
+
+    pub(crate) fn telemetry_identity(
+        &self,
+        session_id: &str,
+        is_autofix: bool,
+    ) -> Option<crate::telemetry::PromptIdentity> {
+        let mut active = self.active.lock().unwrap();
+        let timing = active.get_mut(session_id)?;
+        timing.telemetry.is_autofix = is_autofix;
+        Some(timing.telemetry)
+    }
+
     pub(crate) fn activate(
         &self,
         session_id: &str,
         prompt_id: u64,
         prompt_text: &str,
         submitted_at_unix_s: f64,
+        is_byok: bool,
+        agent_id: &str,
     ) {
         let now = now_unix_s();
         let preview = prompt_preview(prompt_text);
+        let observation_id = self.observation_id(session_id);
         let mut active = self.active.lock().unwrap();
         active.insert(
             session_id.to_string(),
             ActivePromptTiming {
+                telemetry: crate::telemetry::PromptIdentity {
+                    session_id: observation_id,
+                    turn_id: uuid::Uuid::new_v4(),
+                    is_autofix: false,
+                },
                 id: prompt_id,
                 preview: preview.clone(),
                 submitted_at_unix_s,
@@ -164,6 +221,8 @@ impl PromptTimingState {
                 permission_requested_at_unix_s: None,
                 permission_wait_total_s: 0.0,
                 event_count: 0,
+                is_byok,
+                agent_id: agent_id.to_string(),
             },
         );
         drop(active);
@@ -251,6 +310,7 @@ impl PromptTimingState {
                 let submitted_at_unix_s = active.submitted_at_unix_s;
                 let prompt_sent_at = active.prompt_sent_at_unix_s;
                 let prompt_sent_at_mono = active.prompt_sent_at_mono;
+                let agent_id = active.agent_id.clone();
                 let details = format!(
                     "text_len={} since_prompt_sent={} first_visible_text_gap={} gap_source={}",
                     text_len,
@@ -271,9 +331,9 @@ impl PromptTimingState {
                 if let Some(sent_mono) = prompt_sent_at_mono {
                     let first_token_latency_ms = sent_mono.elapsed().as_secs_f64() * 1000.0;
                     crate::telemetry::log_agent_response_first_token(
-                        session_id,
                         first_token_latency_ms,
                         u32::try_from(text_len).unwrap_or(u32::MAX),
+                        &agent_id,
                     );
                 }
             }
@@ -496,10 +556,11 @@ impl PromptTimingState {
         if let Some(sent_mono) = active_prompt.prompt_sent_at_mono {
             let total_duration_ms = sent_mono.elapsed().as_secs_f64() * 1000.0;
             crate::telemetry::log_agent_response_complete(
-                session_id,
                 total_duration_ms,
-                active_prompt.bytes_read_after_prompt as u64,
                 success,
+                active_prompt.is_byok,
+                &active_prompt.agent_id,
+                active_prompt.telemetry,
             );
         }
 
@@ -523,6 +584,83 @@ fn acp_trace_content(msg: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn telemetry_identity_is_per_observation_and_turn() {
+        let timing = PromptTimingState::default();
+        let lifecycle_identity = timing.observation_id("private-agent-session");
+        timing.activate("private-agent-session", 1, "", 0.0, false, "copilot");
+        let first = timing
+            .telemetry_identity("private-agent-session", false)
+            .unwrap();
+        assert_eq!(lifecycle_identity, first.session_id);
+        assert_eq!(
+            timing.record_user_prompt_dispatch("private-agent-session", false),
+            "First"
+        );
+        timing.mark_prompt_sent("private-agent-session");
+        timing.complete("private-agent-session", true, None);
+        assert!(timing
+            .telemetry_identity("private-agent-session", false)
+            .is_none());
+        timing.activate("private-agent-session", 2, "", 0.0, false, "copilot");
+        let second = timing
+            .telemetry_identity("private-agent-session", true)
+            .unwrap();
+        assert_eq!(first.session_id, second.session_id);
+        assert_ne!(first.turn_id, second.turn_id);
+        assert!(second.is_autofix);
+        assert_eq!(
+            timing.record_user_prompt_dispatch("private-agent-session", true),
+            "NotUserPrompt"
+        );
+        assert_eq!(
+            timing.record_user_prompt_dispatch("private-agent-session", false),
+            "Second"
+        );
+        timing.activate("other", 3, "", 0.0, false, "claude");
+        assert_ne!(
+            first.session_id,
+            timing
+                .telemetry_identity("other", false)
+                .unwrap()
+                .session_id
+        );
+        timing.forget_session("private-agent-session");
+        timing.activate("private-agent-session", 4, "", 0.0, false, "copilot");
+        assert_ne!(
+            first.session_id,
+            timing
+                .telemetry_identity("private-agent-session", false)
+                .unwrap()
+                .session_id
+        );
+        assert_eq!(
+            timing.record_user_prompt_dispatch("private-agent-session", false),
+            "First"
+        );
+    }
+
+    #[test]
+    fn user_prompt_ordinals_follow_dispatched_turns_per_session() {
+        let timing = PromptTimingState::default();
+        assert_eq!(
+            timing.record_user_prompt_dispatch("one", true),
+            "NotUserPrompt"
+        );
+        assert_eq!(timing.record_user_prompt_dispatch("one", false), "First");
+        assert_eq!(timing.record_user_prompt_dispatch("two", false), "First");
+        assert_eq!(
+            timing.record_user_prompt_dispatch("one", true),
+            "NotUserPrompt"
+        );
+        assert_eq!(timing.record_user_prompt_dispatch("one", false), "Second");
+        assert_eq!(timing.record_user_prompt_dispatch("one", false), "Later");
+        assert_eq!(timing.record_user_prompt_dispatch("one", false), "Later");
+        timing.forget_session("one");
+        assert_eq!(timing.record_user_prompt_dispatch("one", false), "First");
+        assert_eq!(timing.record_user_prompt_dispatch("two", false), "Second");
+    }
 
     #[test]
     fn prompt_preview_escapes_newlines_and_normalizes_crlf() {

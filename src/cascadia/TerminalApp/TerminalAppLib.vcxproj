@@ -61,6 +61,12 @@
     <Page Include="TabHeaderControl.xaml">
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="TabStrip.xaml">
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="SidebarLayoutResources.xaml">
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="HighlightedTextControlStyle.xaml">
       <Type>DefaultStyle</Type>
       <SubType>Designer</SubType>
@@ -83,16 +89,29 @@
     <Page Include="AgentPaneContent.xaml">
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="AgentIconResources.xaml">
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="IndeterminateProgressResources.xaml">
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="FreOverlay.xaml">
       <SubType>Designer</SubType>
     </Page>
   </ItemGroup>
   <!-- ========================= Headers ======================== -->
   <ItemGroup>
+    <ClInclude Include="..\inc\cppwinrt_utils.h" />
+    <ClInclude Include="..\inc\WinrtDependencyProperty.h" />
     <ClInclude Include="App.base.h" />
+    <ClInclude Include="AgentSessionTelemetry.h" />
+    <ClInclude Include="AgentPolicyTelemetry.h" />
+    <ClInclude Include="AgentProviderTelemetry.h" />
     <ClInclude Include="AppCommandlineArgs.h" />
     <ClInclude Include="Commandline.h" />
     <ClInclude Include="CommandPaletteItems.h" />
+    <ClInclude Include="CommandPaletteTelemetry.h" />
+    <ClInclude Include="SidebarTelemetry.h" />
     <ClInclude Include="Jumplist.h" />
     <ClInclude Include="LanguageProfileNotifier.h" />
     <ClInclude Include="MinMaxCloseControl.h">
@@ -107,8 +126,15 @@
     </ClInclude>
     <ClInclude Include="BasePaletteItem.h" />
     <ClInclude Include="SharedWta.h" />
-    <ClInclude Include="AgentPaneDragStash.h" />
     <ClInclude Include="AgentPaneLog.h" />
+    <ClInclude Include="ProgramStatusPresentation.h" />
+    <ClInclude Include="ProgressPresentation.h" />
+    <ClInclude Include="AgentIconUtils.h" />
+    <ClInclude Include="AgentPaneDragStash.h" />
+    <ClInclude Include="ContentTransfer.h" />
+    <ClInclude Include="AgentPaneLifetime.h" />
+    <ClInclude Include="..\inc\AgentPaneRestore.h" />
+    <ClInclude Include="..\inc\CopilotResumeReport.h" />
     <ClInclude Include="Tab.h">
       <DependentUpon>Tab.idl</DependentUpon>
     </ClInclude>
@@ -132,8 +158,15 @@
     <ClInclude Include="TabHeaderControl.h">
       <DependentUpon>TabHeaderControl.xaml</DependentUpon>
     </ClInclude>
+    <ClInclude Include="TabStrip.h">
+      <DependentUpon>TabStrip.xaml</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="TabStripAutomationPeer.h" />
     <ClInclude Include="HighlightedTextControl.h">
       <DependentUpon>HighlightedTextControl.idl</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="IndeterminateProgressRing.h">
+      <DependentUpon>IndeterminateProgressRing.idl</DependentUpon>
     </ClInclude>
     <ClInclude Include="ColorPickupFlyout.h">
       <DependentUpon>ColorPickupFlyout.xaml</DependentUpon>
@@ -194,9 +227,13 @@
     <ClInclude Include="AgentPaneContent.h">
       <DependentUpon>AgentPaneContent.xaml</DependentUpon>
     </ClInclude>
+    <ClInclude Include="AutofixState.h" />
+    <ClInclude Include="TabListViewModel.h" />
+    <ClInclude Include="AgentUsage.h" />
     <ClInclude Include="FreOverlay.h">
       <DependentUpon>FreOverlay.xaml</DependentUpon>
     </ClInclude>
+    <ClInclude Include="FreLayoutMetrics.h" />
     <ClInclude Include="WindowsPackageManagerFactory.h" />
   </ItemGroup>
   <!-- ========================= Cpp Files ======================== -->
@@ -254,8 +291,15 @@
     <ClCompile Include="TabHeaderControl.cpp">
       <DependentUpon>TabHeaderControl.xaml</DependentUpon>
     </ClCompile>
+    <ClCompile Include="TabStrip.cpp">
+      <DependentUpon>TabStrip.xaml</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="TabStripAutomationPeer.cpp" />
     <ClCompile Include="HighlightedTextControl.cpp">
       <DependentUpon>HighlightedTextControl.idl</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="IndeterminateProgressRing.cpp">
+      <DependentUpon>IndeterminateProgressRing.idl</DependentUpon>
     </ClCompile>
     <ClCompile Include="ColorPickupFlyout.cpp">
       <DependentUpon>ColorPickupFlyout.xaml</DependentUpon>
@@ -317,10 +361,12 @@
       <DependentUpon>MarkdownPaneContent.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClCompile>
+    <ClCompile Include="AgentPaneLifetime.cpp" />
     <ClCompile Include="AgentPaneContent.cpp">
       <DependentUpon>AgentPaneContent.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClCompile>
+    <ClCompile Include="AgentUsage.cpp" />
     <ClCompile Include="FreOverlay.cpp">
       <DependentUpon>FreOverlay.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -371,7 +417,17 @@
       <DependentUpon>TabHeaderControl.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Midl>
+    <Midl Include="TabStrip.idl">
+      <DependentUpon>TabStrip.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Midl>
+    <Midl Include="TabStripAutomationPeer.idl">
+      <SubType>Code</SubType>
+    </Midl>
     <Midl Include="HighlightedTextControl.idl">
+      <SubType>Code</SubType>
+    </Midl>
+    <Midl Include="IndeterminateProgressRing.idl">
       <SubType>Code</SubType>
     </Midl>
     <Midl Include="ColorPickupFlyout.idl">
@@ -420,6 +476,7 @@
       make sure that if you add a cppwinrt dependency to any of these projects,
       you also update all the consumers
     -->
+    <ProjectReference Include="$(OpenConsoleDir)src\cascadia\RichTabProvider\RichTabProvider.vcxproj" />
     <ProjectReference Include="$(OpenConsoleDir)src\types\lib\types.vcxproj" />
     <ProjectReference Include="$(OpenConsoleDir)src\cascadia\TerminalProtocol\TerminalProtocol.vcxproj">
       <Project>{F1A2B3C4-D5E6-4F7A-8B9C-0D1E2F3A4B5D}</Project>

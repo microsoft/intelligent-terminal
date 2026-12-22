@@ -8,8 +8,13 @@ setup.title.sign_in: "ورود به سیستم لازم است"
 # %{agent} در زمان اجرا با نام نمایشی عامل هوش مصنوعی جایگزین می‌شود.
 setup.subtitle.copilot_missing: "عامل هوش مصنوعی \"%{agent}\" نصب نشده است. مراحل زیر را برای نصب آن دنبال کنید. برای تغییر عامل‌های هوش مصنوعی، به پایانه هوشمند Settings > Agent بروید."
 setup.subtitle.agent_missing: "عامل هوش مصنوعی \"%{agent}\" نصب نشده است. لطفاً آن را به صورت دستی دوباره نصب کنید، سپس دوباره تلاش کنید. برای تغییر عامل‌های هوش مصنوعی، به پایانه هوشمند Settings > Agent بروید."
-setup.subtitle.copilot_auth: "عامل هوش مصنوعی \"%{agent}\" نیاز به احراز هویت دارد. مراحل زیر را برای ورود دنبال کنید. برای تغییر عامل‌های هوش مصنوعی، به پایانه هوشمند Settings > Agent بروید."
-setup.subtitle.agent_auth: "عامل هوش مصنوعی \"%{agent}\" نیاز به احراز هویت دارد. لطفاً از طریق عامل هوش مصنوعی وارد شوید، سپس \"وارد شدم\" را در زیر انتخاب کنید. برای تغییر عامل‌های هوش مصنوعی، به پایانه هوشمند Settings > Agent بروید."
+setup.subtitle.authentication_required: "عامل هوش مصنوعی \"%{agent}\" نیاز به احراز هویت دارد."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "مراحل زیر را برای ورود دنبال کنید."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "لطفاً از طریق عامل هوش مصنوعی وارد شوید، سپس \"وارد شدم\" را در زیر انتخاب کنید."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "برای ادامه در اینجا، یک روش ورود انتخاب کنید."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "برای تغییر عامل‌های هوش مصنوعی، به پایانه هوشمند Settings > Agent بروید."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "نتوانستیم %{agent} را راه‌اندازی کنیم."
+setup.subtitle.acp_missing: "سرور ACP برای %{agent} نصب نشده است. به‌طور خودکار نصب خواهد شد."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(به صورت خودکار نصب خواهد شد)"
 setup.option.signin: "ورود به %{agent}"
 setup.option.retry_detection: "دوباره تلاش کنید"
 setup.option.retry_auth: "وارد شدم — دوباره اتصال را امتحان کنید"
+setup.option.retry_connection: "دوباره برای اتصال تلاش کنید"
 setup.status.installing: "در حال نصب..."
+setup.status.installing_copilot_cli: "در حال نصب GitHub Copilot CLI"
+setup.status.installing_acp: "در حال نصب ACP برای %{agent}"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "در حال اتصال به %{agent}"
 setup.status.install_failed: "نصب ناموفق بود: "
 setup.status.installing_winget: " در حال نصب از طریق winget..."
+setup.error.install_start_failed: "راه‌اندازی برنامه نصب ممکن نبود. برای تلاش مجدد، \"دوباره تلاش کنید\" را انتخاب کنید."
+setup.error.install_timed_out: "مهلت نصب به پایان رسید. پیش از شروع نصب دیگری، \"دوباره تلاش کنید\" را انتخاب کنید."
+setup.error.install_detection_timed_out: "نصب به پایان رسید، اما Copilot هنوز نمایش داده نمی‌شود. برای بررسی مجدد، \"دوباره تلاش کنید\" را انتخاب کنید."
 
 # ── جریان احراز هویت (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - مخفف، استفاده رایج در بومی‌سازی‌های Microsoft
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  دامنه سازمانی: "
 auth.enterprise_hint_footer: "  Enter برای ورود · Esc برای github.com"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  برای تلاش دوباره Enter را فشار دهید، یا Esc برای github.com. علت‌های رایج: دامنه‌ای که اشتباه وارد شده یا قابل دسترسی نیست، کد منقضی‌شده، یا نداشتن دسترسی Copilot در آن میزبان."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  برای تلاش دوباره Enter را فشار دهید، یا Esc برای بازگشت."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "ورود را در مرورگر خود تکمیل کنید. برای لغو انتظار، Esc را فشار دهید."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "مرورگر باز نشده است؟ از این پیوند ورود استفاده کنید. O: باز کردن · Y: کپی کردن."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "باز کردن مرورگر ممکن نشد. پیوند ورود را به‌صورت دستی باز کنید."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "کپی کردن پیوند ورود ممکن نشد. آن را به‌صورت دستی انتخاب و کپی کنید."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "ورود در زمان مقرر تکمیل نشد. هر وقت آماده بودید دوباره تلاش کنید."  # Sign-in wait timeout; the user can retry later.
 
 # ── نمای گفتگو (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "در حال فکر کردن…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "به پایانه هوشمند خوش آمدید!"
-chat.welcome_disclaimer: "پایانه هوشمند از AI استفاده می‌کند. خطاها را بررسی کنید."
+chat.welcome_disclaimer: "پایانه هوشمند از AI استفاده می‌کند."
 chat.plan_header: "طرح:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "خرابی فرمان اخیر به‌طور خودکار تشخیص داده شد"
 chat.turn_canceled: "(لغو شد)"
 chat.turn_executed: "→ اجرا شد: %{title}"
+# Persistent tool-category labels shown after a status marker and before a subject.
+chat.tool_kind.run: "اجرا"
+chat.tool_kind.insert: "درج"
+chat.tool_kind.read: "خواندن"
+chat.tool_kind.search: "جستجو"
+chat.tool_kind.edit: "ویرایش"
+chat.tool_kind.delete: "حذف"
+chat.tool_kind.move: "انتقال"
+chat.tool_kind.fetch: "واکشی"
+chat.tool_kind.think: "تفکر"
+chat.tool_kind.mode: "حالت"
+chat.tool_kind.other: "ابزار"
 
 # ── جای‌نگهدارهای ورودی (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "هرچیزی بپرسید، / برای دستورات.."  # {Locked="/"}
@@ -110,23 +139,73 @@ agent.install.launch_failed: "راه‌اندازی winget ناموفق بود: 
 agent.install.winget_exited: "winget به طور غیرمنتظره خارج شد: %{error}"
 agent.install.winget_failed_code: "نصب winget ناموفق بود (کد خروج %{code})"
 agent.install.unsupported: "نصب خودکار برای %{agent} پشتیبانی نمی‌شود"
+agent.install.acp_failed: "نصب سرور ACP برای %{agent} ممکن نشد: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "مطمئن شوید که %{name} نصب شده و در PATH شما قرار دارد."  # {Locked="PATH"}
 
 # ── نمای عامل‌های هوش مصنوعی (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "در حال بارگذاری..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - ترکیب کلیدها، ترجمه نکنید
 agents.footer_hint: "(↑ ↓ ناوبری • Enter شروع نشست • Esc خروج • F5 تازه‌سازی • / جستجو)"
-agents.status.active: "فعال"
+agents.status.active: "در حال کار"
 agents.status.waiting_for_input: "در انتظار ورودی"
 agents.status.error: "خطا"
 agents.status.idle: "بیکار"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "تکمیل شد"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "در حال استفاده"
 
 # ── راهنمای خوشامدگویی چیدمان (src/ui/layout.rs) ──────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. نمایش/پنهان کردن پنل عامل هوش مصنوعی • Ctrl+Shift+/ نمایش/پنهان کردن نشست عامل هوش مصنوعی)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "پیام‌های در صف: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "پیام‌های در صف: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "صف پر است. ورودی شما حفظ شده است."
+queue.enqueued: "پیام به صف اضافه شد."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "%{count} پیام در صف لغو شد. می‌توانید پیام جدیدی ارسال کنید."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "پیام‌های در صف متعلق به این گفتگو هستند. پیش از تغییر نشست یا پیکربندی، آن‌ها را ارسال یا حذف کنید."
+queue.paused_header: "موقتاً متوقف: %{count} در انتظار؛ خودکار ارسال نمی‌شوند"  # Pinned heading: automatic sending is stopped
+queue.recall: "بازیابی آخرین درخواست"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "ارسال باقی‌مانده"  # Button: resume sending pending requests
+queue.discard: "حذف باقی‌مانده"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "پیش از بازیابی یک درخواست از صف، پیش‌نویس فعلی را ارسال یا پاک کنید."
+queue.enqueued_paused: "به صف متوقف‌شده اضافه شد. برای شروع، ارسال باقی‌مانده را انتخاب کنید."
+queue.resubmit: "نیاز به ارسال مجدد"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "درخواست‌های منتظر هنوز قابل ارسال نیستند. مشکل اتصال را برطرف کنید یا تعامل فعال را به پایان برسانید؛ درخواست‌های رفع اشکال منقضی‌شده را بازیابی و دوباره ارسال کنید."
+queue.stopped: "ارسال خودکار متوقف شد. درخواست‌های در انتظار کاربر حفظ شدند."
+queue.capture_failed: "حفظ زمینهٔ خطا ممکن نشد: %{error}"
+queue.auto: "رفع خودکار"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "جمع‌آوری زمینه برای رفع خودکار نیازمند تعیین صریح پنل مبدأ است."
+queue.snapshot_source_unavailable: "پنل مبدأ %{pane} برای رفع خودکار در دسترس نیست."
+queue.snapshot_shell_unavailable: "پنل مبدأ %{pane} برای رفع خودکار زمینهٔ shell ندارد."
+queue.snapshot_cwd_unavailable: "پنل مبدأ %{pane} برای رفع خودکار پوشهٔ کاری ندارد."
+queue.snapshot_output_unavailable: "پنل مبدأ %{pane} برای رفع خودکار خروجی قابل خواندن ندارد."
+queue.snapshot_context_changed: "فرمان در پنل مبدأ %{pane} پیش از آنکه زمینهٔ خطای آن ذخیره شود، تغییر کرد."
+
 # ── وضعیت اتصال ────────────────────────────────────────────────────────
-connection.starting: "در حال راه‌اندازی عامل هوش مصنوعی..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "در حال آماده‌سازی اتصال به عامل هوش مصنوعی..."
 connection.reconnecting: "در حال اتصال مجدد..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "در حال راه‌اندازی مجدد عامل هوش مصنوعی..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "در حال اتصال به هماهنگ‌کنندهٔ محلی..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "در حال مقداردهی اولیهٔ اتصال به عامل هوش مصنوعی..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "در حال احراز هویت کاربر نزد عامل هوش مصنوعی..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "در حال خواندن فهرست جلسه‌ها..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "در حال ایجاد جلسهٔ عامل هوش مصنوعی..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "در حال تنظیم مدل جلسه: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (در حال ازسرگیری %{session_id})"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "در حال اتصال به عامل هوش مصنوعی…"
 connection.lost: "اتصال به عامل هوش مصنوعی قطع شد. برای اتصال مجدد، /restart را تایپ کنید."  # {Locked="/restart"}
 
@@ -147,8 +226,8 @@ system.resuming_session: "در حال ازسرگیری جلسه %{session_id}...
 system.unknown_command: "فرمان ناشناخته \"%{command}\" — به‌عنوان درخواست ارسال شد. برای فهرست، /help را تایپ کنید."  # {Locked="/help"} — slash-command name.
 system.busy_use_stop: "منتظر بمانید درخواست فعلی تمام شود، یا ابتدا /stop را اجرا کنید."  # {Locked="/stop"} — slash-command name.
 system.cannot_focus_session: "نمی‌توان روی جلسه %{session_id} تمرکز کرد: به نظر زنده است اما هنوز هیچ GUID صفحه‌ای به آن متصل نشده است. چند لحظه دیگر دوباره امتحان کنید."
-system.cannot_resume_no_load_session: "نمی‌توان در صفحه عامل ازسر گرفت: %{agent} قابلیت ACP `loadSession` را اعلام نکرده است. برای ازسرگیری در یک صفحه پایانه جدید، Enter (بدون Shift) را فشار دهید."  # {Locked="ACP","loadSession","Enter","Shift"} — protocol/UI terms.
-system.cannot_resume_no_resume_flag: "نمی‌توان جلسه %{agent} را ازسر گرفت: این عامل هیچ پرچمی به سبک `--resume` ندارد. برای تلاش جهت ازسرگیری داخل صفحه عامل از طریق ACP، Shift+Enter را فشار دهید."  # {Locked="--resume","Shift","Enter","ACP"} — flag and UI terms.
+system.cannot_resume_no_load_session: "نمی‌توان در صفحه عامل ازسر گرفت: %{agent} قابلیت ACP `loadSession` را اعلام نکرده است."  # {Locked="ACP","loadSession"} — protocol/UI terms.
+system.cannot_resume_no_resume_flag: "نمی‌توان جلسه %{agent} را ازسر گرفت: این عامل هیچ پرچمی به سبک `--resume` ندارد."  # {Locked="--resume"} — flag and UI terms.
 system.cannot_resume_unknown_agent: "نمی‌توان جلسه %{session_id} را ازسر گرفت: عامل مبدأ آن برای این ساخت WTA ناشناخته است."
 system.cannot_resume_phantom_via_flag: "نمی‌توان جلسه %{agent} %{session_id} را ازسر گرفت: شروع شده بود اما هیچ گفت‌وگویی جمع نکرد، بنابراین خود %{agent} ازسرگیری را رد می‌کند. در حال حذف ردیف."
 system.cannot_resume_phantom_via_load: "نمی‌توان جلسه %{agent} %{session_id} را ازسر گرفت: شروع شده بود اما هیچ گفت‌وگویی جمع نکرد، بنابراین %{agent} بارگذاری را رد می‌کند. در حال حذف ردیف."
@@ -190,7 +269,7 @@ hooks.marketplace_path_stale: "⚠ مسیر فروشگاه قدیمی است"
 hooks.installed_but_disabled: "⚠ نصب شده اما غیرفعال"
 hooks.not_installed: "✗ نصب نشده"
 hooks.uninstall_skipped: "رد شد (CLI در PATH نیست)"
-hooks.install_attempted: "تلاش نصب wt-agent-hooks انجام شد (بی‌توان). برای بررسی نتیجه `wta hooks status` را اجرا کنید. گزارش ردیابی: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ wt-agent-hooks برای %{clis} نصب شد"
 # ── Relative time and date formatting ───────────────────────────────────────
 time.just_now: "همین حالا"
 time.minute_singular: "1 دقیقه پیش"
@@ -215,8 +294,21 @@ system.agent_switch_unavailable: "تغییر عامل در خارج از برگ�
 
 # ── Model picker (/model) ───────────────────────────────────────────────────
 commands.model.summary: "مدل این پنل را انتخاب کنید (/model <id> برای تغییر مستقیم)"  # {Locked="/model","<id>"}
+commands.config.summary: "پیکربندی این نشست عامل"  # Agent means an AI coding agent; shown for the /config command. {Locked="/config"}
 commands.move.summary: "انتقال پنل عامل این زبانه (/move <position>)"  # {Locked="/move","<position>"}
 model_picker.title: "انتخاب مدل (↑ ↓ • Enter • Esc)"  # {Locked="↑","↓","Enter","Esc"}
 system.no_models: "عامل هوش مصنوعی متصل هیچ مدل قابل انتخابی را اعلام نکرد."
 system.model_set: "مدل این پنل روی %{model} تنظیم شد."  # {Locked="%{model}"}
+
+# ── Session configuration picker (src/ui/config_popup.rs) ───────────────────
+# {Locked="↑","↓","Enter","Esc","ACP"} - key names and protocol name
+config_picker.title: "پیکربندی نشست (↑ ↓ • Enter • Esc)"
+# Shown when /config is used but the AI agent exposed no ACP select options.
+system.no_config_options: "عامل متصل هیچ گزینه نشست قابل پیکربندی را تبلیغ نکرد."
+# {option} is an Agent-provided option name; {error} is the ACP error.
+system.config_update_failed: "به‌روزرسانی %{option} ناموفق بود: %{error}"
+system.yolo_disable_pending: "ارائه‌دهندهٔ عامل هوش مصنوعی تأیید نکرده است که نشست در وضعیت الزامیِ بدون امتیاز قرار دارد"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: تأیید خودکار طبق خط‌مشی سازمان شما غیرفعال است."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "مدل ناشناخته %{model} — برای دیدن فهرست در دسترس، /model را تایپ کنید."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "نتوانستیم \"%{agent}\" را در محیط ورود %{distro} پیدا کنیم. نصب، PATH و نمایهٔ پوستهٔ این کاربر Linux را بررسی کنید، سپس دوباره تلاش کنید."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

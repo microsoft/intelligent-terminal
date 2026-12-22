@@ -10,14 +10,16 @@ name = "wta"
 path = "src/main.rs"
 
 [dependencies]
+toml = "0.8"
 agent-client-protocol = { version = "1.3.0" }
 tokio = { version = "1", features = ["full"] }
-tokio-util = { version = "0.7", features = ["compat"] }
+tokio-util = { version = "0.7", features = ["compat", "rt"] }
 async-trait = "0.1"
 anyhow = "1"
 serde_json = "1"
 clap = { version = "4", features = ["derive"] }
-ratatui = "0.30"
+ratatui = { version = "0.30", features = ["unstable-rendered-line-info"] }
+tui-markdown = { version = "=0.3.11", default-features = false }
 crossterm = { version = "0.29", features = ["event-stream"] }
 notify = "6"
 futures = "0.3"
@@ -29,10 +31,13 @@ windows-sys = { version = "0.61", features = [
     "Win32_Globalization",
     "Win32_Security",
     "Win32_Security_Authorization",
+    "Win32_Security_Credentials",
     "Win32_Storage_Packaging_Appx",
     "Win32_System_Console",
     "Win32_System_DataExchange",
     "Win32_System_Environment",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
     "Win32_System_Memory",
     "Win32_System_Registry",
     "Win32_System_Threading",
@@ -52,9 +57,24 @@ tracing-appender = "0.2"
 tracelogging = "1"
 which = "7"
 uuid = { version = "1", features = ["v4"] }
+sha2 = "0.10"
 rust-i18n = "3"
 sys-locale = "0.3"
 # Damerau-Levenshtein string distance for autofix "did you mean" near-matches
 # (issue #287). Already in the lockfile as a transitive dep of clap, so
 # promoting it to a direct dep does not change the resolved graph.
 strsim = "0.11"
+# RFC 3339 parsing for ACP `SessionInfo::updated_at`. Already in the lockfile
+# as a transitive dep of ratatui and tracing-appender, so promoting it to a
+# direct dep does not change the resolved graph; only the `parsing` feature
+# is added on top of what those crates already enable.
+time = { version = "0.3", features = ["parsing"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls-native-roots", "stream", "system-proxy"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
+
+[build-dependencies]
+rust-i18n-support = "3"
+
+[dev-dependencies]
+rust-i18n-support = "3"
+tokio = { version = "1", features = ["test-util"] }

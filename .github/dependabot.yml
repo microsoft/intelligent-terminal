@@ -1,6 +1,15 @@
 version: 2
-
 updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    groups:
+      github-actions:
+        patterns: ["*"]
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+
   - package-ecosystem: "cargo"
     directory: "/tools/wta"
     schedule:

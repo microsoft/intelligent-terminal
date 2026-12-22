@@ -1,12 +1,16 @@
 #[macro_use]
 extern crate rust_i18n;
 
+mod action_links;
 mod agent_check;
 mod agent_hooks_installer;
+mod agent_lifecycle;
 mod agent_pane_origin;
 mod agent_registry;
 mod agent_sessions;
 mod agent_source;
+mod agent_tools;
+mod antigravity_acp;
 mod app;
 mod app_contracts;
 mod cli;
@@ -14,10 +18,13 @@ mod clipboard_image;
 mod command_recall;
 mod commands;
 mod coordinator;
+mod custom_model_provider;
 mod cwd_util;
 mod event;
 mod helper;
-mod history_loader;
+#[cfg(test)]
+#[path = "hook_contract_tests.rs"]
+mod hook_contract_tests;
 #[cfg(test)]
 #[path = "locale_parity_tests.rs"]
 mod locale_parity_tests;
@@ -26,7 +33,6 @@ mod master;
 mod osc52;
 mod pane_context;
 mod protocol;
-mod resolve_command;
 mod rtl;
 mod runtime_paths;
 mod session_history;
@@ -39,11 +45,13 @@ mod telemetry;
 mod test_support;
 mod text_selection;
 mod theme;
+mod transcript_entities;
+mod transcript_selection;
+mod turn_context;
 mod ui;
 mod ui_trace;
+mod usage;
 mod win32;
-mod wsl;
-mod wsl_acp;
 mod wt_protocol_events;
 
 use anyhow::Result;
@@ -53,7 +61,26 @@ use cli::args::{Cli, Command, HooksAction, InitialView};
 #[cfg(test)]
 use cli::args::{HooksCliFilter, SessionsAction, SessionsOriginArg};
 
-i18n!("locales", fallback = "en-US");
+include!(concat!(env!("OUT_DIR"), "/locale_codegen.rs"));
+
+#[cfg(test)]
+#[test]
+fn locale_initialization_fits_small_worker_stack() {
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            for locale in _rust_i18n_available_locales() {
+                assert!(
+                    rust_i18n::Backend::translate(&StaticLocaleBackend, locale, "queue.recall")
+                        .is_some(),
+                    "missing queue translation for {locale}"
+                );
+            }
+        })
+        .expect("spawn localization regression thread")
+        .join()
+        .expect("localization initialization fits a small worker stack");
+}
 
 /// Normalize a detected OS locale to the closest available locale file.
 /// Mimics Windows MRT behavior with script-aware affinity matching.
@@ -110,20 +137,37 @@ fn helper_config(cli: Cli) -> helper::config::HelperConfig {
         allowed_agent_ids: cli.allowed_agent_ids,
         initial_auth_agent: cli.initial_auth_agent,
         acp_model: cli.acp_model,
+        follows_global_acp_model: cli.follows_global_acp_model,
+        custom_model_selection: cli.custom_model_selection,
+        custom_models: cli.custom_models,
+        cloud_models: cli.cloud_models,
         delegate_agent: cli.delegate_agent,
+        delegate_agent_id: cli.delegate_agent_id,
         delegate_model: cli.delegate_model,
         no_autofix: cli.no_autofix,
+        no_agent_markdown: cli.no_agent_markdown,
+        autofix_policy_state: cli
+            .autofix_policy_state
+            .as_deref()
+            .map(crate::telemetry::AutoFixPolicyState::from_wire)
+            .unwrap_or_default(),
+        yolo_mode: cli.yolo_mode,
+        yolo_policy_blocked: cli.yolo_policy_blocked,
         setup: cli.setup,
         initial_view: match cli.initial_view {
             InitialView::Chat => helper::config::InitialView::Chat,
             InitialView::Sessions => helper::config::InitialView::Sessions,
         },
+        initial_pane_position: cli.initial_pane_position,
         owner_tab_id: cli.owner_tab_id,
         owner_window_id: cli.owner_window_id,
         initial_load_session_id: cli.initial_load_session_id,
         initial_load_cwd: cli.initial_load_cwd,
+        initial_yolo_control_owner: cli
+            .initial_yolo_control_owner
+            .as_deref()
+            .and_then(crate::app_contracts::YoloControlOwner::from_wire),
         start_stashed: cli.start_stashed,
-        assume_master_down: cli.assume_master_down,
     }
 }
 
@@ -132,6 +176,7 @@ fn master_config(cli: Cli) -> master::config::MasterConfig {
         agent: cli.agent,
         agent_id: cli.agent_id,
         allowed_agent_ids: cli.allowed_agent_ids,
+        session_management_enabled: !cli.no_session_management,
     }
 }
 
@@ -141,6 +186,7 @@ async fn main() -> Result<()> {
 
     // Logging must be initialized before locale, telemetry, or dispatch work.
     logging::init(&process_label(&cli));
+    protocol::acp::process::configure_child_error_reporting();
     logging::install_ctrl_handler();
     logging::install_panic_hook();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "=== wta starting ===");
@@ -212,10 +258,10 @@ fn process_label(cli: &Cli) -> String {
         None => "main".to_string(),
         Some(Command::Delegate { .. }) => "delegate".to_string(),
         Some(Command::ProbeModels { .. })
+        | Some(Command::ProbeProfileAgents)
         | Some(Command::ProbeAgentSources { .. })
         | Some(Command::ProbeSessions { .. })
-        | Some(Command::ProbeHostSessions { .. })
-        | Some(Command::ProbeWslSessions { .. }) => "probe".to_string(),
+        | Some(Command::ProbeHostSessions { .. }) => "probe".to_string(),
         Some(Command::Hooks {
             action: HooksAction::Install { .. },
         }) => "install-hooks".to_string(),

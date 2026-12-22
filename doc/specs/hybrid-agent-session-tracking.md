@@ -1,5 +1,253 @@
 # Hooks-Fallback Agent Session Watcher (Hybrid Tracking)
 
+## Shared read model: pane metadata and Recent conversations
+
+Pane identity and conversation identity have different lifetimes. A live agent
+pane is identified by its existing Terminal connection GUID and can display
+activity before an agent session ID is known. A conversation is identified by
+its qualified provider, execution/history store and real agent session ID; it
+can remain in Recent after its pane disappears. Neither identity is a
+placeholder for the other.
+
+WTA owns conversation discovery, confirmed associations and effective agent
+activity. Terminal owns actual pane existence and the immutable launch facts
+it publishes. The existing snapshot carries two read projections:
+
+| Projection | Required key | Optional relationship |
+| --- | --- | --- |
+| `pane_statuses` | Terminal pane GUID | Confirmed agent conversation ID |
+| `sessions` | Qualified real conversation identity | Associated live pane GUID |
+
+Tab and pane metadata consume only the pane projection. Recent consumes the
+conversation projection, retaining its existing shell-origin, visibility and
+represented-session filters. A shared snapshot does not make the conversation
+ID mandatory for every record. List-inferred associations remain advisory
+metadata, never the confirmed relationship used for control or resume.
+The pane projection carries their qualified history key separately. Recent
+uses that key only to suppress the duplicate conversation while its native
+pane is represented in the current window. It does not assign a live pane to
+the conversation or borrow its status. Removing the pane or clearing OFF
+ownership removes the advisory suppression, so the conversation returns to Recent.
+The full conversation snapshot is retained. Suppression belongs to the existing
+represented-session visibility filter, not parsing, so pane removal restores
+the cached row immediately without waiting for discovery or its retry backoff.
+
+```text
+Existing hooks / parsed OSC/BEL / pane lifecycle
+                       |
+             Existing COM and WTA model
+                       |
+            One shared UI snapshot request
+                       |
+              +--------+---------+
+              |                  |
+        pane_statuses          sessions
+        key: pane GUID         key: conversation
+              |                  |
+        Tab/pane metadata     Recent + filters
+```
+
+This is a read-side diagram; it does not replace the existing signal,
+creation or exact-resume flows. Shared refreshes reuse the existing bounded
+request and retry machinery, without a new polling loop. A hidden or cancelled
+Recent projection must not cancel a request still serving pane metadata.
+
+UI presentation owns labels, icons, filtering and command availability, not
+conversation matching or agent activity transitions. Status getters are
+lookups: registration occurs at pane creation/attachment, setting changes,
+ownership changes and receiver readiness/recovery. Retained launch facts and
+versioned transport/replay receipts are legitimate host state, not another
+activity authority. Existing SDK routing and conversation IDs remain unchanged;
+no new MVVM framework, generic store or conversation-ID migration is required.
+
+## Sessions OFF: native observations in the shared registry
+
+Hookless custom providers use this native observation path whether Sessions is
+ON or OFF. The choice is pane-local and uses the provider's registered hook
+capability; it does not disable history discovery or change hook-backed panes.
+ACP helper panes retain their direct ACP session ownership in either mode.
+
+The master reads configured custom ACP commands through the existing host raw
+`GetSettings` contract and the local `wtcli get-settings --custom-acp-commands`
+persisted-configuration projection, independently of the selected agent pane.
+The exact trusted startup selection is a history-only fallback when no catalog
+binding exists; it is not a discovery entry. Existing host history discovery
+includes configured providers, so a custom Agent Profile does not
+need an agent pane using the same provider first. Delegate-only commands and
+native-profile command overrides are not assumed to implement ACP. As with other
+providers, list support and sufficient unambiguous evidence are required for
+advisory correlation; a list result is not confirmed native session ownership.
+
+Terminal uses `EffectiveAgentSessionManagementEnabled()` (the user setting
+combined with hooks policy), not listener availability, to enable native
+OSC/BEL observation publishing. WTA remains the authoritative status source.
+With Sessions ON, observed OSC 9;4 progress takes precedence over hook
+Idle/Working only for the same confirmed pane/provider/session owner: states
+1/3 map to Working and states 0/4 map to Idle. An unobserved default zero is not
+an OSC Idle signal. Attention, Error and terminal liveness states retain hook
+precedence. Terminal retains the parsed progress receipt across same-owner
+admission/mode/routing changes, but clears it when the confirmed provider/session
+or known execution source changes, or the connection lifetime is replaced.
+Unknown identity/source does not erase the last confirmed owner; first-owner
+admission preserves any pre-admission receipt. A per-content confirmed-owner
+generation fences delayed parser writes even when no observation is admitted;
+same-owner routing resets do not advance it. Accepted hook ownership is confirmed
+before receiver readiness without admitting or publishing an observation; stale
+snapshot qualifications and old-owner admissions cannot cross that handoff.
+Receipt storage acquires the current compatible admission under the same lock,
+so first admission before storage can publish the receipt without another OSC,
+while deferred publication still checks its epoch.
+The registry
+retains raw hook activity
+separately from this shared read projection, so clearing progress restores Idle
+without waiting for another Stop. Complete/unread completion is derived only
+after arbitration. This path does not read transcript activity or infer subagents.
+With Sessions OFF, only a native agent provider recorded at pane creation or an
+explicit resume identifies a CLI pane. ACP helper panes keep their direct status;
+ordinary shells do not gain agent status from titles, bells or progress.
+Installed hooks may still emit in-band events while Sessions is OFF. Native
+hook binding ingestion and retained hook replay are therefore gated in both
+the page and shared content manager; they cannot overwrite explicit resume
+bindings or launch-owned providers. ACP helper content is explicitly marked
+and remains eligible for its direct session events.
+
+Terminal publishes raw observations through the existing COM event channel;
+no new COM interface or polling loop is introduced. WTA applies them in its
+existing registry. Tab metadata reads the registry snapshot, and known
+conversation rows use the same canonical activity in Recent sessions and the
+classic agent-pane session picker. C++ retains only transport identity and
+epoch fences, not a separate native activity store.
+Rich-status and Sidebar snapshot readers pin the process-owned SharedWta master
+pipe when available; an empty pipe, including during startup, retains implicit discovery.
+Managed masters receive a process-owned receiver generation. Terminal waits for
+a matching snapshot that confirms the master's event subscription is ready
+before reannouncing each window's retained native panes with fresh epochs and
+their current parsed progress. Proven creator or previously qualified pane
+identity is born-bound before admission; unknown panes remain conversation-less.
+This recovery retains identity, not prior activity or BEL attention.
+Within the same master generation, a ready snapshot also acknowledges each
+pane's admitted epoch. Missing admissions are retried with the same epoch;
+acknowledged panes are left alone. This retry does not replay old progress or
+BEL, so activity missed during a subscription gap waits for a fresh signal.
+
+An unbound native pane has a registry observation keyed by its actual pane
+GUID, not an invented ACP session ID or a resumable history row. A known
+explicit resume can bind a real row using its exact provider, conversation ID
+and execution source. Existing authoritative born-bound assignment may arrive
+before or after observation admission. When the transport source is unknown,
+Terminal accepts the source of a qualified canonical pane observation without
+inferring a transport source; known sources must still match. History discovery
+alone cannot promote an inferred association into a confirmed pane binding.
+An explicit resume of a different conversation in the same retained pane is
+not recovery replay. Its ordered birth supplies the expected previous session
+and admission epoch; WTA validates that predecessor and a newer epoch atomically
+before replacing foreground ownership. The previous conversation becomes
+unbound Historical, not Ended: replacement does not prove that its process exited.
+An explicit different-owner OFF reset cannot bypass this handoff if birth was lost.
+
+The existing parsed OSC 9;4 progress reports map to the existing agent statuses:
+Idle (0/4), Working (1/3, displayed as Active), and Error (2). Paused progress
+does not claim active work or add a sidebar status; its existing progress-ring
+presentation is unchanged. BEL maps to the existing Attention status, displayed
+as Waiting for input, and retains the existing tab bell handling. Here Waiting
+for input includes both needing a response and finishing work ready for the
+next human request; BEL does not prove a mandatory response or approval.
+Leftover unqualified COM hook activity cannot overwrite an active OFF native
+owner. Precisely qualified watcher evidence for an exact bound identity remains
+supported; ON and helper activity retain their existing paths.
+Native status observes the unthrottled parsed bell source; the existing
+one-second throttle still applies to visual bell feedback.
+Each progress event also retains its parsed state before UI dispatch. A queued
+Error-to-Idle burst therefore reaches the registry as two ordered observations,
+even when the final rendered progress state is already Idle.
+The next progress event clears native-only BEL attention and maps to Working,
+Error, or Idle. Generic progress does not dismiss a canonical input request
+with an existing attention reason or input-tool context; its matching completion
+or a new prompt supplies the transition. Focusing the tab only dismisses its
+bell indicator, not its registry activity. OSC 9;4;0 alone clears progress to Idle and does not
+prove that the process has ended. With Sessions OFF, only disappearance of the pane ID ends native
+ownership. OSC 133;D and a retained pane's Closed/Failed connection do not prove
+the agent has ended, and do not expire status, provider identity, or explicit
+resume bindings. This pane-presence status is deliberately not a process-liveness
+claim. Changing Sessions clears OFF observation ownership and invalidates queued
+BEL/progress callbacks through admission epochs. WTA retains activity across a
+same-owner OFF transfer or reconnect while updating routing context; older
+epochs cannot update the new owner. Splitting, reparenting or transferring
+content must not attribute one pane's signal to another.
+Actual content retirement publishes removal before its identity is discarded,
+including automatic `closeOnExit` retirement of a tab or split leaf. Detaching
+or transferring retained content is not retirement.
+Public Restart Connection replaces the connection GUID even when the control
+and content ID are retained. The old GUID is retired, and the replacement gets
+fresh creation metadata, admission epoch and Idle activity before it starts.
+Queued signals retain their emission-time GUID and cannot update the replacement.
+An explicit resume binding is retained only when a declared native agent is
+relaunched with the identical ConPTY command line; discovered or inferred
+identities are never carried across the replacement.
+While Sessions is ON, matching resume completion or supersession clears the
+temporary explicit provider along with its binding. That provider is never
+promoted into independent launch ownership, so switching OFF cannot turn the
+completed resume's ordinary shell into a native agent. Independent launch
+ownership remains intact.
+
+The shared content factory records each connection lifetime's immutable UTC
+creation time and producer-owned monotonic creation sequence before observation admission.
+The connection SessionId supplies pane identity; OSC does not discover it.
+Delayed WTA readiness, OSC/BEL updates, mode resets and retained-content moves
+do not retime creation; replacing the connection GUID begins a new lifetime.
+Managed native shortcut profiles supply their known
+Host source; delegate creation supplies its explicitly selected execution source.
+An unknown source is not assumed to be Host.
+
+New native launches initially have an Idle pane record with provider, creation
+metadata and no confirmed conversation ID. Existing ACP list results may enrich
+that record with a separately marked inferred session identity. Matching uses
+newly discovered unmapped IDs from the same provider and execution source,
+timestamp evidence within a five-minute launch window and the order of pending
+pane creations. Only complete discovery requests begun after pane creation
+qualify; stale, tied, extra, source-unknown or universe-qualified results leave
+the identity unknown. OSC partial updates retain creation
+and identity metadata; historical list status cannot overwrite live pane status.
+
+Historical ACP list rows contain an update timestamp, not necessarily a genuine
+creation timestamp or launch ownership token. Even a singleton result cannot
+exclude an independently created external session. An inferred association is
+therefore metadata, never proof of ownership: it cannot set canonical live pane
+bindings, route control actions or be replayed as a confirmed identity. Explicit
+identity wins over inference. No additional query, polling loop or cadence is
+introduced.
+
+When an eligible native pane is waiting for correlation, the existing retained
+history request follows its `session/list` cursors to a complete inventory.
+Pages share the original request's soft/hard deadlines and survive soft
+timeouts; there is no per-pane query or new worker/cadence. Ordinary discovery
+without a pending native pane retains its existing first-page behavior.
+An incomplete inventory cannot establish uniqueness. First-list evidence is
+retained even if pane admission or source delivery is delayed; known IDs and
+evidence first observed before pane creation still cannot become new launches.
+The five-minute launch window bounds query start and provider activity, not
+delivery of a retained slow inventory. A response that finishes later remains
+eligible when its underlying query and activity evidence qualify.
+
+Explicit recent-session resume uses the same pane creation metadata and retains
+its known binding under the actual connection
+SessionId even without a saved pane ID. Explicit binding ownership transfers with
+the pane between windows and remains until the pane is removed or a later
+authoritative explicit resume replaces that conversation, including after
+command marks or retained Closed/Failed connection states. Sessions ON applies
+the hook/OSC arbitration above. A reused saved pane GUID cannot
+inherit the closed pane's explicit ownership marker.
+
+Helper-initiated native resume retains the selected provider/location-qualified
+identity across pending, receipt, and failure events, including a provider rebind
+while creation is in flight. Equal provider raw IDs do not share pending state.
+The external native profile request still receives the provider's unchanged raw session ID.
+Qualified hook binding wins over a late receipt or failure; legacy resume events
+without qualification are rejected when the raw ID names multiple registry rows.
+
+The watcher design below describes registry tracking, not an authority to
+infer native pane identity when Sessions is OFF.
+
 ## Abstract
 
 Intelligent Terminal (IT) surfaces a live list of agent-CLI sessions
@@ -19,17 +267,11 @@ This spec adds a **file/process watcher as a pure fallback** that fills exactly
 that hole, for all four CLIs, **without changing anything about the hook path**.
 The design principle is one sentence:
 
-> **A real hook owns a session outright; #266 born-bound owns only its binding;
-> the watcher fills the rest — surfacing user-typed sessions and supplying
-> *status* for born-bound (delegate/resume) sessions that have no hook — and the
-> three never double-track.**
+> **A real hook owns a session outright; born-bound owns only its binding; the
+> watcher supplies status when hooks are absent; and the paths never
+> double-track.**
 
-The C++ side is unchanged — this is entirely a `wta` (Rust) addition: the
-watcher itself, the two-set dedup (`hook_owned` / `born_bound`), an in-window
-liveness gate, a liveness reaper, the born-bound *status* fallback, per-CLI
-status detection (all four turn-based; Gemini is Working-only — it shows live
-Working/Attention but defers the turn-end → Idle), and a codex
-title-extraction fix.
+The C++ side is unchanged — this is entirely a `wta` (Rust) addition.
 
 ## Background: Class A / Class B
 
@@ -44,14 +286,8 @@ IT classifies every session by `SessionOrigin` (`agent_sessions.rs`):
     opens, `/sessions` resume) — see the companion spec; or
   - **hooks** when the user typed it *and* the CLI has `wt-agent-hooks`.
 
-The watcher targets the **remaining** Class-B sessions: **user-typed CLIs with
-no hooks installed**. It is the last slice of the "de-hook" effort, shipped as
-an opt-out-free fallback rather than a hook replacement.
-
 ## Goals
 
-- When hooks are absent, still discover user-typed Class-B sessions, bind them
-  to their pane, show live activity, and reap them when the process exits.
 - Never produce a duplicate, a ghost, or a wrong-pane row when hooks **are**
   present — the watcher must be a no-op for any session a hook owns.
 - Never surface a session that is not actually running in **this** IT window
@@ -72,9 +308,6 @@ an opt-out-free fallback rather than a hook replacement.
    real hook / ACP event   ──►  `hook_owned`  ──► watcher fully suppressed
    #266 born-bound              `born_bound`   ──► watcher supplies STATUS only
    (delegate / resume)     ──►                     (never re-binds)
-   user-typed CLI, no hook ───────────────────► watcher creates + binds the row
-                                  │
-                                  ▼
                     wta-master registry (one row per session)
 ```
 
@@ -114,38 +347,12 @@ Codex subagent rollouts (`multi_agent_v1` / `spawn_agent` forks, identified by
 the parent's history and would otherwise appear as a duplicate row with the same
 title.
 
-### Binding & liveness (process-driven)
-
-`proc_bind.rs` resolves the `(pane GUID, owner pid, cwd)` for a watched session,
-best-effort, via Win32:
-
-- `wt_session_for_pid` — reads the `WT_SESSION` environment variable straight
-  out of a process's PEB; this **is** the pane GUID.
-- `copilot_pid_from_lock` — copilot writes `inuse.<pid>.lock` in its session
-  dir, giving an exact session→pid link.
-- `file_owner_pid` — Restart-Manager (`RmStartSession` / `RmGetList`) reports
-  which process holds a rollout file open (used for codex).
-- `pid_alive`, `env_var_for_pid`, `cwd_for_pid` — supporting probes.
-
-Binding confidence differs per CLI, and **this is the core reason hooks remain
-preferred**:
-
-- **Copilot**: lock-file → pid → `WT_SESSION` is exact.
-- **Codex**: RM file-owner → pid → `WT_SESSION` is exact *while codex holds the
-  rollout open*.
-- **Claude / Gemini**: no lock file and no reliable open-file owner, so binding
-  falls back to cwd correlation, which is ambiguous when two panes share a cwd.
-
-A failed bind never blocks the row — it yields `pane = None` / `pid = None`. The
-resolved `pid` is stored on the row as `bound_pid` (`session_registry.rs`) and
-feeds the reaper.
-
 ### Dedup: how the watcher coordinates with hooks and born-bound
 
 The master keeps **two disjoint** ownership sets (`master/mod.rs`):
 
 - `hook_owned: Mutex<HashSet<SessionId>>` — sessions a **real** producer owns
-  outright (PowerShell hooks, ACP agent-pane events). Owns binding **and**
+  outright (native CLI hooks, ACP agent-pane events). Owns binding **and**
   activity.
 - `born_bound: Mutex<HashSet<SessionId>>` — #266 **born-bound** sessions
   (WTA-launched delegate `?<prompt>` and `/sessions` resume). These provide a
@@ -153,19 +360,49 @@ The master keeps **two disjoint** ownership sets (`master/mod.rs`):
 
 `handle_session_hook` routes each inbound event: a binding-only event (the
 dedicated `intellterm.wta/session_born_bound` method, or a
-`ResumeDispatched`/`ResumePaneAssigned` resume-binding event) → `born_bound`;
-anything else (a real hook / ACP event) → `hook_owned` (and, if the session was
-born-bound, drops it from `born_bound` — a real hook **takes over**).
+`ResumeDispatched`/`ResumePaneAssigned` resume-binding event) → `born_bound`
+(and drops any stale `hook_owned` claim — see below); anything else (a real
+hook / ACP event) → `hook_owned` (and, if the session was born-bound, drops it
+from `born_bound` — a real hook **takes over**).
 
-`apply_watcher_event` then, in order:
+The two sets are disjoint **in both directions**. A born-bound event means WTA
+has just (re)launched that session id, so an ownership claim left by an earlier
+generation of the same id is over. Without the reverse removal, resuming a
+session that had already run once in the same master process left it in
+`hook_owned` forever; since `apply_watcher_event` checks `hook_owned` first,
+every watcher status event for the resumed row was dropped and the row sat at
+`Idle` for its whole life. A real hook re-claims ownership on its very next
+event, so nothing is lost when hooks are working.
+
+Watcher processing then, in order:
 
 1. `hook_owned.contains(sid)` → **drop** (the hook owns binding and activity);
-2. `born_bound.contains(sid)` → **apply status only** (see below), never re-bind;
-3. existing row `origin == AgentPane` → drop (Class A, ACP-driven);
-4. otherwise → the normal create/bind/gate path (user-typed sessions).
+2. `born_bound` → **apply status only**, never re-bind;
+3. anything else → drop rather than guess.
 
 There is no ordering requirement and the row identity is the same session id
 throughout, so no duplicate is ever produced.
+
+### Hook-owned Copilot activity
+
+Hook-owned sessions do not supplement hooks with transcript permission events.
+Each blocking Copilot notification starts or resets a session-local 30-second
+cooldown measured from registry receipt time, not the provider timestamp.
+Successful tool returns during it leave Waiting and its metadata unchanged,
+regardless of tool name or missing/invalid source timestamps. Informational
+notifications do not reset the deadline, which survives session snapshots.
+
+Expiry does not automatically restore activity. Later successful returns may
+restore Working, but a source timestamp older than the newest waiting
+notification remains ignored. Numeric Unix milliseconds and RFC 3339 source
+timestamps share that comparison. `Stop` immediately owns Idle even during the
+cooldown; prompts, errors, and session/pane closure keep their normal behavior,
+and late returns cannot reactivate Idle or terminal-state rows.
+
+This is a time-window heuristic, not per-request approval correlation: quick
+approvals can remain Waiting until another accepted event or Stop, and unrelated
+parallel completions after the cooldown can still replace an outstanding wait.
+The original born-bound, hookless file-watcher fallback is unchanged.
 
 ### Born-bound activity fallback
 
@@ -195,6 +432,93 @@ the hook-free resume binding, so `handle_session_hook` records them in
 treated as hook-owned and its row would sit at `Idle` forever even as the watcher
 saw activity.
 
+**Native History resume metadata.** Explicit Sidebar activation keeps the
+selected qualified session identity and binds the pane returned by tab
+creation. Historical/Ended becomes Idle; newer live activity is retained.
+After binding, the master invalidates session lists and Terminal's status
+projection through the existing structural notification, without waiting for
+a hook. An exact matching binding established by an earlier hook is successful
+and keeps that hook's activity. Assistant source-pane context uses the existing
+registry lookup for the real native CLI session ID, not the helper's ACP ID.
+This known binding keeps the resumed tab visible under Agents only before its
+first hook. Idle is an initial baseline, not evidence that the CLI loaded or
+that subsequent activity is being observed.
+For an unambiguous native host row, a newly assigned resume pane also registers
+`born_bound` watcher ownership and clears the previous generation's hook claim.
+The binding and ownership transition share the hook lifecycle gate. If a real
+hook already bound that exact pane during tab creation, its activity and
+ownership remain authoritative. No helper subscription or hook installation is
+required for this native activity fallback; saved-layout restore routing is
+unchanged.
+
+Connection failure returns a born-bound resume to Historical only with positive
+evidence that its process never launched. ConPTY retains `ProcessStarted` for
+each connection even after process-handle cleanup, and its failed
+`connection_state` event includes `process_started`. Missing fields from older
+or other connection producers mean unknown, not a startup failure; a missed
+Connected broadcast therefore preserves Error and the live pane binding.
+Consumed failed assignments cannot roll back a later retry, including before
+that retry receives its pane. Native OFF Reset uses the resulting actual
+binding rather than assuming assignment succeeded.
+
+Watcher ownership checks and activity updates share that lifecycle gate too.
+Native file records only update a unique row for the matching CLI, never a WSL,
+agent-pane, alternate-universe, or ambiguous raw-ID row.
+
+**Resume pane ownership.** `ResumePaneAssigned` marks the row's pane binding
+`born_bound_pane` (`session_registry.rs`). WTA creates the resume pane and binds
+it *before* the agent CLI starts, so that pane belongs to exactly one session
+id. Copilot's `--resume` boots a throwaway bootstrap session and only switches
+to the requested one seconds later, so its deferred `SessionStart` hook reports
+the **bootstrap** id against the resumed pane's GUID. Master's `SessionStarted`
+reducer therefore refuses the `active_by_pane` handoff when the pane's current
+owner is a live born-bound row with a different key: the incoming session is
+still recorded, it just gets no pane binding. Without the guard the resumed row
+was demoted to `Ended`, and because terminal-state rows refuse resurrection it
+stayed there for the rest of the CLI's life — the watcher's status fallback
+silently dropped every event. The flag clears itself whenever the row gives up
+the pane (`SessionStopped`, `PaneClosed`, `end_entry`) or once a `SessionStarted`
+for the *same* key claims it, so the protection needs no timer.
+
+### User-typed PowerShell resume: binding before the first conversation
+
+When Intelligent Terminal's shell integration is loaded in PowerShell, accepting
+a literal resume command emits `OSC 9001;Resume;<agent>;<session-id>` before the
+CLI starts. `TerminalPage` binds the emitting pane's connection GUID directly to
+that session and publishes `session_born_bound`; neither a hook nor a first
+conversation is required. Saved layouts reuse the binding to persist the agent's
+resume invocation, including when Terminal closes before any conversation.
+
+Both `copilot --resume=<id>` and `copilot --resume <id>` are recognized, including
+quoted literal IDs, additional CLI options, and `.cmd`/`.exe` launchers. Claude
+and Gemini use the same resume flag; Codex uses `resume <id>` and OpenCode uses
+`--session <id>`. Antigravity uses `agy --conversation <id>` for CLI conversations,
+not ACP sessions, and emits the canonical agent ID `antigravity`. Only a single
+foreground command with literal arguments is inspected. Variables, expressions,
+pipelines, compound commands, and duplicate resume flags are not evaluated or
+guessed. Bash/WSL and CMD do not emit this PowerShell-specific mark.
+
+Resume flags and Codex's `resume` subcommand must be unquoted `BareWord` AST
+arguments. Both `copilot --resume="id"` and `copilot --resume "id"` are recognized:
+the session ID may be quoted, but `copilot "--resume=id"` and
+`copilot "--resume" "id"` do not establish an OSC binding. The same rule excludes
+quoted resume-looking prompt text, regardless of which CLI option precedes it.
+
+The detector preserves AST quote boundaries instead of flattening arguments or
+maintaining provider-specific option lists. It does not interpret CLI option
+semantics or infer which options consume values; an unquoted resume-looking word
+used as another option's value remains ambiguous. Unquoted single-dash options
+are PowerShell parameter AST nodes and remain outside the literal-only scope.
+Codex only inspects the leading `resume <id>` subcommand, not later options.
+
+The binding is retired when the shell reports command completion (`OSC 133;D`).
+The v11 script upgrades earlier v10 installations to the literal resume parser.
+After shell-integration installation or an upgrade completes, open a new
+PowerShell session to load the updated script; an already-running shell keeps
+its previously loaded functions. Existing development copies already named v11
+must be refreshed separately. This binding path does not require automatic
+error detection or Autofix to be enabled once the script is loaded.
+
 ### Liveness gate: scoping to this IT window
 
 The four CLIs write their session state to **per-user** roots, so the watcher
@@ -222,25 +546,19 @@ The gate runs **only** when a row is being created (`None`) or revived from a
 terminal state (`Historical` / `Ended`); already-live rows skip it so a chatty
 session doesn't re-walk COM on every keystroke.
 
-### The 5-second reaper
-
-Hooks emit an explicit close event; the watcher has no such signal, so a
-dedicated `tokio::time::interval(5s)` task (`reap_dead_class_b_sessions`) ends
-fallback rows whose process has gone. It transitions a row to `SessionStopped`
-when **all** hold:
-
-- `origin != AgentPane` (Class B only),
-- `status ∈ {Working, Idle, Attention}` (not already terminal),
-- `bound_pid.is_some()` — and `bound_pid` is set **only** by the watcher bind
-  path, so the reaper effectively only ever reaps watcher-tracked rows, and
-- `!pid_alive(bound_pid)`.
-
-`pid_alive` is ~13 µs for a live pid; the per-tick cost is well under 0.1 ms for
-realistic row counts, so the 5 s cadence is negligible. This is a net-new task
-(master has no other interval; the `/sessions` view's 5 s re-poll is
-helper-side and unrelated).
-
 ### Title resolution (and the codex AGENTS.md fix)
+
+> **Superseded.** The on-disk title scan described below was removed with the
+> rest of the disk scanner: titles now come from ACP `session/list`
+> (`SessionInfo::title`, mapped in `session_history.rs`, with
+> `session_history::short_id` as the fallback label). Only the codex
+> subagent-fork check survives, as
+> `session_watcher::classify_codex::record_is_subagent_meta`. The rationale
+> below is kept for history — every other file, function, and helper it
+> names (`history_loader.rs`, `try_refresh_title_from_disk`,
+> `lookup_title_for_session`, `codex_title_from_file`,
+> `codex_user_text_is_synthetic`, `codex_session_has_real_content`) no
+> longer exists in the tree, so do not go looking for it.
 
 A watcher row is created with a **synthetic** title (cwd basename, or empty),
 then upgraded from the CLI's on-disk artefacts by `try_refresh_title_from_disk`
@@ -278,12 +596,9 @@ title).
 |---------|---------|
 | Watcher loop, roots, seed | `tools/wta/src/session_watcher/mod.rs` |
 | Per-CLI discovery / classify | `session_watcher/{discover,classify_copilot,classify_codex,classify_claude,classify_gemini}.rs` |
-| Pane binding helper | `session_watcher/bind.rs` |
-| Win32 probes (PEB, lock, RM) | `tools/wta/src/proc_bind.rs` |
-| Apply / dedup / gate / reaper | `tools/wta/src/master/mod.rs` (`apply_watcher_event`, `handle_session_hook`, `ensure_watched_session_row`, `watcher_row_allowed`, `live_it_pane_guids`, `reap_dead_class_b_sessions`, `hook_owned` + `born_bound` sets) |
+| Apply / ownership | `tools/wta/src/master/mod.rs` (`apply_watcher_event`, `hook_owned`, `born_bound`) |
 | Born-bound registration | `session_registry.rs` (`build_born_bound_request`, `INTELLTERM_METHOD_SESSION_BORN_BOUND`), `main.rs` (`register_launched_session_with_master`) |
-| Row `bound_pid` field | `tools/wta/src/session_registry.rs` |
-| Codex title / subagent / phantom | `tools/wta/src/history_loader.rs` |
+| Codex subagent fork detection | `session_watcher/classify_codex.rs` (`record_is_subagent_meta`) |
 | User-input tool heuristic | `agent_sessions.rs` (`is_user_input_tool`) |
 
 ### Status detection (per-CLI)
@@ -292,8 +607,235 @@ The watcher maps each CLI's on-disk transcript to the same `AgentStatus` the
 hook reducer uses, via three events: `ToolStarting` → **Working**,
 `ToolCompleted` → **Idle**, `Notification` → **Attention**. A fresh/bound session
 starts `Idle`; terminal states are `Historical` (startup history scan) and
-`Ended` (pane/process gone); the 5 s reaper or a hook taking over moves a row out
-of the live states.
+`Ended` (pane/process gone); lock removal, pane close, or a hook lifecycle event
+moves a row out of the live states.
+
+The vertical sidebar's dedicated Agents button uses the Fluent UI System Icons
+`Agents 16 Regular` vector icon and opens live and historical sessions in a view
+with an **Agents** header, search box, and close button. Closing it
+returns to the live tab/pane groups and stops session refreshes, preserving the tab
+search and foreground selection. The Filter flyout contains only Tab Metadata
+controls; it does not switch between All tabs and Agents only. The Agents
+view displays the registry activity:
+`Idle` (Idle), `Working` (Active), `Attention` (Waiting for input), `Error`
+(Error), and both `Ended` and `Historical` as Historical, with localized labels.
+Automatic Host discovery and prewarming exclude Gemini; opening this sidebar
+does not start a Gemini ACP process. Explicit Gemini chat selection remains
+available, and existing Gemini registry rows are still eligible for display.
+This is presentation-only: the raw status, liveness, and focus/resume routing remain
+unchanged. Each row has its provider's vector icon on the left, shared with the agent
+pane header and tinted using the row foreground; unknown/custom providers use a
+generic session icon rather than another provider's brand.
+The bottom-right session-management button is hidden only in the Vertical tab
+layout; other layouts retain it. Its visibility updates on startup and live
+layout changes, independently of whether the vertical sidebar is expanded,
+collapsed, or hidden. The button shares the existing `openAgentSessions` action.
+The final agreed keyboard and focus behavior is specified in
+[Agent History and Sidebar Keyboard Navigation](./agent-history-sidebar-keyboard.md).
+That contract does not change horizontal agent-session behavior.
+In vertical layout, `Ctrl+Shift+/` opens the Agents view
+and focuses its search box. Closing it with the same shortcut or close button
+restores the sidebar's previous expanded/collapsed state and attempts to restore
+the source chat input or terminal split, with a visible-terminal fallback.
+In contrast, `Ctrl+Shift+S` only expands/collapses the sidebar: expansion does not
+move focus or activate search, and collapse uses the no-source focus policy even
+when the Agents view was visible. Neither action deletes session data or stops agent tasks.
+The sidebar hint uses **Expand sidebar** / **Collapse sidebar** and shows the
+effective binding on the same line in dimmed text, with casing such as `Ctrl+Shift+S`.
+
+Session titles use only the text before the first CR or LF. An empty first line
+uses the existing missing-title fallback. The title occupies one non-wrapping
+line with ellipsis; the metadata line below it is unchanged.
+The second line is left-aligned as `Agent name · relative age · status` for Host
+sessions and `Agent name · distro name · relative age · status` for WSL sessions,
+using the provider's display name, the exact WSL distro name, and
+`last_activity_at_ms`. The sidebar uses Windows ICU short relative-time formatting
+for minutes, hours, days, weeks, and completed Gregorian UTC months and years.
+It retains the master-provided timestamp and checks the local clock every second
+while the Agents view is loaded and expanded. Age text is recalculated when the
+elapsed-minute bucket changes, and only changed text raises a property notification.
+This does not request a session snapshot or replace unchanged list rows; selection,
+focus, and scroll position are preserved. Search terms follow the updated age text.
+Successive registry snapshots also preserve surviving Recent session rows by
+their full provider/session/backend identity. Status, subtitle age and pane-binding changes
+update the retained row in place; genuine membership or ordering changes insert,
+remove, or move only the affected rows instead of replacing unchanged neighbors.
+Collapsing or unloading the sidebar, or leaving Agents, stops the local timer;
+showing it again immediately corrects cached ages. Session data refreshes and
+retry backoff remain independent, so retained ages continue advancing during a
+failed or in-flight refresh. Missing,
+zero, or invalid timestamps display Unknown, and future timestamps display just now.
+Active uses a theme-aware green success accent, Waiting for input a yellow caution
+accent, and Error a red critical accent, matching the session management view.
+Only the status text is accented; the provider, distro name,
+age, and separators stay muted, and search matches remain highlighted.
+Live tab metadata and expanded split-pane metadata use the same status accents
+at full opacity. Only neutral text retains the existing 0.72 opacity, applied
+to its foreground rather than the entire metadata control.
+Only the provider's `agentStatus` field is colored; working-directory and Git
+fields retain their existing appearance, including when they contain the same
+text as a status label. Idle and non-actionable states retain the normal metadata
+color. Status colors follow theme changes without removing search emphasis.
+Live metadata text and its semantic status come from the same accepted provider
+request. While a refresh is queued, both retain the previous snapshot; a failed
+refresh clears that provider's metadata rather than recoloring stale text.
+Host/WSL location remains searchable and available for routing; Host has no extra location
+label. Status-only updates preserve the provider, distro name, and age from the
+latest snapshot.
+The live session bound to the current terminal pane has a selected background.
+This follows the active pane and its current agent-session binding, not the last
+clicked row; failed activation and search do not change the displayed session.
+The background reuses the current tab's selected color when one is configured,
+with the same contrasting foreground, or the theme's default list selection
+background otherwise. Switching tabs or panes, changing the tab color, and
+refreshing the snapshot update the marker without resetting the session list.
+No row is highlighted when the active pane has no matching live session.
+Unselected rows keep their original container styling and inherited foreground.
+The theme selection background is a separate visual shown only for the current
+row; custom tab-color foreground overrides are cleared when a row loses the
+marker or its container is recycled.
+The default current-row palette pairs the theme's selected background and
+selected foreground, including theme changes. UI Automation exposes a localized
+Current session item status on the current row's list container and clears it
+on deselection or recycling; keyboard selection remains independent.
+Missing or unrecognized states display Unknown rather than implying a historical
+session. Search matches both the displayed status and the raw registry value;
+the existing `live` and `history` search terms remain available. This presentation
+does not change shell-session visibility, liveness classification, or focus/resume
+routing. Registry-change notifications and the existing 60-second snapshot
+refresh update the displayed status.
+Rows whose raw status is neither `Ended` nor `Historical` appear first, followed by
+closed/history rows. Within each group, rows retain newest-first ordering by
+`last_activity_at_ms`, the same timestamp used for relative age. This stable grouping
+is applied by the sidebar when accepting each snapshot, including after session
+closure or resume, and is preserved by search. The WTA CLI's time-based ordering
+and other session-management views are unchanged.
+For imported history the timestamp comes from ACP `session/list.updated_at`;
+live registry events update it, including tool activity, notifications, and session
+or pane closure. It is not a creation time or the time History was opened. Missing
+timestamps sort last within their group.
+Background snapshots update individual list slots rather than resetting the
+collection, retaining unchanged row objects and the scroll offset. Changes to
+the search query still rebuild the filtered results; periodic refreshes do not
+pull the user's viewport back to the top.
+
+Activating a History row focuses or resumes its session without leaving History
+or clearing its search query. Protocol pane focus (including kept-tab restore)
+preserves the sidebar view while changing the selected tab and terminal keyboard
+focus. Sidebar resume creates a background tab, then explicitly focuses its newly
+returned pane using the existing `focus_pane` operation. This preservation is
+activation-specific: generic foreground `CreateProtocolTab` creation exits History.
+Ordinary background tab creation and kept-tab focus retain their existing behavior.
+Successful activation restarts History refreshes; explicit user new-tab actions
+and closing History retain their existing behavior.
+Activation has a separate busy state from list loading: existing rows and the search
+query stay visible without the full-list loading spinner while focus/resume runs.
+Repeated activation clicks are ignored until completion, and background snapshots
+cannot clear the activation guard. Closing History resets that guard.
+
+External Copilot **In use** evidence is informational, not a resume restriction.
+Selecting such a row resumes it through the CLI in a new tab; activation does not
+probe external ownership or wait for an in-use lock to be released. Failure to
+read ownership evidence likewise does not block resume. The session list still
+shows **In use** when supported by external evidence. A live session with an
+authoritative Terminal pane binding continues to focus that pane instead of
+starting another CLI. The agent CLI remains responsible for accepting the resume
+request and handling any concurrent access to its session store.
+
+History list requests are single-flight per window. Notifications received during
+activation are coalesced and serviced after activation completes, without hiding
+the existing rows. Initial load failures (including non-zero CLI exits) show a
+warning rather than an empty-history success state. Background refresh failures
+retain the previous snapshot and display a warning alongside it. Refresh errors
+and activation errors are independent: a successful refresh clears only the
+refresh warning, not a failed focus/resume result. Existing localized error
+messages are reused.
+
+Provider ACP history queries are separate from these short-lived sidebar list
+commands. Each pooled command/source owns a reusable history-only ACP process;
+chat, Autofix and session restoration keep using the original shared chat agent.
+Only one provider query is outstanding, even after a soft timeout. Its response
+receiver survives the 5/10/20/40/60-second absolute wait checkpoints; after 60
+seconds, checks continue once a minute. Three consecutive responses under five
+seconds reduce the wait budget by one step. Successful queries impose five
+seconds from completion before another send. Completed failures impose
+5/10/20/40/60-second backoff; neither manual refresh nor initialization bypasses
+or resets it.
+
+A query still unresolved after 300 seconds retires the history instance. Its
+Windows launcher and descendants are contained in a private Job Object; WSL
+queries have an identity-checked process group and stdin-EOF cleanup guardian.
+Replacement waits for confirmed exit and failure backoff. Unconfirmed cleanup
+keeps the old instance quarantined across chat-agent replacement. Late retired
+responses cannot mutate the registry, and cached rows remain usable. Hooks only
+schedule the existing worker and never await a slow history response.
+
+Consecutive list failures impose a 5, 10, 20, 40, then 60-second retry delay,
+measured from completion. Both registry notifications and the 60-second timer
+respect it; the timer retries on its first eligible tick. Failed requests discard
+the coalesced pending refresh instead of immediately retrying. A `ready` snapshot
+or leaving/reopening the Agents view resets the retry delay. A `loading` discovery
+snapshot is not a failure and does not increase the retry delay.
+
+Closing the view, destroying its page, or starting activation signals cancellation
+of the in-flight list command. The background capture loop checks cancellation
+before launch, while draining output, and between bounded process waits. It
+terminates only its own short-lived list process, not shared WTA master, provider
+discovery, or agent sessions. The UI thread never waits for process exit.
+Late/canceled responses cannot replace the snapshot, display an error, or add
+retry backoff. Reopening coalesces a fresh request until the old worker completes,
+using a new cancellation flag for the new request.
+
+Activation operations are reserved by activation ID before dispatch and owned by
+master, not by the short-lived CLI connection. Concurrent requests with the same
+ID return its pending or completed receipt rather than focusing or restoring
+again. Reusing an ID for another qualified session identity or window is rejected.
+The bounded receipt cache never evicts pending operations.
+Timeouts or unreadable responses from the master's own `wtcli` mutation also
+remain unknown, rather than being converted into a definitive rejection that
+would permit a duplicate restore. A created tab without a usable pane binding
+is likewise not safe to restore again.
+
+A client timeout does not prove that the backend took no action. After an
+unconfirmed activation response, Terminal makes one bounded, read-only
+`sessions activate --status-only` request with the original activation ID and
+qualified identity. This uses the separate `session/activation_status` extension
+method, so an older master cannot mistake a status lookup for another activation.
+An unavailable, pending, malformed, or mismatched receipt leaves the operation
+unresolved and displays the existing activation error. Clicking that row again
+checks the same operation instead of generating a new ID or restoring again.
+Other rows remain independently activatable.
+
+Unresolved IDs survive History close/reopen and list refreshes for the lifetime
+of the page. A matching completed receipt releases the ID, even if the view closed
+while the request was running, without applying a stale UI callback. A late
+receipt cannot release a newer operation. If master restarts or evicts a completed
+receipt before it is observed, status is `unknown`; Terminal conservatively keeps
+the ID and does not automatically redispatch a potentially completed mutation.
+
+At startup, once its named pipe is ready, master checks policy and local
+native agent CLI and required `npx` prerequisites, then initializes installed
+Windows-host providers through the existing native-provider agent pool. Discovery
+never automatically installs a native agent CLI or starts an interactive login.
+The pinned Claude and Codex ACP adapters are separate from those native CLIs;
+adapter cache presence is not checked. Existing `npx -y` behavior is allowed to
+download and bootstrap an uncached adapter during initial startup or a later
+refresh that starts a provider, so discovery may require network access.
+Each provider lists its own history; no helper or chat session is created.
+Connections stay warm for the lifetime of master,
+including while History is closed. Discovery is asynchronous and single-flight across
+windows, so slow or failed providers do not block existing rows. History synchronization
+preserves live status and pane bindings. WSL/custom sessions already known to the registry
+are still displayed, but this pass does not start WSL distros or unknown custom commands.
+Master refreshes initialized, listing-capable pooled connections every five seconds,
+including already-connected WSL and custom agents. Snapshot reads never perform ACP
+queries; push notifications remain immediate. The 60-second open-view fallback runs
+in Sidebar for vertical layout and in the helper for nonvertical layout. The host
+propagates the actual window layout through helper-ready and hot runtime config,
+so layout switches do not require an ACP reconnect.
+Host discovery runs at startup, after confirmed installation, or through the explicit
+`wta sessions refresh` command, not on a timer or ordinary snapshot reads. Opening
+History is not required to establish these connections or load the initial histories.
 
 - **Claude** (`classify_claude.rs`) — **turn-based, keyed on `stop_reason`**.
   Claude re-writes the same assistant message id several times as it streams
@@ -356,7 +898,7 @@ of the live states.
 
 ## What is explicitly unchanged
 
-- The PowerShell hook path and the `intellterm.wta/session_hook` reducer
+- The native hook path and the `intellterm.wta/session_hook` reducer
   semantics. (Born-bound now uses its own `…/session_born_bound` method so it can
   be treated as binding-only — see *Dedup* — but the wire body is identical.)
 - All C++ (FRE "Install hooks", Settings UI, `ConptyConnection`,
@@ -369,30 +911,17 @@ of the live states.
 - **Hooks installed mid-session**: the first hook event marks the session
   `hook_owned`; the watcher row (if any) is adopted by the hook from then on,
   same session id, no duplicate.
-- **Bind fails (Claude/Gemini shared cwd)**: row is created with `pane = None`;
-  the liveness gate then withholds it (no live pane to match) rather than risk a
-  wrong-window row. This is the conservative, accepted limitation that keeps
-  hooks preferred for those two CLIs.
-- **Codex holds, then releases, the rollout file**: binding is exact only while
-  the file is held; if codex closes it the reaper still ends the row on process
-  exit via `bound_pid`.
-- **Other IT window**: that window's panes aren't in this master's
-  `live_it_pane_guids`, so the gate withholds the row — each window shows only
-  its own.
 - **`notify` miss**: a dropped FS event means a late or missing appearance; the
   fallback nature makes this acceptable, and the startup seed bounds the blast
   radius after a restart.
 
 ## Capabilities
 
-- **Security / Privacy**: reads only the user's own CLI session-state files and
-  process metadata for the current user; no new network or cross-user access.
-- **Reliability**: best-effort throughout; every probe failure degrades to "no
-  row" rather than a wrong row. Dedup and the liveness gate are the two
-  invariants that prevent duplicates/ghosts.
-- **Performance**: event-driven (no sweep); the only timer is the 5 s reaper
-  (sub-0.1 ms/tick). COM pane walks are cached 2 s and only run on
-  create/revive.
+- **Security / Privacy**: reads only the user's own CLI session-state files; no
+  new network or cross-user access.
+- **Reliability**: every mapping failure degrades to "no row" rather than a
+  wrong row.
+- **Performance**: event-driven with no polling sweep.
 - **Compatibility**: additive; with hooks installed, behaviour is identical to
   `main` (watcher events are all deduped).
 
@@ -403,23 +932,20 @@ of the live states.
   `session_hook_marks_*`; born-bound: `session_born_bound_marks_born_bound_not_hook_owned`,
   `born_bound_session_gets_watcher_activity_without_rebinding`,
   `real_hook_takes_over_born_bound_session`, `resume_binding_events_are_born_bound_not_hook_owned`),
-  `history_loader::tests` (codex title / subagent / phantom), and
+  `classify_codex::tests` (codex subagent fork detection), and
   `session_watcher` discovery/classify tests (incl. `classify_claude` turn-based:
   user→Working, `stop_reason` end_turn→Idle / tool_use→Working, streaming-partial
   stays Working, AskUserQuestion→Attention).
 - Manual matrix:
   - hooks installed → row tracked by hook; master log shows watcher events
     deduped.
-  - hooks uninstalled → user-typed codex tracked by the watcher with the correct
-    real-prompt title (verified in an `AGENTS.md` repo); external/non-IT copilot
-    sessions stay hidden; no PowerShell shell-hook events in the master log.
   - hooks uninstalled → a **delegate** (`?<prompt>`) and a **resumed** Claude
     session show live status (Working/Idle/Attention) from the watcher, not a
     frozen `Idle`.
 
 ## Diagnostics
 
-`wta-main_master.log` (`target: "session_watcher"`):
+`wta-main_master*.log` (`target: "session_watcher"`):
 
 - `refreshed live IT pane set panes={…}` — the COM-walked live pane set.
 - `watcher liveness gate decision … resolved_pane=… gated=… live_pane_count=…
@@ -433,11 +959,8 @@ of the live states.
   Claude/Gemini binding is too ambiguous and codex's RM binding is fragile, so
   hooks must stay authoritative. This spec is the salvaged *fallback* half of
   that work.
-- **Polling sweep for perfect liveness** — rejected: disproportionate for a
-  fallback; event-driven + the 5 s reaper is enough.
-- **Pane-is-some filter instead of the in-window gate** — rejected: machine-wide
-  CLI sessions also carry `WT_SESSION`, so only membership in *this* window's
-  live pane set is sufficient.
+- **Polling sweep for perfect liveness** — rejected: the watcher is a fallback,
+  and an idle process scan is disproportionate.
 - **Gemini turn-end → Idle** — **deferred** (see *Status detection*): Gemini's
   transcript has no turn-completion signal and a 2-phase / `$set`-interleaved
   shape, so the *end* of a turn can't be told from the log. Gemini already shows
@@ -453,5 +976,3 @@ of the live states.
   watcher cover those two as confidently as Copilot/Codex.
 - A reliable Gemini turn signal (a `finishReason`, or a stable per-message
   completion marker) would let Gemini join the turn-based status model.
-- If a CLI gains a first-class "session ended" file marker, the reaper could
-  react to it instead of polling pid liveness.

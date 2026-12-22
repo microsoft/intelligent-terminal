@@ -6,6 +6,7 @@
 #include "../TerminalSettingsModel/ColorScheme.h"
 #include "../TerminalSettingsModel/CascadiaSettings.h"
 #include "../TerminalSettingsModel/ActionMap.h"
+#include "../TerminalSettingsModel/ActionAndArgs.h"
 #include "JsonTestClass.h"
 #include "TestUtils.h"
 
@@ -21,7 +22,9 @@ namespace SettingsModelUnitTests
 {
     class KeyBindingsTests : public JsonTestClass
     {
-        TEST_CLASS(KeyBindingsTests);
+        BEGIN_TEST_CLASS(KeyBindingsTests)
+            TEST_CLASS_PROPERTY(L"ThreadingModel", L"MTA")
+        END_TEST_CLASS()
 
         TEST_METHOD(KeyChords);
         TEST_METHOD(ManyKeysSameAction);
@@ -33,15 +36,24 @@ namespace SettingsModelUnitTests
         TEST_METHOD(TestExplicitUnbind);
         TEST_METHOD(TestArbitraryArgs);
         TEST_METHOD(TestSplitPaneArgs);
+        TEST_METHOD(DefaultSplitCommandsKeepProfileChoicesDistinct);
+        TEST_METHOD(UserDuplicatePaneNamesRemainUnchanged);
+        TEST_METHOD(UserProfileSplitActionsRemainVisible);
         TEST_METHOD(TestStringOverload);
         TEST_METHOD(TestSetTabColorArgs);
         TEST_METHOD(TestScrollArgs);
         TEST_METHOD(TestToggleCommandPaletteArgs);
         TEST_METHOD(TestMoveTabArgs);
         TEST_METHOD(TestGetKeyBindingForAction);
+        TEST_METHOD(RebindKeysRefreshesCaches);
+        TEST_METHOD(DeleteKeyBindingRefreshesCaches);
+        TEST_METHOD(DeleteInheritedKeyBindingRefreshesCaches);
         TEST_METHOD(KeybindingsWithoutVkey);
         TEST_METHOD(DefaultAgentKeybindings);
         TEST_METHOD(AgentActionsParse);
+        TEST_METHOD(SidebarActionRoundTrip);
+        TEST_METHOD(SidebarKeybindingsRespectOverrides);
+        TEST_METHOD(SidebarNavigationKeybindingsRespectOverrides);
     };
 
     void KeyBindingsTests::KeyChords()
@@ -477,6 +489,195 @@ namespace SettingsModelUnitTests
         }
     }
 
+    void KeyBindingsTests::DefaultSplitCommandsKeepProfileChoicesDistinct()
+    {
+        const auto settings = CascadiaSettings::LoadDefaults();
+        const auto map = settings.ActionMap();
+        const auto names = map.NameMap();
+        const auto expanded = map.ExpandedCommands();
+        auto visibleCount = [&](const winrt::hstring& id) {
+            uint32_t count = 0;
+            for (const auto& command : expanded)
+            {
+                count += command.ID() == id;
+            }
+            return count;
+        };
+        struct testCase
+        {
+            const wchar_t* defaultId;
+            const wchar_t* currentId;
+            SplitDirection direction;
+            const wchar_t* currentName;
+        };
+        for (const auto& test : {
+                 testCase{ L"Terminal.SplitPaneUp", L"Terminal.DuplicatePaneUp", SplitDirection::Up, L"Split pane (current profile), split: up" },
+                 testCase{ L"Terminal.SplitPaneDown", L"Terminal.DuplicatePaneDown", SplitDirection::Down, L"Split pane (current profile), split: down" },
+                 testCase{ L"Terminal.SplitPaneLeft", L"Terminal.DuplicatePaneLeft", SplitDirection::Left, L"Split pane (current profile), split: left" },
+                 testCase{ L"Terminal.SplitPaneRight", L"Terminal.DuplicatePaneRight", SplitDirection::Right, L"Split pane (current profile), split: right" } })
+        {
+            const auto original = map.GetActionByID(test.defaultId);
+            const auto current = map.GetActionByID(test.currentId);
+            VERIFY_IS_NOT_NULL(original);
+            VERIFY_IS_NOT_NULL(current);
+            VERIFY_ARE_EQUAL(ShortcutAction::SplitPane, original.ActionAndArgs().Action());
+            VERIFY_ARE_EQUAL(ShortcutAction::SplitPane, current.ActionAndArgs().Action());
+            const auto originalArgs = original.ActionAndArgs().Args().as<SplitPaneArgs>();
+            const auto currentArgs = current.ActionAndArgs().Args().as<SplitPaneArgs>();
+            VERIFY_ARE_EQUAL(SplitType::Manual, originalArgs.SplitMode());
+            VERIFY_ARE_EQUAL(SplitType::Duplicate, currentArgs.SplitMode());
+            VERIFY_ARE_EQUAL(test.direction, originalArgs.SplitDirection());
+            VERIFY_ARE_EQUAL(test.direction, currentArgs.SplitDirection());
+            VERIFY_ARE_EQUAL(winrt::hstring{ test.currentName }, current.LanguageNeutralName());
+            VERIFY_ARE_NOT_EQUAL(original.Name(), current.Name());
+            VERIFY_ARE_EQUAL(original.ID(), names.Lookup(original.Name()).ID());
+            VERIFY_ARE_EQUAL(current.ID(), names.Lookup(current.Name()).ID());
+            VERIFY_ARE_EQUAL(1u, visibleCount(original.ID()));
+            VERIFY_ARE_EQUAL(1u, visibleCount(current.ID()));
+            VERIFY_IS_TRUE(map.AvailableActions().HasKey(original.Name()));
+            VERIFY_IS_TRUE(map.AvailableActions().HasKey(current.Name()));
+            uint32_t visibleCurrent = 0;
+            uint32_t visibleDefault = 0;
+            for (const auto& entry : names)
+            {
+                const auto action = entry.Value().ActionAndArgs();
+                if (action && action.Action() == ShortcutAction::SplitPane)
+                {
+                    const auto args = action.Args().as<SplitPaneArgs>();
+                    if (args.SplitDirection() == test.direction)
+                    {
+                        visibleCurrent += args.SplitMode() == SplitType::Duplicate;
+                        visibleDefault += args.SplitMode() == SplitType::Manual;
+                    }
+                }
+            }
+            VERIFY_ARE_EQUAL(1u, visibleCurrent);
+            VERIFY_ARE_EQUAL(1u, visibleDefault);
+        }
+        for (const auto& [id, direction] : {
+                 std::pair{ L"Terminal.SplitProfileDown", SplitDirection::Down },
+                 std::pair{ L"Terminal.SplitProfileRight", SplitDirection::Right },
+                 std::pair{ L"Terminal.SplitProfileAuto", SplitDirection::Automatic } })
+        {
+            const auto command = map.GetActionByID(id);
+            const auto args = command.ActionAndArgs().Args().as<SplitPaneArgs>();
+            VERIFY_ARE_EQUAL(SplitType::Profile, args.SplitMode());
+            VERIFY_ARE_EQUAL(direction, args.SplitDirection());
+            VERIFY_IS_FALSE(command.Name().empty());
+            VERIFY_IS_FALSE(names.HasKey(command.Name()));
+            VERIFY_ARE_EQUAL(0u, visibleCount(command.ID()));
+            VERIFY_IS_TRUE(map.AvailableActions().HasKey(command.Name()));
+            uint32_t editorCount = 0;
+            for (const auto& editorCommand : map.AllCommands())
+            {
+                editorCount += editorCommand.ID() == command.ID();
+            }
+            VERIFY_ARE_EQUAL(1u, editorCount);
+        }
+        Command wizard{ nullptr };
+        for (const auto& command : expanded)
+        {
+            if (command.HasNestedCommands() && command.LanguageNeutralName() == L"Split pane...")
+            {
+                wizard = command;
+            }
+        }
+        VERIFY_IS_NOT_NULL(wizard);
+        VERIFY_ARE_EQUAL(settings.ActiveProfiles().Size(), wizard.NestedCommands().Size());
+        for (const auto& profileChoice : wizard.NestedCommands())
+        {
+            std::set<SplitDirection> directions;
+            for (const auto& directionChoice : profileChoice.Value().NestedCommands())
+            {
+                const auto args = directionChoice.Value().ActionAndArgs().Args().as<SplitPaneArgs>();
+                VERIFY_ARE_EQUAL(SplitType::Manual, args.SplitMode());
+                VERIFY_IS_FALSE(args.ContentArgs().as<NewTerminalArgs>().Profile().empty());
+                directions.insert(args.SplitDirection());
+            }
+            VERIFY_ARE_EQUAL(5u, profileChoice.Value().NestedCommands().Size());
+            const std::set expectedDirections{ SplitDirection::Automatic, SplitDirection::Up, SplitDirection::Down, SplitDirection::Left, SplitDirection::Right };
+            VERIFY_IS_TRUE(directions == expectedDirections);
+        }
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"Terminal.SplitProfileDown" }, map.GetActionByKeyChord(KeyChordSerialization::FromString(L"alt+shift+-")).ID());
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"Terminal.SplitProfileRight" }, map.GetActionByKeyChord(KeyChordSerialization::FromString(L"alt+shift+plus")).ID());
+        const auto automatic = map.GetActionByID(L"Terminal.DuplicatePaneAuto");
+        VERIFY_ARE_EQUAL(SplitType::Duplicate, automatic.ActionAndArgs().Args().as<SplitPaneArgs>().SplitMode());
+        VERIFY_ARE_EQUAL(SplitDirection::Automatic, automatic.ActionAndArgs().Args().as<SplitPaneArgs>().SplitDirection());
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"Duplicate pane" }, automatic.LanguageNeutralName());
+        const auto [parsed, warnings] = implementation::SplitPaneArgs::FromJson(VerifyParseSucceeded(R"({"action":"splitPane"})"));
+        VERIFY_IS_TRUE(warnings.empty());
+        VERIFY_ARE_EQUAL(SplitType::Manual, parsed.as<SplitPaneArgs>().SplitMode());
+        VERIFY_ARE_EQUAL(SplitType::Manual, SplitPaneArgs{ SplitType::Manual }.SplitMode());
+    }
+
+    void KeyBindingsTests::UserDuplicatePaneNamesRemainUnchanged()
+    {
+        const auto defaults = CascadiaSettings::LoadDefaults().ActionMap();
+        // LoadDefaults already has an empty user layer directly over the inbox.
+        const auto user = winrt::get_self<implementation::ActionMap>(defaults)->get_strong();
+        user->LayerJson(VerifyParseSucceeded(R"([
+            { "id": "User.MyDuplicateRight", "name": "My duplicate right", "command": { "action": "splitPane", "splitMode": "duplicate", "split": "right" } },
+            { "id": "User.MyDuplicateUp", "command": { "action": "splitPane", "splitMode": "duplicate", "split": "up" } },
+            { "name": "My generated duplicate", "command": { "action": "splitPane", "splitMode": "duplicate", "split": "right" } },
+            { "keys": "ctrl+alt+shift+d", "command": { "action": "splitPane", "splitMode": "duplicate", "split": "down" } }
+        ])"), OriginTag::User);
+        user->_FinalizeInheritance();
+        const auto custom = user->GetActionByID(L"User.MyDuplicateRight");
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"My duplicate right" }, custom.Name());
+        VERIFY_ARE_EQUAL(custom.ID(), user->NameMap().Lookup(custom.Name()).ID());
+        const auto unnamed = user->GetActionByID(L"User.MyDuplicateUp");
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"Duplicate pane, split: up" }, unnamed.LanguageNeutralName());
+        VERIFY_ARE_EQUAL(unnamed.ID(), user->NameMap().Lookup(unnamed.Name()).ID());
+        const auto stock = user->GetActionByID(L"Terminal.DuplicatePaneRight");
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"Split pane (current profile), split: right" }, stock.LanguageNeutralName());
+        VERIFY_ARE_EQUAL(stock.ID(), user->NameMap().Lookup(stock.Name()).ID());
+        const auto generated = user->NameMap().Lookup(L"My generated duplicate");
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"My generated duplicate" }, generated.Name());
+        VERIFY_ARE_NOT_EQUAL(stock.ID(), generated.ID());
+        const auto rebound = user->GetActionByKeyChord(KeyChordSerialization::FromString(L"ctrl+alt+shift+d"));
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"Terminal.DuplicatePaneDown" }, rebound.ID());
+    }
+
+    void KeyBindingsTests::UserProfileSplitActionsRemainVisible()
+    {
+        const auto settings = CascadiaSettings::LoadDefaults();
+        const auto map = settings.ActionMap();
+        const auto user = winrt::get_self<implementation::ActionMap>(map);
+        user->LayerJson(VerifyParseSucceeded(R"([
+            { "id": "User.NamedPolicy", "name": "My policy split", "command": { "action": "splitPane", "splitMode": "profile", "split": "right" } },
+            { "id": "User.UnnamedPolicy", "command": { "action": "splitPane", "splitMode": "profile", "split": "down" } },
+            { "keys": "ctrl+alt+shift+p", "command": { "action": "splitPane", "splitMode": "profile", "split": "right" } },
+            { "name": "My inherited policy", "command": { "action": "splitPane", "splitMode": "profile", "split": "auto" } },
+            { "id": "Terminal.SplitProfileDown", "name": "My builtin policy override", "command": { "action": "splitPane", "splitMode": "profile", "split": "down" } }
+        ])"), OriginTag::User);
+        user->LayerJson(VerifyParseSucceeded(R"([
+            { "keys": "ctrl+alt+shift+o", "command": { "action": "splitPane", "splitMode": "profile", "split": "auto" } }
+        ])"), OriginTag::User);
+        user->_FinalizeInheritance();
+        winrt::get_self<implementation::CascadiaSettings>(settings)->ExpandCommands();
+        const auto named = map.GetActionByID(L"User.NamedPolicy");
+        const auto unnamed = map.GetActionByID(L"User.UnnamedPolicy");
+        const auto generated = map.GetActionByKeyChord(KeyChordSerialization::FromString(L"ctrl+alt+shift+p"));
+        const auto inherited = map.GetActionByKeyChord(KeyChordSerialization::FromString(L"ctrl+alt+shift+o"));
+        const auto overridden = map.GetActionByID(L"Terminal.SplitProfileDown");
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"My policy split" }, named.Name());
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"My inherited policy" }, inherited.Name());
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"My builtin policy override" }, overridden.Name());
+        VERIFY_ARE_NOT_EQUAL(winrt::hstring{ L"Terminal.SplitProfileRight" }, generated.ID());
+        for (const auto& command : { named, unnamed, generated, inherited, overridden })
+        {
+            VERIFY_ARE_EQUAL(OriginTag::User, command.Origin());
+            VERIFY_ARE_EQUAL(SplitType::Profile, command.ActionAndArgs().Args().as<SplitPaneArgs>().SplitMode());
+            VERIFY_ARE_EQUAL(command.ID(), map.NameMap().Lookup(command.Name()).ID());
+            bool visible = false;
+            for (const auto& paletteCommand : map.ExpandedCommands())
+            {
+                visible |= paletteCommand.ID() == command.ID();
+            }
+            VERIFY_IS_TRUE(visible);
+        }
+    }
+
     void KeyBindingsTests::TestSetTabColorArgs()
     {
         const std::string bindings0String{ R"([
@@ -773,6 +974,121 @@ namespace SettingsModelUnitTests
         }
     }
 
+    void KeyBindingsTests::RebindKeysRefreshesCaches()
+    {
+        const auto oldKeys = KeyChordSerialization::FromString(L"ctrl+shift+s");
+        const auto newKeys = KeyChordSerialization::FromString(L"ctrl+shift+y");
+        const winrt::hstring commandID{ L"Terminal.ToggleSidebar" };
+
+        for (const auto inherited : { false, true })
+        {
+            const auto original = winrt::make_self<implementation::ActionMap>();
+            original->LayerJson(VerifyParseSucceeded(R"([
+                { "command": "toggleSidebar", "id": "Terminal.ToggleSidebar", "keys": "ctrl+shift+s" }
+            ])"), OriginTag::InBox);
+            const auto actionMap = inherited ? winrt::make_self<implementation::ActionMap>() : original;
+            if (inherited)
+            {
+                actionMap->AddLeastImportantParent(original);
+            }
+
+            VERIFY_ARE_EQUAL(1u, actionMap->AllCommands().Size());
+            VERIFY_ARE_EQUAL(commandID, actionMap->KeyBindings().Lookup(oldKeys).ID());
+            VERIFY_IS_TRUE(oldKeys.Equals(actionMap->GetKeyBindingForAction(commandID)));
+            VERIFY_ARE_EQUAL(1u, actionMap->AllKeyBindingsForAction(commandID).Size());
+
+            VERIFY_IS_TRUE(actionMap->RebindKeys(oldKeys, newKeys));
+            VERIFY_IS_NULL(actionMap->GetActionByKeyChord(oldKeys));
+            VERIFY_ARE_EQUAL(commandID, actionMap->GetActionByKeyChord(newKeys).ID());
+            VERIFY_ARE_EQUAL(1u, actionMap->KeyBindings().Size());
+            VERIFY_IS_FALSE(actionMap->KeyBindings().HasKey(oldKeys));
+            VERIFY_ARE_EQUAL(commandID, actionMap->KeyBindings().Lookup(newKeys).ID());
+            VERIFY_IS_TRUE(newKeys.Equals(actionMap->GetKeyBindingForAction(commandID)));
+            const auto bindings = actionMap->AllKeyBindingsForAction(commandID);
+            VERIFY_ARE_EQUAL(1u, bindings.Size());
+            VERIFY_IS_TRUE(newKeys.Equals(bindings.GetAt(0)));
+            VERIFY_ARE_EQUAL(commandID, actionMap->GetActionByKeyChord(bindings.GetAt(0)).ID());
+            VERIFY_ARE_EQUAL(1u, actionMap->AllCommands().Size());
+            if (inherited)
+            {
+                VERIFY_IS_TRUE(actionMap->IsKeyChordExplicitlyUnbound(oldKeys));
+                VERIFY_ARE_EQUAL(commandID, original->GetActionByKeyChord(oldKeys).ID());
+                VERIFY_IS_NULL(original->GetActionByKeyChord(newKeys));
+            }
+        }
+    }
+
+    void KeyBindingsTests::DeleteKeyBindingRefreshesCaches()
+    {
+        const auto actionMap = winrt::make_self<implementation::ActionMap>();
+        actionMap->LayerJson(VerifyParseSucceeded(R"([
+            { "command": "toggleSidebar", "id": "Terminal.ToggleSidebar", "keys": "ctrl+shift+s" }
+        ])"), OriginTag::User);
+        const auto oldKeys = KeyChordSerialization::FromString(L"ctrl+shift+s");
+        const auto newKeys = KeyChordSerialization::FromString(L"ctrl+shift+y");
+        const winrt::hstring commandID{ L"Terminal.ToggleSidebar" };
+
+        VERIFY_ARE_EQUAL(1u, actionMap->AllCommands().Size());
+        VERIFY_ARE_EQUAL(commandID, actionMap->KeyBindings().Lookup(oldKeys).ID());
+        VERIFY_IS_TRUE(oldKeys.Equals(actionMap->GetKeyBindingForAction(commandID)));
+        VERIFY_ARE_EQUAL(1u, actionMap->AllKeyBindingsForAction(commandID).Size());
+        VERIFY_IS_TRUE(actionMap->RebindKeys(oldKeys, newKeys));
+        VERIFY_ARE_EQUAL(commandID, actionMap->KeyBindings().Lookup(newKeys).ID());
+        VERIFY_IS_TRUE(newKeys.Equals(actionMap->GetKeyBindingForAction(commandID)));
+        VERIFY_ARE_EQUAL(1u, actionMap->AllKeyBindingsForAction(commandID).Size());
+
+        actionMap->DeleteKeyBinding(newKeys);
+        VERIFY_IS_NULL(actionMap->GetActionByKeyChord(oldKeys));
+        VERIFY_IS_NULL(actionMap->GetActionByKeyChord(newKeys));
+        VERIFY_ARE_EQUAL(0u, actionMap->KeyBindings().Size());
+        VERIFY_IS_NULL(actionMap->GetKeyBindingForAction(commandID));
+        VERIFY_ARE_EQUAL(0u, actionMap->AllKeyBindingsForAction(commandID).Size());
+        VERIFY_ARE_EQUAL(1u, actionMap->AllCommands().Size());
+        VERIFY_ARE_EQUAL(commandID, actionMap->GetActionByID(commandID).ID());
+
+        VERIFY_IS_FALSE(actionMap->RebindKeys(newKeys, oldKeys));
+        actionMap->DeleteKeyBinding(newKeys);
+        VERIFY_ARE_EQUAL(0u, actionMap->KeyBindings().Size());
+        VERIFY_IS_NULL(actionMap->GetKeyBindingForAction(commandID));
+        VERIFY_ARE_EQUAL(0u, actionMap->AllKeyBindingsForAction(commandID).Size());
+    }
+
+    void KeyBindingsTests::DeleteInheritedKeyBindingRefreshesCaches()
+    {
+        const auto parent = winrt::make_self<implementation::ActionMap>();
+        parent->LayerJson(VerifyParseSucceeded(R"([
+            { "command": "toggleSidebar", "id": "Terminal.ToggleSidebar", "keys": "ctrl+shift+s" }
+        ])"), OriginTag::InBox);
+        const auto actionMap = winrt::make_self<implementation::ActionMap>();
+        actionMap->AddLeastImportantParent(parent);
+        const auto keys = KeyChordSerialization::FromString(L"ctrl+shift+s");
+        const winrt::hstring commandID{ L"Terminal.ToggleSidebar" };
+
+        VERIFY_ARE_EQUAL(commandID, parent->KeyBindings().Lookup(keys).ID());
+        VERIFY_IS_TRUE(keys.Equals(parent->GetKeyBindingForAction(commandID)));
+        VERIFY_ARE_EQUAL(1u, parent->AllKeyBindingsForAction(commandID).Size());
+        VERIFY_ARE_EQUAL(1u, actionMap->AllCommands().Size());
+        VERIFY_ARE_EQUAL(commandID, actionMap->KeyBindings().Lookup(keys).ID());
+        VERIFY_IS_TRUE(keys.Equals(actionMap->GetKeyBindingForAction(commandID)));
+        VERIFY_ARE_EQUAL(1u, actionMap->AllKeyBindingsForAction(commandID).Size());
+
+        actionMap->DeleteKeyBinding(keys);
+        VERIFY_IS_TRUE(actionMap->IsKeyChordExplicitlyUnbound(keys));
+        VERIFY_IS_NULL(actionMap->GetActionByKeyChord(keys));
+        VERIFY_ARE_EQUAL(0u, actionMap->KeyBindings().Size());
+        VERIFY_IS_NULL(actionMap->GetKeyBindingForAction(commandID));
+        VERIFY_ARE_EQUAL(0u, actionMap->AllKeyBindingsForAction(commandID).Size());
+        VERIFY_ARE_EQUAL(1u, actionMap->AllCommands().Size());
+        VERIFY_ARE_EQUAL(commandID, actionMap->AllCommands().GetAt(0).ID());
+        VERIFY_ARE_EQUAL(commandID, actionMap->GetActionByID(commandID).ID());
+        VERIFY_ARE_EQUAL(commandID, parent->GetActionByKeyChord(keys).ID());
+        VERIFY_ARE_EQUAL(1u, parent->KeyBindings().Size());
+        VERIFY_ARE_EQUAL(commandID, parent->KeyBindings().Lookup(keys).ID());
+        VERIFY_IS_TRUE(keys.Equals(parent->GetKeyBindingForAction(commandID)));
+        VERIFY_ARE_EQUAL(1u, parent->AllKeyBindingsForAction(commandID).Size());
+        VERIFY_ARE_EQUAL(commandID, parent->GetActionByID(commandID).ID());
+    }
+
     void KeyBindingsTests::DefaultAgentKeybindings()
     {
         // Pin the default agent shortcut bindings shipped in defaults.json so a
@@ -796,6 +1112,14 @@ namespace SettingsModelUnitTests
         verifyBinding(L"ctrl+shift+/", L"Terminal.OpenAgentSessions");
         verifyBinding(L"alt+shift+b", L"Terminal.OpenBackgroundAgent");
         verifyBinding(L"alt+shift+/", L"Terminal.OpenAgentDelegation");
+        verifyBinding(L"ctrl+shift+s", L"Terminal.ToggleSidebar");
+        verifyBinding(L"ctrl+f", L"Terminal.TabSearch");
+        verifyBinding(L"ctrl+shift+f", L"Terminal.FindText");
+        verifyBinding(L"ctrl+shift+g", L"Terminal.ToggleSidebarAgentsOnly");
+        verifyBinding(L"ctrl+alt+down", L"Terminal.NextSidebarTab");
+        verifyBinding(L"ctrl+alt+up", L"Terminal.PrevSidebarTab");
+        verifyBinding(L"ctrl+tab", L"Terminal.NextTab");
+        verifyBinding(L"ctrl+shift+tab", L"Terminal.PrevTab");
     }
 
     void KeyBindingsTests::AgentActionsParse()
@@ -837,6 +1161,141 @@ namespace SettingsModelUnitTests
             VERIFY_ARE_EQUAL(ShortcutAction::ToggleCommandPalette, actionAndArgs.Action());
             const auto& realArgs = actionAndArgs.Args().as<ToggleCommandPaletteArgs>();
             VERIFY_ARE_EQUAL(realArgs.LaunchMode(), CommandPaletteLaunchMode::AgentDelegation);
+        }
+    }
+
+    void KeyBindingsTests::SidebarActionRoundTrip()
+    {
+        VERIFY_ARE_EQUAL(101, static_cast<int32_t>(ShortcutAction::SaveSnippet), L"Existing action ABI values must not move");
+        VERIFY_ARE_EQUAL(104, static_cast<int32_t>(ShortcutAction::ToggleSidebarRecentAgentSessions), L"New navigation actions must follow existing public actions");
+        struct testCase
+        {
+            const char* command;
+            ShortcutAction action;
+            const wchar_t* generatedId;
+        };
+        const std::array cases{
+            testCase{ "toggleSidebar", ShortcutAction::ToggleSidebar, L"User.toggleSidebar" },
+            testCase{ "toggleSidebarAgentsOnly", ShortcutAction::ToggleSidebarAgentsOnly, L"User.toggleSidebarAgentsOnly" },
+            testCase{ "toggleSidebarRecentAgentSessions", ShortcutAction::ToggleSidebarRecentAgentSessions, L"User.toggleSidebarRecentAgentSessions" },
+            testCase{ "nextSidebarTab", ShortcutAction::NextSidebarTab, L"User.nextSidebarTab" },
+            testCase{ "prevSidebarTab", ShortcutAction::PrevSidebarTab, L"User.prevSidebarTab" },
+        };
+        for (const auto& test : cases)
+        {
+            Json::Value objectJson{ Json::objectValue };
+            objectJson["action"] = test.command;
+            for (const auto& json : { Json::Value{ test.command }, objectJson })
+            {
+                std::vector<SettingsLoadWarnings> warnings;
+                const auto action = implementation::ActionAndArgs::FromJson(json, warnings);
+                VERIFY_IS_NOT_NULL(action, L"Sidebar commands must parse as normal configurable actions");
+                VERIFY_ARE_EQUAL(test.action, action->Action());
+                VERIFY_IS_TRUE(warnings.empty());
+                VERIFY_IS_NULL(action->Args());
+                VERIFY_ARE_EQUAL(std::string{ test.command }, implementation::ActionAndArgs::ToJson(*action).asString());
+                VERIFY_ARE_EQUAL(winrt::hstring{ test.generatedId }, action->GenerateID());
+                VERIFY_IS_FALSE(action->GenerateName().empty(), L"The sidebar action must have a localized command name");
+            }
+        }
+    }
+
+    void KeyBindingsTests::SidebarKeybindingsRespectOverrides()
+    {
+        {
+            const auto defaults = winrt::make_self<implementation::ActionMap>();
+            defaults->LayerJson(VerifyParseSucceeded(R"([
+                { "command": "toggleSidebar", "id": "Terminal.ToggleSidebar", "keys": "ctrl+shift+s" }
+            ])"), OriginTag::InBox);
+            const auto user = winrt::make_self<implementation::ActionMap>();
+            user->AddLeastImportantParent(defaults);
+            user->LayerJson(VerifyParseSucceeded(R"([
+                { "id": "Terminal.ToggleSidebar", "keys": "ctrl+shift+y" }
+            ])"), OriginTag::User);
+            VERIFY_ARE_EQUAL(2u, user->KeyBindings().Size(), L"The user chord supplements rather than removes the default");
+            const auto preferred = user->GetKeyBindingForAction(L"Terminal.ToggleSidebar");
+            VERIFY_IS_NOT_NULL(preferred);
+            VERIFY_ARE_EQUAL(winrt::hstring{ L"ctrl+shift+y" }, KeyChordSerialization::ToString(preferred));
+        }
+
+        struct testCase
+        {
+            std::string json;
+            ShortcutAction expectedAction;
+        };
+
+        const std::array cases{
+            testCase{ R"([ { "command": "unbound", "keys": "ctrl+shift+s" } ])", ShortcutAction::Invalid },
+            testCase{ R"([ { "command": "copy", "keys": "ctrl+shift+s" } ])", ShortcutAction::CopyText },
+            testCase{ R"([ { "command": "paste", "id": "Terminal.ToggleSidebar" } ])", ShortcutAction::PasteText },
+        };
+
+        for (const auto& test : cases)
+        {
+            const auto settings = CascadiaSettings::LoadDefaults();
+            const auto actionMap = winrt::get_self<implementation::ActionMap>(settings.ActionMap());
+            const auto chord = KeyChordSerialization::FromString(L"ctrl+shift+s");
+            const auto defaultCommand = actionMap->GetActionByKeyChord(chord);
+            VERIFY_IS_NOT_NULL(defaultCommand, L"The default sidebar binding must exist before applying user overrides");
+            VERIFY_ARE_EQUAL(winrt::hstring{ L"Terminal.ToggleSidebar" }, defaultCommand.ID());
+
+            actionMap->LayerJson(VerifyParseSucceeded(test.json), OriginTag::User);
+            const auto command = actionMap->GetActionByKeyChord(chord);
+            if (test.expectedAction == ShortcutAction::Invalid)
+            {
+                VERIFY_IS_NULL(command);
+                VERIFY_IS_TRUE(actionMap->IsKeyChordExplicitlyUnbound(chord));
+            }
+            else
+            {
+                VERIFY_IS_NOT_NULL(command);
+                VERIFY_ARE_EQUAL(test.expectedAction, command.ActionAndArgs().Action());
+            }
+        }
+    }
+
+    void KeyBindingsTests::SidebarNavigationKeybindingsRespectOverrides()
+    {
+        struct testCase
+        {
+            const wchar_t* chord;
+            const char* commandId;
+            ShortcutAction action;
+        };
+        const std::array cases{
+            testCase{ L"ctrl+alt+down", "Terminal.NextSidebarTab", ShortcutAction::NextSidebarTab },
+            testCase{ L"ctrl+alt+up", "Terminal.PrevSidebarTab", ShortcutAction::PrevSidebarTab },
+        };
+        for (const auto& test : cases)
+        {
+            const auto settings = CascadiaSettings::LoadDefaults();
+            const auto map = winrt::get_self<implementation::ActionMap>(settings.ActionMap());
+            const auto chord = KeyChordSerialization::FromString(test.chord);
+            VERIFY_ARE_EQUAL(test.action, map->GetActionByKeyChord(chord).ActionAndArgs().Action());
+
+            Json::Value bindings{ Json::arrayValue };
+            Json::Value alias{ Json::objectValue };
+            alias["id"] = test.commandId;
+            alias["keys"] = "ctrl+shift+y";
+            bindings.append(alias);
+            map->LayerJson(bindings, OriginTag::User);
+            const auto custom = KeyChordSerialization::FromString(L"ctrl+shift+y");
+            VERIFY_ARE_EQUAL(test.action, map->GetActionByKeyChord(custom).ActionAndArgs().Action());
+            map->DeleteKeyBinding(chord);
+            VERIFY_IS_NULL(map->GetActionByKeyChord(chord));
+            VERIFY_IS_TRUE(map->IsKeyChordExplicitlyUnbound(chord));
+            VERIFY_ARE_EQUAL(test.action, map->GetActionByKeyChord(custom).ActionAndArgs().Action());
+
+            bindings.clear();
+            Json::Value replacement{ Json::objectValue };
+            replacement["id"] = test.commandId;
+            replacement["command"] = "copy";
+            bindings.append(replacement);
+            map->LayerJson(bindings, OriginTag::User);
+            VERIFY_ARE_EQUAL(ShortcutAction::CopyText, map->GetActionByKeyChord(custom).ActionAndArgs().Action());
+            VERIFY_IS_NULL(map->GetActionByKeyChord(chord));
+            map->RegisterKeyBinding(chord, { ShortcutAction::PasteText, nullptr });
+            VERIFY_ARE_EQUAL(ShortcutAction::PasteText, map->GetActionByKeyChord(chord).ActionAndArgs().Action());
         }
     }
 

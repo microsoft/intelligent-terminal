@@ -50,7 +50,16 @@ function Get-WtSettingsObject {
     [CmdletBinding()] param([Parameter(Mandatory, ValueFromPipeline)]$App)
     process {
         if (-not (Test-Path $App.SettingsPath)) { return $null }
-        (Get-Content -LiteralPath $App.SettingsPath -Raw -Encoding utf8) | ConvertFrom-JsonC
+        # Terminal saves atomically by replacing the file; polling must permit that replacement.
+        $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+        $stream = [IO.File]::Open($App.SettingsPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, $share)
+        try {
+            $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8, $true, 1024, $true)
+            try { $text = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+        }
+        finally { $stream.Dispose() }
+        $text | ConvertFrom-JsonC
     }
 }
 
@@ -74,10 +83,17 @@ function Set-WtSetting {
         $json = $obj | ConvertTo-Json -Depth 64
         Set-Content -LiteralPath $App.SettingsPath -Value $json -Encoding utf8
         Write-ItLog -Level INFO -Message "Set setting '$Key' = '$Value'"
-        Wait-Until -TimeoutSec 5 -IntervalSec 0.3 -Because "settings.json to reflect $Key" -Condition {
-            $cur = Get-WtSetting -App $App -Key $Key
-            "$cur" -eq "$Value"
-        } | Out-Null
+        $expectedJson = ConvertTo-Json -InputObject $Value -Depth 64 -Compress
+        $condition = {
+            $settings = Get-WtSettingsObject -App $App
+            $cur = $null
+            if ($settings -and ($settings.PSObject.Properties.Name -contains $Key)) {
+                $cur = $settings.$Key
+            }
+            $curJson = ConvertTo-Json -InputObject $cur -Depth 64 -Compress
+            $curJson -eq $expectedJson
+        }.GetNewClosure()
+        Wait-Until -TimeoutSec 5 -IntervalSec 0.3 -Because "settings.json to reflect $Key" -Condition $condition | Out-Null
         $App
     }
 }

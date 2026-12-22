@@ -62,6 +62,7 @@ namespace Microsoft.Terminal.Settings.Model
         INHERITABLE_PROFILE_SETTING(String, StartingDirectory);
         String EvaluatedStartingDirectory { get; };
         INHERITABLE_PROFILE_SETTING(String, AgentPaneBackend);
+        INHERITABLE_PROFILE_SETTING(String, CommandPaletteAgent);
 
         FontConfig FontInfo { get; };
 
@@ -98,5 +99,11 @@ namespace Microsoft.Terminal.Settings.Model
 
         INHERITABLE_PROFILE_SETTING(Microsoft.Terminal.Control.PathTranslationStyle, PathTranslationStyle);
         INHERITABLE_PROFILE_SETTING(String, DragDropDelimiter);
+        INHERITABLE_PROFILE_SETTING(String, AgentProfileId);
+        INHERITABLE_PROFILE_SETTING(String, AgentProfileModel);
+        INHERITABLE_PROFILE_SETTING(String, AgentProfileArguments);
+        INHERITABLE_PROFILE_SETTING(String, AgentProfileResumeArguments);
+        INHERITABLE_PROFILE_SETTING(String, DefaultSplitProfile);
+        Boolean IsDeletable { get; };
     }
 }

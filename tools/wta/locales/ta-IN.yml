@@ -8,8 +8,13 @@ setup.title.sign_in: "உள்நுழைவு தேவை"
 # %{agent} இயக்க நேரத்தில் ஏஜெண்ட் காட்சிப் பெயரால் மாற்றப்படும்.
 setup.subtitle.copilot_missing: "உங்கள் ஏஜெண்ட் \"%{agent}\" நிறுவப்படவில்லை. நிறுவ கீழே உள்ள படிகளைப் பின்பற்றுங்கள். முகவரை மாற்ற அறிவாண் முனையம் Settings > Agent-க்குச் செல்லுங்கள்."
 setup.subtitle.agent_missing: "உங்கள் ஏஜெண்ட் \"%{agent}\" நிறுவப்படவில்லை. தயவுசெய்து கைமுறையாக மீண்டும் நிறுவி, மீண்டும் முயற்சிக்கவும். முகவரை மாற்ற அறிவாண் முனையம் Settings > Agent-க்குச் செல்லுங்கள்."
-setup.subtitle.copilot_auth: "உங்கள் ஏஜெண்ட் \"%{agent}\"-க்கு அங்கீகாரம் தேவை. உள்நுழைய கீழே உள்ள படிகளைப் பின்பற்றுங்கள். முகவரை மாற்ற அறிவாண் முனையம் Settings > Agent-க்குச் செல்லுங்கள்."
-setup.subtitle.agent_auth: "உங்கள் எஜென்ட் \"%{agent}\" அங்கீகாரம் தேவைப்படுகிறது. எஜென்ட்டின் மூலம் உள்நுழைந்து, பின்னர் கீழே \"நான் உள்நுழைந்துவிட்டேன்\" என்பதைத் தேர்ந்தெடுக்கவும். எஜென்ட்களை மாற்ற, Settings-க்கு செல்லவும்."
+setup.subtitle.authentication_required: "உங்கள் \"%{agent}\" முகவருக்கு அங்கீகாரம் தேவைப்படுகிறது."  # Shared AI-agent auth intro; %{agent} is the display name. May stand alone; when available, a space and flow-specific guidance follow.
+setup.auth.sign_in: "உள்நுழைய கீழே உள்ள படிகளைப் பின்பற்றுங்கள்."  # Shared guidance for device login and initial protocol SignIn; follows the auth intro.
+setup.auth.external_sign_in: "முகவர் மூலம் உள்நுழைந்து, பின்னர் கீழே \"நான் உள்நுழைந்துவிட்டேன்\" என்பதைத் தேர்ந்தெடுக்கவும்."  # External-agent sign-in, then the setup.option.retry_auth confirmation; follows the auth intro.
+setup.auth.select_method: "இங்கே தொடர உள்நுழையும் முறையைத் தேர்ந்தெடுக்கவும்."  # Shown only inside the actual sign-in method picker; follows the auth intro.
+setup.auth.switch_agent: "முகவரை மாற்ற அறிவாண் முனையம் Settings > Agent-க்குச் செல்லுங்கள்."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
+setup.subtitle.connection_failed: "%{agent}-ஐத் தொடங்க முடியவில்லை."
+setup.subtitle.acp_missing: "%{agent}-க்கான ACP சேவையகம் நிறுவப்படவில்லை. அது தானாக நிறுவப்படும்."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
@@ -18,9 +23,16 @@ setup.option.install_hint: "(தானாக நிறுவப்படும�
 setup.option.signin: "%{agent}-ல் உள்நுழையவும்"
 setup.option.retry_detection: "மீண்டும் முயற்சிக்கவும்"
 setup.option.retry_auth: "நான் உள்நுழைந்துவிட்டேன் — மீண்டும் இணைக்க முயற்சிக்கவும்"
+setup.option.retry_connection: "மீண்டும் இணைக்க முயற்சிக்கவும்"
 setup.status.installing: "நிறுவப்படுகிறது..."
+setup.status.installing_copilot_cli: "GitHub Copilot CLI நிறுவப்படுகிறது"
+setup.status.installing_acp: "%{agent}-க்கான ACP நிறுவப்படுகிறது"  # Busy status while downloading and preparing the separate ACP server; %{agent} is the AI agent display name. {Locked="ACP"}
+setup.status.connecting_agent: "%{agent} உடன் இணைக்கப்படுகிறது"
 setup.status.install_failed: "நிறுவல் தோல்வி: "
 setup.status.installing_winget: " winget வழியாக நிறுவப்படுகிறது..."
+setup.error.install_start_failed: "நிறுவியைத் தொடங்க முடியவில்லை. மீண்டும் முயற்சிக்க \"மீண்டும் முயற்சிக்கவும்\" என்பதைத் தேர்ந்தெடுக்கவும்."
+setup.error.install_timed_out: "நிறுவலுக்கான நேரம் முடிந்தது. மற்றொரு நிறுவலைத் தொடங்குவதற்கு முன் \"மீண்டும் முயற்சிக்கவும்\" என்பதைத் தேர்ந்தெடுக்கவும்."
+setup.error.install_detection_timed_out: "நிறுவல் முடிந்தது, ஆனால் Copilot இன்னும் தெரியவில்லை. மீண்டும் சரிபார்க்க \"மீண்டும் முயற்சிக்கவும்\" என்பதைத் தேர்ந்தெடுக்கவும்."
 
 # ── அங்கீகாரப் போக்கு (src/ui/auth.rs) ──────────────────────────────────────────────
 # {Locked="CLI"} - சுருக்கம், Microsoft உள்ளூர்மயமாக்கல்களில் பொதுவான பயன்பாடு
@@ -36,12 +48,17 @@ auth.enterprise_domain_label: "  Enterprise டொமைன்: "
 auth.enterprise_hint_footer: "  உள்நுழைய Enter · github.com க்கு Esc"  # {Locked="Enter","Esc","github.com"}
 auth.login_failed_help_enterprise: "  மீண்டும் முயற்சிக்க Enter ஐ அழுத்தவும், அல்லது github.com க்கு Esc. பொதுவான காரணங்கள்: தவறாக தட்டச்சு செய்யப்பட்ட அல்லது அணுக முடியாத டொமைன், காலாவதியான குறியீடு, அல்லது அந்த ஹோஸ்டில் Copilot அணுகல் இல்லாமை."  # {Locked="Enter","Esc","github.com","Copilot"}
 auth.login_failed_help_default: "  மீண்டும் முயற்சிக்க Enter ஐ அழுத்தவும், அல்லது பின்செல்ல Esc."  # {Locked="Enter","Esc"}
+auth.browser_wait_hint: "உங்கள் உலாவியில் உள்நுழைவை முடிக்கவும். காத்திருப்பதை ரத்துசெய்ய Esc ஐ அழுத்தவும்."  # Browser sign-in progress; Esc cancels waiting. {Locked="Esc"}
+auth.browser_link_hint: "உலாவி திறக்கவில்லையா? உள்நுழைவதற்கு இந்த இணைப்பைப் பயன்படுத்தவும். O: திற · Y: நகலெடு."  # Manual fallback for the current sign-in URL; keyboard actions. {Locked="O","Y"}
+auth.browser_open_failed: "உலாவியைத் திறக்க முடியவில்லை. உள்நுழைவு இணைப்பை நீங்களே திறக்கவும்."  # Keep waiting for authorization after the default browser fails.
+auth.browser_copy_failed: "உள்நுழைவு இணைப்பை நகலெடுக்க முடியவில்லை. அதைத் தேர்ந்தெடுத்து நீங்களே நகலெடுக்கவும்."  # Clipboard failure; the displayed current sign-in URL remains usable.
+auth.failure_wait_timeout: "உள்நுழைவு உரிய நேரத்தில் முடியவில்லை. நீங்கள் தயாரானதும் மீண்டும் முயற்சிக்கவும்."  # Sign-in wait timeout; the user can retry later.
 
 # ── அரட்டைக் காட்சி (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "யோசிக்கிறது…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 chat.welcome_title: "அறிவாண் முனையம்-க்கு வரவேற்கிறோம்!"
-chat.welcome_disclaimer: "அறிவாண் முனையம் AI-ஐப் பயன்படுத்துகிறது. பிழைகளைச் சரிபார்க்கவும்."
+chat.welcome_disclaimer: "அறிவாண் முனையம் AI-ஐப் பயன்படுத்துகிறது."
 chat.plan_header: "திட்டம்:"
 chat.plan_marker_completed: "[x]"  # {Locked}
 chat.plan_marker_in_progress: "[>]"  # {Locked}
@@ -49,6 +66,18 @@ chat.plan_marker_pending: "[ ]"  # {Locked}
 chat.autofix_prompt_label: "சமீபத்திய கட்டளை தோல்வி தானாகவே கண்டறியப்பட்டது"
 chat.turn_canceled: "(ரத்து செய்யப்பட்டது)"
 chat.turn_executed: "→ செயல்படுத்தப்பட்டது: %{title}"
+# நிலைக் குறிக்குப் பிறகும் பொருளுக்கு முன்பும் காட்டப்படும் நிலையான கருவி-வகை லேபிள்கள்.
+chat.tool_kind.run: "இயக்கு"
+chat.tool_kind.insert: "செருகு"
+chat.tool_kind.read: "படி"
+chat.tool_kind.search: "தேடு"
+chat.tool_kind.edit: "திருத்து"
+chat.tool_kind.delete: "நீக்கு"
+chat.tool_kind.move: "நகர்த்து"
+chat.tool_kind.fetch: "பெறு"
+chat.tool_kind.think: "சிந்தி"
+chat.tool_kind.mode: "பயன்முறை"
+chat.tool_kind.other: "கருவி"
 
 # ── உள்ளீடு இடப்பிடி (src/ui/input.rs) ────────────────────────────────────
 input.placeholder.connected: "எதையும் கேளுங்கள், / கட்டளைகளுக்கு.."  # {Locked="/"}
@@ -110,23 +139,73 @@ agent.install.launch_failed: "winget தொடங்குவதில் தோ
 agent.install.winget_exited: "winget எதிர்பாராதவிதமாக வெளியேறியது: %{error}"
 agent.install.winget_failed_code: "winget நிறுவல் தோல்வி (வெளியேற்றக் குறியீடு %{code})"
 agent.install.unsupported: "%{agent}-க்கு தானியங்கி நிறுவல் ஆதரிக்கப்படவில்லை"
+agent.install.acp_failed: "%{agent}-க்கான ACP சேவையகத்தை நிறுவ முடியவில்லை: %{error}"  # Installation failure; %{agent} is the AI agent display name and %{error} is a diagnostic description. {Locked="ACP"}
 agent.custom.auth_hint: "%{name} நிறுவப்பட்டுள்ளதையும் உங்கள் PATH-ல் இருப்பதையும் உறுதிசெய்யவும்."  # {Locked="PATH"}
 
 # ── ஏஜெண்ட்கள் காட்சி (src/ui/agents_view.rs) ─────────────────────────────────────
 agents.loading: "ஏற்றப்படுகிறது..."
 # {Locked="Enter","Esc","F5","↑","↓","/"} - விசைச் சேர்க்கைகள், மொழிபெயர்க்க வேண்டாம்
 agents.footer_hint: "(↑ ↓ வழிசெலுத்து • Enter அமர்வைத் தொடங்கு • Esc வெளியேறு • F5 புதுப்பி • / தேடு)"
-agents.status.active: "செயலில்"
+agents.status.active: "பணியில்"
 agents.status.waiting_for_input: "உள்ளீட்டுக்காகக் காத்திருக்கிறது"
 agents.status.error: "பிழை"
 agents.status.idle: "செயலற்றது"
+# Program status: a terminal program has completed work. This is not process exit or connection closure.
+agents.status.completed: "முடிந்தது"
+# Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
+agents.status.in_use: "பயன்பாட்டில்"
 
 # ── தளவமைப்பு வரவேற்பு குறிப்பு (src/ui/layout.rs) ──────────────────────────────────
 layout.welcome_hint: "  (Ctrl+Shift+. ஏஜெண்ட் பலகத்தைக் காட்டு/மறை • Ctrl+Shift+/ ஏஜெண்ட் அமர்வைக் காட்டு/மறை)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
+# ── Prompt queue (agent pane) ───────────────────────────────────────────────
+# Pending input has not been sent to the AI agent.
+queue.header: "வரிசையிலுள்ள செய்திகள்: %{count}"  # Single-line pending count above input; includes user and automatic requests; hidden when empty
+queue.header_one: "வரிசையிலுள்ள செய்திகள்: %{count}"  # Same count indicator when exactly one request is waiting; %{count} is 1
+queue.full: "வரிசை நிரம்பியுள்ளது. உங்கள் உள்ளீடு தக்கவைக்கப்பட்டுள்ளது."
+queue.enqueued: "செய்தி வரிசையில் சேர்க்கப்பட்டது."  # Info notification when a user message must wait before being sent to the AI agent
+queue.cancelled: "வரிசையிலுள்ள %{count} செய்திகள் ரத்து செய்யப்பட்டன. நீங்கள் புதிய செய்தியை அனுப்பலாம்."  # Info notification when waiting requests are discarded after cancellation, failure, or session reset
+queue.session_busy: "வரிசையிலுள்ள செய்திகள் இந்த உரையாடலைச் சேர்ந்தவை. அமர்வு அல்லது உள்ளமைவை மாற்றும் முன் அவற்றை அனுப்பவும் அல்லது நீக்கவும்."
+queue.paused_header: "இடைநிறுத்தப்பட்டது: %{count} நிலுவையில்; தானாக அனுப்பப்படாது"  # Pinned heading: automatic sending is stopped
+queue.recall: "கடைசியை மீட்டெடு"  # Button: restore the newest pending request to the editor
+queue.send_remaining: "மீதமுள்ளவற்றை அனுப்பு"  # Button: resume sending pending requests
+queue.discard: "மீதமுள்ளவற்றை நீக்கு"  # Button: discard pending requests, not the draft or active task
+queue.draft_busy: "வரிசையிலுள்ள கோரிக்கையை மீட்டெடுக்கும் முன் தற்போதைய வரைவைச் சமர்ப்பிக்கவும் அல்லது அழிக்கவும்."
+queue.enqueued_paused: "நிறுத்தப்பட்ட வரிசையில் சேர்க்கப்பட்டது. தொடங்க மீதமுள்ளவற்றை அனுப்பு என்பதைத் தேர்ந்தெடுக்கவும்."
+queue.resubmit: "மீண்டும் சமர்ப்பிக்க வேண்டும்"  # Prefix: fix evidence expired; recall and submit again
+queue.resume_blocked: "காத்திருக்கும் கோரிக்கைகளை இன்னும் அனுப்ப முடியாது. இணைப்புச் சிக்கலைத் தீர்க்கவும் அல்லது செயலில் உள்ள உரையாடலை முடிக்கவும்; காலாவதியான திருத்தக் கோரிக்கைகளை மீட்டெடுத்து மீண்டும் சமர்ப்பிக்கவும்."
+queue.stopped: "தானியங்கி அனுப்புதல் நிறுத்தப்பட்டது. பயனரின் நிலுவைக் கோரிக்கைகள் பாதுகாக்கப்பட்டுள்ளன."
+queue.capture_failed: "பிழைச் சூழலைப் பாதுகாக்க முடியவில்லை: %{error}"
+queue.auto: "தானியங்கித் திருத்தம்"  # Label for a queued, automatically requested analysis of a failed shell command
+# Auto-fix diagnostic capture errors for the source terminal pane, shown through queue.capture_failed.
+# Capture collects shell context, working directory and output, not a screenshot. %{pane} is a pane ID.
+queue.snapshot_source_required: "தானியங்கித் திருத்தத்திற்கான தரவு சேகரிப்புக்கு மூலப் பலகம் வெளிப்படையாகக் குறிப்பிடப்பட வேண்டும்."
+queue.snapshot_source_unavailable: "தானியங்கித் திருத்தத்திற்கான மூலப் பலகம் %{pane} கிடைக்கவில்லை."
+queue.snapshot_shell_unavailable: "தானியங்கித் திருத்தத்திற்கான மூலப் பலகம் %{pane} இல் ஷெல் சூழல் இல்லை."
+queue.snapshot_cwd_unavailable: "தானியங்கித் திருத்தத்திற்கான மூலப் பலகம் %{pane} இல் பணிக் கோப்பகம் இல்லை."
+queue.snapshot_output_unavailable: "தானியங்கித் திருத்தத்திற்கான மூலப் பலகம் %{pane} இல் படிக்கக்கூடிய வெளியீடு இல்லை."
+queue.snapshot_context_changed: "மூலப் பலகம் %{pane} இல் உள்ள கட்டளையின் பிழைச் சூழலைப் பாதுகாக்கும் முன் அந்தக் கட்டளை மாறிவிட்டது."
+
 # ── இணைப்பு நிலை ────────────────────────────────────────────────────────
-connection.starting: "ஏஜெண்ட் தொடங்கப்படுகிறது..."
+# Preparing the AI agent connection, including preflight and reuse of a cached agent.
+connection.starting: "ஏஜெண்ட் இணைப்பு தயாராகிறது..."
+# Retiring old AI agent sessions for /restart, before the next connection phases.
+connection.restarting: "ஏஜெண்ட் மறுதொடக்கம் செய்யப்படுகிறது..."
 connection.reconnecting: "மீண்டும் இணைக்கப்படுகிறது..."
+# Connecting the pane to WTA's local coordinator process, not to an AI model.
+connection.coordinator: "உள்ளூர் ஒருங்கிணைப்பியுடன் இணைக்கப்படுகிறது..."
+# Initializing the helper/coordinator connection, including local preparation and AI agent initialization.
+connection.initializing: "ஏஜெண்ட் இணைப்பின் தொடக்க அமைவு செய்யப்படுகிறது..."
+# Refreshing the user's authentication with the AI agent after login; not verifying the agent's identity.
+connection.authenticating: "ஏஜெண்டில் பயனரின் உள்நுழைவு அங்கீகரிக்கப்படுகிறது..."
+# Reading the coordinator's registry snapshot, including existing history; not fetching history from the AI agent.
+connection.syncing_sessions: "அமர்வுப் பட்டியல் படிக்கப்படுகிறது..."
+# Creating the AI agent session, including local registration; internal agent progress is unknown.
+connection.creating_session: "ஏஜெண்ட் அமர்வு உருவாக்கப்படுகிறது..."
+# Applying the requested AI model before the connection is ready. Preserve %{model}.
+connection.selecting_model: "அமர்வு மாதிரி அமைக்கப்படுகிறது: %{model}..."  # {Locked="%{model}"}
+# Activity row while connecting to restore a conversation. Keep the actual stage first so narrow panes show it; session_id is shortened to eight characters.
+connection.resuming_stage: "%{stage} (%{session_id} தொடரப்படுகிறது)"  # {Locked="%{stage}","%{session_id}"}
 connection.connecting_activity: "ஏஜெண்டுடன் இணைக்கப்படுகிறது…"
 connection.lost: "ஏஜெண்டுடனான இணைப்பு துண்டிக்கப்பட்டது. மீண்டும் இணைக்க /restart என தட்டச்சு செய்யவும்."  # {Locked="/restart"}
 
@@ -147,8 +226,8 @@ system.resuming_session: "அமர்வு %{session_id} மீண்டும
 system.unknown_command: "அறியப்படாத கட்டளை \"%{command}\" — prompt ஆக அனுப்பப்பட்டது. பட்டியலுக்கு /help எனத் தட்டச்சு செய்யவும்."  # {Locked="/help"} — slash-command name.
 system.busy_use_stop: "தற்போதைய prompt முடியும் வரை காத்திருக்கவும், அல்லது முதலில் /stop செய்யவும்."  # {Locked="/stop"} — slash-command name.
 system.cannot_focus_session: "அமர்வு %{session_id} மீது கவனம் செலுத்த முடியவில்லை: அது live போலத் தெரிகிறது ஆனால் இன்னும் pane GUID எதுவும் பிணைக்கப்படவில்லை. சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்."
-system.cannot_resume_no_load_session: "agent pane-இல் மீண்டும் தொடங்க முடியவில்லை: %{agent} ACP `loadSession` திறனை அறிவிக்கவில்லை. அதற்கு பதிலாக புதிய terminal pane-இல் மீண்டும் தொடங்க Enter (Shift இல்லாமல்) அழுத்தவும்."  # {Locked="ACP","loadSession","Enter","Shift"} — protocol/UI terms.
-system.cannot_resume_no_resume_flag: "%{agent} அமர்வை மீண்டும் தொடங்க முடியவில்லை: இந்த agent-க்கு `--resume` பாணி flag இல்லை. அதற்கு பதிலாக ACP மூலம் agent pane-க்குள் மீண்டும் தொடங்க முயற்சிக்க Shift+Enter அழுத்தவும்."  # {Locked="--resume","Shift","Enter","ACP"} — flag and UI terms.
+system.cannot_resume_no_load_session: "agent pane-இல் மீண்டும் தொடங்க முடியவில்லை: %{agent} ACP `loadSession` திறனை அறிவிக்கவில்லை."  # {Locked="ACP","loadSession"} — protocol/UI terms.
+system.cannot_resume_no_resume_flag: "%{agent} அமர்வை மீண்டும் தொடங்க முடியவில்லை: இந்த agent-க்கு `--resume` பாணி flag இல்லை."  # {Locked="--resume"} — flag and UI terms.
 system.cannot_resume_unknown_agent: "அமர்வு %{session_id} மீண்டும் தொடங்க முடியவில்லை: அதன் மூல agent இந்த WTA build-க்கு தெரியாது."
 system.cannot_resume_phantom_via_flag: "%{agent} அமர்வு %{session_id} மீண்டும் தொடங்க முடியவில்லை: அது தொடங்கப்பட்டது, ஆனால் எந்த உரையாடலும் சேர்க்கப்படவில்லை; எனவே %{agent} தானே resume-ஐ நிராகரிக்கும். வரிசை அகற்றப்படுகிறது."
 system.cannot_resume_phantom_via_load: "%{agent} அமர்வு %{session_id} மீண்டும் தொடங்க முடியவில்லை: அது தொடங்கப்பட்டது, ஆனால் எந்த உரையாடலும் சேர்க்கப்படவில்லை; எனவே %{agent} load-ஐ நிராகரிக்கும். வரிசை அகற்றப்படுகிறது."
@@ -190,7 +269,7 @@ hooks.marketplace_path_stale: "⚠ சந்தைப் பாதை கால�
 hooks.installed_but_disabled: "⚠ நிறுவப்பட்டுள்ளது ஆனால் முடக்கப்பட்டுள்ளது"
 hooks.not_installed: "✗ நிறுவப்படவில்லை"
 hooks.uninstall_skipped: "தவிர்க்கப்பட்டது (CLI PATH-ல் இல்லை)"
-hooks.install_attempted: "wt-agent-hooks நிறுவல் முயற்சிக்கப்பட்டது (இடம்போடென்ட்). முடிவை ஆய்வு செய்ய `wta hooks status` இயக்கவும். தடயப் பதிவு: %LOCALAPPDATA%\\IntelligentTerminal\\logs\\wta-install-hooks.log"
+hooks.install_succeeded: "✓ %{clis} க்காக wt-agent-hooks நிறுவப்பட்டுள்ளது"
 
 # ── Relative time and date formatting ─────────────────────────────────────
 time.just_now: "இப்போதுதான்"
@@ -216,8 +295,21 @@ system.agent_switch_unavailable: "விண்டோஸ் டெர்மின
 
 # ── Model picker (/model) ───────────────────────────────────────────────────
 commands.model.summary: "இந்தப் பலகத்திற்கான மாதிரியைத் தேர்ந்தெடுக்கவும் (நேரடியாக மாற்ற /model <id>)"  # {Locked="/model","<id>"}
+commands.config.summary: "இந்த ஏஜென்ட் அமர்வை காண்ஃபிகர் செய்யவும்"  # Agent means an AI coding agent; shown for the /config command. {Locked="/config"}
 commands.move.summary: "இந்தத் தாவலின் ஏஜெண்ட் பலகத்தை நகர்த்தவும் (/move <position>)"  # {Locked="/move","<position>"}
 model_picker.title: "மாதிரியைத் தேர்ந்தெடுக்கவும் (↑ ↓ • Enter • Esc)"  # {Locked="↑","↓","Enter","Esc"}
 system.no_models: "இணைக்கப்பட்ட ஏஜெண்ட் தேர்ந்தெடுக்கக்கூடிய எந்த மாதிரியையும் அறிவிக்கவில்லை."
 system.model_set: "இந்தப் பலகத்திற்கான மாதிரி %{model} ஆக அமைக்கப்பட்டது."  # {Locked="%{model}"}
+
+# ── Session configuration picker (src/ui/config_popup.rs) ───────────────────
+# {Locked="↑","↓","Enter","Esc","ACP"} - key names and protocol name
+config_picker.title: "அமர்வு காண்ஃபிகரேஷன் (↑ ↓ • Enter • Esc)"
+# Shown when /config is used but the AI agent exposed no ACP select options.
+system.no_config_options: "இணைக்கப்பட்ட ஏஜென்ட் எந்த உள்ளமைக்கக்கூடிய அமர்வு விருப்பங்களையும் விளம்பரம் செய்யவில்லை."
+# {option} is an Agent-provided option name; {error} is the ACP error.
+system.config_update_failed: "%{option} ஐப் புதுப்பிப்பது தோல்வியடைந்தது: %{error}"
+system.yolo_disable_pending: "சிறப்புரிமை முறை முடக்கப்பட்டிருக்க வேண்டிய அமர்வு நிலையை ஏஜெண்ட் வழங்குநர் இன்னும் உறுதிப்படுத்தவில்லை"  # Shown after the localized failure prefix while prompts remain blocked until the AI agent provider confirms that its privileged session mode is off. Provider means an AI agent provider, not a network provider.
+system.provider_command_blocked_by_policy: "%{command}: உங்கள் நிறுவனத்தின் கொள்கையால் தானியங்கி ஒப்புதல் முடக்கப்பட்டுள்ளது."  # {Locked="%{command}"} Shown when AllowAutomaticApproval blocks a provider-advertised privileged command.
 system.model_unknown: "அறியப்படாத மாதிரி %{model} — கிடைக்கும் பட்டியலைக் காண /model எனத் தட்டச்சு செய்யவும்."  # {Locked="%{model}","/model"}
+
+setup.subtitle.wsl_agent_missing: "%{distro} உள்நுழைவு சூழலில் \"%{agent}\" கிடைக்கவில்லை. இந்த Linux பயனரின் நிறுவல், PATH மற்றும் ஷெல் சுயவிவரத்தைச் சரிபார்த்து, மீண்டும் முயற்சிக்கவும்."  # WSL login-shell detection; %{agent} is the agent display name, %{distro} is the Linux distribution name. {Locked="PATH"}

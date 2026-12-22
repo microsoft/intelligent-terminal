@@ -203,7 +203,8 @@
                 </muxc:NavigationViewItem.InfoBadge>
             </muxc:NavigationViewItem>
 
-            <muxc:NavigationViewItemHeader x:Uid="Nav_Profiles" />
+            <muxc:NavigationViewItemHeader x:Name="ProfilesNavHeader"
+                                           x:Uid="Nav_Profiles" />
 
             <muxc:NavigationViewItem x:Name="BaseLayerMenuItem"
                                      x:Uid="Nav_ProfileDefaults"
@@ -221,9 +222,35 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <ScrollViewer x:Name="SettingsMainPage_ScrollViewer"
-                          Grid.Row="0">
+            <muxc:TeachingTip x:Name="AgentProfilesIntroductionTip"
+                              x:Load="False"
+                              AutomationProperties.AutomationId="AgentProfilesIntroductionTip"
+                              Closed="AgentProfilesIntroductionTip_Closed"
+                              IsLightDismissEnabled="False"
+                              PreferredPlacement="Right">
+                <muxc:TeachingTip.Content>
+                    <StackPanel MaxWidth="330"
+                                Spacing="4">
+                        <StackPanel x:Name="AgentProfilesIntroductionHeader"
+                                    Orientation="Horizontal"
+                                    Spacing="8">
+                            <TextBlock x:Uid="AgentProfilesIntroductionTitle"
+                                       MaxWidth="260"
+                                       VerticalAlignment="Center"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap" />
+                            <muxc:InfoBadge VerticalAlignment="Center"
+                                            Style="{StaticResource NewInfoBadge}" />
+                        </StackPanel>
+                        <TextBlock x:Uid="AgentProfilesIntroductionDescription"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </muxc:TeachingTip.Content>
+            </muxc:TeachingTip>
+            <ScrollViewer x:Name="SettingsMainPage_ScrollViewer">
                 <Frame x:Name="contentFrame"
                        Grid.Row="0"
                        Padding="16,0,16,48">
@@ -238,8 +265,13 @@
                     </Frame.ContentTransitions>
                 </Frame>
             </ScrollViewer>
+            <muxc:InfoBar x:Name="SessionHooksRestoreInfoBar"
+                          Grid.Row="1"
+                          Margin="16,0"
+                          AutomationProperties.AutomationId="SessionHooksRestoreInfoBar"
+                          IsClosable="True" />
             <!--  Explicitly set the background color on grid to prevent the navigation animation from overflowing it  -->
-            <Grid Grid.Row="1"
+            <Grid Grid.Row="2"
                   Height="56"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                   BorderThickness="0,1,0,0">

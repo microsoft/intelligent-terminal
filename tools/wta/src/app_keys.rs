@@ -7,8 +7,77 @@
 
 use super::*;
 
+fn modifiers_allow_text_input(modifiers: KeyModifiers) -> bool {
+    let control = modifiers.contains(KeyModifiers::CONTROL);
+    let alt = modifiers.contains(KeyModifiers::ALT);
+    // Windows reports AltGr text entry as Ctrl+Alt.
+    control == alt
+}
+
 impl App {
+    fn handle_global_ctrl_c(&mut self) {
+        let had_pending = !self.current_tab().prompt_queue.entries.is_empty();
+        self.current_tab_mut().pause_pending_prompts();
+        let tab = self.current_tab();
+        let cancelling = tab.turn.is_cancelling();
+        let has_active_request =
+            tab.turn.is_in_flight() || !tab.user_input.is_empty() || !tab.permission.is_empty();
+        if has_active_request || cancelling {
+            let tab_id = self.active_tab_key().to_string();
+            self.request_turn_cancel_for_tab(&tab_id);
+            if !cancelling {
+                let tab = self.current_tab_mut();
+                tab.messages
+                    .push(ChatMessage::success(t!("system.cancelled").into_owned()));
+                tab.scroll_to_bottom();
+            }
+            self.close_pane_armed_at = None;
+        } else if had_pending {
+            self.close_pane_armed_at = None;
+        } else if !self.current_tab().input.is_empty() || !self.current_tab().attachments.is_empty()
+        {
+            let tab = self.current_tab_mut();
+            tab.clear_input();
+            self.close_pane_armed_at = None;
+        } else {
+            let now = std::time::Instant::now();
+            let armed = self
+                .close_pane_armed_at
+                .map(|t| now.duration_since(t) < CLOSE_PANE_ARM_WINDOW)
+                .unwrap_or(false);
+            if armed {
+                self.close_pane_armed_at = None;
+                self.transient_hint = None;
+                self.request_close_agent_pane();
+            } else {
+                self.close_pane_armed_at = Some(now);
+                self.transient_hint = Some((
+                    t!("system.close_pane_hint").into_owned(),
+                    now + CLOSE_PANE_ARM_WINDOW,
+                ));
+            }
+        }
+    }
+
     pub(super) fn handle_key(&mut self, key: KeyEvent) {
+        let typing_key = matches!(key.code, KeyCode::Char(ch) if !ch.is_control())
+            && modifiers_allow_text_input(key.modifiers);
+        if !typing_key || !self.chat_input_has_edit_focus() {
+            self.current_tab_mut().break_input_undo_group();
+        }
+        let input_vertical_key = key.modifiers.is_empty()
+            && matches!(key.code, KeyCode::Up | KeyCode::Down)
+            && self.mode == AppMode::Chat
+            && self.current_tab().current_view == View::Chat
+            && self.pane_focused
+            && self.current_tab().input_has_nav_focus()
+            && !self.help_overlay_visible
+            && !self.command_popup_visible()
+            && (!self.current_tab().input_history_is_browsing()
+                || self.current_tab().input_all_selected);
+        if !input_vertical_key {
+            self.current_tab_mut().input_vertical_goal = None;
+        }
         // Per-keystroke and carries the raw `KeyCode` (the typed character for
         // `Char` keys) — the user's prompt can be reconstructed from this
         // stream. Trace only so it never persists in shipping (info) or
@@ -35,6 +104,23 @@ impl App {
             // Don't clear `transient_hint` here — it has its own deadline and
             // ui::render checks expiry on each draw. Clearing on every key
             // would steal too much of the hint's visible lifetime.
+        }
+        if is_ctrl_c && self.mode == AppMode::Chat {
+            self.handle_global_ctrl_c();
+            return;
+        }
+
+        if key.modifiers == KeyModifiers::CONTROL
+            && matches!(key.code, KeyCode::Char('z' | 'Z' | 'y' | 'Y'))
+            && self.chat_input_has_edit_focus()
+        {
+            self.text_selection.clear();
+            if matches!(key.code, KeyCode::Char('z' | 'Z')) {
+                self.current_tab_mut().undo_input();
+            } else {
+                self.current_tab_mut().redo_input();
+            }
+            return;
         }
 
         // The source picker is also reachable from Setup when the configured
@@ -186,48 +272,14 @@ impl App {
                         // Go back to setup screen
                         self.mode = AppMode::Setup;
                     } else {
-                        // No setup state to go back to (e.g. preflight auth failure) —
-                        // rebuild setup as AgentMissing for this agent
+                        // No retained setup: rebuild the source-correct sign-in choices.
                         let agent_id = self
                             .auth
                             .as_ref()
                             .map(|a| a.agent_id.clone())
                             .unwrap_or_default();
                         if !agent_id.is_empty() {
-                            let agent_status = crate::agent_check::check_agent(&agent_id);
-                            let profile = crate::agent_registry::lookup_profile_by_id(&agent_id);
-                            let reason = SetupReason::AgentError;
-                            let options = build_setup_options(&reason, Some(&agent_status));
-                            self.mode = AppMode::Setup;
-                            self.setup = Some(SetupState {
-                                reason,
-
-                                selected_index: 0,
-                                preflight: PreflightResult {
-                                    agent_id: agent_id.clone(),
-                                    display_name: profile.display_name.to_string(),
-                                    cli_status: CheckStatus::Passed,
-                                    cli_path: None,
-                                    auth_status: CheckStatus::Failed(
-                                        t!("system.authentication_failed").into_owned(),
-                                    ),
-                                    install_hint: profile.install_hint.to_string(),
-                                    install_url: String::new(),
-                                    auth_hint: profile.auth_hint.to_string(),
-                                },
-                                install_in_progress: false,
-                                install_log: Vec::new(),
-                                install_error: None,
-                                options,
-                                title: t!("setup.title.sign_in").into_owned(),
-                                subtitle: if profile.id == "copilot" {
-                                    t!("setup.subtitle.copilot_auth", agent = profile.display_name)
-                                        .into_owned()
-                                } else {
-                                    t!("setup.subtitle.agent_auth", agent = profile.display_name)
-                                        .into_owned()
-                                },
-                            });
+                            self.show_signin_setup_screen(agent_id);
                         } else {
                             self.mode = AppMode::Chat;
                         }
@@ -260,19 +312,15 @@ impl App {
                         self.reset_agents_search_selection(&tab_id);
                         return;
                     }
-                    KeyCode::Char(character)
-                        if !key
-                            .modifiers
-                            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
-                    {
-                        self.current_tab_mut().agents_view.search_query.push(*character);
+                    KeyCode::Char(character) if modifiers_allow_text_input(key.modifiers) => {
+                        self.current_tab_mut()
+                            .agents_view
+                            .search_query
+                            .push(*character);
                         self.reset_agents_search_selection(&tab_id);
                         return;
                     }
-                    KeyCode::Up
-                    | KeyCode::Down
-                    | KeyCode::Enter
-                    | KeyCode::F(5) => {}
+                    KeyCode::Up | KeyCode::Down | KeyCode::Enter | KeyCode::F(5) => {}
                     _ => return,
                 }
             }
@@ -297,19 +345,19 @@ impl App {
                         .select(Some(cur.saturating_sub(1)));
                     self.update_agents_focus_for_tab(&tab_id);
                 }
-                KeyCode::Enter => {
+                // Only a bare Enter activates a row. A row has exactly one
+                // resume style, so a modifier can never mean "resume the
+                // other way" — any modified Enter (Shift, Alt, Ctrl, ...)
+                // is an accident and is swallowed by the `_` arm below
+                // rather than leaking to the chat input behind the view.
+                KeyCode::Enter if key.modifiers.is_empty() => {
                     if let Some(idx) = self.current_tab().agents_list_state.selected() {
                         let selected = rows.get(idx).cloned();
                         if let Some(s) = selected {
-                            // B-10: route through the unified
-                            // state-machine dispatcher. Shift flips
-                            // the default per-origin (see
-                            // session_mgmt::decide_enter_action) —
-                            // Live rows ignore Shift; dead rows use
-                            // it as an escape hatch to the *other*
-                            // resume style.
-                            let shift = key.modifiers.contains(KeyModifiers::SHIFT);
-                            self.activate_agent_session_with_shift(&s, shift);
+                            // session_mgmt::decide_enter_action picks
+                            // the single resume style the row's origin
+                            // dictates.
+                            self.activate_agent_session_routed(&s);
                         }
                     }
                 }
@@ -368,6 +416,108 @@ impl App {
                     self.schedule_agents_refetch_for_tab(&tab_id);
                 }
                 _ => {}
+            }
+            return;
+        }
+
+        // Help is rendered above every other modal, so Esc must dismiss it
+        // before interacting with the modal underneath.
+        if self.help_overlay_visible && key.code == KeyCode::Esc {
+            self.help_overlay_visible = false;
+            return;
+        }
+
+        // A session MCP clarification blocks the Agent's current tool call.
+        // Keep all editing inside the modal so keys never leak into the normal
+        // prompt input behind it.
+        if !self.current_tab().user_input.is_empty() {
+            use crate::agent_tools::user_input::{UserInputResponse, MAX_ANSWER_CHARS};
+
+            let mut resolved = None;
+            {
+                let Some(request) = self.current_tab_mut().user_input.front_mut() else {
+                    return;
+                };
+                match key.code {
+                    KeyCode::Up => {
+                        request.selected = request.selected.saturating_sub(1);
+                    }
+                    KeyCode::Down => {
+                        request.selected =
+                            (request.selected + 1).min(request.selection_count().saturating_sub(1));
+                    }
+                    KeyCode::Char(character)
+                        if request.request.allow_freeform
+                            && modifiers_allow_text_input(key.modifiers)
+                            && request.input.chars().count() < MAX_ANSWER_CHARS =>
+                    {
+                        request.selected = request.request.choices.len();
+                        request.insert_input_char(character);
+                    }
+                    KeyCode::Backspace
+                        if request.freeform_selected()
+                            && key.modifiers.contains(KeyModifiers::CONTROL) =>
+                    {
+                        request.delete_word_before_cursor();
+                    }
+                    KeyCode::Backspace if request.freeform_selected() => {
+                        request.delete_before_cursor();
+                    }
+                    KeyCode::Delete if request.freeform_selected() => {
+                        request.delete_at_cursor();
+                    }
+                    KeyCode::Left
+                        if request.freeform_selected()
+                            && key.modifiers.contains(KeyModifiers::CONTROL) =>
+                    {
+                        request.move_cursor_word_left();
+                    }
+                    KeyCode::Right
+                        if request.freeform_selected()
+                            && key.modifiers.contains(KeyModifiers::CONTROL) =>
+                    {
+                        request.move_cursor_word_right();
+                    }
+                    KeyCode::Left if request.freeform_selected() => {
+                        request.move_cursor_left();
+                    }
+                    KeyCode::Right if request.freeform_selected() => {
+                        request.move_cursor_right();
+                    }
+                    KeyCode::Home if request.freeform_selected() => {
+                        request.move_cursor_home();
+                    }
+                    KeyCode::End if request.freeform_selected() => {
+                        request.move_cursor_end();
+                    }
+                    KeyCode::Enter => {
+                        if request.freeform_selected() {
+                            let answer = request.input.trim();
+                            if !answer.is_empty() {
+                                resolved = Some(UserInputResponse::Answered {
+                                    answer: answer.to_string(),
+                                    selected_index: None,
+                                });
+                            }
+                        } else if let Some(answer) = request.request.choices.get(request.selected) {
+                            resolved = Some(UserInputResponse::Answered {
+                                answer: answer.clone(),
+                                selected_index: Some(request.selected),
+                            });
+                        }
+                    }
+                    KeyCode::Esc => {
+                        resolved = Some(UserInputResponse::Cancelled);
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(response) = resolved {
+                if let Some(mut request) = self.current_tab_mut().user_input.pop_front() {
+                    if let Some(responder) = request.responder.take() {
+                        let _ = responder.send(response);
+                    }
+                }
             }
             return;
         }
@@ -446,14 +596,37 @@ impl App {
             return;
         }
 
+        if self.config_picker_visible() {
+            match key.code {
+                KeyCode::Up => self.config_picker_up(),
+                KeyCode::Down => self.config_picker_down(),
+                KeyCode::Enter => self.config_picker_enter(),
+                KeyCode::Esc => self.config_picker_escape(),
+                _ => {}
+            }
+            return;
+        }
+
         if self.current_tab().paste_pending {
             tracing::debug!(target: "agent_paste", "ignoring key while paste is pending");
             return;
         }
 
-        match key.code {
-            KeyCode::Up if self.current_tab().turn.recommendations().is_some() =>
+        if input_vertical_key {
+            let width = self
+                .input_dialog_area
+                .map(|area| area.width)
+                .unwrap_or_else(|| self.main_area_width());
+            if self
+                .current_tab_mut()
+                .move_cursor_vertical(width, key.code == KeyCode::Up)
             {
+                return;
+            }
+        }
+
+        match key.code {
+            KeyCode::Up if self.current_tab().turn.recommendations().is_some() => {
                 if self.current_tab().recommendation_focus == RecommendationFocus::Input {
                     let choices_len = self
                         .current_tab()
@@ -482,8 +655,7 @@ impl App {
                     self.recompute_chip_override(&tab_id);
                 }
             }
-            KeyCode::Down if self.current_tab().turn.recommendations().is_some() =>
-            {
+            KeyCode::Down if self.current_tab().turn.recommendations().is_some() => {
                 let choices_len = self
                     .current_tab()
                     .turn
@@ -513,8 +685,7 @@ impl App {
             }
             KeyCode::Right
                 if self.current_tab().turn.recommendations().is_some()
-                    && self.current_tab().recommendation_focus
-                        == RecommendationFocus::Button =>
+                    && self.current_tab().recommendation_focus == RecommendationFocus::Button =>
             {
                 self.focus_next_recommendation_action();
             }
@@ -535,7 +706,7 @@ impl App {
             KeyCode::Esc if self.current_tab().selected_completed_turn_idx.is_some() => {
                 // Esc clears the past-turn selection without any other side
                 // effect. Lets the user back out of the history nav cleanly.
-                self.current_tab_mut().selected_completed_turn_idx = None;
+                self.current_tab_mut().clear_completed_turn_selection();
             }
             KeyCode::Up if self.current_tab().selected_completed_turn_idx.is_some() => {
                 self.current_tab_mut().select_older_completed_turn();
@@ -545,8 +716,7 @@ impl App {
             }
             KeyCode::Left
                 if self.current_tab().turn.recommendations().is_some()
-                    && self.current_tab().recommendation_focus
-                        == RecommendationFocus::Button =>
+                    && self.current_tab().recommendation_focus == RecommendationFocus::Button =>
             {
                 self.focus_previous_recommendation_action();
             }
@@ -556,8 +726,13 @@ impl App {
                 // Recommendation focus is arrow-only. Consume Tab so a
                 // slash-command popup cannot edit the input behind a card.
             }
+            KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.current_tab_mut().toggle_thinking_details();
+                self.current_tab_mut().toggle_all_completed_tool_calls();
+            }
             KeyCode::F(12) => {
                 self.show_debug_panel = !self.show_debug_panel;
+                self.invalidate_input_layout();
                 self.debug_capture_enabled
                     .store(self.show_debug_panel, Ordering::Relaxed);
                 self.debug_scroll = 0;
@@ -575,61 +750,6 @@ impl App {
                 self.debug_scroll = self.debug_scroll.saturating_sub(10);
                 return;
             }
-            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                // In-flight: state is Submitted/Streaming or Surfaced{end_pending}.
-                let in_flight = !self.current_tab().turn.is_idle()
-                    && !matches!(
-                        self.current_tab().turn,
-                        TurnState::Surfaced {
-                            end_pending: false,
-                            ..
-                        }
-                    );
-                if in_flight {
-                    // Send a session/cancel to the ACP client. The client
-                    // will fire the protocol notification and signal the
-                    // per-prompt oneshot so the spawned task drops out of
-                    // conn.prompt() immediately.
-                    let session_id = self.current_tab().session_id.clone();
-                    if let Some(sid) = session_id.clone() {
-                        let _ = self.cancel_tx.send(CancelRequest { session_id: sid });
-                    }
-                    if let Some(sid) = session_id {
-                        self.turn_cancel(&sid);
-                    }
-                    let tab = self.current_tab_mut();
-                    tab.messages
-                        .push(ChatMessage::System(t!("system.cancelled").into_owned()));
-                    tab.scroll_to_bottom();
-                    self.close_pane_armed_at = None;
-                } else if !self.current_tab().input.is_empty() {
-                    // Mirror bash readline: Ctrl+C clears the buffer.
-                    self.current_tab_mut().clear_input();
-                    self.close_pane_armed_at = None;
-                } else {
-                    // Idle + empty input. First press arms; second press
-                    // within CLOSE_PANE_ARM_WINDOW asks WT to close the
-                    // pane. We never set should_quit ourselves — the pane
-                    // teardown will kill our ConPty, which is the only
-                    // path that should terminate wta.
-                    let now = std::time::Instant::now();
-                    let armed = self
-                        .close_pane_armed_at
-                        .map(|t| now.duration_since(t) < CLOSE_PANE_ARM_WINDOW)
-                        .unwrap_or(false);
-                    if armed {
-                        self.close_pane_armed_at = None;
-                        self.transient_hint = None;
-                        self.request_close_agent_pane();
-                    } else {
-                        self.close_pane_armed_at = Some(now);
-                        self.transient_hint = Some((
-                            t!("system.close_pane_hint").into_owned(),
-                            now + CLOSE_PANE_ARM_WINDOW,
-                        ));
-                    }
-                }
-            }
             KeyCode::Esc if self.help_overlay_visible => {
                 self.help_overlay_visible = false;
             }
@@ -644,22 +764,11 @@ impl App {
                 // Dismiss armed fix card or cancel in-flight autofix request.
                 // `turn_cancel` bumps generation, emits autofix_state_cleared,
                 // and resets the state machine to Idle.
-                let session_id = self.current_tab().session_id.clone();
-                if let Some(sid) = session_id {
-                    self.turn_cancel(&sid);
-                } else {
-                    // No session attached yet — fall back to manual cleanup
-                    // (no chunks can be in flight in that case).
-                    let pane_to_clear = {
-                        let tab = self.current_tab_mut();
-                        tab.autofix.generation = tab.autofix.generation.wrapping_add(1);
-                        tab.autofix.armed_at = None;
-                        tab.autofix.pane_id.take()
-                    };
-                    if pane_to_clear.is_some() {
-                        let active = self.active_tab_key().to_string();
-                        self.emit_autofix_state_cleared(&active);
-                    }
+                let tab_id = self.active_tab_key().to_string();
+                let completed_turn_count = self.current_tab().completed_turns.len();
+                self.request_turn_cancel_for_tab(&tab_id);
+                if self.current_tab().completed_turns.len() > completed_turn_count {
+                    self.current_tab_mut().scroll_to_bottom();
                 }
             }
             // Dismiss the bottom-bar Suggested indicator (autofix produced an
@@ -704,7 +813,11 @@ impl App {
             {
                 self.current_tab_mut().navigate_input_history_older();
             }
-            KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => {
+            // A Shift+Enter binding that sends ESC CR reaches the helper as Alt+Enter.
+            KeyCode::Enter
+                if key.modifiers.contains(KeyModifiers::SHIFT)
+                    || (key.modifiers == KeyModifiers::ALT && self.chat_input_has_edit_focus()) =>
+            {
                 // Input editing only acts when the input is the live caret
                 // target. While a recommendation/permission card or a past
                 // turn is highlighted the input is locked (see Char below).
@@ -769,85 +882,10 @@ impl App {
                 }
                 let _tab = self.current_tab();
                 tracing::debug!(target: "autofix", input_empty = _tab.input.is_empty(), state = ?self.state, has_recs = _tab.turn.recommendations().is_some(), autofix_pane = ?_tab.autofix.pane_id, selected_idx = _tab.selected_recommendation, "Enter");
-                if (!self.current_tab().input.is_empty()
-                    || !self.current_tab().pending_images.is_empty())
-                    && self.state == ConnectionState::Connected
+                if !self.current_tab().input.is_empty()
+                    || !self.current_tab().attachments.is_empty()
                 {
-                    // Same-tab single-flight: refuse a new prompt if the
-                    // turn isn't accepting one. The ACP transport rejects
-                    // too, but bouncing here keeps the user's input intact.
-                    if !self.current_tab().turn.accepts_new_prompt() {
-                        let tab = self.current_tab_mut();
-                        tab.messages
-                            .push(ChatMessage::System(t!("system.agent_busy").into_owned()));
-                        tab.scroll_to_bottom();
-                        return;
-                    }
-                    let tab = self.current_tab_mut();
-                    let text = std::mem::take(&mut tab.input);
-                    tab.record_input_history(&text);
-                    // Drain any Alt+V images queued for this prompt.
-                    let images = std::mem::take(&mut tab.pending_images);
-                    tab.cursor_pos = 0;
-                    tab.refresh_command_popup();
-                    // `session_id` may be None on a brand-new tab whose ACP
-                    // session is created lazily by `dispatch_prompt_body`.
-                    // Fall back to a key that `session_tab_mut`'s
-                    // `tab_for_session` resolves to the active tab — same
-                    // trick as `maybe_trigger_autofix` — so the state
-                    // machine still installs the turn on this tab. When
-                    // `SessionAttached` later writes the real session id,
-                    // subsequent chunks route here correctly.
-                    let session_id = tab
-                        .session_id
-                        .clone()
-                        .unwrap_or_else(|| DEFAULT_TAB_ID.to_string());
-                    let pane_context = PaneContext {
-                        pane_id: self.pane_id.clone(),
-                        tab_id: self.tab_id.clone(),
-                        window_id: self.window_id.clone(),
-                        cwd: self.source_cwd.clone(),
-                        source_pane_id: None,
-                    };
-                    // The echoed user message shows a marker for each queued
-                    // image; the ACP text block stays raw (the image rides as a
-                    // separate ContentBlock::Image).
-                    let display_text = if images.is_empty() {
-                        text.clone()
-                    } else {
-                        let items = images
-                            .iter()
-                            .enumerate()
-                            .map(|(i, im)| format!("[{}] {}", i + 1, im.label))
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        let marker = t!("input.image_attachments", items = items).into_owned();
-                        if text.is_empty() {
-                            marker
-                        } else {
-                            format!("{text}\n{marker}")
-                        }
-                    };
-                    let prompt =
-                        PromptSubmission::new(text.clone(), Some(pane_context)).with_images(images);
-                    prompt_timing_log(
-                        prompt.id,
-                        prompt.submitted_at_unix_s,
-                        "ui_submit",
-                        &format!("preview={:?}", prompt.preview()),
-                    );
-                    if self.show_welcome_hint {
-                        self.show_welcome_hint = false;
-                        set_welcome_shown_in_state();
-                    }
-                    let submitted = SubmittedPrompt {
-                        id: prompt.id,
-                        text: display_text,
-                        submitted_at_unix_s: prompt.submitted_at_unix_s,
-                        autofix: None,
-                    };
-                    self.turn_submit_prompt(&session_id, submitted);
-                    let _ = self.prompt_tx.send(prompt);
+                    self.enqueue_input(None);
                 }
             }
             KeyCode::Backspace if key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -894,7 +932,7 @@ impl App {
             {
                 self.handle_paste_image();
             }
-            KeyCode::Char(c) => {
+            KeyCode::Char(c) if modifiers_allow_text_input(key.modifiers) => {
                 // Only type into the input when it is the live caret target.
                 // When a card button, permission card, or past turn is
                 // highlighted the input is locked so the buffer cannot fill

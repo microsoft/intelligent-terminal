@@ -10,7 +10,17 @@ $script:ItAgentOpenSelector = 'AgentLabelText'
 function Test-AgentPaneOpen {
     <# Is the agent pane currently shown? (UI detection — not a protocol pane.) #>
     [CmdletBinding()] param([Parameter(Mandatory, ValueFromPipeline)]$App, [int]$TimeoutSec = 2)
-    process { Test-UiElementExists -App $App -Selector $script:ItAgentOpenSelector -TimeoutSec $TimeoutSec }
+    process {
+        if (Test-UiElementExists -App $App -Selector $script:ItAgentOpenSelector -TimeoutSec $TimeoutSec) {
+            return $true
+        }
+
+        # UIA can lag behind the XAML pane state under full-suite load. Use the latest
+        # product-owned state transition so a retry does not toggle a pane that is already open.
+        $log = Get-ItLogText -App $App -Name 'terminal-agent-pane.log' -SinceStart
+        $states = [regex]::Matches($log, 'OnAgentStateChanged:.*\bpane_open=(true|false)\b')
+        $states.Count -gt 0 -and $states[$states.Count - 1].Groups[1].Value -eq 'true'
+    }
 }
 
 function Open-AgentPane {
@@ -127,12 +137,19 @@ function Get-WtaLocalizedTextRegex {
         machines (the running binary renders one locale; matching any locale's value covers it).
         Each value is normalized by stripping a trailing " (…)" key-hint and trailing "." run
         (e.g. "Select model (↑ ↓ • Enter • Esc)" -> "Select model", "Ask anything, / for
-        commands.." -> "Ask anything, / for commands"). Cached per key. Returns $null when the
-        bundle/key can't be read so callers can fall back to an en-US literal.
+        commands.." -> "Ask anything, / for commands"). YAML x/u/U Unicode escapes are decoded;
+        escaped backslashes remain literal. AllowLineWrap tolerates terminal row breaks and
+        padding between complete Unicode text elements; literal matching remains the default.
+        Cached per key and wrapping mode. Returns $null when the bundle/key can't be read so
+        callers can fall back to an en-US literal.
     #>
-    [CmdletBinding()] param([Parameter(Mandatory)][string]$Key)
+    [CmdletBinding()] param(
+        [Parameter(Mandatory)][string]$Key,
+        [switch]$AllowLineWrap
+    )
+    $cacheKey = "$Key|lineWrap=$([bool]$AllowLineWrap)"
     if (-not $script:WtaLocaleRegexCache) { $script:WtaLocaleRegexCache = @{} }
-    if ($script:WtaLocaleRegexCache.ContainsKey($Key)) { return $script:WtaLocaleRegexCache[$Key] }
+    if ($script:WtaLocaleRegexCache.ContainsKey($cacheKey)) { return $script:WtaLocaleRegexCache[$cacheKey] }
     $result = $null
     try {
         $localeDir = Join-Path $PSScriptRoot '..\..\..\..\tools\wta\locales'
@@ -144,13 +161,17 @@ function Get-WtaLocalizedTextRegex {
                     # YAML scalar: double-quoted (ignoring a trailing # comment / Locked hint),
                     # single-quoted (with '' escaping), or a bare scalar (strip a trailing # comment).
                     if ($raw -match '^"((?:[^"\\]|\\.)*)"') {
-                        # Unescape YAML double-quoted escapes (\" \\ \n \t \r) so the regex matches
+                        # Unescape YAML double-quoted and Unicode escapes so the regex matches
                         # the RENDERED text, not literal backslashes (e.g. setup.subtitle.* use \").
-                        $val = [regex]::Replace($Matches[1], '\\(.)', {
+                        $val = [regex]::Replace($Matches[1], '\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|x[0-9a-fA-F]{2}|.)', {
                             param($m)
+                            $escape = $m.Groups[1].Value
+                            if ($escape.Length -gt 1) {
+                                return [char]::ConvertFromUtf32([Convert]::ToInt32($escape.Substring(1), 16))
+                            }
                             switch ($m.Groups[1].Value) {
                                 'n' { "`n" } 't' { "`t" } 'r' { "`r" }
-                                default { $m.Groups[1].Value }  # \" -> " , \\ -> \ , \x -> x
+                                default { $m.Groups[1].Value }  # \" -> " , \\ -> \
                             }
                         })
                     }
@@ -160,31 +181,135 @@ function Get-WtaLocalizedTextRegex {
                     # parenthesized hint (\s+\() so a value that is ENTIRELY parenthesized — e.g.
                     # agents.footer_hint "(↑ ↓ … Esc to exit …)" — is preserved intact instead of
                     # being stripped to an empty string.
-                    $val -replace '\s+\([^)]*\)\s*$', '' -replace '\.+\s*$', ''
+                    $val -replace '\s+\u21B5\s*$', '' -replace '\s+\([^)]*\)\s*$', '' -replace '\.+\s*$', ''
                 } |
-                Where-Object { $_ } | Select-Object -Unique | ForEach-Object { [regex]::Escape($_) }
+                Where-Object { $_ } | Select-Object -Unique | ForEach-Object {
+                    if (-not $AllowLineWrap) {
+                        [regex]::Escape($_)
+                    }
+                    else {
+                        $elements = [Globalization.StringInfo]::GetTextElementEnumerator($_)
+                        $pattern = [Text.StringBuilder]::new()
+                        $hasPrevious = $false
+                        $previousWhitespace = $false
+                        while ($elements.MoveNext()) {
+                            $element = $elements.GetTextElement()
+                            $whitespace = [string]::IsNullOrWhiteSpace($element)
+                            if ($whitespace) {
+                                if (-not $previousWhitespace) { [void]$pattern.Append('\s+') }
+                            }
+                            else {
+                                if ($hasPrevious -and -not $previousWhitespace) {
+                                    [void]$pattern.Append('(?:[^\S\r\n]*(?:\r\n|\r|\n)[^\S\r\n]*)?')
+                                }
+                                [void]$pattern.Append([regex]::Escape($element))
+                            }
+                            $hasPrevious = $true
+                            $previousWhitespace = $whitespace
+                        }
+                        $pattern.ToString()
+                    }
+                }
             $pats = @($pats)
             if ($pats.Count) { $result = '(?i)(' + ($pats -join '|') + ')' }
         }
     }
-    catch { $result = $null }
-    $script:WtaLocaleRegexCache[$Key] = $result
+    catch {
+        Write-ItLog -Level WARN -Message "Could not read WTA locale key '$Key': $($_.Exception.Message)"
+        $result = $null
+    }
+    $script:WtaLocaleRegexCache[$cacheKey] = $result
     $result
 }
 
-function Get-RecommendationCardRegex {
+function Get-PendingTerminalActionProposal {
     <#
     .SYNOPSIS
-        Regex matching EITHER recommendation/autofix-card button label ("[ Run command ]" /
-        "Insert in Terminal"), localized across ALL bundled wta locales (en-US fallback). Used to
-        detect that a card is shown, so card-presence checks work on non-en-US machines.
+        Return the newest WTA CLI process waiting for a terminal-action proposal decision.
     #>
+    [CmdletBinding()] param()
+    Get-CimInstance Win32_Process -Filter "Name = 'wta.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -match '(?i)(?:^|\s)propose-terminal-actions(?:\s|$)' } |
+        Sort-Object CreationDate -Descending |
+        Select-Object -First 1
+}
+
+function Get-RecommendationCardRegex {
     [CmdletBinding()] param()
     $parts = @(
         (Get-WtaLocalizedTextRegex -Key 'recommendations.button_run_command'),
         (Get-WtaLocalizedTextRegex -Key 'recommendations.button_insert_in_terminal')
     ) | Where-Object { $_ }
     if ($parts.Count) { ($parts -join '|') } else { 'Run command|Insert in Terminal' }
+}
+
+function Wait-TerminalActionProposal {
+    <#
+    .SYNOPSIS
+        Wait until the Helper presents a canonical proposal for a Run/Insert/Cancel decision.
+    .DESCRIPTION
+        Supports both proposal transports. The legacy CLI blocks in
+        `propose-terminal-actions`; the session-bound MCP path either renders the
+        recommendation card directly or first presents the provider's normal permission
+        UI. With -ReturnOnPermission, the latter returns Mode=Permission without selecting
+        an option; the caller must simulate an explicit user choice. This also recognizes
+        the on-demand command resolver's permission before a proposal exists, but not
+        unrelated agent-owned tool permissions.
+        Pins one live pane and reads only its helper's current-session diagnostics.
+        Rendered recommendation cards work with both legacy CLI and MCP transports.
+        Permission detection requires the permission_ui diagnostics from the tested WTA build.
+    #>
+    [CmdletBinding()] param(
+        [Parameter(Mandatory, ValueFromPipeline)]$App,
+        [int]$TimeoutSec = 45,
+        [switch]$ReturnOnPermission,
+        [string]$PaneSessionId
+    )
+    process {
+        $target = Wait-Until -TimeoutSec $TimeoutSec -IntervalSec 0.5 -Because 'the target agent pane' -Condition {
+            Get-AgentPaneSession -App $App -PaneSessionId $PaneSessionId
+        }
+        $pinnedPaneId = $target.PaneSessionId
+        Wait-Until -TimeoutSec $TimeoutSec -IntervalSec 0.5 -Because 'a pending terminal-action proposal' -Condition {
+            $session = Get-AgentPaneSession -App $App -PaneSessionId $pinnedPaneId
+            if (-not $session) { return $null }
+            $paneText = Get-AgentPaneText -App $App -MaxLines 60 -PaneSessionId $pinnedPaneId
+            # Both transports render the same confirmation card. A globally newest
+            # legacy CLI process is not proof of a proposal in this target pane.
+            if ($paneText -match (Get-RecommendationCardRegex)) {
+                return [pscustomobject]@{ Mode = 'Mcp'; Ready = $true }
+            }
+            if ($ReturnOnPermission -and $paneText -match '\[Y(?:\]|/)') {
+                # Replay the pinned helper's complete state, including requests
+                # already pending at entry. Snapshots replace, rather than accumulate,
+                # queue-front identity and explicitly clear it on every lifecycle exit.
+                $log = Get-ItLogText -App $App -Name "wta-main_helper-$($session.HelperProcessId).log"
+                $requests = @{}
+                $current = $null
+                foreach ($line in ($log -split '\r?\n')) {
+                    if ($line -notmatch 'permission_ui:.*\b(request|snapshot)=(\{.*\})\s*$') { continue }
+                    $kind = $Matches[1]
+                    $record = $Matches[2] | ConvertFrom-JsonSafe
+                    if (-not $record) { continue }
+                    if ($kind -eq 'snapshot') { $current = $record }
+                    elseif ($record.session_id -eq $session.AcpSessionId) {
+                        $requests[[string]$record.tool_call_id] = $record.kind
+                    }
+                }
+                if ($current -and $current.session_id -eq $session.AcpSessionId -and
+                    $current.tool_call_id -and
+                    $requests[[string]$current.tool_call_id] -in @('command_lookup', 'session_mcp')) {
+                    return [pscustomobject]@{
+                        Mode = 'Permission'; Ready = $false
+                        PaneSessionId = $pinnedPaneId
+                        AcpSessionId = $session.AcpSessionId
+                        ToolCallId = $current.tool_call_id
+                    }
+                }
+            }
+            $null
+        }
+    }
 }
 
 function Get-AgentConnectedPlaceholderRegex {
@@ -207,7 +332,7 @@ function Get-AgentCliStatus {
         installed-unauthenticated, or authed using its non-interactive print mode.
     #>
     [CmdletBinding()] param(
-        [Parameter(Mandatory)][ValidateSet('claude', 'codex', 'gemini')][string]$Agent,
+        [Parameter(Mandatory)][ValidateSet('copilot', 'claude', 'codex', 'gemini', 'opencode')][string]$Agent,
         [int]$TimeoutSec = 50
     )
     if (-not (Get-Command $Agent -ErrorAction SilentlyContinue)) { return 'not-installed' }
@@ -215,9 +340,11 @@ function Get-AgentCliStatus {
     $job = Start-Job -ArgumentList $Agent -ScriptBlock {
         param($AgentId)
         switch ($AgentId) {
+            'copilot' { copilot -p 'Reply with only the token AUTHOK' 2>&1 }
             'claude' { claude -p 'Reply with only the token AUTHOK' 2>&1 }
             'codex'  { $null | codex exec 'Reply with only the token AUTHOK' 2>&1 }
             'gemini' { gemini -p 'Reply with only the token AUTHOK' 2>&1 }
+            'opencode' { opencode run 'Reply with only the token AUTHOK' 2>&1 }
         }
     }
     $out = ''
@@ -233,6 +360,81 @@ function Get-AgentCliStatus {
         Remove-Job $job -Force -ErrorAction SilentlyContinue
     }
     if ($out -match 'AUTHOK') { 'authed' } else { 'installed-unauthenticated' }
+}
+
+function Get-AgentAcpStatus {
+    <#
+    .SYNOPSIS
+        Classify whether an agent can establish an ACP session without sending a model prompt.
+    #>
+    [CmdletBinding()] param(
+        [Parameter(Mandatory)]$App,
+        [Parameter(Mandatory)][string]$AgentCommand,
+        [int]$TimeoutSec = 75
+    )
+
+    $wta = Get-RunnableWtaPath -App $App
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+    $startInfo.FileName = $wta
+    $startInfo.ArgumentList.Add('probe-models')
+    $startInfo.ArgumentList.Add('--agent')
+    $startInfo.ArgumentList.Add($AgentCommand)
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+
+    $process = [System.Diagnostics.Process]::new()
+    $process.StartInfo = $startInfo
+    try {
+        if (-not $process.Start()) { return 'probe-failed' }
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit($TimeoutSec * 1000)) {
+            try { $process.Kill($true) } catch { }
+            try { $null = $process.WaitForExit(5000) } catch { }
+            return 'probe-timeout'
+        }
+
+        $stdout = $stdoutTask.GetAwaiter().GetResult()
+        $stderr = $stderrTask.GetAwaiter().GetResult()
+        if ($process.ExitCode -eq 0) {
+            try {
+                $payload = $stdout | ConvertFrom-Json -ErrorAction Stop
+                if ($payload.PSObject.Properties.Name -contains 'available_models') { return 'ready' }
+            }
+            catch { }
+        }
+        $probeOutput = "$stdout`n$stderr"
+        if ($probeOutput -match '(?i)authentication required|not logged in|unauthorized|\b401\b|api ?key is missing') {
+            return 'installed-unauthenticated'
+        }
+        return 'probe-failed'
+    }
+    finally {
+        $process.Dispose()
+    }
+}
+
+function Test-AgentNativeYoloUpdate {
+    [CmdletBinding()] param(
+        [Parameter(Mandatory)]$App,
+        [Parameter(Mandatory)][string]$AcpSessionId,
+        [Parameter(Mandatory)][bool]$Enabled
+    )
+
+    $sessionPattern = [regex]::Escape($AcpSessionId)
+    $enabledPattern = 'enabled=' + $Enabled.ToString().ToLowerInvariant()
+    $logApp = $App.PSObject.Copy()
+    if ($App.PSObject.Properties.Name -contains 'PreLaunchLogStartOffset') {
+        $logApp.LogStartOffset = $App.PreLaunchLogStartOffset
+    }
+    @((Get-ItLogText -App $logApp -Name 'wta-main_helper-*.log' -SinceStart) -split '\r?\n' |
+        Where-Object {
+            $_ -match $sessionPattern -and
+            $_ -match $enabledPattern -and
+            $_ -match 'provider-native Yolo updated for live session'
+        }).Count -gt 0
 }
 
 function Wait-AgentReady {
@@ -274,33 +476,18 @@ function Wait-AgentReady {
             # 500ms): Get-ItLogText re-reads the whole appended slice each call and the helper log
             # grows while connecting, so reading it every loop would be O(n²) IO on long waits.
             if ((Get-Date) -ge $nextLogCheck) {
-                # Read the NEWEST helper log file in FULL (not -SinceStart). The helper is pre-warmed
-                # during tab init, so an auth/fatal failure can be logged BEFORE Start-Terminal
-                # captures the -SinceStart offset — -SinceStart would then miss it and we'd burn the
-                # whole timeout. The newest wta-main_helper-*.log is this launch's helper (fresh PID
-                # → fresh file, since Stop-StaleItInstances killed any prior terminal), so reading it
-                # from the top catches the early failure without false-matching a previous run's log.
-                $log = ''
-                $dir = Get-ItLogDir -App $App
-                if ($dir) {
-                    $helperLog = Get-ChildItem $dir -Filter 'wta-main_helper-*.log' -ErrorAction SilentlyContinue |
-                        Sort-Object LastWriteTime -Descending | Select-Object -First 1
-                    if ($helperLog) {
-                        # Shared read: the helper has the file open for writing, so use a
-                        # FileShare.ReadWrite stream (plain Get-Content -Raw can hit a sharing
-                        # violation), matching how Get-ItLogText reads live logs. Disposing the
-                        # StreamReader also disposes the underlying FileStream.
-                        try {
-                            $fs = [System.IO.FileStream]::new($helperLog.FullName, 'Open', 'Read', 'ReadWrite')
-                            try {
-                                $sr = [System.IO.StreamReader]::new($fs)
-                                try { $log = $sr.ReadToEnd() } finally { $sr.Dispose() }
-                            }
-                            finally { $fs.Dispose() }  # also disposes $fs if the StreamReader ctor threw
-                        }
-                        catch { $log = '' }
-                    }
+                # Pre-warm can log a startup failure before Start-Terminal captures its normal
+                # end-of-launch offsets. Use the earlier boundary captured immediately after stale
+                # instances were stopped, so current-launch startup is included while prior-run
+                # auth failures cannot make this launch fail.
+                $logApp = $App.PSObject.Copy()
+                if ($App.PSObject.Properties.Name -contains 'PreLaunchLogStartOffset') {
+                    $logApp.LogStartOffset = $App.PreLaunchLogStartOffset
                 }
+                $log = try {
+                    Get-ItLogText -App $logApp -Name 'wta-main_helper-*.log' -SinceStart
+                }
+                catch { '' }
                 # Fail-fast on a logged fatal connect failure. Match the STRUCTURED tracing fields,
                 # not bare substrings: the helper logs the typed failure as `class=auth_required`
                 # (app.rs; tracing may quote the &str value → `class="auth_required"`, so the quote
@@ -344,15 +531,16 @@ function Get-AgentPaneSessions {
         for ($i = $records.Count - 1; $i -ge 0; $i--) {
             $r = $records[$i]
             $paneId = [string]$r.pane_session_id
-            if (-not $seen.Add($paneId)) { continue }
-            $alive = $false
-            try { $st = Get-WtPaneStatus -App $App -SessionId $paneId; $alive = ($st -and $st.state -match 'run') } catch { $alive = $false }
-            if ($alive) {
-                [pscustomobject]@{
-                    PaneSessionId   = $paneId
-                    AcpSessionId    = $r.session_id
-                    StartedAt       = $r.started_at
-                    HelperProcessId = $st.pid
+            if ($seen.Add($paneId)) {
+                $alive = $false
+                try { $st = Get-WtPaneStatus -App $App -SessionId $paneId; $alive = ($st -and $st.state -match 'run') } catch { $alive = $false }
+                if ($alive) {
+                    [pscustomobject]@{
+                        PaneSessionId   = $paneId
+                        AcpSessionId    = $r.session_id
+                        StartedAt       = $r.started_at
+                        HelperProcessId = $st.pid
+                    }
                 }
             }
         }
@@ -365,9 +553,8 @@ function Resolve-AgentOwnerTabId {
         [Parameter(Mandatory)][string]$OwnerPaneSessionId
     )
 
-    $listener = Start-WtEventListener -App $App
+    $listener = Start-WtEventListener -App $App -WaitForReady
     try {
-        Start-Sleep -Milliseconds 500
         Invoke-RunCommand -App $App -SessionId $OwnerPaneSessionId -Command 'echo ite2e-tab-id-probe' | Out-Null
         $event = Wait-WtEvent -Listener $listener -TimeoutSec 15 -Predicate {
             $_.method -eq 'vt_sequence' -and
