@@ -112,6 +112,12 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+  conclusion:
+    # Native no-op summaries otherwise say "Success" even when the agent or
+    # publication failed. Failed jobs retain their own diagnostics.
+    if: >-
+      !cancelled() && needs.agent.result == 'success' &&
+      needs.detection.result == 'success' && needs.safe_outputs.result == 'success'
 
 pre-agent-steps:
   # Activation's defaults read github.sha, verified above to match workflow_sha.
