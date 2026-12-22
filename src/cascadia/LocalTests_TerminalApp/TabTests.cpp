@@ -1960,6 +1960,8 @@ namespace TerminalAppLocalTests
                 const auto token = Resume::NewToken();
                 const auto initialized = std::make_shared<::details::Event>();
                 const auto parsed = std::make_shared<::details::Event>();
+                const auto resumeSender = std::make_shared<std::atomic<bool>>(false);
+                const auto legacySender = std::make_shared<std::atomic<bool>>(false);
                 TestOnUIThread([&]() {
                     page->_settings.GlobalSettings().AgentSessionManagementEnabled(management);
                     page->_settings.GlobalSettings().FirstWindowPreference(FirstWindowPreference::PersistedLayoutAndContent);
@@ -1971,10 +1973,25 @@ namespace TerminalAppLocalTests
                     profile.AgentProfileResumeArguments(L"--resume");
                     profile.StartingDirectory(winrt::hstring{ directory });
                     profileId = profile.Guid();
+                    // Production registers the launch's environment token before
+                    // content exists; CreateAgentCliCore claims that registration.
+                    const auto manager = winrt::get_self<Manager>(page->_manager);
+                    manager->RegisterCopilotResumeReports(*connection, L"CoPiLoT", token);
                     NewTerminalArgs args;
                     args.Profile(Utils::GuidToString(profileId));
                     const auto pane = page->_MakePane(args, nullptr, *connection);
                     control = pane->GetTerminalControl();
+                    const auto core = manager->TryLookupCore(control.ContentId()).Core();
+                    core.VtSequenceReceived([weakCore = winrt::make_weak(core), source = connection.as<winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection>(), resumeSender, legacySender](const winrt::Windows::Foundation::IInspectable& sender, const winrt::hstring& sequence) {
+                        if (std::wstring_view{ sequence }.starts_with(L"osc:7577;"))
+                        {
+                            resumeSender->store(sender == source);
+                        }
+                        else if (sequence == L"osc:777;sender-preservation")
+                        {
+                            legacySender->store(sender == weakCore.get());
+                        }
+                    });
                     control.Initialized([initialized](auto&&, auto&&) { initialized->Set(); });
                     control.VtSequenceReceived([parsed](auto&&, const winrt::hstring& sequence) {
                         if (std::wstring_view{ sequence }.starts_with(L"osc:7577;"))
@@ -1984,17 +2001,6 @@ namespace TerminalAppLocalTests
                     });
                     tab = page->_GetTabImpl(page->_CreateNewTabFromPane(pane));
                     tab->SuppressAgentPrewarm();
-                    // This is the production registration of an initial-environment
-                    // token, NOT injection of a known pane/conversation binding.
-                    const auto manager = winrt::get_self<Manager>(page->_manager);
-                    manager->RegisterCopilotResumeReports(*connection, L"custom:qwen", token);
-                    const auto unsupportedBody = "pid=123:time=" +
-                                                 std::to_string(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()) +
-                                                 ":argv=" + encode(L"copilot") + "," + encode(std::wstring{ L"--resume=" } + id);
-                    manager->ReceiveCopilotResumeReport(control.ContentId(), *connection, unsupportedBody + ":mac=" + Resume::Digest(unsupportedBody + ":" + token));
-                    VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Unknown,
-                                     manager->AgentRestoreStateForContent(control.ContentId()).kind);
-                    manager->RegisterCopilotResumeReports(*connection, L"CoPiLoT", token);
                     VERIFY_IS_FALSE(page->_paneAgentSessions.contains(connection->SessionId()));
                     VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Unknown,
                                      winrt::get_self<Manager>(page->_manager)->AgentRestoreStateForContent(control.ContentId()).kind);
@@ -2009,11 +2015,15 @@ namespace TerminalAppLocalTests
                 // ConPTY starts its reader before transitioning to Connected.
                 // Exercise that first report, split across actual parser reads.
                 connection->SetState(State::Connecting);
+                const std::u16string_view legacy{ u"\x1b]777;sender-preservation\x1b\\" };
+                connection->WriteInput({ legacy.data(), legacy.data() + legacy.size() });
                 connection->WriteInput({ wire.data(), wire.data() + 17 });
                 connection->WriteInput({ wire.data() + 17, wire.data() + wire.size() });
                 // Applied before UI dispatch, not by the page callback.
                 VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Exact,
                                  winrt::get_self<Manager>(page->_manager)->AgentRestoreStateForContent(control.ContentId()).kind);
+                VERIFY_IS_TRUE(resumeSender->load());
+                VERIFY_IS_TRUE(legacySender->load());
                 VERIFY_ARE_EQUAL(DWORD{ WAIT_OBJECT_0 }, WaitForSingleObject(parsed->m_handle, 10000));
                 TestOnUIThread([&]() {
                     const auto manager = winrt::get_self<Manager>(page->_manager);
@@ -2032,6 +2042,17 @@ namespace TerminalAppLocalTests
                     VERIFY_IS_TRUE(args.Commandline().empty());
                     VERIFY_ARE_EQUAL(winrt::hstring{ directory }, args.StartingDirectory());
                     savedActions.push_back(actions.front());
+                    if (page->_tabs.Size() == 2)
+                    {
+                        // A different tab's root cannot acquire this tab's
+                        // new report, even though the page contains both.
+                        NewTerminalArgs foreignArgs;
+                        foreignArgs.Profile(args.Profile());
+                        foreignArgs.SessionId(connection->SessionId());
+                        auto foreignActions = std::vector<ActionAndArgs>{ ActionAndArgs{ ShortcutAction::NewTab, NewTabArgs{ foreignArgs } } };
+                        page->_StampAgentResumeCommandlines(foreignActions, page->_GetTabImpl(page->_tabs.GetAt(0))->GetRootPane());
+                        VERIFY_IS_TRUE(foreignArgs.NativeAgentSessionId().empty());
+                    }
 
                     // Report B must not append another selector/UUID to an
                     // explicit profile launch A, nor append a bare UUID when
@@ -2075,11 +2096,11 @@ namespace TerminalAppLocalTests
                         constexpr auto priorId = L"cccccccc-dddd-4eee-8fff-000000000000";
                         priorArgs.NativeAgentSessionId(priorId);
                         const auto priorCommand = priorArgs.Commandline();
-                        page->_StampAgentResumeCommandlines(priorActions);
+                        page->_StampAgentResumeCommandlines(priorActions, tab->GetRootPane());
                         VERIFY_ARE_EQUAL(winrt::hstring{ priorId }, priorArgs.NativeAgentSessionId());
                         VERIFY_ARE_EQUAL(priorCommand, priorArgs.Commandline());
                         page->_paneAgentSessions.insert_or_assign(connection->SessionId(), winrt::TerminalApp::implementation::TerminalPage::_PaneAgentSession{ priorId, L"copilot" });
-                        page->_StampAgentResumeCommandlines(priorActions);
+                        page->_StampAgentResumeCommandlines(priorActions, tab->GetRootPane());
                         VERIFY_ARE_EQUAL(winrt::hstring{ priorId }, priorArgs.NativeAgentSessionId());
                         VERIFY_ARE_EQUAL(winrt::hstring{ priorId }, page->_paneAgentSessions.at(connection->SessionId()).sessionId);
                         page->_paneAgentSessions.erase(connection->SessionId());
@@ -2104,7 +2125,7 @@ namespace TerminalAppLocalTests
                             page->_paneAgentSessions.insert_or_assign(paneId, winrt::TerminalApp::implementation::TerminalPage::_PaneAgentSession{ priorId, L"copilot" });
                         }
                         auto priorActions = std::vector<ActionAndArgs>{ ActionAndArgs{ ShortcutAction::NewTab, NewTabArgs{ priorArgs } } };
-                        page->_StampAgentResumeCommandlines(priorActions);
+                        page->_StampAgentResumeCommandlines(priorActions, tab->GetRootPane());
                         VERIFY_ARE_EQUAL(winrt::hstring{ priorId }, priorArgs.NativeAgentSessionId());
                         WindowLayout layout;
                         layout.TabLayout(winrt::single_threaded_vector<ActionAndArgs>(std::move(priorActions)));
@@ -2139,15 +2160,35 @@ namespace TerminalAppLocalTests
                     staleArgs.SessionId(connection->SessionId());
                     staleArgs.NativeAgentSessionId(id);
                     auto staleActions = std::vector<ActionAndArgs>{ ActionAndArgs{ ShortcutAction::NewTab, NewTabArgs{ staleArgs } } };
-                    page->_StampAgentResumeCommandlines(staleActions);
+                    page->_StampAgentResumeCommandlines(staleActions, tab->GetRootPane());
                     VERIFY_IS_TRUE(_getTerminalArgs(staleActions.front()).NativeAgentSessionId().empty());
                     page->_paneAgentSessions.erase(connection->SessionId());
 
                     const auto replacement = winrt::make_self<TestConnection>(winrt::guid{ Utils::CreateGuid() }, State::Connected);
-                    manager->RegisterCopilotResumeReports(*replacement, L"copilot", Resume::NewToken());
+                    const auto replacementToken = Resume::NewToken();
+                    manager->RegisterCopilotResumeReports(*replacement, L"copilot", replacementToken);
                     manager->RestartNativeAgentConnectionTracking(control.ContentId(), *replacement);
                     control.Connection(*replacement);
                     manager->ReceiveCopilotResumeReport(control.ContentId(), *connection, winrt::to_string(std::wstring_view{ sequence }.substr(7, sequence.size() - 9)));
+                    VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Unknown, manager->AgentRestoreStateForContent(control.ContentId()).kind);
+                    const auto replacementBody = "pid=123:time=" +
+                                                 std::to_string(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()) +
+                                                 ":argv=" + encode(L"copilot") + "," + encode(std::wstring{ L"--resume=" } + id) + ":cwd=" + encode(directory);
+                    const auto replacementSequence = winrt::to_hstring("\x1b]7577;" + replacementBody + ":mac=" + Resume::Digest(replacementBody + ":" + replacementToken) + "\x1b\\");
+                    const auto replacementWire = std::u16string_view{ reinterpret_cast<const char16_t*>(replacementSequence.data()), replacementSequence.size() };
+                    // Replacement claims pending registration on actual parsed
+                    // output, not a direct call to the manager's receive method.
+                    replacement->WriteInput({ replacementWire.data(), replacementWire.data() + replacementWire.size() });
+                    VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Exact, manager->AgentRestoreStateForContent(control.ContentId()).kind);
+                    VERIFY_ARE_EQUAL(std::wstring{ id }, manager->AgentRestoreStateForContent(control.ContentId()).sessionId);
+                    VERIFY_ARE_EQUAL(winrt::hstring{ directory }, _getTerminalArgs(page->_BuildPersistedTabActions(tab.get(), false).front()).StartingDirectory());
+
+                    // Other providers cannot opt into the Copilot admission rule.
+                    const auto unsupported = winrt::make_self<TestConnection>(winrt::guid{ Utils::CreateGuid() }, State::Connected);
+                    manager->RegisterCopilotResumeReports(*unsupported, L"custom:qwen", replacementToken);
+                    manager->RestartNativeAgentConnectionTracking(control.ContentId(), *unsupported);
+                    control.Connection(*unsupported);
+                    unsupported->WriteInput({ replacementWire.data(), replacementWire.data() + replacementWire.size() });
                     VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Unknown, manager->AgentRestoreStateForContent(control.ContentId()).kind);
                 });
             }
@@ -5885,7 +5926,14 @@ namespace TerminalAppLocalTests
             actions.emplace_back(ShortcutAction::NewTab, NewTabArgs{ unbound });
             VERIFY_ARE_EQUAL(2u, static_cast<unsigned int>(page->_paneAgentSessions.size()));
 
-            page->_StampAgentResumeCommandlines(actions);
+            for (size_t i = 0; i < actions.size(); ++i)
+            {
+                // This synthetic batch spans two tabs; production passes each
+                // tab's actions and root together.
+                auto paneActions = std::vector<ActionAndArgs>{ actions[i] };
+                const auto root = i < launchCommands.size() ? page->_GetTabImpl(page->_tabs.GetAt(static_cast<uint32_t>(i)))->GetRootPane() : nullptr;
+                page->_StampAgentResumeCommandlines(paneActions, root);
+            }
             WindowLayout layout{};
             layout.TabLayout(winrt::single_threaded_vector<ActionAndArgs>(std::move(actions)));
             const auto saved = WindowLayout::FromJson(WindowLayout::ToJson(layout)).TabLayout();

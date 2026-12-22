@@ -16601,7 +16601,7 @@ namespace winrt::TerminalApp::implementation
         auto actions = tab->BuildStartupActions(BuildStartupKind::Persist, !elevated);
         if (!elevated)
         {
-            _StampAgentResumeCommandlines(actions);
+            _StampAgentResumeCommandlines(actions, tab->GetRootPane());
         }
         return actions;
     }

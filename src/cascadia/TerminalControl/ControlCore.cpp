@@ -2685,9 +2685,16 @@ namespace winrt::Microsoft::Terminal::Control::implementation
             // Now outside the lock — safe to raise events that may block on pipe I/O.
             for (const auto& seq : vtSequences)
             {
-                // Preserve the emission-time connection, not whichever
-                // connection a retained core has when a subscriber runs.
-                VtSequenceReceived.raise(source, seq);
+                if (std::wstring_view{ seq }.starts_with(L"osc:7577;"))
+                {
+                    // Only resume reports need their originating connection
+                    // fenced across replacement of a retained core's backend.
+                    VtSequenceReceived.raise(source, seq);
+                }
+                else
+                {
+                    VtSequenceReceived.raise(*this, seq);
+                }
             }
 
             if (!_pendingResponses.empty())

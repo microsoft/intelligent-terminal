@@ -5,7 +5,6 @@
 #include "ContentManager.h"
 #include "ContentManager.g.cpp"
 #include "TerminalPage.h"
-#include "AgentPaneLog.h"
 #include "../inc/AgentRegistry.h"
 
 #include <wil/token_helpers.h>
@@ -95,16 +94,6 @@ namespace winrt::TerminalApp::implementation
         }
         std::lock_guard lock{ _mutex };
         CopilotResumeRegistration registration{ winrt::make_weak(connection), ::Microsoft::Terminal::CopilotResume::Receiver{ std::move(token) }, winrt::hstring{ provider } };
-        for (auto& [id, content] : _content)
-        {
-            if (content.core.Core().Connection() == connection)
-            {
-                content.copilotResumeReceiver = std::move(registration);
-                content.restoreConnection = winrt::make_weak(connection);
-                content.agentRestoreState = {};
-                return;
-            }
-        }
         std::erase_if(_pendingCopilotResumeReceivers, [](const auto& entry) { return !entry.second.connection.get(); });
         _pendingCopilotResumeReceivers.insert_or_assign(connection.SessionId(), std::move(registration));
     }
@@ -139,9 +128,6 @@ namespace winrt::TerminalApp::implementation
             return;
         }
         const auto identity = content.copilotResumeReceiver->receiver.Receive(report);
-        _agentPaneLog("copilot_restore_report: content=" + std::to_string(contentId) +
-                      " result=" + (!identity ? "ignored" : identity->sessionId.empty() ? "withdrawn" :
-                                                                                          "exact"));
         if (identity)
         {
             content.agentRestoreState = {

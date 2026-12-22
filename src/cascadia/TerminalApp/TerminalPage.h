@@ -1321,7 +1321,7 @@ namespace winrt::TerminalApp::implementation
 
         safe_void_coroutine _ExportTab(const Tab& tab, winrt::hstring filepath);
         void _RefreshAgentRestoreIdentity(Tab* tab);
-        void _StampAgentResumeCommandlines(std::vector<winrt::Microsoft::Terminal::Settings::Model::ActionAndArgs>& actions);
+        void _StampAgentResumeCommandlines(std::vector<winrt::Microsoft::Terminal::Settings::Model::ActionAndArgs>& actions, const std::shared_ptr<Pane>& rootPane);
         std::vector<winrt::Microsoft::Terminal::Settings::Model::ActionAndArgs> _BuildPersistedTabActions(Tab* tab, bool elevated);
         winrt::Microsoft::Terminal::Settings::Model::WindowLayout _AppendKeptTabsToStartupLayout(const winrt::Microsoft::Terminal::Settings::Model::WindowLayout& visibleLayout);
         // Pane ids whose terminal end event (`closed` / `failed`) already went
@@ -1344,7 +1344,7 @@ namespace winrt::TerminalApp::implementation
             };
             std::optional<VerifiedHost> verifiedHost;
         };
-        std::optional<_PaneAgentSession> _ResolvePaneAgentRestoreBinding(const winrt::Microsoft::Terminal::Settings::Model::NewTerminalArgs& args);
+        std::optional<_PaneAgentSession> _ResolvePaneAgentRestoreBinding(const winrt::Microsoft::Terminal::Settings::Model::NewTerminalArgs& args, const Microsoft::Terminal::Control::TermControl& control);
         // Most recent resumable agent session observed in each shell pane.
         // Retained after the CLI exits so a persisted-layout restore can
         // relaunch it; removed only when the pane itself closes or a new

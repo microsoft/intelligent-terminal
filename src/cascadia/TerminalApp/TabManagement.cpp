@@ -769,19 +769,12 @@ namespace winrt::TerminalApp::implementation
     // Restore-only precedence. A report never changes WTA runtime ownership.
     // nullopt leaves existing launch intent alone; an empty binding explicitly
     // withdraws older report, snapshot, hook and saved launch identities.
-    std::optional<TerminalPage::_PaneAgentSession> TerminalPage::_ResolvePaneAgentRestoreBinding(const NewTerminalArgs& args)
+    std::optional<TerminalPage::_PaneAgentSession> TerminalPage::_ResolvePaneAgentRestoreBinding(const NewTerminalArgs& args, const TermControl& control)
     {
         const auto recorded = _paneAgentSessions.find(args.SessionId());
         const auto manager = winrt::get_self<ContentManager>(_manager);
-        for (const auto& runtimeTab : _RuntimeTabs())
+        if (control)
         {
-            const auto tab = _GetTabImpl(runtimeTab);
-            const auto pane = tab && tab->GetRootPane() ? tab->GetRootPane()->FindPaneBySessionId(args.SessionId()) : nullptr;
-            const auto control = pane ? pane->GetTerminalControl() : nullptr;
-            if (!control)
-            {
-                continue;
-            }
             const auto restore = manager->AgentRestoreStateForContent(control.ContentId());
             using Kind = ContentManager::NativeAgentRestoreState::Kind;
             if (restore.kind == Kind::Withdrawn)
@@ -831,7 +824,6 @@ namespace winrt::TerminalApp::implementation
                     return _PaneAgentSession{ winrt::to_hstring(identity->qualifiedSessionId), identity->providerId, {}, L"host:copilot" };
                 }
             }
-            break;
         }
         return recorded != _paneAgentSessions.end() ? std::optional{ recorded->second } : std::nullopt;
     }
@@ -844,7 +836,7 @@ namespace winrt::TerminalApp::implementation
     // already emitted it with its split geometry, and
     // `AgentPaneContent::GetNewTerminalArgs` already replaced its live helper
     // command line with the stable resume form.
-    void TerminalPage::_StampAgentResumeCommandlines(std::vector<ActionAndArgs>& actions)
+    void TerminalPage::_StampAgentResumeCommandlines(std::vector<ActionAndArgs>& actions, const std::shared_ptr<Pane>& rootPane)
     {
         const auto getTerminalArgs = [](const ActionAndArgs& action) -> NewTerminalArgs {
             INewContentArgs contentArgs{ nullptr };
@@ -877,7 +869,9 @@ namespace winrt::TerminalApp::implementation
                 continue;
             }
 
-            const auto binding = _ResolvePaneAgentRestoreBinding(terminalArgs);
+            const auto pane = rootPane ? rootPane->FindPaneBySessionId(terminalArgs.SessionId()) : nullptr;
+            const auto control = pane ? pane->GetTerminalControl() : nullptr;
+            const auto binding = _ResolvePaneAgentRestoreBinding(terminalArgs, control);
             if (!binding)
             {
                 continue;
@@ -930,21 +924,8 @@ namespace winrt::TerminalApp::implementation
                      (backend && backend->source == ::Microsoft::Terminal::Settings::Model::AgentPaneBackendSource::Host)) &&
                     !binding->cwd.empty())
                 {
-                    bool hasReportedCwd = false;
-                    for (const auto& runtimeTab : _RuntimeTabs())
-                    {
-                        const auto tab = _GetTabImpl(runtimeTab);
-                        const auto pane = tab && tab->GetRootPane() ?
-                                              tab->GetRootPane()->FindPaneBySessionId(terminalArgs.SessionId()) :
-                                              nullptr;
-                        if (pane)
-                        {
-                            const auto control = pane->GetTerminalControl();
-                            hasReportedCwd = control && control.WorkingDirectoryReportedByShell() &&
-                                             Utils::IsUsableStartingDirectory(control.Settings().Commandline(), control.WorkingDirectory());
-                            break;
-                        }
-                    }
+                    const auto hasReportedCwd = control && control.WorkingDirectoryReportedByShell() &&
+                                                Utils::IsUsableStartingDirectory(control.Settings().Commandline(), control.WorkingDirectory());
                     if (!hasReportedCwd)
                     {
                         terminalArgs.StartingDirectory(binding->cwd);
