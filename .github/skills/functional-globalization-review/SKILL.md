@@ -30,6 +30,27 @@ to resource parity, general accessibility, or architecture.
   invariant settings, identifiers, and wire values. Check where each value
   is produced, formatted, parsed, and stored.
 
+## Existing PR CI diagnostics
+
+The hosted source-only reviewer can use CI evidence only when the caller
+supplies it. It cannot retrieve logs or artifacts. Local or authorized
+callers can inspect **PR CI** → `pr-ci-native.yml`:
+
+| Producer job | Collection → upload steps | Artifact and diagnostic IDs |
+| --- | --- | --- |
+| `native / C++ build` | `Collect advisory C++ performance diagnostics` → `Upload C++ performance evidence` | `ci-performance-cpp-<run-id>-<producer-attempt>`: `diagnostics-*.log` (Clang-Tidy check IDs) and `native-results.json`. |
+| `native / Rust build and unit tests` | `Collect advisory Rust performance diagnostics` → `Upload Rust performance evidence` | `ci-performance-rust-<run-id>-<producer-attempt>`: `diagnostics.jsonl` (Clippy diagnostic `code.code`) and `native-results.json`. |
+| Same C++ and Rust jobs | `Collect advisory C++ findings` → `Upload C++ security evidence`; `Collect advisory Rust findings` → `Upload Rust security evidence` | `ci-security-cpp-<run-id>-<producer-attempt>` or `ci-security-rust-<run-id>-<producer-attempt>`: normalized CodeQL `findings.json` with `ruleId`, file and line. |
+
+Match the PR CI run to the reviewed head. Verify the collection and upload
+steps on the actual producer job attempt, not just the latest run attempt
+after a partial rerun. Match `headSha`, `ciRunId`, and `ciRunAttempt` in
+`native-results.json` or `findings.json` to that producer. Cite the relevant
+rule ID, source path and line, and job or artifact link. Trace the finding
+to a changed text boundary before using it. Skipped, stale, incomplete, or
+unavailable evidence is a coverage gap, not a clean result. A completed
+pass with no relevant warnings covers only its configured scope and rules.
+
 ## When source is not enough
 
 Use source evidence alone when it establishes the result, such as a lossy
@@ -59,3 +80,9 @@ test or finding a plausible input is not evidence that the test ran.
 
 Do not run a proposed check as part of source review. A separately
 authorized validation agent may use existing safe tests only.
+
+## References
+
+- [Windows API Unicode conventions](https://learn.microsoft.com/en-us/windows/win32/intl/unicode-in-the-windows-api) — verify wide versus code-page API boundaries.
+- [Rust `str::char_indices`](https://doc.rust-lang.org/std/primitive.str.html#method.char_indices) and [Clippy `char_indices_as_byte_indices`](https://clippy.rust-lang.org/rust-1.93.0/index.html#char_indices_as_byte_indices) — distinguish UTF-8 byte offsets from scalar positions.
+- [Unicode Text Segmentation (UAX #29)](https://www.unicode.org/reports/tr29/#Grapheme_Cluster_Boundaries) — grapheme boundaries, not terminal cell width.
