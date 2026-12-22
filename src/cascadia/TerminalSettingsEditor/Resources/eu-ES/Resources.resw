@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Ohiko abiarazte-argumentuen ondoren gehitzen dira, saio bati berrekin behar zaionean soilik. Saioaren IDa automatikoki eransten da.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>«Saioak» aktibatzean, {0}(e)rako agentearen kakoak berriro gaitu dira. CLI bakoitzean desgai ditzakezu oraindik.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Ezin izan da berretsi {0}(e)rako agentearen kakoak berriro gaitu direnik.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Ezin izan da egiaztatu agentearen zein kako gaitu diren berriro.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Ezarpenak eguneratzen ari dira. Zure aldaketak ez dira gorde. Hautatu «Gorde» berriro saiatzeko.</value>
+  </data>
 </root>

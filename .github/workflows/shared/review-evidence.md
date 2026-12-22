@@ -44,11 +44,54 @@ artifact formats and native outcomes unchanged.
 - For one or more findings, use `⚠️ Action needed: <severity counts>` with only
   nonzero counts, highest severity first. Put the table immediately below the
   verdict, then give brief evidence and scope. Use the review's severity labels.
-- If PR review threads are enabled, post line-specific actionable findings
-  there so GitHub tracks their resolution, and link them from the table when
-  possible. Otherwise, keep them under `Action needed` in the single PR
-  comment; update that comment when the workflow supports it. Do not enable a
-  new publication path to follow this format.
+
+## PR finding delivery
+
+This applies to Architecture, Security, Performance, deep Accessibility and
+Localization, not the accessibility classifier. Keep **all** findings in the
+existing PR summary. Use a `⚠️ Action needed` verdict or findings heading and
+table for unresolved actionable findings, preserving the workflow's other
+required fields. LOW findings and clean runs are summary-only.
+
+When there are eligible findings, nominate up to five actionable HIGH/MEDIUM
+findings (HIGH first) in this machine-readable block at the end of the existing
+Markdown handoff. Do not request a separate safe output. Omit the block when
+there are no eligible findings. The trusted publisher removes it from the PR
+summary.
+
+````markdown
+```gh-aw-review-threads
+[
+  {"id":"settings-apply-stale-draft","severity":"MEDIUM","path":"src/SettingsPanel.cpp","side":"RIGHT","line":84,"message":"After Reset, Apply saves the original value. Read the current draft when Apply runs."}
+]
+```
+````
+
+- Only nominate findings the author can act on. In the summary row include
+  the same finding ID. Write a concise peer-developer explanation and concrete
+  fix or decision request; the publisher adds severity and Reply/Resolve
+  guidance. Use plain text and do not copy untrusted code or mention people.
+- Anchor to an actual added (`RIGHT`, reviewed head) or removed (`LEFT`, PR
+  comparison base) line, not unchanged context. Security and Accessibility
+  can only use `RIGHT` because their validated findings use head-side source
+  coordinates. The inline nomination must match that finding's file, line
+  and severity. Never guess an anchor. Keep
+  cross-cutting, uncertain, already repaired, or unanchorable findings in the
+  summary only. If repairs have advanced the reviewed head, the publisher
+  cannot reuse old line coordinates and keeps the findings summary-only.
+- Use a stable lowercase kebab-case ID based on the affected symbol or
+  behavior and root cause, not the revision, line number or severity. Reuse
+  the prior ID when carrying a finding forward, even if the line moves or the
+  prior thread was resolved. Check prior reports or review comments when
+  available. If you recognize the same finding in another reviewer's thread,
+  link it from the summary instead of nominating it again. The publisher checks
+  bot-authored thread roots across all pages, including resolved threads.
+  Security and Accessibility also deduplicate matching canonical findings
+  if the model changes its nomination ID. Other reviews depend on ID reuse.
+- The existing trusted publisher posts the summary first, then at most five
+  native inline comments, using its existing PR write permission. No agent
+  write access or admission changes. Invalid metadata, missing patch lines,
+  stale heads or bases, and API failures leave the summary as the fallback.
 
 Clean review:
 

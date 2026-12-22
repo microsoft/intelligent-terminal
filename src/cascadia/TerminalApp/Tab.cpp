@@ -6,6 +6,7 @@
 #include "Tab.h"
 #include "TabHeaderControl.h"
 #include "ProgressPresentation.h"
+#include "ProgramStatusPresentation.h"
 #include "AgentPaneContent.h"
 #include "AgentIconUtils.h"
 #include "SettingsPaneContent.h"
@@ -688,7 +689,30 @@ namespace winrt::TerminalApp::implementation
                 ellipsisRanges = TabHeaderControl::BuildMetadataEllipsisRanges(*presentation);
             }
         }
-        if (_programStatusVisible && !_programStatusDetails.empty())
+        if (_isVerticalTabLayout && _programStatusVisible && _verticalProgramHover)
+        {
+            const auto& hover = *_verticalProgramHover;
+            std::wstring block{ hover.summary };
+            const auto append = [&](const winrt::hstring& line) {
+                if (!line.empty())
+                {
+                    if (!block.empty())
+                    {
+                        block.append(L"\n");
+                    }
+                    block.append(line);
+                }
+            };
+            if (!hover.paneTitle.empty() && !::Microsoft::Terminal::ProgramStatusPresentation::SameDisplayText(hover.paneTitle, Title()))
+            {
+                append(hover.paneTitle);
+            }
+            append(hover.details);
+            const auto presentation = ::Microsoft::Terminal::RichTab::Provider::ProviderBroker::OverlayAgentStatus(
+                _richTabPresentation, block, _programStatusId);
+            tooltip = presentation ? presentation->tooltip : std::wstring{};
+        }
+        else if (_programStatusVisible && !_programStatusDetails.empty())
         {
             if (!tooltip.empty())
             {
@@ -714,7 +738,7 @@ namespace winrt::TerminalApp::implementation
         _UpdateToolTip();
     }
 
-    void Tab::SetProgramStatusPresentation(const winrt::hstring& text, const winrt::hstring& details, std::vector<Pane::TaskbarStateWithContentId> states, const std::string_view status, const bool visible)
+    void Tab::SetProgramStatusPresentation(const winrt::hstring& text, const winrt::hstring& details, std::vector<Pane::TaskbarStateWithContentId> states, const std::string_view status, const bool visible, std::optional<VerticalProgramHover> hover)
     {
         ASSERT_UI_THREAD();
         const auto sameStates = std::equal(
@@ -725,8 +749,9 @@ namespace winrt::TerminalApp::implementation
                        left.CombinedState.Progress() == right.CombinedState.Progress();
             });
         _programTaskbarStates = std::move(states);
-        if (_programStatusText != text || _programStatusDetails != details || _programStatusId != status || _programStatusVisible != visible)
+        if (_programStatusText != text || _programStatusDetails != details || _programStatusId != status || _programStatusVisible != visible || _verticalProgramHover != hover)
         {
+            _verticalProgramHover = std::move(hover);
             _programStatusText = text;
             _programStatusDetails = details;
             _programStatusId = status;
@@ -3177,6 +3202,8 @@ namespace winrt::TerminalApp::implementation
             // the stash; the toggle just no-ops here.
             return;
         }
+        // Hiding the focused element can clear the tab's focus state.
+        const auto wasFocused = IsFocused();
         parent->HidePane(agentPane);
         _UpdateConnectionClosedState();
         PaneProjectionChanged.raise();
@@ -3198,32 +3225,42 @@ namespace winrt::TerminalApp::implementation
         }
         if (focusTarget)
         {
-            // FocusPane first (focusTarget's `_lastActive` is still false
-            // since agent pane was the active one). Then _UpdateActivePane
-            // for the bookkeeping.
-            _rootPane->FocusPane(focusTarget);
+            if (wasFocused)
+            {
+                _rootPane->FocusPane(focusTarget);
+            }
+            // This clears/sets _lastActive and updates MRU without synthesizing input focus.
             _UpdateActivePane(focusTarget);
             // Defer the actual XAML Focus to a low-priority dispatcher tick
             // (see RestoreStashedAgentPane for the explanation — synchronous
             // Programmatic focus drops silently on a just-re-parented
             // element; deferring lets XAML's layout pass complete first).
-            if (const auto termPane = focusTarget->GetContent().try_as<winrt::TerminalApp::TerminalPaneContent>())
+            if (wasFocused)
             {
-                if (const auto termControl = termPane.GetTermControl())
+                if (const auto termPane = focusTarget->GetContent().try_as<winrt::TerminalApp::TerminalPaneContent>())
                 {
-                    auto dispatcher = DispatcherQueue::GetForCurrentThread();
-                    if (dispatcher)
+                    if (const auto termControl = termPane.GetTermControl())
                     {
-                        auto weakControl = winrt::make_weak(termControl);
-                        dispatcher.TryEnqueue(DispatcherQueuePriority::Low, [weakControl, weakThis = get_weak()]() {
-                            const auto tab = weakThis.get();
-                            const auto ctrl = weakControl.get();
-                            // A transferred layout may restore a different final focus.
-                            if (tab && ctrl && tab->GetActiveTerminalControl() == ctrl)
-                            {
-                                ctrl.Focus(winrt::Windows::UI::Xaml::FocusState::Programmatic);
-                            }
-                        });
+                        auto dispatcher = DispatcherQueue::GetForCurrentThread();
+                        if (dispatcher)
+                        {
+                            auto weakControl = winrt::make_weak(termControl);
+                            const auto tabContent = Content();
+                            const auto xamlRoot = tabContent ? tabContent.XamlRoot() : nullptr;
+                            const auto focusedElement = xamlRoot ? WUX::Input::FocusManager::GetFocusedElement(xamlRoot) : nullptr;
+                            dispatcher.TryEnqueue(DispatcherQueuePriority::Low, [weakControl, weakThis = get_weak(), xamlRoot, focusedElement]() {
+                                const auto tab = weakThis.get();
+                                const auto ctrl = weakControl.get();
+                                // Layout may clear IsFocused; only restore if actual XAML focus is unchanged.
+                                if (tab && ctrl && xamlRoot && ctrl.IsLoaded() &&
+                                    ctrl.XamlRoot() == xamlRoot &&
+                                    tab->GetActiveTerminalControl() == ctrl &&
+                                    WUX::Input::FocusManager::GetFocusedElement(xamlRoot) == focusedElement)
+                                {
+                                    ctrl.Focus(winrt::Windows::UI::Xaml::FocusState::Programmatic);
+                                }
+                            });
+                        }
                     }
                 }
             }

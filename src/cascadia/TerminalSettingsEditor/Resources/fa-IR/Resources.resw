@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>فقط هنگام ازسرگیری جلسه، پس از آرگومان‌های معمول راه‌اندازی اضافه می‌شوند. شناسهٔ جلسه به‌طور خودکار افزوده می‌شود.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>با روشن کردن «جلسه‌ها»، هوک‌های عامل برای {0} دوباره فعال شدند. همچنان می‌توانید آن‌ها را در هر رابط خط فرمان غیرفعال کنید.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>تأیید فعال شدن دوبارهٔ هوک‌های عامل برای {0} ممکن نبود.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>مشخص نشد کدام هوک‌های عامل دوباره فعال شده‌اند.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>تنظیمات در حال به‌روزرسانی است. تغییراتتان ذخیره نشده‌اند. برای تلاش دوباره، «ذخیره» را انتخاب کنید.</value>
+  </data>
 </root>

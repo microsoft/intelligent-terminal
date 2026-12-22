@@ -222,6 +222,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <muxc:TeachingTip x:Name="AgentProfilesIntroductionTip"
                               x:Load="False"
@@ -249,8 +250,7 @@
                     </StackPanel>
                 </muxc:TeachingTip.Content>
             </muxc:TeachingTip>
-            <ScrollViewer x:Name="SettingsMainPage_ScrollViewer"
-                          Grid.Row="0">
+            <ScrollViewer x:Name="SettingsMainPage_ScrollViewer">
                 <Frame x:Name="contentFrame"
                        Grid.Row="0"
                        Padding="16,0,16,48">
@@ -265,8 +265,13 @@
                     </Frame.ContentTransitions>
                 </Frame>
             </ScrollViewer>
+            <muxc:InfoBar x:Name="SessionHooksRestoreInfoBar"
+                          Grid.Row="1"
+                          Margin="16,0"
+                          AutomationProperties.AutomationId="SessionHooksRestoreInfoBar"
+                          IsClosable="True" />
             <!--  Explicitly set the background color on grid to prevent the navigation animation from overflowing it  -->
-            <Grid Grid.Row="1"
+            <Grid Grid.Row="2"
                   Height="56"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                   BorderThickness="0,1,0,0">

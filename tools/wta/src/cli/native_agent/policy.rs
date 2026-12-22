@@ -95,6 +95,20 @@ pub(super) fn read() -> Result<Policy> {
     resolve(read_value)
 }
 
+pub(crate) fn hooks_allowed(id: &str) -> bool {
+    use windows_sys::Win32::System::Registry::RRF_RT_REG_DWORD;
+
+    let hooks = || -> Result<bool> {
+        let name = "AllowAgentSessionHooks";
+        let bytes = match read_value(Hive::Machine, name, RRF_RT_REG_DWORD)? {
+            Some(bytes) => Some(bytes),
+            None => read_value(Hive::User, name, RRF_RT_REG_DWORD)?,
+        };
+        Ok(bytes.is_none_or(|bytes| bytes.as_slice() == 1u32.to_le_bytes()))
+    };
+    hooks().unwrap_or(false) && read().is_ok_and(|policy| policy.agent_allowed(id))
+}
+
 fn read_value(hive: Hive, name: &str, kind: u32) -> Result<Option<Vec<u8>>> {
     use windows_sys::Win32::Foundation::{
         ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS,

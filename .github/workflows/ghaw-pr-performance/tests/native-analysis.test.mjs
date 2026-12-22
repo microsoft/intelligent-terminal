@@ -175,19 +175,42 @@ test('real Windows Clang-Tidy and Clippy analyze both immutable fixture revision
         const props = fs.readFileSync(new URL('../../../../src/common.build.pre.props', import.meta.url), 'utf8')
             .match(/  <PropertyGroup Condition="'\$\(PerformanceAnalysis\)'=='Extended'">[\s\S]*?<\/PropertyGroup>/)[0];
         f.write('src/probe/Performance.props', `<Project>${props}</Project>`);
-        f.write('src/probe/Probe.vcxproj', `<Project DefaultTargets="Build">
-  <ItemGroup Label="ProjectConfigurations"><ProjectConfiguration Include="AuditMode|x64"><Configuration>AuditMode</Configuration><Platform>x64</Platform></ProjectConfiguration></ItemGroup>
+        f.write('OpenConsole.slnx', `<Solution>
+  <Configurations><BuildType Name="Debug" /><Platform Name="x64" /></Configurations>
+  <Folder Name="/Native Probe/">
+    <Project Path="src/probe/Probe.vcxproj">
+      <BuildDependency Project="src/probe/Prerequisite.vcxproj" />
+    </Project>
+    <Project Path="src/probe/Prerequisite.vcxproj" />
+  </Folder>
+</Solution>`);
+        const projectConfiguration = `  <ItemGroup Label="ProjectConfigurations"><ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration></ItemGroup>
   <Import Project="$(VCTargetsPath)\\Microsoft.Cpp.Default.props" />
-  <PropertyGroup Label="Configuration"><ConfigurationType>StaticLibrary</ConfigurationType><PlatformToolset>v145</PlatformToolset><WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion></PropertyGroup>
+  <PropertyGroup Label="Configuration"><PlatformToolset>v145</PlatformToolset><WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion></PropertyGroup>`;
+        f.write('src/probe/Prerequisite.vcxproj', `<Project DefaultTargets="Build">
+${projectConfiguration}
+  <PropertyGroup Label="Configuration"><ConfigurationType>Utility</ConfigurationType></PropertyGroup>
+  <Import Project="$(VCTargetsPath)\\Microsoft.Cpp.props" />
+  <PropertyGroup><IntDir>x64\\Debug\\Prerequisite\\</IntDir></PropertyGroup>
+  <Target Name="GeneratePrerequisite" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(Configuration)' != 'Debug' Or '$(PerformanceAnalysis)' != ''" Text="Prerequisite must use a plain Debug build." />
+    <MakeDir Directories="x64" />
+    <WriteLinesToFile File="x64\\prerequisite.h" Lines="#pragma once" Overwrite="true" />
+  </Target>
+  <Import Project="$(VCTargetsPath)\\Microsoft.Cpp.targets" />
+</Project>`);
+        f.write('src/probe/Probe.vcxproj', `<Project DefaultTargets="Build">
+${projectConfiguration}
+  <PropertyGroup Label="Configuration"><ConfigurationType>StaticLibrary</ConfigurationType></PropertyGroup>
   <Import Project="$(VCTargetsPath)\\Microsoft.Cpp.props" />
   <Import Project="Performance.props" />
   <ItemGroup><ClCompile Include="Probe.cpp" /></ItemGroup>
   <Import Project="$(VCTargetsPath)\\Microsoft.Cpp.targets" />
 </Project>`);
-        f.write(cpp, '#include <vector>\nstd::vector<int> copy(const std::vector<int>& input) { std::vector<int> result; result.reserve(input.size()); for (int n : input) result.push_back(n); return result; }\n');
+        f.write(cpp, '#include "x64/prerequisite.h"\n#include <vector>\nstd::vector<int> copy(const std::vector<int>& input) { std::vector<int> result; result.reserve(input.size()); for (int n : input) result.push_back(n); return result; }\n');
         f.write(rust, 'fn main() { let v = vec![1,2]; println!("{v:?}"); }\n');
         const baseSha = f.commit('bounded baseline');
-        f.write(cpp, '#include <vector>\nstd::vector<int> copy(const std::vector<int>& input) { std::vector<int> result; for (int n : input) result.push_back(n); return result; }\n');
+        f.write(cpp, '#include "x64/prerequisite.h"\n#include <vector>\nstd::vector<int> copy(const std::vector<int>& input) { std::vector<int> result; for (int n : input) result.push_back(n); return result; }\n');
         f.write(rust, 'fn main() { let mut v = Vec::new(); v.push(1); v.push(2); println!("{v:?}"); }\n');
         const headSha = f.commit('native diagnostic seeds');
         const { result, metadata, output } = f.run({ identity: { baseSha, headSha },
@@ -221,7 +244,9 @@ test('real Windows Clang-Tidy and Clippy analyze both immutable fixture revision
             nativeAnalysis: { enabled: true, cpp: [cpp], rust: true } }, 'invalid-source');
         assert.equal(invalid.result.status, 1);
         assert.equal(invalid.metadata.status, 'incomplete');
-        assert.ok(invalid.metadata.phases.some(item => item.log === 'head-cpp-1.log' && item.exitCode !== 0));
+        assert.ok(invalid.metadata.phases.some(item => item.log === 'head-cpp-build.log' && item.exitCode !== 0));
+        assert.match(fs.readFileSync(path.join(invalid.output, 'head-cpp-build.log'), 'utf8'), /error C\d+/);
+        assert.ok(!invalid.metadata.phases.some(item => item.log === 'head-cpp-1.log'));
         fs.copyFileSync(path.join(invalid.output, 'native-results.json'), path.join(evidence, 'invalid-source-native-results.json'));
         retainEvidence(invalid.output, path.join(evidence, 'failure'));
     });

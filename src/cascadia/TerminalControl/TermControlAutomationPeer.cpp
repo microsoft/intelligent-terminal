@@ -4,7 +4,6 @@
 #include "pch.h"
 #include <UIAutomationCore.h>
 #include "TermControlAutomationPeer.h"
-#include "TermControl.h"
 #include "TermControlAutomationPeer.g.cpp"
 
 #include "XamlUiaTextRange.h"

@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ክፍለ ጊዜን እንደገና ሲቀጥሉ ብቻ ከመደበኛው የማስነሻ ነጋሪ እሴቶች በኋላ ይጨመራሉ። የክፍለ ጊዜ መለያው በራስ-ሰር ይጨመራል።</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>«ክፍለ ጊዜዎች»ን ማብራት የ{0} ወኪል ሁኮችን ዳግም አንቅቷል። አሁንም በእያንዳንዱ CLI ውስጥ ሊያሰናክሏቸው ይችላሉ።</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>የ{0} ወኪል ሁኮች ዳግም መንቃታቸውን ማረጋገጥ አልተቻለም።</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>የትኞቹ የወኪል ሁኮች ዳግም እንደነቁ ማረጋገጥ አልተቻለም።</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>ቅንብሮች እየተዘመኑ ነው። ለውጦችዎ አልተቀመጡም። እንደገና ለመሞከር «አስቀምጥ»ን ይምረጡ።</value>
+  </data>
 </root>

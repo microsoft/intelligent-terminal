@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Dodajo se za običajnimi zagonskimi argumenti le pri nadaljevanju seje. ID seje se doda samodejno.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Z vklopom nastavitve »Seje« so bile znova omogočene prestrezne točke agenta za {0}. Še vedno jih lahko onemogočite v posameznem vmesniku ukazne vrstice.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Ni bilo mogoče potrditi, da so bile prestrezne točke agenta za {0} znova omogočene.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Ni bilo mogoče preveriti, katere prestrezne točke agenta so bile znova omogočene.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Nastavitve se posodabljajo. Vaše spremembe niso bile shranjene. Izberite »Shrani«, da poskusite znova.</value>
+  </data>
 </root>

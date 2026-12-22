@@ -72,7 +72,14 @@ namespace winrt::TerminalApp::implementation
         void UpdateSettings(const winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings& settings);
         void UpdateTitle();
         void SetRichTabPresentation(const std::optional<::Microsoft::Terminal::RichTab::Provider::Presentation>& presentation);
-        void SetProgramStatusPresentation(const winrt::hstring& text, const winrt::hstring& details, std::vector<Pane::TaskbarStateWithContentId> states, std::string_view status = "Idle", bool visible = true);
+        struct VerticalProgramHover
+        {
+            winrt::hstring summary;
+            winrt::hstring paneTitle;
+            winrt::hstring details;
+            bool operator==(const VerticalProgramHover&) const = default;
+        };
+        void SetProgramStatusPresentation(const winrt::hstring& text, const winrt::hstring& details, std::vector<Pane::TaskbarStateWithContentId> states, std::string_view status = "Idle", bool visible = true, std::optional<VerticalProgramHover> hover = std::nullopt);
         void SetUnreadAgentActivity(bool unread, bool needsAttention = false);
 
         void Close();
@@ -424,6 +431,7 @@ namespace winrt::TerminalApp::implementation
         std::optional<::Microsoft::Terminal::RichTab::Provider::Presentation> _richTabPresentation;
         winrt::hstring _programStatusText;
         winrt::hstring _programStatusDetails;
+        std::optional<VerticalProgramHover> _verticalProgramHover;
         std::string _programStatusId;
         bool _programStatusVisible{ true };
         std::vector<Pane::TaskbarStateWithContentId> _programTaskbarStates;

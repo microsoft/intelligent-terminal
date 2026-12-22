@@ -3117,4 +3117,18 @@ Alt+Shift+/ 輸入提問；Alt+Shift+B 不帶初始提問啟動。</value><comme
     <value>僅在恢復工作階段時，才會新增至一般啟動引數之後。工作階段 ID 會自動附加至結尾。</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>開啟「工作階段」後，已重新啟用 {0} 的 AI 智能體 hooks。您仍可在各個 CLI 中停用這些 hooks。</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>無法確認 {0} 的 AI 智能體 hooks 是否已重新啟用。</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>無法驗證哪些 AI 智能體 hooks 已重新啟用。</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>正在更新設定。您所做的變更尚未儲存。請選取「儲存」以重試。</value>
+  </data>
 </root>

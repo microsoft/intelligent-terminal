@@ -3165,4 +3165,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Engádense despois dos argumentos de inicio habituais só ao retomar unha sesión. O identificador da sesión engádese automaticamente.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Ao activar «Sesións», volvéronse activar os ganchos do axente para {0}. Aínda podes desactivalos en cada CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Non se puido confirmar que se volvesen activar os ganchos do axente para {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Non se puido comprobar que ganchos do axente se volveron activar.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Estase a actualizar a configuración. Non se gardaron os teus cambios. Selecciona «Gardar» para tentalo de novo.</value>
+  </data>
 </root>

@@ -10,6 +10,7 @@ use crate::app::tab_state::{collapsed_prompt_preview, PendingTerminalActionPropo
 use crate::app_contracts::{PermOption, PlanEntry};
 use serde_json::json;
 use std::sync::Mutex;
+use std::time::Duration;
 
 mod five_file_dispatch_comparison {
     use super::*;
@@ -2752,6 +2753,190 @@ fn helper_agent_event_for_unknown_session_binds_locally_only() {
     assert!(
         rx.try_recv().is_err(),
         "neither the synthetic start nor the tool event may reach master"
+    );
+}
+
+fn agent_pane_origin_hook(pane_id: &str, session_id: &str) -> AppEvent {
+    AppEvent::WtEvent {
+        method: "agent_event".into(),
+        pane_id: pane_id.into(),
+        tab_id: Some(DEFAULT_TAB_ID.into()),
+        params: json!({
+            "event": "agent.session.start",
+            "cli_source": "copilot",
+            "agent_session_id": session_id,
+        }),
+    }
+}
+
+#[tokio::test]
+async fn agent_pane_origin_lock_allows_input_and_redraw_before_unlock() {
+    use crate::agent_pane_origin::{append_qualified_to, OriginScope};
+    use crate::agent_sessions::{SessionLocation, SessionOrigin};
+
+    let pane = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    let path = std::env::current_dir().unwrap().join(format!(
+        "agent-pane-origin-test-{}.jsonl",
+        uuid::Uuid::new_v4()
+    ));
+    let scope = OriginScope::new("copilot", SessionLocation::Host, None).unwrap();
+    append_qualified_to(&path, &scope, "old-session", Some(pane)).unwrap();
+    let writer = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    writer.lock().unwrap();
+    // Fail cleanly if the event handler regresses to an inline lock wait.
+    let (release, locked) = std::sync::mpsc::channel();
+    let locker = std::thread::spawn(move || {
+        let rendered_before_release = locked.recv_timeout(Duration::from_secs(5)).is_ok();
+        drop(writer);
+        rendered_before_release
+    });
+
+    let mut app = test_app();
+    app.state = ConnectionState::Connected;
+    app.pane_id = Some(pane.into());
+    app.current_agent_id = "copilot".into();
+    app.origin_store.set_test_path(path.clone());
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    app.set_event_tx(tx);
+
+    let started = std::time::Instant::now();
+    app.handle_event_and_capture(agent_pane_origin_hook(pane, "old-session"))
+        .await;
+    let hook_elapsed = started.elapsed();
+    let draft = "lock-alive-input";
+    for ch in draft.chars() {
+        let input = AppEvent::Key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        assert!(app.event_requires_redraw(&input));
+        app.handle_event_and_capture(input).await;
+    }
+    assert_eq!(app.current_tab().input, draft);
+    assert!(render_to_text(&mut app, 80, 24).contains(draft));
+    let frame_elapsed = started.elapsed();
+
+    // A replacement hook queues work without starting another blocking read.
+    app.handle_event_and_capture(agent_pane_origin_hook(pane, "replacement"))
+        .await;
+    assert!(rx.try_recv().is_err(), "lookup completed before unlock");
+    let _ = release.send(());
+    assert!(
+        locker.join().unwrap(),
+        "lock released before input and redraw"
+    );
+    eprintln!("locked origin hook: {hook_elapsed:?}; input/redraw: {frame_elapsed:?}");
+
+    let first = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        first,
+        AppEvent::AgentPaneOriginLookupCompleted { found: true }
+    ));
+    // Record the replacement after the first snapshot but before it is applied.
+    append_qualified_to(&path, &scope, "replacement", Some(pane)).unwrap();
+    app.handle_event_and_capture(first).await;
+    assert_eq!(
+        app.agent_sessions.origin_for_pane(pane),
+        Some(SessionOrigin::Unknown)
+    );
+
+    let second = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    app.handle_event_and_capture(second).await;
+    assert_eq!(
+        app.agent_sessions.origin_for_pane(pane),
+        Some(SessionOrigin::AgentPane)
+    );
+    assert_eq!(
+        app.agent_sessions.key_for_pane(pane).as_deref(),
+        Some("replacement")
+    );
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn agent_pane_origin_lock_releases_blocking_worker_on_helper_exit() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    let path = std::env::current_dir()
+        .unwrap()
+        .join(format!("origin-exit-{}.jsonl", uuid::Uuid::new_v4()));
+    let writer = std::fs::File::create(&path).unwrap();
+    writer.lock().unwrap();
+    let exited = runtime.block_on(async {
+        let pane = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+        let mut app = test_app();
+        app.pane_id = Some(pane.into());
+        app.current_agent_id = "copilot".into();
+        app.origin_store.set_test_path(path.clone());
+        let (tx, rx) = mpsc::unbounded_channel();
+        app.set_event_tx(tx);
+        app.handle_event(agent_pane_origin_hook(pane, "locked-session"));
+
+        // A marker on the sole blocking worker cannot run until the lookup exits.
+        let mut marker = tokio::task::spawn_blocking(|| ());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(250), &mut marker)
+                .await
+                .is_err()
+        );
+        drop(rx);
+        drop(app);
+        tokio::time::timeout(Duration::from_secs(2), marker).await
+    });
+    drop(writer);
+    drop(runtime);
+    std::fs::remove_file(path).unwrap();
+    exited.expect("lookup blocked helper shutdown").unwrap();
+}
+
+#[tokio::test]
+async fn agent_pane_origin_recorded_after_a_miss_preserves_qualified_origin() {
+    use crate::agent_sessions::SessionOrigin;
+    use crate::session_registry::HistoryRowKey;
+
+    let pane = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    let sid = "shared-session-id";
+    let mut app = test_app();
+    app.pane_id = Some(pane.into());
+    app.current_agent_id = "copilot".into();
+    app.origin_store
+        .set_test_path(std::path::PathBuf::from(format!(
+            "nonexistent-origin-{}.jsonl",
+            uuid::Uuid::new_v4()
+        )));
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    app.set_event_tx(tx);
+    app.handle_event(agent_pane_origin_hook(pane, sid));
+    let miss = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        miss,
+        AppEvent::AgentPaneOriginLookupCompleted { found: false }
+    ));
+
+    let recorded = |pane: &str, provider: &str| AppEvent::AgentPaneOriginRecorded {
+        pane_id: pane.into(),
+        key: HistoryRowKey::new(provider, SessionLocation::Host, sid, None).unwrap(),
+    };
+    app.handle_event(recorded("another-pane", "copilot"));
+    app.handle_event(recorded(pane, "claude"));
+    assert_eq!(
+        app.agent_sessions.origin_for_pane(pane),
+        Some(SessionOrigin::Unknown)
+    );
+    app.handle_event(recorded(pane, "copilot"));
+    app.handle_event(miss);
+    assert_eq!(
+        app.agent_sessions.origin_for_pane(pane),
+        Some(SessionOrigin::AgentPane)
     );
 }
 

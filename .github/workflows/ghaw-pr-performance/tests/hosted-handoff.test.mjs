@@ -82,8 +82,8 @@ test('hosted Windows artifacts reach the real Linux consumer and report transpor
         const failed = result.phases.filter(item => item.exitCode !== 0);
         assert.equal(failed.length > 0, scenario === 'failure');
         if (scenario === 'failure') {
-            assert.ok(failed.some(item => item.log === 'head-cpp-1.log'));
-            assert.match(fs.readFileSync(path.join(directory, 'head-cpp-1.log'), 'utf8'), /error/i);
+            assert.ok(failed.some(item => item.log === 'head-cpp-build.log'));
+            assert.match(fs.readFileSync(path.join(directory, 'head-cpp-build.log'), 'utf8'), /error C\d+/);
         }
         const proof = { scenario, phase, workflowSha: environment.GITHUB_SHA,
             runId: environment.GITHUB_RUN_ID, runAttempt: environment.GITHUB_RUN_ATTEMPT,
