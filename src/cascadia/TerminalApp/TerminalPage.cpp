@@ -286,6 +286,9 @@ namespace winrt::TerminalApp::implementation
         _WindowProperties{ std::move(properties) }
     {
         InitializeComponent();
+        Automation::AutomationProperties::SetName(
+            UsageDetailsText(),
+            Automation::AutomationProperties::GetName(UsageDetailsButton()));
         BottomBarRoot().ActualThemeChanged([weakThis{ get_weak() }](auto&&, auto&&) {
             if (const auto page = weakThis.get())
             {
@@ -5301,7 +5304,7 @@ namespace winrt::TerminalApp::implementation
                     RS_(L"Usage_ContextWindowLabel"),
                     language);
                 usageVisible = display.visible;
-                details = ::TerminalApp::AgentUsage::BuildDetailsText(impl->GetAgentUsage(), tokensUnit, showUsage, language);
+                details = ::TerminalApp::AgentUsage::BuildDetailsText(display);
                 for (const auto& item : display.items)
                 {
                     TextBlock block;

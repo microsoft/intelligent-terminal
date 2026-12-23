@@ -519,16 +519,11 @@ namespace TerminalApp::AgentUsage
         };
     }
 
-    std::wstring BuildDetailsText(
-        const std::vector<Item>& items,
-        const std::wstring_view tokensUnit,
-        const bool showUsageAndCost,
-        const std::wstring_view languageTag)
+    std::wstring BuildDetailsText(const PrimaryDisplay& display)
     {
-        const auto display = BuildPrimaryDisplay(items, tokensUnit, showUsageAndCost, L"Context Window", languageTag);
-        if (display.items.size() < MaxPrimaryItems)
+        if (display.items.size() == 1)
         {
-            return {};
+            return display.items.front().text;
         }
 
         std::wstring details;
