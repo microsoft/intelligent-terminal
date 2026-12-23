@@ -187,12 +187,18 @@ WindowEmperor* TerminalProtocolComServer::s_emperor = nullptr;
 
 static DWORD g_comRegistration = 0;
 static DWORD g_activeRegistration = 0;
+static wil::unique_event g_listening;
 static std::shared_mutex g_mtx;
 static std::thread g_comMtaThread;
 static wil::unique_event g_comMtaStop;
 
 static HRESULT RevokeActiveRegistrationUnderLock() noexcept
 {
+    if (g_listening)
+    {
+        LOG_IF_WIN32_BOOL_FALSE(ResetEvent(g_listening.get()));
+        g_listening.reset();
+    }
     if (g_activeRegistration)
     {
         RETURN_IF_FAILED(RevokeActiveObject(g_activeRegistration, nullptr));
@@ -258,6 +264,11 @@ try
                         &g_comRegistration);
                     if (SUCCEEDED(regHr))
                     {
+                        g_listening.reset(CreateEventW(nullptr, TRUE, FALSE, TerminalProtocolListening));
+                        if (g_listening)
+                        {
+                            LOG_IF_WIN32_BOOL_FALSE(SetEvent(g_listening.get()));
+                        }
                         // Publish the same factory under the fixed CLSID for non-activating
                         // hook lookups. A ROT failure must not disable ordinary COM clients.
                         LOG_IF_FAILED(RegisterActiveObject(
@@ -713,7 +724,7 @@ void TerminalProtocolComServer::_runDeliveryWorker(std::shared_ptr<_DeliveryStat
 // ITerminalProtocol — Meta
 // ============================================================================
 
-STDMETHODIMP TerminalProtocolComServer::Authenticate(BSTR /*token*/, BSTR* resultJson)
+STDMETHODIMP TerminalProtocolComServer::Authenticate(BSTR token, BSTR* resultJson)
 try
 {
     RETURN_HR_IF_NULL(E_POINTER, resultJson);
@@ -722,6 +733,10 @@ try
 
     // Compatibility handshake only. COM activation is the trust boundary; no
     // ITerminalProtocol method is gated on this call.
+    if (token && std::wstring_view{ token, SysStringLen(token) } == TerminalReadWorkerToken)
+    {
+        _readWorker = true;
+    }
     Json::Value v;
     v["authenticated"] = true;
     // 2.4 — ListProfiles queries effective runtime profiles, including dynamic profiles.
@@ -1158,10 +1173,17 @@ try
     RETURN_HR_IF_NULL(E_POINTER, json);
     *json = nullptr;
 
-    // A client timing out cannot cancel a synchronous settings file read.
+    // Killing a timed-out worker cannot cancel a synchronous file read.
+    // Limit only opted-in worker connections, including across reconnects.
     static std::counting_semaphore<8> reads{ 8 };
-    RETURN_HR_IF(HRESULT_FROM_WIN32(ERROR_BUSY), !reads.try_acquire());
-    const auto release = wil::scope_exit([] { reads.release(); });
+    const bool worker = _readWorker.load();
+    RETURN_HR_IF(HRESULT_FROM_WIN32(ERROR_BUSY), worker && !reads.try_acquire());
+    const auto release = wil::scope_exit([worker] {
+        if (worker)
+        {
+            reads.release();
+        }
+    });
 
     const std::filesystem::path settingsPath{
         std::wstring_view{ winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings::SettingsPath() }

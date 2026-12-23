@@ -34,13 +34,15 @@ impl ReadWorker {
             sender
         });
         let (reply, receive) = oneshot::channel();
-        sender
-            .try_send(Request {
-                command,
-                deadline,
-                reply,
-            })
-            .map_err(|_| anyhow!("wtcli read worker busy or unavailable"))?;
+        // A burst of sessions/list calls shares the lane, not a fresh timeout per slot.
+        let slot = timeout_at(deadline, sender.reserve())
+            .await?
+            .map_err(|_| anyhow!("wtcli read worker unavailable"))?;
+        slot.send(Request {
+            command,
+            deadline,
+            reply,
+        });
         timeout_at(deadline, receive).await??
     }
 }
@@ -151,5 +153,32 @@ async fn run(mut requests: mpsc::Receiver<Request>) {
     }
     if let Some(child) = process {
         child.stop().await;
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn concurrent_reads_wait_for_capacity_without_losing_responses() {
+        let worker = ReadWorker::default();
+        let replies = futures::future::join_all((0..8).map(|_| {
+            let mut cmd = Command::new("powershell.exe");
+            cmd.args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                r#"while ($null -ne ($id = [Console]::ReadLine())) {
+                    [Console]::WriteLine('{"id":' + $id + ',"result":' + $PID + '}')
+                }"#,
+            ]);
+            worker.request(cmd, Duration::from_secs(5))
+        }))
+        .await;
+        let pid = replies[0].as_ref().unwrap().as_u64().unwrap();
+        for reply in replies {
+            assert_eq!(reply.unwrap().as_u64(), Some(pid));
+        }
     }
 }

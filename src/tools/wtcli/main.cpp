@@ -15,6 +15,7 @@
 // proxy/stub (NOT WinRT MBM), so activation/marshaling never hits the combase
 // WinRT activation catalog.
 #include "ITerminalProtocol.h"
+#include "../../cascadia/inc/TerminalProtocolClassIds.h"
 #include "../../cascadia/inc/TerminalProtocolProxyRegistration.h"
 #include "../../cascadia/inc/WslDistroName.h"
 #include "../../cascadia/inc/AgentPolicy.h"
@@ -83,6 +84,7 @@ enum class TerminalConnectionMode
 {
     Activate,
     ExistingOnly,
+    ReadWorker,
 };
 
 static winrt::com_ptr<ITerminalProtocol> ConnectToTerminal(bool* outAuthenticated = nullptr,
@@ -144,9 +146,19 @@ static winrt::com_ptr<ITerminalProtocol> ConnectToTerminal(bool* outAuthenticate
         }
         return result;
     };
-    if (mode == TerminalConnectionMode::ExistingOnly)
+    if (mode != TerminalConnectionMode::Activate)
     {
         hr = connectExisting();
+        if (mode == TerminalConnectionMode::ReadWorker && hr == MK_E_UNAVAILABLE)
+        {
+            // ROT publication is best-effort. Don't launch the packaged server
+            // after it stops listening. Private hosts supply their own class ID.
+            wil::unique_handle listening{ OpenEventW(SYNCHRONIZE, FALSE, TerminalProtocolListening) };
+            if (cls != __uuidof(TerminalProtocolComServer) || (listening && WaitForSingleObject(listening.get(), 0) == WAIT_OBJECT_0))
+            {
+                hr = CoCreateInstance(cls, nullptr, CLSCTX_LOCAL_SERVER, __uuidof(ITerminalProtocol), server.put_void());
+            }
+        }
     }
     else
     {
@@ -170,7 +182,16 @@ static winrt::com_ptr<ITerminalProtocol> ConnectToTerminal(bool* outAuthenticate
     }
 
     BSTR rawAuth = nullptr;
-    hr = server->Authenticate(nullptr, &rawAuth);
+    wil::unique_bstr token;
+    if (mode == TerminalConnectionMode::ReadWorker)
+    {
+        token.reset(SysAllocString(TerminalReadWorkerToken));
+        if (!token)
+        {
+            return nullptr;
+        }
+    }
+    hr = server->Authenticate(token.get(), &rawAuth);
     bool parsed = false;
     bool authenticated = false;
     std::string version;
@@ -497,7 +518,7 @@ static int RunReadWorker(const std::string& kind, DWORD parentPid)
     const auto connect = [&]() {
         if (!server)
         {
-            server = ConnectToTerminal(nullptr, nullptr, false, true, false, TerminalConnectionMode::ExistingOnly);
+            server = ConnectToTerminal(nullptr, nullptr, false, true, false, TerminalConnectionMode::ReadWorker);
         }
         return server;
     };
