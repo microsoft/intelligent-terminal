@@ -41,7 +41,7 @@ A Responses-only endpoint won't work with this setting.
 | Server | Base URL |
 | --- | --- |
 | [Ollama](https://docs.ollama.com/openai) | `http://localhost:11434/v1` |
-| [LM Studio](https://lmstudio.ai/docs/cli/serve/server-start) | `http://localhost:1234/v1` when started with `lms server start --port 1234` |
+| [LM Studio](https://lmstudio.ai/docs/cli/serve/server-start) | `http://localhost:1234/v1` when the server is listening on port 1234 |
 | [vLLM](https://docs.vllm.ai/en/stable/serving/online_serving/) or another compatible server | Use the server's API root, without the final `/chat/completions` |
 
 For a keyless server, paste this into PowerShell and enter the **Base URL**
@@ -130,7 +130,7 @@ If `boundary` appears, ask it to check whether it included exactly 5,000 ms.
 ## Already using an agent CLI?
 
 For a quick chat without changing Terminal settings, use
-[`lms chat`](https://lmstudio.ai/docs/cli/local-models/chat) or run
+[LM Studio's chat command](https://lmstudio.ai/docs/cli/local-models/chat) or run
 [`ollama launch`](https://docs.ollama.com/integrations) to pick an agent.
 You can also name one directly, for example:
 
