@@ -1,0 +1,3 @@
+# Windows launcher argument and Claude CLI environment variable.
+/InvokerPRAID:
+\bDISABLE_AUTOUPDATER\b

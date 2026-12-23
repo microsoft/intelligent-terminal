@@ -4254,8 +4254,8 @@ fn copilot_marketplace_info_no_wt_local_entry() {
 /// path + validity.
 #[test]
 fn claude_marketplace_info_directory_path_is_validated() {
-    let home = unique_dir("claude-mkt-ok");
-    let plugins_dir = home.join(".claude").join("plugins");
+    let profile = unique_dir("claude-mkt-ok");
+    let plugins_dir = profile.join("plugins");
     fs::create_dir_all(&plugins_dir).unwrap();
     let bundle = unique_dir("claude-mkt-bundle");
     let known = serde_json::json!({
@@ -4273,7 +4273,7 @@ fn claude_marketplace_info_directory_path_is_validated() {
     )
     .unwrap();
 
-    let info = claude_marketplace_info(&home);
+    let info = claude_marketplace_info_at(&profile);
     assert_eq!(
         info.path.as_deref(),
         Some(bundle.display().to_string().as_str())
@@ -4285,8 +4285,8 @@ fn claude_marketplace_info_directory_path_is_validated() {
 /// no path, always valid.
 #[test]
 fn claude_marketplace_info_github_source_is_valid_no_path() {
-    let home = unique_dir("claude-mkt-github");
-    let plugins_dir = home.join(".claude").join("plugins");
+    let profile = unique_dir("claude-mkt-github");
+    let plugins_dir = profile.join("plugins");
     fs::create_dir_all(&plugins_dir).unwrap();
     let known = serde_json::json!({
         MARKETPLACE_NAME: {
@@ -4299,15 +4299,15 @@ fn claude_marketplace_info_github_source_is_valid_no_path() {
     )
     .unwrap();
 
-    let info = claude_marketplace_info(&home);
+    let info = claude_marketplace_info_at(&profile);
     assert!(info.path.is_none());
     assert!(info.valid);
 }
 
 #[test]
 fn claude_marketplace_info_missing_file_defaults() {
-    let home = unique_dir("claude-mkt-missing");
-    let info = claude_marketplace_info(&home);
+    let profile = unique_dir("claude-mkt-missing");
+    let info = claude_marketplace_info_at(&profile);
     assert!(info.path.is_none());
     assert!(!info.valid);
 }

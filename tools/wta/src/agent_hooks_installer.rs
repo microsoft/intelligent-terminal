@@ -3731,7 +3731,7 @@ fn is_under_windows_apps(path: &Path) -> bool {
     lower.contains(r"\windowsapps\") || lower.contains("/windowsapps/")
 }
 
-// The pre-existing Claude installer needs a readable source for recursive
+// The existing Claude installer needs a readable source for recursive
 // copies. This is never called from the package maintenance command.
 fn prepare_claude_install(profile: &Path, bundle: &Path, install: bool) -> std::io::Result<()> {
     let staged = is_under_windows_apps(bundle)

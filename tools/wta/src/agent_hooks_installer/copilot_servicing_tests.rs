@@ -116,6 +116,153 @@ impl Fixture {
     }
 }
 
+// Speak SDK v4 over the actual child pipes. Record each request before replying:
+// the client tears down the process as soon as it receives the last response.
+const MOCK_PROVIDER: &str = r#"
+$ErrorActionPreference = 'Stop'
+$reader = [IO.BinaryReader]::new([Console]::OpenStandardInput())
+$writer = [Console]::OpenStandardOutput()
+$utf8 = [Text.Encoding]::UTF8
+$profileSettings = [IO.File]::ReadAllText($env:WTA_SETTINGS) | ConvertFrom-Json
+$map = $profileSettings.extraKnownMarketplaces
+while ($true) {
+    $header = ''
+    do { $header += $reader.ReadChar() } until ($header.EndsWith("`r`n`r`n"))
+    $body = $utf8.GetString($reader.ReadBytes([int]$header.Split(':')[1]))
+    [IO.File]::AppendAllText($env:WTA_REQUESTS, $body + "`n")
+    $request = $body | ConvertFrom-Json
+    $result = switch ($request.method) {
+        'ping' { @{protocolVersion=4} }
+        'user.settings.getPaths' { @{userSettings=$env:WTA_REPORTED_PATH} }
+        'managedSettings.resolve' { @{resolved=@{settings=@{}}} }
+        'user.settings.get' {
+            if ($env:WTA_CASE -eq 'observation') { $map.other = $null }
+            @{settings=@{extraKnownMarketplaces=@{value=$map}}}
+        }
+        'user.settings.update' {
+            if ($env:WTA_CASE -eq 'stale') { @{applied=$false} }
+            else {
+                $map.'wt-local' = $request.params.value.'wt-local'
+                [IO.File]::WriteAllText($env:WTA_SETTINGS, ($profileSettings | ConvertTo-Json -Depth 10))
+                @{applied=$true; value=$map}
+            }
+        }
+        'plugins.marketplaces.browse' { @{plugins=@(@{name='wt-agent-hooks'})} }
+        'plugins.list' { @{plugins=@(@{name='wt-agent-hooks'; marketplace='wt-local';
+            enabled=$profileSettings.enabledPlugins.'wt-agent-hooks@wt-local'})} }
+        default { throw $request.method }
+    }
+    $reply = @{jsonrpc='2.0'; id=$request.id; result=$result} | ConvertTo-Json -Depth 10 -Compress
+    $frame = $utf8.GetBytes("Content-Length: $($utf8.GetByteCount($reply))`r`n`r`n$reply")
+    $writer.Write($frame, 0, $frame.Length)
+    $writer.Flush()
+}
+# Ignore the provider switches appended by CopilotRpc."#;
+
+async fn check_provider(case: &str, enabled: bool) {
+    let fixture = Fixture(
+        std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join(format!("wta-mock-{}", uuid::Uuid::new_v4())),
+    );
+    fs::create_dir(&fixture.0).unwrap();
+    let settings = fixture.0.join("settings.json");
+    let requests = fixture.0.join("requests.jsonl");
+    let old = fixture.0.join("deleted");
+    let new = fixture.0.join("current");
+    let mut expected = json!({
+        "extraKnownMarketplaces": {
+            "wt-local": {"source":{"source":"directory","path":old}, "lastUpdated":"fixture"},
+            "other": {"source":{"source":"github","repo":"fixture/other"}}
+        },
+        "enabledPlugins": {"wt-agent-hooks@wt-local":enabled, "another@other":true}
+    });
+    fs::write(&settings, expected.to_string()).unwrap();
+    let before = read_user_map(&settings).unwrap();
+    let mut command =
+        Command::new(which::which("pwsh.exe").unwrap_or_else(|_| "powershell.exe".into()));
+    command
+        .args(["-NoProfile", "-NonInteractive", "-Command", MOCK_PROVIDER])
+        .env("WTA_SETTINGS", &settings)
+        .env("WTA_REQUESTS", &requests)
+        .env("WTA_CASE", case)
+        .env(
+            "WTA_REPORTED_PATH",
+            if case == "profile" {
+                fixture.0.join("inactive.json")
+            } else {
+                settings.clone()
+            },
+        );
+    let repaired = repair_with_provider(
+        command,
+        &settings,
+        &new,
+        &before,
+        |path| path == old,
+        || true,
+    )
+    .await
+    .unwrap();
+    assert_eq!(repaired, case == "apply", "{case}, enabled={enabled}");
+
+    let calls: Vec<Value> = fs::read_to_string(requests)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let mut methods = vec!["ping", "user.settings.getPaths"];
+    if case != "profile" {
+        methods.extend(["managedSettings.resolve", "user.settings.get"]);
+    }
+    if matches!(case, "apply" | "stale") {
+        methods.push("user.settings.update");
+        let mut updated = before["wt-local"].clone();
+        updated["source"]["path"] = json!(new);
+        assert_eq!(
+            calls[4]["params"],
+            json!({
+                "key":"extraKnownMarketplaces",
+                "value":{"wt-local":updated},
+                "ifFieldsMatch":{"wt-local":before["wt-local"]}
+            })
+        );
+        if case == "apply" {
+            methods.extend(["plugins.marketplaces.browse", "plugins.list"]);
+            expected["extraKnownMarketplaces"]["wt-local"] = updated;
+        }
+    }
+    assert_eq!(
+        calls
+            .iter()
+            .map(|call| call["method"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        methods
+    );
+    assert_eq!(read_value(&settings), Some(expected));
+}
+
+#[tokio::test]
+async fn provider_updates_only_the_owned_entry_and_preserves_enablement() {
+    for enabled in [true, false] {
+        check_provider("apply", enabled).await;
+    }
+}
+
+#[tokio::test]
+async fn provider_declining_a_stale_update_stops_repair() {
+    check_provider("stale", true).await;
+}
+
+#[tokio::test]
+async fn provider_profile_or_observation_mismatch_skips_update() {
+    for case in ["profile", "observation"] {
+        check_provider(case, true).await;
+    }
+}
+
 #[test]
 fn policy_allows_only_a_known_unrelated_default() {
     assert!(unmanaged(
