@@ -103,9 +103,8 @@ where `$rows` is still available. You should get a sum of **11,000 ms**.
 If you prefer the default **Detect errors** mode, press <kbd>Ctrl+Alt+.</kbd>
 after the error to request a suggestion with the same context.
 
-**Did the request reach your server?** Check its log for a successful
-`POST /v1/chat/completions` when the error was analyzed. A reply alone
-doesn't tell you where the request went.
+To confirm the request stayed local, look for `POST /v1/chat/completions`
+in your local server's log.
 
 ## Turn the fix into a reusable function
 
@@ -115,16 +114,13 @@ Continue in the same conversation:
 > and `-ThresholdMs`. Return only the names of steps that took **more than**
 > the threshold. Show me the function without running it.
 
-Review the function, paste it into the same shell, then try these two checks:
+Review the function and try it with the original report in the same shell:
 
 ```powershell
 Get-SlowStep -Rows $rows -ThresholdMs 5000
-Get-SlowStep -Rows ($rows + 'package;11000' + 'boundary;5000') -ThresholdMs 5000
 ```
 
-The first call should return `tests`. The second should return `tests` and
-`package`. If `package` is missing, ask the agent to check for a text comparison.
-If `boundary` appears, ask it to check whether it included exactly 5,000 ms.
+This returns `tests`, the only step over five seconds.
 
 ## Already using an agent CLI?
 
