@@ -1,23 +1,147 @@
-# See program status in the Intelligent Terminal sidebar
+# Know when to come back to a terminal tab
 
-If your program reports status using [OSC 7501 (Program Status Protocol)](https://www.superlogical.com/rex/docs/build/program-status), Intelligent Terminal updates the **Agent status** field for its open tab or pane automatically. For example, when a running tool asks a question, its status can change from **Working** to **Waiting for input**. This works over SSH, too, as long as the reports reach your local terminal. Multiplexers such as tmux may filter them.
+## See what your agents are doing
 
-**If you maintain the program**, have it write an OSC 7501 sequence to the terminal whenever its state changes. Intelligent Terminal displays the reported state directly in the sidebar; no shell integration or plugin is needed. For example, a PowerShell 7 program can report that it needs an answer, then switch back to working:
+One agent is running tests. Another needs you to pick a test suite. Instead
+of opening each tab to read the last line, look at the sidebar. It can show
+progress, a question or a failure alongside the tab that reported it.
+
+**Any agent that emits OSC 7501 can do this**, including a custom CLI your
+team built. Run it in a terminal tab. You don't need to register it as an
+agent or install session hooks to see its live status.
+
+![The active PowerShell simulation is running tests at 55%. The background Pi tab shows Waiting for input.](images/pi-waiting-for-input.png)
+
+Here, Pi is waiting for a test-suite choice in an extension dialog. The
+PowerShell simulation stays in view. You can answer Pi without interrupting it.
+
+1. Press <kbd>Ctrl+Shift+S</kbd> to show the [sidebar](../README.md#sidebar).
+   In its display options, enable **Agent status** for open tabs. Turn off
+   **Agents only** if your CLI's tab is hidden.
+2. Start a task in a CLI that reports status and switch tabs. For example, ask your
+   coding agent to review a change and run the relevant tests. Keep your
+   usual approval settings.
+3. Watch the original tab. If the agent pauses for input, look for
+   **Waiting for input** or **Permission requested**. Select that tab and
+   answer in the CLI. When the agent resumes, its status can return to **Active**.
+
+Intelligent Terminal displays what the CLI reports, not what it guesses from
+chat text. See [what Claude Code, Codex, Pi and Crush report](program-status.md#agent-adoption-evidence).
+Live tab status is separate from [session tracking](program-status.md#hooks-and-sessions).
+If you also want to use your CLI in the docked pane, see
+[how to add a custom agent](faq.md#4-can-i-use-a-custom-acp-compatible-agent-qwen-cline-goose-cursor-).
+
+## Show live status from your own tools
+
+See how far a data import has got, whether a build failed, or which job needs
+your decision, without reopening each tab. Your application can report these
+updates directly. If you don't own the tool, [wrap its command](#report-the-result-of-an-existing-command)
+to show when it starts and how it ends. Neither approach requires an AI agent.
+
+### Watch a background release pause for your approval
+
+You're reviewing a change while a release runs in another tab. If the tests
+fail, you need to investigate. If they pass, the next decision is whether to
+publish. The sidebar can show **Error** or **Permission requested** so you
+know which decision you're coming back to.
+
+Open two tabs. In the sidebar, show **Agent status** and turn off **Agents only**
+so ordinary shells are visible. Paste this whole block into **PowerShell 7**
+in the first tab, then switch to the second. This simulates a release without
+building or publishing anything.
 
 ```powershell
-[Console]::Write("`e]7501;state=blocked:kind=question`a")
-$name = Read-Host 'What is the project name?'
-[Console]::Write("`e]7501;state=working`a")
+& {
+    function Show-Step($State, $Text) {
+        $msg = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Text))
+        [Console]::Write("`e]7501;id=preview:state=${State}:msg=$msg`e\")
+    }
+    Show-Step 'working:progress=50' 'Running tests'
+    Start-Sleep 5
+    Show-Step 'blocked:kind=permission' 'Publish the preview?'
+    $answer = Read-Host 'Publish the preview? (simulation) [y/N]'
+    if ($answer -eq 'y') {
+        Show-Step done 'Preview published (simulation)'
+    } else {
+        Show-Step done 'Tests passed; publish skipped'
+    }
+}
 ```
 
-Send `state=done` when the task succeeds or `state=error` when it fails. Programs written in other languages can emit the same bytes. See the [protocol examples](https://www.superlogical.com/rex/docs/build/program-status#examples) for progress and messages.
+Watch the first tab report **Running tests** at **50%**, then
+**Permission requested**. Return to the first tab.
+It's still waiting. Press Enter to skip or type `y` and press Enter to
+simulate publishing. The script reports completion either way.
 
-**If you can't change the program**, the [sample PowerShell integration](samples/osc-7501-shell-integration.ps1) reports when a foreground command starts and whether it succeeds or fails. You run commands normally. The shell can't tell whether a program is halfway through a build or waiting for approval.
+### Try the interactive release dashboard
 
-To try the sample in PowerShell 7 on Windows:
+Want to see what happens when a publish fails? Download either standalone
+file with GitHub's **Download raw file** button. Run the matching command
+from the download folder, or try both in separate tabs.
 
-1. In an Intelligent Terminal PowerShell tab, run `Select-String -LiteralPath $PROFILE -Pattern 'shell-integration_v'` to find the script your profile loads. If there's no entry, [install shell integration](configuring-shell-integration-autofix.md#enabling-shell-integration) first.
-2. If the entry points to `PowerShell\shell-integration_v15.ps1` under your Documents folder, back up that file, then replace it with the linked sample, keeping the installed filename. **Do not replace `$PROFILE` itself.** The sample is based on v15; don't overwrite a different version with it.
-3. Open a new PowerShell tab, run `Start-Sleep -Seconds 10`, then switch to another tab before the command finishes. Watch the original tab in the sidebar: **Working** changes to **Completed**. Returning to the original tab acknowledges the result. If you stay in that tab, the result is acknowledged immediately and you may see **Idle** instead.
+**[PowerShell 7](samples/program-status.ps1)**
 
-To undo the change, restore the backup and open a new tab. A future integration update may switch your profile to a newer script.
+```powershell
+pwsh -NoProfile -File .\program-status.ps1
+```
+
+**[Python 3](samples/program-status.py)**
+
+```shell
+python program-status.py
+```
+
+![PowerShell shows Error: Publish failed. Python shows Permission requested while the dashboard waits at 80% for a decision.](images/script-permission-request.png)
+
+To reproduce the screenshot, type `f` and press Enter in PowerShell, then
+switch to Python. The sidebar keeps the failure visible while Python waits
+for approval. Type `y` and press Enter to simulate success, or press Enter
+alone to skip. At the result, type `r` and press Enter to replay, or press
+Enter alone to clear the demo's status and exit.
+
+### Report milestones from your application
+
+Send an [OSC 7501 report](https://www.superlogical.com/rex/docs/build/program-status#examples)
+to the terminal when a task changes state. Use the same task ID for each
+update. The examples below use `Show-Step` from the demo; a compiled program
+can write the same sequences to standard output.
+
+| When | What to report |
+| --- | --- |
+| Starting tests | `Show-Step working 'Running tests'` (omit the percentage if unknown) |
+| A test fails | `Show-Step error 'Tests failed'` before returning the failing exit code |
+| About to ask for approval | `Show-Step 'blocked:kind=permission' 'Publish the preview?'` before your existing prompt |
+| Approved and publishing | `Show-Step working 'Publishing preview'` |
+| Publish succeeds | `Show-Step done 'Preview published'` |
+
+Your application still asks for and enforces approval. Reporting a state does
+neither. Use `clear` to remove a result when it's no longer relevant.
+
+### Report the result of an existing command
+
+If your test runner doesn't emit status, you can still see when it starts
+and whether it passes. In Bash, paste this in a directory where
+`python -m unittest discover` normally runs your tests. You can substitute
+another executable and its arguments, not a shell function or pipeline.
+
+```bash
+run_tests() {
+  local code
+  printf '\033]7501;id=tests:state=working:msg=UnVubmluZyB0ZXN0cw==\033\\' >&2
+  if command "$@"; then
+    printf '\033]7501;id=tests:state=done\033\\' >&2
+  else
+    code=$?
+    printf '\033]7501;id=tests:state=error\033\\' >&2
+    return "$code"
+  fi
+}
+run_tests python -m unittest discover
+```
+
+The wrapper sends status to the terminal on stderr, leaving stdout available
+for test results. The `msg` is **Running tests** encoded as base64 UTF-8.
+The wrapper preserves the command's exit code. It can't infer a percentage
+or a hidden approval prompt. For those, report from the application itself.
+Keep stderr connected to the terminal; multiplexers such as tmux can filter
+[status reports](program-status.md#lifecycle-and-limits).
