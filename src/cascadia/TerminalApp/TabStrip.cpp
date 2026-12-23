@@ -4305,6 +4305,11 @@ namespace winrt::TerminalApp::implementation
             if (!(display && _displayItems.IndexOf(display, canonicalIndex)) &&
                 !(combined && item == _historySectionItem))
             {
+                // As with reorder, release WinUI's selected node before removing its root.
+                if (SidebarTree().SelectedItem() == item)
+                {
+                    SidebarTree().SelectedItem(nullptr);
+                }
                 _viewportItems.RemoveAt(index - 1);
             }
         }

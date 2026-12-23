@@ -13646,13 +13646,13 @@ async fn sessions_list_probe_live_registration_keeps_new_pane_ownership() {
     ] {
         for background in [false, true] {
             let pane = uuid::Uuid::new_v4();
-            let mock = Arc::new(MockWtChannel::responding(serde_json::json!({
-                "pane": {
+            let mock = Arc::new(MockWtChannel::responding(serde_json::json!([
+                {
                     "session_id": pane.to_string(),
                     "window_id": 84,
                     "is_background_tab": background
                 }
-            })));
+            ])));
             let state = make_state_with_wt(mock.clone());
             let mut row = SessionInfo::new(
                 SessionId::new(uuid::Uuid::new_v4().to_string()),
@@ -13691,18 +13691,64 @@ async fn sessions_list_probe_live_registration_keeps_new_pane_ownership() {
             assert_eq!(raw["sessions"][0]["background_tab"], background);
             assert_eq!(
                 mock.calls(),
-                [(
-                    "get_pane_context".into(),
-                    serde_json::json!({
-                        "session_id": pane.to_string(), "max_lines": 0, "max_chars": 0
-                    })
-                )]
+                [("get_pane_ownership".into(), serde_json::Value::Null)]
             );
             assert_eq!(
                 state.registry.lookup_identity(&identity).await.unwrap(),
                 row
             );
         }
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn sessions_list_batches_ownership_and_never_guesses_ambiguous_windows() {
+    use crate::agent_sessions::AgentStatus;
+    use crate::session_registry::{self, SessionInfo};
+
+    for count in [0usize, 10, 1, 50] {
+        let mut rows = Vec::new();
+        let mut snapshot = Vec::new();
+        for i in 0..count {
+            let pane = uuid::Uuid::new_v4().to_string();
+            let mut row = SessionInfo::new(
+                SessionId::new(format!("session-{i:02}")),
+                PathBuf::from("C:\\repo"),
+            );
+            row.status = Some(AgentStatus::Working);
+            row.pane_session_id = Some(pane.clone());
+            rows.push(row);
+            let mut owner = serde_json::json!({"session_id": pane, "window_id": i + 1});
+            match i {
+                1 => snapshot.push(serde_json::json!({"session_id": pane, "window_id": 99})),
+                2 => continue, // A page missed the deadline.
+                3 => owner["window_id"] = 0.into(),
+                4 => owner["is_background_tab"] = "false".into(),
+                5 => {}
+                _ => owner["is_background_tab"] = (i % 2 == 0).into(),
+            }
+            snapshot.push(owner);
+        }
+        let mock = Arc::new(MockWtChannel::responding(snapshot.into()));
+        let state = make_state_with_wt(mock.clone());
+        for row in &rows {
+            state.registry.upsert(row.clone()).await;
+        }
+        let reply =
+            handle_sessions_list_with_probe(&state, None, &Default::default(), |rows| async {
+                rows
+            })
+            .await
+            .unwrap();
+        assert_eq!(mock.calls().len(), usize::from(count > 0));
+        let parsed = session_registry::parse_sessions_list_response(&reply.0).unwrap();
+        for (i, row) in rows.iter_mut().enumerate() {
+            if !(1..=3).contains(&i) {
+                row.owner_window_id = Some(i as u64 + 1);
+                row.background_tab = (!matches!(i, 4 | 5)).then_some(i % 2 == 0);
+            }
+        }
+        assert_eq!(parsed.sessions, rows);
     }
 }
 

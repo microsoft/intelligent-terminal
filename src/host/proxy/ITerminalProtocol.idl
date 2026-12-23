@@ -30,6 +30,15 @@ import "unknwn.idl";
 
 [
     object,
+    uuid(6F2E7BAE-424B-4F34-917C-225AD9B5FD34),
+    pointer_default(unique)
+] interface ITerminalProtocolPaneOwnership : IUnknown
+{
+    HRESULT GetPaneOwnership([out, retval] BSTR* json);
+};
+
+[
+    object,
     uuid(6401A89E-1DD7-4A46-A288-38B6506C891D),
     pointer_default(unique)
 ] interface ITerminalProtocolNativeAgent : IUnknown

@@ -3549,6 +3549,24 @@ namespace TerminalAppLocalTests
             const auto manager = page->_manager;
             const auto restoringGroup = manager.KeptGroupForPane(restoring->SessionId());
             manager.BeginReattachKeptGroup(restoringGroup);
+            const auto verifyOwnership = [&](bool restoringIsKept) {
+                const auto snapshot = page->_SnapshotPaneOwnership();
+                for (const auto& connection : { restoring, attached })
+                {
+                    const auto id = winrt::to_string(Utils::GuidToPlainString(connection->SessionId()));
+                    size_t matches = 0;
+                    for (const auto& row : snapshot)
+                    {
+                        if (row["session_id"].asString() == id)
+                        {
+                            ++matches;
+                            VERIFY_ARE_EQUAL(connection == restoring && restoringIsKept, row["is_background_tab"].asBool());
+                        }
+                    }
+                    VERIFY_ARE_EQUAL(size_t{ 1 }, matches);
+                }
+            };
+            verifyOwnership(true);
             VERIFY_ARE_EQUAL(2u, manager.KeptGroups().Size());
             manager.DiscardAllKeptGroups();
             VERIFY_IS_TRUE(manager.HasKeptSessions());
@@ -3559,6 +3577,7 @@ namespace TerminalAppLocalTests
 
             manager.CompleteKeptGroupReattach(restoringGroup, false);
             VERIFY_IS_TRUE(page->RestoreKeptGroup(restoringGroup));
+            verifyOwnership(false);
             manager.DiscardAllKeptGroups();
             VERIFY_IS_FALSE(manager.HasKeptSessions());
             VERIFY_ARE_EQUAL(2u, page->_tabs.Size());

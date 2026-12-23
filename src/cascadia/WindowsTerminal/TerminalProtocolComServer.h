@@ -41,9 +41,11 @@ class WindowEmperor;
 // failures. Complex results cross the wire as JSON (BSTR); the per-method logic
 // and the UI-thread-marshaled page queries are unchanged from the WinRT server.
 struct __declspec(uuid(__CLSID_TerminalProtocolServer))
-TerminalProtocolComServer : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::RuntimeClassType::ClassicCom>, ITerminalProtocol, ITerminalProtocolNativeAgent>
+TerminalProtocolComServer : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::RuntimeClassType::ClassicCom>, ITerminalProtocol, ITerminalProtocolNativeAgent, ITerminalProtocolPaneOwnership>
 {
     ~TerminalProtocolComServer();
+
+    STDMETHODIMP GetPaneOwnership(BSTR* json) override;
 
     // ── ITerminalProtocol ──
     STDMETHODIMP Authenticate(BSTR token, BSTR* resultJson) override;

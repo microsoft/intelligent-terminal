@@ -49,7 +49,7 @@ function Wait-TestKeptTabReattachment {
                 $ancestor = $walker.GetParent($text)
                 while ($ancestor -and -not [Windows.Automation.Automation]::Compare($ancestor,$list)) {
                     if ($ancestor.Current.AutomationId -eq 'PaneActivateButton') { break }
-                    if ($ancestor.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem) {
+                    if ($ancestor.Current.ControlType -eq [Windows.Automation.ControlType]::TreeItem) {
                         if ($ancestor.Current.ProcessId -eq $App.Pid -and -not $ancestor.Current.IsOffscreen) { $text }
                         break
                     }

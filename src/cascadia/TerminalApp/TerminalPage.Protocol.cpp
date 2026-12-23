@@ -22,6 +22,7 @@
 
 #include <wil/resource.h>
 #include <json/json.h>
+#include <unordered_set>
 #include "../TerminalProtocol/ProtocolParsing.h"
 
 namespace ProtocolParsing = Microsoft::Terminal::Protocol::Parsing;
@@ -220,6 +221,64 @@ namespace winrt::TerminalApp::implementation
         result.LineCount = bounded.lineCount;
         result.Truncated = bounded.truncated;
         co_return result;
+    }
+
+    Json::Value TerminalPage::_SnapshotPaneOwnership() const
+    {
+        // KeptTabs includes groups being restored, unlike the visible group list.
+        std::unordered_set<void*> kept;
+        for (const auto& tab : _manager.KeptTabs(*this))
+        {
+            kept.emplace(winrt::get_abi(tab));
+        }
+
+        Json::Value owners{ Json::arrayValue };
+        const auto window = _WindowProperties ? _WindowProperties.WindowId() : 0;
+        for (const auto& tab : _RuntimeTabs())
+        {
+            const auto impl = _GetTabImpl(tab);
+            const auto root = impl ? impl->GetRootPane() : nullptr;
+            if (!root)
+            {
+                continue;
+            }
+            const auto background = kept.contains(winrt::get_abi(tab));
+            root->WalkTree([&](const auto& pane) {
+                if (!pane->GetContent() || pane->IsAgentPane())
+                {
+                    return;
+                }
+                const auto id = _getSessionIdFromPane(pane);
+                if (id != winrt::guid{})
+                {
+                    Json::Value owner;
+                    owner["session_id"] = winrt::to_string(::Microsoft::Console::Utils::GuidToPlainString(id));
+                    owner["window_id"] = static_cast<Json::UInt64>(window);
+                    owner["is_background_tab"] = background;
+                    owners.append(std::move(owner));
+                }
+            });
+        }
+        return owners;
+    }
+
+    IAsyncOperation<hstring> TerminalPage::GetProtocolPaneOwnership(uint64_t deadline)
+    {
+        auto strong = get_strong();
+        // The page owns the slot, so reconnecting clients can't queue work behind a hung UI.
+        if (_paneOwnershipPending.test_and_set())
+        {
+            co_return L"[]";
+        }
+        const auto release = wil::scope_exit([this] { _paneOwnershipPending.clear(); });
+        co_await wil::resume_foreground(Dispatcher());
+        if (GetTickCount64() >= deadline)
+        {
+            co_return L"[]";
+        }
+        Json::StreamWriterBuilder writer;
+        writer["indentation"] = "";
+        co_return winrt::to_hstring(Json::writeString(writer, _SnapshotPaneOwnership()));
     }
 
     IAsyncOperation<bool> TerminalPage::GetProtocolPaneIsBackground(winrt::guid paneSessionId)

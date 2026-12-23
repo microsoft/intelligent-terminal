@@ -9058,8 +9058,7 @@ where
     // Enrich only the response copy; pane/window attribution is not registry state.
     if let Some(wt) = state.wt.as_ref() {
         use crate::agent_sessions::AgentStatus;
-        use futures::{stream, StreamExt};
-        let panes: std::collections::HashSet<uuid::Uuid> = sessions
+        let panes: HashSet<uuid::Uuid> = sessions
             .iter()
             .filter(|row| {
                 matches!(
@@ -9076,41 +9075,36 @@ where
             .filter_map(|pane| uuid::Uuid::parse_str(pane).ok())
             .filter(|pane| !pane.is_nil())
             .collect();
-        let mut requests = stream::iter(panes)
-            .map(|pane| async move {
-                let result = wt
-                    .request(
-                        "get_pane_context",
-                        serde_json::json!({
-                            "session_id": pane.to_string(), "max_lines": 0, "max_chars": 0
-                        }),
-                    )
-                    .await;
-                (pane, result)
-            })
-            .buffer_unordered(8);
-        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
-        let mut owners = std::collections::HashMap::new();
-        loop {
-            match tokio::time::timeout_at(deadline, requests.next()).await {
-                Ok(Some((pane, Ok(context)))) => {
-                    if let Some(window_id) = pane_context_owner_window(pane, &context) {
-                        owners.insert(
-                            pane,
-                            (window_id, pane_context_background_tab(pane, &context)),
-                        );
-                    } else {
-                        tracing::warn!(target: "master_history", %pane, "pane ownership context invalid; retaining unattributed status");
-                    }
+        let mut owners = HashMap::new();
+        if !panes.is_empty() {
+            let snapshot = tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                wt.request("get_pane_ownership", serde_json::Value::Null),
+            )
+            .await;
+            if let Ok(Ok(serde_json::Value::Array(rows))) = snapshot {
+                let mut context = serde_json::Value::Null;
+                for row in rows {
+                    let Some(pane) = row["session_id"]
+                        .as_str()
+                        .and_then(|id| uuid::Uuid::parse_str(id).ok())
+                        .filter(|id| panes.contains(id))
+                    else {
+                        continue;
+                    };
+                    // Reuse the exact identity and type checks from get-pane-context.
+                    context["pane"] = row;
+                    // A tab moving between windows may appear twice. Never guess its owner.
+                    owners
+                        .entry(pane)
+                        .and_modify(|v| *v = None)
+                        .or_insert_with(|| {
+                            let window = pane_context_owner_window(pane, &context)?;
+                            Some((window, pane_context_background_tab(pane, &context)))
+                        });
                 }
-                Ok(Some((pane, Err(error)))) => {
-                    tracing::debug!(target: "master_history", %pane, %error, "pane ownership unavailable; retaining unattributed status");
-                }
-                Ok(None) => break,
-                Err(_) => {
-                    tracing::warn!(target: "master_history", "pane ownership snapshot timed out; retaining unresolved statuses");
-                    break;
-                }
+            } else {
+                tracing::debug!(target: "master_history", "pane ownership unavailable; retaining unattributed status");
             }
         }
         for row in &mut sessions {
@@ -9129,7 +9123,7 @@ where
                 .pane_session_id
                 .as_deref()
                 .and_then(|pane| uuid::Uuid::parse_str(pane).ok())
-                .and_then(|pane| owners.get(&pane).copied())
+                .and_then(|pane| owners.get(&pane).copied().flatten())
             {
                 row.owner_window_id = Some(window_id);
                 row.background_tab = background_tab;

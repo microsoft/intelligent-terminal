@@ -5,6 +5,9 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Context};
 use tokio::sync::{mpsc, oneshot};
 
+#[cfg(test)]
+use super::read_worker::read_worker_frame;
+use super::read_worker::ReadWorker;
 use super::WtChannel;
 use crate::app_contracts::DebugMessage;
 
@@ -714,6 +717,8 @@ pub struct CliChannel {
     debug_tx: Option<mpsc::UnboundedSender<DebugMessage>>,
     event_tx: std::sync::Mutex<Option<mpsc::UnboundedSender<serde_json::Value>>>,
     listener_shutdown: std::sync::Mutex<Option<oneshot::Sender<()>>>,
+    catalog: ReadWorker,
+    ownership: ReadWorker,
     wtcli_path: String,
 }
 
@@ -745,6 +750,8 @@ impl CliChannel {
             debug_tx: None,
             event_tx: std::sync::Mutex::new(None),
             listener_shutdown: std::sync::Mutex::new(None),
+            catalog: ReadWorker::default(),
+            ownership: ReadWorker::default(),
             wtcli_path,
         }
     }
@@ -760,6 +767,8 @@ impl CliChannel {
             debug_tx: None,
             event_tx: std::sync::Mutex::new(None),
             listener_shutdown: std::sync::Mutex::new(None),
+            catalog: ReadWorker::default(),
+            ownership: ReadWorker::default(),
             wtcli_path: resolve_wtcli_path(),
         })
     }
@@ -1156,9 +1165,17 @@ impl WtChannel for CliChannel {
                 self.run_wtcli(&args).await
             }
             "get_settings" => self.run_wtcli(&["get-settings"]).await,
-            "get_custom_acp_commands" => {
-                self.run_wtcli(&["get-settings", "--custom-acp-commands"])
-                    .await
+            "get_custom_acp_commands" | "get_pane_ownership" => {
+                let (worker, kind, seconds) = if method == "get_custom_acp_commands" {
+                    (&self.catalog, "catalog", 5)
+                } else {
+                    (&self.ownership, "ownership", 2)
+                };
+                let mut command = tokio::process::Command::new(&self.wtcli_path);
+                command
+                    .args(["--json", "read-worker", "--kind", kind, "--parent-pid"])
+                    .arg(std::process::id().to_string());
+                worker.request(command, Duration::from_secs(seconds)).await
             }
             "read_pane_output" => {
                 let pane_id = params
@@ -1390,6 +1407,98 @@ impl WtChannel for CliChannel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    fn fake_read_worker(script: &str) -> tokio::process::Command {
+        let mut command = tokio::process::Command::new("powershell.exe");
+        command.args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            script,
+        ]);
+        command
+    }
+
+    #[cfg(windows)]
+    const ECHO_WORKER: &str = r#"while ($null -ne ($n = [Console]::ReadLine())) {
+        [Console]::WriteLine('{"id":' + $n + ',"result":{"pid":' + $PID + ',"sequence":' + $n + '}}')
+    }"#;
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn read_worker_reuses_one_process_for_repeated_queries() {
+        let worker = ReadWorker::default();
+        let mut pid = None;
+        let mut previous = None;
+        for _ in 0..100 {
+            let value = worker
+                .request(fake_read_worker(ECHO_WORKER), Duration::from_secs(5))
+                .await
+                .unwrap();
+            let current = value["pid"].as_u64().unwrap();
+            assert_eq!(*pid.get_or_insert(current), current);
+            let sequence = value["sequence"].as_u64().unwrap();
+            assert_ne!(previous.replace(sequence), Some(sequence));
+        }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn read_worker_rejects_unmatched_responses_and_recovers_after_backoff() {
+        let worker = ReadWorker::default();
+        let timeout = Duration::from_secs(5);
+        let bad = fake_read_worker(
+            r#"$null = [Console]::ReadLine(); [Console]::WriteLine('{"id":999,"result":"stale"}')"#,
+        );
+        assert!(worker.request(bad, timeout).await.is_err());
+        assert!(worker
+            .request(fake_read_worker(ECHO_WORKER), timeout)
+            .await
+            .is_err());
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        let reply = worker
+            .request(fake_read_worker(ECHO_WORKER), timeout)
+            .await
+            .unwrap();
+        assert!(reply["pid"].is_number());
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn read_worker_hang_does_not_block_the_other_lane_or_leak_a_late_reply() {
+        let stalled = ReadWorker::default();
+        let healthy = ReadWorker::default();
+        let slow = fake_read_worker(
+            r#"$n = [Console]::ReadLine(); Start-Sleep 10; [Console]::WriteLine('{"id":' + $n + ',"result":"stale"}')"#,
+        );
+        let (failed, reply) = tokio::join!(
+            stalled.request(slow, Duration::from_millis(250)),
+            healthy.request(fake_read_worker(ECHO_WORKER), Duration::from_secs(5))
+        );
+        assert!(failed.is_err());
+        assert!(reply.unwrap()["pid"].is_number());
+        tokio::time::sleep(Duration::from_millis(1400)).await;
+        let reply = stalled
+            .request(fake_read_worker(ECHO_WORKER), Duration::from_secs(5))
+            .await
+            .unwrap();
+        assert!(reply["pid"].is_number());
+    }
+
+    #[tokio::test]
+    async fn read_worker_rejects_truncated_and_oversized_frames() {
+        use tokio::io::BufReader;
+        for bytes in [
+            b"{\"id\":1,\"result\":[]}".to_vec(),
+            vec![b'x'; 4 * 1024 * 1024 + 1],
+        ] {
+            assert!(read_worker_frame(&mut BufReader::new(bytes.as_slice()))
+                .await
+                .is_err());
+        }
+    }
 
     #[test]
     fn passive_transport_listener_uses_existing_only() {

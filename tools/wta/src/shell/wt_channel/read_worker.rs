@@ -1,0 +1,155 @@
+// Copyright (c) Microsoft Corporation.
+// Licensed under the MIT license.
+
+use std::process::Stdio;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use anyhow::{anyhow, ensure, Result};
+use serde_json::Value;
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::{timeout, timeout_at, Instant};
+
+struct Request {
+    command: Command,
+    deadline: Instant,
+    reply: oneshot::Sender<Result<Value>>,
+}
+
+// A single owner of both pipes finishes or discards the current exchange even
+// if the caller drops its future. Never let another caller read a late reply.
+#[derive(Default)]
+pub(super) struct ReadWorker {
+    sender: OnceLock<mpsc::Sender<Request>>,
+}
+
+impl ReadWorker {
+    pub(super) async fn request(&self, command: Command, budget: Duration) -> Result<Value> {
+        let deadline = Instant::now() + budget;
+        let sender = self.sender.get_or_init(|| {
+            let (sender, receiver) = mpsc::channel(1);
+            tokio::spawn(run(receiver));
+            sender
+        });
+        let (reply, receive) = oneshot::channel();
+        sender
+            .try_send(Request {
+                command,
+                deadline,
+                reply,
+            })
+            .map_err(|_| anyhow!("wtcli read worker busy or unavailable"))?;
+        timeout_at(deadline, receive).await??
+    }
+}
+
+struct Process {
+    child: Child,
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+}
+
+impl Process {
+    fn spawn(mut command: Command) -> Result<Self> {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            // No CLI diagnostics or settings contents should reach the master log.
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()?;
+        Ok(Self {
+            input: child.stdin.take().expect("piped stdin"),
+            output: BufReader::new(child.stdout.take().expect("piped stdout")),
+            child,
+        })
+    }
+
+    async fn exchange(&mut self, id: u64) -> Result<Option<Value>> {
+        self.input.write_all(format!("{id}\n").as_bytes()).await?;
+        self.input.flush().await?;
+        let mut frame = read_worker_frame(&mut self.output).await?;
+        ensure!(
+            frame["id"].as_u64() == Some(id),
+            "unexpected wtcli response id"
+        );
+        if frame["error"].as_bool() == Some(true) {
+            return Ok(None);
+        }
+        let result = frame
+            .get_mut("result")
+            .ok_or_else(|| anyhow!("missing wtcli result"))?;
+        Ok(Some(result.take()))
+    }
+
+    async fn stop(mut self) -> bool {
+        let _ = self.child.start_kill();
+        matches!(
+            timeout(Duration::from_secs(2), self.child.wait()).await,
+            Ok(Ok(_))
+        )
+    }
+}
+
+pub(super) async fn read_worker_frame(reader: &mut (impl AsyncBufRead + Unpin)) -> Result<Value> {
+    const LIMIT: u64 = 4 * 1024 * 1024;
+    let mut line = Vec::new();
+    reader.take(LIMIT + 1).read_until(b'\n', &mut line).await?;
+    ensure!(
+        line.last() == Some(&b'\n'),
+        "truncated or oversized wtcli response"
+    );
+    serde_json::from_slice(&line).map_err(|_| anyhow!("invalid wtcli response"))
+}
+
+async fn run(mut requests: mpsc::Receiver<Request>) {
+    let mut process: Option<Process> = None;
+    let mut retry_at = Instant::now();
+    let mut delay = 1;
+    let mut id = 0u64;
+    while let Some(Request {
+        command,
+        deadline,
+        reply,
+    }) = requests.recv().await
+    {
+        if reply.is_closed() || Instant::now() >= deadline {
+            continue;
+        }
+        if Instant::now() < retry_at {
+            let _ = reply.send(Err(anyhow!("wtcli read worker restarting")));
+            continue;
+        }
+        id = id.wrapping_add(1);
+        let response = timeout_at(deadline, async {
+            if process.is_none() {
+                process = Some(Process::spawn(command)?);
+            }
+            process.as_mut().unwrap().exchange(id).await
+        })
+        .await;
+        match response {
+            Ok(Ok(value)) => {
+                delay = 1;
+                let _ = reply.send(value.ok_or_else(|| anyhow!("wtcli read failed")));
+            }
+            _ => {
+                if let Some(child) = process.take() {
+                    if !child.stop().await {
+                        // Never launch another worker while the last one's exit is unconfirmed.
+                        tracing::warn!(target: "wtcli", "read worker exit unconfirmed; disabling lane");
+                        return;
+                    }
+                }
+                retry_at = Instant::now() + Duration::from_secs(delay);
+                delay = (delay * 2).min(5);
+                let _ = reply.send(Err(anyhow!("wtcli read worker unavailable")));
+            }
+        }
+    }
+    if let Some(child) = process {
+        child.stop().await;
+    }
+}

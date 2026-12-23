@@ -15,6 +15,8 @@
 #include "../inc/AgentRegistry.h"
 
 #include <algorithm>
+#include <chrono>
+#include <semaphore>
 #include <thread>
 #include <vector>
 
@@ -893,6 +895,60 @@ try
 }
 CATCH_RETURN()
 
+STDMETHODIMP TerminalProtocolComServer::GetPaneOwnership(BSTR* json)
+try
+{
+    RETURN_HR_IF_NULL(E_POINTER, json);
+    *json = nullptr;
+    RETURN_HR_IF(E_NOT_VALID_STATE, !s_emperor);
+
+    // Dispatch every page before waiting. Reserve the rest of the two-second
+    // caller budget for COM, serialization and the worker pipes.
+    const auto deadline = GetTickCount64() + 1500;
+    std::vector<winrt::Windows::Foundation::IAsyncOperation<winrt::hstring>> pending;
+    for (const auto& page : s_emperor->GetProtocolPages())
+    {
+        if (page)
+        {
+            try
+            {
+                pending.emplace_back(page.GetProtocolPaneOwnership(deadline));
+            }
+            CATCH_LOG()
+        }
+    }
+
+    Json::Value owners{ Json::arrayValue };
+    for (const auto& operation : pending)
+    {
+        try
+        {
+            const auto now = GetTickCount64();
+            if (now < deadline && operation.Status() == winrt::Windows::Foundation::AsyncStatus::Started)
+            {
+                operation.wait_for(std::chrono::milliseconds{ static_cast<int64_t>(deadline - now) });
+            }
+            if (operation.Status() != winrt::Windows::Foundation::AsyncStatus::Completed)
+            {
+                continue;
+            }
+            std::istringstream input{ winrt::to_string(operation.GetResults()) };
+            Json::Value rows;
+            if (Json::parseFromStream(Json::CharReaderBuilder{}, input, &rows, nullptr) && rows.isArray())
+            {
+                for (auto& row : rows)
+                {
+                    owners.append(std::move(row));
+                }
+            }
+        }
+        CATCH_LOG()
+    }
+    *json = _bstrFromJson(owners);
+    return S_OK;
+}
+CATCH_RETURN()
+
 STDMETHODIMP TerminalProtocolComServer::ListPanes(unsigned __int64 windowIdFilter, unsigned long tabIdFilter, BSTR* json)
 try
 {
@@ -1101,6 +1157,11 @@ try
 {
     RETURN_HR_IF_NULL(E_POINTER, json);
     *json = nullptr;
+
+    // A client timing out cannot cancel a synchronous settings file read.
+    static std::counting_semaphore<8> reads{ 8 };
+    RETURN_HR_IF(HRESULT_FROM_WIN32(ERROR_BUSY), !reads.try_acquire());
+    const auto release = wil::scope_exit([] { reads.release(); });
 
     const std::filesystem::path settingsPath{
         std::wstring_view{ winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings::SettingsPath() }

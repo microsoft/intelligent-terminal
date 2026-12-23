@@ -446,6 +446,108 @@ static HRESULT SupportsCapability(ITerminalProtocol* server, const std::string_v
     }
 }
 
+template<typename Connect>
+static HRESULT ReadSettings(bool custom, Connect&& connect, Json::Value& settings)
+{
+    if (custom)
+    {
+        Microsoft::Terminal::Settings::Model::AgentPolicy::Reload();
+        if (!Microsoft::Terminal::Settings::Model::AgentPolicy::IsCustomAgentAllowed())
+        {
+            settings = Json::Value{ Json::objectValue };
+            return S_OK;
+        }
+    }
+    const auto server = connect();
+    RETURN_HR_IF(E_FAIL, !server);
+    RETURN_IF_FAILED(CallJson([&](BSTR* j) { return server->GetSettings(j); }, settings));
+    if (custom)
+    {
+        try
+        {
+            settings = Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
+        }
+        catch (...)
+        {
+            return E_INVALIDARG;
+        }
+    }
+    return S_OK;
+}
+
+static int RunReadWorker(const std::string& kind, DWORD parentPid)
+{
+    wil::unique_handle parent{ OpenProcess(SYNCHRONIZE, FALSE, parentPid) };
+    if (!parent || _setmode(_fileno(stdout), _O_BINARY) == -1)
+    {
+        return 1;
+    }
+    // The parent must be able to go away while stdin, stdout or COM is blocked.
+    const auto onParentExit = [](PTP_CALLBACK_INSTANCE, void*, PTP_WAIT, TP_WAIT_RESULT) {
+        TerminateProcess(GetCurrentProcess(), 0);
+    };
+    wil::unique_threadpool_wait parentWait{ CreateThreadpoolWait(onParentExit, nullptr, nullptr) };
+    if (!parentWait)
+    {
+        return 1;
+    }
+    SetThreadpoolWait(parentWait.get(), parent.get(), nullptr);
+
+    winrt::com_ptr<ITerminalProtocol> server;
+    const auto connect = [&]() {
+        if (!server)
+        {
+            server = ConnectToTerminal(nullptr, nullptr, false, true, false, TerminalConnectionMode::ExistingOnly);
+        }
+        return server;
+    };
+    Json::StreamWriterBuilder writer;
+    writer["indentation"] = "";
+    writer["commentStyle"] = "None";
+    char line[32]{};
+    while (std::cin.getline(line, sizeof(line)))
+    {
+        // One fixed read operation per process. Only a decimal correlation ID crosses stdin.
+        uint64_t id{};
+        const auto end = line + std::cin.gcount() - 1;
+        const auto parsed = std::from_chars(line, end, id);
+        if (std::cin.eof() || parsed.ec != std::errc{} || parsed.ptr != end)
+        {
+            return 1;
+        }
+
+        Json::Value response;
+        response["id"] = static_cast<Json::UInt64>(id);
+        try
+        {
+            Json::Value result;
+            if (kind == "catalog")
+            {
+                THROW_IF_FAILED(ReadSettings(true, connect, result));
+            }
+            else
+            {
+                THROW_HR_IF(E_FAIL, !connect());
+                winrt::com_ptr<ITerminalProtocolPaneOwnership> ownership;
+                THROW_IF_FAILED(server->QueryInterface(__uuidof(ITerminalProtocolPaneOwnership), ownership.put_void()));
+                THROW_IF_FAILED(CallJson([&](BSTR* json) { return ownership->GetPaneOwnership(json); }, result));
+            }
+            response["result"] = std::move(result);
+        }
+        catch (...)
+        {
+            server = nullptr;
+            response["error"] = true;
+        }
+        const auto frame = Json::writeString(writer, response);
+        if (frame.size() > 4 * 1024 * 1024 || !(std::cout << frame << std::endl))
+        {
+            return 1;
+        }
+    }
+    return std::cin.eof() ? 0 : 1;
+}
+
 // ── Main ──
 
 // `wmain` — deliberately NOT `main`. Almost every string this tool forwards to
@@ -480,6 +582,15 @@ int wmain(int argc, wchar_t** argv)
     int exitCode = 0;
     app.add_flag("--json", jsonMode, "Output raw JSON");
     app.add_flag("--skip-authenticate", skipAuthenticate, "Skip the compatibility handshake (testing only)");
+
+    std::string readKind;
+    DWORD readParentPid{};
+    auto* readWorker = app.add_subcommand("read-worker", "Serve a single read-only WTA query over stdin")->group("");
+    readWorker->add_option("--kind", readKind)->required()->check(CLI::IsMember({ "catalog", "ownership" }));
+    readWorker->add_option("--parent-pid", readParentPid)->required();
+    readWorker->callback([&] {
+        exitCode = RunReadWorker(readKind, readParentPid);
+    });
 
     auto connect = [&](TerminalConnectionMode mode = TerminalConnectionMode::Activate) -> winrt::com_ptr<ITerminalProtocol> {
         auto server = ConnectToTerminal(nullptr, nullptr, skipAuthenticate, false, false, mode);
@@ -664,37 +775,16 @@ int wmain(int argc, wchar_t** argv)
     bool customAcpCommands = false;
     getSettingsCmd->add_flag("--custom-acp-commands", customAcpCommands, "Project the policy-allowed configured custom ACP commands");
     getSettingsCmd->callback([&]() {
-        if (customAcpCommands)
-        {
-            Microsoft::Terminal::Settings::Model::AgentPolicy::Reload();
-            if (!Microsoft::Terminal::Settings::Model::AgentPolicy::IsCustomAgentAllowed())
-            {
-                PrintJson(Json::Value{ Json::objectValue });
-                return;
-            }
-        }
-        auto server = connect();
-        if (!server) return;
         Json::Value settings;
-        const auto hr = CallJson([&](BSTR* j) { return server->GetSettings(j); }, settings);
+        const auto hr = ReadSettings(customAcpCommands, connect, settings);
         if (FAILED(hr))
         {
-            fprintf(stderr, "GetSettings failed: 0x%08X\n", static_cast<uint32_t>(hr));
+            if (customAcpCommands && hr == E_INVALIDARG)
+                fprintf(stderr, "Custom ACP catalog projection failed: invalid catalog settings\n");
+            else
+                fprintf(stderr, "GetSettings failed: 0x%08X\n", static_cast<uint32_t>(hr));
             exitCode = 1;
             return;
-        }
-        if (customAcpCommands)
-        {
-            try
-            {
-                settings = Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
-            }
-            catch (...)
-            {
-                fprintf(stderr, "Custom ACP catalog projection failed: invalid catalog settings\n");
-                exitCode = 1;
-                return;
-            }
         }
         PrintJson(settings);
     });
