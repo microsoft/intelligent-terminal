@@ -12,6 +12,19 @@ int __stdcall wWinMain(HINSTANCE, HINSTANCE, LPWSTR pCmdLine, int)
 {
     std::filesystem::path module{ wil::GetModuleFileNameW<std::wstring>(nullptr) };
 
+#if defined(WT_BRANDING_RELEASE)
+    // FullTrustProcessLauncher prepends the invoking application ID. Keep
+    // the console worker hidden and never forward servicing to the UI.
+    if (std::wstring_view{ pCmdLine } == L"/InvokerPRAID: App --refresh-marketplaces")
+    {
+        module.replace_filename(L"wta.exe");
+        wchar_t command[] = L"wta.exe hooks refresh-marketplaces";
+        STARTUPINFOW startup{ sizeof(STARTUPINFOW) };
+        wil::unique_process_information process;
+        return !CreateProcessW(module.c_str(), command, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, module.parent_path().c_str(), &startup, &process);
+    }
+#endif
+
     // Cache our name (wt, wtd)
     std::wstring ourFilename{ module.filename() };
 

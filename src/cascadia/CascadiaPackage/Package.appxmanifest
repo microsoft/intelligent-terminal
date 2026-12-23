@@ -158,6 +158,12 @@
       </uap:VisualElements>
 
       <Extensions>
+        <Extension Category="windows.updateTask" EntryPoint="Microsoft.IntelligentTerminal.MarketplaceUpdateTask" />
+        <desktop:Extension Category="windows.fullTrustProcess" Executable="wtai.exe">
+          <desktop:FullTrustProcess>
+            <desktop:ParameterGroup GroupId="MarketplaceRefresh" Parameters="--refresh-marketplaces" />
+          </desktop:FullTrustProcess>
+        </desktop:Extension>
         <uap3:Extension Category="windows.appExecutionAlias" Executable="wtai.exe" EntryPoint="Windows.FullTrustApplication">
           <uap3:AppExecutionAlias>
             <desktop:ExecutionAlias Alias="wtai.exe" />
@@ -287,6 +293,12 @@
   </Capabilities>
 
   <Extensions>
+    <Extension Category="windows.activatableClass.inProcessServer">
+      <InProcessServer>
+        <Path>WindowsTerminalShellExt.dll</Path>
+        <ActivatableClass ActivatableClassId="Microsoft.IntelligentTerminal.MarketplaceUpdateTask" ThreadingModel="both" />
+      </InProcessServer>
+    </Extension>
     <uap7:Extension Category="windows.sharedFonts">
       <uap7:SharedFonts>
         <uap4:Font File="CascadiaCode.ttf" />

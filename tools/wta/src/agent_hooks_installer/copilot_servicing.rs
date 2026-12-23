@@ -9,7 +9,7 @@ use super::{
     copilot_package::{read_value, CopilotPackage},
     copilot_repoint::{plan_repoint, Repoint},
     copilot_rpc::CopilotRpc,
-    home_dir, paths_equivalent, try_hook_mutation_mutex, MARKETPLACE_NAME, PLUGIN_NAME,
+    paths_equivalent, try_hook_mutation_mutex, MARKETPLACE_NAME, PLUGIN_NAME,
 };
 
 const MAP: &str = "extraKnownMarketplaces";
@@ -45,10 +45,7 @@ fn repair_for_current_user(cancel: Option<tokio::sync::watch::Receiver<()>>) -> 
     let Some(destination) = package.catalog() else {
         return Ok(false);
     };
-    let Some(profile) = std::env::var_os("COPILOT_HOME")
-        .map(std::path::PathBuf::from)
-        .or_else(|| home_dir().map(|home| home.join(".copilot")))
-        .filter(|home| home.is_absolute() && home.is_dir())
+    let Some(profile) = crate::runtime_paths::copilot_profile(None).filter(|home| home.is_dir())
     else {
         return Ok(false);
     };
@@ -94,7 +91,7 @@ fn repair_for_current_user(cancel: Option<tokio::sync::watch::Receiver<()>>) -> 
     ))
 }
 
-async fn until_cancelled(
+pub(super) async fn until_cancelled(
     cancel: Option<tokio::sync::watch::Receiver<()>>,
     repair: impl std::future::Future<Output = io::Result<bool>>,
 ) -> io::Result<bool> {
@@ -117,6 +114,12 @@ async fn repair_with_provider(
     is_owned: impl FnOnce(&Path) -> bool,
     still_eligible: impl Fn() -> bool,
 ) -> io::Result<bool> {
+    let Some(initial_settings) = read_value(settings) else {
+        return Ok(false);
+    };
+    if !preserves_legacy_opt_out(settings, &initial_settings) {
+        return Ok(false);
+    }
     let mut rpc = CopilotRpc::connect(command).await?;
     let paths = rpc.call("user.settings.getPaths", json!({})).await?;
     if !paths["userSettings"]
@@ -144,6 +147,7 @@ async fn repair_with_provider(
     let explicit_enabled = enabled_before.and_then(|plugins| plugins.get(&plugin_id));
     if latest != initial
         || explicit_enabled.is_some_and(|enabled| !enabled.is_boolean())
+        || !preserves_legacy_opt_out(settings, &raw)
         || !still_eligible()
     {
         return Ok(false);
@@ -203,6 +207,29 @@ async fn repair_with_provider(
         return Err(unverified());
     }
     Ok(true)
+}
+
+fn preserves_legacy_opt_out(settings: &Path, observed: &Value) -> bool {
+    let plugin_id = format!("{PLUGIN_NAME}@{MARKETPLACE_NAME}");
+    if observed["enabledPlugins"][&plugin_id].as_bool() == Some(false) {
+        return true;
+    }
+    let Some(profile) = settings.parent() else {
+        return false;
+    };
+    // Repointing can make a cached, config.json-only opt-out become a live
+    // plugin with a default enabled state. Leave that profile unchanged.
+    !super::protect_hook_setting(&profile.join("config.json"), |config| {
+        config["installedPlugins"].as_array().is_some_and(|rows| {
+            rows.iter().any(|row| {
+                row["name"] == PLUGIN_NAME
+                    && row["marketplace"] == MARKETPLACE_NAME
+                    && row
+                        .get("enabled")
+                        .is_some_and(|value| value.as_bool() != Some(true))
+            })
+        })
+    })
 }
 
 fn matching_plugin_state(installed: &Value, expected: &Value, destination: &Path) -> bool {

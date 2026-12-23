@@ -177,23 +177,19 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
             }
         },
         Command::Hooks { action } => match action {
-            HooksAction::RefreshCopilotMarketplace => {
-                let _ = tokio::task::spawn_blocking(
-                    crate::agent_hooks_installer::repair_copilot_marketplace,
-                )
+            HooksAction::RefreshMarketplaces => {
+                let _ = tokio::task::spawn_blocking(|| {
+                    use crate::agent_hooks_installer::{refresh_marketplaces_in_scope, CliScope};
+                    refresh_marketplaces_in_scope(CliScope::All);
+                })
                 .await;
                 Ok(())
             }
             HooksAction::Install { cli, force } => {
-                if matches!(
-                    cli,
-                    args::HooksCliFilter::All | args::HooksCliFilter::Copilot
-                ) {
-                    let _ = tokio::task::spawn_blocking(
-                        crate::agent_hooks_installer::repair_copilot_marketplace,
-                    )
-                    .await;
-                }
+                let _ = tokio::task::spawn_blocking(move || {
+                    crate::agent_hooks_installer::refresh_marketplaces_in_scope(cli.into_scope());
+                })
+                .await;
                 hooks::run_install(cli, force, json_mode)
             }
             HooksAction::RestoreSessions {

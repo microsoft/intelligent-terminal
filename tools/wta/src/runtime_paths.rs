@@ -1,5 +1,53 @@
-use std::path::PathBuf;
 use std::sync::OnceLock;
+use std::{
+    ffi::OsStr,
+    path::{Path, PathBuf},
+};
+
+/// Copilot's active user profile. An explicit but invalid override is not
+/// authority to inspect or operate on a different profile.
+pub(crate) fn copilot_profile(home: Option<&Path>) -> Option<PathBuf> {
+    let default_home = home.map(Path::to_path_buf).or_else(|| {
+        std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .map(PathBuf::from)
+    });
+    resolve_copilot_profile(
+        std::env::var_os("COPILOT_HOME").as_deref(),
+        default_home.as_deref(),
+    )
+}
+
+fn resolve_copilot_profile(configured: Option<&OsStr>, home: Option<&Path>) -> Option<PathBuf> {
+    let path = match configured {
+        Some(path) => PathBuf::from(path),
+        None => home?.join(".copilot"),
+    };
+    path.is_absolute().then_some(path)
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn copilot_profile_never_falls_back_from_an_invalid_explicit_override() {
+    let home = Path::new(r"Q:\default");
+    let custom = Path::new(r"Q:\active-profile");
+    assert_eq!(
+        resolve_copilot_profile(None, Some(home)),
+        Some(home.join(".copilot"))
+    );
+    assert_eq!(
+        resolve_copilot_profile(Some(custom.as_os_str()), Some(home)),
+        Some(custom.into())
+    );
+    assert_eq!(
+        resolve_copilot_profile(Some(OsStr::new("")), Some(home)),
+        None
+    );
+    assert_eq!(
+        resolve_copilot_profile(Some(OsStr::new("relative")), Some(home)),
+        None
+    );
+}
 
 // WTA runtime data lives under two package-private roots, split by lifetime:
 //

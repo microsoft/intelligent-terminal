@@ -2469,18 +2469,8 @@ fn marketplace_json_shape() {
     );
 }
 
-// ---- cleanup_legacy_claude_hooks ------------------------------------
-
 #[test]
-fn cleanup_legacy_claude_hooks_noop_when_file_missing() {
-    let dir = unique_dir("cleanup-missing");
-    let path = dir.join("settings.json");
-    cleanup_legacy_claude_hooks(&path).unwrap();
-    assert!(!path.exists());
-}
-
-#[test]
-fn cleanup_legacy_claude_hooks_removes_wta_entries() {
+fn legacy_claude_uninstall_reports_existing_hooks_without_writing() {
     let dir = unique_dir("cleanup-removes");
     let path = dir.join("settings.json");
     let before = serde_json::json!({
@@ -2504,79 +2494,25 @@ fn cleanup_legacy_claude_hooks_removes_wta_entries() {
         },
         "model": "sonnet"
     });
-    fs::write(&path, serde_json::to_string_pretty(&before).unwrap()).unwrap();
-
-    cleanup_legacy_claude_hooks(&path).unwrap();
-
-    let after: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-    // Unrelated key preserved.
-    assert_eq!(after.get("model").and_then(|v| v.as_str()), Some("sonnet"));
-    // User-defined hook preserved.
-    let arr = after
-        .get("hooks")
-        .and_then(|h| h.get("SessionStart"))
-        .and_then(|v| v.as_array())
-        .unwrap();
-    assert_eq!(arr.len(), 1);
-    let cmd = arr[0].get("hooks").and_then(|h| h.as_array()).unwrap()[0]
-        .get("command")
-        .and_then(|c| c.as_str())
-        .unwrap();
-    assert_eq!(cmd, "echo user-defined hook");
+    let bytes = serde_json::to_vec_pretty(&before).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let mut result = uninstall_diagnosis_fixture(CliKind::Claude);
+    check_legacy_uninstall(&mut result, Some(&dir), CliKind::Claude);
+    assert!(!result.succeeded());
+    assert!(result.messages[0].contains("still has legacy"));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
 }
 
 #[test]
-fn cleanup_legacy_claude_hooks_strips_empty_hooks_object() {
-    let dir = unique_dir("cleanup-empty");
-    let path = dir.join("settings.json");
-    let before = serde_json::json!({
-        "hooks": {
-            "SessionStart": [
-                {
-                    "matcher": ".*",
-                    "hooks": [{
-                        "type": "command",
-                        "command": "powershell -ExecutionPolicy Bypass -File \"C:\\\\foo\\\\send-event.ps1\" -CliSource claude agent.session.start"
-                    }]
-                }
-            ]
-        }
-    });
-    fs::write(&path, serde_json::to_string_pretty(&before).unwrap()).unwrap();
-
-    cleanup_legacy_claude_hooks(&path).unwrap();
-
-    let after: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-    assert!(
-        after.get("hooks").is_none(),
-        "expected empty hooks object to be removed: {}",
-        after
-    );
-}
-
-#[test]
-fn cleanup_legacy_claude_hooks_idempotent_on_clean_file() {
-    let dir = unique_dir("cleanup-clean");
-    let path = dir.join("settings.json");
-    let before = serde_json::json!({ "model": "sonnet" });
-    let serialized = serde_json::to_string_pretty(&before).unwrap();
-    fs::write(&path, &serialized).unwrap();
-
-    cleanup_legacy_claude_hooks(&path).unwrap();
-
-    // File should not have been rewritten (content identical).
-    let after = fs::read_to_string(&path).unwrap();
-    assert_eq!(after, serialized);
-}
-
-#[test]
-fn cleanup_legacy_claude_hooks_skips_malformed_json() {
+fn legacy_claude_uninstall_reports_when_settings_cannot_be_verified() {
     let dir = unique_dir("cleanup-malformed");
     let path = dir.join("settings.json");
     fs::write(&path, "{ this is not valid json").unwrap();
 
-    // Must not panic; must not rewrite the file.
-    cleanup_legacy_claude_hooks(&path).unwrap();
+    let mut result = uninstall_diagnosis_fixture(CliKind::Claude);
+    check_legacy_uninstall(&mut result, Some(&dir), CliKind::Claude);
+    assert!(!result.succeeded());
+    assert!(result.messages[0].contains("Could not verify"));
     let after = fs::read_to_string(&path).unwrap();
     assert_eq!(after, "{ this is not valid json");
 }
@@ -2674,7 +2610,7 @@ fn copilot_plugin_list_parser_returns_false_when_empty() {
 }
 
 #[test]
-fn cleanup_copilot_plugin_config_removes_only_our_entry() {
+fn legacy_copilot_uninstall_reports_existing_record_without_writing() {
     let home = unique_dir("copilot-uninstall-config");
     let copilot_dir = home.join(".copilot");
     fs::create_dir_all(&copilot_dir).unwrap();
@@ -2700,20 +2636,58 @@ fn cleanup_copilot_plugin_config_removes_only_our_entry() {
     )
     .unwrap();
 
-    let mut messages = Vec::new();
-    assert!(cleanup_copilot_plugin_config(
-        Some(home.as_path()),
-        &mut messages
-    ));
+    let bytes = fs::read(&path).unwrap();
+    let mut result = uninstall_diagnosis_fixture(CliKind::Copilot);
+    check_legacy_uninstall(&mut result, Some(&copilot_dir), CliKind::Copilot);
+    assert!(!result.succeeded());
+    assert!(result.messages[0].contains("still has legacy"));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+}
 
-    let after: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
-    let plugins = after["installedPlugins"].as_array().unwrap();
-    assert_eq!(plugins.len(), 1);
-    assert_eq!(plugins[0]["name"], "keep-me");
-    assert_eq!(after["model"], "keep-this-too");
-    assert!(messages
-        .iter()
-        .any(|message| message.contains("removed stale")));
+fn uninstall_diagnosis_fixture(kind: CliKind) -> CliUninstallResult {
+    CliUninstallResult {
+        name: kind.name(),
+        attempted: true,
+        plugin_uninstalled: Some(true),
+        marketplace_removed: None,
+        staging_dir_removed: true,
+        messages: Vec::new(),
+    }
+}
+
+#[test]
+fn legacy_uninstall_does_not_report_unrelated_entries_or_write() {
+    let dir = unique_dir("legacy-uninstall-unrelated");
+    for (kind, file, text) in [
+        (
+            CliKind::Claude,
+            "settings.json",
+            r#"{"hooks":{"SessionStart":[{"hooks":[{"command":"echo mine"}]}]}}"#,
+        ),
+        (
+            CliKind::Copilot,
+            "config.json",
+            r#"{"installedPlugins":[{"name":"mine","marketplace":"wt-local"}]}"#,
+        ),
+    ] {
+        let path = dir.join(file);
+        fs::write(&path, text).unwrap();
+        let mut result = uninstall_diagnosis_fixture(kind);
+        check_legacy_uninstall(&mut result, Some(&dir), kind);
+        assert!(result.succeeded());
+        assert!(result.messages.is_empty());
+        assert_eq!(fs::read_to_string(path).unwrap(), text);
+    }
+}
+
+#[test]
+fn claude_catalog_removal_requires_a_known_dependent_free_list() {
+    assert!(claude_catalog_has_no_plugins(r#"[{"id":"other@custom"}]"#));
+    assert!(!claude_catalog_has_no_plugins(
+        r#"[{"id":"other@wt-local"}]"#
+    ));
+    assert!(!claude_catalog_has_no_plugins("[{}]"));
+    assert!(!claude_catalog_has_no_plugins("unknown"));
 }
 
 /// Real `copilot plugin marketplace list` output. Built-in
@@ -3277,6 +3251,32 @@ fn install_action_prefers_install_over_a_moved_registration() {
     );
 }
 
+// An inherited provider override would otherwise win over the fixture home.
+fn use_fixture_profiles() -> impl Drop {
+    struct Profiles {
+        _lock: crate::test_support::EnvGuard,
+        saved: Vec<(&'static str, Option<std::ffi::OsString>)>,
+    }
+    impl Drop for Profiles {
+        fn drop(&mut self) {
+            for (key, value) in &self.saved {
+                match value {
+                    Some(value) => std::env::set_var(key, value),
+                    None => std::env::remove_var(key),
+                }
+            }
+        }
+    }
+
+    let lock = crate::test_support::lock_env();
+    let mut saved = Vec::new();
+    for key in ["COPILOT_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"] {
+        saved.push((key, std::env::var_os(key)));
+        std::env::remove_var(key);
+    }
+    Profiles { _lock: lock, saved }
+}
+
 #[test]
 fn reconciliation_plan_installs_missing_and_upgrades_stale_hooks() {
     let missing = CliStatus {
@@ -3301,7 +3301,7 @@ fn reconciliation_plan_installs_missing_and_upgrades_stale_hooks() {
         },
     };
 
-    let plan = build_reconciliation_plan(CliScope::All, &status);
+    let plan = build_reconciliation_plan_for_home(CliScope::All, &status, None);
     assert!(plan.contains(&(CliKind::Copilot, InstallAction::Install)));
     assert!(plan.contains(&(CliKind::Claude, InstallAction::Upgrade)));
     assert!(!plan.iter().any(|(cli, _)| *cli == CliKind::Gemini));
@@ -3309,6 +3309,7 @@ fn reconciliation_plan_installs_missing_and_upgrades_stale_hooks() {
 
 #[test]
 fn reconciliation_preserves_explicit_disables_even_with_partial_installs() {
+    let _profiles = use_fixture_profiles();
     let home = unique_dir("disabled-hooks");
     for (path, contents) in [
         (
@@ -3354,6 +3355,7 @@ fn reconciliation_preserves_explicit_disables_even_with_partial_installs() {
 
 #[test]
 fn reconciliation_prefers_an_explicitly_enabled_live_copilot_over_a_disabled_copy() {
+    let _profiles = use_fixture_profiles();
     let home = unique_dir("copilot-combined-registration");
     let config_dir = home.join(".copilot");
     let marketplace = home.join("marketplace");
@@ -3418,6 +3420,7 @@ fn reconciliation_prefers_an_explicitly_enabled_live_copilot_over_a_disabled_cop
 
 #[test]
 fn reconciliation_does_not_mistake_another_plugin_or_missing_entry_for_opt_out() {
+    let _profiles = use_fixture_profiles();
     let home = unique_dir("unrelated-disable");
     let dir = home.join(".claude");
     fs::create_dir_all(&dir).unwrap();
@@ -3447,6 +3450,7 @@ fn reconciliation_does_not_mistake_another_plugin_or_missing_entry_for_opt_out()
 
 #[test]
 fn reconciliation_checks_opt_out_again_before_applying_a_repair() {
+    let _profiles = use_fixture_profiles();
     let home = unique_dir("disabled-before-repair");
     let dir = home.join(".claude");
     fs::create_dir_all(&dir).unwrap();
@@ -4502,6 +4506,7 @@ fn read_version_field_parses_plugin_json() {
 
 #[test]
 fn codex_status_falls_back_when_binary_missing() {
+    let _profiles = use_fixture_profiles();
     let tmp_root = unique_dir("codex_status_fallback");
     std::fs::create_dir_all(&tmp_root).unwrap();
     let s = codex_status(false, None, Some(&tmp_root));
@@ -4513,6 +4518,7 @@ fn codex_status_falls_back_when_binary_missing() {
 
 #[test]
 fn codex_fs_fallback_detects_install_dirs() {
+    let _profiles = use_fixture_profiles();
     let tmp_root = unique_dir("codex_fs_fallback");
     let codex_dir = tmp_root.join(".codex");
     let cache_root = codex_dir
@@ -4540,6 +4546,26 @@ fn codex_fs_fallback_detects_install_dirs() {
     assert!(s.plugin_installed);
     assert!(s.plugin_enabled);
     assert_eq!(s.detection_fallback, Some("fs"));
+    let alternate = tmp_root.join("active");
+    std::env::set_var("CODEX_HOME", &alternate);
+    let empty = codex_status(false, None, Some(&tmp_root));
+    assert!(!empty.plugin_installed && !empty.marketplace_registered);
+    assert_eq!(empty.marketplace_path, None);
+    let selected_cache = alternate
+        .join("plugins")
+        .join("cache")
+        .join(MARKETPLACE_NAME);
+    fs::create_dir_all(selected_cache.join(PLUGIN_NAME).join("2.0.0")).unwrap();
+    let selected = codex_status(false, None, Some(&tmp_root));
+    assert!(selected.plugin_installed && selected.marketplace_registered);
+    assert_eq!(
+        selected.marketplace_path.as_deref(),
+        selected_cache.to_str()
+    );
+    assert_eq!(
+        installed_version_from_disk(CliKind::Codex, Some(&tmp_root)),
+        Some("2.0.0".parse().unwrap())
+    );
     let _ = std::fs::remove_dir_all(&tmp_root);
 }
 
@@ -5551,10 +5577,8 @@ fn decide_codex_skip_when_plugin_path_is_under_expected_dir() {
     assert_eq!(a, UpgradeAction::Skip(SkipReason::UpToDate));
 }
 
-/// Claude has the same stale-registration failure, and
-/// `cleanup_stale_claude_marketplace` in `upgrade_claude` is the repair —
-/// but it only runs on `UpdatePlugin`, which a version comparison alone
-/// never produces when both trees ship the same hooks.
+/// A moved Claude registration is not equivalent to a current hook version;
+/// the ordinary upgrade still requires independently verifying its source.
 #[test]
 fn decide_claude_update_when_registration_moved() {
     let bundle = unique_dir("claude-bundle-current");
@@ -5751,89 +5775,6 @@ fn uninstall_report_detects_explicit_failures() {
     report.clis[0] = success;
     report.clis[0].staging_dir_removed = false;
     assert!(!report.succeeded());
-}
-
-// ---- reconciliation upgrade: cleanup_stale_claude_marketplace -----
-
-#[test]
-fn cleanup_stale_claude_marketplace_noop_when_file_missing() {
-    let dir = unique_dir("claude-cleanup-missing");
-    fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("known_marketplaces.json");
-    let expected = unique_dir("claude-cleanup-expected");
-    cleanup_stale_claude_marketplace(&path, &expected).unwrap();
-    assert!(!path.exists());
-}
-
-#[test]
-fn cleanup_stale_claude_marketplace_rewrites_source_path() {
-    let dir = unique_dir("claude-cleanup-rewrite");
-    fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("known_marketplaces.json");
-    let stale = unique_dir("claude-stale-bundle");
-    let known = serde_json::json!({
-        MARKETPLACE_NAME: {
-            "source": {
-                "source": "directory",
-                "path": stale.display().to_string()
-            },
-            "installLocation": stale.display().to_string()
-        }
-    });
-    fs::write(&path, serde_json::to_string_pretty(&known).unwrap()).unwrap();
-
-    let expected = unique_dir("claude-fresh-bundle");
-    cleanup_stale_claude_marketplace(&path, &expected).unwrap();
-
-    let rewritten: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-    let entry = rewritten.get(MARKETPLACE_NAME).unwrap();
-    assert_eq!(
-        entry["source"]["path"].as_str().unwrap(),
-        expected.display().to_string()
-    );
-    assert_eq!(
-        entry["installLocation"].as_str().unwrap(),
-        expected.display().to_string()
-    );
-}
-
-#[test]
-fn cleanup_stale_claude_marketplace_noop_when_path_already_matches() {
-    let dir = unique_dir("claude-cleanup-noop");
-    fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("known_marketplaces.json");
-    let expected = unique_dir("claude-current-bundle");
-    let known = serde_json::json!({
-        MARKETPLACE_NAME: {
-            "source": {
-                "source": "directory",
-                "path": expected.display().to_string()
-            }
-        }
-    });
-    let original = serde_json::to_string_pretty(&known).unwrap();
-    fs::write(&path, &original).unwrap();
-    cleanup_stale_claude_marketplace(&path, &expected).unwrap();
-    // File should be byte-identical (no rewrite).
-    assert_eq!(fs::read_to_string(&path).unwrap(), original);
-}
-
-#[test]
-fn cleanup_stale_claude_marketplace_skips_github_source() {
-    let dir = unique_dir("claude-cleanup-github");
-    fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("known_marketplaces.json");
-    let known = serde_json::json!({
-        MARKETPLACE_NAME: {
-            "source": { "source": "github", "repo": "owner/repo" }
-        }
-    });
-    let original = serde_json::to_string_pretty(&known).unwrap();
-    fs::write(&path, &original).unwrap();
-    let expected = unique_dir("claude-some-dir");
-    cleanup_stale_claude_marketplace(&path, &expected).unwrap();
-    // Should not touch github-shaped sources.
-    assert_eq!(fs::read_to_string(&path).unwrap(), original);
 }
 
 // ---- reconciliation upgrade: path_under_dir ------------------------

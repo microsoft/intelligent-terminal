@@ -117,6 +117,7 @@ mod copilot_servicing;
 mod gemini_restore;
 mod opencode;
 mod opencode_restore;
+mod provider_marketplaces;
 pub(crate) mod restore_process;
 
 // ---------------------------------------------------------------------------
@@ -883,16 +884,9 @@ fn preserve_hook_config(cli: CliKind, home: &Path) -> bool {
     };
     match cli {
         CliKind::Claude => {
-            let default = home.join(".claude");
-            let configured = std::env::var_os("CLAUDE_CONFIG_DIR")
-                .filter(|path| !path.is_empty())
-                .map(PathBuf::from);
-            protect_hook_setting(&default.join("settings.json"), disabled_in_settings)
-                || configured
-                    .filter(|root| *root != default)
-                    .is_some_and(|root| {
-                        protect_hook_setting(&root.join("settings.json"), disabled_in_settings)
-                    })
+            provider_marketplaces::profile_for(cli, Some(home)).is_none_or(|profile| {
+                protect_hook_setting(&profile.join("settings.json"), disabled_in_settings)
+            })
         }
         CliKind::Copilot => {
             let disabled_in_config = |config: &Value| {
@@ -928,13 +922,7 @@ fn preserve_hook_config(cli: CliKind, home: &Path) -> bool {
                             .is_none()
                 })
             };
-            let default = home.join(".copilot");
-            disabled_at(&default)
-                || std::env::var_os("COPILOT_HOME")
-                    .filter(|path| !path.is_empty())
-                    .map(PathBuf::from)
-                    .filter(|root| *root != default)
-                    .is_some_and(|root| disabled_at(&root))
+            copilot_profile(home).is_none_or(|root| disabled_at(&root))
         }
         CliKind::Antigravity => {
             let path = home.join(".gemini").join("config").join("config.json");
@@ -952,11 +940,12 @@ fn preserve_hook_config(cli: CliKind, home: &Path) -> bool {
                 || (configured != home && gemini_restore::protects(&configured))
         }
         CliKind::Codex => {
-            let default = home.join(".codex").join("config.toml");
-            let configured = codex_restore::config_path(home);
-            let protects =
-                |path| !matches!(codex_restore::user_enabled(path), Ok(None | Some(true)));
-            protects(&default) || (configured != default && protects(&configured))
+            provider_marketplaces::profile_for(cli, Some(home)).is_none_or(|profile| {
+                !matches!(
+                    codex_restore::user_enabled(&profile.join("config.toml")),
+                    Ok(None | Some(true))
+                )
+            })
         }
         CliKind::OpenCode => opencode_restore::protects(home),
     }
@@ -1216,12 +1205,10 @@ pub(crate) fn restore_session_hooks(
                         .map_or_else(|| home.join(".claude"), PathBuf::from);
                     restore_claude_user_hook(&config_dir, run)
                 }
-                CliKind::Copilot if allow_copilot && guard.is_ok() => {
-                    let config_dir = std::env::var_os("COPILOT_HOME")
-                        .filter(|path| !path.is_empty())
-                        .map_or_else(|| home.join(".copilot"), PathBuf::from);
-                    restore_copilot_user_hook(&config_dir, run)
-                }
+                CliKind::Copilot if allow_copilot && guard.is_ok() => copilot_profile(&home)
+                    .map_or(Unverified, |config_dir| {
+                        restore_copilot_user_hook(&config_dir, run)
+                    }),
                 CliKind::Antigravity if allow_antigravity && guard.is_ok() => {
                     antigravity::restore(&home, &provider)
                 }
@@ -1336,12 +1323,22 @@ fn try_hook_mutation_mutex() -> Option<HookMutationMutex> {
     wait_for_hook_mutex(HOOK_MUTATION_MUTEX, std::time::Duration::ZERO, &|| true).ok()
 }
 
-pub(crate) fn repair_copilot_marketplace() {
-    copilot_servicing::repair(None);
+pub(crate) fn refresh_marketplaces(
+    allowed: impl Fn(CliKind) -> bool,
+    cancel: Option<tokio::sync::watch::Receiver<()>>,
+) {
+    if allowed(CliKind::Copilot) {
+        copilot_servicing::repair(cancel.clone());
+    }
+    for kind in [CliKind::Claude, CliKind::Codex] {
+        if allowed(kind) {
+            provider_marketplaces::refresh(kind, cancel.clone());
+        }
+    }
 }
 
-pub(crate) fn repair_copilot_marketplace_on_startup(cancel: tokio::sync::watch::Receiver<()>) {
-    copilot_servicing::repair(Some(cancel));
+pub(crate) fn refresh_marketplaces_in_scope(scope: CliScope) {
+    refresh_marketplaces(|kind| scope.includes(kind), None);
 }
 
 fn wait_for_hook_mutex(
@@ -1507,27 +1504,12 @@ fn install_for_claude(home: &Path) -> InstallOutcome {
         );
         return InstallOutcome::Skipped;
     }
-    // `~/.claude` may not exist yet on a freshly installed Claude Code
-    // that the user hasn't launched. The downstream `claude plugin
-    // install` will create it as needed; we only build the path here
-    // for the legacy-settings cleanup pass below (which itself no-ops
-    // when the file is missing — see
-    // `cleanup_legacy_claude_hooks_noop_when_file_missing`).
-    let claude_dir = home.join(".claude");
-
-    // Cleanup: prior wta builds merged a tagged `hooks` block directly
-    // into ~/.claude/settings.json. Now that we register the plugin via
-    // `claude plugin install`, leaving that block in place would fire
-    // each event twice — once from settings.json and once from the
-    // plugin. Strip our entries on every startup.
+    let Some(claude_dir) = provider_marketplaces::profile_for(CliKind::Claude, Some(home)) else {
+        return InstallOutcome::Skipped;
+    };
     let settings_path = claude_dir.join("settings.json");
-    if let Err(e) = cleanup_legacy_claude_hooks(&settings_path) {
-        tracing::warn!(
-            target: "agent_hooks",
-            err = %e,
-            path = %settings_path.display(),
-            "failed to strip legacy wta hooks from settings.json; non-fatal",
-        );
+    if protect_hook_setting(&settings_path, has_legacy_claude_hooks) {
+        return InstallOutcome::Failed("Claude has legacy or unreadable hook settings".into());
     }
 
     let bundle_dir = match bundle::resolve_cli_dir(CliKind::Claude) {
@@ -1542,36 +1524,7 @@ fn install_for_claude(home: &Path) -> InstallOutcome {
         }
     };
 
-    // Claude-specific WindowsApps workaround.
-    //
-    // `claude plugin install` ends up calling Node.js
-    // `fs.cpSync(src, dst, { recursive: true })` to copy the plugin folder
-    // into `~/.claude/plugins/`. On Windows, recursive `cpSync` does a
-    // `realpathSync` + recursive `scandir` chain that fails with
-    // `EPERM: operation not permitted, scandir '...'` against MSIX
-    // package subtrees under `C:\Program Files\WindowsApps\<pkg>\...`,
-    // even though normal users have `Read & Execute` on those paths
-    // and other tools (`copilot plugin install`, `gemini extensions
-    // install`) — which use a hand-rolled per-entry copy loop — work
-    // fine from the same source.
-    //
-    // To sidestep the issue: when the resolved bundle source lives
-    // under `\WindowsApps\` (i.e. we're running from a packaged
-    // install), copy it into `%LOCALAPPDATA%\IntelligentTerminal\
-    // hook-bundle-staging\claude\` and hand the staged path to Claude
-    // instead. Dev-tree builds and `WTA_HOOKS_BUNDLE_DIR` overrides are
-    // unaffected because the heuristic only fires for WindowsApps
-    // paths.
-    let staged_dir = maybe_stage_bundle_for_claude(&bundle_dir);
-    let bundle_dir = staged_dir.as_deref().unwrap_or(&bundle_dir);
-
-    let bundle_path = bundle_dir.to_string_lossy().into_owned();
-    if let Err(e) = run_plugin_cli(
-        "claude",
-        &["plugin", "marketplace", "add", &bundle_path],
-        "agent_hooks",
-        &[],
-    ) {
+    if let Err(e) = prepare_claude_install(&claude_dir, &bundle_dir, true) {
         tracing::warn!(
             target: "agent_hooks",
             err = %e,
@@ -1634,12 +1587,6 @@ fn install_for_codex(_home: &Path) -> InstallOutcome {
         }
     };
 
-    // Stage out of WindowsApps if necessary — Codex is Rust-native so it
-    // shouldn't hit the cpSync EPERM that bites Claude, but staging is
-    // cheap insurance and keeps the per-CLI install flow uniform.
-    let staged_dir = maybe_stage_bundle_for_codex(&bundle_dir);
-    let bundle_dir = staged_dir.as_deref().unwrap_or(&bundle_dir);
-
     let bundle_path = bundle_dir.to_string_lossy().into_owned();
     if let Err(e) = codex_marketplace_add(&bundle_path) {
         tracing::warn!(
@@ -1665,102 +1612,20 @@ fn install_for_codex(_home: &Path) -> InstallOutcome {
     }
 }
 
-/// `codex plugin marketplace add`, dropping a conflicting `wt-local`
-/// registration first.
-///
-/// Codex refuses to repoint an existing marketplace — "marketplace 'wt-local'
-/// is already added from a different source; remove it before adding this
-/// source" — where Copilot's entry is rewritten in place beforehand and Claude
-/// simply overwrites its own. That refusal is reached through the ordinary
-/// install flow whenever an Intelligent Terminal upgrade has pruned the
-/// package directory the old registration named: the status row reads
-/// incomplete, the plan says `Install`, and the add then fails, leaving Codex
-/// hooks broken with no path to recovery.
-///
-/// So do what the error asks. The registered root is read first rather than
-/// matched out of stderr, because the wording is Codex's to change and the
-/// listing is already parsed elsewhere. A registration that already names
-/// `bundle_path` is left alone — removing and re-adding it would drop the
-/// plugin's enabled state for no reason.
+/// Register on explicit setup; a different source must never be removed to
+/// make setup succeed. The shared servicing path owns stale registrations.
 fn codex_marketplace_add(bundle_path: &str) -> Result<(), std::io::Error> {
-    if let Some(registered) = codex_registered_marketplace_root() {
-        if !paths_equivalent(Path::new(&registered), Path::new(bundle_path)) {
-            tracing::info!(
-                target: "agent_hooks",
-                old = %registered,
-                new = %bundle_path,
-                "codex marketplace registered from another source; removing before re-adding",
-            );
-            // Best-effort: if the remove fails the add below reports the real
-            // problem, and there is nothing better to do with the error here.
-            let _ = run_plugin_cli(
-                "codex",
-                &["plugin", "marketplace", "remove", MARKETPLACE_NAME],
-                "agent_hooks",
-                &[
-                    "not registered",
-                    "not found",
-                    "not configured",
-                    "not installed",
-                ],
-            );
-        }
+    if !provider_marketplaces::codex_setup_source_is_safe(Path::new(bundle_path)) {
+        return Err(std::io::Error::other(
+            "Codex marketplace points to a different source",
+        ));
     }
     run_plugin_cli(
         "codex",
         &["plugin", "marketplace", "add", bundle_path],
         "agent_hooks",
-        &["already registered"],
+        &[],
     )
-}
-
-/// The directory Codex has `wt-local` registered against, per
-/// `codex plugin marketplace list`. `None` when the listing can't be read or
-/// carries no entry for us — both mean "nothing to repoint".
-fn codex_registered_marketplace_root() -> Option<String> {
-    let outcome = run_plugin_cli_capture("codex", &["plugin", "marketplace", "list"]).ok()?;
-    if !outcome.success {
-        return None;
-    }
-    let (registered, path) = parse_codex_marketplace_list(&outcome.stdout);
-    if registered {
-        path
-    } else {
-        None
-    }
-}
-
-/// WindowsApps -> LOCALAPPDATA staging for Codex bundles. Mirrors
-/// `maybe_stage_bundle_for_claude`; see that function's comment for
-/// rationale.
-fn maybe_stage_bundle_for_codex(source: &Path) -> Option<PathBuf> {
-    if !is_under_windows_apps(source) {
-        return None;
-    }
-    // Staging copy is transient cache → the `LocalCache\Local` root.
-    let root = crate::runtime_paths::intelligent_terminal_local_root()?;
-    let staged = root.join(STAGING_SUBDIR).join(CliKind::Codex.dir_name());
-    match restage_bundle_dir(source, &staged) {
-        Ok(()) => {
-            tracing::info!(
-                target: "agent_hooks",
-                source = %source.display(),
-                staged = %staged.display(),
-                "restaged codex bundle out of WindowsApps",
-            );
-            Some(staged)
-        }
-        Err(e) => {
-            tracing::warn!(
-                target: "agent_hooks",
-                err = %e,
-                source = %source.display(),
-                staged = %staged.display(),
-                "failed to restage codex bundle out of WindowsApps; using original path",
-            );
-            None
-        }
-    }
 }
 
 /// Install hooks for Copilot CLI by spawning `copilot plugin install`.
@@ -1772,7 +1637,9 @@ fn install_for_copilot(home: &Path) -> InstallOutcome {
         );
         return InstallOutcome::Skipped;
     }
-    let copilot_dir = copilot_profile(home);
+    let Some(copilot_dir) = copilot_profile(home) else {
+        return InstallOutcome::Skipped;
+    };
 
     let bundle_dir = match bundle::resolve_cli_dir(CliKind::Copilot) {
         Some(p) => p,
@@ -2035,7 +1902,7 @@ fn status_for(cli: CliKind, home: Option<&Path>) -> CliStatus {
     if out.plugin_installed && out.installed_version.is_none() {
         let version = if cli == CliKind::Copilot {
             home.and_then(|home| {
-                read_installed_copilot_any_in(&copilot_profile(home))
+                read_installed_copilot_any_in(&copilot_profile(home)?)
                     .ok()
                     .flatten()?
                     .version
@@ -2071,8 +1938,9 @@ fn installed_version_from_disk(cli: CliKind, home: Option<&Path>) -> Option<Vers
         CliKind::OpenCode => read_installed_opencode(home).ok().flatten()?.version,
         CliKind::Antigravity => antigravity::installed(home).ok().flatten()?.version,
         // Claude and Codex both unpack into `<cache>/<plugin>/<version>/`.
-        CliKind::Claude => newest_live_cached_version(&claude_plugin_cache_dir(home)),
-        CliKind::Codex => newest_live_cached_version(&codex_plugin_cache_dir(home)),
+        CliKind::Claude | CliKind::Codex => {
+            newest_live_cached_version(&marketplace_cache(cli, Some(home))?.join(PLUGIN_NAME))
+        }
     }
 }
 
@@ -2156,20 +2024,13 @@ fn newest_live_cached_version(plugin_cache_dir: &Path) -> Option<Version> {
         .max()
 }
 
-fn claude_plugin_cache_dir(home: &Path) -> PathBuf {
-    home.join(".claude")
-        .join("plugins")
-        .join("cache")
-        .join(MARKETPLACE_NAME)
-        .join(PLUGIN_NAME)
-}
-
-fn codex_plugin_cache_dir(home: &Path) -> PathBuf {
-    home.join(".codex")
-        .join("plugins")
-        .join("cache")
-        .join(MARKETPLACE_NAME)
-        .join(PLUGIN_NAME)
+fn marketplace_cache(cli: CliKind, home: Option<&Path>) -> Option<PathBuf> {
+    Some(
+        provider_marketplaces::profile_for(cli, home)?
+            .join("plugins")
+            .join("cache")
+            .join(MARKETPLACE_NAME),
+    )
 }
 
 fn locate_binary(cli: CliKind) -> (bool, Option<String>) {
@@ -2184,7 +2045,7 @@ fn locate_binary(cli: CliKind) -> (bool, Option<String>) {
 }
 
 fn copilot_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) -> CliStatus {
-    let profile = home.map(copilot_profile);
+    let profile = crate::runtime_paths::copilot_profile(home);
     let mut out = CliStatus {
         name: CliKind::Copilot.name(),
         binary_on_path: on_path,
@@ -2198,7 +2059,7 @@ fn copilot_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) 
         bundle_version: None,
         detection_fallback: None,
     };
-    if !on_path {
+    if !on_path || profile.is_none() {
         // CLI not present — fall back to fs check so we still report
         // install state from a prior run.
         copilot_fs_fallback(&mut out, profile.as_deref());
@@ -2435,20 +2296,23 @@ fn claude_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) -
 
 fn claude_fs_fallback(out: &mut CliStatus, home: Option<&Path>) {
     out.detection_fallback = Some("fs");
-    let Some(home) = home else { return };
+    let Some(profile) = provider_marketplaces::profile_for(CliKind::Claude, home) else {
+        return;
+    };
     // Mirrors AIAgentsViewModel.cpp _IsClaudeHookInstalled: marketplace
     // entry recorded by Claude AND a plugin install dir on disk.
-    let known_path = home
-        .join(".claude")
-        .join("plugins")
-        .join("known_marketplaces.json");
+    let known_path = profile.join("plugins").join("known_marketplaces.json");
     let marketplace_known = fs::read_to_string(&known_path)
         .map(|t| t.contains("\"wt-local\""))
         .unwrap_or(false);
     // Claude copies the plugin into ~/.claude/plugins/cache/<marketplace>/
     // <plugin>/<version>/ at install time; presence of any version dir is
     // a good fs-only "is installed" signal.
-    let plugin_cache_root = claude_plugin_cache_dir(home);
+    let plugin_cache_root = profile
+        .join("plugins")
+        .join("cache")
+        .join(MARKETPLACE_NAME)
+        .join(PLUGIN_NAME);
     let plugin_dir_exists = plugin_cache_root
         .read_dir()
         .map(|mut iter| iter.next().is_some())
@@ -2565,7 +2429,9 @@ fn populate_marketplace_path(out: &mut CliStatus, cli: CliKind, home: Option<&Pa
     }
     let Some(home) = home else { return };
     let info = match cli {
-        CliKind::Copilot => copilot_marketplace_info_in(&copilot_profile(home)),
+        CliKind::Copilot => copilot_profile(home)
+            .map(|profile| copilot_marketplace_info_in(&profile))
+            .unwrap_or_default(),
         CliKind::Claude => claude_marketplace_info(home),
         CliKind::Gemini => gemini_marketplace_info(home),
         CliKind::Codex => codex_marketplace_info(home),
@@ -2602,10 +2468,8 @@ fn copilot_marketplace_info_in(profile: &Path) -> MarketplaceInfo {
     copilot_marketplace_from_settings(&v)
 }
 
-fn copilot_profile(home: &Path) -> PathBuf {
-    std::env::var_os("COPILOT_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".copilot"))
+fn copilot_profile(home: &Path) -> Option<PathBuf> {
+    crate::runtime_paths::copilot_profile(Some(home))
 }
 
 fn copilot_marketplace_from_settings(settings: &Value) -> MarketplaceInfo {
@@ -2623,10 +2487,13 @@ fn copilot_marketplace_from_settings(settings: &Value) -> MarketplaceInfo {
 /// `wt-local` entry. The file is strict JSON in Claude Code 2.1.x, so
 /// no JSONC normalization is needed.
 fn claude_marketplace_info(home: &Path) -> MarketplaceInfo {
-    let known_path = home
-        .join(".claude")
-        .join("plugins")
-        .join("known_marketplaces.json");
+    provider_marketplaces::profile_for(CliKind::Claude, Some(home))
+        .map(|profile| claude_marketplace_info_at(&profile))
+        .unwrap_or_default()
+}
+
+fn claude_marketplace_info_at(profile: &Path) -> MarketplaceInfo {
+    let known_path = profile.join("plugins").join("known_marketplaces.json");
     let Ok(text) = fs::read_to_string(&known_path) else {
         return MarketplaceInfo::default();
     };
@@ -3091,8 +2958,9 @@ fn copilot_uninstall(home: Option<&Path>) -> CliUninstallResult {
         messages: Vec::new(),
     };
     let plugin_ref = format!("{}@{}", PLUGIN_NAME, MARKETPLACE_NAME);
+    let profile = crate::runtime_paths::copilot_profile(home);
 
-    if which::which("copilot").is_ok() {
+    if profile.is_some() && which::which("copilot").is_ok() {
         out.attempted = true;
         let cli_removed = spawn_step(
             &mut out.messages,
@@ -3100,85 +2968,71 @@ fn copilot_uninstall(home: Option<&Path>) -> CliUninstallResult {
             &["plugin", "uninstall", &plugin_ref],
             &["is not installed"],
         );
-        let config_clean = cleanup_copilot_plugin_config(home, &mut out.messages);
-        out.plugin_uninstalled = Some(cli_removed && config_clean);
-        // `--force`: marketplace removal would otherwise refuse if
-        // anything is still installed under it (e.g. previous step
-        // failed). Belt-and-braces.
+        out.plugin_uninstalled = Some(cli_removed);
+    } else {
+        out.messages
+            .push("Copilot CLI or its active profile is unavailable; skipped CLI steps".into());
+    }
+
+    check_legacy_uninstall(&mut out, profile.as_deref(), CliKind::Copilot);
+    if out.plugin_uninstalled == Some(true) {
         out.marketplace_removed = Some(spawn_step(
             &mut out.messages,
             "copilot",
-            &[
-                "plugin",
-                "marketplace",
-                "remove",
-                MARKETPLACE_NAME,
-                "--force",
-            ],
+            &["plugin", "marketplace", "remove", MARKETPLACE_NAME],
             &["is not registered"],
         ));
-    } else {
-        out.messages
-            .push("copilot CLI not on PATH; skipped CLI steps".into());
     }
-
-    out.staging_dir_removed = sweep_legacy_staging_dirs(&mut out.messages, CliKind::Copilot);
+    if out.plugin_uninstalled != Some(false) && out.marketplace_removed != Some(false) {
+        out.staging_dir_removed = sweep_legacy_staging_dirs(&mut out.messages, CliKind::Copilot);
+    }
     out
 }
 
-fn cleanup_copilot_plugin_config(home: Option<&Path>, messages: &mut Vec<String>) -> bool {
-    let Some(home) = home else {
-        messages.push("copilot config cleanup skipped: home directory unavailable".into());
-        return false;
-    };
-    let path = home.join(".copilot").join("config.json");
-    let text = match fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return true,
-        Err(error) => {
-            messages.push(format!("failed to read {}: {}", path.display(), error));
-            return false;
-        }
-    };
-    let mut config: Value = match serde_json::from_str(&strip_jsonc_line_comments(&text)) {
-        Ok(config) => config,
-        Err(error) => {
-            messages.push(format!("failed to parse {}: {}", path.display(), error));
-            return false;
-        }
-    };
-    let Some(entries) = config
-        .get_mut("installedPlugins")
-        .and_then(Value::as_array_mut)
-    else {
-        return true;
-    };
-    let before = entries.len();
-    entries.retain(|entry| {
-        entry.get("name").and_then(Value::as_str) != Some(PLUGIN_NAME)
-            || entry.get("marketplace").and_then(Value::as_str) != Some(MARKETPLACE_NAME)
+fn check_legacy_uninstall(out: &mut CliUninstallResult, profile: Option<&Path>, kind: CliKind) {
+    let remaining = profile.ok_or(()).and_then(|profile| match kind {
+        CliKind::Copilot => read_hook_config(&profile.join("config.json")).and_then(|config| {
+            let Some(config) = config else {
+                return Ok(false);
+            };
+            if !config.is_object() {
+                return Err(());
+            }
+            let Some(installed) = config.get("installedPlugins") else {
+                return Ok(false);
+            };
+            Ok(installed.as_array().ok_or(())?.iter().any(|entry| {
+                entry["name"] == PLUGIN_NAME && entry["marketplace"] == MARKETPLACE_NAME
+            }))
+        }),
+        CliKind::Claude => read_hook_config(&profile.join("settings.json")).and_then(|config| {
+            let Some(config) = config else {
+                return Ok(false);
+            };
+            if !config.is_object() || config.get("hooks").is_some_and(|hooks| !hooks.is_object()) {
+                return Err(());
+            }
+            Ok(has_legacy_claude_hooks(&config))
+        }),
+        _ => Err(()),
     });
-    if entries.len() == before {
-        return true;
-    }
-    let serialized = match serde_json::to_string_pretty(&config) {
-        Ok(serialized) => serialized,
-        Err(error) => {
-            messages.push(format!("failed to encode {}: {}", path.display(), error));
-            return false;
+    match remaining {
+        Ok(false) => {}
+        Ok(true) => {
+            out.plugin_uninstalled = Some(false);
+            out.messages.push(format!(
+                "{} still has legacy Intelligent Terminal hooks; provider uninstall did not clear them. Settings were left unchanged.",
+                kind.name()
+            ));
         }
-    };
-    if let Err(error) = fs::write(&path, serialized) {
-        messages.push(format!("failed to write {}: {}", path.display(), error));
-        return false;
+        Err(()) => {
+            out.plugin_uninstalled = Some(false);
+            out.messages.push(format!(
+                "Could not verify legacy {} hook cleanup in the active profile; settings were left unchanged.",
+                kind.name()
+            ));
+        }
     }
-    messages.push(format!(
-        "removed stale {}@{} entry from {}",
-        PLUGIN_NAME,
-        MARKETPLACE_NAME,
-        path.display()
-    ));
-    true
 }
 
 fn claude_uninstall(home: Option<&Path>) -> CliUninstallResult {
@@ -3191,8 +3045,9 @@ fn claude_uninstall(home: Option<&Path>) -> CliUninstallResult {
         messages: Vec::new(),
     };
     let plugin_ref = format!("{}@{}", PLUGIN_NAME, MARKETPLACE_NAME);
+    let profile = provider_marketplaces::profile_for(CliKind::Claude, home);
 
-    if which::which("claude").is_ok() {
+    if profile.is_some() && which::which("claude").is_ok() {
         out.attempted = true;
         out.plugin_uninstalled = Some(spawn_step(
             &mut out.messages,
@@ -3200,35 +3055,46 @@ fn claude_uninstall(home: Option<&Path>) -> CliUninstallResult {
             &["plugin", "uninstall", &plugin_ref],
             &[],
         ));
-        out.marketplace_removed = Some(spawn_step(
-            &mut out.messages,
-            "claude",
-            &["plugin", "marketplace", "remove", MARKETPLACE_NAME],
-            &[],
-        ));
     } else {
         out.messages
-            .push("claude CLI not on PATH; skipped CLI steps".into());
+            .push("Claude CLI or its active profile is unavailable; skipped CLI steps".into());
     }
 
-    out.staging_dir_removed = sweep_legacy_staging_dirs(&mut out.messages, CliKind::Claude);
-
-    // Belt-and-braces: clean up the legacy hooks block we may have
-    // written in pre-plugin-install builds. install_for_claude already
-    // does this on every startup, but uninstall should leave nothing
-    // behind either way.
-    if let Some(home) = home {
-        let settings_path = home.join(".claude").join("settings.json");
-        if let Err(e) = cleanup_legacy_claude_hooks(&settings_path) {
-            out.messages.push(format!(
-                "legacy hooks cleanup failed at {}: {}",
-                settings_path.display(),
-                e,
+    check_legacy_uninstall(&mut out, profile.as_deref(), CliKind::Claude);
+    if out.plugin_uninstalled == Some(true) {
+        let safe = run_plugin_cli_capture("claude", &["plugin", "list", "--json"])
+            .ok()
+            .filter(|outcome| outcome.success)
+            .is_some_and(|outcome| claude_catalog_has_no_plugins(&outcome.stdout));
+        if safe {
+            out.marketplace_removed = Some(spawn_step(
+                &mut out.messages,
+                "claude",
+                &["plugin", "marketplace", "remove", MARKETPLACE_NAME],
+                &[],
             ));
+        } else {
+            out.marketplace_removed = Some(false);
+            out.messages.push(
+                "Claude marketplace retained: dependent plugins could not be ruled out.".into(),
+            );
         }
     }
-
+    if out.plugin_uninstalled != Some(false) && out.marketplace_removed != Some(false) {
+        out.staging_dir_removed = sweep_legacy_staging_dirs(&mut out.messages, CliKind::Claude);
+    }
     out
+}
+
+fn claude_catalog_has_no_plugins(output: &str) -> bool {
+    serde_json::from_str::<Vec<Value>>(output).is_ok_and(|plugins| {
+        plugins.iter().all(|plugin| {
+            plugin["id"].as_str().is_some_and(|id| {
+                id.rsplit_once('@')
+                    .is_some_and(|(_, marketplace)| marketplace != MARKETPLACE_NAME)
+            })
+        })
+    })
 }
 
 fn gemini_uninstall(home: Option<&Path>) -> CliUninstallResult {
@@ -3490,12 +3356,7 @@ fn gemini_extension_dir(home: &Path) -> PathBuf {
 ///     short-lived first commit of #20 before the embedded fallback
 ///     was removed entirely.
 ///
-/// One entry is *active*: Claude's MSIX WindowsApps-workaround staging
-/// at `<localappdata>\IntelligentTerminal\hook-bundle-staging\claude\`
-/// (see [`maybe_stage_bundle_for_claude`]). Current wta builds rewrite
-/// it on every startup when running from a packaged install. Uninstall
-/// sweeps it so a clean uninstall doesn't leave the materialized copy
-/// behind.
+/// Servicing recognizes these exact retired locations but never rewrites their payload.
 fn legacy_staging_dirs(cli: CliKind) -> Vec<PathBuf> {
     // Staging copies are transient cache → the `LocalCache\Local` root.
     let Some(root) = crate::runtime_paths::intelligent_terminal_local_root() else {
@@ -3515,8 +3376,7 @@ fn legacy_staging_dirs(cli: CliKind) -> Vec<PathBuf> {
     }
     // #20-first-commit-style embedded-fallback materialization.
     dirs.push(root.join("hook-bundle-fallback").join(cli.dir_name()));
-    // Active WindowsApps-workaround staging (Claude and Codex only —
-    // Copilot and Gemini don't trip the `cpSync` EPERM that motivated this).
+    // Retired WindowsApps-workaround staging for Claude and Codex.
     if matches!(cli, CliKind::Claude | CliKind::Codex) {
         dirs.push(root.join(STAGING_SUBDIR).join(cli.dir_name()));
         // Pre-#124 staging lived under the `LocalState` root, before staging
@@ -3856,18 +3716,12 @@ fn home_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Directory name (under `%LOCALAPPDATA%\IntelligentTerminal\`) used to
-/// hold per-CLI staging copies of the wt-agent-hooks bundle. We only
-/// materialize into it when the resolved source lives under WindowsApps
-/// (see [`maybe_stage_bundle_for_claude`]); dev-tree and
-/// `WTA_HOOKS_BUNDLE_DIR` runs skip staging and hand the source path
-/// directly to the CLI.
+/// Existing Claude installation cache. Catalog maintenance never creates it.
 const STAGING_SUBDIR: &str = "hook-bundle-staging";
 
 /// True when `path` is under `…\WindowsApps\…` (any segment, any case).
 /// Used to detect MSIX-deployed bundle sources that trip Node.js's
-/// recursive `fs.cpSync` with `EPERM` (see the long-form rationale at
-/// the call site in `install_for_claude`).
+/// recursive `fs.cpSync` with `EPERM`.
 fn is_under_windows_apps(path: &Path) -> bool {
     let s = path.to_string_lossy();
     let lower = s.to_ascii_lowercase();
@@ -3877,44 +3731,39 @@ fn is_under_windows_apps(path: &Path) -> bool {
     lower.contains(r"\windowsapps\") || lower.contains("/windowsapps/")
 }
 
-/// If `source` is under WindowsApps, stage a copy into
-/// `%LOCALAPPDATA%\IntelligentTerminal\hook-bundle-staging\claude\`
-/// and return the staged path. Returns `None` when staging is unnecessary
-/// or fails (the caller falls back to `source`).
-///
-/// Idempotent: removes any stale staging directory first so MSIX upgrades
-/// (which bump the version segment in the package path) don't leave
-/// orphaned files behind.
-fn maybe_stage_bundle_for_claude(source: &Path) -> Option<PathBuf> {
-    if !is_under_windows_apps(source) {
-        return None;
+// The pre-existing Claude installer needs a readable source for recursive
+// copies. This is never called from the package maintenance command.
+fn prepare_claude_install(profile: &Path, bundle: &Path, install: bool) -> std::io::Result<()> {
+    let staged = is_under_windows_apps(bundle)
+        .then(crate::runtime_paths::intelligent_terminal_local_root)
+        .flatten()
+        .map(|root| root.join(STAGING_SUBDIR).join(CliKind::Claude.dir_name()));
+    let target = staged.as_deref().unwrap_or(bundle);
+    let target_matches = provider_marketplaces::claude_setup_source_is_safe(profile, target);
+    if !target_matches && !provider_marketplaces::claude_setup_source_is_safe(profile, bundle) {
+        return Err(std::io::Error::other(
+            "Claude marketplace points to a different source",
+        ));
     }
-    // Staging copy is transient cache → the `LocalCache\Local` root.
-    let root = crate::runtime_paths::intelligent_terminal_local_root()?;
-    let staged = root.join(STAGING_SUBDIR).join(CliKind::Claude.dir_name());
-    match restage_bundle_dir(source, &staged) {
-        Ok(()) => {
-            tracing::info!(
-                target: "agent_hooks",
-                source = %source.display(),
-                staged = %staged.display(),
-                "staged claude bundle out of WindowsApps to sidestep Node.js cpSync EPERM",
-            );
-            Some(staged)
-        }
-        Err(e) => {
-            tracing::warn!(
-                target: "agent_hooks",
-                err = %e,
-                source = %source.display(),
-                staged = %staged.display(),
-                "failed to stage claude bundle under LOCALAPPDATA; \
-                 falling back to WindowsApps source (claude plugin install \
-                 may fail with EPERM)",
-            );
-            None
-        }
+    if let Some(dir) = &staged {
+        restage_bundle_dir(bundle, dir)?;
     }
+    if install || !target_matches {
+        run_plugin_cli(
+            "claude",
+            &[
+                "plugin",
+                "marketplace",
+                "add",
+                &target.to_string_lossy(),
+                "--scope",
+                "user",
+            ],
+            "agent_hooks",
+            &[],
+        )?;
+    }
+    Ok(())
 }
 
 /// Recreate `dst` as a fresh, byte-identical copy of `src`. Removes any
@@ -3954,92 +3803,19 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Legacy settings.json cleanup
-// ---------------------------------------------------------------------------
-
-/// Strip wta-tagged entries from the top-level `hooks` block of
-/// `~/.claude/settings.json`. Pre-plugin-install wta builds wrote our
-/// hook entries directly into settings.json; once the plugin is
-/// installed via `claude plugin install`, leaving those entries in
-/// place would fire each event twice. Idempotent: no-op if there's
-/// nothing to clean.
-fn cleanup_legacy_claude_hooks(settings_path: &Path) -> std::io::Result<()> {
-    let text = match fs::read_to_string(settings_path) {
-        Ok(t) if !t.trim().is_empty() => t,
-        Ok(_) => return Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
-    };
-
-    let mut settings: Value = match serde_json::from_str(&text) {
-        Ok(v) => v,
-        Err(e) => {
-            tracing::warn!(
-                target: "agent_hooks",
-                err = %e,
-                path = %settings_path.display(),
-                "settings.json malformed; leaving untouched",
-            );
-            return Ok(());
-        }
-    };
-
-    let Some(root) = settings.as_object_mut() else {
-        return Ok(());
-    };
-    let Some(hooks) = root.get_mut("hooks") else {
-        return Ok(());
-    };
-    let Some(hooks_obj) = hooks.as_object_mut() else {
-        return Ok(());
-    };
-
-    let mut changed = false;
-    let event_names: Vec<String> = hooks_obj.keys().cloned().collect();
-    for event_name in event_names {
-        let Some(arr) = hooks_obj
-            .get_mut(&event_name)
-            .and_then(|v| v.as_array_mut())
-        else {
-            continue;
-        };
-        let before = arr.len();
-        arr.retain(|entry| !entry_is_wta_tagged(entry));
-        if arr.len() != before {
-            changed = true;
-        }
-        if arr.is_empty() {
-            hooks_obj.remove(&event_name);
-        }
-    }
-
-    // If the hooks object is now empty, remove it entirely so we don't
-    // leave behind a `"hooks": {}` artifact in the user's settings.
-    if hooks_obj.is_empty() {
-        root.remove("hooks");
-        changed = true;
-    }
-
-    if !changed {
-        return Ok(());
-    }
-
-    let serialized = serde_json::to_string_pretty(&settings)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-    fs::write(settings_path, serialized)?;
-    tracing::info!(
-        target: "agent_hooks",
-        path = %settings_path.display(),
-        "stripped legacy wta hooks block",
-    );
-    Ok(())
+/// Read-only identification of settings written before WTA used a plugin.
+fn has_legacy_claude_hooks(settings: &Value) -> bool {
+    settings["hooks"].as_object().is_some_and(|events| {
+        events.values().any(|entries| {
+            entries
+                .as_array()
+                .is_some_and(|entries| entries.iter().any(entry_is_wta_tagged))
+        })
+    })
 }
 
 /// True iff the entry was inserted by us (any nested `command` string
-/// references our bridge script or carries the WTA_TAG marker). Used by
-/// `cleanup_legacy_claude_hooks` to identify our own entries during
-/// migration off the direct-settings.json path.
+/// references our bridge script or carries the WTA_TAG marker).
 fn entry_is_wta_tagged(entry: &Value) -> bool {
     let Some(hooks) = entry.get("hooks").and_then(|h| h.as_array()) else {
         return false;
@@ -4179,19 +3955,16 @@ fn codex_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) ->
 
 fn codex_fs_fallback(out: &mut CliStatus, home: Option<&Path>) {
     out.detection_fallback = Some("fs");
-    let Some(home) = home else { return };
-    let cache_root = home
-        .join(".codex")
-        .join("plugins")
-        .join("cache")
-        .join(MARKETPLACE_NAME);
+    let Some(cache_root) = marketplace_cache(CliKind::Codex, home) else {
+        return;
+    };
 
     // Marketplace is "registered" if Codex created the per-marketplace
     // cache dir AND something is inside it. An empty leftover dir from
     // a prior remove should not count.
     out.marketplace_registered = dir_has_entries(&cache_root);
 
-    let plugin_root = codex_plugin_cache_dir(home);
+    let plugin_root = cache_root.join(PLUGIN_NAME);
     let installed = dir_has_entries(&plugin_root);
     out.plugin_installed = installed;
     out.plugin_enabled = installed; // Codex has no separate enable flag.
@@ -4217,11 +3990,9 @@ fn codex_marketplace_info(home: &Path) -> MarketplaceInfo {
         path: None,
         valid: false,
     };
-    let marketplace_path = home
-        .join(".codex")
-        .join("plugins")
-        .join("cache")
-        .join(MARKETPLACE_NAME);
+    let Some(marketplace_path) = marketplace_cache(CliKind::Codex, Some(home)) else {
+        return info;
+    };
     if marketplace_path.is_dir() {
         info.path = Some(marketplace_path.to_string_lossy().into_owned());
         info.valid = true;
@@ -4239,18 +4010,17 @@ fn uninstall_for_codex(home: Option<&Path>) -> CliUninstallResult {
         messages: Vec::new(),
     };
 
-    let Some(home) = home else {
+    let Some(codex_dir) = provider_marketplaces::profile_for(CliKind::Codex, home) else {
         result
             .messages
-            .push("home path not provided; skipping".into());
+            .push("Codex profile unavailable; skipping".into());
         return result;
     };
 
-    let codex_dir = home.join(".codex");
     if !codex_dir.is_dir() {
         result
             .messages
-            .push("skipped: no ~/.codex directory".to_string());
+            .push("skipped: no Codex profile directory".to_string());
         return result;
     }
     result.attempted = true;
@@ -4881,34 +4651,23 @@ fn decide_upgrade(
 
 /// The directory a CLI's `wt-local` registration is expected to name.
 ///
-/// Usually the resolved bundle itself. Claude and Codex re-stage a bundle
-/// that lives under WindowsApps before handing it to the CLI
-/// (`maybe_stage_bundle_for_claude` / `maybe_stage_bundle_for_codex`), so a
-/// packaged install is legitimately registered against the staging copy.
-/// Comparing those against the bundle alone would read every packaged
-/// registration as moved and reinstall on each upgrade check.
-///
-/// Staging is best-effort at install time and falls back to the original
-/// path, so the bundle itself stays acceptable: callers use
-/// [`path_under_dir`], and a registration naming the bundle is rejected only
-/// when staging actually produced a usable copy — see
-/// [`staged_bundle_is_usable`], which is what keeps a failed staging attempt
-/// from making a correct registration look moved.
+/// Do not repeatedly upgrade a healthy Claude registration using the existing
+/// installation workaround. A registration against the package itself wins.
 fn expected_registration_dir(cli: CliKind, bundle_dir: &Path) -> PathBuf {
-    if !matches!(cli, CliKind::Claude | CliKind::Codex) || !is_under_windows_apps(bundle_dir) {
-        return bundle_dir.to_path_buf();
-    }
-    match crate::runtime_paths::intelligent_terminal_local_root() {
-        Some(root) => {
+    if cli == CliKind::Claude && is_under_windows_apps(bundle_dir) {
+        if let (Some(root), Some(profile)) = (
+            crate::runtime_paths::intelligent_terminal_local_root(),
+            provider_marketplaces::profile_for(cli, home_dir().as_deref()),
+        ) {
             let staged = root.join(STAGING_SUBDIR).join(cli.dir_name());
-            if staged_bundle_is_usable(cli, &staged) {
-                staged
-            } else {
-                bundle_dir.to_path_buf()
+            if staged_bundle_is_usable(cli, &staged)
+                && provider_marketplaces::claude_setup_source_is_safe(&profile, &staged)
+            {
+                return staged;
             }
         }
-        None => bundle_dir.to_path_buf(),
     }
+    bundle_dir.to_path_buf()
 }
 
 /// True when `path` resolves under (or equals) `dir`.
@@ -4929,102 +4688,6 @@ fn path_under_dir(path: &Path, dir: &Path) -> bool {
         cur = c.parent();
     }
     false
-}
-
-// ---- Claude marketplace cleanup ------------------------------------------
-
-/// Rewrites
-/// the `wt-local` entry in `~/.claude/plugins/known_marketplaces.json`
-/// when its registered `source.path` (and the parallel `installLocation`,
-/// if present) no longer points at the current bundle. Idempotent: when
-/// the file or entry is missing, or the path already matches, no-op.
-///
-/// Returns `Ok(())` on success or no-op. Logs warnings on JSON / IO
-/// failures and continues without erroring so the caller can proceed
-/// with the `plugin update` anyway.
-fn cleanup_stale_claude_marketplace(
-    known_path: &Path,
-    expected_source: &Path,
-) -> std::io::Result<()> {
-    let text = match fs::read_to_string(known_path) {
-        Ok(t) if !t.trim().is_empty() => t,
-        Ok(_) => return Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
-    };
-
-    let mut settings: Value = match serde_json::from_str(&text) {
-        Ok(v) => v,
-        Err(e) => {
-            tracing::warn!(
-                target: "agent_hooks",
-                err = %e,
-                path = %known_path.display(),
-                "known_marketplaces.json malformed; leaving untouched",
-            );
-            return Ok(());
-        }
-    };
-
-    let expected_str = expected_source.to_string_lossy().into_owned();
-    let mut changed = false;
-    let mut old_path = String::new();
-
-    {
-        let Some(root) = settings.as_object_mut() else {
-            return Ok(());
-        };
-        let Some(entry) = root
-            .get_mut(MARKETPLACE_NAME)
-            .and_then(|v| v.as_object_mut())
-        else {
-            return Ok(());
-        };
-        if let Some(source) = entry.get_mut("source").and_then(|v| v.as_object_mut()) {
-            if source.get("source").and_then(|v| v.as_str()) == Some("directory") {
-                let current = source
-                    .get("path")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                if !paths_equivalent(Path::new(&current), expected_source) {
-                    source.insert("path".to_string(), Value::String(expected_str.clone()));
-                    old_path = current;
-                    changed = true;
-                }
-            }
-        }
-        // `installLocation` is recorded as a sibling string field at the
-        // entry level (per the test fixture in this file). Keep it in
-        // lockstep with `source.path` for forward compatibility — Claude
-        // re-reads this during plugin resolution and an inconsistent pair
-        // could trip path-validation logic in future versions.
-        if let Some(install_loc) = entry.get("installLocation").and_then(|v| v.as_str()) {
-            if !paths_equivalent(Path::new(install_loc), expected_source) {
-                entry.insert(
-                    "installLocation".to_string(),
-                    Value::String(expected_str.clone()),
-                );
-                changed = true;
-            }
-        }
-    }
-
-    if !changed {
-        return Ok(());
-    }
-
-    let serialized = serde_json::to_string_pretty(&settings)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-    fs::write(known_path, serialized)?;
-    tracing::info!(
-        target: "agent_hooks",
-        path = %known_path.display(),
-        old = %old_path,
-        new = %expected_str,
-        "rewrote stale wt-local marketplace path (claude)",
-    );
-    Ok(())
 }
 
 /// Read the version of the hook plugin a CLI currently has installed.
@@ -5051,7 +4714,10 @@ pub fn installed_plugin_version(cli_name: &str) -> Option<String> {
 /// Per-CLI dispatch for reading installed-plugin state.
 fn probe_installed(cli: CliKind, home: &Path) -> InstalledProbe {
     match cli {
-        CliKind::Copilot => read_installed_copilot_any_in(&copilot_profile(home)),
+        CliKind::Copilot => match copilot_profile(home) {
+            Some(profile) => read_installed_copilot_any_in(&profile),
+            None => Ok(None),
+        },
         CliKind::Claude => {
             // `claude plugin list --json` requires the CLI on PATH; if
             // it isn't, treat as "not installed" rather than spawning.
@@ -5186,7 +4852,10 @@ fn upgrade_copilot(home: &Path) -> bool {
         tracing::warn!(target: "copilot_hooks", "bundle unresolvable; cannot upgrade");
         return false;
     };
-    let registration = copilot_marketplace_info_in(&copilot_profile(home));
+    let Some(profile) = copilot_profile(home) else {
+        return false;
+    };
+    let registration = copilot_marketplace_info_in(&profile);
     if !registration.valid
         || !registration
             .path
@@ -5224,21 +4893,12 @@ fn upgrade_claude(home: &Path) -> bool {
         tracing::warn!(target: "agent_hooks", "claude bundle unresolvable; cannot upgrade");
         return false;
     };
-    // Re-stage if bundle lives under WindowsApps; the staged path is
-    // what we'll rewrite into known_marketplaces.json below.
-    let staged = maybe_stage_bundle_for_claude(&bundle_dir);
-    let expected_source = staged.as_deref().unwrap_or(&bundle_dir);
-
-    let known_path = home
-        .join(".claude")
-        .join("plugins")
-        .join("known_marketplaces.json");
-    if let Err(e) = cleanup_stale_claude_marketplace(&known_path, expected_source) {
-        tracing::warn!(
-            target: "agent_hooks",
-            err = %e,
-            "cleanup_stale_claude_marketplace failed; continuing",
-        );
+    let Some(profile) = provider_marketplaces::profile_for(CliKind::Claude, Some(home)) else {
+        return false;
+    };
+    if let Err(error) = prepare_claude_install(&profile, &bundle_dir, false) {
+        tracing::warn!(target: "agent_hooks", %error, "Claude plugin preparation failed");
+        return false;
     }
 
     let plugin_ref = format!("{}@{}", PLUGIN_NAME, MARKETPLACE_NAME);
@@ -5261,36 +4921,18 @@ fn upgrade_claude(home: &Path) -> bool {
     }
 }
 
-/// Codex reconciliation upgrade: reinstall the plugin in place. Codex has no
-/// `plugin update` subcommand and `marketplace upgrade` only refreshes
-/// Git marketplaces (not the local `wt-local` marketplace), so we
-/// re-run the same uninstall + install flow used at first-run.
-///
-/// Trust hashes recorded in `~/.codex/config.toml` normally survive the
-/// reinstall while hook commands stay unchanged. Bundle 0.1.5 intentionally
-/// changed them from PowerShell to `wtcli agent-hook`, so existing users must
-/// approve the new native commands once through `/hooks`.
-fn upgrade_codex(home: &Path) -> bool {
-    // 1. Uninstall — `uninstall_for_codex` already tolerates
-    //    "not installed" / "not registered" idempotency, so it's safe
-    //    to call against a partial install state.
-    let result = uninstall_for_codex(Some(home));
-    for msg in &result.messages {
-        tracing::debug!(
-            target: "agent_hooks",
-            cli = "codex",
-            msg = %msg,
-            "codex pre-upgrade uninstall step",
-        );
-    }
-    if !result.succeeded() {
+/// Codex `plugin add` updates an existing cache without uninstalling it.
+/// This runs only from the ordinary authorized hook upgrade path, not catalog
+/// maintenance, and must not re-enable a disabled plugin.
+fn upgrade_codex(_home: &Path) -> bool {
+    let Some(bundle) = bundle::resolve_cli_dir(CliKind::Codex) else {
+        return false;
+    };
+    if !provider_marketplaces::codex_upgrade_ready(&bundle) {
         return false;
     }
-
-    // 2. Reinstall pointing at the current bundle dir. Reuse the
-    //    existing install flow so we pick up the WindowsApps staging
-    //    and `already registered` tolerance handling.
-    install_for_codex(home).installed()
+    let plugin_ref = format!("{PLUGIN_NAME}@{MARKETPLACE_NAME}");
+    run_plugin_cli("codex", &["plugin", "add", &plugin_ref], "agent_hooks", &[]).is_ok()
 }
 
 fn upgrade_gemini_in_place() -> bool {

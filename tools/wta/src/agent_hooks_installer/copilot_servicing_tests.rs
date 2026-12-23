@@ -2,6 +2,31 @@
 // Licensed under the MIT license.
 
 use super::*;
+
+#[tokio::test]
+async fn copied_opt_out_without_live_enablement_never_starts_provider() {
+    let fixture =
+        Fixture(std::env::temp_dir().join(format!("wta-copilot-legacy-{}", uuid::Uuid::new_v4())));
+    fs::create_dir_all(&fixture.0).unwrap();
+    let settings = fixture.0.join("settings.json");
+    let prior = fixture.0.join("deleted-a");
+    let replacement = fixture.0.join("b");
+    let raw = json!({"extraKnownMarketplaces":{"wt-local":{"source":{"source":"directory","path":prior}}}});
+    fs::write(&settings, raw.to_string()).unwrap();
+    fs::write(fixture.0.join("config.json"), json!({"installedPlugins":[{"name":PLUGIN_NAME,"marketplace":MARKETPLACE_NAME,"enabled":false}]}).to_string()).unwrap();
+    let old = read_user_map(&settings).unwrap();
+    assert!(!repair_with_provider(
+        Command::new(fixture.0.join("must-not-start.exe")),
+        &settings,
+        &replacement,
+        &old,
+        |_| true,
+        || true
+    )
+    .await
+    .unwrap());
+    assert_eq!(read_value(&settings), Some(raw));
+}
 use std::{fs, path::PathBuf, process::Stdio, time::Duration};
 use tokio::process::Command;
 

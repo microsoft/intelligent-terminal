@@ -15,7 +15,7 @@ use windows_sys::Win32::{
     },
 };
 
-use super::{paths_equivalent, MARKETPLACE_NAME, PLUGIN_NAME};
+use super::{paths_equivalent, CliKind, MARKETPLACE_NAME, PLUGIN_NAME};
 
 const FAMILY: &str = "Microsoft.IntelligentTerminal_8wekyb3d8bbwe";
 const BUNDLE: &str = r"wt-agent-hooks\copilot";
@@ -102,6 +102,10 @@ impl CopilotPackage {
     }
 
     pub(super) fn owns_older_catalog(&self, path: &Path) -> bool {
+        self.owns_older_provider_catalog(CliKind::Copilot, path)
+    }
+
+    pub(super) fn owns_older_provider_catalog(&self, cli: CliKind, path: &Path) -> bool {
         let Some(old_root) = path.parent().and_then(Path::parent) else {
             return false;
         };
@@ -112,12 +116,49 @@ impl CopilotPackage {
             .parent()
             .zip(self.root.parent())
             .is_some_and(|(old, current)| paths_equivalent(old, current))
-            && paths_equivalent(path, &old_root.join(BUNDLE))
+            && paths_equivalent(path, &old_root.join("wt-agent-hooks").join(cli.dir_name()))
             && old_root
                 .file_name()
                 .and_then(|name| name.to_str())
                 .and_then(package_version)
                 .is_some_and(|version| version < self.version)
+    }
+
+    pub(super) fn catalog_for(&self, cli: CliKind) -> Option<PathBuf> {
+        let bundle = self.root.join("wt-agent-hooks").join(cli.dir_name());
+        let (market, plugin_meta, source_key) = match cli {
+            CliKind::Claude => (
+                r".claude-plugin\marketplace.json",
+                r".claude-plugin\plugin.json",
+                "source",
+            ),
+            CliKind::Codex => (
+                r".agents\plugins\marketplace.json",
+                r".codex-plugin\plugin.json",
+                "path",
+            ),
+            _ => return None,
+        };
+        let manifest = read_value(&bundle.join(market))?;
+        let plugin = bundle.join(PLUGIN_NAME);
+        let metadata = read_value(&plugin.join(plugin_meta))?;
+        let hooks = read_value(&plugin.join(r"hooks\hooks.json"))?;
+        let listed = manifest["plugins"].as_array()?.iter().any(|entry| {
+            let source = if source_key == "source" {
+                &entry["source"]
+            } else {
+                &entry["source"]["path"]
+            };
+            entry["name"].as_str() == Some(PLUGIN_NAME)
+                && source.as_str() == Some("./wt-agent-hooks")
+        });
+        (listed
+            && manifest["name"].as_str() == Some(MARKETPLACE_NAME)
+            && metadata["name"].as_str() == Some(PLUGIN_NAME)
+            && hooks["hooks"]
+                .as_object()
+                .is_some_and(|hooks| !hooks.is_empty()))
+        .then_some(bundle)
     }
 }
 

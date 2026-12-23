@@ -5097,20 +5097,20 @@ pub async fn run_master_mode(config: MasterConfig, pipe_name: String) -> Result<
         "=== wta-master starting ==="
     );
 
-    let repair_copilot = normalize_allowed_agent_ids(&config.allowed_agent_ids)
-        .is_none_or(|allowed| allowed.contains("copilot"));
+    let allowed_marketplaces = normalize_allowed_agent_ids(&config.allowed_agent_ids);
     let setup_hooks = config.session_management_enabled;
     let (repair_lifetime, repair_cancel) = tokio::sync::watch::channel(());
-    if repair_copilot || setup_hooks {
+    if setup_hooks || allowed_marketplaces.as_ref().is_none_or(|allowed| {
+        ["copilot", "claude", "codex"].into_iter().any(|id| allowed.contains(id))
+    }) {
         // Packaged catalog maintenance is independent of Sessions. Keep it
         // and the existing authorized setup off the ACP startup path.
         tokio::task::spawn_blocking(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                if repair_copilot {
-                    crate::agent_hooks_installer::repair_copilot_marketplace_on_startup(
-                        repair_cancel.clone(),
-                    );
-                }
+                crate::agent_hooks_installer::refresh_marketplaces(
+                    |kind| allowed_marketplaces.as_ref().is_none_or(|ids| ids.contains(kind.name())),
+                    Some(repair_cancel.clone()),
+                );
                 (setup_hooks && repair_cancel.has_changed().is_ok()).then(|| {
                     crate::agent_hooks_installer::reconcile_agent_hooks(
                         crate::agent_hooks_installer::CliScope::All,

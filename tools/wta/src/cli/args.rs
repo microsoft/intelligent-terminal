@@ -642,7 +642,7 @@ impl SessionsOriginArg {
 #[derive(Subcommand, Debug)]
 pub(crate) enum HooksAction {
     #[command(hide = true)]
-    RefreshCopilotMarketplace,
+    RefreshMarketplaces,
     /// Ensure the wt-agent-hooks bridge is installed and current. Reconciles
     /// all supported CLIs by default, or a single CLI with `--cli`. Use
     /// `--force` to bypass version checks, while still respecting disabled hooks. With
