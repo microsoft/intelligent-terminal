@@ -94,7 +94,7 @@ winget install --id Microsoft.IntelligentTerminal -e
 
 1. On first launch, choose your agent. Intelligent Terminal auto-detects several [ACP-compatible](https://agentclientprotocol.com/get-started/agents) agents on your machine (Copilot/Claude/Codex/Gemini/OpenCode/Antigravity). If no agents are found, it defaults to GitHub Copilot CLI and installs it for you via WinGet.
 2. Use your agent's default service and sign in if prompted, or [connect a local model or hosted endpoint](./doc/local-models.md). For GitHub Copilot Enterprise, press <kbd>E</kbd> at the sign-in prompt and enter your enterprise host (for example, `your-org.ghe.com`); the last host you used is remembered.
-3. Ask about your shell output in the [agent pane](#agent-pane). When a command suggestion appears, choose whether to run it, copy it into your shell, or dismiss it. [Try diagnosing a failed command](./doc/local-models.md#diagnose-the-missing-column).
+3. Ask about your shell output in the [agent pane](#agent-pane). When a command suggestion appears, choose whether to run it, copy it into your shell, or dismiss it. [Try a suggested fix with a local model](./doc/local-models.md#check-that-your-local-model-can-help).
 
 > [!TIP]
 > If you see "running scripts is disabled on this system" or an `UnauthorizedAccess` error in PowerShell, your execution policy is blocking your profile and Intelligent Terminal can't initialize shell integration. Run:

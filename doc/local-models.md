@@ -1,9 +1,8 @@
 # Use a local model for shell help and coding
 
 Your build report has a `duration_ms` column. PowerShell says it doesn't exist.
-Ask the agent pane to explain the error without pasting the output, then have
-it write a function that finds slow build steps. You'll run the function on
-the same data in the same shell.
+Let Intelligent Terminal send the failed command to your local model for a
+suggested fix, then turn the fix into a function that finds slow build steps.
 
 ![PowerShell cannot find duration_ms. The local model identifies semicolons and totals 11,000 ms. PowerShell confirms 11000.](images/local-model-csv-check.png)
 
@@ -11,7 +10,7 @@ These excerpts show a direct request to `qwen3:0.6b` through Ollama's local
 API and a check in PowerShell. The walkthrough below uses the agent pane
 instead, with a model that supports coding tools.
 
-Already connected a local model? [Try the build report](#diagnose-the-missing-column).
+Already connected a local model? [Try an automatic fix](#check-that-your-local-model-can-help).
 
 ## Connect a local model
 
@@ -84,29 +83,29 @@ For example, [Ollama can launch Claude Code and Codex directly](#already-using-a
 **Keep this exercise in the same pane:** a task
 delegated to another tab can use a different model.
 
-## Diagnose the missing column
+## Check that your local model can help
 
-Paste both lines into PowerShell. The error is intentional.
+In **Settings > Agents > Error detection**, choose **Detect and fix errors**.
+With [shell integration enabled](configuring-shell-integration-autofix.md#enabling-shell-integration),
+run these two lines in PowerShell. The second command intentionally fails.
 
 ```powershell
 $rows = 'name;duration_ms', 'build;4200', 'tests;6800'
-$rows | ConvertFrom-Csv | Select-Object -ExpandProperty duration_ms
+$rows | ConvertFrom-Csv | Select-Object -ExpandProperty duration_ms -ErrorAction Stop | Measure-Object -Sum
 ```
 
-When you see `Property "duration_ms" cannot be found`, switch back to the
-agent pane with <kbd>Ctrl+Shift+I</kbd> and ask:
+When PowerShell reports `Property "duration_ms" cannot be found`, Intelligent
+Terminal sends the error context to the agent for a suggestion. You don't
+need to type a prompt. Open the agent pane to review the suggested fix.
+Look for `-Delimiter ';'`, then run the corrected command in the same shell,
+where `$rows` is still available. You should get a sum of **11,000 ms**.
 
-> The column is right there. Why can't PowerShell find it? Show me how to
-> total the durations using `$rows`. Don't run anything.
-
-Review the suggestion and run it in the original shell. You should get
-**11,000 ms**. The report uses semicolons, so `ConvertFrom-Csv` needs
-`-Delimiter ';'`. The agent can see the command you typed; the shell still
-holds `$rows`.
+If you prefer the default **Detect errors** mode, press <kbd>Ctrl+Alt+.</kbd>
+after the error to request a suggestion with the same context.
 
 **Did the request reach your server?** Check its log for a successful
-`POST /v1/chat/completions` at the time you asked. A loaded model or a reply
-alone doesn't tell you where the request went.
+`POST /v1/chat/completions` when the error was analyzed. A reply alone
+doesn't tell you where the request went.
 
 ## Turn the fix into a reusable function
 
