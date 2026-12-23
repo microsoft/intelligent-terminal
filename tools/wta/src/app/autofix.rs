@@ -205,9 +205,9 @@ impl App {
         let target_tab_id = match notification.tab_id.clone() {
             Some(t) => t,
             None => {
+                observe_startup(StartupStage::FixMissingOwner);
                 tracing::warn!(
                     target: "autofix",
-                    pane_id = %notification.pane_id,
                     "dropping autofix: notification missing tab_id (older WT build?)",
                 );
                 return;
@@ -226,11 +226,15 @@ impl App {
                     .is_some_and(|tab| tab.prompt_queue.paused))
         {
             self.tab_mut(&target_tab_id).autofix.detected_request_id = None;
+            observe_startup(if self.autofix_enabled {
+                StartupStage::FixDetectedPaused
+            } else {
+                StartupStage::FixDetectedDisabled
+            });
             tracing::info!(
                 target: "autofix",
-                pane_id = %notification.pane_id,
-                tab_id = %target_tab_id,
-                "auto-suggest off — surfacing Detected pill, no LLM call",
+                pane_alias = crate::diagnostics::test_alias(&notification.pane_id).as_deref(),
+                "surfacing Detected pill, no LLM call",
             );
             // D-driven: PowerShell will emit an immediate echo A within
             // ~1ms. Arm the gate so it gets consumed rather than
@@ -383,9 +387,6 @@ impl App {
         {
             tracing::debug!(
                 target: "autofix",
-                requested_pane_id,
-                requested_tab_id,
-                active_tab,
                 "ignoring detected Autofix action: target is missing or tab does not match"
             );
             return;
@@ -396,11 +397,9 @@ impl App {
             AutofixBarSnapshot::Detected {
                 pane_id, summary, ..
             } if pane_id == requested_pane_id => (pane_id, summary),
-            other => {
+            _ => {
                 tracing::info!(
                     target: "autofix",
-                    requested_pane_id,
-                    state = ?other,
                     "autofix_execute_from_detected: no matching Detected pane — ignoring",
                 );
                 return;
@@ -423,8 +422,7 @@ impl App {
                     .iter()
                     .any(|entry| entry.submission.id == request_id)
         }) {
-            tracing::debug!(target: "autofix", request_id = ?tab.autofix.detected_request_id,
-                requested_pane_id, "diagnostic activation already accepted");
+            tracing::debug!(target: "autofix", "diagnostic activation already accepted");
             return;
         }
         let notification = WtNotification {
@@ -441,7 +439,7 @@ impl App {
     pub(super) fn handle_autofix_execute_request(&mut self, requested_pane_id: &str) {
         let active_tab = self.active_tab_key().to_string();
         let active_armed = self.current_tab().autofix.pane_id.clone();
-        tracing::info!(target: "autofix", requested_pane = %requested_pane_id, armed_pane = ?active_armed, has_recs = self.current_tab().turn.recommendations().is_some(), "autofix_execute received");
+        tracing::info!(target: "autofix", has_recs = self.current_tab().turn.recommendations().is_some(), "autofix_execute received");
         // Only execute if the active tab's armed pane matches the request.
         // The bar always reflects the active tab, so the click must target
         // it. The pane_id check prevents a stale UI click from running

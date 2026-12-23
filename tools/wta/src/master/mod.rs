@@ -2747,7 +2747,6 @@ impl MasterClient {
                     tracing::info!(
                         target: "master",
                         op = "request_permission",
-                        session_id = ?sid,
                         "orphan session permission request answered with Cancelled"
                     );
                     return Ok(acp::schema::v1::RequestPermissionResponse::new(
@@ -2761,7 +2760,6 @@ impl MasterClient {
             step = "agent→helper",
             op = "request_permission",
             helper_id = ?helper_id,
-            session_id = ?sid,
             "forwarding permission request to helper"
         );
         if let Some(agent_instance_id) = self.agent_instance_id {
@@ -2781,8 +2779,7 @@ impl MasterClient {
                 target: "master",
                 op = "request_permission",
                 helper_id = ?helper_id,
-                session_id = ?sid,
-                error = %e,
+                error_code = ?e.code,
                 "helper returned error for permission request"
             );
         }

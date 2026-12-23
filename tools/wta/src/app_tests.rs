@@ -24054,6 +24054,10 @@ fn pending_permission_hides_slash_autocomplete_until_queue_is_empty() {
         .push_back(perm_with("SECOND_PERMISSION"));
 
     let first_pending = render_to_text(&mut app, 80, 7);
+    assert_eq!(
+        app.interaction_layout,
+        Some(StartupStage::ApprovalSuppressedMenu)
+    );
     assert!(
         first_pending.contains("FIRST_PERMISSION") || first_pending.contains("Y/N"),
         "the short pane must keep the approval prompt or its compact hint visible; rendered:\n{first_pending}"
@@ -24071,6 +24075,10 @@ fn pending_permission_hides_slash_autocomplete_until_queue_is_empty() {
     app.handle_key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
     assert_eq!(app.current_tab().permission.len(), 1);
     let second_pending = render_to_text(&mut app, 80, 7);
+    assert_eq!(
+        app.interaction_layout,
+        Some(StartupStage::ApprovalSuppressedMenu)
+    );
     assert!(
         !second_pending.contains("/help"),
         "autocomplete must stay hidden until the last permission is resolved; rendered:\n{second_pending}"
@@ -24084,6 +24092,7 @@ fn pending_permission_hides_slash_autocomplete_until_queue_is_empty() {
     app.handle_key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
     assert!(app.current_tab().permission.is_empty());
     let after_resolution = render_to_text(&mut app, 80, 7);
+    assert_eq!(app.interaction_layout, Some(StartupStage::MenuRendered));
     assert!(
         after_resolution.contains("/help"),
         "slash autocomplete must return after the permission queue clears; rendered:\n{after_resolution}"
@@ -31664,6 +31673,24 @@ mod five_file_projection_requirements {
                     .is_err());
             }
         }
+    }
+
+    #[test]
+    fn escape_dismisses_banner_before_fix_card() {
+        let mut app = test_app();
+        let (proposal_id, mut final_rx) = stage_error_fix_telemetry_proposal(&mut app, false);
+        assert!(app.commit_terminal_action_proposal(&proposal_id));
+        app.show_notification_banner = true;
+        key(&mut app, KeyCode::Esc);
+        assert!(!app.show_notification_banner);
+        assert!(app.current_tab().turn.recommendations().is_some());
+        assert!(final_rx.try_recv().is_err());
+        key(&mut app, KeyCode::Esc);
+        assert!(app.current_tab().turn.recommendations().is_none());
+        assert_eq!(
+            final_rx.try_recv().unwrap(),
+            crate::agent_tools::action_proposal::channel::ProposalFinalStatus::Cancelled
+        );
     }
 
     #[test]

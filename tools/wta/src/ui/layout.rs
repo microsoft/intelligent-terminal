@@ -1,4 +1,5 @@
 use crate::app::{App, AppMode, View, DEFAULT_TAB_ID};
+use crate::diagnostics::startup::Stage;
 use ratatui::prelude::*;
 
 use super::config_popup;
@@ -20,6 +21,7 @@ fn render_content(frame: &mut Frame, app: &mut App) {
     app.input_dialog_area = None;
     app.queue_control_hits.clear();
     app.recommendation_rendered = false;
+    app.interaction_layout = None;
 
     // Auth mode: show auth screen above the input box
     if app.mode == AppMode::Auth {
@@ -240,6 +242,13 @@ fn render_content(frame: &mut Frame, app: &mut App) {
     app.recommendation_rendered = recommendation_area.is_some();
     if !app.current_tab().permission.is_empty() {
         permission::render(frame, app, h_perm[1]);
+        app.interaction_layout = Some(if h_perm[1].is_empty() {
+            Stage::ApprovalNoSpace
+        } else if app.command_popup_visible() {
+            Stage::ApprovalSuppressedMenu
+        } else {
+            Stage::ApprovalRendered
+        });
     }
 
     if panel_layout.hint_height > 0 {
@@ -293,6 +302,9 @@ fn render_content(frame: &mut Frame, app: &mut App) {
     if app.current_tab().permission.is_empty() {
         if let Some(popup_state) = app.command_popup_state() {
             let popup_area = command_popup::render_popup(frame, popup_state, input_area);
+            if popup_area.is_some() {
+                app.interaction_layout = Some(Stage::MenuRendered);
+            }
             if recommendation_area
                 .zip(popup_area)
                 .is_some_and(|(card, popup)| card.intersects(popup))

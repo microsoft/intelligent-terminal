@@ -113,6 +113,35 @@ pub(crate) enum Stage {
     HooksAborted,
     HookCheck,
     HooksObserverLimit,
+    FixMissingOwner,
+    FixDetectedDisabled,
+    FixDetectedPaused,
+    FixManual,
+    FixAutomatic,
+    FixConnectionUnavailable,
+    FixQueueFull,
+    FixCapturePending,
+    FixCaptureReplaced,
+    FixCaptureStale,
+    FixCaptureFailed,
+    FixQueued,
+    FixDispatchFailed,
+    FixDispatched,
+    FixArmed,
+    FixRendered,
+    FixHidden,
+    FixDismissed,
+    EscapeBanner,
+    EscapeHistory,
+    EscapeHelp,
+    EscapePermission,
+    EscapeTurn,
+    MenuRendered,
+    ApprovalRendered,
+    ApprovalSuppressedMenu,
+    ApprovalNoSpace,
+    DetectionRestored,
+    InteractionCleared,
 }
 
 static HELPER: OnceLock<Uuid> = OnceLock::new();
@@ -303,6 +332,14 @@ pub(super) fn encode(channels: &[Channel], out: &mut Vec<u8>) -> Result<(usize, 
             >::new(tag - 1))?;
             let operation = (word >> 16) as u16;
             let attempt = (word >> 8) as u8;
+            if (Stage::FixMissingOwner as u32..=Stage::InteractionCleared as u32)
+                .contains(&(tag - 1))
+            {
+                ensure!(
+                    operation == 0 && attempt == 0,
+                    "invalid interaction metadata"
+                );
+            }
             if stage == Stage::HookCheck {
                 ensure!(attempt == 0, "unexpected hook attempt");
                 let row = super::hooks::decode(operation, helper, word >> 32)?;
@@ -404,6 +441,10 @@ mod tests {
         assert!(encode(std::slice::from_ref(&channel), &mut out).is_err());
         channel.words[0] |= 1 << 16;
         assert!(encode(std::slice::from_ref(&channel), &mut out).is_ok());
+        for bits in [1 << 16, 1 << 8] {
+            channel.words[0] = bits | (Stage::EscapeTurn as u64 + 1);
+            assert!(encode(std::slice::from_ref(&channel), &mut out).is_err());
+        }
         channel.words[0] = (1 << 16) | (Stage::HelperPromptSending as u64 + 1);
         assert!(encode(&[channel], &mut out).is_err());
     }

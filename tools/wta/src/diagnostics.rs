@@ -198,7 +198,7 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
     let count =
         records.len() + startup_count + snapshot.sidebar.events.len() + provider.events.len();
     let manifest = serde_json::json!({
-        "schemaVersion": 6,
+        "schemaVersion": 7,
         "provider": provider,
         "sidebar": snapshot.sidebar,
         "firstRun": snapshot.first_run.encode()?,
@@ -209,10 +209,11 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
         "startupMissingRecords": missing,
         "evictedHelpers": snapshot.evicted,
         "helpersWithoutStart": unavailable,
-        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts", "masterHookReconciliation", "hookBridgeDrops"],
+        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts", "masterHookReconciliation", "hookBridgeDrops", "autoFix", "approvalLayout"],
         "notCovered": ["accountState", "agentInput", "sessionContents", "otherActivationClients", "upstreamProviderEvents",
                        "pluginRuntime", "manualHookChanges", "wsl", "crashes", "previousRuns", "otherWindows", "analysisResults"],
         "interpretation": {
+            "interactions": "Helper observations share the first 64 startup slots. FixDispatched is local handoff, not agent receipt. No request identity: concurrent fixes may interleave. Escape names the consuming branch, not all keys. FixDismissed confirms removal from turn state. Render changes follow backend flush, not screen visibility. Hidden includes occlusion. ApprovalSuppressedMenu means approval had space and autocomplete yielded. InteractionCleared ends menu/approval layout, not proof of a decision.",
             "hooks": "Master startup check replayed per helper connection at observation time, not a new install. Plan is intended work; flags describe final detection. Failed includes lock or command failures. Incomplete means repair still planned. WindowsApps is a path hint only. Complete ends the check, not proof of plugin loading, access or delivery.",
             "provider": "First 64 selected observations per retained pane. wtcli records drops, not delivery. Filtered includes invalid inputs and intentionally suppressed events. Master excludedWorker and unresolvedSession precede planning. Ignored means no planned transition. Changed includes metadata. Tool return is not approval. Pane ordinals and clocks are local to this stream, not session identities. Unavailable and evicted count channels.",
             "prompts": "In startup, masterPrompt operations identify turns within a helper, not connections. Queued is not execution. Responded is a local handoff, not rendering. Failed includes lost connections. Helper stages are independent observations. FirstUpdate is the first session update while timing a turn, not necessarily text. Native hooks and ACP turns are separate paths.",

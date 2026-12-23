@@ -490,7 +490,11 @@ impl App {
             let cancellation = item.submission.cancellation_token();
             let failure_summary = item.submission.autofix_text_kind
                 == Some(crate::protocol::acp::client::AutofixTextKind::FailureSummary);
+            let is_fix = item.submission.autofix_text_kind.is_some();
             if let Err(error) = self.prompt_tx.send(item.submission) {
+                if is_fix {
+                    observe_startup(StartupStage::FixDispatchFailed);
+                }
                 // Definitely unsent: retain it without installing a turn or
                 // replacing the previous transcript.
                 item.submission = error.0;
@@ -502,6 +506,9 @@ impl App {
                 tracing::warn!(target: "prompt_queue", prompt_id,
                     "prompt channel closed; pausing pending requests");
                 continue;
+            }
+            if is_fix {
+                observe_startup(StartupStage::FixDispatched);
             }
             self.tab_mut(&tab_id).prompt_queue.active_automatic_id =
                 (item.kind == RequestKind::AutomaticFix).then_some(prompt_id);
@@ -694,15 +701,22 @@ impl App {
         summary: &str,
         forced: bool,
     ) {
+        observe_startup(if forced {
+            StartupStage::FixManual
+        } else {
+            StartupStage::FixAutomatic
+        });
         if !forced
             && self
                 .tab_sessions
                 .get(tab_id)
                 .is_some_and(|tab| tab.prompt_queue.paused)
         {
+            observe_startup(StartupStage::FixDetectedPaused);
             return;
         }
         if !self.ensure_prompt_connection_for_tab(tab_id) {
+            observe_startup(StartupStage::FixConnectionUnavailable);
             return;
         }
         let context = PaneContext {
@@ -738,6 +752,7 @@ impl App {
             .prompt_queue
             .can_fit(&item, 0, &tab.pending_autofix_captures)
         {
+            observe_startup(StartupStage::FixQueueFull);
             self.tab_mut(tab_id)
                 .messages
                 .push(ChatMessage::warning(t!("queue.full").into_owned()));
@@ -746,6 +761,7 @@ impl App {
         let captures = &mut self.tab_mut(tab_id).pending_autofix_captures;
         captures.retain(|entry| {
             if item.replaces_automatic(entry) {
+                observe_startup(StartupStage::FixCaptureReplaced);
                 entry.submission.cancellation_token().cancel();
                 false
             } else {
@@ -753,6 +769,7 @@ impl App {
             }
         });
         captures.push_back(item);
+        observe_startup(StartupStage::FixCapturePending);
         if !forced {
             self.tab_mut(tab_id).autofix.detected_request_id = None;
             self.tab_mut(tab_id).autofix.trigger_echo_pane = Some(pane.to_owned());
@@ -820,12 +837,16 @@ impl App {
                 .position(|entry| entry.submission.id == request_id)
                 .map(|index| (tab_id.clone(), index))
         }) else {
-            tracing::debug!(target: "prompt_queue", request_id, "ignoring stale context capture");
+            observe_startup(StartupStage::FixCaptureStale);
+            tracing::debug!(target: "prompt_queue", "ignoring stale context capture");
             return;
         };
         let Some(mut item) = self.tab_mut(&tab_id).pending_autofix_captures.remove(index) else {
             return;
         };
+        if result.is_err() {
+            observe_startup(StartupStage::FixCaptureFailed);
+        }
         let result = result.and_then(|snapshot| {
             if let Some(context) = item.submission.pane_context.as_mut() {
                 context.source_pane_id = Some(snapshot.source_pane_id().to_owned());
@@ -838,6 +859,7 @@ impl App {
             {
                 Ok(())
             } else {
+                observe_startup(StartupStage::FixQueueFull);
                 Err(t!("queue.full").into_owned())
             }
         });
@@ -845,8 +867,7 @@ impl App {
             Ok(()) => {
                 tracing::info!(
                     target: "prompt_queue",
-                    request_id,
-                    source_pane_id = item.source().unwrap_or_default(),
+                    source_alias = item.source().and_then(crate::diagnostics::test_alias).as_deref(),
                     "autofix snapshot ready"
                 );
                 let diagnostic = item.kind == RequestKind::ManualFix
@@ -859,6 +880,7 @@ impl App {
                 let source = item.source().map(str::to_owned);
                 let summary = item.display_text.clone();
                 self.tab_mut(&tab_id).prompt_queue.insert(item);
+                observe_startup(StartupStage::FixQueued);
                 if diagnostic {
                     self.tab_mut(&tab_id).autofix.detected_request_id = Some(request_id);
                     if let Some(pane) = source.as_deref() {
@@ -876,7 +898,7 @@ impl App {
             }
             Err(error) => {
                 item.submission.cancellation_token().cancel();
-                tracing::warn!(target: "prompt_queue", request_id, %error, "context capture failed");
+                tracing::warn!(target: "prompt_queue", "context capture failed");
                 self.dispatch_prompt_queues();
                 let tab = self.tab_mut(&tab_id);
                 tab.messages.push(ChatMessage::warning(

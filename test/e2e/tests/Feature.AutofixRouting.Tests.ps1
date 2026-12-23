@@ -63,7 +63,7 @@ Describe 'Feature: Autofix detected action routing' -Tag 'Feature' {
                 Wait-WtCommandFailure -Listener $listener -PaneId $target.Shell.session_id -TimeoutSec 20 | Out-Null
                 Wait-Until -TimeoutSec 20 -Because 'failure reaches this helper in Detected state' -Condition {
                     (Get-ItLogText -App $script:app -Name "wta-main_helper-$($target.Agent.HelperProcessId).log" -SinceStart) -match
-                        ('surfacing Detected pill.*pane_id=' + [regex]::Escape($target.Shell.session_id))
+                        ('surfacing Detected pill.*pane_alias="' + (Get-ItLogAlias -App $script:app -Value $target.Shell.session_id) + '"')
                 } | Out-Null
             }
             finally { Stop-WtEventListener -Listener $listener }

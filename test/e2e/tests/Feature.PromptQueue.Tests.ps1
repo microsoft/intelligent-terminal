@@ -485,8 +485,8 @@ Describe 'Feature Prompt Queue' -Tag 'Feature', 'PromptQueue' -Skip:(-not $scrip
         Wait-Until -TimeoutSec 25 -IntervalSec 0.2 -Because 'the typed fix snapshot was accepted before changing source context' -Condition {
             $log = Get-ItLogText -App $script:app -Name $script:helperLogName
             @($log -split '\r?\n' | Where-Object {
-                $_ -match 'autofix snapshot ready' -and $_ -match 'request_id=\d+(?:\s|$)' -and
-                    $_ -match ('source_pane_id="?'+ [regex]::Escape($script:sourcePaneId) + '"?(?:\s|$)')
+                $_ -match 'autofix snapshot ready' -and
+                    $_ -match ('source_alias="' + (Get-ItLogAlias -App $script:app -Value $script:sourcePaneId) + '"')
             }).Count -eq 1
         } | Out-Null
         Assert-QueuePromptCountStable 1

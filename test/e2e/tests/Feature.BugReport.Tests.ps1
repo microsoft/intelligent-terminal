@@ -85,7 +85,9 @@ Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not
             $manifest.firstRun.phase | Should -Be 'notRequired'
             $events = @($files['events/shell.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
             $startup = @($files['events/startup.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
-            $manifest.schemaVersion | Should -Be 6
+            $manifest.schemaVersion | Should -Be 7
+            $manifest.covered | Should -Contain 'autoFix'
+            $manifest.covered | Should -Contain 'approvalLayout'
             $manifest.covered | Should -Contain 'masterHookReconciliation'
             $startup.event | Should -Contain 'hooksDisabled'
             $manifest.covered | Should -Contain 'providerHooks'

@@ -1579,6 +1579,9 @@ pub struct App {
     pub autofix_enabled: bool,
     pub(crate) autofix_policy_state: crate::telemetry::AutoFixPolicyState,
     pub(crate) recommendation_rendered: bool,
+    pub(crate) interaction_layout: Option<StartupStage>,
+    flushed_layout: Option<StartupStage>,
+    flushed_fix: bool,
     // Per-tab conversation sessions. Keyed by the stable tab GUID WT mints
     // at tab construction. The active tab is `tab_id` — seeded from the
     // `--owner-tab-id` CLI arg before ACP init in the WT-spawned path, or
@@ -1926,6 +1929,9 @@ impl App {
             autofix_enabled,
             autofix_policy_state: crate::telemetry::AutoFixPolicyState::default(),
             recommendation_rendered: false,
+            interaction_layout: None,
+            flushed_layout: None,
+            flushed_fix: false,
             tab_sessions,
             pending_session_load: None,
             session_to_tab: HashMap::new(),
@@ -5939,6 +5945,25 @@ impl App {
 
         self.log_selection_visible_if_needed();
         self.log_error_fix_offered_if_visible();
+        if self.flushed_layout != self.interaction_layout {
+            self.flushed_layout = self.interaction_layout;
+            observe_startup(
+                self.flushed_layout
+                    .unwrap_or(StartupStage::InteractionCleared),
+            );
+        }
+        let fix = self.recommendation_rendered
+            && self.current_tab().pane_open
+            && self.current_tab().turn.is_autofix()
+            && self.current_tab().turn.recommendations().is_some();
+        if self.flushed_fix != fix {
+            self.flushed_fix = fix;
+            observe_startup(if fix {
+                StartupStage::FixRendered
+            } else {
+                StartupStage::FixHidden
+            });
+        }
 
         ui_trace::log_slow("draw_frame_total", total_started.elapsed(), || {
             self.trace_state()

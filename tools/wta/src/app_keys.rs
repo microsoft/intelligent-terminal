@@ -78,20 +78,6 @@ impl App {
         if !input_vertical_key {
             self.current_tab_mut().input_vertical_goal = None;
         }
-        // Per-keystroke and carries the raw `KeyCode` (the typed character for
-        // `Char` keys) — the user's prompt can be reconstructed from this
-        // stream. Trace only so it never persists in shipping (info) or
-        // default-debug logs.
-        tracing::trace!(
-            target: "input",
-            code = ?key.code,
-            modifiers = ?key.modifiers,
-            input_empty = self.current_tab().input.is_empty(),
-            recs = self.current_tab().turn.recommendations().is_some(),
-            turns = self.current_tab().completed_turns.len(),
-            selected_turn = ?self.current_tab().selected_completed_turn_idx,
-            "key received"
-        );
 
         // Any non-Ctrl+C key disarms the close-pane sequence. We allow plain
         // Ctrl presses (modifier-only events) through so the user can still
@@ -423,6 +409,7 @@ impl App {
         // Help is rendered above every other modal, so Esc must dismiss it
         // before interacting with the modal underneath.
         if self.help_overlay_visible && key.code == KeyCode::Esc {
+            observe_startup(StartupStage::EscapeHelp);
             self.help_overlay_visible = false;
             return;
         }
@@ -527,6 +514,9 @@ impl App {
         // recommendations), so Left/Right move the focus; Up/Down kept as
         // aliases for muscle memory from the prior modal.
         if let Some(perm) = self.current_tab_mut().permission.front_mut() {
+            if key.code == KeyCode::Esc {
+                observe_startup(StartupStage::EscapePermission);
+            }
             match key.code {
                 KeyCode::Left | KeyCode::Up => {
                     if perm.selected > 0 {
@@ -704,6 +694,7 @@ impl App {
                 self.current_tab_mut().select_newer_completed_turn();
             }
             KeyCode::Esc if self.current_tab().selected_completed_turn_idx.is_some() => {
+                observe_startup(StartupStage::EscapeHistory);
                 // Esc clears the past-turn selection without any other side
                 // effect. Lets the user back out of the history nav cleanly.
                 self.current_tab_mut().clear_completed_turn_selection();
@@ -754,6 +745,7 @@ impl App {
                 self.help_overlay_visible = false;
             }
             KeyCode::Esc if self.show_notification_banner => {
+                observe_startup(StartupStage::EscapeBanner);
                 self.dismiss_notifications();
             }
             KeyCode::Esc
@@ -766,7 +758,13 @@ impl App {
                 // and resets the state machine to Idle.
                 let tab_id = self.active_tab_key().to_string();
                 let completed_turn_count = self.current_tab().completed_turns.len();
+                let fix_card = self.current_tab().turn.is_autofix()
+                    && self.current_tab().turn.recommendations().is_some();
+                observe_startup(StartupStage::EscapeTurn);
                 self.request_turn_cancel_for_tab(&tab_id);
+                if fix_card && self.current_tab().turn.recommendations().is_none() {
+                    observe_startup(StartupStage::FixDismissed);
+                }
                 if self.current_tab().completed_turns.len() > completed_turn_count {
                     self.current_tab_mut().scroll_to_bottom();
                 }

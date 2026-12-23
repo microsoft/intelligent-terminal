@@ -936,6 +936,7 @@ impl App {
         self.request_background_turn_cancel_for_tab(target_tab);
         if let Some((_, pane, summary, detection_id)) = diagnostic {
             self.emit_autofix_state_detected(target_tab, &pane, &summary);
+            observe_startup(StartupStage::DetectionRestored);
             let tab = self.tab_mut(target_tab);
             tab.autofix.detected_request_id = None;
             tab.autofix.detected_offer = detection_id.map(|id| (pane, id));
@@ -1254,14 +1255,7 @@ impl App {
         // bottom-bar / suggested-pane side effects — they key off a real
         // failing pane (the Review pill, the Ctrl+Alt+. hotkey target).
         let bar_pane = prompt.context.target_pane_id().map(str::to_string);
-        self.log_selection_phase_for(
-            session_id,
-            phase_name,
-            &format!(
-                "pane={bar_pane:?} title={:?}",
-                recommendations.choices.first().map(|c| &c.title)
-            ),
-        );
+        self.log_selection_phase_for(session_id, phase_name, "fix recommendation");
         let target_tab = self.tab_for_session(session_id);
         // Analysis produced a fix recommendation. Record it as a result
         // pending review and surface the bar accordingly (Review when the
@@ -1292,6 +1286,7 @@ impl App {
             end_pending: true,
         };
 
+        observe_startup(StartupStage::FixArmed);
         // Same handoff as `turn_surface_recommendation`: a fresh Send card
         // is now selectable, pin the chip onto its target pane.
         let target_tab = self.tab_for_session(session_id);

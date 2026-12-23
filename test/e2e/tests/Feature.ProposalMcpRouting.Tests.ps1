@@ -85,7 +85,7 @@ Describe 'Feature: proposal MCP session routing' -Tag 'Feature' -Skip:(-not $scr
         $routeLogA = Get-ItLogText -App $script:app -Name 'wta-main_master.log' -SinceStart
         $routeA = [regex]::Matches(
             $routeLogA,
-            'routing MCP request to owning Helper.*helper_id=HelperId\((?<helper>\d+)\)\s+session_id=(?<session>interaction-\d+-\d+)'
+            'routing MCP request to owning Helper.*helper_id=HelperId\((?<helper>\d+)\)\s+session_alias="(?<session>[a-f0-9]{64})"'
         ) | Select-Object -Last 1
         $routeA | Should -Not -BeNullOrEmpty -Because 'the master must log tab A session-to-helper routing'
 
@@ -112,7 +112,7 @@ Describe 'Feature: proposal MCP session routing' -Tag 'Feature' -Skip:(-not $scr
         $routeLogB = Get-ItLogText -App $script:app -Name 'wta-main_master.log' -SinceStart
         $routeB = [regex]::Matches(
             $routeLogB,
-            'routing MCP request to owning Helper.*helper_id=HelperId\((?<helper>\d+)\)\s+session_id=(?<session>interaction-\d+-\d+)'
+            'routing MCP request to owning Helper.*helper_id=HelperId\((?<helper>\d+)\)\s+session_alias="(?<session>[a-f0-9]{64})"'
         ) | Select-Object -Last 1
         $routeB | Should -Not -BeNullOrEmpty -Because 'the master must log tab B session-to-helper routing'
         $routeB.Groups['session'].Value | Should -Not -Be $routeA.Groups['session'].Value

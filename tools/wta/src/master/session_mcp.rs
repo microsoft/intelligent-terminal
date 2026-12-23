@@ -1030,18 +1030,11 @@ async fn serve_connection(
                         .and_then(Value::as_str)
                         .unwrap_or(""),
                 );
-                let session_id = match &capability {
-                    CapabilityResolution::Bound(route_key) => {
-                        Some(route_key.session_id.to_string())
-                    }
-                    CapabilityResolution::Pending | CapabilityResolution::Unknown => None,
-                };
                 tracing::info!(
                     target: "session_mcp",
                     step = "agent→master",
                     op = "tools/call",
-                    session_id = session_id.as_deref(),
-                    capability_bound = session_id.is_some(),
+                    capability_bound = matches!(&capability, CapabilityResolution::Bound(_)),
                     "received session MCP call"
                 );
             }
@@ -1109,7 +1102,7 @@ async fn submit_to_helper(
     arguments: Value,
 ) -> Result<ProposalValidationResponse> {
     let started = std::time::Instant::now();
-    let (session_id, response) = forward_to_helper(
+    let response = forward_to_helper(
         state,
         capability,
         arguments,
@@ -1126,7 +1119,6 @@ async fn submit_to_helper(
         step = "helper→master",
         op = "request_terminal_actions",
         tool = tool.tool_name(),
-        session_id = %session_id,
         status = ?response.status,
         retryable = response.retryable,
         elapsed_ms = started.elapsed().as_millis() as u64,
@@ -1283,7 +1275,6 @@ async fn resolve_helper(
             step = "master→helper",
             op,
             stage = "resolve_helper",
-            session_id = %route_key.session_id,
             "MCP call rejected because its owning Helper is disconnected"
         );
         anyhow::bail!("owning Helper is disconnected");
@@ -1295,7 +1286,6 @@ async fn resolve_helper(
             op,
             stage = "resolve_helper",
             helper_id = ?route.helper_id,
-            session_id = %route_key.session_id,
             "MCP route has no Helper forwarder"
         );
         anyhow::bail!("owning Helper route has no forwarder");
@@ -1311,7 +1301,7 @@ async fn forward_to_helper(
     op: &'static str,
     helper_method: &'static str,
     timeout: Duration,
-) -> Result<(acp::schema::v1::SessionId, String)> {
+) -> Result<String> {
     let started = std::time::Instant::now();
     let (route_key, helper_id, forwarder) = resolve_helper(state, capability, op).await?;
     let session_id = route_key.session_id;
@@ -1328,7 +1318,7 @@ async fn forward_to_helper(
         op,
         tool,
         helper_id = ?helper_id,
-        session_id = %session_id,
+        session_alias = crate::diagnostics::test_alias(&session_id.0).as_deref(),
         "routing MCP request to owning Helper"
     );
     let response = match tokio::time::timeout(timeout, forwarder.ext_method(request)).await {
@@ -1340,7 +1330,6 @@ async fn forward_to_helper(
                 op,
                 stage = "helper_rpc",
                 helper_id = ?helper_id,
-                session_id = %session_id,
                 elapsed_ms = started.elapsed().as_millis() as u64,
                 error_code = ?error.code,
                 "owning Helper rejected MCP request"
@@ -1354,14 +1343,13 @@ async fn forward_to_helper(
                 op,
                 stage = "helper_rpc",
                 helper_id = ?helper_id,
-                session_id = %session_id,
                 elapsed_ms = started.elapsed().as_millis() as u64,
                 "timed out waiting for owning Helper"
             );
             anyhow::bail!("timed out waiting for owning Helper");
         }
     };
-    Ok((session_id, response.0.get().to_string()))
+    Ok(response.0.get().to_string())
 }
 
 struct HttpRequest {
