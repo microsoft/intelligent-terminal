@@ -150,9 +150,9 @@ test('compiled preparation and worker bind the same live PR and CI attempt', asy
     const run = { id: 7, run_attempt: 2, run_number: 8, workflow_id: workflow.id, path: workflow.path,
         name: 'PR CI', event: 'pull_request', repository, head_repository: repository, head_branch: 'topic',
         head_sha: head, status: 'completed', conclusion: 'success', created_at: '2026-12-01T10:00:00Z',
-        referenced_workflows: [{ path: `${repository.full_name}/.github/workflows/pr-ci-native.yml@refs/pull/42/merge`,
-            sha: merge }] };
-    const pr = { number: 42, state: 'open', draft: false, changed_files: 1,
+        referenced_workflows: [{ path: `${repository.full_name}/.github/workflows/pr-ci-native.yml@${merge}`,
+            ref: 'refs/pull/42/merge', sha: merge }] };
+    const pr = { number: 42, state: 'open', draft: false, changed_files: 1, created_at: '2026-12-01T09:00:00Z',
         head: { sha: head, ref: 'topic', repo: repository }, base: { sha: base, ref: 'main', repo: repository } };
     const delivery = () => ({ repo, eventName: 'workflow_run',
         payload: { repository, workflow_run: { ...run, pull_requests: [] } } });
@@ -256,6 +256,9 @@ test('compiled preparation and worker bind the same live PR and CI attempt', asy
     live.base.sha = '0'.repeat(40);
     await assert.rejects(recheck(), /stale, foreign or non-default-target CI pull request identity/);
     live.base.sha = base;
+    live.created_at = '2026-12-01T11:00:00Z';
+    await assert.rejects(recheck(), /requires successful PR CI for the live PR head/);
+    live.created_at = pr.created_at;
     runs[0].run_attempt++;
     await assert.rejects(recheck(), /requires successful PR CI for the live PR head/);
 });

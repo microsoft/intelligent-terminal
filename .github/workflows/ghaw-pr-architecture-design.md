@@ -83,7 +83,7 @@ jobs:
             const { execFileSync } = require('node:child_process');
             const { pathToFileURL } = require('node:url');
             const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/workflows/`);
-            const { admitSourceReview } = await import(new URL('shared/pr-ci-admission.mjs', root));
+            const { admitSourceReview } = await import(new URL('shared/pr-review-admission.mjs', root));
             const admission = await admitSourceReview(github, context, process.env.GITHUB_SHA);
             if (!admission) return;
             const { pr, run } = admission;
@@ -158,7 +158,7 @@ pre-agent-steps:
       script: |
         const { pathToFileURL } = require('node:url');
         const { admitSourceReview } = await import(pathToFileURL(
-          `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-ci-admission.mjs`));
+          `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
         if (!await admitSourceReview(github, context, process.env.GITHUB_SHA,
           { pull: JSON.parse(process.env.EXPECTED_PULL) }))
           throw Error('Architecture requires successful PR CI for the live PR head and admitted attempt.');

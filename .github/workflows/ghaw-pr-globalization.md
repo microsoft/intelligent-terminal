@@ -95,7 +95,7 @@ jobs:
             const { verifySnapshot } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/ghaw-pr-architecture-design/scripts/architecture-design-review.mjs`));
             const { admitSourceReview, activeGlobalizationOptIn, globalizationAlreadyStarted } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-ci-admission.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
             const admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA,
               { pull: context.payload.pull_request });
             if (!admitted) return;
@@ -177,7 +177,7 @@ pre-agent-steps:
       script: |
         const { pathToFileURL } = require('node:url');
         const { admitSourceReview, activeGlobalizationOptIn, globalizationAlreadyStarted } = await import(pathToFileURL(
-          `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-ci-admission.mjs`));
+          `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
         const admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA,
           { pull: JSON.parse(process.env.EXPECTED_PULL), source: JSON.parse(process.env.EXPECTED_CI) });
         if (!admitted || !await activeGlobalizationOptIn(github, context, admitted.pr, admitted.timeline))
@@ -259,7 +259,7 @@ safe-outputs:
           const { verifySnapshot } = await import(pathToFileURL(
             `${process.env.GITHUB_WORKSPACE}/.github/workflows/ghaw-pr-architecture-design/scripts/architecture-design-review.mjs`));
           const { activeGlobalizationOptIn } = await import(pathToFileURL(
-            `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-ci-admission.mjs`));
+            `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
           const expected = JSON.parse(process.env.EXPECTED_PULL);
           const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: expected.number });
           verifySnapshot(pr, expected, context.payload.repository);

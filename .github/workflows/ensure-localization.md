@@ -275,7 +275,7 @@ pre-agent-steps:
         const { pathToFileURL } = require('node:url');
         const { rmSync } = require('node:fs');
         const policy = `${process.env.GITHUB_WORKSPACE}/.localization-ci-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`;
-        const { admitSourceReview } = await import(pathToFileURL(`${policy}/.github/workflows/shared/pr-ci-admission.mjs`));
+        const { admitSourceReview } = await import(pathToFileURL(`${policy}/.github/workflows/shared/pr-review-admission.mjs`));
         const input = context.payload.inputs;
         const pull = { number: Number(input.pr_number),
           head: { sha: input.expected_head_sha, ref: input.head_ref }, base: { sha: input.expected_base_sha } };

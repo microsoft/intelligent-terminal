@@ -18,7 +18,7 @@ function fixture() {
     const jobs = ['native / performance-scope', 'native / C++ build', 'native / C++ unit tests', 'native / Rust build and unit tests']
         .map(name => ({ name, run_id: 99, run_attempt: 2, status: 'completed', conclusion: 'success',
             steps: [{ name: 'Confirm default-target CI origin', status: 'completed', conclusion: 'success' }] }));
-    const pr = { number: 42, state: 'open', draft: false,
+    const pr = { number: 42, state: 'open', draft: false, created_at: '2026-12-01T09:00:00Z',
         head: { sha: head, ref: 'topic', repo: repository }, base: { sha: base, ref: 'main', repo: repository } };
     const tree = { truncated: false, tree: CI_DEFINITION_PATHS.map(path =>
         ({ path, mode: '100644', type: 'blob', sha: trusted })) };

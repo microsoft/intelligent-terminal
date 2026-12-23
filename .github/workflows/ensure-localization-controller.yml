@@ -41,7 +41,7 @@ jobs:
           script: |
             const { pathToFileURL } = require('node:url');
             const { admitSourceReview } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-ci-admission.mjs`));
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
             const admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA);
             if (!admitted) return;
             const { pr, run } = admitted;

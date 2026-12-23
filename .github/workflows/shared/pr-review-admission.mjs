@@ -1,4 +1,5 @@
-import { ciPredatesPullChange, nativeCiReference, validateCiDefinition, validateCiFreshness, validateCiPull, validateCiRun }
+import { CI_ORIGIN_JOB, CI_ORIGIN_STEP, ciPredatesPullChange, nativeCiReference, validateCiDefinition,
+    validateCiFreshness, validateCiPull, validateCiRun }
     from '../../skills/pr-security/scripts/security-review.mjs';
 
 // Source reviewers need CI provenance, not native-build artifacts or a claim
@@ -40,9 +41,10 @@ export async function admitSourceReview(github, context, trustedSha, { pull, sou
     // while its new CI run has not yet been registered in the Actions API.
     const timeline = await github.paginate(github.rest.issues.listEventsForTimeline,
         { ...repo, issue_number: pr.number, per_page: 100 });
-    if (ciPredatesPullChange(run, timeline)) return;
+    if (ciPredatesPullChange(run, pr, timeline)) return;
 
     const reference = nativeCiReference(run, identity.repository);
+    if (reference.ref !== `refs/pull/${pr.number}/merge`) return;
     const { data: merge } = await github.rest.git.getCommit({ ...repo, commit_sha: reference.sha });
     const base = merge.parents?.[0]?.sha;
     if (merge.sha !== reference.sha || merge.parents?.length !== 2 || merge.parents[1].sha !== run.head_sha ||
@@ -66,13 +68,13 @@ export async function admitSourceReview(github, context, trustedSha, { pull, sou
     // A failed-jobs rerun can legitimately retain the successful scope job.
     const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun,
         { ...repo, run_id: run.id, filter: 'all', per_page: 100 });
-    const scopes = jobs.filter(job => job.name === 'native / performance-scope')
+    const scopes = jobs.filter(job => job.name === CI_ORIGIN_JOB)
         .sort((a, b) => b.run_attempt - a.run_attempt);
     const scope = scopes[0];
     if (!scope || scope.run_id !== run.id || scope.head_sha !== run.head_sha ||
         !Number.isSafeInteger(scope.run_attempt) || scope.run_attempt < 1 || scope.run_attempt > run.run_attempt ||
         scopes[1]?.run_attempt === scope.run_attempt || scope.status !== 'completed' || scope.conclusion !== 'success' ||
-        scope.steps?.filter(step => step.name === 'Confirm default-target CI origin' &&
+        scope.steps?.filter(step => step.name === CI_ORIGIN_STEP &&
             step.status === 'completed' && step.conclusion === 'success').length !== 1) return;
     return { pr, run, timeline };
 }

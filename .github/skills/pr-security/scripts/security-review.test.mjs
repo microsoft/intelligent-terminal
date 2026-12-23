@@ -935,11 +935,12 @@ test('publication rejects wrong run, revision, source job, attempt and detector 
 function ciFixture() {
   const identity = { repository: 'owner/repo', repositoryId: 42, runId: '91', runAttempt: 2,
     headSha: HEAD, prNumber: 17, baseSha: BASE, headRef: 'topic', defaultBranch: 'main' };
-  const run = { id: 91, run_number: 14, run_attempt: 2, repository: { id: 42, full_name: 'owner/repo' },
+  const run = { id: 91, run_number: 14, run_attempt: 2, created_at: '2026-12-01T10:00:00Z',
+    repository: { id: 42, full_name: 'owner/repo' },
     head_repository: { id: 42, full_name: 'owner/repo' }, head_sha: HEAD, head_branch: 'topic',
     path: '.github/workflows/pr-ci.yml', name: 'PR CI',
     workflow_id: 7, event: 'pull_request', status: 'completed', conclusion: 'success' };
-  const pull = { number: 17, state: 'open', head: { sha: HEAD, ref: 'topic',
+  const pull = { number: 17, state: 'open', created_at: '2026-12-01T09:00:00Z', head: { sha: HEAD, ref: 'topic',
     repo: { id: 42, full_name: 'owner/repo' } },
     base: { sha: BASE, ref: 'main', repo: { id: 42, full_name: 'owner/repo' } } };
   const artifacts = ['cpp', 'rust'].map((language, index) => ({ id: 100 + index,
@@ -1010,7 +1011,6 @@ test('CI admission requires successful exact-head same-repo workflow and attempt
 
 test('native CI verification rechecks live PR and trusted workflow before returning protected artifact identities', () => {
   const { run, pull, artifacts } = ciFixture();
-  run.created_at = '2026-12-01T10:00:00Z';
   const environment = { GITHUB_REPOSITORY: 'owner/repo', GITHUB_REPOSITORY_ID: '42',
     CI_RUN_ID: '91', CI_RUN_ATTEMPT: '2', EXPECTED_HEAD_SHA: HEAD,
     PR_NUMBER: '17', EXPECTED_BASE_SHA: BASE, HEAD_REF: 'topic', EXPECTED_WORKFLOW_SHA: '3'.repeat(40) };
@@ -1032,6 +1032,17 @@ test('native CI verification rechecks live PR and trusted workflow before return
   };
   assert.deepEqual(verifyCiSecurity({ environment, request }).identity,
     { runId: '91', runAttempt: 2, headSha: HEAD });
+  const replacementPull = { ...pull, number: 18, created_at: '2026-12-01T10:01:00Z' };
+  responses['pulls/18'] = replacementPull;
+  responses['issues/18/timeline?per_page=100&page=1'] = [];
+  const verifyReplacement = () => verifyCiSecurity({ environment: { ...environment, PR_NUMBER: '18' }, request });
+  assert.throws(verifyReplacement, /predates a PR lifecycle change/, 'CI for the prior PR cannot admit a newer same-head PR');
+  for (const value of [undefined, 'not-a-timestamp', 0]) {
+    replacementPull.created_at = value;
+    assert.throws(verifyReplacement, /valid PR creation timestamp/);
+  }
+  replacementPull.created_at = run.created_at;
+  assert.doesNotThrow(verifyReplacement, 'PR creation and CI may have the same timestamp');
   const markdown = readFileSync(new URL('../../../workflows/ghaw-pr-security.md', import.meta.url), 'utf8');
   const preInferenceStep = markdown.split('  - name: Revalidate successful exact-head CI immediately before inference')[1]
     .split('    run: |')[0];
@@ -1043,6 +1054,9 @@ test('native CI verification rechecks live PR and trusted workflow before return
   }
   assert.deepEqual(verifyCiSecurity({ environment: stepEnvironment, request }).identity,
     { runId: '91', runAttempt: 2, headSha: HEAD }, 'actual pre-inference step supplies every admission binding');
+  run.pull_requests = [{ number: pull.number - 1 }];
+  assert.throws(() => verifyCiSecurity({ environment, request }), /different pull request/);
+  run.pull_requests = [{ number: pull.number }];
   const runs = responses[`actions/workflows/7/runs?event=pull_request&head_sha=${HEAD}&per_page=100&page=1`].workflow_runs;
   for (const conclusion of [null, 'failure', 'cancelled']) {
     runs.push({ ...run, id: 92, run_number: run.run_number + 1, conclusion });
@@ -1070,7 +1084,6 @@ test('native CI verification rechecks live PR and trusted workflow before return
 
 function accessibilityCiFixture() {
   const { run, pull } = ciFixture();
-  run.created_at = '2026-12-01T10:00:00Z';
   const environment = { GITHUB_REPOSITORY: 'owner/repo', GITHUB_REPOSITORY_ID: '42',
     CI_RUN_ID: '91', CI_RUN_ATTEMPT: '2', EXPECTED_HEAD_SHA: HEAD,
     PR_NUMBER: '17', EXPECTED_BASE_SHA: BASE, HEAD_REF: 'topic', EXPECTED_WORKFLOW_SHA: '3'.repeat(40) };

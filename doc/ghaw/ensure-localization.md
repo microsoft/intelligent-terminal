@@ -2,7 +2,7 @@
 
 The [controller](../../.github/workflows/ensure-localization-controller.yml)
 plans same-repository reviews after successful `PR CI` for the live head. The
-detached worker revalidates the exact CI run and attempt before inference.
+detached worker checks the exact CI run and attempt again before inference.
 **Full** starts at the PR comparison base;
 **Delta** starts at the previous reviewed head and carries forward applicable
 findings and limitations. When no in-scope files changed since that review,

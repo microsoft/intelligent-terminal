@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activeGlobalizationOptIn, admitSourceReview, globalizationAlreadyStarted } from './pr-ci-admission.mjs';
+import { activeGlobalizationOptIn, admitSourceReview, globalizationAlreadyStarted } from './pr-review-admission.mjs';
 
 function fixture() {
     const head = 'a'.repeat(40), base = 'b'.repeat(40), merge = 'c'.repeat(40), trusted = 'd'.repeat(40);
@@ -13,7 +13,8 @@ function fixture() {
         path: workflow.path, name: 'PR CI', event: 'pull_request', repository, head_repository: repository,
         head_branch: 'topic', head_sha: head, status: 'completed', conclusion: 'success',
         created_at: '2026-12-01T10:00:00Z',
-        referenced_workflows: [{ path: 'owner/repo/.github/workflows/pr-ci-native.yml@refs/pull/42/merge', sha: merge }],
+        referenced_workflows: [{ path: `owner/repo/.github/workflows/pr-ci-native.yml@${merge}`,
+            ref: 'refs/pull/42/merge', sha: merge }],
     };
     const pr = {
         number: 42, state: 'open', draft: false,
@@ -135,6 +136,19 @@ test('a pending newer same-head run supersedes a successful workflow event and a
     delete f.context.payload.workflow_run;
     assert.equal(await f.admit({ pull: f.pr }), undefined);
     assert.deepEqual(f.calls.at(-1), ['getWorkflowRun', { ...f.repo, run_id: next.id }]);
+});
+
+test('a different PR using the same branch and SHA cannot reuse an earlier PR’s successful CI', async () => {
+    const f = fixture();
+    f.pr.number = 43;
+    f.pr.created_at = '2026-12-01T10:01:00Z';
+    f.associated = [structuredClone(f.pr)];
+    assert.equal(await f.admit(), undefined, 'late completion is not eligible for the new PR');
+    assert.equal(await f.admit({ pull: f.pr, source: null }), undefined, 'early opt-in is not eligible either');
+    f.pr.created_at = f.run.created_at;
+    assert.equal(await f.admit(), undefined, 'even equal timestamps cannot override the original merge ref');
+    f.run.referenced_workflows[0].ref = 'refs/pull/43/merge';
+    assert.equal((await f.admit()).pr.number, 43);
 });
 
 test('an older attempt cannot admit review, but the current failed-jobs rerun can retain its successful scope job', async () => {
