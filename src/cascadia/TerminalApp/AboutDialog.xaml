@@ -35,10 +35,12 @@
                         Visibility="{x:Bind CheckingForUpdates, Mode=OneWay}">
                 <mux:ProgressRing Width="16"
                                   Height="16"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=CheckingForUpdatesLabel}"
                                   IsActive="True"
                                   IsIndeterminate="True"
                                   IsTabStop="True" />
-                <TextBlock x:Uid="AboutDialog_CheckingForUpdatesLabel" />
+                <TextBlock x:Name="CheckingForUpdatesLabel"
+                           x:Uid="AboutDialog_CheckingForUpdatesLabel" />
             </StackPanel>
             <StackPanel Padding="0,16,0,16"
                         VerticalAlignment="Center"

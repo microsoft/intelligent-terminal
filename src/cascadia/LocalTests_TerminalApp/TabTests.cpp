@@ -705,6 +705,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(RichTabMetadataFlyoutDismissalBehavior);
         TEST_METHOD(VerticalTabHistoryStatusText);
         TEST_METHOD(VerticalTabProgressPercentUsesLocaleFormatting);
+        TEST_METHOD(AgentContextDetailsPreserveDisplayText);
         TEST_METHOD(AgentBillingUsesLocaleCurrencyFormatting);
         TEST_METHOD(SessionRegistryStatusDeltaUpdatesCaches);
         TEST_METHOD(SessionRegistryAttentionBellUsesOrdinaryLifecycle);
@@ -14026,6 +14027,27 @@ namespace TerminalAppLocalTests
 
             VERIFY_ARE_EQUAL(expected, actual);
             VERIFY_ARE_NOT_EQUAL(winrt::hstring{ L"25%" }, actual);
+        });
+    }
+
+    void TabTests::AgentContextDetailsPreserveDisplayText()
+    {
+        TestOnUIThread([&]() {
+            using namespace ::TerminalApp::AgentUsage;
+            std::vector<Item> items{
+                { .displayKind = DisplayKind::Context,
+                  .valueDecimalText = "1",
+                  .limitDecimalText = "4" }
+            };
+            const auto verify = [&](const std::wstring_view percentage) {
+                const auto display = BuildPrimaryDisplay(items, L"jetons", true, L"Contexte", L"fr-FR");
+                VERIFY_ARE_EQUAL(size_t{ 1 }, display.items.size());
+                VERIFY_ARE_EQUAL(L"Contexte: " + std::wstring{ percentage }, display.items.at(0).text);
+                VERIFY_ARE_EQUAL(L"Contexte:\n1 / 4 jetons (" + std::wstring{ percentage } + L")", display.items.at(0).fullText);
+            };
+            verify(L"25%");
+            items.front().reportedPercent = 40;
+            verify(L"40%");
         });
     }
 

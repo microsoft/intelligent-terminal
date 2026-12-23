@@ -1024,7 +1024,7 @@
     <comment>{0} will be replaced with a number.</comment>
   </data>
   <data name="AboutDialog_CheckingForUpdatesLabel.Text" xml:space="preserve">
-    <value>Buscando actualizaciones...</value>
+    <value>Buscando actualizaciones…</value>
   </data>
   <data name="AboutDialog_UpdateAvailableLabel.Text" xml:space="preserve">
     <value>Hay una actualización disponible.</value>
