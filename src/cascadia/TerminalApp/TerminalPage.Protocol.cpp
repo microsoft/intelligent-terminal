@@ -266,11 +266,21 @@ namespace winrt::TerminalApp::implementation
     {
         auto strong = get_strong();
         // The page owns the slot, so reconnecting clients can't queue work behind a hung UI.
-        if (_paneOwnershipPending.test_and_set())
+        while (_paneOwnershipPending.test_and_set())
+        {
+            // An expired dispatch still owns the slot until the UI resumes.
+            // Wait off the UI thread without posting another dispatcher item.
+            if (GetTickCount64() >= deadline)
+            {
+                co_return L"[]";
+            }
+            co_await winrt::resume_after(std::chrono::milliseconds{ 10 });
+        }
+        const auto release = wil::scope_exit([this] { _paneOwnershipPending.clear(); });
+        if (GetTickCount64() >= deadline)
         {
             co_return L"[]";
         }
-        const auto release = wil::scope_exit([this] { _paneOwnershipPending.clear(); });
         co_await wil::resume_foreground(Dispatcher());
         if (GetTickCount64() >= deadline)
         {

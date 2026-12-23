@@ -631,7 +631,12 @@ static int RunReadWorker(const std::string& kind, DWORD parentPid)
                 THROW_HR_IF(E_FAIL, !connect());
                 winrt::com_ptr<ITerminalProtocolPaneOwnership> ownership;
                 THROW_IF_FAILED(server->QueryInterface(__uuidof(ITerminalProtocolPaneOwnership), ownership.put_void()));
+                // A queued caller may share this result only if it predates
+                // every page in the snapshot. QPC is common to both processes.
+                LARGE_INTEGER sample{};
+                QueryPerformanceCounter(&sample);
                 THROW_IF_FAILED(CallJson([&](BSTR* json) { return ownership->GetPaneOwnership(json); }, result));
+                response["sample_qpc"] = static_cast<Json::Int64>(sample.QuadPart);
             }
             response["result"] = std::move(result);
         }

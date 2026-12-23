@@ -16,10 +16,30 @@ struct Request {
     command: Command,
     deadline: Instant,
     budget: Duration,
-    reply: oneshot::Sender<Result<Value>>,
+    reply: oneshot::Sender<Result<Sample>>,
 }
 
-type Snapshot = OnceCell<Result<Value, String>>;
+#[derive(Clone)]
+struct Sample {
+    started_qpc: i64,
+    value: Value,
+}
+
+fn performance_counter() -> i64 {
+    #[cfg(windows)]
+    {
+        let mut ticks = 0;
+        // SAFETY: QueryPerformanceCounter writes one i64 into the supplied local.
+        unsafe { windows_sys::Win32::System::Performance::QueryPerformanceCounter(&mut ticks) };
+        ticks
+    }
+    #[cfg(not(windows))]
+    {
+        0
+    }
+}
+
+type Snapshot = OnceCell<Result<Sample, String>>;
 
 // A single owner of both pipes finishes or discards the current exchange even
 // if the caller drops its future. Never let another caller read a late reply.
@@ -32,27 +52,36 @@ pub(super) struct ReadWorker {
 impl ReadWorker {
     pub(super) async fn request(&self, command: Command, budget: Duration) -> Result<Value> {
         let deadline = Instant::now() + budget;
-        // Only callers present before dispatch can share the same snapshot.
-        let snapshot = {
-            let mut current = self.pending.lock().unwrap();
-            match current.upgrade().filter(|s| !s.initialized()) {
-                Some(active) => active,
-                None => {
-                    let active = Arc::new(OnceCell::new());
-                    *current = Arc::downgrade(&active);
-                    active
+        let arrived = performance_counter();
+        let mut command = Some(command);
+        loop {
+            let snapshot = {
+                let mut current = self.pending.lock().unwrap();
+                match current.upgrade().filter(|s| !s.initialized()) {
+                    Some(active) => active,
+                    None => {
+                        let active = Arc::new(OnceCell::new());
+                        *current = Arc::downgrade(&active);
+                        active
+                    }
                 }
+            };
+            let read = snapshot.get_or_init(|| async {
+                let cmd = command.take().expect("only the initiating caller submits");
+                self.enqueue(cmd, deadline, budget)
+                    .await
+                    .map_err(|err| err.to_string())
+            });
+            let sample = timeout_at(deadline, read)
+                .await?
+                .as_ref()
+                .map_err(|err| anyhow::Error::msg(err.clone()))?;
+            // The initiating caller always owns this sample. A waiter whose
+            // request came after sampling must join the next read instead.
+            if command.is_none() || (arrived > 0 && arrived < sample.started_qpc) {
+                return Ok(sample.value.clone());
             }
-        };
-        let read = snapshot.get_or_init(|| async {
-            self.enqueue(command, deadline, budget, &snapshot)
-                .await
-                .map_err(|err| err.to_string())
-        });
-        timeout_at(deadline, read)
-            .await?
-            .clone()
-            .map_err(anyhow::Error::msg)
+        }
     }
 
     async fn enqueue(
@@ -60,8 +89,7 @@ impl ReadWorker {
         command: Command,
         deadline: Instant,
         budget: Duration,
-        snapshot: &Arc<Snapshot>,
-    ) -> Result<Value> {
+    ) -> Result<Sample> {
         let sender = self.sender.get_or_init(|| {
             let (sender, receiver) = mpsc::channel(1);
             tokio::spawn(run(receiver));
@@ -75,12 +103,6 @@ impl ReadWorker {
         // Batch simultaneous pipe clients before sampling, not while an old
         // result may already be on its way back from Terminal.
         tokio::time::sleep(Duration::from_millis(5)).await;
-        {
-            let mut pending = self.pending.lock().unwrap();
-            if pending.ptr_eq(&Arc::downgrade(snapshot)) {
-                *pending = Weak::new();
-            }
-        }
         slot.send(Request {
             command,
             deadline,
@@ -113,7 +135,8 @@ impl Process {
         })
     }
 
-    async fn exchange(&mut self, id: u64) -> Result<Option<Value>> {
+    async fn exchange(&mut self, id: u64) -> Result<Option<Sample>> {
+        let dispatched = performance_counter();
         self.input.write_all(format!("{id}\n").as_bytes()).await?;
         self.input.flush().await?;
         let mut frame = read_worker_frame(&mut self.output).await?;
@@ -124,10 +147,18 @@ impl Process {
         if frame["error"].as_bool() == Some(true) {
             return Ok(None);
         }
+        // Older workers do not report the COM sampling boundary.
+        let started_qpc = frame["sample_qpc"]
+            .as_i64()
+            .filter(|&tick| tick >= dispatched && tick <= performance_counter())
+            .unwrap_or(dispatched);
         let result = frame
             .get_mut("result")
             .ok_or_else(|| anyhow!("missing wtcli result"))?;
-        Ok(Some(result.take()))
+        Ok(Some(Sample {
+            started_qpc,
+            value: result.take(),
+        }))
     }
 
     async fn stop(mut self) -> bool {
@@ -207,6 +238,8 @@ async fn run(mut requests: mpsc::Receiver<Request>) {
 mod freshness_tests;
 #[cfg(all(windows, test))]
 mod overlap_tests;
+#[cfg(all(windows, test))]
+mod sampling_tests;
 
 #[cfg(all(test, windows))]
 mod tests {
