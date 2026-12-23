@@ -97,8 +97,8 @@ $rows | ConvertFrom-Csv | Select-Object -ExpandProperty duration_ms -ErrorAction
 When the command fails, Intelligent Terminal sends the error context to the
 agent for a suggestion. You don't need to type a prompt. Open the agent pane
 to review the suggestion, then run the corrected command in the same shell,
-where `$rows` is still available. Expect **11,000 ms**. If the suggestion
-doesn't work, see [the error and its fix](#troubleshooting).
+where `$rows` is still available. The report uses semicolons, so the fix
+should add `-Delimiter ';'` to `ConvertFrom-Csv`. Expect **11,000 ms**.
 
 To confirm the request stayed local, look for `POST /v1/chat/completions`
 in your local server's log.
@@ -150,11 +150,16 @@ doesn't change the model selected in Terminal settings.
   from custom models (**BYOK**) to the agent's catalog, change **Model** in
   **Settings > Agents > Agent pane** and save.
 
-## Troubleshooting
+## Troubleshoot a custom model connection
+
+Settings messages come from Intelligent Terminal. Connection errors and HTTP
+codes come from the agent or model server; the wording can vary.
 
 | What you see | What to do |
 | --- | --- |
-| `Property "duration_ms" cannot be found` | The report uses semicolons. Change `ConvertFrom-Csv` to `ConvertFrom-Csv -Delimiter ';'`. |
-| The command fails but no suggestion appears | With **Detect errors**, press <kbd>Ctrl+Alt+.</kbd> to ask for a fix. If the error isn't detected, check [shell integration](configuring-shell-integration-autofix.md#troubleshooting). |
-| PowerShell can't connect to the model server | Start the server and check the host and port in **Base URL**. Run the [model ID lookup](#find-your-model-id) again. |
-| The endpoint returns `401 Unauthorized` | If the server requires authentication, check the key entered in **API key**. This is separate from signing in to the agent. |
+| **API key missing. Remove and add this provider again.** | The saved key is missing from Windows Credential Manager. Remove the endpoint in **Settings > Agents**, add it again with the provider's key, and select it. |
+| **[Agent] does not support custom OpenAI-compatible Chat Completions providers.** | Switch the agent pane to GitHub Copilot or OpenCode to use the saved endpoint, or [configure your agent's own provider](#already-using-an-agent-cli). |
+| Connection refused or timed out | Start the model server and check the host and port in **Base URL**. For a keyless server with a model listing, retry the [model ID lookup](#find-your-model-id) from the same machine or WSL distro as the agent. |
+| `401 Unauthorized` or `403 Forbidden` | Check that the provider key is valid and has access to the requested model or deployment. Enter it under **API key**; signing in to the agent won't replace it. |
+| `404 Not Found` or model not found | Check the provider's error body. If the route is missing, verify that **Base URL** is the API root, without `/chat/completions`. If the model is missing, use the exact served model ID or deployment name. |
+| `429 Too Many Requests` | Check the provider's error body. If it reports a rate limit, wait and retry; if it reports an exhausted quota, check the provider's usage limits. |
