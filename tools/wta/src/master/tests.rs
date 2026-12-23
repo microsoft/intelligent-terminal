@@ -2035,11 +2035,19 @@ fn every_known_agent_id_is_honored_not_conflated_with_default_fallback() {
 }
 
 #[test]
-fn unknown_or_custom_id_falls_back_to_trusted_default() {
-    // `custom:` and bogus ids aren't in KNOWN_AGENTS ⇒ the master
-    // runs the trusted global default (which is what carries the
-    // global custom command), never a string from the pipe.
-    for requested in ["custom", "custom:calc.exe", "totally-bogus"] {
+fn explicit_custom_agent_without_catalog_admission_never_falls_back() {
+    assert!(resolve_agent_selection(
+        DEFAULT_CMD,
+        Some("copilot"),
+        None,
+        Some("custom:local"),
+        None,
+        Some("host"),
+        None,
+        HelperId(1),
+    )
+    .is_err());
+    for requested in ["custom", "totally-bogus"] {
         let (cmd, id) = resolve(None, Some(requested), None);
         assert_eq!(cmd, DEFAULT_CMD, "requested={requested}");
         assert_eq!(id.as_deref(), Some("copilot"));
@@ -16760,7 +16768,7 @@ async fn assert_rejected_selection_uses_native_provider(
 
 #[tokio::test]
 async fn unknown_agent_with_custom_binding_falls_back_to_native_provider() {
-    assert_rejected_selection_uses_native_provider("custom:unknown", None).await;
+    assert_rejected_selection_uses_native_provider("unknown", None).await;
 }
 
 #[tokio::test]
@@ -21406,6 +21414,45 @@ fn mutable_custom_acp_channel(commands: serde_json::Value) -> Arc<MutableCustomA
         response: std::sync::Mutex::new(commands),
         calls: std::sync::atomic::AtomicUsize::new(0),
     })
+}
+
+#[tokio::test]
+async fn custom_agent_selection_requires_current_host_binding() {
+    let channel = mutable_custom_acp_channel(serde_json::json!({"custom:qwen":"qwen --acp"}));
+    let state = make_state_with_wt(channel.clone());
+    let mut meta = crate::session_registry::WtaMeta {
+        agent_id: Some("custom:qwen".into()),
+        agent_source: Some("host".into()),
+        provider_binding: Some("default".into()),
+        custom_agent_fingerprint: Some(crate::session_registry::custom_agent_fingerprint(
+            "qwen --acp",
+        )),
+        ..Default::default()
+    };
+    let mut wire = None;
+    crate::session_registry::inject_wta_meta(&mut wire, &meta);
+    let parsed = crate::session_registry::extract_wta_meta(&mut wire);
+    let selected = resolve_custom_agent_selection(&state, &parsed)
+        .await
+        .unwrap();
+    assert_eq!(selected.command, "qwen --acp");
+    assert_eq!(selected.agent_id, meta.agent_id);
+    meta.provider_binding = Some("custom:provider:model-a".into());
+    assert!(resolve_custom_agent_selection(&state, &meta).await.is_err());
+    meta.provider_binding = None;
+    assert!(resolve_custom_agent_selection(&state, &meta).await.is_err());
+    meta.provider_binding = Some("default".into());
+    meta.agent_source = Some("wsl".into());
+    assert!(resolve_custom_agent_selection(&state, &meta).await.is_err());
+    meta.agent_source = Some("host".into());
+    for catalog in [
+        serde_json::json!({"custom:qwen":"qwen --changed"}),
+        serde_json::json!({}),
+        serde_json::Value::Null,
+    ] {
+        *channel.response.lock().unwrap() = catalog;
+        assert!(resolve_custom_agent_selection(&state, &meta).await.is_err());
+    }
 }
 
 fn custom_listing_agent(command: &str, ids: &[&str]) -> Arc<AgentCli> {

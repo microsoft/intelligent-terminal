@@ -3778,16 +3778,20 @@ impl HelperHandler {
             agent_id,
             source: agent_source,
             explicit_selection,
-        } = resolve_agent_selection(
-            &self.state.default_agent_cmd,
-            self.state.default_agent_id.as_deref(),
-            self.state.allowed_agent_ids.as_ref(),
-            wta_meta.agent_id.as_deref(),
-            wta_meta.model.as_deref(),
-            wta_meta.agent_source.as_deref(),
-            wta_meta.wsl_distro.as_deref(),
-            self.helper_id,
-        )?;
+        } = if wta_meta.custom_agent_fingerprint.is_some() {
+            resolve_custom_agent_selection(&self.state, &wta_meta).await?
+        } else {
+            resolve_agent_selection(
+                &self.state.default_agent_cmd,
+                self.state.default_agent_id.as_deref(),
+                self.state.allowed_agent_ids.as_ref(),
+                wta_meta.agent_id.as_deref(),
+                wta_meta.model.as_deref(),
+                wta_meta.agent_source.as_deref(),
+                wta_meta.wsl_distro.as_deref(),
+                self.helper_id,
+            )?
+        };
         tracing::info!(
             target: "master",
             step = "helper→agent",
@@ -3795,7 +3799,6 @@ impl HelperHandler {
             helper_id = ?self.helper_id,
             protocol_version = ?args.protocol_version,
             requested_agent_id = ?wta_meta.agent_id,
-            resolved_agent_cmd = %agent_cmd,
             resolved_agent_id = ?agent_id,
             resolved_agent_source = %agent_source,
             "resolving agent CLI for helper"
@@ -3866,7 +3869,7 @@ impl HelperHandler {
                     target: "master",
                     op = "initialize",
                     helper_id = ?self.helper_id,
-                    agent_cmd = %agent_cmd,
+                    agent_id = ?agent_id,
                     error = %error_chain,
                     "failed to spawn/resolve agent CLI for helper"
                 );
@@ -5093,7 +5096,7 @@ pub async fn run_master_mode(config: MasterConfig, pipe_name: String) -> Result<
     tracing::info!(
         target: "master",
         pipe_name = %pipe_name,
-        agent_cmd = %config.agent,
+        agent_id = ?config.agent_id,
         "=== wta-master starting ==="
     );
 
@@ -5781,8 +5784,7 @@ fn helper_initialize_error(
 /// from influencing provider resolution after fallback.
 ///
 /// Fallback to the default happens when the helper declared no id, an
-/// *unknown* id (not in [`agent_registry::KNOWN_AGENTS`] — e.g. a
-/// `custom:` agent, which the global default already covers), or an id
+/// *unknown* non-custom id, or an id
 /// the host's GPO allowlist excludes.
 /// Malformed explicit WSL source metadata is rejected before any fallback.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5797,6 +5799,51 @@ struct ResolvedAgentSelection {
     agent_id: Option<String>,
     source: crate::agent_source::AgentSource,
     explicit_selection: ExplicitAgentSelection,
+}
+
+// An explicit custom pick is never authorized by the history cache or helper argv.
+async fn resolve_custom_agent_selection(
+    state: &MasterStateInner,
+    meta: &crate::session_registry::WtaMeta,
+) -> acp::Result<ResolvedAgentSelection> {
+    let unavailable = || {
+        acp::Error::invalid_params()
+            .data("Custom agent unavailable or changed; reload settings and retry")
+    };
+    let id = meta
+        .agent_id
+        .as_deref()
+        .filter(|id| id.starts_with("custom:"))
+        .ok_or_else(unavailable)?;
+    if meta.agent_source.as_deref() != Some("host")
+        || meta.wsl_distro.is_some()
+        || meta.provider_binding.as_deref() != Some("default")
+    {
+        return Err(unavailable());
+    }
+    let wt = state.wt.as_ref().ok_or_else(unavailable)?;
+    let raw = tokio::time::timeout(
+        HISTORY_REFRESH_INTERVAL,
+        wt.request("get_custom_acp_commands", serde_json::Value::Null),
+    )
+    .await
+    .map_err(|_| unavailable())?
+    .map_err(|_| unavailable())?;
+    let command = config::parse_custom_acp_agent_catalog(&raw)
+        .map_err(|_| unavailable())?
+        .remove(id)
+        .ok_or_else(unavailable)?;
+    if meta.custom_agent_fingerprint.as_deref()
+        != Some(crate::session_registry::custom_agent_fingerprint(&command).as_str())
+    {
+        return Err(unavailable());
+    }
+    Ok(ResolvedAgentSelection {
+        command,
+        agent_id: Some(id.to_owned()),
+        source: crate::agent_source::AgentSource::Host,
+        explicit_selection: ExplicitAgentSelection::Accepted,
+    })
 }
 
 fn resolve_agent_selection(
@@ -5826,6 +5873,10 @@ fn resolve_agent_selection(
         .map(str::to_ascii_lowercase);
 
     if let Some(id) = requested.as_deref() {
+        if id.starts_with("custom:") {
+            return Err(acp::Error::invalid_params()
+                .data("Custom agent selection requires a current catalog binding"));
+        }
         // Membership test against KNOWN_AGENTS — NOT a comparison against
         // DEFAULT_PROFILE.id, which would treat the default agent as
         // "unknown" (and drop model folding) the day the default profile's
@@ -6376,6 +6427,11 @@ async fn spawn_one_agent(
     let resolved_agent_id = agent_id
         .map(str::to_string)
         .unwrap_or_else(|| crate::agent_registry::resolve_agent_id_from_cmd(agent_cmd).to_string());
+    let diagnostic_target = if resolved_agent_id.starts_with("custom:") {
+        resolved_agent_id.as_str()
+    } else {
+        agent_cmd
+    };
     let source_kind = match source {
         crate::agent_source::AgentSource::Host => "Host",
         crate::agent_source::AgentSource::Wsl { .. } => "Wsl",
@@ -6423,7 +6479,7 @@ async fn spawn_one_agent(
     tracing::info!(
         target: "master",
         program = %spawn_result.resolved_program,
-        agent_cmd = %agent_cmd,
+        agent_id = ?agent_id,
         agent_source = %source,
         "agent CLI spawned"
     );
@@ -6599,7 +6655,7 @@ async fn spawn_one_agent(
                 .await?;
             let error = anyhow::Error::new(e).context(format!(
                 "ACP initialize failed for {}{}",
-                describe_agent_target(agent_cmd, source),
+                describe_agent_target(diagnostic_target, source),
                 format_startup_stderr(&stderr)
             ));
             let error = crate::agent_lifecycle::StartupDetails::attach(error, &stderr);
@@ -6617,7 +6673,7 @@ async fn spawn_one_agent(
                 .await?;
             let error = anyhow!(
                 "ACP initialize timed out after {init_timeout_secs}s — agent CLI {} did not respond{}",
-                describe_agent_target(agent_cmd, source),
+                describe_agent_target(diagnostic_target, source),
                 format_startup_stderr(&stderr)
             ).context(crate::agent_lifecycle::StartupReason::TimedOut);
             return Err(startup_error(
@@ -6654,7 +6710,6 @@ async fn spawn_one_agent(
     let cli_source = crate::agent_sessions::CliSource::from_agent_id(&resolved_agent_id);
     tracing::info!(
         target: "master",
-        agent_cmd = %agent_cmd,
         resolved_agent_id = %resolved_agent_id,
         cli_source = ?cli_source,
         "agent CLI initialize OK; cli_source resolved"

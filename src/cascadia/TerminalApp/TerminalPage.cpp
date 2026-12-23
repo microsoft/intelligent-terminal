@@ -35,6 +35,7 @@
 #include "../inc/AgentIconUtils.h"
 #include "../inc/AgentProfileUtils.h"
 #include "../inc/CustomAgentId.h"
+#include "../inc/CustomAcpAgentCommands.h"
 #include "../inc/NewTabMenuUtils.h"
 #include "../inc/AgentPolicy.h"
 #include "../inc/AgentPaneBackend.h"
@@ -3124,6 +3125,31 @@ namespace winrt::TerminalApp::implementation
         _RaiseProtocolEvent("rebind_agent", params);
     }
 
+    static Json::Value _CustomAcpCommands(const auto& globals)
+    {
+        if (!AgentPolicy::IsCustomAgentAllowed())
+        {
+            return Json::Value{ Json::objectValue };
+        }
+        Json::Value settings{ Json::objectValue };
+        for (const auto& command : globals.AcpCustomCommands())
+        {
+            settings["acpCustomCommands"].append(winrt::to_string(command));
+        }
+        settings["acpCustomCommand"] = winrt::to_string(globals.AcpCustomCommand());
+        return ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
+    }
+
+    static Json::Value _CustomAcpAgentIds(const Json::Value& commands)
+    {
+        Json::Value ids{ Json::arrayValue };
+        for (const auto& id : commands.getMemberNames())
+        {
+            ids.append(id);
+        }
+        return ids;
+    }
+
     TerminalPage::AgentRuntimeConfigSnapshot TerminalPage::_CaptureAgentRuntimeConfig() const
     {
         const auto& globals = _settings.GlobalSettings();
@@ -3141,6 +3167,7 @@ namespace winrt::TerminalApp::implementation
             AgentPolicyTelemetry::AutoFixPolicyName(AgentPolicy::GetAutoFixPolicy()),
             _isVerticalLayout,
             globals.RenderAgentMarkdown(),
+            _CustomAcpCommands(globals),
         };
     }
 
@@ -3162,6 +3189,7 @@ namespace winrt::TerminalApp::implementation
         params["delegate_agent"] = winrt::to_string(config.delegateAgent);
         params["delegate_agent_id"] = winrt::to_string(config.delegateAgentId);
         params["delegate_model"] = winrt::to_string(config.delegateModel);
+        params["custom_acp_agent_ids"] = _CustomAcpAgentIds(config.customAcpCommands);
         return params;
     }
 
@@ -3207,7 +3235,8 @@ namespace winrt::TerminalApp::implementation
         const bool sessionsLayoutChanged = last.sessionsInSidebar != current.sessionsInSidebar;
         const bool markdownChanged = last.renderAgentMarkdown != current.renderAgentMarkdown;
 
-        if (!autofixChanged && !autofixPolicyChanged && !delegateChanged && !customModelsChanged && !yoloChanged && !sessionsLayoutChanged && !markdownChanged)
+        const bool customAgentsChanged = last.customAcpCommands != current.customAcpCommands;
+        if (!autofixChanged && !autofixPolicyChanged && !delegateChanged && !customModelsChanged && !yoloChanged && !sessionsLayoutChanged && !markdownChanged && !customAgentsChanged)
         {
             _lastAgentRuntimeConfig = current;
             return;
@@ -3243,7 +3272,11 @@ namespace winrt::TerminalApp::implementation
         {
             params["render_agent_markdown"] = current.renderAgentMarkdown;
         }
-        const bool commonChanged = autofixChanged || autofixPolicyChanged || delegateChanged || customModelsChanged || sessionsLayoutChanged || markdownChanged;
+        if (customAgentsChanged)
+        {
+            params["custom_acp_agent_ids"] = _CustomAcpAgentIds(current.customAcpCommands);
+        }
+        const bool commonChanged = autofixChanged || autofixPolicyChanged || delegateChanged || customModelsChanged || sessionsLayoutChanged || markdownChanged || customAgentsChanged;
         if (commonChanged)
         {
             _agentPaneLog("emitting agent_config_changed (hot settings update)");
@@ -4444,6 +4477,16 @@ namespace winrt::TerminalApp::implementation
                 effectiveModel = globals.AcpModel();
             }
             agentCliPath = _ResolveAgentCliPathForId(effectiveAgentId, effectiveModel, tab->AgentCustomCommandOverride(), effectiveAgentSource == L"wsl");
+            if (_IsCustomAgentId(effectiveAgentId))
+            {
+                const auto commands = _CustomAcpCommands(globals);
+                const auto id = winrt::to_string(effectiveAgentId);
+                if (effectiveAgentSource != L"host" || !commands.isMember(id) || commands[id].asString() != winrt::to_string(agentCliPath))
+                {
+                    _agentPaneLog("Custom agent changed during selection; refusing stale launch");
+                    return false;
+                }
+            }
         }
         else if (sourceProfile)
         {
@@ -4613,6 +4656,10 @@ namespace winrt::TerminalApp::implementation
         // master spawns/reuses the right agent CLI for THIS tab.
         appendHelperFlagValue(L"--agent", agentCliPath);
         appendHelperFlagValue(L"--agent-id", effectiveAgentId);
+        if (hasAgentOverride && _IsCustomAgentId(effectiveAgentId))
+        {
+            helperCmd.append(L" --custom-agent-override");
+        }
         appendHelperFlagValue(L"--agent-source", effectiveAgentSource);
         appendHelperFlagValue(L"--agent-wsl-distro", effectiveAgentWslDistro);
         if (followsGlobalAcpModel)
@@ -10701,6 +10748,14 @@ namespace winrt::TerminalApp::implementation
             params["host_catalog_ready"].isBool() &&
             params["host_catalog_ready"].asBool();
         const bool helperNeedsRuntimeConfig = state == L"connected";
+        if (!helperNeedsRuntimeConfig && statusTab && !effectiveStatusTabId.empty() && params["custom_agents_ready"].isBool() && !params["custom_agents_ready"].asBool())
+        {
+            Json::Value catalog{ Json::objectValue };
+            catalog["window_id"] = std::to_string(_WindowProperties.WindowId());
+            catalog["tab_id"] = winrt::to_string(effectiveStatusTabId);
+            catalog["custom_acp_agent_ids"] = _CustomAcpAgentIds(_CustomAcpCommands(_settings.GlobalSettings()));
+            _RaiseProtocolEvent("agent_config_changed", catalog);
+        }
         const bool helperNeedsHostCatalog =
             usesHostCatalog && !hostCatalogReady && !agentId.empty();
         if (state == L"connected" &&
@@ -11654,7 +11709,20 @@ namespace winrt::TerminalApp::implementation
         }
 
         namespace Reg = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
-        const auto allowed = std::ranges::any_of(Reg::FilteredAcpAgents(), [&](const auto& agent) {
+        winrt::hstring customCommand;
+        const bool custom = _IsCustomAgentId(agentId);
+        if (custom)
+        {
+            const auto commands = _CustomAcpCommands(_settings.GlobalSettings());
+            const auto id = winrt::to_string(agentId);
+            if (source != L"host" || !wslDistro.empty() || params.isMember("model_id") || params.isMember("custom_model_selection") || !commands.isMember(id))
+            {
+                _agentPaneLog("OnAgentSwitchRequested: unavailable custom agent or invalid source");
+                return;
+            }
+            customCommand = winrt::to_hstring(commands[id].asString());
+        }
+        const auto allowed = custom || std::ranges::any_of(Reg::FilteredAcpAgents(), [&](const auto& agent) {
             return agent.id == std::wstring_view{ agentId };
         });
         if (!allowed)
@@ -11671,13 +11739,14 @@ namespace winrt::TerminalApp::implementation
         const bool sameBackend =
             currentBinding.agentId == std::wstring_view{ agentId } &&
             currentBinding.agentSource == std::wstring_view{ source } &&
-            currentBinding.agentWslDistro == std::wstring_view{ wslDistro };
+            currentBinding.agentWslDistro == std::wstring_view{ wslDistro } &&
+            (!custom || customCommand == _GetAgentPaneCustomCommand(tab.get()));
         if (sameBackend && !tab->HasRestoredAgentOverride())
         {
             return;
         }
 
-        tab->SetAgentOverride(agentId, winrt::hstring{}, winrt::hstring{}, source, wslDistro);
+        tab->SetAgentOverride(agentId, winrt::hstring{}, customCommand, source, wslDistro);
         if (sameBackend)
         {
             return;

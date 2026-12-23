@@ -3067,6 +3067,7 @@ pub async fn run_acp_client_over_pipe(
     // (it never executes a command string sent over the pipe). `None` →
     // master uses its `--agent` default (the legacy single-agent behavior).
     agent_id: Option<String>,
+    custom_agent_fingerprint: Option<String>,
     agent_source: crate::agent_source::AgentSource,
     source_cwd: Option<String>,
     owner_tab_id: Option<String>,
@@ -3383,14 +3384,13 @@ pub async fn run_acp_client_over_pipe(
         crate::session_registry::inject_wta_meta(
             &mut req.meta,
             &crate::session_registry::WtaMeta {
-                // Canonicalize + filter the same way the master does (trim,
-                // ASCII-lowercase) and forward only *known* selectable ids.
-                // The master reconstructs the command from the id and rejects
-                // unknown / `custom:*` ids — forwarding those would trip an
-                // "unknown selection" warn on every connect and then fall back
-                // to the default anyway. Sending `None` makes that fallback
-                // silent (master applies its own `--agent` default).
-                agent_id: usage_family_id.clone(),
+                // Unmarked global custom defaults still use the master's trusted argv.
+                agent_id: if custom_agent_fingerprint.is_some() {
+                    agent_id.clone()
+                } else {
+                    usage_family_id.clone()
+                },
+                custom_agent_fingerprint,
                 model: acp_model_override.clone().filter(|s| !s.trim().is_empty()),
                 provider_binding: Some(
                     custom_model_selection

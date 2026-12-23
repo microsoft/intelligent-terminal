@@ -97,6 +97,7 @@ impl App {
             "available_models": self.available_models,
             "current_model_id": self.current_model_id,
             "host_catalog_ready": self.host_catalog_ready,
+            "custom_agents_ready": self.custom_acp_agent_ids.is_some(),
         });
         if let Some(agent_id) = selected {
             params["selected_agent"] = serde_json::Value::String(agent_id);

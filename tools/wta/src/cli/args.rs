@@ -36,6 +36,9 @@ pub(crate) struct Cli {
     /// `--agent-id` explicitly.
     #[arg(long)]
     pub(crate) agent_id: Option<String>,
+    /// This helper was explicitly bound to a Host custom ACP catalog entry.
+    #[arg(long, hide = true, requires = "agent_id")]
+    pub(crate) custom_agent_override: bool,
 
     /// Per-tab ACP execution source (`host` or `wsl`). Hidden because
     /// TerminalPage owns source compatibility checks.

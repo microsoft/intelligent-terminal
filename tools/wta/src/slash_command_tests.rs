@@ -1422,6 +1422,33 @@ fn explicit_empty_agent_allowlist_is_fail_closed() {
 }
 
 #[test]
+fn custom_agent_catalog_drives_picker_and_direct_selection() {
+    let mut app = test_app();
+    app.set_allowed_agent_ids(vec![String::new()]);
+    app.window_id = Some("42".into());
+    app.owner_tab_id = Some("tab-a".into());
+    let update = |tab: &str, ids: &[&str]| AppEvent::WtEvent {
+        method: "agent_config_changed".into(),
+        pane_id: String::new(),
+        tab_id: None,
+        params: serde_json::json!({"window_id":"42","tab_id":tab,"custom_acp_agent_ids":ids}),
+    };
+    app.handle_event(update("tab-a", &["custom:local", "custom:local2"]));
+    app.refresh_available_agents();
+    assert_eq!(app.available_agents.len(), 2);
+    let selected = App::find_host_agent_for_command(&app.available_agents, "CUSTOM:Local")
+        .expect("configured Host custom agent");
+    assert_eq!(selected.id, "custom:local");
+    assert!(App::find_host_agent_for_command(&app.available_agents, "local").is_none());
+    app.open_agent_picker(1);
+    app.handle_event(update("tab-b", &[]));
+    assert!(app.agent_picker_visible());
+    app.handle_event(update("tab-a", &[]));
+    assert!(!app.agent_picker_visible());
+    assert!(app.available_agents.is_empty());
+}
+
+#[test]
 fn switch_agent_event_is_scoped_to_window_and_tab() {
     let payload = build_switch_agent_event(
         "42",

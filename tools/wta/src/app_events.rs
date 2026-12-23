@@ -3509,6 +3509,28 @@ impl App {
                         && !owner_window.is_empty()
                         && target_window == owner_window;
 
+                    if let Some(value) = params.get("custom_acp_agent_ids") {
+                        match serde_json::from_value::<Vec<String>>(value.clone()) {
+                            Ok(ids)
+                                if ids.iter().all(|id| {
+                                    id.strip_prefix("custom:").is_some_and(|name| {
+                                        !name.is_empty()
+                                            && name.trim() == name
+                                            && !name.chars().any(char::is_control)
+                                    })
+                                }) =>
+                            {
+                                if self.custom_acp_agent_ids.as_ref() != Some(&ids) {
+                                    self.custom_acp_agent_ids = Some(ids);
+                                    self.close_agent_picker();
+                                    self.current_tab_mut().command_popup_selected = 0;
+                                    self.refresh_available_agents();
+                                }
+                            }
+                            _ => tracing::warn!("Invalid custom ACP agent IDs in runtime config"),
+                        }
+                    }
+
                     if let Some(value) = params.get("render_agent_markdown") {
                         match value.as_bool() {
                             Some(enabled) => {

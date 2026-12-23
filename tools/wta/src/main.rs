@@ -131,6 +131,7 @@ fn helper_config(cli: Cli) -> helper::config::HelperConfig {
         prompt: cli.prompt,
         agent: cli.agent,
         agent_id: cli.agent_id,
+        custom_agent_override: cli.custom_agent_override,
         agent_source: cli.agent_source,
         agent_wsl_distro: cli.agent_wsl_distro,
         agent_source_cwd: cli.agent_source_cwd,
