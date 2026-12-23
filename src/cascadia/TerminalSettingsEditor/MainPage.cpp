@@ -241,6 +241,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     MainPage::MainPage(const CascadiaSettings& settings) :
         _settingsSource{ settings },
         _settingsClone{ settings.Copy() },
+        _shellIntegrationSaveState{ settings.GlobalSettings().EffectiveAutoErrorDetectionEnabled() },
         _profileVMs{ single_threaded_observable_vector<Editor::ProfileViewModel>() }
     {
         InitializeComponent();
@@ -403,6 +404,12 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto externalReload = settings != _settingsSource;
         _settingsSource = settings;
         _settingsClone = settings.Copy();
+        // Reset may reuse a source older than our last save while the watcher
+        // is pending. Discard edits without discarding successful-save history.
+        if (externalReload)
+        {
+            _shellIntegrationSaveState.SettingsReloaded(settings.GlobalSettings().EffectiveAutoErrorDetectionEnabled());
+        }
         _sessionsToggleEdited = false;
 
         _UpdateBackgroundForMica();
@@ -1518,17 +1525,22 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 }
             }
         }
+        const auto requestShellIntegration = _shellIntegrationSaveState.ObserveSave(globals.EffectiveAutoErrorDetectionEnabled(), saved);
         if (!saved)
         {
             ShowLoadWarningsDialog.raise(*this, _settingsClone.Warnings());
+            return;
         }
         if (restore)
         {
             _RestoreSessionHooksAsync(std::move(restore));
         }
 
-        // Both enabled modes require OSC 133 shell integration.
-        if (_settingsClone.GlobalSettings().AutoErrorDetectionEnabled())
+        // Both enabled modes require OSC 133, but only newly enabling detection
+        // requests interactive setup. Unrelated saves (including a fresh user's
+        // default true) are not consent to modify shell profiles. Advance the
+        // baseline now so saves before the file-watcher reload do not repeat it.
+        if (requestShellIntegration)
         {
             InitShellIntegrationRequested.raise(*this, ShellIntegrationTarget::Pwsh);
         }
