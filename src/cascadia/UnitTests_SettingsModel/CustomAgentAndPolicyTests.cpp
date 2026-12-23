@@ -176,6 +176,9 @@ namespace SettingsModelUnitTests
         TEST_METHOD(PolicyChangeWatcherTargetsProductKey);
         TEST_METHOD(PolicyChangeWatcherObservesRecursiveMutation);
         TEST_METHOD(PolicyChangeWatcherTracksPolicyCreatedFromMissingAncestors);
+        TEST_METHOD(PolicyChangeWatcherFiltersOnlyUnrelatedChanges);
+        TEST_METHOD(PolicyObservationsSurviveTransientReadsAndLoadFailure);
+        TEST_METHOD(PolicyDeletionIsNotRetriedBySiblingNoiseAfterLoadFailure);
 
         TEST_CLASS_CLEANUP(ClassCleanup)
         {
@@ -2061,15 +2064,15 @@ namespace SettingsModelUnitTests
                 nullptr));
         wil::unique_event changed;
         changed.create();
-        wil::unique_registry_watcher_nothrow watcher;
+        AgentPolicy::PolicyWatcher watcher;
         const auto arm = [&] {
-            watcher = AgentPolicy::details::CreatePolicyChangeWatcher(
+            watcher = AgentPolicy::details::WatchPolicyPath(
                 root.get(),
                 L"Policies\\Microsoft",
                 [&](wil::RegistryChangeKind) {
                     changed.SetEvent();
                 });
-            VERIFY_IS_TRUE(static_cast<bool>(watcher));
+            VERIFY_IS_TRUE(static_cast<bool>(watcher.handle));
         };
         const auto createAndObserve = [&](const wchar_t* relativePath) {
             VERIFY_WIN32_BOOL_SUCCEEDED(ResetEvent(changed.get()));
@@ -2108,5 +2111,91 @@ namespace SettingsModelUnitTests
                 reinterpret_cast<const BYTE*>(&blocked),
                 sizeof(blocked)));
         VERIFY_ARE_EQUAL(WAIT_OBJECT_0, WaitForSingleObject(changed.get(), 5000));
+    }
+
+    void CustomAgentAndPolicyTests::PolicyChangeWatcherFiltersOnlyUnrelatedChanges()
+    {
+        using Binding = AgentPolicy::WatchBinding;
+        AgentPolicy::PolicyObservations observations;
+        const auto path = L"Software\\IntelligentTerminal\\Tests\\PolicyNoise-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
+        const auto cleanup = wil::scope_exit([&] { RegDeleteTreeW(HKEY_CURRENT_USER, path.c_str()); });
+        wil::unique_hkey root;
+        VERIFY_ARE_EQUAL(ERROR_SUCCESS, RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &root, nullptr));
+        wil::unique_event changed;
+        changed.create();
+        AgentPolicy::PolicyWatcher watcher;
+        const auto rebind = [&] {
+            watcher = AgentPolicy::details::WatchPolicyPath(root.get(), L"Product", [&](wil::RegistryChangeKind) {
+                changed.SetEvent();
+            });
+            VERIFY_IS_TRUE(static_cast<bool>(watcher.handle));
+            changed.ResetEvent();
+        };
+        const auto verifyChange = [&](bool expectReload) {
+            VERIFY_ARE_EQUAL(WAIT_OBJECT_0, WaitForSingleObject(changed.get(), 5000));
+            const auto previous = watcher.binding;
+            rebind();
+            VERIFY_ARE_EQUAL(expectReload, observations.ConsumeChange(previous, watcher.binding, HKEY_CURRENT_USER));
+        };
+        rebind();
+        VERIFY_IS_TRUE(watcher.binding == Binding::Ancestor);
+        wil::unique_hkey child;
+        VERIFY_ARE_EQUAL(ERROR_SUCCESS, RegCreateKeyExW(root.get(), L"Sibling", 0, nullptr, 0, KEY_WRITE, nullptr, &child, nullptr));
+        verifyChange(false);
+        child.reset();
+        VERIFY_ARE_EQUAL(ERROR_SUCCESS, RegDeleteKeyW(root.get(), L"Sibling"));
+        verifyChange(false);
+        for (int i = 0; i < 2; ++i)
+        {
+            VERIFY_ARE_EQUAL(ERROR_SUCCESS, RegCreateKeyExW(root.get(), L"Product", 0, nullptr, 0, KEY_WRITE, nullptr, &child, nullptr));
+            verifyChange(true);
+            VERIFY_IS_TRUE(watcher.binding == Binding::Direct);
+            VERIFY_ARE_EQUAL(ERROR_SUCCESS, RegSetValueExW(child.get(), L"DisabledProfileSources", 0, REG_MULTI_SZ, reinterpret_cast<const BYTE*>(L"\0"), 2 * sizeof(wchar_t)));
+            verifyChange(true);
+            child.reset();
+            VERIFY_ARE_EQUAL(ERROR_SUCCESS, RegDeleteKeyW(root.get(), L"Product"));
+            verifyChange(true);
+        }
+        VERIFY_IS_TRUE(observations.ConsumeChange(Binding::Unknown, Binding::Ancestor, HKEY_CURRENT_USER));
+        VERIFY_IS_TRUE(observations.ConsumeChange(Binding::Ancestor, Binding::Unknown, HKEY_CURRENT_USER));
+    }
+
+    void CustomAgentAndPolicyTests::PolicyObservationsSurviveTransientReadsAndLoadFailure()
+    {
+        using Binding = AgentPolicy::WatchBinding;
+        AgentPolicy::PolicyObservations app;
+        AgentPolicy::PolicyObservations model;
+        const auto needsReload = [&](HKEY root) {
+            app.Record(model.Take());
+            return app.ConsumeChange(Binding::Ancestor, Binding::Ancestor, root);
+        };
+        model.Record(AgentPolicy::HiveBit(HKEY_LOCAL_MACHINE));
+        VERIFY_IS_FALSE(needsReload(HKEY_CURRENT_USER));
+        const auto before = app.Take();
+        model.Record(AgentPolicy::HiveBit(HKEY_CURRENT_USER));
+        app.Record(before); // Failed load must restore the previous sources without dropping concurrent reads.
+        VERIFY_IS_TRUE(needsReload(HKEY_LOCAL_MACHINE));
+        VERIFY_IS_TRUE(needsReload(HKEY_CURRENT_USER));
+        app.Take(AgentPolicy::HiveBit(HKEY_CURRENT_USER));
+        VERIFY_IS_FALSE(needsReload(HKEY_LOCAL_MACHINE));
+        VERIFY_IS_TRUE(needsReload(HKEY_CURRENT_USER));
+        VERIFY_IS_FALSE(needsReload(HKEY_CURRENT_USER));
+    }
+
+    void CustomAgentAndPolicyTests::PolicyDeletionIsNotRetriedBySiblingNoiseAfterLoadFailure()
+    {
+        using Binding = AgentPolicy::WatchBinding;
+        AgentPolicy::PolicyObservations app;
+        app.Record(AgentPolicy::HiveBit(HKEY_LOCAL_MACHINE) | AgentPolicy::HiveBit(HKEY_CURRENT_USER));
+        VERIFY_IS_TRUE(app.ConsumeChange(Binding::Direct, Binding::Ancestor, HKEY_LOCAL_MACHINE));
+        const auto before = app.Take();
+        app.Record(before); // The reload failed; only unhandled observations should survive.
+        VERIFY_IS_FALSE(app.ConsumeChange(Binding::Ancestor, Binding::Ancestor, HKEY_LOCAL_MACHINE));
+        VERIFY_IS_TRUE(app.ConsumeChange(Binding::Ancestor, Binding::Ancestor, HKEY_CURRENT_USER));
+
+        // A transient read after the deletion is a new change, not sibling noise.
+        app.Record(AgentPolicy::HiveBit(HKEY_LOCAL_MACHINE));
+        VERIFY_IS_TRUE(app.ConsumeChange(Binding::Ancestor, Binding::Ancestor, HKEY_LOCAL_MACHINE));
+        VERIFY_IS_FALSE(app.ConsumeChange(Binding::Ancestor, Binding::Ancestor, HKEY_LOCAL_MACHINE));
     }
 }

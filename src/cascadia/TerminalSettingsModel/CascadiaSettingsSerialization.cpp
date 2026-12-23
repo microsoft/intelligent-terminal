@@ -170,20 +170,26 @@ SettingsLoader::SettingsLoader(const std::string_view& userJSON, const std::stri
 
     // Apply DisabledProfileSources policy setting. Pick whatever policy is set first.
     // In most cases HKCU settings take precedence over HKLM settings, but the inverse is true for policies.
+    namespace Policy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
     for (const auto key : { HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER })
     {
         wchar_t buffer[512]; // "640K ought to be enough for anyone"
         DWORD bufferSize = sizeof(buffer);
-        if (RegGetValueW(key, LR"(Software\Policies\Microsoft\IntelligentTerminal)", L"DisabledProfileSources", RRF_RT_REG_MULTI_SZ, nullptr, buffer, &bufferSize) == 0)
         {
-            for (auto p = buffer; *p;)
+            std::lock_guard lock{ Policy::s_policyMutex };
+            if (RegGetValueW(key, Policy::PolicyRegKey, L"DisabledProfileSources", RRF_RT_REG_MULTI_SZ, nullptr, buffer, &bufferSize) != ERROR_SUCCESS)
             {
-                const auto len = wcslen(p);
-                _ignoredNamespaces.emplace(p, gsl::narrow_cast<uint32_t>(len));
-                p += len + 1;
+                continue;
             }
-            break;
+            Policy::s_observations.Record(Policy::HiveBit(key));
         }
+        for (auto p = buffer; *p;)
+        {
+            const auto len = wcslen(p);
+            _ignoredNamespaces.emplace(p, gsl::narrow_cast<uint32_t>(len));
+            p += len + 1;
+        }
+        break;
     }
 
     // Load agent-related GPO policies (AllowedAgents, AllowCustomAgents, etc.)
@@ -1243,6 +1249,11 @@ winrt::com_ptr<ExtensionPackage> SettingsLoader::_registerFragment(const winrt::
     }
     extPkg->Fragments().Append(fragment);
     return extPkg;
+}
+
+uint32_t CascadiaSettings::TakeObservedPolicyHives()
+{
+    return ::Microsoft::Terminal::Settings::Model::AgentPolicy::TakeObservedPolicyHives();
 }
 
 // Method Description:

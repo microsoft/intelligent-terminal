@@ -387,41 +387,81 @@ namespace winrt::TerminalApp::implementation
             });
     }
 
-    void AppLogic::_RegisterAgentPolicyChange()
+    void AppLogic::_RegisterAgentPolicyChange(HKEY root)
     {
-        const auto weakSelf = get_weak();
-        const auto dispatcher = DispatcherQueue::GetForCurrentThread();
-        const auto createWatcher = [weakSelf, dispatcher](const HKEY root) {
-            return ::Microsoft::Terminal::Settings::Model::AgentPolicy::CreatePolicyChangeWatcher(
-                root,
-                [weakSelf, dispatcher](wil::RegistryChangeKind) noexcept {
-                    try
-                    {
-                        dispatcher.TryEnqueue([weakSelf]() noexcept {
-                            try
+        namespace Policy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
+        auto& watcher = root == HKEY_LOCAL_MACHINE ? _machineAgentPolicyWatcher : _userAgentPolicyWatcher;
+        auto replacement = Policy::details::WatchPolicyPath(
+            root, Policy::PolicyWatchRegKey, [root, weakSelf = get_weak(), dispatcher = DispatcherQueue::GetForCurrentThread()](wil::RegistryChangeKind) noexcept {
+                try
+                {
+                    dispatcher.TryEnqueue([root, weakSelf]() noexcept {
+                        try
+                        {
+                            if (const auto self = weakSelf.get())
                             {
-                                if (const auto self = weakSelf.get())
-                                {
-                                    // Rebind first so creation or deletion of a missing policy
-                                    // ancestor cannot leave the next path segment unwatched.
-                                    self->_RegisterAgentPolicyChange();
-
-                                    // AgentPolicy is header-only, so TerminalApp and SettingsModel
-                                    // each own a cache. Refresh this module now; the settings reload
-                                    // refreshes SettingsModel and emits the runtime-config diff.
-                                    ::Microsoft::Terminal::Settings::Model::AgentPolicy::Reload();
-                                    self->_UpdateWtaServicePolicy();
-                                    self->ReloadSettingsThrottled();
-                                }
+                                self->_OnAgentPolicyChange(root);
                             }
-                            CATCH_LOG()
-                        });
-                    }
-                    CATCH_LOG()
-                });
-        };
-        _machineAgentPolicyWatcher = createWatcher(HKEY_LOCAL_MACHINE);
-        _userAgentPolicyWatcher = createWatcher(HKEY_CURRENT_USER);
+                        }
+                        CATCH_LOG()
+                    });
+                }
+                CATCH_LOG()
+            });
+        if (replacement.handle)
+        {
+            watcher = std::move(replacement);
+        }
+        else
+        {
+            watcher.binding = Policy::WatchBinding::Unknown;
+        }
+    }
+
+    bool AppLogic::_EnsureAgentPolicyWatchers(HKEY except)
+    {
+        namespace Policy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
+        bool recovered = false;
+        for (const auto root : { HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER })
+        {
+            const auto& watcher = root == HKEY_LOCAL_MACHINE ? _machineAgentPolicyWatcher : _userAgentPolicyWatcher;
+            if (root != except && watcher.binding == Policy::WatchBinding::Unknown)
+            {
+                _RegisterAgentPolicyChange(root);
+                recovered |= watcher.binding != Policy::WatchBinding::Unknown;
+            }
+        }
+        return recovered;
+    }
+
+    void AppLogic::_OnAgentPolicyChange(HKEY root)
+    {
+        namespace Policy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
+        const auto& watcher = root == HKEY_LOCAL_MACHINE ? _machineAgentPolicyWatcher : _userAgentPolicyWatcher;
+        const auto previous = watcher.binding;
+        _RegisterAgentPolicyChange(root);
+
+        // A deleted key's old handle no longer delivers notifications. Repair
+        // the other hive too, and reconcile any changes missed while unbound.
+        const auto recovered = _EnsureAgentPolicyWatchers(root);
+        if (!Policy::ConsumePolicyChange(previous, watcher.binding, root, CascadiaSettings::TakeObservedPolicyHives()) && !recovered)
+        {
+            return;
+        }
+
+        Policy::Reload();
+        _UpdateWtaServicePolicy();
+        if (previous == Policy::WatchBinding::Ancestor && watcher.binding == Policy::WatchBinding::Ancestor)
+        {
+            // Sibling churn must not keep restarting a pending policy reload's debounce timer.
+            bool pending = false;
+            _reloadSettings->ModifyPending([&] { pending = true; });
+            if (pending)
+            {
+                return;
+            }
+        }
+        ReloadSettingsThrottled();
     }
 
     void AppLogic::_ApplyLanguageSettingChange() noexcept
@@ -462,12 +502,27 @@ namespace winrt::TerminalApp::implementation
     //     a background thread.
     void AppLogic::ReloadSettings()
     {
+        namespace Policy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
+        // Arm before reading either cache. A policy-triggered reload also gives
+        // a failed rebind another attempt without waiting for a registry event.
+        if (_EnsureAgentPolicyWatchers() || !_loadedInitialSettings)
+        {
+            Policy::Reload();
+        }
+
         // Attempt to load our settings.
         // If it fails,
         //  - don't change the settings (and don't actually apply the new settings)
         //  - don't persist them.
         //  - display a loading error
+        // LoadAll refreshes SettingsModel, not TerminalApp. Keep the latter's
+        // live sources and never clear observations made during the load.
+        const auto previousSources = Policy::TakeObservedPolicyHives(true) | CascadiaSettings::TakeObservedPolicyHives();
         _settingsLoadedResult = _TryLoadSettings();
+        if (FAILED(_settingsLoadedResult))
+        {
+            Policy::RecordObservedPolicyHives(previousSources);
+        }
 
         const auto initialLoad = !_loadedInitialSettings;
         _loadedInitialSettings = true;
@@ -528,7 +583,6 @@ namespace winrt::TerminalApp::implementation
         {
             // Register for directory change notification.
             _RegisterSettingsChange();
-            _RegisterAgentPolicyChange();
             return;
         }
 

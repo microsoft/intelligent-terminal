@@ -29,6 +29,7 @@
 #include <string>
 #include <string_view>
 #include <mutex>
+#include <utility>
 #include <vector>
 #include <wil/registry.h>
 
@@ -67,12 +68,63 @@ namespace Microsoft::Terminal::Settings::Model::AgentPolicy
         PolicyState autoFix{ PolicyState::NotConfigured };
         PolicyState agentSessionHooks{ PolicyState::NotConfigured };
         PolicyState yoloMode{ PolicyState::NotConfigured };
+        uint32_t sources{};
     };
 
     // ── Private implementation details ──────────────────────────────────
 
     inline constexpr wchar_t PolicyRegKey[] = LR"(Software\Policies\Microsoft\IntelligentTerminal)";
     inline constexpr std::wstring_view PolicyWatchRegKey{ PolicyRegKey };
+
+    enum class WatchBinding
+    {
+        Unknown,
+        Ancestor,
+        Direct
+    };
+
+    struct PolicyWatcher
+    {
+        wil::unique_registry_watcher_nothrow handle;
+        WatchBinding binding{ WatchBinding::Unknown };
+    };
+
+    inline uint32_t HiveBit(HKEY root) noexcept
+    {
+        return root == HKEY_LOCAL_MACHINE ? 1u : 2u;
+    }
+
+    // Remember reads even if another refresh overwrites the snapshot before the
+    // dispatcher sees a short-lived product key's creation and deletion.
+    struct PolicyObservations
+    {
+        uint32_t observed{};
+
+        void Record(uint32_t sources) noexcept
+        {
+            observed |= sources;
+        }
+
+        uint32_t Take(uint32_t retained = 0) noexcept
+        {
+            return std::exchange(observed, retained);
+        }
+
+        bool ConsumeChange(WatchBinding previous, WatchBinding current, HKEY root) noexcept
+        {
+            if (current != WatchBinding::Ancestor)
+            {
+                return true;
+            }
+
+            // This hive is now absent. Handle its deletion once, even if the
+            // settings file is invalid. A subsequent policy read sets the bit again.
+            const auto bit = HiveBit(root);
+            const bool wasObserved = (observed & bit) != 0;
+            observed &= ~bit;
+            return previous != WatchBinding::Ancestor || wasObserved;
+        }
+    };
 
     namespace details
     {
@@ -94,22 +146,50 @@ namespace Microsoft::Terminal::Settings::Model::AgentPolicy
             return CreatePolicyChangeWatcher(std::move(key), true, std::move(callback));
         }
 
-        inline wil::unique_registry_watcher_nothrow CreatePolicyChangeWatcher(
+        template<typename Callback>
+        PolicyWatcher WatchPolicyPath(
             HKEY root,
             const std::wstring_view targetPath,
-            wistd::function<void(wil::RegistryChangeKind)>&& callback) noexcept
+            const Callback& callback)
         {
             std::wstring candidate{ targetPath };
+            bool confirmedMissing = true;
+            unsigned retries = 0;
             for (;;)
             {
                 wil::unique_hkey key;
-                if (RegOpenKeyExW(root, candidate.c_str(), 0, KEY_NOTIFY, &key) == ERROR_SUCCESS)
+                const auto result = RegOpenKeyExW(root, candidate.c_str(), 0, KEY_NOTIFY, &key);
+                if (result == ERROR_SUCCESS)
                 {
-                    return CreatePolicyChangeWatcher(
-                        std::move(key),
-                        candidate.size() == targetPath.size(),
-                        std::move(callback));
+                    const bool direct = candidate.size() == targetPath.size();
+                    auto watcher = CreatePolicyChangeWatcher(std::move(key), direct, Callback{ callback });
+                    if (!watcher || !confirmedMissing)
+                    {
+                        return { std::move(watcher), WatchBinding::Unknown };
+                    }
+                    if (direct)
+                    {
+                        return { std::move(watcher), WatchBinding::Direct };
+                    }
+
+                    // Close the probe/arm gap: a nonrecursive watch only sees the
+                    // next path component, not later writes beneath a newly created child.
+                    const auto start = candidate.empty() ? 0 : candidate.size() + 1;
+                    const std::wstring next{ targetPath.substr(0, targetPath.find(L'\\', start)) };
+                    wil::unique_hkey child;
+                    const auto probe = RegOpenKeyExW(root, next.c_str(), 0, KEY_NOTIFY, &child);
+                    if (probe == ERROR_FILE_NOT_FOUND || probe == ERROR_PATH_NOT_FOUND)
+                    {
+                        return { std::move(watcher), WatchBinding::Ancestor };
+                    }
+                    if (probe != ERROR_SUCCESS || ++retries > 4)
+                    {
+                        return { std::move(watcher), WatchBinding::Unknown };
+                    }
+                    candidate.assign(targetPath);
+                    continue;
                 }
+                confirmedMissing = confirmedMissing && (result == ERROR_FILE_NOT_FOUND || result == ERROR_PATH_NOT_FOUND);
                 if (candidate.empty())
                 {
                     return {};
@@ -128,21 +208,34 @@ namespace Microsoft::Terminal::Settings::Model::AgentPolicy
         }
     }
 
-    inline wil::unique_registry_watcher_nothrow CreatePolicyChangeWatcher(
-        HKEY root,
-        wistd::function<void(wil::RegistryChangeKind)>&& callback) noexcept
-    {
-        return details::CreatePolicyChangeWatcher(root, PolicyWatchRegKey, std::move(callback));
-    }
-
     // Per-DLL cached snapshot, protected by a mutex.
     // Reload() builds a new snapshot and swaps it under the lock.
     // _GetSnapshot() reads the shared_ptr under the same lock.
     inline std::mutex s_policyMutex;
     inline std::shared_ptr<const PolicySnapshot> s_snapshot;
+    inline PolicyObservations s_observations;
     inline std::atomic_bool s_loaded{ false }; // true once Reload() has run in this DLL
 
-    inline std::optional<DWORD> _ReadDwordPolicy(const wchar_t* valueName)
+    inline uint32_t TakeObservedPolicyHives(bool retainSnapshot = false)
+    {
+        std::lock_guard lock{ s_policyMutex };
+        return s_observations.Take(retainSnapshot && s_snapshot ? s_snapshot->sources : 0);
+    }
+
+    inline void RecordObservedPolicyHives(uint32_t sources)
+    {
+        std::lock_guard lock{ s_policyMutex };
+        s_observations.Record(sources);
+    }
+
+    inline bool ConsumePolicyChange(WatchBinding previous, WatchBinding current, HKEY root, uint32_t modelSources)
+    {
+        std::lock_guard lock{ s_policyMutex };
+        s_observations.Record(modelSources);
+        return s_observations.ConsumeChange(previous, current, root);
+    }
+
+    inline std::optional<DWORD> _ReadDwordPolicy(const wchar_t* valueName, uint32_t& sources)
     {
         for (const auto key : { HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER })
         {
@@ -150,13 +243,14 @@ namespace Microsoft::Terminal::Settings::Model::AgentPolicy
             DWORD size = sizeof(value);
             if (RegGetValueW(key, PolicyRegKey, valueName, RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS)
             {
+                sources |= HiveBit(key);
                 return value;
             }
         }
         return std::nullopt;
     }
 
-    inline std::optional<std::set<std::wstring, CaseInsensitiveLess>> _ReadMultiSzPolicy(const wchar_t* valueName)
+    inline std::optional<std::set<std::wstring, CaseInsensitiveLess>> _ReadMultiSzPolicy(const wchar_t* valueName, uint32_t& sources)
     {
         for (const auto key : { HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER })
         {
@@ -181,6 +275,7 @@ namespace Microsoft::Terminal::Settings::Model::AgentPolicy
                 values.emplace(p, len);
                 p += len + 1;
             }
+            sources |= HiveBit(key);
             return values;
         }
         return std::nullopt;
@@ -202,16 +297,14 @@ namespace Microsoft::Terminal::Settings::Model::AgentPolicy
     inline void Reload()
     {
         auto snap = std::make_shared<PolicySnapshot>();
-        snap->allowedAgents = _ReadMultiSzPolicy(L"AllowedAgents");
-        snap->customAgents = _DwordToPolicyState(_ReadDwordPolicy(L"AllowCustomAgents"));
-        snap->autoFix = _DwordToPolicyState(_ReadDwordPolicy(L"AllowAutoFix"));
-        snap->agentSessionHooks = _DwordToPolicyState(_ReadDwordPolicy(L"AllowAgentSessionHooks"));
-        snap->yoloMode = _DwordToPolicyState(_ReadDwordPolicy(L"AllowAutomaticApproval"));
-
-        {
-            std::lock_guard lock{ s_policyMutex };
-            s_snapshot = std::move(snap);
-        }
+        std::lock_guard lock{ s_policyMutex };
+        snap->allowedAgents = _ReadMultiSzPolicy(L"AllowedAgents", snap->sources);
+        snap->customAgents = _DwordToPolicyState(_ReadDwordPolicy(L"AllowCustomAgents", snap->sources));
+        snap->autoFix = _DwordToPolicyState(_ReadDwordPolicy(L"AllowAutoFix", snap->sources));
+        snap->agentSessionHooks = _DwordToPolicyState(_ReadDwordPolicy(L"AllowAgentSessionHooks", snap->sources));
+        snap->yoloMode = _DwordToPolicyState(_ReadDwordPolicy(L"AllowAutomaticApproval", snap->sources));
+        s_observations.Record(snap->sources);
+        s_snapshot = std::move(snap);
         s_loaded.store(true, std::memory_order_release);
     }
 
