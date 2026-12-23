@@ -21280,6 +21280,77 @@ async fn untitled_history_filter_prunes_explicit_rejections_from_partial_listing
 }
 
 #[tokio::test]
+async fn antigravity_listing_preserves_working_shell_ownership_and_excludes_the_live_acp_pane() {
+    use crate::agent_sessions::{AgentStatus, CliSource, OriginFilter, SessionOrigin};
+    use crate::agent_source::AgentSource;
+    use crate::session_registry::{SessionIdentity, SessionInfo};
+
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            for source in [
+                AgentSource::Host,
+                AgentSource::Wsl {
+                    distro: "Ubuntu".into(),
+                },
+            ] {
+                let state = make_state();
+                let agent = listing_agent_from(
+                    Some(CliSource::Antigravity),
+                    source.clone(),
+                    &["ag-working-shell", "ag-routed-pane", "ag-list-only"],
+                );
+                let mut live = SessionInfo::new(
+                    SessionId::new("ag-working-shell"),
+                    PathBuf::from("workspace"),
+                );
+                live.provider_id = Some("antigravity".into());
+                live.cli_source = Some(CliSource::Antigravity);
+                live.location = source.session_location();
+                live.origin = Some(SessionOrigin::Unknown);
+                live.pane_session_id = Some("native-pane".into());
+                live.status = Some(AgentStatus::Working);
+                let live_identity = SessionIdentity::from_info(&live);
+                state.registry.upsert(live).await;
+                let (notif_tx, _notif_rx) = mpsc::channel(NOTIF_CHANNEL_CAPACITY);
+                state.session_to_helper.lock().await.insert(
+                    SessionId::new("ag-routed-pane"),
+                    HelperRoute {
+                        helper_id: HelperId(42),
+                        agent_instance_id: agent.instance_id,
+                        notif_tx,
+                        forwarder: None,
+                        consecutive_drops: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+                    },
+                );
+
+                assert_eq!(seed_host_and_broadcast(&state, &agent).await, Some(2));
+                let rows = state.registry.snapshot().await;
+                assert_eq!(
+                    rows.len(),
+                    2,
+                    "{source}: no duplicate shell or ACP pane rows"
+                );
+                let live = state
+                    .registry
+                    .lookup_identity(&live_identity)
+                    .await
+                    .unwrap();
+                assert_eq!(live.status, Some(AgentStatus::Working));
+                assert_eq!(live.pane_session_id.as_deref(), Some("native-pane"));
+                assert!(OriginFilter::ShellOnly.matches_opt(live.origin.as_ref()));
+                let list_only = rows
+                    .iter()
+                    .find(|row| row.session_id.0.as_ref() == "ag-list-only")
+                    .unwrap();
+                assert_eq!(list_only.status, Some(AgentStatus::Historical));
+                assert!(list_only.pane_session_id.is_none());
+                assert!(!OriginFilter::ShellOnly.matches_opt(list_only.origin.as_ref()));
+            }
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn custom_catalog_refresh_preserves_clients_routes_and_last_valid_commands() {
     tokio::task::LocalSet::new()
         .run_until(async {

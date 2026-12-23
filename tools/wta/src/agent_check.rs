@@ -237,16 +237,6 @@ pub async fn find_wsl_exe(distro: &str, executable: &str) -> Option<String> {
         return None;
     }
 
-    if executable == agent_registry::ANTIGRAVITY_AGENT_ID {
-        return match crate::antigravity_acp::find_wsl_acp_cli(distro).await {
-            Ok(path) => path,
-            Err(error) => {
-                tracing::warn!(target: "agent_source", distro, %error, "Antigravity ACP availability is indeterminate");
-                None
-            }
-        };
-    }
-
     let mut output = None;
     for attempt in 1..=WSL_AGENT_PROBE_ATTEMPTS {
         let mut cmd = tokio::process::Command::new("wsl.exe");
@@ -364,13 +354,10 @@ pub async fn wsl_agent_available(distro: &str, agent_id: &str) -> bool {
     let source = crate::agent_source::AgentSource::Wsl {
         distro: distro.to_string(),
     };
-    let executable = profile.acp_executable(&source);
-    let executable = if executable.is_empty() {
-        agent_id
-    } else {
-        executable
-    };
-    if find_wsl_exe(distro, executable).await.is_none() {
+    if !matches!(
+        find_wsl_provider_acp(distro, agent_id, profile, &source).await,
+        Ok(Some(_))
+    ) {
         return false;
     }
 
@@ -378,6 +365,31 @@ pub async fn wsl_agent_available(distro: &str, agent_id: &str) -> bool {
         return find_wsl_exe(distro, "npx").await.is_some();
     }
     true
+}
+
+// Generic executable probes serve custom commands and interactive tools, too.
+// Only known Antigravity ACP selection is allowed to consult its managed cache.
+async fn find_wsl_provider_acp(
+    distro: &str,
+    agent_id: &str,
+    profile: &agent_registry::AgentProfile,
+    source: &crate::agent_source::AgentSource,
+) -> anyhow::Result<Option<String>> {
+    if profile.id == agent_registry::ANTIGRAVITY_AGENT_ID {
+        let result = crate::antigravity_acp::find_wsl_acp_cli(distro).await;
+        if let Err(error) = &result {
+            tracing::warn!(target: "agent_source", distro, %error, "Antigravity ACP availability is indeterminate");
+        }
+        return result;
+    }
+
+    let executable = profile.acp_executable(source);
+    let executable = if executable.is_empty() {
+        agent_id
+    } else {
+        executable
+    };
+    Ok(find_wsl_exe(distro, executable).await)
 }
 
 pub(crate) fn wsl_agent_probe_script(executable: &str) -> String {
@@ -757,16 +769,10 @@ pub async fn check_agent_in_source(
         crate::agent_source::AgentSource::Host => check_agent(agent_id),
         crate::agent_source::AgentSource::Wsl { distro } => {
             let profile = agent_registry::lookup_profile_by_id(agent_id);
-            let executable = profile.acp_executable(source);
-            let executable = if executable.is_empty() {
-                agent_id
-            } else {
-                executable
-            };
-            let cli_path = find_wsl_exe(distro, executable).await;
-            let acp_bootstrap_available = profile.id == agent_registry::ANTIGRAVITY_AGENT_ID
-                && cli_path.is_none()
-                && crate::agent_source::is_safe_wsl_distro_name(distro);
+            let discovery = find_wsl_provider_acp(distro, agent_id, profile, source).await;
+            let acp_bootstrap_available =
+                profile.id == agent_registry::ANTIGRAVITY_AGENT_ID && matches!(discovery, Ok(None));
+            let cli_path = discovery.ok().flatten();
             AgentStatus {
                 id: agent_id.to_string(),
                 display_name: format!("{} — {} (WSL)", profile.display_name, distro),

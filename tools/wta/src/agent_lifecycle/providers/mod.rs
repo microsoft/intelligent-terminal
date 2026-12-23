@@ -162,28 +162,40 @@ mod tests {
             } else {
                 PreparationOutcome::NotRequired
             };
-            assert_eq!(
-                prepare(
-                    &crate::agent_registry::build_acp_command(profile.id, None),
-                    Some(profile.id),
-                    &AgentSource::Host,
-                )
+            for source in [
+                AgentSource::Host,
+                AgentSource::Wsl {
+                    distro: "Ubuntu".into(),
+                },
+            ] {
+                let command =
+                    crate::agent_registry::build_acp_command_for_source(profile.id, None, &source);
+                let artifact = prepare(&command, Some(profile.id), &source).await.unwrap();
+                assert_eq!(artifact.outcome, expected);
+                assert!(
+                    artifact.launch_command.is_none(),
+                    "{} {source} must launch its original command",
+                    profile.id
+                );
+            }
+        }
+        for (command, source) in [
+            ("agy.exe acp --process-per-session", AgentSource::Host),
+            (
+                "antigravity acp --process-per-session",
+                AgentSource::Wsl {
+                    distro: "Ubuntu".into(),
+                },
+            ),
+        ] {
+            let artifact = prepare(command, Some("custom:antigravity"), &source)
                 .await
-                .unwrap()
-                .outcome,
-                expected
+                .unwrap();
+            assert_eq!(artifact.outcome, PreparationOutcome::NotRequired);
+            assert!(
+                artifact.launch_command.is_none(),
+                "an explicit custom command must not be rewritten"
             );
         }
-        assert_eq!(
-            prepare(
-                "agy.exe acp --process-per-session",
-                Some("custom:antigravity"),
-                &AgentSource::Host,
-            )
-            .await
-            .unwrap()
-            .outcome,
-            PreparationOutcome::NotRequired
-        );
     }
 }
