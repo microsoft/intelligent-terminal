@@ -3125,4 +3125,18 @@ Alt+Shift+/ プロンプトを入力; Alt+Shift+B 初期プロンプトなしで
     <value>セッションを再開するときにのみ、通常の起動引数の後に追加されます。セッション ID は自動的に末尾に追加されます。</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>「セッション」をオンにしたため、{0} のエージェント フックが再び有効になりました。各 CLI で引き続き無効にできます。</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>{0} のエージェント フックが再び有効になったことを確認できませんでした。</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>どのエージェント フックが再び有効になったかを確認できませんでした。</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>設定を更新しています。変更は保存されていません。「保存」を選択してもう一度お試しください。</value>
+  </data>
 </root>

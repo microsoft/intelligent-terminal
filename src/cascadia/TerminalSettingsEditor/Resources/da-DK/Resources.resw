@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Tilføjes efter de normale startargumenter, men kun når en session genoptages. Sessions-id'et tilføjes automatisk.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Da du slog »Sessioner« til, blev agent-hooks for {0} aktiveret igen. Du kan stadig deaktivere dem i den enkelte CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Det kunne ikke bekræftes, at agent-hooks for {0} blev aktiveret igen.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Det kunne ikke kontrolleres, hvilke agent-hooks der blev aktiveret igen.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Indstillingerne opdateres. Dine ændringer er ikke gemt. Vælg »Gem« for at prøve igen.</value>
+  </data>
 </root>

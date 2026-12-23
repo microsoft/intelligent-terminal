@@ -109,7 +109,10 @@ Each record names the classified changed files it covers, explains the actual
 repository mechanism in `assessment`, and cites immutable source as
 `{file, revision: "head"|"base", line, text}`. Use companion styles, handlers,
 resources and peers where needed; `text` must quote the cited source line.
-The union of records must cover every classified changed file.
+The union of records must cover and cite every classified changed file except
+translated `.resw` under `Resources/<locale>/` (other than `en-US`) without a
+finding against that file. Use translated resources as companion evidence when
+relevant; direct and `en-US` source resources still require coverage.
 
 Use `source-reviewed` only after tracing the relevant source behavior.
 Use `not-applicable` only with source evidence explaining why that dimension
@@ -187,6 +190,9 @@ native gate rejects model-authored PASS claims, verifies the complete candidate
 against its recipe, and adds the trusted attestation itself.
 
 When the caller requests a human-readable Markdown summary, write it directly.
+For standalone reports, start with `## Accessibility · Deep review`, a bold
+outcome and next action, then Full or Delta scope and runtime limits. Keep
+findings visible; collapse supporting checks. Omit publisher-owned fields.
 Use its template as a presentation guide, with flexible headings and order.
 Keep the outcome in prose and actual results in a table:
 HIGH before MEDIUM before LOW, unresolved HIGH before fixed HIGH. Explain each

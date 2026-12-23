@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Ka tāpirihia ki muri i ngā tohenga tīmatanga pūnoa ina haere anō i tētahi wātū anake. Ka tāpirihia aunoatia te ID wātū.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Nā te whakakā i “Ngā wātū” i whakahohe anō ngā matau a te kaitiaki mō {0}. Ka taea tonu te mono i aua matau i ia CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Kāore i taea te whakaū i whakahohea anō ngā matau a te kaitiaki mō {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Kāore i taea te manatoko ko ēhea matau a te kaitiaki i whakahohea anō.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Kei te whakahōutia ngā tautuhinga. Kāore anō ō huringa kia tiakina. Tīpakohia “Tiaki” kia ngana anō.</value>
+  </data>
 </root>

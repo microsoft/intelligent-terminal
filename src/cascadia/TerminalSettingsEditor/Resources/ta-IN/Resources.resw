@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>அமர்வை மீண்டும் தொடரும்போது மட்டுமே வழக்கமான தொடக்க மதிப்புருக்களுக்குப் பிறகு சேர்க்கப்படும். அமர்வு ID தானாகச் சேர்க்கப்படும்.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>“அமர்வுகள்” என்பதை இயக்கியதால் {0}க்கான முகவர் ஹூக்குகள் மீண்டும் இயக்கப்பட்டன. ஒவ்வொரு CLI-யிலும் அவற்றை இன்னும் முடக்கலாம்.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>{0}க்கான முகவர் ஹூக்குகள் மீண்டும் இயக்கப்பட்டதை உறுதிப்படுத்த முடியவில்லை.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>எந்த முகவர் ஹூக்குகள் மீண்டும் இயக்கப்பட்டன என்பதைச் சரிபார்க்க முடியவில்லை.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>அமைப்புகள் புதுப்பிக்கப்படுகின்றன. உங்கள் மாற்றங்கள் சேமிக்கப்படவில்லை. மீண்டும் முயல “சேமி” என்பதைத் தேர்ந்தெடுக்கவும்.</value>
+  </data>
 </root>

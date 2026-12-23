@@ -85,8 +85,9 @@ as verified or tested fixes.
 4. gh-aw's existing `push-to-pull-request-branch` handler pushes one bundle.
    `signed-commits: false` preserves the agent's separate commit IDs; fallback
    PRs and extra CI-trigger commits are not enabled.
-5. The controller delivers that same Markdown with execution links. It does
-   not create a new findings table or insert per-finding validation claims.
+5. After successful execution and artifact validation, the controller delivers
+   the agent's findings with execution links. It does not create a new findings
+   table or insert per-finding validation claims.
 
 The native push handler is fixed to the originating PR, uses its Actions token,
 restricts files to WTA source and blocks protected files. The reviewed head is
@@ -218,9 +219,19 @@ Numeric run/attempt markers prevent an older rerun from replacing a newer
 report, including when duplicate marked comments exist: the greatest recorded
 run/attempt determines freshness and the update target. It checks the live head against the worker's recorded head before
 delivery and suppresses mentions in the Conversation copy.
+`Performance · Review` leads with the outcome and next action, then the Full
+or Delta AI range and controller link. Findings and proposal links stay visible;
+checks, CI and worker evidence are expandable. Completion is not a clean verdict:
+the controller does not infer finding counts from prose or optional inline
+nominations.
+
 The checkpoint records the immutable source actually reviewed, not the tip of
-any proposed fix commits. Failed review or missing summary publishes an
-incomplete checkpoint rather than permitting delta reuse.
+any proposed fix commits. A failed controller, cancelled or unsuccessful worker,
+or missing or invalid summary produces an incomplete checkpoint, not a basis
+for delta reuse. The check, run summary and PR comment withhold the worker's
+draft and no inline threads are posted. Inspect the linked worker's artifact
+for any partial findings, including manual handoffs after native analysis
+failure. A stale head or base prevents replacing the Conversation report.
 
 Summary artifacts must be bounded, regular UTF-8 files, not symlinks/reparse
 paths. Missing or unreadable required summaries and failed delivery do not

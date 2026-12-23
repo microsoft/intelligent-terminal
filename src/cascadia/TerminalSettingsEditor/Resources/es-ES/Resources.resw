@@ -3125,4 +3125,18 @@ Alt+Shift+/ introduzca una consulta; Alt+Shift+B inicie sin una consulta inicial
     <value>Se añaden después de los argumentos de inicio normales solo al reanudar una sesión. El identificador de sesión se agrega automáticamente al final.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Al activar «Sesiones», se han vuelto a habilitar los hooks del agente para {0}. Aún puedes deshabilitarlos en cada CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>No se ha podido confirmar que se hayan vuelto a habilitar los hooks del agente para {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>No se ha podido comprobar qué hooks del agente se han vuelto a habilitar.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Se está actualizando la configuración. Los cambios no se han guardado. Selecciona «Guardar» para volver a intentarlo.</value>
+  </data>
 </root>

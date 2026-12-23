@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>സെഷൻ പുനരാരംഭിക്കുമ്പോൾ മാത്രം സാധാരണ ആരംഭ ആർഗ്യുമെന്റുകൾക്കു ശേഷം ചേർക്കുന്നു. സെഷൻ ഐഡി സ്വയമേവ ചേർക്കും.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>“സെഷനുകൾ” ഓണാക്കിയപ്പോൾ {0} എന്നതിനുള്ള ഏജന്റ് ഹുക്കുകൾ വീണ്ടും പ്രവർത്തനക്ഷമമായി. ഓരോ CLI-യിലും നിങ്ങൾക്ക് അവ തുടർന്നും പ്രവർത്തനരഹിതമാക്കാം.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>{0} എന്നതിനുള്ള ഏജന്റ് ഹുക്കുകൾ വീണ്ടും പ്രവർത്തനക്ഷമമായെന്ന് സ്ഥിരീകരിക്കാനായില്ല.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>ഏതൊക്കെ ഏജന്റ് ഹുക്കുകളാണ് വീണ്ടും പ്രവർത്തനക്ഷമമായതെന്ന് പരിശോധിക്കാനായില്ല.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>ക്രമീകരണങ്ങൾ അപ്‌ഡേറ്റ് ചെയ്യുകയാണ്. നിങ്ങളുടെ മാറ്റങ്ങൾ സംരക്ഷിച്ചിട്ടില്ല. വീണ്ടും ശ്രമിക്കാൻ “സംരക്ഷിക്കുക” തിരഞ്ഞെടുക്കുക.</value>
+  </data>
 </root>

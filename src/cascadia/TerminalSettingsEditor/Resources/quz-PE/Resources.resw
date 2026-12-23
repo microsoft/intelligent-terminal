@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Rimanakuyta hinalla qatipaptillan sapa kuti qallariy tupachinakunaq qhipanman yapakun. Rimanakuyq ID nisqan kikinmanta yapakun.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>«Rimanakuykuna» rawrachisqaykiwanqa {0} nisqapa agentenpa hap'ina t'inkichiqninkuna yapamanta rawrarqanku. Sapa CLI nisqapi chaykunata wañuchiyta atinkiraq.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Manam chiqaqchayta atikurqachu {0} nisqapa agentenpa hap'ina t'inkichiqninkuna yapamanta rawrarqankuchus icha manachus.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Manam chiqaqchayta atikurqachu mayqin agentepa hap'ina t'inkichiqninkuna yapamanta rawrarqankuchus.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Wakichiykunata musuqyachichkan. T'ikrayniykikuna manam waqaychasqachu kanku. Yapamanta ruwanaykipaq «Waqaychay» nisqata akllay.</value>
+  </data>
 </root>

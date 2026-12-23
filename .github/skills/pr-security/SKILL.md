@@ -1,5 +1,5 @@
 ---
-name: ghaw-pr-security
+name: pr-security
 description: 'Review Intelligent Terminal pull requests for C++/WinRT, COM, WTA, ACP, session MCP, hooks, terminal mutation, path, diagnostic, packaging, and GitHub Actions security regressions. Use for evidence-based immutable-diff review and structured HIGH/medium/low findings.'
 ---
 
@@ -129,8 +129,8 @@ review reasoning and the structured report.
    - each HIGH finding's source changes can form one independently attributable
      dedicated fix commit. Ambiguous or inseparable edits remain blocked; never
      combine multiple problems into one automatic fix commit;
-   - the trusted sequential driver launches the fixed independent read-only
-     reviewer after the primary exits. That reviewer fetches the FULL immutable original
+   - the trusted sequential driver starts a fresh, independent read-only
+     session of the same Security profile after the primary exits. That session fetches the FULL immutable original
      diff itself through `read-security-diff`, reads base/head source traces
      and invariants through `read-security-source`, and inspects the FULL final
      candidate through `inspect-security-repair`. The driver supplies the expected
@@ -144,7 +144,8 @@ review reasoning and the structured report.
      excerpts are not source proof. Missing or incomplete native source/patch
      evidence requires `FAIL`. Any later edit requires fresh inspection/review.
    Report the candidate as `proposed`, with `review.status: pending`,
-   `review.reviewer: ghaw-pr-security-reviewer`, and evidence explaining that
+   `review.reviewer: security-repair-verifier` (a report role, not an agent
+   selector), and evidence explaining that
    independent review has not run. Never invoke another agent or claim
    `source-pass`: repair MCP submission rejects model-supplied approval. The
    trusted driver alone validates successful native reviewer reads and the
@@ -316,7 +317,7 @@ For a patched candidate, the primary supplies this `review` object:
 ```json
 {
   "status": "pending",
-  "reviewer": "ghaw-pr-security-reviewer",
+  "reviewer": "security-repair-verifier",
   "evidence": "Awaiting the trusted driver's independent source review. Native tests have not run."
 }
 ```
@@ -328,7 +329,7 @@ strict JSON result, and unchanged candidate bindings:
 ```json
 {
   "status": "source-pass",
-  "reviewer": "ghaw-pr-security-reviewer",
+  "reviewer": "security-repair-verifier",
   "headSha": "<native immutable head, 40 hex>",
   "patchSha256": "<native inspect-security-repair digest, 64 hex>",
   "evidence": "Independent reviewer returned SOURCE_PASS for the complete original diff and exact candidate. Native tests have not run."
@@ -358,28 +359,32 @@ Canonical publication writes accepted `summaryMarkdown` directly to
 from logs. JSON remains authoritative for immutable identity, source approval,
 detector proof, and disposition. Author Markdown consistent with that JSON.
 
-Use this template, replacing bracketed prose with source-supported content.
+For standalone Markdown, lead with `## Security · Review` and a bold
+outcome, action and scope. In the hosted handoff the controller supplies
+these from the report and publication receipt; submit only the template below.
+Keep material coverage limits in the opening sentence.
 The summary is a sentence, not another table. Add one finding row per finding
 and one check row per check; include an explicit No findings row when empty.
 
 ```markdown
-# Intelligent Terminal Security Review
-
 [Concise summary sentence.]
 
 PR #[number] · comparison base `[baseSha]` · reviewed head `[headSha]`
 
-## Findings / results
+### Findings / results
 
 | Severity | Status/Fix | Finding | Location | Evidence/Reason | Validation | Commit |
 | --- | --- | --- | --- | --- | --- | --- |
 | HIGH | Proposed | [Rule, observed/expected behavior, impact, proposed fix] | [Path:lines] | [Source evidence and confidence] | [Planned reviewer validation] | {{commit:1}} |
 
-## Validation
+<details>
+<summary>Validation evidence</summary>
 
 | Check | Status | Evidence |
 | --- | --- | --- |
 | [Accepted check name] | [pass/fail/skipped/blocked] | [Actual evidence; immutable head for pass] |
+
+</details>
 
 Proposals are unbuilt/untested. The original PR reviewer (human or agent) owns
 validation and may revert each dedicated fix with `git revert <fix-commit>`
@@ -468,9 +473,9 @@ details belong to the maintainer reference above, not the model's task.
 ## Local validation
 
 ```powershell
-node --test .github\skills\ghaw-pr-security\scripts\security-review.test.mjs
-node --test .github\skills\ghaw-pr-security\scripts\security-review-driver.test.mjs
-node --test .github\skills\ghaw-pr-security\scripts\prepare-security-review-private-logs.test.mjs
+node --test .github\skills\pr-security\scripts\security-review.test.mjs
+node --test .github\skills\pr-security\scripts\security-review-driver.test.mjs
+node --test .github\skills\pr-security\scripts\prepare-security-review-private-logs.test.mjs
 ```
 
 Driver tests inject fake child processes to verify contracts, routing, evidence,

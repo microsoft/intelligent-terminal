@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ເພີ່ມຕໍ່ທ້າຍອາກິວເມັນເລີ່ມຕົ້ນປົກກະຕິສະເພາະເມື່ອສືບຕໍ່ເຊດຊັນ. ລະຫັດເຊດຊັນຈະຖືກເພີ່ມຕໍ່ທ້າຍອັດຕະໂນມັດ.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>ການເປີດ “ເຊດຊັນ” ໄດ້ເປີດໃຊ້ຮຸກຂອງເອເຈັນຄືນສຳລັບ {0}. ທ່ານຍັງປິດໃຊ້ພວກມັນໄດ້ໃນແຕ່ລະ CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>ບໍ່ສາມາດຢືນຢັນໄດ້ວ່າຮຸກຂອງເອເຈັນສຳລັບ {0} ຖືກເປີດໃຊ້ຄືນແລ້ວ.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>ບໍ່ສາມາດກວດສອບໄດ້ວ່າຮຸກໃດຂອງເອເຈັນຖືກເປີດໃຊ້ຄືນ.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>ກຳລັງອັບເດດການຕັ້ງຄ່າ. ການປ່ຽນແປງຂອງທ່ານບໍ່ໄດ້ບັນທຶກ. ເລືອກ “ບັນທຶກ” ເພື່ອລອງໃໝ່.</value>
+  </data>
 </root>

@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Bætt við á eftir venjulegum ræsingarviðföngum aðeins þegar lotu er haldið áfram. Auðkenni lotunnar er bætt við sjálfkrafa.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Þegar kveikt var á „Lotur“ voru krókar agentsins fyrir {0} virkjaðir aftur. Þú getur enn gert þá óvirka í hverju skipanalínuviðmóti.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Ekki tókst að staðfesta að krókar agentsins fyrir {0} hafi verið virkjaðir aftur.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Ekki tókst að sannreyna hvaða krókar agentsins voru virkjaðir aftur.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Verið er að uppfæra stillingar. Breytingarnar þínar voru ekki vistaðar. Veldu „Vista“ til að reyna aftur.</value>
+  </data>
 </root>

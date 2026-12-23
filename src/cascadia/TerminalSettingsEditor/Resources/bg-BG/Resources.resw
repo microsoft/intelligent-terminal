@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Добавят се след обичайните аргументи за стартиране само при възобновяване на сесия. Идентификаторът на сесията се добавя автоматично.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Включването на „Сесии“ активира отново куките на агента за {0}. Все още можете да ги деактивирате във всеки интерфейс на командния ред.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Не бе потвърдено, че куките на агента за {0} са активирани отново.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Не бе установено кои куки на агента са активирани отново.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Настройките се актуализират. Промените ви не са записани. Изберете „Запазване“, за да опитате отново.</value>
+  </data>
 </root>

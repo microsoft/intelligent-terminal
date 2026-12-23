@@ -6,6 +6,7 @@
 #include <winrt/Microsoft.Terminal.Settings.Editor.h>
 
 #include "../inc/AgentYoloPolicy.h"
+#include "../inc/AgentHooksRestore.h"
 #include "../TerminalApp/TerminalPage.h"
 #include "../inc/AgentAvailability.h"
 #include "../inc/CustomAcpAgentCommands.h"
@@ -85,6 +86,11 @@ namespace TerminalAppLocalTests
         TEST_METHOD(TestElevateArg);
         TEST_METHOD(TestAgentSettingsChangeClassification);
         TEST_METHOD(TestAgentHooksReconciliationClassification);
+        TEST_METHOD(TestSessionsHookRestoreRequiresCommittedOffToOn);
+        TEST_METHOD(TestSessionsHookRestoreOnlyNamesVerifiedChanges);
+        TEST_METHOD(TestSessionsHookRestoreReportRespectsCancellationAndSaveRetry);
+        TEST_METHOD(TestSessionsHookMaintenanceWaitsForPublishedRestore);
+        TEST_METHOD(TestSessionsHookMaintenanceWaitsForReplacementRestore);
         TEST_METHOD(TestHostAgentSnapshotParsing);
         TEST_METHOD(TestHostAgentSnapshotRejectsInvalidPayload);
         TEST_METHOD(TestFreAgentCandidatesFromKnownSnapshot);
@@ -2049,6 +2055,104 @@ namespace TerminalAppLocalTests
         VERIFY_ARE_EQUAL(
             Scope::None,
             Page::_ClassifyAgentHooksReconciliation(turnedOff, switchedWhileDisabled));
+    }
+
+    void SettingsTests::TestSessionsHookRestoreRequiresCommittedOffToOn()
+    {
+        using namespace ::Microsoft::Terminal::AgentHooksRestore;
+        const auto off = ReadCommittedSessionsSetting(R"({ /* settings */ "agentSessionManagementEnabled": false })");
+        const auto on = ReadCommittedSessionsSetting(R"({ "agentSessionManagementEnabled": true })");
+        const auto absent = ReadCommittedSessionsSetting("{}");
+        VERIFY_IS_TRUE(ShouldRestoreAfterSave(off, true, true, true));
+        VERIFY_IS_FALSE(ShouldRestoreAfterSave(off, true, false, true));
+        VERIFY_IS_FALSE(ShouldRestoreAfterSave(off, true, true, false));
+        VERIFY_IS_FALSE(ShouldRestoreAfterSave(off, false, true, true));
+        VERIFY_IS_FALSE(ShouldRestoreAfterSave(on, true, true, true));
+        VERIFY_IS_FALSE(ShouldRestoreAfterSave(absent, true, true, true));
+    }
+
+    void SettingsTests::TestSessionsHookRestoreOnlyNamesVerifiedChanges()
+    {
+        using namespace ::Microsoft::Terminal::AgentHooksRestore;
+        const auto result = ParseRestoreReport(R"({
+            "schema_version": 1,
+            "clis": [
+                {"name": "claude", "outcome": "re_enabled"},
+                {"name": "copilot", "outcome": "unverified"},
+                {"name": "gemini", "outcome": "unchanged"},
+                {"name": "antigravity", "outcome": "blocked"}
+            ]
+        })");
+        VERIFY_IS_TRUE(result.has_value());
+        VERIFY_ARE_EQUAL(size_t{ 1 }, result->reEnabled.size());
+        VERIFY_ARE_EQUAL(std::string{ "claude" }, result->reEnabled.front());
+        VERIFY_ARE_EQUAL(size_t{ 2 }, result->notRestored.size());
+        VERIFY_IS_FALSE(ParseRestoreReport(R"({"schema_version":1,"clis":[{"name":"claude","outcome":"installed"}]})").has_value());
+    }
+
+    void SettingsTests::TestSessionsHookRestoreReportRespectsCancellationAndSaveRetry()
+    {
+        using namespace ::Microsoft::Terminal::AgentHooksRestore;
+        const wil::unique_handle cancellation{ CreateEventW(nullptr, TRUE, FALSE, nullptr) };
+        VERIFY_IS_NOT_NULL(cancellation.get());
+
+        VERIFY_IS_TRUE(CanShowRestoreReport(cancellation.get(), false, false));
+        VERIFY_IS_FALSE(CanShowRestoreReport(cancellation.get(), false, true));
+
+        VERIFY_IS_TRUE(!!SetEvent(cancellation.get()));
+        // A different window signals the event without changing the local flag.
+        VERIFY_IS_FALSE(CanShowRestoreReport(cancellation.get(), false, false));
+    }
+
+    void SettingsTests::TestSessionsHookMaintenanceWaitsForPublishedRestore()
+    {
+        using namespace ::Microsoft::Terminal::AgentHooksRestore;
+        GUID id{};
+        VERIFY_SUCCEEDED(CoCreateGuid(&id));
+        const std::wstring name = L"Local\\Terminal.Settings.Tests." + std::wstring{ winrt::to_hstring(winrt::guid{ id }) };
+        const wil::unique_handle completed{ CreateEventW(nullptr, TRUE, FALSE, name.c_str()) };
+        VERIFY_IS_NOT_NULL(completed.get());
+
+        VERIFY_IS_TRUE(WaitForPendingRestore(name, 1000));
+        wil::unique_handle registration;
+        VERIFY_IS_TRUE(PublishPendingRestore(name, name, &registration));
+        VERIFY_IS_FALSE(WaitForPendingRestore(name, 20));
+        VERIFY_IS_TRUE(!!SetEvent(completed.get()));
+        VERIFY_IS_TRUE(WaitForPendingRestore(name, 1000));
+    }
+
+    void SettingsTests::TestSessionsHookMaintenanceWaitsForReplacementRestore()
+    {
+        using namespace ::Microsoft::Terminal::AgentHooksRestore;
+        GUID id{};
+        VERIFY_SUCCEEDED(CoCreateGuid(&id));
+        const std::wstring name = L"Local\\Terminal.Settings.Tests." + std::wstring{ winrt::to_hstring(winrt::guid{ id }) };
+        const auto replacementName = name + L".replacement";
+        const wil::unique_handle original{ CreateEventW(nullptr, TRUE, FALSE, name.c_str()) };
+        const wil::unique_handle replacement{ CreateEventW(nullptr, TRUE, FALSE, replacementName.c_str()) };
+        VERIFY_IS_NOT_NULL(original.get());
+        VERIFY_IS_NOT_NULL(replacement.get());
+        wil::unique_handle originalRegistration;
+        wil::unique_handle replacementRegistration;
+        VERIFY_IS_TRUE(PublishPendingRestore(name, name, originalRegistration.put()));
+
+        int waits = 0;
+        const auto wait = [&](HANDLE event, DWORD) {
+            if (++waits == 1)
+            {
+                const wil::unique_handle mutex{ CreateMutexW(nullptr, FALSE, SettingsCommitMutexName) };
+                const auto acquired = WaitForSingleObject(mutex.get(), 1000);
+                VERIFY_IS_TRUE(acquired == WAIT_OBJECT_0 || acquired == WAIT_ABANDONED);
+                const auto unlock = wil::scope_exit([&]() noexcept { ReleaseMutex(mutex.get()); });
+                VERIFY_IS_TRUE(PublishPendingRestore(name, replacementName, replacementRegistration.put()));
+                VERIFY_ARE_EQUAL(DWORD{ WAIT_OBJECT_0 }, WaitForSingleObject(event, 0));
+            }
+            return WaitForSingleObject(event, 0);
+        };
+        VERIFY_IS_FALSE(WaitForPendingRestore(name, 2000, wait));
+        VERIFY_ARE_EQUAL(2, waits);
+        VERIFY_IS_TRUE(!!SetEvent(replacement.get()));
+        VERIFY_IS_TRUE(WaitForPendingRestore(name, 1000));
     }
 
     void SettingsTests::TestHostAgentSnapshotParsing()

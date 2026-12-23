@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, parse, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SOURCE = fileURLToPath(import.meta.url);
-const SKILL = '.github/skills/ghaw-pr-security/SKILL.md';
+const SKILL = '.github/skills/pr-security/SKILL.md';
 const ERROR = 'Trusted security input restoration failed closed: unsafe or malformed paths are not permitted.';
 
 function reject() {

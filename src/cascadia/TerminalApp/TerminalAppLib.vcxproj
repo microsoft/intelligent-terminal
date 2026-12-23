@@ -134,6 +134,7 @@
     <ClInclude Include="ContentTransfer.h" />
     <ClInclude Include="AgentPaneLifetime.h" />
     <ClInclude Include="..\inc\AgentPaneRestore.h" />
+    <ClInclude Include="..\inc\CopilotResumeReport.h" />
     <ClInclude Include="Tab.h">
       <DependentUpon>Tab.idl</DependentUpon>
     </ClInclude>

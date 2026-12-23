@@ -3165,4 +3165,18 @@ Alt+Shift+/ унесите упит; Alt+Shift+B покрените без по�
     <value>Додају се после уобичајених аргумената за покретање само при наставку сесије. Идентификатор сесије се аутоматски додаје на крај.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Укључивањем опције „Сесије“ поново су омогућене закачке агента за {0}. И даље можете да их онемогућите у сваком интерфејсу командне линије.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Није могуће потврдити да су закачке агента за {0} поново омогућене.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Није могуће проверити које су закачке агента поново омогућене.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Подешавања се ажурирају. Промене нису сачуване. Изаберите „Сачувај“ да бисте покушали поново.</value>
+  </data>
 </root>

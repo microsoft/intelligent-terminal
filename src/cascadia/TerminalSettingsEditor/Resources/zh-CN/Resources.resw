@@ -3161,4 +3161,18 @@ Alt+Shift+/ 输入提示词；Alt+Shift+B 不带初始提示词启动。</value>
     <value>仅在恢复会话时添加到常规启动参数之后。会话 ID 会自动追加到末尾。</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>开启“会话”后，已重新启用 {0} 的智能体 hooks。你仍可在各个 CLI 中禁用这些 hooks。</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>无法确认是否已重新启用 {0} 的智能体 hooks。</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>无法验证哪些智能体 hooks 已重新启用。</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>正在更新设置。你的更改尚未保存。请选择“保存”重试。</value>
+  </data>
 </root>

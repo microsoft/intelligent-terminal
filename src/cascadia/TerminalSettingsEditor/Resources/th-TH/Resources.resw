@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>เพิ่มต่อจากอาร์กิวเมนต์เริ่มต้นปกติเฉพาะเมื่อกลับมาทำเซสชันต่อ ID เซสชันจะถูกต่อท้ายโดยอัตโนมัติ</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>การเปิด “เซสชัน” ทำให้ฮุกของเอเจนต์สำหรับ {0} เปิดใช้งานอีกครั้ง คุณยังคงปิดใช้งานฮุกเหล่านี้ได้ในแต่ละ CLI</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>ไม่สามารถยืนยันได้ว่าฮุกของเอเจนต์สำหรับ {0} เปิดใช้งานอีกครั้งแล้ว</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>ไม่สามารถตรวจสอบได้ว่าฮุกใดของเอเจนต์เปิดใช้งานอีกครั้งแล้ว</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>กำลังอัปเดตการตั้งค่า ยังไม่ได้บันทึกการเปลี่ยนแปลงของคุณ เลือก “บันทึก” เพื่อลองอีกครั้ง</value>
+  </data>
 </root>

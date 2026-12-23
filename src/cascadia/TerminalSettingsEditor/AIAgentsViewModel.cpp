@@ -1785,6 +1785,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             return;
         }
         _GlobalSettings.AgentSessionManagementEnabled(value);
+        SessionsToggleEdited.raise(*this, value);
         _NotifyChanges(
             L"HasAgentSessionManagementEnabled",
             L"AgentSessionManagementEnabled");

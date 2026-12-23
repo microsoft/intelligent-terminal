@@ -82,9 +82,10 @@ jobs:
             const scope = await prepareReview(github, context);
             core.setOutput('admitted', String(scope.admitted));
             core.setOutput('comparison_base', scope.comparisonBase);
-            await core.summary.addRaw(`Architecture/design admission: ${scope.relevantLines} relevant added+deleted lines, ${scope.relevantFiles} files.\n\n` +
-              (scope.admitted ? 'Source review admitted; size alone is not a finding.' :
-                'Below size threshold: inference and publication skipped. This is not a clean design assessment. AI review credits: 0.')).write();
+            await core.summary.addRaw('## Architecture and design · Admission\n\n' +
+              (scope.admitted ? '**Eligible for source review; size alone is not a finding.**' :
+                '**Below size threshold: inference and publication skipped.** This is not a clean design assessment. AI review credits: 0.') +
+              `\n\n${scope.relevantLines} relevant added+deleted lines, ${scope.relevantFiles} files.`).write();
             if (!scope.admitted) return;
             const pr = context.payload.pull_request;
             execFileSync('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
@@ -93,7 +94,7 @@ jobs:
             const plan = await planReview(github, context, core, { workflow: 'ghaw-pr-architecture-design',
               number: pr.number, base: scope.comparisonBase, head: pr.head.sha });
             if (plan.mode === 'skip') await core.summary.addRaw(
-              'No in-scope changes since the completed review. Prior verdict retained. AI review credits: 0.').write();
+              '## Architecture and design · Review\n\n**AI review skipped. Prior verdict retained.** No in-scope changes since the completed review. AI review credits: 0.').write();
 
   activation:
     needs: [prepare]
@@ -166,18 +167,22 @@ safe-outputs:
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
       env:
         COMPARISON_BASE: ${{ needs.prepare.outputs.comparison_base }}
+        REVIEW_MODE: ${{ needs.prepare.outputs.mode }}
       with:
         script: |
           const { readFileSync, writeFileSync } = require('node:fs');
           const { pathToFileURL } = require('node:url');
           const output = '/tmp/gh-aw/agent_output.json';
-          const { items } = JSON.parse(readFileSync(output, 'utf8'));
-          if (!Array.isArray(items) || items.length !== 1 || items[0]?.type !== 'add_comment' ||
+          const { items, errors } = JSON.parse(readFileSync(output, 'utf8'));
+          if (errors?.length || !Array.isArray(items) || items.length !== 1 || items[0]?.type !== 'add_comment' ||
               typeof items[0].body !== 'string' || !items[0].body.trim())
             throw Error('Architecture review did not produce a complete report.');
           const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/workflows/`);
           const { verifySnapshot } = await import(new URL('ghaw-pr-architecture-design/scripts/architecture-design-review.mjs', root));
           const { selectReviewComment } = await import(new URL('shared/incremental-review.mjs', root));
+          const { splitReviewReport, publishReviewThreads } = await import(new URL('shared/review-threads.mjs', root));
+          const { summary, findings } = splitReviewReport(items[0].body);
+          if (!summary.trim()) throw Error('Architecture review did not produce a complete report.');
           const expected = context.payload.pull_request;
           const workflow = 'ghaw-pr-architecture-design';
           const target = { ...context.repo, issue_number: expected.number };
@@ -187,15 +192,21 @@ safe-outputs:
           verifySnapshot(pr, expected, context.payload.repository);
           const base = process.env.COMPARISON_BASE;
           if (!/^[0-9a-f]{40}$/.test(base)) throw Error('Missing admitted comparison base.');
+          const mode = process.env.REVIEW_MODE;
+          if (!['full', 'delta'].includes(mode)) throw Error('Missing admitted review mode.');
           // Pinned gh-aw strips HTML markers from add-comment bodies. Stamp
           // the already-sanitized, detector-approved report at this boundary.
           const body = [`<!-- ${workflow} -->`, `<!-- reviewed-head: ${expected.head.sha} -->`,
             `<!-- comparison-base: ${base} -->`, '<!-- review-state: complete -->', '',
-            items[0].body.replaceAll('@', '@\u200b'), '',
+            `## Architecture and design · Review (${mode === 'delta' ? 'Delta' : 'Full'})`, '',
+            summary.replaceAll('@', '@\u200b'), '',
             `Workflow: ${context.serverUrl}/${context.payload.repository.full_name}/actions/runs/${context.runId}`].join('\n');
           if (existing) await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
           else await github.rest.issues.createComment({ ...target, body });
           writeFileSync(output, JSON.stringify({ items: [] }));
+          await publishReviewThreads({ github, core, workflow, findings,
+            target: { ...context.repo, pull_number: expected.number },
+            head: expected.head.sha, base: expected.base.sha });
   add-comment:
     target: triggering
     max: 1
@@ -243,8 +254,9 @@ changes where they affect a traced design consequence.
 Request exactly one `add_comment` on the triggering PR with the skill's report.
 For this PR comment only, the shared Report format takes precedence over the
 imported agent and skill's layout guidance. Keep the skill's review content
-and evidence requirements. Identify the architecture and design review in the
-scope. Include the full comparison
+and evidence requirements. The publisher adds the heading, range type and
+workflow link. Start the body with the bold verdict, not a heading.
+Include the full comparison
 base and reviewed head SHAs and immutable source links using
 `${{ github.server_url }}/${{ github.repository }}/blob/<revision>/<path>#L<line>`.
 This workflow provides advice, not approval, repairs or build/test validation.

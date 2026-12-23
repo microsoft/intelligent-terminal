@@ -51,7 +51,7 @@ function fixture(run, { separateFiles = false, shifted = false, finalNewline = t
     const input = {
       ...createReportTemplate(scope), summary: 'Two independently source-reviewed ownership proposals.',
       summaryMarkdown: '| Finding | Commit |\n| --- | --- |\n| First | {{commit:1}} |\n| Second | {{commit:2}} |\n',
-      review: { status: 'source-pass', reviewer: 'ghaw-pr-security-reviewer', headSha: head,
+      review: { status: 'source-pass', reviewer: 'security-repair-verifier', headSha: head,
         patchSha256: createHash('sha256').update(patch).digest('hex'), evidence: 'Independent source review; no build or tests.' },
       findings: locations.map(({ path, line }, index) => ({
         rule: `session-owner-${index + 1}`, severity: 'high', confidence: 'high', category: 'session-routing',

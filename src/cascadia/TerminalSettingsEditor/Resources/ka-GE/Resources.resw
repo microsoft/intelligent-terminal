@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ემატება ჩვეულებრივი გაშვების არგუმენტების შემდეგ მხოლოდ სესიის გაგრძელებისას. სესიის იდენტიფიკატორი ავტომატურად მიემატება.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>„სესიები“ პარამეტრის ჩართვამ ხელახლა გაააქტიურა აგენტის ჰუკები შემდეგისთვის: {0}. მათი გამორთვა კვლავ შეგიძლიათ თითოეულ CLI-ში.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>ვერ დადასტურდა, რომ აგენტის ჰუკები ხელახლა გააქტიურდა შემდეგისთვის: {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>ვერ შემოწმდა, აგენტის რომელი ჰუკები გააქტიურდა ხელახლა.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>პარამეტრები განახლების პროცესშია. თქვენი ცვლილებები არ შენახულა. ხელახლა საცდელად აირჩიეთ „შენახვა“.</value>
+  </data>
 </root>

@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ਸਿਰਫ਼ ਸੈਸ਼ਨ ਮੁੜ ਜਾਰੀ ਕਰਨ ਵੇਲੇ ਆਮ ਸ਼ੁਰੂਆਤੀ ਆਰਗੂਮੈਂਟਾਂ ਤੋਂ ਬਾਅਦ ਜੋੜੇ ਜਾਂਦੇ ਹਨ। ਸੈਸ਼ਨ ID ਆਪਣੇ ਆਪ ਅੰਤ ਵਿੱਚ ਜੋੜੀ ਜਾਂਦੀ ਹੈ।</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>‘ਸੈਸ਼ਨ’ ਚਾਲੂ ਕਰਨ ਨਾਲ {0} ਲਈ ਏਜੰਟ ਹੁੱਕ ਮੁੜ ਸਮਰੱਥ ਹੋ ਗਏ। ਤੁਸੀਂ ਹਾਲੇ ਵੀ ਹਰ CLI ਵਿੱਚ ਉਹਨਾਂ ਨੂੰ ਅਸਮਰੱਥ ਕਰ ਸਕਦੇ ਹੋ।</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>ਇਸ ਗੱਲ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ ਹੋ ਸਕੀ ਕਿ {0} ਲਈ ਏਜੰਟ ਹੁੱਕ ਮੁੜ ਸਮਰੱਥ ਹੋਏ ਹਨ।</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>ਇਹ ਤਸਦੀਕ ਨਹੀਂ ਹੋ ਸਕੀ ਕਿ ਕਿਹੜੇ ਏਜੰਟ ਹੁੱਕ ਮੁੜ ਸਮਰੱਥ ਹੋਏ ਹਨ।</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>ਸੈਟਿੰਗਾਂ ਅੱਪਡੇਟ ਹੋ ਰਹੀਆਂ ਹਨ। ਤੁਹਾਡੀਆਂ ਤਬਦੀਲੀਆਂ ਸੰਭਾਲੀਆਂ ਨਹੀਂ ਗਈਆਂ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਨ ਲਈ ‘ਸੰਭਾਲੋ’ ਚੁਣੋ।</value>
+  </data>
 </root>

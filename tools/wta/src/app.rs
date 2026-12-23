@@ -6,7 +6,7 @@ use ratatui::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
@@ -115,6 +115,9 @@ pub use tab_state::{
 };
 pub(crate) use tab_state::{ChatReadingPosition, CompletedTurnViewportAnchor, DEFAULT_TAB_ID};
 pub use turn_state::{AutofixContext, ChunkKind, SubmittedPrompt, TurnOutcome, TurnState};
+
+/// Sentinel for "no caret cell painted this frame" in `App::input_caret_cell`.
+const NO_CARET_CELL: u32 = u32::MAX;
 
 // ─── MVP sessions origin filter ────────────────────────────────────────────────────
 //
@@ -886,28 +889,12 @@ pub fn plan_agent_event(
 /// rather than N.
 ///
 /// Returns `true` if the registry was updated and the UI should redraw.
-#[allow(dead_code)]
 pub fn route_agent_event_to_registry(
     reg: &mut crate::agent_sessions::AgentSessionRegistry,
     pane_session_id: &str,
     params: &serde_json::Value,
 ) -> bool {
-    route_agent_event_to_registry_scoped(reg, pane_session_id, params, None)
-}
-
-pub fn route_agent_event_to_registry_scoped(
-    reg: &mut crate::agent_sessions::AgentSessionRegistry,
-    pane_session_id: &str,
-    params: &serde_json::Value,
-    origin_scope: Option<&crate::agent_pane_origin::OriginScope>,
-) -> bool {
-    route_agent_event_to_registry_with_scope_and_hook_sink(
-        reg,
-        pane_session_id,
-        params,
-        origin_scope,
-        |_| {},
-    )
+    route_agent_event_to_registry_with_hook_sink(reg, pane_session_id, params, |_| {})
 }
 
 fn session_removed_matches_scope(
@@ -939,25 +926,6 @@ pub fn route_agent_event_to_registry_with_hook_sink<F>(
     reg: &mut crate::agent_sessions::AgentSessionRegistry,
     pane_session_id: &str,
     params: &serde_json::Value,
-    mut hook_sink: F,
-) -> bool
-where
-    F: FnMut(crate::agent_sessions::SessionEvent),
-{
-    route_agent_event_to_registry_with_scope_and_hook_sink(
-        reg,
-        pane_session_id,
-        params,
-        None,
-        &mut hook_sink,
-    )
-}
-
-fn route_agent_event_to_registry_with_scope_and_hook_sink<F>(
-    reg: &mut crate::agent_sessions::AgentSessionRegistry,
-    pane_session_id: &str,
-    params: &serde_json::Value,
-    origin_scope: Option<&crate::agent_pane_origin::OriginScope>,
     mut hook_sink: F,
 ) -> bool
 where
@@ -1045,7 +1013,6 @@ where
             }
         }
     }
-    let key_for_refresh = key.clone();
     if opencode_end_from_another_pane(
         &cli_source,
         event,
@@ -1156,28 +1123,6 @@ where
             return false;
         }
         hook_sink(ev);
-    }
-
-    // Stamp `AgentPane` origin on the live session if the agent-pane
-    // origin index recorded its session id. This is what flips the
-    // "agent pane" prefix on for *live* rows. Rows rebuilt from ACP
-    // `session/list` never get it: `session_history::classify_and_map`
-    // consults the same index to subtract agent-pane sessions from
-    // history outright rather than to badge them. We
-    // re-read the index on every routed event (small file, infrequent
-    // event) rather than caching, to stay correct after a new session
-    // is created while wta is already running.
-    if !key_for_refresh.is_empty() {
-        if origin_scope.is_some_and(|scope| {
-            scope.row_key(&key_for_refresh).is_some_and(|key| {
-                crate::agent_pane_origin::load_default_index().contains_key(&key)
-            })
-        }) {
-            reg.set_origin(
-                &key_for_refresh,
-                crate::agent_sessions::SessionOrigin::AgentPane,
-            );
-        }
     }
 
     let dirty = reg.take_dirty();
@@ -1514,6 +1459,12 @@ pub struct App {
     /// opened pane is normally focused, and conpty only delivers an event
     /// on the *transition*, so absent a signal we assume focused.
     pub pane_focused: bool,
+    /// Screen cell (`col << 16 | row`, `u32::MAX` = none) where `ui::input`
+    /// painted the text caret this frame. `draw_frame` parks the (hidden) OS
+    /// cursor there so the IME composition string, which Windows Terminal
+    /// anchors at the real cursor, appears at the caret instead of wherever
+    /// the last diffed cell left the cursor.
+    input_caret_cell: AtomicU32,
     pub should_quit: bool,
     prompt_tx: mpsc::UnboundedSender<PromptSubmission>,
     #[cfg(test)]
@@ -1618,6 +1569,9 @@ pub struct App {
     /// session list itself is global; only the *picker view* (open state
     /// + selected row) lives per-tab on `TabSession`.
     pub agent_sessions: crate::agent_sessions::AgentSessionRegistry,
+    origin_lookup: Option<app_events::AgentPaneOriginLookup>,
+    origin_lookup_queued: bool,
+    origin_store: crate::agent_pane_origin::OriginStore,
     /// Whether the connected ACP agent advertised the `loadSession`
     /// capability in its initialize response. Used by the
     /// session management view's Enter handler to short-circuit
@@ -1885,6 +1839,7 @@ impl App {
             terminal_rows: 24,
             terminal_cols: 80,
             pane_focused: true,
+            input_caret_cell: AtomicU32::new(NO_CARET_CELL),
             should_quit: false,
             prompt_tx,
             #[cfg(test)]
@@ -1935,6 +1890,9 @@ impl App {
             pending_session_load: None,
             session_to_tab: HashMap::new(),
             agent_sessions: crate::agent_sessions::AgentSessionRegistry::new(),
+            origin_lookup: None,
+            origin_lookup_queued: false,
+            origin_store: Default::default(),
             agent_supports_load_session: false,
             agent_supports_image: false,
             sessions_origin_filter: resolve_sessions_origin_filter(),
@@ -5463,6 +5421,20 @@ impl App {
         self.tab_id.as_deref().unwrap_or(DEFAULT_TAB_ID)
     }
 
+    /// Records the cell where the input caret was painted this frame (`None`
+    /// when the input is not the live caret target).
+    pub(crate) fn set_input_caret_cell(&self, cell: Option<(u16, u16)>) {
+        let packed = cell.map_or(NO_CARET_CELL, |(column, row)| {
+            (u32::from(column) << 16) | u32::from(row)
+        });
+        self.input_caret_cell.store(packed, Ordering::Relaxed);
+    }
+
+    pub(crate) fn take_input_caret_cell(&self) -> Option<(u16, u16)> {
+        let packed = self.input_caret_cell.swap(NO_CARET_CELL, Ordering::Relaxed);
+        (packed != NO_CARET_CELL).then(|| ((packed >> 16) as u16, (packed & 0xFFFF) as u16))
+    }
+
     /// Read-only view of the currently focused tab's per-tab state. Always
     /// non-panicking: `App::new` seeds `DEFAULT_TAB_ID` and
     /// `tab_changed` lazily creates the entry for any new tab via
@@ -5883,9 +5855,8 @@ impl App {
         ui_trace::log_slow("ui_render", render_started.elapsed(), || self.trace_state());
 
         // The text caret is painted as an inverse buffer cell by `ui::input`
-        // in every state, so the OS cursor is always hidden. With no
-        // `show_cursor`/`set_cursor_position` interleaved after the content
-        // flush, there's no partial-frame tearing to hide — hence no need for
+        // in every state, so the OS cursor stays hidden even when repositioned.
+        // There's no visible cursor tearing to hide — hence no need for
         // a synchronized-update (CSI ? 2026) wrapper around the frame (which
         // was also the prime suspect for frames being held until the next
         // redraw on an unfocused pane).
@@ -5901,6 +5872,12 @@ impl App {
         crate::action_links::paint(terminal.backend_mut(), &action_overlay)?;
         self.painted_completed_turn_action_links
             .clone_from(&self.completed_turn_action_links);
+
+        // Keep the OS cursor hidden but parked on the painted caret: IME
+        // preedit text (Korean/Japanese/Chinese) is drawn at the real cursor.
+        if let Some((column, row)) = self.take_input_caret_cell() {
+            terminal.set_cursor_position((column, row))?;
+        }
 
         let backend_flush_started = std::time::Instant::now();
         terminal.backend_mut().flush()?;
@@ -6011,6 +5988,8 @@ impl App {
             AppEvent::SystemMessage(_) => "system_message",
             AppEvent::DebugPipeMessage(_) => "debug_pipe_message",
             AppEvent::WtEvent { .. } => "wt_event",
+            AppEvent::AgentPaneOriginLookupCompleted { .. } => "agent_pane_origin_lookup_completed",
+            AppEvent::AgentPaneOriginRecorded { .. } => "agent_pane_origin_recorded",
             AppEvent::AgentInstallComplete { .. } => "agent_install_complete",
             AppEvent::LoginProgress { .. } => "login_progress",
             AppEvent::LoginComplete { .. } => "login_complete",
@@ -6416,6 +6395,7 @@ impl App {
                 self.has_reveal_backlog() || self.text_selection.transcript_needs_redraw()
             }
             AppEvent::AgentThoughtChunk { .. } | AppEvent::AgentMessageChunk { .. } => true,
+            AppEvent::AgentPaneOriginLookupCompleted { found } => *found,
             AppEvent::DebugPipeMessage(_) => self.show_debug_panel,
             _ => true,
         }

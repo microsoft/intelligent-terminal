@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Yalnızca bir oturuma devam edilirken normal başlatma bağımsız değişkenlerinden sonra eklenir. Oturum kimliği otomatik olarak sona eklenir.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>“Oturumlar” ayarını açmak, {0} için aracı kancalarını yeniden etkinleştirdi. Bunları her komut satırı arabiriminde devre dışı bırakmaya devam edebilirsiniz.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>{0} için aracı kancalarının yeniden etkinleştirildiği doğrulanamadı.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Hangi aracı kancalarının yeniden etkinleştirildiği doğrulanamadı.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Ayarlar güncelleştiriliyor. Değişiklikleriniz kaydedilmedi. Yeniden denemek için “Kaydet” seçeneğini belirleyin.</value>
+  </data>
 </root>

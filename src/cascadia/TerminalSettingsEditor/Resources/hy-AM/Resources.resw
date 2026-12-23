@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Ավելացվում են սովորական գործարկման արգումենտներից հետո՝ միայն նիստը վերսկսելիս։ Նիստի նույնացուցիչն ավելացվում է ինքնաշխատ։</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>«Նիստեր» կարգավորումը միացնելով՝ կրկին միացվեցին {0}-ի գործակալի կեռիկները։ Դրանք դեռ կարող եք անջատել յուրաքանչյուր CLI-ում։</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Չհաջողվեց հաստատել, որ {0}-ի գործակալի կեռիկները կրկին միացվել են։</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Չհաջողվեց ստուգել, թե գործակալի որ կեռիկներն են կրկին միացվել։</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Կարգավորումները թարմացվում են։ Ձեր փոփոխությունները չեն պահպանվել։ Կրկին փորձելու համար ընտրեք «Պահպանել»։</value>
+  </data>
 </root>

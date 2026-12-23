@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Chỉ được thêm sau các đối số khởi động thông thường khi tiếp tục phiên. Mã định danh phiên được tự động nối vào.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Việc bật “Phiên” đã bật lại các móc của tác nhân cho {0}. Bạn vẫn có thể tắt chúng trong từng giao diện dòng lệnh.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Không thể xác nhận rằng các móc của tác nhân cho {0} đã được bật lại.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Không thể xác minh những móc nào của tác nhân đã được bật lại.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Đang cập nhật cài đặt. Các thay đổi của bạn chưa được lưu. Chọn “Lưu” để thử lại.</value>
+  </data>
 </root>

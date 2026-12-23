@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>پەقەت ئولتۇرۇشنى ئەسلىگە كەلتۈرگەندە نورمال قوزغىتىش پارامېتىرلىرىدىن كېيىن قوشۇلىدۇ. ئولتۇرۇش كىملىكى ئاپتوماتىك كەينىگە قوشۇلىدۇ.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>«ئولتۇرۇشلار» ئېچىلغاندا {0} نىڭ ۋاكالەتچى ئىلمەكلىرى قايتا قوزغىتىلدى. ھەر بىر CLI دا ئۇلارنى يەنىلا چەكلىيەلەيسىز.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>{0} نىڭ ۋاكالەتچى ئىلمەكلىرىنىڭ قايتا قوزغىتىلغانلىقىنى جەزملەشتۈرگىلى بولمىدى.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>قايسى ۋاكالەتچى ئىلمەكلىرىنىڭ قايتا قوزغىتىلغانلىقىنى دەلىللىگىلى بولمىدى.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>تەڭشەكلەر يېڭىلىنىۋاتىدۇ. ئۆزگەرتىشلىرىڭىز ساقلانمىدى. قايتا سىناش ئۈچۈن «ساقلاش»نى تاللاڭ.</value>
+  </data>
 </root>

@@ -3126,4 +3126,18 @@ Alt+Shift+/ saisir une requête ; Alt+Shift+B lancer sans requête initiale.</va
     <value>Ajoutés après les arguments de démarrage habituels uniquement lors de la reprise d’une session. L’identifiant de session est automatiquement ajouté à la fin.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>L’activation de « Sessions » a réactivé les hooks d’agent pour {0}. Vous pouvez toujours les désactiver dans chaque interface de ligne de commande.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Impossible de confirmer la réactivation des hooks d’agent pour {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Impossible de vérifier quels hooks d’agent ont été réactivés.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Les paramètres sont en cours de mise à jour. Vos modifications n’ont pas été enregistrées. Sélectionnez « Enregistrer » pour réessayer.</value>
+  </data>
 </root>

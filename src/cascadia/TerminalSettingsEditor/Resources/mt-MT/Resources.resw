@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Jiżdiedu wara l-argumenti normali tal-bidu biss meta titkompla sessjoni. L-ID tas-sessjoni jiġi miżjud awtomatikament.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Meta attivajt “Sessjonijiet”, il-ganċijiet tal-aġent għal {0} ġew attivati mill-ġdid. Xorta tista’ tiddiżattivahom f’kull CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Ma setax jiġi kkonfermat li l-ganċijiet tal-aġent għal {0} ġew attivati mill-ġdid.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Ma setax jiġi vverifikat liema ganċijiet tal-aġent ġew attivati mill-ġdid.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Is-settings qed jiġu aġġornati. Il-bidliet tiegħek ma ġewx issejvjati. Agħżel “Issejvja” biex terġa’ tipprova.</value>
+  </data>
 </root>

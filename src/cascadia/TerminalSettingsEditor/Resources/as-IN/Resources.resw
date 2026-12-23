@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>কেৱল ছেশ্যন পুনৰ চলাওঁতে সাধাৰণ আৰম্ভণিৰ যুক্তিৰ পাছত যোগ কৰা হয়। ছেশ্যনৰ ID স্বয়ংক্ৰিয়ভাৱে শেষত যোগ কৰা হয়।</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>‘ছেশ্যনসমূহ’ অন কৰাৰ ফলত {0}ৰ বাবে এজেণ্ট হুকসমূহ পুনৰ সক্ষম হৈছে। আপুনি এতিয়াও প্ৰতিটো CLI-ত সেইবোৰ অক্ষম কৰিব পাৰে।</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>{0}ৰ বাবে এজেণ্ট হুকসমূহ পুনৰ সক্ষম হৈছে নে নাই নিশ্চিত কৰিব পৰা নগ'ল।</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>কোনবোৰ এজেণ্ট হুক পুনৰ সক্ষম হৈছে সেয়া সত্যাপন কৰিব পৰা নগ'ল।</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>ছেটিংছ আপডেট হৈ আছে। আপোনাৰ পৰিৱৰ্তনসমূহ সংৰক্ষণ কৰা হোৱা নাই। পুনৰ চেষ্টা কৰিবলৈ ‘সংৰক্ষণ কৰক’ বাছনি কৰক।</value>
+  </data>
 </root>

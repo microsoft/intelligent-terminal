@@ -1048,6 +1048,49 @@ class ValidationTests(unittest.TestCase):
         report.write_text(json.dumps(data))
         MODULE.validate(self.root, self.head, self.head, True, self.prepared, report)
 
+    def test_translated_resw_can_be_companion_evidence_without_a_required_citation(self):
+        ui = "src/cascadia/TerminalApp/Test.xaml"
+        xaml = '<Button x:Uid="OpenButton" />'
+        base = self.head
+        for locale in ("fr-FR/", "en-US/", ""):
+            with self.subTest(locale=locale):
+                subprocess.run(["git", "reset", "--hard", base], cwd=self.root, check=True, capture_output=True)
+                relative = f"src/cascadia/TerminalApp/Resources/{locale}Resources.resw"
+                resource = self.root / relative
+                resource.parent.mkdir(parents=True, exist_ok=True)
+                xml = '<root><data name="OpenButton.Content"><value>Open</value></data></root>'
+                resource.write_text(xml + "\n", encoding="utf-8")
+                subprocess.run(["git", "add", relative], cwd=self.root, check=True)
+                self.head = self.commit_text(self.root / ui, xaml + "\n", "Add a named button")
+                MODULE.prepare(self.root, base, self.head, self.prepared)
+                prepared = json.loads(self.prepared.read_text())
+                self.assertIn(relative, prepared["source_evidence"])
+                report = self.report(dismissed_signals=[])
+                data = json.loads(report.read_text())
+                data["review_checks"] = review_check_fixture([ui], xaml)
+                data["runtime_checks"] = prepared["runtime_checks"]
+                report.write_text(json.dumps(data))
+                if locale != "fr-FR/":
+                    with self.assertRaisesRegex(ValueError, f"uncited classified files: {relative}"):
+                        MODULE.validate(self.root, self.head, self.head, True, self.prepared, report)
+                    continue
+                MODULE.validate(self.root, self.head, self.head, True, self.prepared, report)
+
+                data["findings"] = [self.finding(
+                    file=relative, severity="MEDIUM", disposition="advice", repair_recipe="",
+                    observed="The French locale uses the English button name.",
+                    expected="The button name uses the active locale.",
+                    impact="The screen reader pronounces the name in the wrong language.",
+                    evidence=xml, proposed_fix="Translate the button name.")]
+                report.write_text(json.dumps(data))
+                with self.assertRaisesRegex(ValueError, f"uncited classified files: {relative}"):
+                    MODULE.validate(self.root, self.head, self.head, True, self.prepared, report)
+                data["review_checks"][0]["files"].append(relative)
+                data["review_checks"][0]["evidence"].append(
+                    {"file": relative, "revision": "head", "line": 1, "text": xml})
+                report.write_text(json.dumps(data))
+                MODULE.validate(self.root, self.head, self.head, True, self.prepared, report)
+
     def test_benign_comment_and_documentation_link_delta_needs_no_domain_forms(self):
         # Minimal source fixture using the actual #1189 comment/link wording.
         # Full immutable-blob replay is recorded separately in delivery evidence.
@@ -1651,10 +1694,10 @@ class WorkflowContractTests(unittest.TestCase):
         root = Path(__file__).parents[4]
         workflow = (root / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
         skill = (root / ".github/skills/pr-accessibility/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("No-finding reports may omit detailed `review_checks`", workflow)
+        self.assertIn("For no findings, omit detailed `review_checks` or use `[]`", workflow)
         self.assertIn("Review all classified changed files and locales", workflow)
         self.assertIn("signal coverage", workflow)
-        self.assertIn("The union of records must cover every classified changed file", skill)
+        self.assertIn("The union of records must cover and cite every classified changed file except", skill)
         self.assertIn("immutable source", skill)
 
     def test_agent_summary_is_written_from_template_and_displayed_unchanged(self):
@@ -1697,7 +1740,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("producerJob: 'native / Native accessibility / Native Axe.Windows smoke'", workflow)
         self.assertIn("files.some(f => relevantPath(f.filename)", workflow)
         self.assertIn("relevantPath(f.previous_filename", workflow)
-        shared = (root / ".github/skills/ghaw-pr-security/scripts/security-review.mjs").read_text()
+        shared = (root / ".github/skills/pr-security/scripts/security-review.mjs").read_text()
         self.assertIn("validateCiDefinition(api(", shared)
 
     def test_agent_and_detection_have_explicit_spend_caps(self):
@@ -1715,7 +1758,7 @@ class WorkflowContractTests(unittest.TestCase):
         root = Path(__file__).parents[4]
         compiled = (root / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8")
         self.assertIn("--no-custom-instructions", compiled)
-        self.assertIn("--agent pr-accessibility", compiled)
+        self.assertIn("--agent accessibility-reviewer", compiled)
 
     def test_failed_validation_blocks_compiled_publication(self):
         root = Path(__file__).parents[4]

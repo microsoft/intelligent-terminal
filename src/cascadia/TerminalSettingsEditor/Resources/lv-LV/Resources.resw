@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Tiek pievienoti pēc parastajiem startēšanas argumentiem tikai sesijas atsākšanas laikā. Sesijas ID tiek pievienots automātiski.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Ieslēdzot iestatījumu “Sesijas”, aģenta pārtvērēji tika atkārtoti iespējoti šeit: {0}. Tos joprojām varat atspējot katrā komandrindas saskarnē.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Neizdevās apstiprināt, ka aģenta pārtvērēji tika atkārtoti iespējoti šeit: {0}.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Neizdevās pārbaudīt, kuri aģenta pārtvērēji tika atkārtoti iespējoti.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Iestatījumi tiek atjaunināti. Jūsu izmaiņas netika saglabātas. Lai mēģinātu vēlreiz, atlasiet “Saglabāt”.</value>
+  </data>
 </root>

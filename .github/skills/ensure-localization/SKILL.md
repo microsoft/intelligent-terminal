@@ -29,6 +29,11 @@ The caller owns repository or PR context, trusted revisions, skip policy,
 automation allowlists, and safe-output rules. This skill owns only the reusable
 file-based localization procedure.
 
+For standalone Markdown, start with `## Localization · Review` or
+`## Localization · Repair`, a bold result and next action, then scope
+(Full or Delta when supplied) and limitations. Keep findings visible and
+collapse supporting checks. Preserve caller-required handoff formats.
+
 ## Resources
 
 - File checker: [`./scripts/localization_checks.ps1`](./scripts/localization_checks.ps1)

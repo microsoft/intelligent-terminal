@@ -61,7 +61,10 @@ immediately before native publication. Validation or detection failure prevents
 the comment. PR-number concurrency cancels older runs on `synchronize`,
 independently of the replacement's size.
 
-The workflow requests one snapshot-labelled Markdown comment with immutable
+The publisher places `## Architecture and design · Review (Full)` or
+`(Delta)` after the checkpoint lines, before the agent's verdict. It rejects
+safe-output ingestion errors even if a comment survived. The workflow
+requests one snapshot-labelled Markdown comment with immutable
 source citations. GitHub offers no atomic head-SHA precondition for comment
 creation: a change after the final check can still leave a clearly labelled
 historical report. No absolute freshness or regression guarantee is implied.

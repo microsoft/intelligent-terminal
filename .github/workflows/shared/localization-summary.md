@@ -35,30 +35,47 @@ After the checks and required review, author
 The workflow pre-creates an empty file; use the native file edit tool to write
 your final Markdown, including when execution is blocked. Do not generate the
 prose with a script, render it from checker JSON, or ask another agent to write
-it. The workflow publishes this file verbatim; it does not compose a summary.
+it. The workflow publishes your Markdown without composing a summary; the
+shared finding-delivery appendix, when present, is not part of the PR comment.
 Keep it under 64 KiB and replace every placeholder with observed evidence.
 
-```markdown
-## Localization review
+Use `## Localization · Review` for read-only runs or `## Localization · Repair`
+when preparing edits. State the outcome and next action in bold. Only report
+no action needed after all required checks and the independent review pass.
+For incomplete work, lead with the blocker and what must happen next. Describe
+repairs as prepared, not pushed; native verification and publication follow.
+Use the supplied AI review mode and actual scope, not the native verification
+range. Keep the shared actionable findings table visible after coverage when
+needed; put supporting evidence in the disclosure and any thread appendix last.
 
-**Result:** <what was verified, repaired, or still needs attention>
-**Final checks:** <PASS, FIXABLE, BLOCKED, or INVALID_INPUT>
-**Independent review:** <PASS, FIXABLE, BLOCKED, or INVALID_INPUT>
+```markdown
+## Localization · Review
+
+**<Outcome and next action>**
+
+Coverage: <Full or Delta> — <scope reviewed and any gaps>.
+[Workflow run and usage artifacts](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+<details>
+<summary>Localization evidence</summary>
+
+- **Final checks:** <PASS, FIXABLE, BLOCKED, or INVALID_INPUT>
+- **Independent review:** <PASS, FIXABLE, BLOCKED, or INVALID_INPUT>
 
 ### Scope and findings
 <English-source changes reviewed; affected files/locales and key identifiers;
 actionable checker findings and human-language findings, distinguished clearly>
 
 ### Verification
-<Actual checks and their outcomes; required independent review verdict, or
-state that no separate reviewer was required; historical snapshot evidence
+<Actual checks and their outcomes; independent review verdict or why it
+could not run; historical snapshot evidence
 must not be described as current-tree validation>
 
 ### Changes and limitations
-<Localized repairs committed or no changes needed;
+<Localized repairs prepared or why no changes were made;
 anything blocked, unverified, or excluded from scope>
 
-[Workflow run and usage artifacts](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+</details>
 ```
 
 Do not quote untrusted resource values or invent counts, check results,

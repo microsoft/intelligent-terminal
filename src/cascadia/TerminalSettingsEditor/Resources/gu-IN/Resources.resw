@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>સત્ર ફરી શરૂ કરતી વખતે જ સામાન્ય પ્રારંભિક દલીલો પછી ઉમેરાય છે. સત્રનો ID આપોઆપ પાછળ ઉમેરાય છે.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>“સત્રો” ચાલુ કરવાથી {0} માટે એજન્ટ હુક્સ ફરી સક્ષમ થયા છે. તમે હજી પણ દરેક CLIમાં તેમને અક્ષમ કરી શકો છો.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>{0} માટે એજન્ટ હુક્સ ફરી સક્ષમ થયા છે કે નહીં તેની પુષ્ટિ થઈ શકી નથી.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>કયા એજન્ટ હુક્સ ફરી સક્ષમ થયા છે તે ચકાસી શકાયું નથી.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>સેટિંગ્સ અપડેટ થઈ રહ્યાં છે. તમારા ફેરફારો સાચવવામાં આવ્યા નથી. ફરી પ્રયાસ કરવા માટે “સાચવો” પસંદ કરો.</value>
+  </data>
 </root>

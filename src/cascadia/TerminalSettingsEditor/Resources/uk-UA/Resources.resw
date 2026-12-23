@@ -3110,4 +3110,18 @@ Alt+Shift+/ введіть запит; Alt+Shift+B запустіть без п�
     <value>Додаються після звичайних аргументів запуску лише під час відновлення сеансу. Ідентифікатор сеансу автоматично додається в кінці.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Увімкнення параметра «Сеанси» повторно ввімкнуло перехоплювачі агента для {0}. Ви й надалі можете вимкнути їх у кожному інтерфейсі командного рядка.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Не вдалося підтвердити, що перехоплювачі агента для {0} повторно ввімкнено.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Не вдалося перевірити, які перехоплювачі агента повторно ввімкнено.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Налаштування оновлюються. Зміни не збережено. Виберіть «Зберегти», щоб повторити спробу.</value>
+  </data>
 </root>

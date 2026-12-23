@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Ditambahkan selepas argumen permulaan biasa hanya apabila menyambung semula sesi. ID sesi ditambahkan secara automatik.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Menghidupkan “Sesi” telah mendayakan semula cangkuk ejen untuk {0}. Anda masih boleh menyahdayakannya dalam setiap CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Tidak dapat mengesahkan bahawa cangkuk ejen untuk {0} telah didayakan semula.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Tidak dapat mengesahkan cangkuk ejen mana yang telah didayakan semula.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Tetapan sedang dikemas kini. Perubahan anda belum disimpan. Pilih “Simpan” untuk mencuba lagi.</value>
+  </data>
 </root>

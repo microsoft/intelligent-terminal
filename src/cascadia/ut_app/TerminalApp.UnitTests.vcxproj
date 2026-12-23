@@ -41,6 +41,7 @@
     <ClCompile Include="ProtocolParsingTests.cpp" />
     <ClCompile Include="ProtocolMarshalingTests.cpp" />
     <ClCompile Include="RichTabProviderTests.cpp" />
+    <ClCompile Include="CopilotResumeReportTests.cpp" />
     <ClCompile Include="ProgramStatusPresentationTests.cpp" />
     <ClCompile Include="ProgressPresentationTests.cpp" />
     <ClCompile Include="RtlHelperTests.cpp" />

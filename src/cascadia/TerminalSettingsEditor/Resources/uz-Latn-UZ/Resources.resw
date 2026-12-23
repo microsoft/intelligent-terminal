@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Faqat seansni davom ettirishda oddiy ishga tushirish argumentlaridan keyin qo‘shiladi. Seans identifikatori avtomatik qo‘shiladi.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>“Seanslar” sozlamasi yoqilganda {0} uchun agent ilgaklari qayta yoqildi. Ularni har bir CLI’da hali ham o‘chirib qo‘yishingiz mumkin.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>{0} uchun agent ilgaklari qayta yoqilganini tasdiqlab bo‘lmadi.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Qaysi agent ilgaklari qayta yoqilganini tekshirib bo‘lmadi.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Sozlamalar yangilanmoqda. O‘zgarishlaringiz saqlanmadi. Qayta urinish uchun “Saqlash”ni tanlang.</value>
+  </data>
 </root>

@@ -139,7 +139,7 @@ class CiNativeGraphTests(unittest.TestCase):
 
     def test_domain_procedure_delegates_execution_but_retains_evidence_and_repairs(self):
         skill = (ROOT / ".github/skills/pr-accessibility/SKILL.md").read_text(encoding="utf-8")
-        agent = (ROOT / ".github/agents/pr-accessibility.agent.md").read_text(encoding="utf-8")
+        agent = (ROOT / ".github/agents/accessibility-reviewer.agent.md").read_text(encoding="utf-8")
         # Execution belongs to the caller, not an alternate hosted/local procedure.
         self.assertIn("owns execution, tools, paths, provisioning", skill)
         self.assertNotIn("## Validation", skill)
@@ -179,6 +179,24 @@ class CiNativeGraphTests(unittest.TestCase):
         self.assertEqual("${{ github.event.inputs.ci_run_attempt }}", boundary["env"]["CI_RUN_ATTEMPT"])
         self.assertIn("publication-admission", jobs["safe_outputs"]["needs"])
         self.assertIn("needs.publication-admission.result == 'success'", jobs["safe_outputs"]["if"])
+
+    def test_skipped_triage_does_not_block_successful_deep_publication_or_checkpoint(self):
+        worker = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8"))
+        jobs = worker["jobs"]
+        gate = jobs["publication-admission"]
+        # A cached Related route can yield a successful Deep job with skipped Triage
+        # upstream. Every downstream job on that path must override implicit success().
+        self.assertEqual("agent", gate["needs"])
+        self.assertEqual("needs.agent.result == 'success' && !cancelled()", gate.get("if", "").strip())
+        safe_outputs = jobs["safe_outputs"]["if"]
+        self.assertIn("!cancelled()", safe_outputs)
+        self.assertIn("needs.detection.result == 'success'", safe_outputs)
+        self.assertIn("needs.agent.result == 'success'", safe_outputs)
+        checkpoint = jobs["checkpoints"]["if"]
+        self.assertIn("!cancelled()", checkpoint)
+        self.assertIn("(needs.triage.result == 'success' || needs.safe_outputs.result == 'success')", checkpoint)
+        self.assertEqual("${{ needs.triage.result == 'success' }}",
+                         jobs["checkpoints"]["steps"][-1]["env"]["PUBLISH_TRIAGE"])
 
     def test_failed_accessibility_push_cannot_checkpoint_a_deep_review(self):
         worker = yaml.safe_load((ROOT / ".github/workflows/ghaw-pr-accessibility.lock.yml").read_text(encoding="utf-8"))

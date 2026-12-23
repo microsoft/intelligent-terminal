@@ -3168,4 +3168,18 @@ Alt+Shift+/ הזן הנחיה; Alt+Shift+B הפעל ללא הנחיה התחלת
     <value>נוספים אחרי ארגומנטי האתחול הרגילים רק בעת חידוש הפעלה. מזהה ההפעלה מצורף בסוף באופן אוטומטי.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>הפעלת ״הפעלות״ הפעילה מחדש את הווים של הסוכן עבור {0}. עדיין אפשר להשבית אותם בכל ממשק שורת פקודה.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>לא ניתן היה לאשר שהווים של הסוכן עבור {0} הופעלו מחדש.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>לא ניתן היה לוודא אילו ווים של הסוכן הופעלו מחדש.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>ההגדרות מתעדכנות. השינויים שלך לא נשמרו. יש לבחור ״שמור״ כדי לנסות שוב.</value>
+  </data>
 </root>

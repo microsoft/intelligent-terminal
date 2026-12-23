@@ -269,8 +269,8 @@ pre-agent-steps:
       set -euo pipefail
       test "$TRUSTED_SHA" = "$EXPECTED_WORKFLOW_SHA"
       root="$RUNNER_TEMP/performance-ci"
-      mkdir -p "$root/.github/workflows/ghaw-pr-performance/scripts" "$root/.github/skills/ghaw-pr-security/scripts"
-      for file in .github/workflows/ghaw-pr-performance/scripts/performance-ci.mjs .github/skills/ghaw-pr-security/scripts/security-review.mjs; do
+      mkdir -p "$root/.github/workflows/ghaw-pr-performance/scripts" "$root/.github/skills/pr-security/scripts"
+      for file in .github/workflows/ghaw-pr-performance/scripts/performance-ci.mjs .github/skills/pr-security/scripts/security-review.mjs; do
         git show "$TRUSTED_SHA:$file" > "$root/$file"
       done
       node "$root/.github/workflows/ghaw-pr-performance/scripts/performance-ci.mjs" collect /tmp/gh-aw/performance-ci /tmp/gh-aw/performance-scope.json
@@ -415,7 +415,7 @@ Report the evidence's base/head and run/attempt rather than claiming a different
 snapshot or retry was analyzed. They must match this review's original inputs.
 If the scheduled native job failed, report findings as advice/manual handoff and
 leave source unchanged; do not request push. Source review and report collection
-still run so that the original analysis failure and findings remain visible.
+still run so the worker artifact retains the findings for manual inspection.
 
 Classify every finding HIGH/MEDIUM/LOW before selecting edits. Only small,
 localized, high-confidence HIGH findings with relevant impact evidence qualify.
@@ -435,6 +435,11 @@ Always write `/tmp/gh-aw/agent/performance-summary.md` using the shared template
 even when there are no findings or no eligible commits. This directory is
 pre-created by the framework. Use the existing file-write tool; do not create
 another directory or put the report in the repository root.
+The controller supplies the heading, execution outcome, coverage range and
+run links. Write only the findings, any material limits and collapsed checks.
+If required review evidence is missing or source review cannot finish, request
+`report_incomplete` instead of push or `noop`. Never claim a clean review in
+that draft.
 Include only HIGH/MEDIUM issues in the Findings table. Group LOW advice,
 unchanged baseline warnings and exclusions concisely in Checks performed,
 not one row per diagnostic. If there are no HIGH/MEDIUM findings, say so plainly.
@@ -451,5 +456,6 @@ bundle transport and unsigned push preserve the separate commit IDs. No fallback
 PR, extra empty CI commit, direct shell push or PR comment is permitted.
 After requesting push, stop; do not change commits or the summary afterward.
 If there are no eligible commits, leave source unchanged and request exactly
-one `noop`. The controller delivers your Markdown after this worker completes;
+one `noop` for a completed review. The controller delivers your Markdown only
+after this worker succeeds;
 it does not generate or rewrite your findings table.

@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Pridedami po įprastų paleidimo argumentų tik tęsiant seansą. Seanso ID pridedamas automatiškai.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Įjungus „Seansai“, iš naujo įjungti agento kabliai, skirti {0}. Juos vis dar galite išjungti kiekvienoje komandinės eilutės sąsajoje.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Nepavyko patvirtinti, kad agento kabliai, skirti {0}, vėl įjungti.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Nepavyko patikrinti, kurie agento kabliai vėl įjungti.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Parametrai atnaujinami. Jūsų pakeitimai neįrašyti. Norėdami bandyti dar kartą, pasirinkite „Įrašyti“.</value>
+  </data>
 </root>

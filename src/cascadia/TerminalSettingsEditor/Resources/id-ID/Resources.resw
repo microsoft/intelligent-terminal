@@ -3173,4 +3173,18 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Ditambahkan setelah argumen pengaktifan normal hanya saat melanjutkan sesi. ID sesi ditambahkan secara otomatis.</value>
     <comment>The user enters arguments, never a placeholder for the session identifier.</comment>
   </data>
+  <data name="Settings_SessionHooksRestored" xml:space="preserve">
+    <value>Mengaktifkan “Sesi” mengaktifkan kembali kait agen untuk {0}. Anda masih dapat menonaktifkannya di setiap CLI.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksNotRestored" xml:space="preserve">
+    <value>Tidak dapat mengonfirmasi bahwa kait agen untuk {0} telah diaktifkan kembali.</value>
+    <comment>{0} is a list of CLI names.</comment>
+  </data>
+  <data name="Settings_SessionHooksRestoreUnverified" xml:space="preserve">
+    <value>Tidak dapat memverifikasi kait agen mana yang diaktifkan kembali.</value>
+  </data>
+  <data name="Settings_SessionHooksSaveBusy" xml:space="preserve">
+    <value>Pengaturan sedang diperbarui. Perubahan Anda belum disimpan. Pilih “Simpan” untuk mencoba lagi.</value>
+  </data>
 </root>
