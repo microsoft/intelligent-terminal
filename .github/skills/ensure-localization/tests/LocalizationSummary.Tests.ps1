@@ -21,7 +21,7 @@ Describe 'Agent-authored localization summary publication' -Tag 'Unit' {
             }
             $publishedPath = Join-Path $caseRoot 'published.md'
             $capturedCheck = Join-Path $caseRoot 'check.json'
-            $stepName = if ($CompletionCheck) { 'Create completion check for retained verdict or pushed head' } else { 'Publish agent-authored localization summary' }
+            $stepName = if ($CompletionCheck) { 'Publish localization check on the PR head' } else { 'Publish agent-authored localization summary' }
             $controller = Get-Content -LiteralPath $script:controllerPath -Raw
             $match = [regex]::Match(
                 $controller,
@@ -35,15 +35,16 @@ Describe 'Agent-authored localization summary publication' -Tag 'Unit' {
 const fs = require('fs');
 const run = new (Object.getPrototypeOf(async function() {}).constructor)('require', 'github', 'context', $bodyLiteral);
 const github = { rest: {
-  pulls: { get: async () => ({ data: { head: { sha: 'a'.repeat(40) }, base: { sha: 'b'.repeat(40) } } }) },
+  pulls: { get: async () => ({ data: { state: 'open', head: { sha: 'a'.repeat(40) }, base: { sha: 'b'.repeat(40) } } }) },
   checks: { create: async check => fs.writeFileSync($captureLiteral, JSON.stringify(check)) }
 } };
-const context = { repo: { owner: 'test', repo: 'repo' }, payload: { pull_request: { number: 1, base: { sha: 'b'.repeat(40) } } }, runId: 1 };
+const context = { repo: { owner: 'test', repo: 'repo' }, payload: {}, runId: 1 };
 run(require, github, context).catch(error => { console.error(error.message); process.exitCode = 1; });
 "@
             $nodePath = Join-Path $caseRoot 'publish.js'
             [IO.File]::WriteAllText($nodePath, $nodeScript, $encoding)
-            $names = @('RUNNER_TEMP', 'GITHUB_STEP_SUMMARY', 'FINAL_HEAD_SHA', 'CONTROLLER_RUN_URL', 'REVIEW_MODE')
+            $names = @('RUNNER_TEMP', 'GITHUB_STEP_SUMMARY', 'FINAL_HEAD_SHA', 'CONTROLLER_RUN_URL',
+                'REVIEW_MODE', 'ADMITTED_PULL', 'REVIEW_STATUS', 'WORKER_CONCLUSION')
             $original = @{}
             foreach ($name in $names) { $original[$name] = [Environment]::GetEnvironmentVariable($name) }
             try {
@@ -51,6 +52,9 @@ run(require, github, context).catch(error => { console.error(error.message); pro
                 $env:GITHUB_STEP_SUMMARY = $publishedPath
                 $env:FINAL_HEAD_SHA = 'a' * 40
                 $env:REVIEW_MODE = 'full'
+                $env:ADMITTED_PULL = @{ number = 1; base = @{ sha = 'b' * 40 } } | ConvertTo-Json -Compress
+                $env:REVIEW_STATUS = 'success'
+                $env:WORKER_CONCLUSION = 'success'
                 $env:CONTROLLER_RUN_URL = 'https://github.com/test/repo/actions/runs/1'
                 $output = & node $nodePath 2>&1
                 $exitCode = $LASTEXITCODE

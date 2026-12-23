@@ -2,15 +2,12 @@
 # appear on the PR; publishes result and AIC. Not an agent definition.
 
 name: Localization Review
-run-name: Localization Review for PR #${{ github.event.pull_request.number }}
+run-name: Localization Review after PR CI ${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
 
 on:
-  pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
-    paths:
-      - 'src/cascadia/**/Resources/*.resw'
-      - 'src/cascadia/**/Resources/**/*.resw'
-      - 'tools/wta/locales/*.yml'
+  workflow_run:
+    workflows: ['PR CI']
+    types: [completed]
 
 permissions:
   actions: write
@@ -19,32 +16,49 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: localization-review-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: localization-review-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   localization-review:
     name: Localization review
-    # The workflow definition comes from the PR merge; checkout below stays on the base.
-    if: github.event.pull_request.head.repo.id == github.repository_id
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.repository_id
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Checkout trusted base
+      - name: Checkout trusted workflow policy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.workflow_sha }}
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Admit successful CI for the live PR head
+        id: ci
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const { admitSourceReview } = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
+            const admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA);
+            if (!admitted) return;
+            const { pr, run } = admitted;
+            core.setOutput('pull', JSON.stringify({ number: pr.number,
+              head: { sha: pr.head.sha, ref: pr.head.ref, repo: { full_name: pr.head.repo.full_name } },
+              base: { sha: pr.base.sha, ref: pr.base.ref } }));
+            await core.summary.addRaw(`PR CI run ${run.id}, attempt ${run.run_attempt}, succeeded for ${run.head_sha}.`).write();
+
       - name: Gate localization changes
         id: gate
+        if: steps.ci.outputs.pull != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ fromJSON(steps.ci.outputs.pull || '{}').base.sha }}
+          HEAD_SHA: ${{ fromJSON(steps.ci.outputs.pull || '{}').head.sha }}
+          PR_NUMBER: ${{ fromJSON(steps.ci.outputs.pull || '{}').number }}
           REPOSITORY: ${{ github.repository }}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -266,7 +280,8 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           COMPARISON_BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ fromJSON(steps.ci.outputs.pull || '{}').head.sha }}
+          PR_NUMBER: ${{ fromJSON(steps.ci.outputs.pull || '{}').number }}
         with:
           script: |
             const { pathToFileURL } = require('node:url');
@@ -274,7 +289,7 @@ jobs:
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/incremental-review.mjs`));
             await planReview(github, context, core, {
               workflow: 'ensure-localization',
-              number: context.payload.pull_request.number,
+              number: Number(process.env.PR_NUMBER),
               base: process.env.COMPARISON_BASE_SHA,
               head: process.env.HEAD_SHA,
               inScope: path => /^src\/cascadia\/.+\/Resources\/.+\.resw$/.test(path) ||
@@ -286,26 +301,27 @@ jobs:
         if: steps.plan.outputs.mode == 'full' || steps.plan.outputs.mode == 'delta'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
-          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          EXPECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_HEAD_SHA: ${{ fromJSON(steps.ci.outputs.pull || '{}').head.sha }}
+          EXPECTED_BASE_SHA: ${{ fromJSON(steps.ci.outputs.pull || '{}').base.sha }}
           COMPARISON_BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}
           REVIEW_MODE: ${{ steps.plan.outputs.mode }}
           REVIEW_BASE_SHA: ${{ steps.plan.outputs.review_base_sha }}
           PRIOR_COMMENT_ID: ${{ steps.plan.outputs.prior_comment_id }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ fromJSON(steps.ci.outputs.pull || '{}').head.ref }}
+          BASE_REF: ${{ fromJSON(steps.ci.outputs.pull || '{}').base.ref }}
+          HEAD_REPO: ${{ fromJSON(steps.ci.outputs.pull || '{}').head.repo.full_name }}
+          PR_NUMBER: ${{ fromJSON(steps.ci.outputs.pull || '{}').number }}
         with:
           script: |
-            const pr = context.payload.pull_request;
+            const number = Number(process.env.PR_NUMBER);
             const worker = "ensure-localization.lock.yml";
             const dispatchId =
-              `ensure-localization-${pr.number}-${process.env.EXPECTED_HEAD_SHA}-${context.runId}-${context.runAttempt}`;
+              `ensure-localization-${number}-${process.env.EXPECTED_HEAD_SHA}-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`;
             const baseRef = process.env.BASE_REF;
             const startedAt = Date.now() - 5000;
             const awContext = JSON.stringify({
               item_type: "pull_request",
-              item_number: pr.number,
+              item_number: number,
               repo: `${context.repo.owner}/${context.repo.repo}`,
               event_type: "pull_request",
               head_sha: process.env.EXPECTED_HEAD_SHA,
@@ -318,7 +334,7 @@ jobs:
 
             const inputs = {
               dispatch_id: dispatchId,
-              pr_number: String(pr.number),
+              pr_number: String(number),
               repo: `${context.repo.owner}/${context.repo.repo}`,
               expected_head_sha: process.env.EXPECTED_HEAD_SHA,
               expected_base_sha: process.env.EXPECTED_BASE_SHA,
@@ -329,6 +345,8 @@ jobs:
               head_ref: process.env.HEAD_REF,
               base_ref: process.env.BASE_REF,
               head_repo: process.env.HEAD_REPO,
+              ci_run_id: String(context.payload.workflow_run.id),
+              ci_run_attempt: String(context.payload.workflow_run.run_attempt),
               aw_context: awContext
             };
 
@@ -432,11 +450,12 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           WORKER_RUN_ID: ${{ steps.worker.outputs.run_id }}
+          ADMITTED_PULL: ${{ steps.ci.outputs.pull }}
         with:
           script: |
-            const pr = context.payload.pull_request;
+            const pr = JSON.parse(process.env.ADMITTED_PULL);
             const dispatchId =
-              `ensure-localization-${pr.number}-${pr.head.sha}-${context.runId}-${context.runAttempt}`;
+              `ensure-localization-${pr.number}-${pr.head.sha}-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`;
             // Dispatch can finish after cancellation, before run_id was recorded.
             let runId = Number(process.env.WORKER_RUN_ID) || undefined;
             const controller = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: context.runId });
@@ -501,13 +520,15 @@ jobs:
         if: steps.worker.outputs.conclusion == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
-          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_HEAD_SHA: ${{ fromJSON(steps.ci.outputs.pull || '{}').head.sha }}
+          PR_NUMBER: ${{ fromJSON(steps.ci.outputs.pull || '{}').number }}
+          EXPECTED_BASE_SHA: ${{ fromJSON(steps.ci.outputs.pull || '{}').base.sha }}
           WORKER_CONCLUSION: ${{ steps.worker.outputs.conclusion }}
           REPAIR_VERIFIED: ${{ steps.worker.outputs.repair_verified }}
         with:
           script: |
             const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-            const pullNumber = context.payload.pull_request.number;
+            const pullNumber = Number(process.env.PR_NUMBER);
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const expectedHeadSha = process.env.EXPECTED_HEAD_SHA;
@@ -519,7 +540,7 @@ jobs:
             while (Date.now() < deadline) {
               const pull = await github.rest.pulls.get({ owner, repo, pull_number: pullNumber });
               const currentHeadSha = pull.data.head.sha;
-              if (pull.data.base.sha !== context.payload.pull_request.base.sha) {
+              if (pull.data.base.sha !== process.env.EXPECTED_BASE_SHA) {
                 throw new Error("PR base changed during localization review.");
               }
 
@@ -582,10 +603,10 @@ jobs:
           GIT_CONFIG_GLOBAL: /dev/null
           GIT_CONFIG_NOSYSTEM: '1'
           COMPARISON_BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}
-          FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha || github.event.pull_request.head.sha }}
-          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          EXPECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha || fromJSON(steps.ci.outputs.pull || '{}').head.sha }}
+          EXPECTED_HEAD_SHA: ${{ fromJSON(steps.ci.outputs.pull || '{}').head.sha }}
+          EXPECTED_BASE_SHA: ${{ fromJSON(steps.ci.outputs.pull || '{}').base.sha }}
+          PR_NUMBER: ${{ fromJSON(steps.ci.outputs.pull || '{}').number }}
         run: |
           set -euo pipefail
           if [ "$FINAL_HEAD_SHA" != "$EXPECTED_HEAD_SHA" ]; then
@@ -615,61 +636,13 @@ jobs:
             }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, fs.readFileSync(file));
 
-      - name: Create completion check for retained verdict or pushed head
-        if: steps.plan.outputs.mode == 'skip' || steps.resolve_final_head.outputs.create_completion_check == 'true'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
-        env:
-          FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha || github.event.pull_request.head.sha }}
-          REVIEW_MODE: ${{ steps.plan.outputs.mode }}
-          HAS_RESOURCES: ${{ steps.gate.outputs.has_resources }}
-          CONTROLLER_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        with:
-          script: |
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const pullNumber = context.payload.pull_request.number;
-            const finalHeadSha = process.env.FINAL_HEAD_SHA;
-            const pull = await github.rest.pulls.get({ owner, repo, pull_number: pullNumber });
-            if (pull.data.head.sha !== finalHeadSha || pull.data.base.sha !== context.payload.pull_request.base.sha) {
-              throw new Error('PR head or base changed before localization check publication.');
-            }
-
-            const skipped = process.env.REVIEW_MODE === 'skip';
-            let summary;
-            if (skipped) {
-              const native = process.env.HAS_RESOURCES === 'true'
-                ? 'Full PR localization verification passed.'
-                : 'No localization files changed in the full PR diff.';
-              summary = `## Localization · Review\n\n**AI review skipped. Prior AI verdict retained.**\n\nCoverage: Delta — no in-scope files changed since the last completed review. ${native}`;
-            } else {
-              const fs = require('fs');
-              const path = require('path');
-              summary = fs.readFileSync(
-                path.join(process.env.RUNNER_TEMP, 'localization-summary', 'localization-summary.md'), 'utf8');
-            }
-
-            await github.rest.checks.create({
-              owner,
-              repo,
-              head_sha: finalHeadSha,
-              name: 'Localization review',
-              status: 'completed',
-              conclusion: 'success',
-              details_url: process.env.CONTROLLER_RUN_URL,
-              external_id: `${context.runId}`,
-              output: {
-                title: 'Localization review',
-                summary
-              }
-            });
-            if (skipped) await core.summary.addRaw(summary).write();
-
       - name: Upsert completed localization checkpoint
         if: steps.worker.outputs.conclusion == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           COMPARISON_BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}
           FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha }}
+          ADMITTED_PULL: ${{ steps.ci.outputs.pull }}
         with:
           script: |
             const fs = require('node:fs');
@@ -677,7 +650,8 @@ jobs:
             const { pathToFileURL } = require('node:url');
             const { selectReviewComment } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/incremental-review.mjs`));
-            const issue = { ...context.repo, issue_number: context.payload.pull_request.number };
+            const expected = JSON.parse(process.env.ADMITTED_PULL);
+            const issue = { ...context.repo, issue_number: expected.number };
             const head = process.env.FINAL_HEAD_SHA;
             const base = process.env.COMPARISON_BASE_SHA;
             if (![head, base].every(value => /^[0-9a-f]{40}$/.test(value))) {
@@ -692,7 +666,7 @@ jobs:
             const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
             const prior = selectReviewComment(comments, 'ensure-localization', `${issue.owner}/${issue.repo}`);
             const pull = await github.rest.pulls.get({ ...context.repo, pull_number: issue.issue_number });
-            if (pull.data.head.sha !== head || pull.data.base.sha !== context.payload.pull_request.base.sha) {
+            if (pull.data.head.sha !== head || pull.data.base.sha !== expected.base.sha) {
               throw new Error('Localization checkpoint rejected because the PR revisions changed.');
             }
             const body = [
@@ -709,7 +683,66 @@ jobs:
             } else {
               await github.rest.issues.createComment({ ...issue, body });
             }
-            if (threads && head === context.payload.pull_request.head?.sha)
+            if (threads && head === expected.head.sha)
               await threads.publishReviewThreads({ github, core, workflow: 'ensure-localization', findings,
                 target: { ...context.repo, pull_number: issue.issue_number }, head,
-                base: context.payload.pull_request.base.sha });
+                base: expected.base.sha });
+
+      - name: Publish localization check on the PR head
+        # workflow_run jobs are associated with the default branch, not the PR.
+        if: ${{ !cancelled() && steps.ci.outputs.pull != '' && (steps.gate.outputs.has_resources == 'true' || steps.gate.outcome == 'failure') }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          ADMITTED_PULL: ${{ steps.ci.outputs.pull }}
+          FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha || fromJSON(steps.ci.outputs.pull || '{}').head.sha }}
+          REVIEW_STATUS: ${{ job.status }}
+          WORKER_CONCLUSION: ${{ steps.worker.outputs.conclusion }}
+          REVIEW_MODE: ${{ steps.plan.outputs.mode }}
+          HAS_RESOURCES: ${{ steps.gate.outputs.has_resources }}
+          CONTROLLER_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const expected = JSON.parse(process.env.ADMITTED_PULL);
+            const pullNumber = expected.number;
+            const finalHeadSha = process.env.FINAL_HEAD_SHA;
+            const pull = await github.rest.pulls.get({ owner, repo, pull_number: pullNumber });
+            if (pull.data.state !== 'open' || pull.data.head.sha !== finalHeadSha || pull.data.base.sha !== expected.base.sha) {
+              throw new Error('PR head or base changed before localization check publication.');
+            }
+
+            const skipped = process.env.REVIEW_MODE === 'skip';
+            let summary;
+            const success = process.env.REVIEW_STATUS === 'success';
+            if (!success) {
+              summary = 'Localization review incomplete or blocked. See the controller run for the failing gate.';
+            } else if (skipped) {
+              const native = process.env.HAS_RESOURCES === 'true'
+                ? 'Full PR localization verification passed.'
+                : 'No localization files changed in the full PR diff.';
+              summary = `## Localization · Review\n\n**AI review skipped. Prior AI verdict retained.**\n\nCoverage: Delta — no in-scope files changed since the last completed review. ${native}`;
+            } else if (process.env.WORKER_CONCLUSION === 'success') {
+              const fs = require('fs');
+              const path = require('path');
+              summary = fs.readFileSync(
+                path.join(process.env.RUNNER_TEMP, 'localization-summary', 'localization-summary.md'), 'utf8');
+            } else {
+              summary = 'AI review skipped by the deterministic localization gate; full localization verification passed.';
+            }
+
+            await github.rest.checks.create({
+              owner,
+              repo,
+              head_sha: finalHeadSha,
+              name: 'Localization review',
+              status: 'completed',
+              conclusion: success ? 'success' : 'failure',
+              details_url: process.env.CONTROLLER_RUN_URL,
+              external_id: `${context.runId}`,
+              output: {
+                title: 'Localization review',
+                summary
+              }
+            });
+            if (skipped) await core.summary.addRaw(summary).write();
