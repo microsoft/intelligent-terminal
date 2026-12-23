@@ -26,16 +26,15 @@ type Snapshot = OnceCell<Result<Value, String>>;
 #[derive(Default)]
 pub(super) struct ReadWorker {
     sender: OnceLock<mpsc::Sender<Request>>,
-    in_flight: Mutex<Weak<Snapshot>>,
+    pending: Mutex<Weak<Snapshot>>,
 }
 
 impl ReadWorker {
     pub(super) async fn request(&self, command: Command, budget: Duration) -> Result<Value> {
         let deadline = Instant::now() + budget;
-        // Each lane reads one parameterless snapshot. Share overlapping calls
-        // but never serve a completed snapshot to a new caller.
+        // Only callers present before dispatch can share the same snapshot.
         let snapshot = {
-            let mut current = self.in_flight.lock().unwrap();
+            let mut current = self.pending.lock().unwrap();
             match current.upgrade().filter(|s| !s.initialized()) {
                 Some(active) => active,
                 None => {
@@ -46,7 +45,7 @@ impl ReadWorker {
             }
         };
         let read = snapshot.get_or_init(|| async {
-            self.enqueue(command, deadline, budget)
+            self.enqueue(command, deadline, budget, &snapshot)
                 .await
                 .map_err(|err| err.to_string())
         });
@@ -61,6 +60,7 @@ impl ReadWorker {
         command: Command,
         deadline: Instant,
         budget: Duration,
+        snapshot: &Arc<Snapshot>,
     ) -> Result<Value> {
         let sender = self.sender.get_or_init(|| {
             let (sender, receiver) = mpsc::channel(1);
@@ -72,6 +72,15 @@ impl ReadWorker {
             .reserve()
             .await
             .map_err(|_| anyhow!("wtcli read worker unavailable"))?;
+        // Batch simultaneous pipe clients before sampling, not while an old
+        // result may already be on its way back from Terminal.
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        {
+            let mut pending = self.pending.lock().unwrap();
+            if pending.ptr_eq(&Arc::downgrade(snapshot)) {
+                *pending = Weak::new();
+            }
+        }
         slot.send(Request {
             command,
             deadline,
@@ -194,6 +203,8 @@ async fn run(mut requests: mpsc::Receiver<Request>) {
     }
 }
 
+#[cfg(all(windows, test))]
+mod freshness_tests;
 #[cfg(all(windows, test))]
 mod overlap_tests;
 

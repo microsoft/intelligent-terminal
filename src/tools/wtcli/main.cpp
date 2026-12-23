@@ -91,6 +91,43 @@ enum class TerminalConnectionMode
     ReadWorker,
 };
 
+static bool IsPackagedTerminal(HANDLE host, const std::wstring_view image)
+{
+#if defined(WT_BRANDING_RELEASE)
+    constexpr auto family = L"Microsoft.IntelligentTerminal_8wekyb3d8bbwe";
+#elif defined(WT_BRANDING_PREVIEW)
+    constexpr auto family = L"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe";
+#elif defined(WT_BRANDING_CANARY)
+    constexpr auto family = L"Microsoft.WindowsTerminalCanary_8wekyb3d8bbwe";
+#else
+    constexpr auto family = L"IntelligentTerminal_rd9vj3e6a2mbr";
+#endif
+    wchar_t name[PACKAGE_FULL_NAME_MAX_LENGTH + 1]{};
+    UINT32 length = ARRAYSIZE(name);
+    if (GetPackageFamilyName(host, &length, name) != ERROR_SUCCESS || std::wstring_view{ name } != family)
+    {
+        return false;
+    }
+    length = ARRAYSIZE(name);
+    if (GetPackageFullName(host, &length, name) != ERROR_SUCCESS)
+    {
+        return false;
+    }
+    length = 0;
+    if (GetPackagePathByFullName(name, &length, nullptr) != ERROR_INSUFFICIENT_BUFFER || length < 2)
+    {
+        return false;
+    }
+    std::wstring expected(length, L'\0');
+    if (GetPackagePathByFullName(name, &length, expected.data()) != ERROR_SUCCESS)
+    {
+        return false;
+    }
+    expected.resize(length - 1);
+    expected.append(L"\\WindowsTerminal.exe");
+    return CompareStringOrdinal(image.data(), static_cast<int>(image.size()), expected.c_str(), -1, TRUE) == CSTR_EQUAL;
+}
+
 static HRESULT GetRunningFactory(IUnknown** factory) noexcept
 try
 {
@@ -105,8 +142,13 @@ try
         wil::unique_handle host{ OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
         std::wstring path(32768, L'\0');
         DWORD length = static_cast<DWORD>(path.size());
-        if (!host || !QueryFullProcessImageNameW(host.get(), 0, path.data(), &length) ||
-            CompareStringOrdinal(path.data(), static_cast<int>(length), expected.c_str(), -1, TRUE) != CSTR_EQUAL)
+        if (!host || !QueryFullProcessImageNameW(host.get(), 0, path.data(), &length))
+        {
+            continue;
+        }
+        // WT_WTCLI_PATH can point at a standalone build outside the package.
+        if (CompareStringOrdinal(path.data(), static_cast<int>(length), expected.c_str(), -1, TRUE) != CSTR_EQUAL &&
+            !IsPackagedTerminal(host.get(), { path.data(), length }))
         {
             continue;
         }
