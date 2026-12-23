@@ -316,7 +316,7 @@ fn query_text(
     Ok(OsString::from_wide(text))
 }
 
-fn registered_target() -> Result<(Version, OsString, PathBuf)> {
+pub(crate) fn registered_target() -> Result<(Version, OsString, PathBuf)> {
     let family = wide(FAMILY);
     let mut count = 1;
     let mut name = PWSTR::null();
