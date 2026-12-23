@@ -50,6 +50,7 @@ namespace TerminalAppUnitTests
         TEST_METHOD(BuildDetailsTextPreservesExactMetrics);
         TEST_METHOD(BuildDetailsTextRespectsUsagePreference);
         TEST_METHOD(BuildDetailsTextShowsCostOnlySession);
+        TEST_METHOD(BuildDetailsTextPreservesContextOnlyCounts);
         TEST_METHOD(BuildPrimaryDisplayTextsIgnoresInputOutput);
         TEST_METHOD(BuildPrimaryDisplayTextsCapsMainBarItems);
         TEST_METHOD(BuildPrimaryDisplayShowsCostWithoutTokens);
@@ -276,7 +277,20 @@ namespace TerminalAppUnitTests
         usage["items"].append(makeUsageItem("acp.billing.cost", "0.004", "USD", "billing"));
 
         const auto display = TerminalApp::AgentUsage::BuildPrimaryDisplay(TerminalApp::AgentUsage::Parse(usage), L"tokens");
-        VERIFY_IS_FALSE(TerminalApp::AgentUsage::BuildDetailsText(display).empty());
+        VERIFY_ARE_EQUAL(std::wstring{ L"0.004 USD" }, TerminalApp::AgentUsage::BuildDetailsText(display));
+    }
+
+    void AgentUsageTests::BuildDetailsTextPreservesContextOnlyCounts()
+    {
+        Json::Value usage{ Json::objectValue };
+        usage["items"] = Json::Value{ Json::arrayValue };
+        usage["items"].append(makeUsageItem("acp.context.window", "1024", "token", "context", "8192"));
+
+        const auto display = TerminalApp::AgentUsage::BuildPrimaryDisplay(
+            TerminalApp::AgentUsage::Parse(usage), L"units", true, L"Context usage");
+
+        VERIFY_ARE_EQUAL(std::wstring{ L"Context usage:\n1024 / 8192 units (13%)" },
+                         TerminalApp::AgentUsage::BuildDetailsText(display));
     }
 
     void AgentUsageTests::BuildPrimaryDisplayTextsCapsMainBarItems()
@@ -485,6 +499,8 @@ namespace TerminalAppUnitTests
         VERIFY_ARE_EQUAL(std::wstring{ L"Context Window:\n30k / 264k tokens (11%)" }, display.items[0].fullText);
         VERIFY_ARE_EQUAL(std::wstring{ L"7.55 AIC" }, display.items[1].text);
         VERIFY_ARE_EQUAL(std::wstring{ L"7.5539 AIC" }, display.items[1].fullText);
+        VERIFY_ARE_EQUAL(std::wstring{ L"Context Window:\n30000 / 264000 tokens (11%)\n\n7.5539 AIC" },
+                         TerminalApp::AgentUsage::BuildDetailsText(display));
     }
 
     void AgentUsageTests::BuildPrimaryDisplayUsesFirstBillingItem()

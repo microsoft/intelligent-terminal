@@ -46,6 +46,7 @@ namespace TerminalApp::AgentUsage
     {
         std::wstring text;
         std::wstring fullText;
+        std::wstring exactText;
     };
 
     struct PrimaryDisplay
