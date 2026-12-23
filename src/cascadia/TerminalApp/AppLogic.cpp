@@ -421,17 +421,17 @@ namespace winrt::TerminalApp::implementation
     bool AppLogic::_EnsureAgentPolicyWatchers(HKEY except)
     {
         namespace Policy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
-        bool recovered = false;
+        bool hadGap = false;
         for (const auto root : { HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER })
         {
             const auto& watcher = root == HKEY_LOCAL_MACHINE ? _machineAgentPolicyWatcher : _userAgentPolicyWatcher;
             if (root != except && watcher.binding == Policy::WatchBinding::Unknown)
             {
+                hadGap = true;
                 _RegisterAgentPolicyChange(root);
-                recovered |= watcher.binding != Policy::WatchBinding::Unknown;
             }
         }
-        return recovered;
+        return hadGap;
     }
 
     void AppLogic::_OnAgentPolicyChange(HKEY root)
@@ -441,10 +441,10 @@ namespace winrt::TerminalApp::implementation
         const auto previous = watcher.binding;
         _RegisterAgentPolicyChange(root);
 
-        // A deleted key's old handle no longer delivers notifications. Repair
-        // the other hive too, and reconcile any changes missed while unbound.
-        const auto recovered = _EnsureAgentPolicyWatchers(root);
-        if (!Policy::ConsumePolicyChange(previous, watcher.binding, root, CascadiaSettings::TakeObservedPolicyHives()) && !recovered)
+        // A hive can still be readable when KEY_NOTIFY fails. Reconcile any
+        // changes missed by the other watcher even if its retry also failed.
+        const auto otherHiveHadGap = _EnsureAgentPolicyWatchers(root);
+        if (!Policy::ConsumePolicyChange(previous, watcher.binding, root, CascadiaSettings::TakeObservedPolicyHives()) && !otherHiveHadGap)
         {
             return;
         }
@@ -505,8 +505,8 @@ namespace winrt::TerminalApp::implementation
         namespace Policy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
         // Arm before reading either cache. A policy-triggered reload also gives
         // a failed rebind another attempt without waiting for a registry event.
-        const auto recovered = _EnsureAgentPolicyWatchers();
-        if (recovered || !_loadedInitialSettings)
+        const auto hadWatchGap = _EnsureAgentPolicyWatchers();
+        if (hadWatchGap || !_loadedInitialSettings)
         {
             Policy::Reload();
         }
@@ -537,9 +537,9 @@ namespace winrt::TerminalApp::implementation
             }
             else
             {
-                // A recovered watcher may have picked up a policy change even
-                // though we cannot apply the new settings.
-                if (recovered)
+                // Apply policy changes missed during the gap even if the
+                // settings file cannot be loaded.
+                if (hadWatchGap)
                 {
                     _UpdateWtaServicePolicy();
                 }
