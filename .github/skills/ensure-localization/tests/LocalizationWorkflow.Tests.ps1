@@ -153,7 +153,7 @@ run(github, context, { warning: () => {} }).then(() => {
                 $workflow | Should -Match "(?m)^      ${inputName}:\s+description: [^\r\n]+\s+required: true\s+type: string"
             }
             $step = [regex]::Match($workflow, '(?ms)^(?<indent> +)- name: Revalidate the CI attempt before allowing inference\r?\n(?<body>.*?)(?=^\k<indent>- |\z)').Groups['body'].Value
-            $step | Should -Match 'shared/pr-ci-admission\.mjs'
+            $step | Should -Match 'shared/pr-review-admission\.mjs'
             $step | Should -Match 'const input = context\.payload\.inputs;'
             $step | Should -Match 'id: Number\(input\.ci_run_id\), run_attempt: Number\(input\.ci_run_attempt\)'
             $step | Should -Match 'admitSourceReview\(github, context, process\.env\.GITHUB_SHA, \{ pull, source \}\)'
