@@ -23,6 +23,7 @@
 #include <wrl/module.h>
 #include <wil/resource.h>
 #include <oleauto.h>
+#include <oleacc.h>
 #include <rpc.h>
 #include <rpcasync.h>
 #include <tlhelp32.h>
@@ -31,6 +32,7 @@
 #include <winver.h>
 
 #pragma comment(lib, "crypt32.lib")
+#pragma comment(lib, "oleacc.lib")
 #pragma comment(lib, "version.lib")
 
 using namespace Microsoft::WRL;
@@ -187,18 +189,29 @@ WindowEmperor* TerminalProtocolComServer::s_emperor = nullptr;
 
 static DWORD g_comRegistration = 0;
 static DWORD g_activeRegistration = 0;
-static wil::unique_event g_listening;
+static std::atomic<bool> g_listening{ false };
 static std::shared_mutex g_mtx;
 static std::thread g_comMtaThread;
 static wil::unique_event g_comMtaStop;
 
+// Expose the already-running MTA factory, never an activatable CLSID. A
+// worker racing shutdown can only receive a disconnected factory or fail.
+static LRESULT CALLBACK FactoryWindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) noexcept
+{
+    if (message == WM_GETOBJECT && static_cast<DWORD>(lParam) == OBJID_NATIVEOM && g_listening)
+    {
+        const auto factory = reinterpret_cast<IUnknown*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+        if (factory)
+        {
+            return LresultFromObject(IID_IClassFactory, wParam, factory);
+        }
+    }
+    return DefWindowProcW(window, message, wParam, lParam);
+}
+
 static HRESULT RevokeActiveRegistrationUnderLock() noexcept
 {
-    if (g_listening)
-    {
-        LOG_IF_WIN32_BOOL_FALSE(ResetEvent(g_listening.get()));
-        g_listening.reset();
-    }
+    g_listening = false;
     if (g_activeRegistration)
     {
         RETURN_IF_FAILED(RevokeActiveObject(g_activeRegistration, nullptr));
@@ -234,6 +247,7 @@ try
     g_comMtaThread = std::thread([&ready, &regHr]() {
         auto coInit = wil::CoInitializeEx(COINIT_MULTITHREADED);
 
+        ComPtr<IUnknown> unk;
         wil::unique_hmodule proxyDll;
         regHr = Microsoft::Terminal::Protocol::LoadAndVerifyLocalProxyDll(proxyDll);
         if (SUCCEEDED(regHr))
@@ -252,7 +266,6 @@ try
             }
             else
             {
-                ComPtr<IUnknown> unk;
                 regHr = factory.As(&unk);
                 if (SUCCEEDED(regHr))
                 {
@@ -264,11 +277,7 @@ try
                         &g_comRegistration);
                     if (SUCCEEDED(regHr))
                     {
-                        g_listening.reset(CreateEventW(nullptr, TRUE, FALSE, TerminalProtocolListening));
-                        if (g_listening)
-                        {
-                            LOG_IF_WIN32_BOOL_FALSE(SetEvent(g_listening.get()));
-                        }
+                        g_listening = true;
                         // Publish the same factory under the fixed CLSID for non-activating
                         // hook lookups. A ROT failure must not disable ordinary COM clients.
                         LOG_IF_FAILED(RegisterActiveObject(
@@ -281,10 +290,34 @@ try
             }
         }
 
+        const WNDCLASSW wc{
+            .lpfnWndProc = FactoryWindowProc,
+            .hInstance = GetModuleHandleW(nullptr),
+            .lpszClassName = TerminalProtocolFactoryWindow,
+        };
+        const auto atom = SUCCEEDED(regHr) ? RegisterClassW(&wc) : 0;
+        wil::unique_hwnd window;
+        if (atom)
+        {
+            window.reset(CreateWindowExW(0, wc.lpszClassName, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr));
+            if (window)
+            {
+                SetWindowLongPtrW(window.get(), GWLP_USERDATA, reinterpret_cast<LONG_PTR>(unk.Get()));
+            }
+        }
         ready.SetEvent();
 
-        // Keep this MTA thread alive so the COM registration stays active.
-        WaitForSingleObject(g_comMtaStop.get(), INFINITE);
+        const auto stop = g_comMtaStop.get();
+        while (MsgWaitForMultipleObjects(1, &stop, FALSE, INFINITE, QS_SENDMESSAGE) == WAIT_OBJECT_0 + 1)
+        {
+            MSG msg{};
+            PeekMessageW(&msg, nullptr, 0, 0, PM_NOREMOVE);
+        }
+        window.reset();
+        if (atom)
+        {
+            UnregisterClassW(wc.lpszClassName, wc.hInstance);
+        }
         LOG_IF_FAILED(Microsoft::Terminal::Protocol::UnregisterTerminalProtocolProxy());
     });
 

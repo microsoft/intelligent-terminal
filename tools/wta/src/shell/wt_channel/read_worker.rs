@@ -2,48 +2,83 @@
 // Licensed under the MIT license.
 
 use std::process::Stdio;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use anyhow::{anyhow, ensure, Result};
 use serde_json::Value;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, OnceCell};
 use tokio::time::{timeout, timeout_at, Instant};
 
 struct Request {
     command: Command,
     deadline: Instant,
+    budget: Duration,
     reply: oneshot::Sender<Result<Value>>,
 }
+
+type Snapshot = OnceCell<Result<Value, String>>;
 
 // A single owner of both pipes finishes or discards the current exchange even
 // if the caller drops its future. Never let another caller read a late reply.
 #[derive(Default)]
 pub(super) struct ReadWorker {
     sender: OnceLock<mpsc::Sender<Request>>,
+    in_flight: Mutex<Weak<Snapshot>>,
 }
 
 impl ReadWorker {
     pub(super) async fn request(&self, command: Command, budget: Duration) -> Result<Value> {
         let deadline = Instant::now() + budget;
+        // Each lane reads one parameterless snapshot. Share overlapping calls
+        // but never serve a completed snapshot to a new caller.
+        let snapshot = {
+            let mut current = self.in_flight.lock().unwrap();
+            match current.upgrade().filter(|s| !s.initialized()) {
+                Some(active) => active,
+                None => {
+                    let active = Arc::new(OnceCell::new());
+                    *current = Arc::downgrade(&active);
+                    active
+                }
+            }
+        };
+        let read = snapshot.get_or_init(|| async {
+            self.enqueue(command, deadline, budget)
+                .await
+                .map_err(|err| err.to_string())
+        });
+        timeout_at(deadline, read)
+            .await?
+            .clone()
+            .map_err(anyhow::Error::msg)
+    }
+
+    async fn enqueue(
+        &self,
+        command: Command,
+        deadline: Instant,
+        budget: Duration,
+    ) -> Result<Value> {
         let sender = self.sender.get_or_init(|| {
             let (sender, receiver) = mpsc::channel(1);
             tokio::spawn(run(receiver));
             sender
         });
         let (reply, receive) = oneshot::channel();
-        // A burst of sessions/list calls shares the lane, not a fresh timeout per slot.
-        let slot = timeout_at(deadline, sender.reserve())
-            .await?
+        let slot = sender
+            .reserve()
+            .await
             .map_err(|_| anyhow!("wtcli read worker unavailable"))?;
         slot.send(Request {
             command,
             deadline,
+            budget,
             reply,
         });
-        timeout_at(deadline, receive).await??
+        receive.await?
     }
 }
 
@@ -114,6 +149,7 @@ async fn run(mut requests: mpsc::Receiver<Request>) {
     while let Some(Request {
         command,
         deadline,
+        budget,
         reply,
     }) = requests.recv().await
     {
@@ -125,7 +161,9 @@ async fn run(mut requests: mpsc::Receiver<Request>) {
             continue;
         }
         id = id.wrapping_add(1);
-        let response = timeout_at(deadline, async {
+        // A caller may time out while queued. Only a full exchange timeout
+        // indicates a hung child; drain late replies before reusing the pipe.
+        let response = timeout(budget, async {
             if process.is_none() {
                 process = Some(Process::spawn(command)?);
             }
@@ -155,6 +193,9 @@ async fn run(mut requests: mpsc::Receiver<Request>) {
         child.stop().await;
     }
 }
+
+#[cfg(all(windows, test))]
+mod overlap_tests;
 
 #[cfg(all(test, windows))]
 mod tests {

@@ -16,5 +16,5 @@
 
 struct __declspec(uuid(__CLSID_TerminalProtocolServer)) TerminalProtocolComServer;
 
-inline constexpr wchar_t TerminalProtocolListening[] = L"Local\\WT.Protocol.Listening." __CLSID_TerminalProtocolServer;
+inline constexpr wchar_t TerminalProtocolFactoryWindow[] = L"WT.Protocol.Factory." __CLSID_TerminalProtocolServer;
 inline constexpr wchar_t TerminalReadWorkerToken[] = L"wtcli.read-worker";

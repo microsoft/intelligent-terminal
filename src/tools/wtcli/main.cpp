@@ -3,6 +3,7 @@
 
 #include <unknwn.h>
 #include <oleauto.h>
+#include <oleacc.h>
 #include <winrt/Windows.Foundation.h>
 
 #include "Formatting.h"
@@ -39,6 +40,9 @@
 #include <string_view>
 #include <thread>
 #include <vector>
+
+#pragma comment(lib, "oleacc.lib")
+#pragma comment(lib, "user32.lib")
 
 // ── EventSink — pure classic-COM event sink for `listen` ──
 struct EventSink : ITerminalProtocolEventSink
@@ -86,6 +90,38 @@ enum class TerminalConnectionMode
     ExistingOnly,
     ReadWorker,
 };
+
+static HRESULT GetRunningFactory(IUnknown** factory) noexcept
+try
+{
+    auto expected = wil::GetModuleFileNameW<std::wstring>(nullptr);
+    expected.resize(expected.find_last_of(L"\\/") + 1);
+    expected.append(L"WindowsTerminal.exe");
+    HWND window = nullptr;
+    while ((window = FindWindowExW(HWND_MESSAGE, window, TerminalProtocolFactoryWindow, nullptr)) != nullptr)
+    {
+        DWORD pid{};
+        GetWindowThreadProcessId(window, &pid);
+        wil::unique_handle host{ OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
+        std::wstring path(32768, L'\0');
+        DWORD length = static_cast<DWORD>(path.size());
+        if (!host || !QueryFullProcessImageNameW(host.get(), 0, path.data(), &length) ||
+            CompareStringOrdinal(path.data(), static_cast<int>(length), expected.c_str(), -1, TRUE) != CSTR_EQUAL)
+        {
+            continue;
+        }
+        // An idle factory thread may not have pumped in several seconds.
+        // Bound the send, but don't treat inactivity as a hung server.
+        DWORD_PTR result{};
+        if (!SendMessageTimeoutW(window, WM_GETOBJECT, 0, OBJID_NATIVEOM, SMTO_ERRORONEXIT, 1000, &result) || !result)
+        {
+            return MK_E_UNAVAILABLE;
+        }
+        return ObjectFromLresult(static_cast<LRESULT>(result), IID_IClassFactory, 0, reinterpret_cast<void**>(factory));
+    }
+    return MK_E_UNAVAILABLE;
+}
+CATCH_RETURN()
 
 static winrt::com_ptr<ITerminalProtocol> ConnectToTerminal(bool* outAuthenticated = nullptr,
                                                            std::string* outVersion = nullptr,
@@ -135,6 +171,18 @@ static winrt::com_ptr<ITerminalProtocol> ConnectToTerminal(bool* outAuthenticate
         // can race either call, but must never launch a replacement Terminal.
         winrt::com_ptr<IUnknown> running;
         auto result = GetActiveObject(cls, nullptr, running.put());
+        if (result == MK_E_UNAVAILABLE && mode == TerminalConnectionMode::ReadWorker)
+        {
+            if (cls == __uuidof(TerminalProtocolComServer))
+            {
+                result = GetRunningFactory(running.put());
+            }
+            else
+            {
+                // Private hosts publish a runtime-only class, not the package class.
+                return CoCreateInstance(cls, nullptr, CLSCTX_LOCAL_SERVER, __uuidof(ITerminalProtocol), server.put_void());
+            }
+        }
         if (SUCCEEDED(result))
         {
             winrt::com_ptr<IClassFactory> factory;
@@ -149,16 +197,6 @@ static winrt::com_ptr<ITerminalProtocol> ConnectToTerminal(bool* outAuthenticate
     if (mode != TerminalConnectionMode::Activate)
     {
         hr = connectExisting();
-        if (mode == TerminalConnectionMode::ReadWorker && hr == MK_E_UNAVAILABLE)
-        {
-            // ROT publication is best-effort. Don't launch the packaged server
-            // after it stops listening. Private hosts supply their own class ID.
-            wil::unique_handle listening{ OpenEventW(SYNCHRONIZE, FALSE, TerminalProtocolListening) };
-            if (cls != __uuidof(TerminalProtocolComServer) || (listening && WaitForSingleObject(listening.get(), 0) == WAIT_OBJECT_0))
-            {
-                hr = CoCreateInstance(cls, nullptr, CLSCTX_LOCAL_SERVER, __uuidof(ITerminalProtocol), server.put_void());
-            }
-        }
     }
     else
     {
