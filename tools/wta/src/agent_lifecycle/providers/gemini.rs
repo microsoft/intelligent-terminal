@@ -1,6 +1,4 @@
-use super::{InstallerKind, NativeProvider};
+use super::BuiltinProvider;
+use crate::agent_registry;
 
-pub(super) static ADAPTER: NativeProvider = NativeProvider {
-    id: crate::agent_registry::GEMINI_AGENT_ID,
-    installer: InstallerKind::Manual,
-};
+pub(super) static ADAPTER: BuiltinProvider = BuiltinProvider::new(agent_registry::GEMINI_AGENT_ID);

@@ -4600,7 +4600,7 @@ impl App {
                 cli_path: result.cli_path.clone(),
                 install_hint: result.install_hint.clone(),
                 auth_hint: result.auth_hint.clone(),
-                auto_installable: result.agent_id.eq_ignore_ascii_case("copilot"),
+                auto_installable: crate::agent_check::can_install_host_agent(&result.agent_id),
             })
         };
         let options = build_setup_options(&reason, current_status.as_ref());

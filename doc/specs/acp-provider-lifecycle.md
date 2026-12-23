@@ -37,16 +37,22 @@ sessions.
 
 ## Shared mechanisms and provider adapters
 
-Reuse the existing `AgentProfile` metadata and canonical provider identities.
-The shape follows usage reporting: provider adapters contribute specific
-behavior to a shared result model and shared UI projection.
+Every built-in implements `ProviderLifecycleAdapter`, using its canonical
+`AgentProfile` for command metadata.
 
-Provider adapters own:
+| Method | Provider contract |
+| --- | --- |
+| `family_id` | Identify the canonical provider. |
+| `find_host_cli` | Resolve the installed Windows CLI without modifying the system. |
+| `find_wsl_cli` | Resolve the installed CLI inside the selected WSL distro without modifying it. |
+| `dependency_kind` | Read the selected source's launch command to determine whether ACP needs `npx` as well as the native CLI. |
+| `installer_kind` | Declare whether Terminal can install the original CLI in the given source. |
+| `prepare` | Leave the native command alone, resolve its supported arguments when needed, or defer npm adapter acquisition to `npx` at launch. |
 
-- CLI and ACP prerequisite detection.
-- Supported preparation operations and their existing installation logic.
-- Native ACP, npm-adapter, standalone-distribution and custom-command differences.
-- Source-aware preparation requirements, using the existing registry and launch helpers.
+Settings, preflight, history and startup consume the provider contract rather
+than assigning provider-specific readiness rules. Interactive delegation does
+not require ACP prerequisites. Session-tracking hooks are a separate optional
+integration, not an ACP dependency.
 
 Shared code owns:
 

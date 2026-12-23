@@ -114,18 +114,6 @@ impl AgentProfile {
             self.acp_launch_command
         }
     }
-
-    pub fn acp_executable(&self, source: &crate::agent_source::AgentSource) -> &'static str {
-        let command = self.acp_command_override(source);
-        if command.starts_with("npx ") {
-            self.cli_executable
-        } else {
-            command
-                .split_ascii_whitespace()
-                .next()
-                .unwrap_or(self.cli_executable)
-        }
-    }
 }
 
 // ─── Registry ────────────────────────────────────────────────────────────────

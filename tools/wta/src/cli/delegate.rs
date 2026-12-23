@@ -338,14 +338,16 @@ async fn delegate_with_context(
     if let AgentSource::Wsl { distro } = requested_source {
         let mut tokens =
             crate::coordinator::split_windows_commandline(&resolved_runtime.commandline);
-        if resolved_runtime.id == crate::agent_registry::ANTIGRAVITY_AGENT_ID
-            && tokens.first().is_some_and(|program| program == "agy")
-        {
-            tokens[0] = crate::antigravity_acp::find_wsl_installed_cli(distro)
-                .await?
-                .with_context(|| {
-                    format!("the native Antigravity CLI is not installed in WSL distro '{distro}'")
-                })?;
+        if let Some(provider) = crate::agent_lifecycle::providers::lookup_exact(
+            &resolved_runtime.id,
+        )
+        .filter(|provider| {
+            provider.family_id() == crate::agent_registry::ANTIGRAVITY_AGENT_ID
+                && tokens.first().is_some_and(|program| program == "agy")
+        }) {
+            tokens[0] = provider.find_wsl_cli(distro).await?.with_context(|| {
+                format!("the native Antigravity CLI is not installed in WSL distro '{distro}'")
+            })?;
             let args: Vec<&str> = tokens.iter().map(String::as_str).collect();
             resolved_runtime.commandline = crate::coordinator::join_windows_commandline(&args);
             resolved_native_antigravity = true;

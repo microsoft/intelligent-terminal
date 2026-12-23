@@ -135,7 +135,7 @@ async fn probe_cli_help(executable: &str, source: &AgentSource) -> Result<String
     ))
 }
 
-fn is_builtin_command(command: &str, source: &AgentSource) -> bool {
+pub(crate) fn is_builtin_command(command: &str, source: &AgentSource) -> bool {
     let parts = split_windows_commandline(command);
     let Some((program, args)) = parts.split_first() else {
         return false;
@@ -155,35 +155,15 @@ fn is_builtin_command(command: &str, source: &AgentSource) -> bool {
             || (program == "agy_acp_server.par" && args == ["--uid="]))
 }
 
-pub(crate) async fn prepare(
-    command: &str,
-    source: &AgentSource,
-) -> Result<Option<(String, String)>> {
-    if !is_builtin_command(command, source) {
-        return Ok(None);
-    }
-    let executable = match source {
-        AgentSource::Host => {
-            let executable = crate::agent_check::find_exe(crate::agent_registry::ANTIGRAVITY_AGENT_ID)
-                .context("the Google Antigravity CLI is not installed on Windows; install it and add it to PATH")?;
-            std::path::absolute(executable)
-                .context("resolve the installed Antigravity CLI path")?
-                .to_string_lossy()
-                .into_owned()
-        }
-        AgentSource::Wsl { distro } => find_wsl_installed_cli(distro).await?.with_context(|| {
-            format!("the native Google Antigravity CLI is not installed in WSL distro '{distro}'; install it there and add it to PATH")
-        })?,
-    };
+pub(crate) async fn build_launch_command(executable: &str, source: &AgentSource) -> Result<String> {
     // Launch the exact executable that advertised these arguments.
-    let help = probe_cli_help(&executable, source).await?;
+    let help = probe_cli_help(executable, source).await?;
     let args = launch_args_from_help(&help)?;
-    let launch_command = join_windows_commandline(
-        &std::iter::once(executable.as_str())
+    Ok(join_windows_commandline(
+        &std::iter::once(executable)
             .chain(args.iter().copied())
             .collect::<Vec<_>>(),
-    );
-    Ok(Some((executable, launch_command)))
+    ))
 }
 
 #[cfg(test)]
