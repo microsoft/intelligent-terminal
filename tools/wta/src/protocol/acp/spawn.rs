@@ -324,12 +324,10 @@ fn spawn_host_agent_process(
     environment_policy: ChildEnvironmentPolicy,
     provider_selection: SharedProviderSelection<'_>,
 ) -> Result<AgentSpawn> {
-    let parts: Vec<&str> = agent_cmd.split_whitespace().collect();
-    let raw_program = parts
-        .first()
-        .copied()
+    let parts = crate::coordinator::split_windows_commandline(agent_cmd);
+    let (raw_program, args) = parts
+        .split_first()
         .ok_or_else(|| anyhow!("empty agent command"))?;
-    let args: Vec<&str> = parts[1..].to_vec();
     let base_path = crate::agent_check::spawn_path()
         .map(std::ffi::OsString::from)
         .or_else(|| std::env::var_os("PATH"));
@@ -439,13 +437,13 @@ fn spawn_host_agent_process(
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
     }
-    cmd.args(&args)
+    cmd.args(args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
     let child = super::process::AgentProcess::spawn(&mut cmd, None)
-        .with_context(|| format!("failed to spawn agent '{agent_cmd}'"))?;
+        .with_context(|| format!("failed to spawn agent '{}'", agent_id.unwrap_or(raw_program)))?;
 
     Ok(AgentSpawn {
         child,
@@ -478,7 +476,7 @@ fn host_agent_command(
     };
     // Rust's Windows batch launcher quotes a pinned .cmd path and its argv.
     // Do not feed an already-tokenized full path to a command-line parser.
-    let command = if !pinned_opencode && crate::coordinator::needs_shell_launch(&resolved_program) {
+    let command = if !pinned_opencode && crate::coordinator::needs_cmd_wrapper(&resolved_program) {
         let mut command = tokio::process::Command::new("cmd");
         command.arg("/c").arg(&resolved_program);
         command
@@ -1202,6 +1200,23 @@ mod tests {
                 "native provider selection must scrub stale {key}"
             );
         }
+    }
+
+    #[test]
+    fn custom_spawn_failure_keeps_identity_and_os_error_but_not_arguments() {
+        let error = spawn_host_agent_process(
+            r#""C:\Missing ACP Fixture\missing.exe" --option "private argument""#,
+            None,
+            Some("custom:missing"),
+            ChildEnvironmentPolicy::ApplySharedProvider,
+            SharedProviderSelection::Disabled,
+        )
+        .err()
+        .expect("missing executable must fail");
+        let diagnostic = format!("{error:#}");
+        assert!(diagnostic.contains("custom:missing"));
+        assert!(!diagnostic.contains("private argument"));
+        assert!(error.downcast_ref::<std::io::Error>().is_some());
     }
 
     #[test]

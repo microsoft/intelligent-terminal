@@ -544,12 +544,10 @@ Describe 'Feature: combined Agents sidebar' -Tag @('Feature', 'CombinedAgentsSid
                     $reader = [IO.StreamReader]::new($pipe, [Text.UTF8Encoding]::new($false), $false, 1024, $true)
                     $writer = [IO.StreamWriter]::new($pipe, [Text.UTF8Encoding]::new($false), 1024, $true)
                     $writer.AutoFlush = $true
-                    $settings = Get-WtSettingsObject -App $script:app
                     $requests = @(
                         @{ jsonrpc = '2.0'; id = 1; method = 'initialize'; params = @{
                             protocolVersion = 1; clientCapabilities = @{}
                             clientInfo = @{ name = 'ite2e-owned-unbound-fixture'; version = '1' }
-                            _meta = @{ wta = @{ agent_id = $settings.acpAgent; agent_cmd = $settings.acpCustomCommand } }
                         } },
                         @{ jsonrpc = '2.0'; id = 2; method = '_intellterm.wta/session_hook'; params = @{
                             kind = 'SessionStarted'; key = $Fixture.SessionId; cli_source = 'Copilot'

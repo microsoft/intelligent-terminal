@@ -3140,6 +3140,14 @@ namespace winrt::TerminalApp::implementation
         return ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
     }
 
+    bool TerminalPage::_IsCurrentCustomAgentOverride(const Tab& tab) const
+    {
+        const auto commands = _CustomAcpCommands(_settings.GlobalSettings());
+        const auto id = ::Microsoft::Terminal::Settings::Model::CanonicalCustomAcpAgentId(tab.AgentIdOverride());
+        return tab.AgentSourceOverride() == L"host" && commands.isMember(id) &&
+               commands[id].asString() == winrt::to_string(tab.AgentCustomCommandOverride());
+    }
+
     static Json::Value _CustomAcpAgentIds(const Json::Value& commands)
     {
         Json::Value ids{ Json::arrayValue };
@@ -4479,13 +4487,12 @@ namespace winrt::TerminalApp::implementation
             agentCliPath = _ResolveAgentCliPathForId(effectiveAgentId, effectiveModel, tab->AgentCustomCommandOverride(), effectiveAgentSource == L"wsl");
             if (_IsCustomAgentId(effectiveAgentId))
             {
-                const auto commands = _CustomAcpCommands(globals);
-                const auto id = winrt::to_string(effectiveAgentId);
-                if (effectiveAgentSource != L"host" || !commands.isMember(id) || commands[id].asString() != winrt::to_string(agentCliPath))
+                if (!_IsCurrentCustomAgentOverride(*tab))
                 {
                     _agentPaneLog("Custom agent changed during selection; refusing stale launch");
                     return false;
                 }
+                effectiveAgentId = winrt::to_hstring(::Microsoft::Terminal::Settings::Model::CanonicalCustomAcpAgentId(effectiveAgentId));
             }
         }
         else if (sourceProfile)
@@ -6109,6 +6116,33 @@ namespace winrt::TerminalApp::implementation
         }
 
         _agentPaneLog("no agent pane on focused tab, creating new one");
+
+        if (focusedTab->HasAgentOverride() && _IsCustomAgentId(focusedTab->AgentIdOverride()) && !_IsCurrentCustomAgentOverride(*focusedTab))
+        {
+            if (auto presenter{ _dialogPresenter.get() })
+            {
+                ContentDialog dialog{};
+                dialog.Title(winrt::box_value(RS_(L"AgentPane_CustomUnavailable")));
+                dialog.Content(winrt::box_value(RS_(L"AgentPane_ResetCustomDescription")));
+                dialog.PrimaryButtonText(RS_(L"AgentPane_ResetCustom"));
+                dialog.CloseButtonText(RS_(L"ConfirmCloseDialog_Cancel"));
+                dialog.DefaultButton(ContentDialogButton::Close);
+                dialog.PrimaryButtonClick([weakThis{ get_weak() }, tabId = focusedTab->StableId(), id = focusedTab->AgentIdOverride(), command = focusedTab->AgentCustomCommandOverride(), intoSessionsView](auto&&, auto&&) {
+                    if (const auto page = weakThis.get())
+                    {
+                        const auto tab = page->_FindTabByStableId(tabId);
+                        if (tab && tab == page->_GetFocusedTabImpl() && !tab->FindAgentPane() &&
+                            tab->AgentIdOverride() == id && tab->AgentCustomCommandOverride() == command)
+                        {
+                            tab->ClearAgentOverride();
+                            page->_OpenOrReuseAgentPane(intoSessionsView, L"customAgentReset");
+                        }
+                    }
+                });
+                presenter.ShowDialog(dialog);
+            }
+            return;
+        }
 
         if (!_AutoCreateHiddenAgentPaneShared(focusedTab, intoSessionsView, /*autoStash*/ false, std::string_view{}, std::string_view{}, initialAuthAgent))
         {
@@ -11737,7 +11771,7 @@ namespace winrt::TerminalApp::implementation
 
         const auto currentBinding = _ResolveAgentPaneSettingsBindingForTab(tab);
         const bool sameBackend =
-            currentBinding.agentId == std::wstring_view{ agentId } &&
+            (custom ? Reg::AgentIdEquals(currentBinding.agentId, agentId) : currentBinding.agentId == std::wstring_view{ agentId }) &&
             currentBinding.agentSource == std::wstring_view{ source } &&
             currentBinding.agentWslDistro == std::wstring_view{ wslDistro } &&
             (!custom || customCommand == _GetAgentPaneCustomCommand(tab.get()));

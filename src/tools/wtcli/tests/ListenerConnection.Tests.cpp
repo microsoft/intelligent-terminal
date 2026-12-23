@@ -437,7 +437,12 @@ namespace NativeMock
         settings["acpCustomCommands"].append("qwen --duplicate");
         settings["acpCustomCommand"] = "qwen --legacy";
         const auto commands = Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
-        Require(commands.size() == 1 && commands["custom:qwen"] == "QWEN.cmd --acp", "plural-first canonical IDs must preserve the first command");
+        Require(commands.size() == 1 && commands["custom:qwen"] == "qwen --legacy", "the singular command must override duplicates as in Settings");
+        settings.removeMember("acpCustomCommand");
+        settings["acpCustomCommands"].append(R"("local .exe" --invalid)");
+        settings["acpCustomCommands"].append(std::string{ "bad\0argument", 12 });
+        const auto plural = Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
+        Require(plural.size() == 1 && plural["custom:qwen"] == "qwen --duplicate", "invalid entries must not hide the last valid command");
         server.settings = R"({"acpCustomCommands":"kimi acp","acpCustomCommand":null})";
         Require(query(true) == 0, "SettingsModel scalar-vector and null-string conversion must remain supported");
         for (const auto invalid : { "[]", R"({"acpCustomCommands":[42]})", R"({"acpCustomCommand":{}})", "invalid JSON" })

@@ -7,11 +7,14 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         $fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpInteractionAgent.ps1')).Path
         $script:logs = @{}
         $commands = foreach ($name in 'pwsh', 'cmd') {
-            $script:logs[$name] = Join-Path $TestDrive "$name.log"
+            $script:logs[$name] = Join-Path $TestDrive "$name fixture.log"
+            if ($name -eq 'pwsh') {
+                '"{0}" -NoProfile -NonInteractive -File "{1}" -LogPath "{2}"' -f (Get-Command pwsh.exe).Source, $fixture, $script:logs[$name]
+                continue
+            }
             $call = "& '$($fixture.Replace("'","''"))' -LogPath '$($script:logs[$name].Replace("'","''"))'"
             $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($call))
-            $prefix = if ($name -eq 'cmd') { 'cmd.exe /d /c ' } else { '' }
-            "${prefix}pwsh.exe -NoProfile -NonInteractive -EncodedCommand $encoded"
+            "cmd.exe /d /c pwsh.exe -NoProfile -NonInteractive -EncodedCommand $encoded"
         }
         $profile = [guid]::NewGuid().ToString('B')
         $script:app = Start-Terminal -Package Dev -PassFre $true -Settings @{
@@ -39,7 +42,7 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
             Restore-WtConfig -App $script:app
         }
     }
-    It 'shows configured Host agents and routes the selected tab to the non-default ACP process' {
+    It 'Custom ACP picker switches only the selected tab' {
         Open-AgentPane -App $script:app | Out-Null
         $sibling = Wait-NewAgentPaneSession -App $script:app -TimeoutSec 30
         Assert-FixtureSession pwsh $sibling
@@ -55,6 +58,13 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         Send-AgentKey -App $script:app -PaneSessionId $pane.PaneSessionId -Key Enter | Out-Null
         $target = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId @($sibling.PaneSessionId, $pane.PaneSessionId) -TimeoutSec 30
         Assert-FixtureSession cmd $target
+        Send-AgentPrompt -App $script:app -PaneSessionId $target.PaneSessionId -Text '/agent custom:pwsh' | Out-Null
+        $back = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId @($sibling.PaneSessionId, $target.PaneSessionId, $pane.PaneSessionId) -TimeoutSec 30
+        Assert-FixtureSession pwsh $back
+        $back.AcpSessionId | Should -Not -Be $pane.AcpSessionId
+        Send-AgentPrompt -App $script:app -PaneSessionId $back.PaneSessionId -Text '/agent custom:cmd' | Out-Null
+        $target = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId @($sibling.PaneSessionId, $back.PaneSessionId, $target.PaneSessionId)
+        Assert-FixtureSession cmd $target
         Invoke-AgentMenuItem -App $script:app -PaneSessionId $sibling.PaneSessionId -Name '/agent' | Out-Null
         Assert-AgentPaneText -App $script:app -PaneSessionId $sibling.PaneSessionId -Pattern 'custom:cmd' -TimeoutSec 15
         Set-WtSetting -App $script:app -Key 'acpCustomCommands' -Value @() | Out-Null
@@ -66,10 +76,15 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         (Get-AgentPaneText -App $script:app -PaneSessionId $sibling.PaneSessionId) | Should -Not -Match 'custom:cmd'
         Send-AgentKey -App $script:app -PaneSessionId $sibling.PaneSessionId -Key Escape | Out-Null
         (Get-AgentPaneSession -App $script:app -PaneSessionId $target.PaneSessionId).AcpSessionId | Should -Be $target.AcpSessionId
-        Send-AgentPrompt -App $script:app -PaneSessionId $target.PaneSessionId -Text '/agent custom:pwsh' | Out-Null
-        $back = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId @($sibling.PaneSessionId, $target.PaneSessionId, $pane.PaneSessionId) -TimeoutSec 30
-        Assert-FixtureSession pwsh $back
-        $back.AcpSessionId | Should -Not -Be $pane.AcpSessionId
+        Close-WtPane -App $script:app -SessionId $target.PaneSessionId
+        Wait-Until -TimeoutSec 15 -Because 'the stale agent pane closes' -Condition {
+            -not (Get-AgentPaneSession -App $script:app -PaneSessionId $target.PaneSessionId)
+        } | Out-Null
+        Invoke-UiElement -App $script:app -Selector 'AgentToggleButton' | Out-Null
+        Invoke-UiElement -App $script:app -Selector 'Reset this tab' | Out-Null
+        $reset = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId $sibling.PaneSessionId
+        Assert-FixtureSession pwsh $reset
+        $reset.AcpSessionId | Should -Not -Be $back.AcpSessionId
         (Get-AgentPaneSession -App $script:app -PaneSessionId $sibling.PaneSessionId).AcpSessionId | Should -Be $sibling.AcpSessionId
         Assert-Setting -App $script:app -Key 'acpAgent' -Value 'custom:pwsh'
         (Get-WtaMasterPipe -App $script:app) | Should -Be $master

@@ -875,6 +875,7 @@ namespace winrt::TerminalApp::implementation
         // Focus stays on the original terminal; no telemetry fires (the
         // pane wasn't *opened*, just pre-warmed). This is what makes
         // autofix work without the user ever opening the agent pane.
+        bool _IsCurrentCustomAgentOverride(const Tab& tab) const;
         bool _AutoCreateHiddenAgentPaneShared(winrt::com_ptr<Tab> tab,
                                               bool intoSessionsView = false,
                                               bool autoStash = false,

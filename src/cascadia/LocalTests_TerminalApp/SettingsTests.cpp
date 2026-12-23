@@ -1913,9 +1913,15 @@ namespace TerminalAppLocalTests
         Json::Value catalogSettings{ Json::objectValue };
         catalogSettings["acpCustomCommands"].append(R"("C:\Agents\QWEN.cmd" --acp)");
         catalogSettings["acpCustomCommands"].append(Json::Value{});
+        catalogSettings["acpCustomCommands"].append("qwen --last");
+        catalogSettings["acpCustomCommands"].append(R"("local .exe" --invalid)");
+        catalogSettings["acpCustomCommands"].append(std::string{ "bad\0argument", 12 });
+        const auto plural = ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(catalogSettings);
+        VERIFY_ARE_EQUAL(1u, plural.size());
+        VERIFY_ARE_EQUAL(std::string{ "qwen --last" }, plural["custom:qwen"].asString());
         catalogSettings["acpCustomCommand"] = "qwen --different";
         const auto commands = ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(catalogSettings);
-        VERIFY_ARE_EQUAL(std::string{ R"("C:\Agents\QWEN.cmd" --acp)" }, commands["custom:qwen"].asString());
+        VERIFY_ARE_EQUAL(std::string{ "qwen --different" }, commands["custom:qwen"].asString());
         VERIFY_ARE_EQUAL(1u, commands.size());
         catalogSettings["acpCustomCommands"] = "kimi acp";
         VERIFY_ARE_EQUAL(std::string{ "kimi acp" }, ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(catalogSettings)["custom:kimi"].asString());
