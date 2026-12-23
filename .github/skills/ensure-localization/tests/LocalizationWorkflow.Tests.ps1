@@ -347,7 +347,7 @@ run(github, context, { setOutput: (key, value) => outputs[key] = value, warning:
         $repair | Should -Match '(?s)verify-localization\.ps1.*?-ComparisonBase "\$COMPARISON_BASE_SHA" -ExpectedHead "\$EXPECTED_HEAD_SHA"'
     }
 
-    It 'verifies the observed PR head on an AI skip and publishes a retained-verdict check without worker artifacts' {
+    It 'publishes the final PR-head check after checkpoint and thread publication using the controller outcome' {
         $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
         $controller | Should -Match "id: resolve_final_head\s+if: steps\.worker\.outputs\.conclusion == 'success'"
         $verify = [regex]::Match($controller, '(?ms)^      - name: Verify full localization files without worker output\r?\n(?<step>.*?)(?=^      - name:)').Groups['step'].Value
@@ -356,7 +356,7 @@ run(github, context, { setOutput: (key, value) => outputs[key] = value, warning:
         $finalHeadBinding = 'FINAL_HEAD_SHA: \$\{\{ steps\.resolve_final_head\.outputs\.final_head_sha \|\| fromJSON\(steps\.ci\.outputs\.pull \|\| ''\{\}''\)\.head\.sha \}\}'
         $verify | Should -Match $finalHeadBinding
         $verify | Should -Match '(?s)verify-localization\.ps1.*?-ComparisonBase "\$COMPARISON_BASE_SHA" -ExpectedHead "\$FINAL_HEAD_SHA"'
-        $check = [regex]::Match($controller, '(?ms)^      - name: Publish localization check on the PR head\r?\n(?<step>.*?)(?=^      - name:)').Groups['step'].Value
+        $check = [regex]::Match($controller, '(?ms)^      - name: Publish localization check on the PR head\r?\n(?<step>.*?)(?=^      - name:|\z)').Groups['step'].Value
         $check | Should -Match "if: .*!cancelled\(\).*steps\.ci\.outputs\.pull != ''.*steps\.gate\.outputs\.has_resources == 'true'.*steps\.gate\.outcome == 'failure'"
         $check | Should -Match 'ADMITTED_PULL: \$\{\{ steps\.ci\.outputs\.pull \}\}'
         $check | Should -Match $finalHeadBinding
@@ -380,7 +380,7 @@ const core = { summary: { addRaw(text) { summaries.push(text); return this; }, a
 const env = { ADMITTED_PULL: JSON.stringify({ number: 1, head: { sha: head }, base: { sha: base } }),
   FINAL_HEAD_SHA: head, REVIEW_MODE: 'skip', HAS_RESOURCES: 'true', REVIEW_STATUS: 'success',
   CONTROLLER_RUN_URL: 'https://github.example.test/test/repo/actions/runs/10' };
-const publish = () => run(github, context, core, { env }, () => assert.fail('Skip must not read a worker artifact'));
+const publish = () => run(github, context, core, { env }, () => assert.fail('Skip or failure must not read a worker artifact'));
 (async () => {
   await publish();
   assert.equal(checks[0].head_sha, head);
@@ -397,12 +397,15 @@ const publish = () => run(github, context, core, { env }, () => assert.fail('Ski
   assert.equal(summaries[1], retained + 'No localization files changed in the full PR diff.');
   env.HAS_RESOURCES = 'true';
   env.REVIEW_MODE = 'delta';
+  env.WORKER_CONCLUSION = 'success';
+  env.FINAL_HEAD_SHA = pull.head.sha = 'e'.repeat(40);
+  // Checkpoint or thread publication can fail even after the worker succeeds.
   env.REVIEW_STATUS = 'failure';
   await publish();
+  assert.equal(checks[2].head_sha, env.FINAL_HEAD_SHA);
   assert.equal(checks[2].conclusion, 'failure');
   assert.match(checks[2].output.summary, /incomplete or blocked/);
-  env.FINAL_HEAD_SHA = pull.head.sha = 'e'.repeat(40);
-  env.REVIEW_STATUS = env.WORKER_CONCLUSION = 'success';
+  env.REVIEW_STATUS = 'success';
   env.RUNNER_TEMP = 'runner-temp';
   await run(github, context, core, { env }, name => {
     if (name === 'path') return require(name);
@@ -427,11 +430,15 @@ const publish = () => run(github, context, core, { env }, () => assert.fail('Ski
         [IO.File]::WriteAllText($path, $nodeScript)
         $output = & node $path 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output | Out-String)
+        $stepNames = [regex]::Matches($controller, '(?m)^      - name: (?<name>[^\r\n]+)').Groups |
+            Where-Object Name -eq 'name'
+        $stepNames[-2].Value | Should -Be 'Upsert completed localization checkpoint'
+        $stepNames[-1].Value | Should -Be 'Publish localization check on the PR head'
     }
 
     It 'updates only the established checkpoint on the final validated PR head' {
         $controller = Get-Content -LiteralPath (Join-Path $script:workflowRoot 'ensure-localization-controller.yml') -Raw
-        $match = [regex]::Match($controller, '(?ms)^      - name: Upsert completed localization checkpoint\r?\n.*?^          script: \|\r?\n(?<script>.*)\z')
+        $match = [regex]::Match($controller, '(?ms)^      - name: Upsert completed localization checkpoint\r?\n.*?^          script: \|\r?\n(?<script>.*?)(?=^      - name:|\z)')
         $match.Success | Should -BeTrue
         $match.Value | Should -Match 'ADMITTED_PULL: \$\{\{ steps\.ci\.outputs\.pull \}\}'
         $bodyLiteral = ConvertTo-Json -InputObject ($match.Groups['script'].Value -replace '(?m)^            ', '') -Compress

@@ -636,6 +636,58 @@ jobs:
             }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, fs.readFileSync(file));
 
+      - name: Upsert completed localization checkpoint
+        if: steps.worker.outputs.conclusion == 'success'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          COMPARISON_BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}
+          FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha }}
+          ADMITTED_PULL: ${{ steps.ci.outputs.pull }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const { pathToFileURL } = require('node:url');
+            const { selectReviewComment } = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/incremental-review.mjs`));
+            const expected = JSON.parse(process.env.ADMITTED_PULL);
+            const issue = { ...context.repo, issue_number: expected.number };
+            const head = process.env.FINAL_HEAD_SHA;
+            const base = process.env.COMPARISON_BASE_SHA;
+            if (![head, base].every(value => /^[0-9a-f]{40}$/.test(value))) {
+              throw new Error('Localization checkpoint requires validated revisions.');
+            }
+            const raw = fs.readFileSync(
+              path.join(process.env.RUNNER_TEMP, 'localization-summary', 'localization-summary.md'), 'utf8');
+            // A PR can update this workflow before the helper exists on the trusted base.
+            const threads = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/review-threads.mjs`)).catch(() => null);
+            const { summary, findings } = threads?.splitReviewReport(raw) ?? { summary: raw };
+            const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
+            const prior = selectReviewComment(comments, 'ensure-localization', `${issue.owner}/${issue.repo}`);
+            const pull = await github.rest.pulls.get({ ...context.repo, pull_number: issue.issue_number });
+            if (pull.data.head.sha !== head || pull.data.base.sha !== expected.base.sha) {
+              throw new Error('Localization checkpoint rejected because the PR revisions changed.');
+            }
+            const body = [
+              '<!-- ensure-localization -->',
+              `<!-- reviewed-head: ${head} -->`,
+              `<!-- comparison-base: ${base} -->`,
+              '<!-- review-state: complete -->',
+              '',
+              summary
+            ].join('\n');
+            if (body.length > 65536) throw new Error('Localization checkpoint exceeds the PR comment limit.');
+            if (prior) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: prior.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...issue, body });
+            }
+            if (threads && head === expected.head.sha)
+              await threads.publishReviewThreads({ github, core, workflow: 'ensure-localization', findings,
+                target: { ...context.repo, pull_number: issue.issue_number }, head,
+                base: expected.base.sha });
+
       - name: Publish localization check on the PR head
         # workflow_run jobs are associated with the default branch, not the PR.
         if: ${{ !cancelled() && steps.ci.outputs.pull != '' && (steps.gate.outputs.has_resources == 'true' || steps.gate.outcome == 'failure') }}
@@ -694,55 +746,3 @@ jobs:
               }
             });
             if (skipped) await core.summary.addRaw(summary).write();
-
-      - name: Upsert completed localization checkpoint
-        if: steps.worker.outputs.conclusion == 'success'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
-        env:
-          COMPARISON_BASE_SHA: ${{ steps.gate.outputs.comparison_base_sha }}
-          FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha }}
-          ADMITTED_PULL: ${{ steps.ci.outputs.pull }}
-        with:
-          script: |
-            const fs = require('node:fs');
-            const path = require('node:path');
-            const { pathToFileURL } = require('node:url');
-            const { selectReviewComment } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/incremental-review.mjs`));
-            const expected = JSON.parse(process.env.ADMITTED_PULL);
-            const issue = { ...context.repo, issue_number: expected.number };
-            const head = process.env.FINAL_HEAD_SHA;
-            const base = process.env.COMPARISON_BASE_SHA;
-            if (![head, base].every(value => /^[0-9a-f]{40}$/.test(value))) {
-              throw new Error('Localization checkpoint requires validated revisions.');
-            }
-            const raw = fs.readFileSync(
-              path.join(process.env.RUNNER_TEMP, 'localization-summary', 'localization-summary.md'), 'utf8');
-            // A PR can update this workflow before the helper exists on the trusted base.
-            const threads = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/review-threads.mjs`)).catch(() => null);
-            const { summary, findings } = threads?.splitReviewReport(raw) ?? { summary: raw };
-            const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
-            const prior = selectReviewComment(comments, 'ensure-localization', `${issue.owner}/${issue.repo}`);
-            const pull = await github.rest.pulls.get({ ...context.repo, pull_number: issue.issue_number });
-            if (pull.data.head.sha !== head || pull.data.base.sha !== expected.base.sha) {
-              throw new Error('Localization checkpoint rejected because the PR revisions changed.');
-            }
-            const body = [
-              '<!-- ensure-localization -->',
-              `<!-- reviewed-head: ${head} -->`,
-              `<!-- comparison-base: ${base} -->`,
-              '<!-- review-state: complete -->',
-              '',
-              summary
-            ].join('\n');
-            if (body.length > 65536) throw new Error('Localization checkpoint exceeds the PR comment limit.');
-            if (prior) {
-              await github.rest.issues.updateComment({ ...context.repo, comment_id: prior.id, body });
-            } else {
-              await github.rest.issues.createComment({ ...issue, body });
-            }
-            if (threads && head === expected.head.sha)
-              await threads.publishReviewThreads({ github, core, workflow: 'ensure-localization', findings,
-                target: { ...context.repo, pull_number: issue.issue_number }, head,
-                base: expected.base.sha });
