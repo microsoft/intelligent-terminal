@@ -52,39 +52,10 @@ know which decision you're coming back to.
 The release preview needs an answer; the wrapped test runner doesn't. Both
 reported their status while **Other work** stayed selected.
 
-Open two tabs. In the sidebar's display options, turn on **Status** and turn off **Agents only**
-so ordinary shells are visible. Paste this whole block into **PowerShell 7**
-in the first tab, then switch to the second. This simulates a release without
-building or publishing anything.
-
-```powershell
-& {
-    function Show-Step($State, $Text) {
-        $msg = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Text))
-        [Console]::Write("`e]7501;id=preview:state=${State}:msg=$msg`e\")
-    }
-    Show-Step 'working:progress=50' 'Running tests'
-    Start-Sleep 5
-    Show-Step 'blocked:kind=permission' 'Publish the preview?'
-    $answer = Read-Host 'Publish the preview? (simulation) [y/N]'
-    if ($answer -eq 'y') {
-        Show-Step done 'Preview published (simulation)'
-    } else {
-        Show-Step done 'Tests passed; publish skipped'
-    }
-}
-```
-
-Watch the first tab report **Running tests** at **50%**, then
-**Permission requested**. Return to the first tab.
-It's still waiting. Press Enter to skip or type `y` and press Enter to
-simulate publishing. The script reports completion either way.
-
-### Try the interactive release dashboard
-
-Want to see what happens when a publish fails? Download either standalone
-file with GitHub's **Download raw file** button. Run the matching command
-from the download folder, or try both in separate tabs.
+In the sidebar's display options, turn on **Status** and turn off **Agents only**
+so ordinary shells are visible. The same release demo is available in two
+languages. Open either full source file below, choose GitHub's **Download raw file**,
+and run it from your download folder. It doesn't build or publish anything.
 
 **[PowerShell 7](samples/program-status.ps1)**
 
@@ -100,11 +71,15 @@ python program-status.py
 
 ![PowerShell shows Error: Publish failed. Python shows Permission requested while the dashboard waits at 80% for a decision.](images/script-permission-request.png)
 
-To reproduce the screenshot, type `f` and press Enter in PowerShell, then
-switch to Python. The sidebar keeps the failure visible while Python waits
-for approval. Type `y` and press Enter to simulate success, or press Enter
-alone to skip. At the result, type `r` and press Enter to replay, or press
-Enter alone to clear the demo's status and exit.
+Switch to another tab before the demo reaches 80%. Watch the release tab
+report build and test progress, then stop at **Permission requested**.
+Return to it and press `y` then Enter to simulate publishing, `f` then Enter
+to simulate a failure, or Enter alone to skip. The sidebar shows the result.
+At the result prompt, press `r` then Enter to replay, or Enter alone to
+clear the status and exit.
+
+To reproduce the two-demo screenshot, run both versions in separate tabs,
+choose `f` in PowerShell, then switch to Python while it's still waiting.
 
 ### Add live status to a tool you already use
 
@@ -116,12 +91,17 @@ the difference is what each can report.
 **If you can change the tool,** report each milestone where it happens.
 The table shows OSC 7501 fields, not commands for a particular shell.
 
-| What your tool is doing | OSC 7501 fields |
-| --- | --- |
-| Running tests, halfway through | `state=working:progress=50` |
-| Waiting for approval | `state=blocked:kind=permission` |
-| Finished successfully | `state=done` |
-| Failed | `state=error` |
+| What the tool knows | OSC 7501 fields | Can a simple command wrapper report it? |
+| --- | --- | --- |
+| Ready, with no task running | `state=idle` | Yes, if the wrapper stays open between runs |
+| A task is running | `state=working` | Yes, just before launching the command |
+| How far the task has progressed | `state=working:progress=50` | Only if the tool exposes progress |
+| Waiting for an answer | `state=blocked:kind=question` | Only if the wrapper owns the prompt or the tool exposes that state |
+| Waiting for approval | `state=blocked:kind=permission` | Same as a question |
+| Waiting for sign-in | `state=blocked:kind=auth` | Only if the wrapper knows sign-in is pending |
+| Finished successfully | `state=done` | Yes, from a successful exit |
+| Failed | `state=error` | Yes, from a failing exit |
+| Remove a task's status | `state=clear` | Yes, when no longer needed |
 
 For example, write these bytes to the terminal when progress reaches 50%:
 
@@ -130,7 +110,8 @@ print("\x1b]7501;id=tests:state=working:progress=50\x1b\\", end="", flush=True)
 ```
 
 In another language, write the same sequence: `ESC ] 7501 ;` followed by
-the fields and `ESC \`, without spaces or a trailing newline.
+the fields and `ESC \`, without spaces or a trailing newline. Add `id` to
+name the task and `msg` for a short, base64-encoded UTF-8 description.
 
 Your application still asks for and enforces approval. Reporting a state does
 neither. Use `clear` to remove a result when it's no longer relevant.
