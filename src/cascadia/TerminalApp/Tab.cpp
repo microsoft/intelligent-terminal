@@ -6,6 +6,7 @@
 #include "Tab.h"
 #include "TabHeaderControl.h"
 #include "ProgressPresentation.h"
+#include "ProgramStatusPresentation.h"
 #include "AgentPaneContent.h"
 #include "AgentIconUtils.h"
 #include "SettingsPaneContent.h"
@@ -175,29 +176,6 @@ namespace winrt::TerminalApp::implementation
                     return;
                 }
                 tab->ActivateTabRenamer();
-            }
-        });
-        TabViewItem().RightTapped([weakThis = get_weak()](auto&& /*s*/, const WUX::Input::RightTappedRoutedEventArgs& e) {
-            if (const auto tab{ weakThis.get() };
-                tab && tab->_tabPointerInteractionRestricted)
-            {
-                e.Handled(true);
-            }
-        });
-        TabViewItem().ContextRequested([weakThis = get_weak()](auto&& /*s*/, const WUX::Input::ContextRequestedEventArgs& e) {
-            if (const auto tab{ weakThis.get() };
-                tab && tab->_tabPointerInteractionRestricted)
-            {
-                Windows::Foundation::Point pointerPosition;
-                if (e.TryGetPosition(tab->TabViewItem(), pointerPosition))
-                {
-                    e.Handled(true);
-                }
-                else if (tab->_contextMenuFlyout)
-                {
-                    tab->_contextMenuFlyout.ShowAt(tab->TabViewItem());
-                    e.Handled(true);
-                }
             }
         });
 
@@ -711,7 +689,30 @@ namespace winrt::TerminalApp::implementation
                 ellipsisRanges = TabHeaderControl::BuildMetadataEllipsisRanges(*presentation);
             }
         }
-        if (_programStatusVisible && !_programStatusDetails.empty())
+        if (_isVerticalTabLayout && _programStatusVisible && _verticalProgramHover)
+        {
+            const auto& hover = *_verticalProgramHover;
+            std::wstring block{ hover.summary };
+            const auto append = [&](const winrt::hstring& line) {
+                if (!line.empty())
+                {
+                    if (!block.empty())
+                    {
+                        block.append(L"\n");
+                    }
+                    block.append(line);
+                }
+            };
+            if (!hover.paneTitle.empty() && !::Microsoft::Terminal::ProgramStatusPresentation::SameDisplayText(hover.paneTitle, Title()))
+            {
+                append(hover.paneTitle);
+            }
+            append(hover.details);
+            const auto presentation = ::Microsoft::Terminal::RichTab::Provider::ProviderBroker::OverlayAgentStatus(
+                _richTabPresentation, block, _programStatusId);
+            tooltip = presentation ? presentation->tooltip : std::wstring{};
+        }
+        else if (_programStatusVisible && !_programStatusDetails.empty())
         {
             if (!tooltip.empty())
             {
@@ -737,7 +738,7 @@ namespace winrt::TerminalApp::implementation
         _UpdateToolTip();
     }
 
-    void Tab::SetProgramStatusPresentation(const winrt::hstring& text, const winrt::hstring& details, std::vector<Pane::TaskbarStateWithContentId> states, const std::string_view status, const bool visible)
+    void Tab::SetProgramStatusPresentation(const winrt::hstring& text, const winrt::hstring& details, std::vector<Pane::TaskbarStateWithContentId> states, const std::string_view status, const bool visible, std::optional<VerticalProgramHover> hover)
     {
         ASSERT_UI_THREAD();
         const auto sameStates = std::equal(
@@ -748,8 +749,9 @@ namespace winrt::TerminalApp::implementation
                        left.CombinedState.Progress() == right.CombinedState.Progress();
             });
         _programTaskbarStates = std::move(states);
-        if (_programStatusText != text || _programStatusDetails != details || _programStatusId != status || _programStatusVisible != visible)
+        if (_programStatusText != text || _programStatusDetails != details || _programStatusId != status || _programStatusVisible != visible || _verticalProgramHover != hover)
         {
+            _verticalProgramHover = std::move(hover);
             _programStatusText = text;
             _programStatusDetails = details;
             _programStatusId = status;
@@ -1184,16 +1186,9 @@ namespace winrt::TerminalApp::implementation
     // - colorPicker: The color picker that we should attach to ourselves
     // Return Value:
     // - <none>
-    void Tab::AttachColorPicker(TerminalApp::ColorPickupFlyout& colorPicker)
+    void Tab::AttachColorPicker(TerminalApp::ColorPickupFlyout& colorPicker, const FrameworkElement& anchor)
     {
         ASSERT_UI_THREAD();
-
-        const auto header = _HeaderControl(true);
-        if (!header)
-        {
-            LOG_HR(E_UNEXPECTED);
-            return;
-        }
         auto weakThis{ get_weak() };
 
         _tabColorPickup = colorPicker;
@@ -1222,7 +1217,7 @@ namespace winrt::TerminalApp::implementation
             }
         });
 
-        _tabColorPickup.ShowAt(header);
+        _tabColorPickup.ShowAt(anchor);
     }
 
     // Method Description:
@@ -1961,13 +1956,13 @@ namespace winrt::TerminalApp::implementation
         // Terminal-specific menu items
         const auto content = _activePane ? _activePane->GetContent() : nullptr;
         const auto isTerm = content && content.try_as<winrt::TerminalApp::TerminalPaneContent>() != nullptr;
-        _duplicateTabMenuItem.IsEnabled(isTerm);
-        _exportTabMenuItem.IsEnabled(isTerm);
-        _findMenuItem.IsEnabled(isTerm);
-        _restartConnectionMenuItem.IsEnabled(isTerm);
+        _SetContextMenuItemEnabled(_duplicateTabMenuItem, isTerm);
+        _SetContextMenuItemEnabled(_exportTabMenuItem, isTerm);
+        _SetContextMenuItemEnabled(_findMenuItem, isTerm);
+        _SetContextMenuItemEnabled(_restartConnectionMenuItem, isTerm);
 
         // Snippets Pane can technically be split
-        _splitTabMenuItem.IsEnabled(isTerm || (content && content.try_as<winrt::TerminalApp::SnippetsPaneContent>() != nullptr));
+        _SetContextMenuItemEnabled(_splitTabMenuItem, isTerm || (content && content.try_as<winrt::TerminalApp::SnippetsPaneContent>() != nullptr));
     }
 
     // Method Description:
@@ -2325,20 +2320,19 @@ namespace winrt::TerminalApp::implementation
         });
 
         // "Change tab color..."
-        Controls::MenuFlyoutItem chooseColorMenuItem;
         {
             Controls::FontIcon colorPickSymbol;
             colorPickSymbol.FontFamily(Media::FontFamily{ L"Segoe Fluent Icons, Segoe MDL2 Assets" });
             colorPickSymbol.Glyph(L"\xE790");
 
-            chooseColorMenuItem.Click({ get_weak(), &Tab::_chooseColorClicked });
-            chooseColorMenuItem.Text(RS_(L"TabColorChoose"));
-            chooseColorMenuItem.Icon(colorPickSymbol);
+            _chooseColorMenuItem.Click({ get_weak(), &Tab::_chooseColorClicked });
+            _chooseColorMenuItem.Text(RS_(L"TabColorChoose"));
+            _chooseColorMenuItem.Icon(colorPickSymbol);
 
             const auto chooseColorToolTip = RS_(L"ChooseColorToolTip");
 
-            WUX::Controls::ToolTipService::SetToolTip(chooseColorMenuItem, box_value(chooseColorToolTip));
-            Automation::AutomationProperties::SetHelpText(chooseColorMenuItem, chooseColorToolTip);
+            WUX::Controls::ToolTipService::SetToolTip(_chooseColorMenuItem, box_value(chooseColorToolTip));
+            Automation::AutomationProperties::SetHelpText(_chooseColorMenuItem, chooseColorToolTip);
         }
 
         Controls::MenuFlyoutItem renameTabMenuItem;
@@ -2468,7 +2462,7 @@ namespace winrt::TerminalApp::implementation
         Controls::MenuFlyoutSeparator menuSeparator;
         contextMenuFlyout.Items().Append(_keepRunningMenuItem);
         contextMenuFlyout.Items().Append(_pinMenuItem);
-        contextMenuFlyout.Items().Append(chooseColorMenuItem);
+        contextMenuFlyout.Items().Append(_chooseColorMenuItem);
         contextMenuFlyout.Items().Append(renameTabMenuItem);
         contextMenuFlyout.Items().Append(_duplicateTabMenuItem);
         contextMenuFlyout.Items().Append(_splitTabMenuItem);
@@ -2485,8 +2479,8 @@ namespace winrt::TerminalApp::implementation
         contextMenuFlyout.Opening([weakThis](auto&&, auto&&) {
             if (const auto tab = weakThis.get())
             {
-                tab->_UpdateKeepRunningMenuItem();
-                tab->_UpdatePinMenuItem();
+                tab->_UpdateMenuItemStates();
+                tab->_ApplyContextMenuItemStates(tab->_contextMenuFlyout.Items());
             }
         });
 
@@ -2522,7 +2516,54 @@ namespace winrt::TerminalApp::implementation
         });
 
         _contextMenuFlyout = contextMenuFlyout;
+        _ApplyContextMenuItemStates(_contextMenuFlyout.Items());
         TabViewItem().ContextFlyout(_contextMenuFlyout);
+    }
+
+    bool Tab::_IsCollapsedContextMenuItemAllowed(const Controls::MenuFlyoutItemBase& item) const
+    {
+        return item == _chooseColorMenuItem || item == _duplicateTabMenuItem ||
+               item == _splitTabMenuItem || item == _exportTabMenuItem ||
+               item == _findMenuItem || item == _switchTabLayoutMenuItem;
+    }
+
+    void Tab::_SetContextMenuItemEnabled(const Controls::MenuFlyoutItemBase& item, const bool enabled)
+    {
+        const auto state = std::find_if(_contextMenuItemStates.begin(), _contextMenuItemStates.end(), [&](const auto& candidate) {
+            return candidate.item == item;
+        });
+        if (state == _contextMenuItemStates.end())
+        {
+            _contextMenuItemStates.push_back({ item, enabled });
+        }
+        else
+        {
+            state->contextualEnabled = enabled;
+        }
+        item.IsEnabled(enabled && (!_tabPointerInteractionRestricted || _IsCollapsedContextMenuItemAllowed(item)));
+    }
+
+    void Tab::_ApplyContextMenuItemStates(const Windows::Foundation::Collections::IVector<Controls::MenuFlyoutItemBase>& items)
+    {
+        for (const auto& item : items)
+        {
+            if (item.try_as<Controls::MenuFlyoutSeparator>())
+            {
+                continue;
+            }
+            const auto state = std::find_if(_contextMenuItemStates.begin(), _contextMenuItemStates.end(), [&](const auto& candidate) {
+                return candidate.item == item;
+            });
+            // Disabled submenu ancestors coerce IsEnabled; retain each item's own value.
+            const auto enabled = state != _contextMenuItemStates.end() ?
+                                     state->contextualEnabled :
+                                     winrt::unbox_value_or<bool>(item.ReadLocalValue(Controls::Control::IsEnabledProperty()), true);
+            _SetContextMenuItemEnabled(item, enabled);
+            if (const auto group = item.try_as<Controls::MenuFlyoutSubItem>())
+            {
+                _ApplyContextMenuItemStates(group.Items());
+            }
+        }
     }
 
     bool Tab::CanKeepRunning() const
@@ -2571,7 +2612,7 @@ namespace winrt::TerminalApp::implementation
     {
         const auto available = _isVerticalTabLayout && CanKeepRunning();
         _pinMenuItem.Visibility(available ? WUX::Visibility::Visible : WUX::Visibility::Collapsed);
-        _pinMenuItem.IsEnabled(available && !_tabListPositionOperationsRestricted);
+        _SetContextMenuItemEnabled(_pinMenuItem, available && !_tabListPositionOperationsRestricted);
         const auto label = IsPinned() ? RS_(L"UnpinTabText") : RS_(L"PinTabText");
         _pinMenuItem.Text(label);
         const auto tooltip = IsPinned() ? RS_(L"UnpinTabToolTip") : RS_(L"PinTabToolTip");
@@ -2583,7 +2624,7 @@ namespace winrt::TerminalApp::implementation
     {
         const auto available = _isVerticalTabLayout && CanKeepRunning();
         _keepRunningMenuItem.Visibility(available ? WUX::Visibility::Visible : WUX::Visibility::Collapsed);
-        _keepRunningMenuItem.IsEnabled(available);
+        _SetContextMenuItemEnabled(_keepRunningMenuItem, available);
         const auto enabled = KeepRunning();
         _keepRunningMenuItem.Text(enabled ? RS_(L"TurnOffKeepTabRunningText") : RS_(L"KeepTabRunningText"));
         _keepRunningMenuItem.Icon().as<Controls::FontIcon>().Glyph(enabled ? L"\xE711" : L"\xE8EE");
@@ -2602,17 +2643,10 @@ namespace winrt::TerminalApp::implementation
         }
 
         _tabPointerInteractionRestricted = restricted;
-        if (restricted)
+        if (_contextMenuFlyout)
         {
-            if (_contextMenuFlyout)
-            {
-                _contextMenuFlyout.Hide();
-            }
-            TabViewItem().ContextFlyout(nullptr);
-        }
-        else
-        {
-            TabViewItem().ContextFlyout(_contextMenuFlyout);
+            _contextMenuFlyout.Hide();
+            _ApplyContextMenuItemStates(_contextMenuFlyout.Items());
         }
     }
 
@@ -2628,16 +2662,16 @@ namespace winrt::TerminalApp::implementation
         const auto numOfTabs = TabViewNumTabs();
 
         // enabled if there are other tabs
-        _closeOtherTabsMenuItem.IsEnabled(!_tabListPositionOperationsRestricted && numOfTabs > 1);
+        _SetContextMenuItemEnabled(_closeOtherTabsMenuItem, !_tabListPositionOperationsRestricted && numOfTabs > 1);
 
         // enabled if there are other tabs on the right
-        _closeTabsAfterMenuItem.IsEnabled(!_tabListPositionOperationsRestricted && tabIndex < numOfTabs - 1);
+        _SetContextMenuItemEnabled(_closeTabsAfterMenuItem, !_tabListPositionOperationsRestricted && tabIndex < numOfTabs - 1);
 
         // enabled if not left-most tab
-        _moveLeftMenuItem.IsEnabled(!_tabMoveRestricted && (_visibleMoveTargets ? _visibleMoveTargets->first : tabIndex > (IsPinned() ? 0u : _pinnedTabCount)));
+        _SetContextMenuItemEnabled(_moveLeftMenuItem, !_tabMoveRestricted && (_visibleMoveTargets ? _visibleMoveTargets->first : tabIndex > (IsPinned() ? 0u : _pinnedTabCount)));
 
         // enabled if not last tab
-        _moveRightMenuItem.IsEnabled(!_tabMoveRestricted && (_visibleMoveTargets ? _visibleMoveTargets->second : tabIndex + 1 < (IsPinned() ? _pinnedTabCount : numOfTabs)));
+        _SetContextMenuItemEnabled(_moveRightMenuItem, !_tabMoveRestricted && (_visibleMoveTargets ? _visibleMoveTargets->second : tabIndex + 1 < (IsPinned() ? _pinnedTabCount : numOfTabs)));
     }
 
     void Tab::UpdateTabViewIndex(const uint32_t idx, const uint32_t numTabs, const uint32_t pinnedCount)
@@ -3168,6 +3202,8 @@ namespace winrt::TerminalApp::implementation
             // the stash; the toggle just no-ops here.
             return;
         }
+        // Hiding the focused element can clear the tab's focus state.
+        const auto wasFocused = IsFocused();
         parent->HidePane(agentPane);
         _UpdateConnectionClosedState();
         PaneProjectionChanged.raise();
@@ -3189,32 +3225,42 @@ namespace winrt::TerminalApp::implementation
         }
         if (focusTarget)
         {
-            // FocusPane first (focusTarget's `_lastActive` is still false
-            // since agent pane was the active one). Then _UpdateActivePane
-            // for the bookkeeping.
-            _rootPane->FocusPane(focusTarget);
+            if (wasFocused)
+            {
+                _rootPane->FocusPane(focusTarget);
+            }
+            // This clears/sets _lastActive and updates MRU without synthesizing input focus.
             _UpdateActivePane(focusTarget);
             // Defer the actual XAML Focus to a low-priority dispatcher tick
             // (see RestoreStashedAgentPane for the explanation — synchronous
             // Programmatic focus drops silently on a just-re-parented
             // element; deferring lets XAML's layout pass complete first).
-            if (const auto termPane = focusTarget->GetContent().try_as<winrt::TerminalApp::TerminalPaneContent>())
+            if (wasFocused)
             {
-                if (const auto termControl = termPane.GetTermControl())
+                if (const auto termPane = focusTarget->GetContent().try_as<winrt::TerminalApp::TerminalPaneContent>())
                 {
-                    auto dispatcher = DispatcherQueue::GetForCurrentThread();
-                    if (dispatcher)
+                    if (const auto termControl = termPane.GetTermControl())
                     {
-                        auto weakControl = winrt::make_weak(termControl);
-                        dispatcher.TryEnqueue(DispatcherQueuePriority::Low, [weakControl, weakThis = get_weak()]() {
-                            const auto tab = weakThis.get();
-                            const auto ctrl = weakControl.get();
-                            // A transferred layout may restore a different final focus.
-                            if (tab && ctrl && tab->GetActiveTerminalControl() == ctrl)
-                            {
-                                ctrl.Focus(winrt::Windows::UI::Xaml::FocusState::Programmatic);
-                            }
-                        });
+                        auto dispatcher = DispatcherQueue::GetForCurrentThread();
+                        if (dispatcher)
+                        {
+                            auto weakControl = winrt::make_weak(termControl);
+                            const auto tabContent = Content();
+                            const auto xamlRoot = tabContent ? tabContent.XamlRoot() : nullptr;
+                            const auto focusedElement = xamlRoot ? WUX::Input::FocusManager::GetFocusedElement(xamlRoot) : nullptr;
+                            dispatcher.TryEnqueue(DispatcherQueuePriority::Low, [weakControl, weakThis = get_weak(), xamlRoot, focusedElement]() {
+                                const auto tab = weakThis.get();
+                                const auto ctrl = weakControl.get();
+                                // Layout may clear IsFocused; only restore if actual XAML focus is unchanged.
+                                if (tab && ctrl && xamlRoot && ctrl.IsLoaded() &&
+                                    ctrl.XamlRoot() == xamlRoot &&
+                                    tab->GetActiveTerminalControl() == ctrl &&
+                                    WUX::Input::FocusManager::GetFocusedElement(xamlRoot) == focusedElement)
+                                {
+                                    ctrl.Focus(winrt::Windows::UI::Xaml::FocusState::Programmatic);
+                                }
+                            });
+                        }
                     }
                 }
             }
@@ -3666,61 +3712,92 @@ namespace winrt::TerminalApp::implementation
             deselectedFontBrush.Color(winrt::Windows::UI::Colors::White());
         }
 
-        // Add the empty theme dictionaries
-        const auto& tabItemThemeResources{ TabViewItem().Resources().ThemeDictionaries() };
-        ResourceDictionary lightThemeDictionary;
-        ResourceDictionary darkThemeDictionary;
-        ResourceDictionary highContrastThemeDictionary;
-        tabItemThemeResources.Insert(winrt::box_value(L"Light"), lightThemeDictionary);
-        tabItemThemeResources.Insert(winrt::box_value(L"Dark"), darkThemeDictionary);
-        tabItemThemeResources.Insert(winrt::box_value(L"HighContrast"), highContrastThemeDictionary);
-
-        // Apply the color to the tab
-        TabViewItem().Background(deselectedTabBrush);
-
-        // Now actually set the resources we want in them.
-        // Before, we used to put these on the ResourceDictionary directly.
-        // However, HighContrast mode may require some adjustments. So let's just add
-        //   all three so we can make those adjustments on the HighContrast version.
-        for (const auto& [k, v] : tabItemThemeResources)
-        {
-            const bool isHighContrast = winrt::unbox_value<hstring>(k) == L"HighContrast";
-            const auto& currentDictionary = v.as<ResourceDictionary>();
+        // Compare evaluated output, not theme/brush identity: resources and content
+        // brushes can change in place. Fresh brushes have identity transforms;
+        // reading their default Transform would needlessly create that object.
+        const auto hasIdentityTransform = [](const Media::Transform& actual) {
+            if (!actual)
+            {
+                return true;
+            }
+            const auto actualMatrix = actual.try_as<Media::MatrixTransform>();
+            return actualMatrix && actualMatrix.Matrix() == Media::Matrix{ 1, 0, 0, 1, 0, 0 };
+        };
+        using ResourceValue = winrt::Windows::Foundation::IInspectable;
+        std::array<std::pair<ResourceValue, ResourceValue>, 8> verifiedBrushes{};
+        size_t verifiedBrushCount = 0;
+        const auto brushesMatch = [&](const ResourceValue& actual, const Media::SolidColorBrush& expected) {
+            // These eight brushes are shared by many keys. Verify each pair's
+            // values once per call, never across input/resource reevaluations.
+            for (size_t index = 0; index < verifiedBrushCount; ++index)
+            {
+                if (winrt::get_abi(actual) == winrt::get_abi(verifiedBrushes[index].first) &&
+                    winrt::get_abi(expected) == winrt::get_abi(verifiedBrushes[index].second))
+                {
+                    return true;
+                }
+            }
+            const auto solid = actual.try_as<Media::SolidColorBrush>();
+            const bool matches = solid &&
+                                 solid.Color() == expected.Color() &&
+                                 solid.Opacity() == expected.Opacity() &&
+                                 hasIdentityTransform(solid.Transform()) &&
+                                 hasIdentityTransform(solid.RelativeTransform());
+            if (matches && verifiedBrushCount < verifiedBrushes.size())
+            {
+                verifiedBrushes[verifiedBrushCount++] = { actual, expected };
+            }
+            return matches;
+        };
+        const auto updateResources = [&](const ResourceDictionary& currentDictionary, const bool isHighContrast, const bool verifyOnly) {
+            bool matches = true;
+            const auto setBrushResource = [&](const winrt::Windows::Foundation::IInspectable& key, const Media::SolidColorBrush& brush) {
+                if (!verifyOnly)
+                {
+                    currentDictionary.Insert(key, brush);
+                }
+                else if (matches &&
+                         (!currentDictionary.HasKey(key) ||
+                          !brushesMatch(currentDictionary.Lookup(key), brush)))
+                {
+                    matches = false;
+                }
+            };
 
             // TabViewItem.Background
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderBackground"), selectedTabBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderBackgroundSelected"), selectedTabBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderBackgroundPointerOver"), isHighContrast ? fontBrush : hoverTabBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderBackgroundPressed"), selectedTabBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderBackground"), selectedTabBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderBackgroundSelected"), selectedTabBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderBackgroundPointerOver"), isHighContrast ? fontBrush : hoverTabBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderBackgroundPressed"), selectedTabBrush);
 
             // TabViewItem.Foreground (aka text)
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderForeground"), deselectedFontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderForegroundSelected"), fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderForegroundPointerOver"), isHighContrast ? selectedTabBrush : fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderForegroundPressed"), fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemIconForeground"), deselectedFontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemIconForegroundSelected"), fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemIconForegroundPointerOver"), isHighContrast ? selectedTabBrush : fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemIconForegroundPressed"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderForeground"), deselectedFontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderForegroundSelected"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderForegroundPointerOver"), isHighContrast ? selectedTabBrush : fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderForegroundPressed"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemIconForeground"), deselectedFontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemIconForegroundSelected"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemIconForegroundPointerOver"), isHighContrast ? selectedTabBrush : fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemIconForegroundPressed"), fontBrush);
 
             // TabViewItem.CloseButton.Foreground (aka X)
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonForeground"), deselectedFontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonForegroundPressed"), isHighContrast ? deselectedFontBrush : secondaryFontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonForegroundPointerOver"), isHighContrast ? deselectedFontBrush : fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonForeground"), deselectedFontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonForegroundPressed"), isHighContrast ? deselectedFontBrush : secondaryFontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonForegroundPointerOver"), isHighContrast ? deselectedFontBrush : fontBrush);
 
             // TabViewItem.CloseButton.Foreground _when_ interacting with the tab
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderPressedCloseButtonForeground"), fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderPointerOverCloseButtonForeground"), isHighContrast ? selectedTabBrush : fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderSelectedCloseButtonForeground"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderPressedCloseButtonForeground"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderPointerOverCloseButtonForeground"), isHighContrast ? selectedTabBrush : fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderSelectedCloseButtonForeground"), fontBrush);
 
             // TabViewItem.CloseButton.Background (aka X button)
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonBackgroundPressed"), isHighContrast ? selectedTabBrush : subtleFillColorTertiaryBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonBackgroundPointerOver"), isHighContrast ? selectedTabBrush : subtleFillColorSecondaryBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonBackgroundPressed"), isHighContrast ? selectedTabBrush : subtleFillColorTertiaryBrush);
+            setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonBackgroundPointerOver"), isHighContrast ? selectedTabBrush : subtleFillColorSecondaryBrush);
 
             // A few miscellaneous resources that WinUI said may be removed in the future
-            currentDictionary.Insert(winrt::box_value(L"TabViewButtonForegroundActiveTab"), fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewButtonForegroundPressed"), fontBrush);
-            currentDictionary.Insert(winrt::box_value(L"TabViewButtonForegroundPointerOver"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewButtonForegroundActiveTab"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewButtonForegroundPressed"), fontBrush);
+            setBrushResource(winrt::box_value(L"TabViewButtonForegroundPointerOver"), fontBrush);
 
             // Add a few extra ones for high contrast mode
             // BODGY: contrary to the docs, Insert() seems to throw if the value already exists
@@ -3728,12 +3805,45 @@ namespace winrt::TerminalApp::implementation
             if (isHighContrast)
             {
                 // TabViewItem.CloseButton.Border: in HC mode, the border makes the button more clearly visible
-                currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonBorderBrushPressed"), fontBrush);
-                currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonBorderBrushPointerOver"), fontBrush);
-                currentDictionary.Insert(winrt::box_value(L"TabViewItemHeaderCloseButtonBorderBrushSelected"), fontBrush);
+                setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonBorderBrushPressed"), fontBrush);
+                setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonBorderBrushPointerOver"), fontBrush);
+                setBrushResource(winrt::box_value(L"TabViewItemHeaderCloseButtonBorderBrushSelected"), fontBrush);
+            }
+            return matches;
+        };
+
+        const auto& tabItemThemeResources{ TabViewItem().Resources().ThemeDictionaries() };
+        bool matches = tabItemThemeResources.Size() == 3 &&
+                       brushesMatch(TabViewItem().Background(), deselectedTabBrush);
+        for (const auto* name : { L"Light", L"Dark", L"HighContrast" })
+        {
+            if (!matches)
+            {
+                break;
+            }
+            const auto key = winrt::box_value(winrt::hstring{ name });
+            const auto dictionary = tabItemThemeResources.HasKey(key) ?
+                                        tabItemThemeResources.Lookup(key).try_as<ResourceDictionary>() :
+                                        ResourceDictionary{ nullptr };
+            const bool isHighContrast = std::wstring_view{ name } == L"HighContrast";
+            matches = dictionary &&
+                      dictionary.Size() == (isHighContrast ? 26u : 23u) &&
+                      updateResources(dictionary, isHighContrast, true);
+        }
+
+        if (!matches)
+        {
+            tabItemThemeResources.Insert(winrt::box_value(L"Light"), ResourceDictionary{});
+            tabItemThemeResources.Insert(winrt::box_value(L"Dark"), ResourceDictionary{});
+            tabItemThemeResources.Insert(winrt::box_value(L"HighContrast"), ResourceDictionary{});
+            TabViewItem().Background(deselectedTabBrush);
+            for (const auto& [key, value] : tabItemThemeResources)
+            {
+                updateResources(value.as<ResourceDictionary>(), winrt::unbox_value<hstring>(key) == L"HighContrast", false);
             }
         }
 
+        // Even unchanged colors require the WinUI theme and selected-state workaround.
         _RefreshVisualState();
     }
 

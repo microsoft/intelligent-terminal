@@ -3,6 +3,8 @@
 These simulate artifact naming/lifecycle, not GitHub-hosted rerun execution.
 """
 from pathlib import Path
+import shutil
+import subprocess
 import unittest
 
 import yaml
@@ -30,6 +32,65 @@ def source(name):
 
 
 class ActualOutputSourceTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node required for checkpoint publication")
+    def test_checkpoint_publisher_separates_route_range_and_validated_findings(self):
+        job = source("ghaw-pr-accessibility")["jobs"]["checkpoints"]
+        script = step_named(job, "Upsert current accessibility checkpoints after publication")["with"]["script"]
+        harness = r"""
+const assert = require('node:assert/strict');
+const publish = new (Object.getPrototypeOf(async function () {}).constructor)(
+  'github', 'context', 'process', 'core', 'require', require('node:fs').readFileSync(0, 'utf8'));
+const head = 'a'.repeat(40), base = 'b'.repeat(40);
+const env = { GITHUB_WORKSPACE: process.cwd(), EXPECTED_HEAD_SHA: head, EXPECTED_BASE_SHA: base,
+  COMPARISON_BASE_SHA: base, PR_NUMBER: '17', PUBLISH_TRIAGE: 'true', PUBLISH_DEEP: 'true',
+  TRIAGE_ROUTE: 'Related', TRIAGE_MODE: 'delta', DEEP_MODE: 'full' };
+const context = { repo: { owner: 'org', repo: 'repo' }, serverUrl: 'https://example.org', runId: 123 };
+const writes = [], threads = [];
+const github = { paginate: async method => method === 'files' ? [{ filename: 'Tab.cpp', patch: '@@ -1 +1 @@\n+text' }] : [],
+  rest: { issues: { createComment: async request => writes.push(request.body) },
+    pulls: { get: async () => ({ data: { state: 'open', head: { sha: head }, base: { sha: base } } }),
+      listFiles: 'files', createReviewComment: async request => threads.push(request.body) } } };
+const files = { 'checkpoint/triage/triage.md': '# None\n\nNo relevant delta.',
+  'checkpoint/deep/deep-summary.md': 'No findings. @example', 'checkpoint/deep/final.json': '{"findings":[]}' };
+const run = () => publish(github, context, { env }, {}, name => name === 'node:fs'
+  ? { lstatSync: () => ({ isFile: () => true, size: 100 }), readFileSync: path => files[path] } : require(name));
+(async () => {
+  await run();
+  const [triage, deep] = writes;
+  const header = `<!-- reviewed-head: ${head} -->\n<!-- comparison-base: ${base} -->\n<!-- review-state: complete -->`;
+  assert.ok(triage.startsWith(`<!-- ghaw-accessibility-triage -->\n${header}\n<!-- accessibility-route: Related -->\n\n## Accessibility · Triage\n\n**Related`));
+  assert.match(triage, /Coverage: Delta · \[workflow run\]\(https:\/\/example.org\/org\/repo\/actions\/runs\/123\)\n\n<details>[^]*# None[^]*<\/details>$/);
+  assert.ok(deep.startsWith(`<!-- ghaw-pr-accessibility -->\n${header}\n\n## Accessibility · Deep review\n\n**No source findings.`));
+  assert.match(deep, /Coverage: Full[^]*<details>[^]*&#64;example[^]*<\/details>$/);
+  env.PUBLISH_TRIAGE = 'false';
+  env.DEEP_MODE = 'delta';
+  files['checkpoint/deep/deep-summary.md'] = 'Earlier HIGH still open: restore focus.';
+  await run();
+  assert.match(writes[2], /No source findings in this delta[^]*prior findings[^]*Coverage: Delta[^]*Earlier HIGH still open: restore focus\./);
+  assert.doesNotMatch(writes[2], /<details>/);
+  files['checkpoint/deep/final.json'] = JSON.stringify({ findings: [
+    { stable_id: 'focus', file: 'Tab.cpp', line: 1, severity: 'HIGH', disposition: 'remaining' }] });
+  files['checkpoint/deep/deep-summary.md'] = 'Focus lost\n```gh-aw-review-threads\n' + JSON.stringify([
+    { id: 'focus', path: 'Tab.cpp', line: 1, side: 'RIGHT', severity: 'HIGH', message: 'Restore focus.' }]) + '\n```';
+  await run();
+  assert.match(writes[3], /\*\*Review findings and next steps: 1 HIGH in this delta\.\*\*[^]*Focus lost/);
+  assert.doesNotMatch(writes[3], /<details>/);
+  assert.doesNotMatch(writes[3], /gh-aw-review-threads/);
+  assert.equal(threads.length, 1);
+  files['checkpoint/deep/final.json'] = JSON.stringify({ findings: [{ severity: 'HIGH', disposition: 'fixed' }] });
+  files['checkpoint/deep/deep-summary.md'] = 'Review proposed repair.';
+  await run();
+  assert.match(writes[4], /\*\*Review and test the repairs: 1 HIGH in this delta\.\*\*/);
+  env.EXPECTED_HEAD_SHA = 'c'.repeat(40);
+  await assert.rejects(run, /PR changed/);
+  env.EXPECTED_HEAD_SHA = head;
+  files['checkpoint/deep/final.json'] = '{}';
+  await assert.rejects(run, /Missing accessibility findings/);
+  assert.equal(writes.length, 5);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        subprocess.run(["node", "-e", harness], input=script, cwd=ROOT, encoding="utf-8", check=True)
+
     def test_only_successfully_delivered_markdown_is_displayed_verbatim(self):
         jobs = workflow("ghaw-pr-accessibility")["jobs"]
         self.assertEqual(["triage"], [key for key, job in jobs.items() if "uses" in job])
@@ -46,8 +107,10 @@ class ActualOutputSourceTests(unittest.TestCase):
                 display = step_named(job, display_name)
                 # Display requires successful delivery, not a successful diagnostic or downstream job.
                 self.assertEqual("always() && steps.actual-output.outcome == 'success'", display["if"])
-                self.assertEqual(f'cat "Generated Files/$ACCESSIBILITY_RUN/{filename}" >> "$GITHUB_STEP_SUMMARY"',
-                                 display["run"])
+                stage = "Triage" if filename == "triage.md" else "Deep review"
+                self.assertTrue(display["run"].startswith(f"printf '## Accessibility · {stage}\\n\\n**"))
+                self.assertTrue(display["run"].rstrip().endswith(
+                    f'cat "Generated Files/$ACCESSIBILITY_RUN/{filename}" >> "$GITHUB_STEP_SUMMARY"'))
                 self.assertLess(steps.index(check), steps.index(display))
                 self.assertLess(steps.index(display), steps.index(step_named(job, later_step)))
 

@@ -555,6 +555,7 @@ fn connect_with(
         ),
         hidden_tool_calls: Mutex::new(HashMap::new()),
         origin_scope: std::sync::OnceLock::new(),
+        origin_store: Default::default(),
     });
     let wta = WtaClient { state };
 
@@ -952,6 +953,7 @@ pub(crate) struct DispatchHarness {
     pub seen_images: Arc<Mutex<Vec<(String, String)>>>,
     pub seen_config_updates: Arc<Mutex<Vec<(String, String)>>>,
     pub close_tab_requests: Arc<Mutex<Vec<String>>>,
+    pub closed_sessions: Arc<Mutex<Vec<String>>>,
     /// Flip to `true` before dispatching to make the mock's `new_session`
     /// fail, exercising the dispatcher's session-establishment error path.
     pub fail_new_session: Arc<AtomicBool>,
@@ -998,6 +1000,7 @@ fn connect_for_dispatch(behavior: MockBehavior) -> DispatchHarness {
         proposal_channels: Arc::clone(&proposal_channels),
         hidden_tool_calls: Mutex::new(HashMap::new()),
         origin_scope: std::sync::OnceLock::new(),
+        origin_store: Default::default(),
     });
     let wta = WtaClient { state };
 
@@ -1072,6 +1075,7 @@ fn connect_for_dispatch(behavior: MockBehavior) -> DispatchHarness {
         seen_images,
         seen_config_updates,
         close_tab_requests,
+        closed_sessions,
         fail_new_session,
         block_new_session,
         new_session_started,
@@ -3816,6 +3820,316 @@ async fn setup_unwind_still_publishes_transport_retired() {
 }
 
 #[tokio::test]
+async fn bootstrap_gate_rejects_reset_queued_during_origin_append_on_live_transport() {
+    use super::{bootstrap_tab_was_dropped, record_agent_pane_origin};
+    use crate::agent_pane_origin::{load_index_from, OriginScope};
+    use crate::agent_sessions::SessionLocation;
+
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let h = connect_for_dispatch(MockBehavior::Reply);
+            let scope = OriginScope::new("copilot", SessionLocation::Host, None).unwrap();
+            h.client.state.origin_scope.set(scope.clone()).unwrap();
+            let path = std::env::current_dir().unwrap().join(format!(
+                "bootstrap-origin-test-{}.jsonl",
+                uuid::Uuid::new_v4()
+            ));
+            let lock = std::fs::File::create(&path).unwrap();
+            lock.lock().unwrap();
+            let started = h.client.state.origin_store.set_test_path(path.clone());
+            let (drop_tx, mut drop_rx) = mpsc::unbounded_channel();
+            let aliases = Arc::new(Mutex::new(HashMap::from([(
+                "before-drag".into(),
+                "owner".into(),
+            )])));
+            let mut pending = std::collections::VecDeque::new();
+            drop_tx
+                .send(DropSessionRequest {
+                    tab_id: "sibling".into(),
+                    notify_master: true,
+                })
+                .unwrap();
+            assert!(!bootstrap_tab_was_dropped(
+                "owner",
+                &aliases,
+                &mut drop_rx,
+                &mut pending
+            ));
+            let sid = h
+                .conn
+                .new_session(acp::schema::v1::NewSessionRequest::new("."))
+                .await
+                .unwrap()
+                .session_id;
+            let ((), ()) = tokio::join!(
+                record_agent_pane_origin(&h.client.state, sid.0.as_ref(), None),
+                async {
+                    tokio::time::timeout(std::time::Duration::from_secs(5), started.notified())
+                        .await
+                        .expect("bootstrap append did not start");
+                    drop_tx
+                        .send(DropSessionRequest {
+                            tab_id: "before-drag".into(),
+                            notify_master: false,
+                        })
+                        .unwrap();
+                    drop(lock);
+                }
+            );
+            assert!(
+                !h.conn.transport_ended(),
+                "reset must not close the transport"
+            );
+            assert!(bootstrap_tab_was_dropped(
+                "owner",
+                &aliases,
+                &mut drop_rx,
+                &mut pending
+            ));
+            assert!(load_index_from(&path).contains_key(&scope.row_key(sid.0.as_ref()).unwrap()));
+            assert_eq!(pending.pop_front().unwrap().tab_id, "sibling");
+            assert_eq!(pending.pop_front().unwrap().tab_id, "before-drag");
+            std::fs::remove_file(path).unwrap();
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn new_session_waits_for_origin_append_and_rechecks_tab_binding() {
+    use crate::agent_pane_origin::{load_index_from, OriginScope};
+    use crate::agent_sessions::SessionLocation;
+
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            enum Case {
+                Success,
+                Reset,
+                FallbackReset,
+                LazyReset,
+                SameIdReload,
+                Timeout,
+            }
+            use Case::*;
+            for case in [
+                Reset,
+                FallbackReset,
+                LazyReset,
+                SameIdReload,
+                Timeout,
+                Success,
+            ] {
+                let reset = !matches!(case, Success | Timeout);
+                let mut h = connect_for_dispatch(MockBehavior::Reply);
+                let scope = OriginScope::new("copilot", SessionLocation::Host, None).unwrap();
+                h.client.state.origin_scope.set(scope.clone()).unwrap();
+                let path = std::env::current_dir()
+                    .unwrap()
+                    .join(format!("acp-origin-test-{}.jsonl", uuid::Uuid::new_v4()));
+                let lock = std::fs::File::create(&path).unwrap();
+                lock.lock().unwrap();
+                let started = h.client.state.origin_store.set_test_path(path.clone());
+                let (tab_to_session, in_flight, memo) = fresh_dispatch_state();
+                let aliases = Arc::new(Mutex::new(HashMap::new()));
+                let generations = Arc::new(Mutex::new(HashMap::new()));
+                let prompt = test_prompt(1, "must not run", false);
+                let cancellation = prompt.cancellation.clone();
+                let task = match case {
+                    FallbackReset => {
+                        h.fail_load_session.store(true, Ordering::SeqCst);
+                        dispatch_load_session_with_aliases(
+                            LoadSessionForTab {
+                                tab_id: "0".into(),
+                                session_id: "unavailable".into(),
+                                cwd: None,
+                            },
+                            &h.conn,
+                            &tab_to_session,
+                            &aliases,
+                            &generations,
+                            &h.event_tx,
+                            Arc::clone(&h.client.state),
+                            true,
+                            true,
+                            std::time::Duration::from_secs(5),
+                            &h.proposal_channels,
+                            false,
+                        )
+                    }
+                    LazyReset => {
+                        dispatch_prompt_with_aliases(
+                            prompt,
+                            &h.conn,
+                            &tab_to_session,
+                            &memo,
+                            &in_flight,
+                            &aliases,
+                            &generations,
+                            &h.event_tx,
+                            &h.shell_mgr,
+                            &h.prompt_timing,
+                            &h.client,
+                            &PromptUsageIdentity::default(),
+                            false,
+                            true,
+                            false,
+                            &h.proposal_channels,
+                        )
+                        .unwrap()
+                        .handle
+                    }
+                    _ => dispatch_new_session_with_aliases(
+                        NewSessionForTab {
+                            tab_id: "0".into(),
+                            cwd: None,
+                        },
+                        &h.conn,
+                        &tab_to_session,
+                        &aliases,
+                        &generations,
+                        &memo,
+                        &h.event_tx,
+                        Arc::clone(&h.client.state),
+                        true,
+                        false,
+                        "OriginAppendTest",
+                        &h.proposal_channels,
+                        false,
+                    ),
+                };
+                tokio::time::timeout(std::time::Duration::from_secs(5), started.notified())
+                    .await
+                    .expect("ACP callback did not reach persistence");
+                assert!(tab_to_session.lock().await.is_empty());
+                while let Ok(event) = h.event_rx.try_recv() {
+                    assert!(!matches!(event, AppEvent::SessionAttached { .. }));
+                }
+                if reset {
+                    cancellation.cancel();
+                    dispatch_drop_session_with_aliases(
+                        DropSessionRequest {
+                            tab_id: "0".into(),
+                            notify_master: false,
+                        },
+                        &h.conn,
+                        &tab_to_session,
+                        &aliases,
+                        &generations,
+                        &memo,
+                        &h.client.state,
+                    )
+                    .await;
+                }
+                let reload = if matches!(case, SameIdReload) {
+                    // Master pre-registers the load's route before replying. The
+                    // helper map cannot identify that ownership during this gap.
+                    h.block_load_session.store(true, Ordering::SeqCst);
+                    let reload = dispatch_load_session_with_aliases(
+                        LoadSessionForTab {
+                            tab_id: "0".into(),
+                            session_id: "mock-session-1".into(),
+                            cwd: None,
+                        },
+                        &h.conn,
+                        &tab_to_session,
+                        &aliases,
+                        &generations,
+                        &h.event_tx,
+                        Arc::clone(&h.client.state),
+                        true,
+                        true,
+                        std::time::Duration::from_secs(5),
+                        &h.proposal_channels,
+                        false,
+                    );
+                    tokio::time::timeout(
+                        std::time::Duration::from_secs(5),
+                        h.load_session_started.notified(),
+                    )
+                    .await
+                    .unwrap();
+                    Some(reload)
+                } else {
+                    None
+                };
+                // Only the timeout case must finish binding with the file still locked.
+                let held = matches!(case, Timeout).then_some(lock);
+                tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                    if held.is_some() {
+                        // This request's budget includes time behind the locked first write.
+                        super::record_agent_pane_origin(&h.client.state, "queued", Some("pane"))
+                            .await;
+                    }
+                    task.await
+                })
+                .await
+                .unwrap()
+                .unwrap();
+                let mut attached = None;
+                while let Ok(event) = h.event_rx.try_recv() {
+                    if held.is_some() {
+                        assert!(!matches!(event, AppEvent::AgentPaneOriginRecorded { .. }));
+                    }
+                    if let AppEvent::SessionAttached { session_id, .. } = event {
+                        assert!(attached.replace(session_id).is_none());
+                    }
+                }
+                if reset {
+                    assert!(attached.is_none());
+                    assert!(!tab_to_session.lock().await.contains_key("0"));
+                    assert!(h.seen_prompts.lock().unwrap().is_empty());
+                    assert!(h.close_tab_requests.lock().unwrap().is_empty());
+                    assert!(load_index_from(&path)
+                        .contains_key(&scope.row_key("mock-session-1").unwrap()));
+                    assert!(h.closed_sessions.lock().unwrap().is_empty());
+                    if let Some(reload) = reload {
+                        h.load_session_release.notify_one();
+                        reload.await.unwrap();
+                        assert_eq!(
+                            tab_to_session.lock().await["0"].0.as_ref(),
+                            "mock-session-1"
+                        );
+                        assert!(h.closed_sessions.lock().unwrap().is_empty());
+                    }
+                } else {
+                    let sid = attached.expect("session should attach even if the lock is held");
+                    assert!(h.closed_sessions.lock().unwrap().is_empty());
+                    assert_eq!(tab_to_session.lock().await["0"].0.as_ref(), sid);
+                    if let Some(lock) = held {
+                        assert_eq!(lock.metadata().unwrap().len(), 0);
+                        drop(lock);
+                        crate::agent_pane_origin::flush_agent_pane_origins().await;
+                        let records: Vec<_> = std::fs::read_to_string(&path)
+                            .unwrap()
+                            .lines()
+                            .map(|line| {
+                                serde_json::from_str::<serde_json::Value>(line).unwrap()
+                                    ["session_id"]
+                                    .as_str()
+                                    .unwrap()
+                                    .to_owned()
+                            })
+                            .collect();
+                        assert_eq!(records, ["mock-session-1", "queued"]);
+                        let mut completions = 0;
+                        while let Ok(event) = h.event_rx.try_recv() {
+                            if let AppEvent::AgentPaneOriginRecorded { pane_id, key } = event {
+                                if key.session_id == "queued" {
+                                    assert_eq!(pane_id, "pane");
+                                    completions += 1;
+                                }
+                            }
+                        }
+                        assert_eq!(completions, 1);
+                    }
+                    assert!(load_index_from(&path).contains_key(&scope.row_key(&sid).unwrap()));
+                }
+                std::fs::remove_file(path).unwrap();
+            }
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn tab_reset_invalidates_queued_and_in_progress_session_operations() {
     let local = tokio::task::LocalSet::new();
     local
@@ -5933,6 +6247,7 @@ fn bare_client() -> (WtaClient, mpsc::UnboundedReceiver<AppEvent>) {
         ),
         hidden_tool_calls: Mutex::new(HashMap::new()),
         origin_scope: std::sync::OnceLock::new(),
+        origin_store: Default::default(),
     });
     (WtaClient { state }, event_rx)
 }

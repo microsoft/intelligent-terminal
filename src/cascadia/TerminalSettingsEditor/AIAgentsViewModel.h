@@ -172,6 +172,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         void CurrentAutoErrorHandling(const winrt::Windows::Foundation::IInspectable& value);
         bool AgentSessionManagementEnabled() const;
         void AgentSessionManagementEnabled(bool value);
+        til::typed_event<Windows::Foundation::IInspectable, bool> SessionsToggleEdited;
         bool HasAgentSessionManagementEnabled() const;
         bool CanConfigureAgentSessionManagement() const;
         PERMANENT_OBSERVABLE_PROJECTED_SETTING(_GlobalSettings, ShowTokenUsageAndCost);

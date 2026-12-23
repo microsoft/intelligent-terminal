@@ -441,6 +441,22 @@ namespace winrt::Microsoft::Terminal::Control::implementation
                 }
             }
         });
+        SelectionContextMenu().Opened([weakThis = get_weak()](auto&&, auto&&) {
+            if (auto control{ weakThis.get() }; control && !control->_IsClosing())
+            {
+                // Reopening the overflow can make AppBar reuse an invalid focus state
+                // in an agent pane (#1411). Leave focus management to the outer flyout.
+                for (auto element = control->CopyCommandButton().as<DependencyObject>(); element;
+                     element = Windows::UI::Xaml::Media::VisualTreeHelper::GetParent(element))
+                {
+                    if (const auto bar = element.try_as<Controls::CommandBar>())
+                    {
+                        bar.IsSticky(control->_agentContextFlyout == control->SelectionContextMenu());
+                        break;
+                    }
+                }
+            }
+        });
         SelectionContextMenu().Closed([weakThis = get_weak()](auto&&, auto&&) {
             if (auto control{ weakThis.get() }; control && !control->_IsClosing())
             {
@@ -1404,14 +1420,14 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         switch (hr)
         {
-        case HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND):
-        case HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND):
+        case static_cast<uint32_t>(HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)):
+        case static_cast<uint32_t>(HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND)):
             message = RS_fmt(L"PixelShaderNotFound", parameter);
             break;
-        case D2DERR_SHADER_COMPILE_FAILED:
+        case static_cast<uint32_t>(D2DERR_SHADER_COMPILE_FAILED):
             message = RS_fmt(L"PixelShaderCompileFailed", parameter);
             break;
-        case DWRITE_E_NOFONT:
+        case static_cast<uint32_t>(DWRITE_E_NOFONT):
             message = RS_fmt(L"RendererErrorFontNotFound", parameter);
             break;
         case ATLAS_ENGINE_ERROR_MAC_TYPE:

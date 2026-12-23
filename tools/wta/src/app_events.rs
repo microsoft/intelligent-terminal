@@ -38,7 +38,68 @@ struct AgentReconnectWire {
     yolo_policy_blocked: Option<bool>,
 }
 
+#[derive(PartialEq, Eq)]
+pub(super) struct AgentPaneOriginLookup {
+    pane_id: String,
+    tab_id: Option<String>,
+    window_id: Option<String>,
+    key: crate::session_registry::HistoryRowKey,
+}
+
 impl App {
+    fn agent_pane_origin_lookup(&self) -> Option<AgentPaneOriginLookup> {
+        let pane_id = self.pane_id.as_deref()?;
+        let row = self.agent_sessions.owner_for_pane(pane_id)?;
+        let key = row.identity().history_key?;
+        if row.origin == crate::agent_sessions::SessionOrigin::AgentPane
+            || !key.provider_id.eq_ignore_ascii_case(&self.current_agent_id)
+            || key.location != self.current_agent_source.session_location()
+        {
+            return None;
+        }
+        Some(AgentPaneOriginLookup {
+            pane_id: pane_id.to_owned(),
+            tab_id: self.agent_routing_tab_id().map(str::to_owned),
+            window_id: self.window_id.clone(),
+            key,
+        })
+    }
+
+    fn refresh_agent_pane_origin(&mut self) {
+        let (Some(lookup), Some(tx)) = (self.agent_pane_origin_lookup(), self.event_tx.clone())
+        else {
+            return;
+        };
+        if self.origin_lookup.is_some() {
+            self.origin_lookup_queued = true;
+            return;
+        }
+        let key = lookup.key.clone();
+        self.origin_lookup = Some(lookup);
+        let store = self.origin_store.clone();
+        tokio::task::spawn_blocking(move || {
+            let index = store.load_until(&|| tx.is_closed());
+            let _ = tx.send(AppEvent::AgentPaneOriginLookupCompleted {
+                found: index.contains_key(&key),
+            });
+        });
+    }
+
+    fn complete_agent_pane_origin_lookup(&mut self, found: bool) {
+        let Some(lookup) = self.origin_lookup.take() else {
+            return;
+        };
+        let queued = std::mem::take(&mut self.origin_lookup_queued);
+        let current = self.agent_pane_origin_lookup();
+        if current.as_ref() == Some(&lookup) && found {
+            self.agent_sessions
+                .mark_agent_pane_origin(&lookup.pane_id, &lookup.key);
+        } else if queued || current.is_some_and(|current| current != lookup) {
+            // A hook or owner change may have arrived after the worker's snapshot.
+            self.refresh_agent_pane_origin();
+        }
+    }
+
     pub(super) fn owns_restored_bindings_notification(
         &self,
         tab_id: Option<&str>,
@@ -297,22 +358,31 @@ impl App {
         self.pressed_input_dialog = None;
     }
 
-    fn restore_completed_turn_click(&mut self, column: u16, row: u16) {
+    fn restore_completed_turn_click(
+        &mut self,
+        column: u16,
+        row: u16,
+    ) -> Option<crate::transcript_entities::Revision> {
         let active_tab_id = self.active_mouse_tab_id();
         let Some(click) = self.last_completed_turn_click.take().filter(|click| {
             click.tab_id == active_tab_id && click.column == column && click.row == row
         }) else {
-            return;
+            return None;
         };
         let tab = self.current_tab_mut();
-        let Some(turn) = tab.completed_turns.get(click.turn_index) else {
-            return;
-        };
+        let revision = tab.completed_turns.revision(click.turn_index)?;
+        if !click.revision.is_some_and(|expected| {
+            expected.id == revision.id && expected.version == revision.version
+        }) {
+            return None;
+        }
+        let turn = tab.completed_turns.get(click.turn_index)?;
         if turn.expanded != click.previous_expanded {
             tab.toggle_completed_turn(click.turn_index);
         }
         tab.selected_completed_turn_idx = click.previous_selected_index;
         tab.completed_turn_selection_visible_pending = click.previous_selection_pending;
+        tab.completed_turns.revision(click.turn_index)
     }
 
     fn chat_input_context_has_focus(&self) -> bool {
@@ -359,13 +429,14 @@ impl App {
     }
 
     fn copy_text_selection(&mut self, clear_selection: bool) -> std::io::Result<bool> {
+        self.text_selection.cancel_drag();
         let Some(text) = self.text_selection.selected_text() else {
             return Ok(false);
         };
         match crate::win32::copy_text_to_clipboard(&text) {
             Ok(()) => {
                 if clear_selection {
-                    self.text_selection.clear();
+                    self.clear_text_selection();
                 } else {
                     self.text_selection.mark_copied();
                 }
@@ -441,7 +512,7 @@ impl App {
             return None;
         }
         if copy_on_select {
-            self.text_selection.clear();
+            self.clear_text_selection();
         }
         let Some(request) = self.default_paste_request_for_current_tab() else {
             let tab = self.current_tab();
@@ -503,6 +574,50 @@ impl App {
     }
 
     pub(super) fn handle_event(&mut self, event: AppEvent) {
+        let validate_selection = match &event {
+            AppEvent::RevealTick => {
+                self.has_reveal_backlog() || crate::ui::chat::selection_sources_changed(self)
+            }
+            _ => !matches!(
+                &event,
+                AppEvent::Tick
+                    | AppEvent::FocusChanged(_)
+                    | AppEvent::Mouse(_)
+                    | AppEvent::Key(_)
+                    | AppEvent::Resize(_, _)
+            ),
+        };
+        let changes_source = match &event {
+            AppEvent::Tick
+            | AppEvent::RevealTick
+            | AppEvent::FocusChanged(_)
+            | AppEvent::Resize(_, _) => false,
+            AppEvent::AgentMessageChunk { .. } => {
+                self.current_tab().streaming_thought_text().is_some()
+                    || !matches!(
+                        self.current_tab().messages.last(),
+                        Some(ChatMessage::Agent(_))
+                    )
+            }
+            AppEvent::Key(key) => key.code == KeyCode::Enter,
+            AppEvent::Mouse(mouse) => matches!(
+                mouse.kind,
+                crossterm::event::MouseEventKind::Down(_) | crossterm::event::MouseEventKind::Up(_)
+            ),
+            _ => true,
+        };
+        if changes_source && self.text_selection.transcript.is_none() {
+            if let Some(mut painted) = self.transcript_frame.take() {
+                if painted.matches(self) {
+                    if let Err(reason) = painted.capture(self) {
+                        tracing::warn!(target: "text_selection", ?reason,
+                            "could not retain the painted transcript");
+                        painted.invalidate();
+                    }
+                    self.transcript_frame = Some(painted);
+                }
+            }
+        }
         if self.context_menu_input_invalidates(&event) {
             self.invalidate_context_menu();
         }
@@ -523,6 +638,23 @@ impl App {
         };
         self.handle_event_inner(event);
         self.dispatch_prompt_queues();
+        if validate_selection {
+            self.sync_agent_markdown_selection();
+            crate::ui::chat::validate_live_selection(self);
+        }
+        if self.text_selection.has_released_transcript_click() {
+            self.pin_text_selection_reading_position();
+            self.text_selection.release_transcript_click();
+        }
+        self.sync_agent_markdown_selection();
+        if self
+            .transcript_frame
+            .as_ref()
+            .is_some_and(|painted| !painted.matches(self))
+        {
+            self.text_selection.clear();
+            self.transcript_frame = None;
+        }
         if let Some(owned_input) = owned_input {
             let owns_input = self.tab_sessions.get(self.active_tab_key()).map(|tab| {
                 self.chat_input_context_has_focus()
@@ -580,7 +712,7 @@ impl App {
                 if is_select_all {
                     self.close_pane_armed_at = None;
                     if self.chat_input_has_edit_focus() && !self.current_tab().input.is_empty() {
-                        self.text_selection.clear();
+                        self.clear_text_selection();
                         self.current_tab_mut().select_all_input();
                     } else {
                         self.current_tab_mut().input_all_selected = false;
@@ -619,7 +751,7 @@ impl App {
                     self.current_tab_mut().input_all_selected = false;
                     return;
                 }
-                self.text_selection.clear();
+                self.clear_text_selection();
                 self.handle_key(key);
                 if !self.chat_input_has_edit_focus() && !self.current_tab().paste_pending {
                     self.current_tab_mut().input_all_selected = false;
@@ -632,7 +764,7 @@ impl App {
                     if self.current_tab().current_view == View::Agents =>
                 {
                     self.cancel_completed_turn_click();
-                    self.text_selection.clear();
+                    self.clear_text_selection();
                     let code = if matches!(mouse.kind, crossterm::event::MouseEventKind::ScrollUp) {
                         KeyCode::Up
                     } else {
@@ -646,20 +778,22 @@ impl App {
                         && self.current_tab().current_view == View::Chat =>
                 {
                     self.cancel_completed_turn_click();
-                    self.text_selection.clear();
                     let lines = if mouse.modifiers.contains(KeyModifiers::ALT) {
                         1
                     } else {
                         3
                     };
-                    match mouse.kind {
-                        crossterm::event::MouseEventKind::ScrollUp => {
-                            self.current_tab_mut().chat_scroll.by(lines);
-                        }
-                        crossterm::event::MouseEventKind::ScrollDown => {
-                            self.current_tab_mut().chat_scroll.by(-lines);
-                        }
-                        _ => {}
+                    let delta = if matches!(mouse.kind, crossterm::event::MouseEventKind::ScrollUp)
+                    {
+                        lines
+                    } else {
+                        -lines
+                    };
+                    if let Some(offset) = self.text_selection.scroll_transcript(delta) {
+                        self.current_tab_mut().chat_scroll.offset = offset;
+                    } else {
+                        self.clear_text_selection();
+                        self.current_tab_mut().chat_scroll.by(delta);
                     }
                 }
                 crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Right) => {
@@ -674,13 +808,71 @@ impl App {
                     self.pressed_input_dialog = None;
                     self.current_tab_mut().input_all_selected = false;
                     self.current_tab_mut().input_vertical_goal = None;
+                    let held = self.text_selection.transcript.as_ref().map(|selection| {
+                        (
+                            selection.document.clone(),
+                            selection.area,
+                            selection
+                                .document
+                                .height()
+                                .saturating_sub(usize::from(selection.area.height) + selection.top),
+                        )
+                    });
+                    if held.as_ref().is_some_and(|(_, area, _)| {
+                        !area.contains((mouse.column, mouse.row).into())
+                    }) {
+                        self.clear_text_selection();
+                    }
                     self.text_selection.handle_mouse(mouse);
+                    if self.text_selection.click_count() == Some(2) {
+                        if let Some(revision) =
+                            self.restore_completed_turn_click(mouse.column, mouse.row)
+                        {
+                            self.text_selection
+                                .restore_transcript_click_revision(revision);
+                            if let Some(area) =
+                                self.transcript_frame.as_ref().map(|painted| painted.area)
+                            {
+                                let mut restored = crate::ui::chat::SelectionFrame::new(self, area);
+                                if let Err(reason) = restored.capture(self) {
+                                    tracing::warn!(target: "text_selection", ?reason, "could not restore the initial multi-click presentation");
+                                    restored.invalidate();
+                                }
+                                self.transcript_frame = Some(restored);
+                            }
+                        }
+                    }
+                    if !mouse.modifiers.contains(KeyModifiers::SHIFT) {
+                        if let Some((document, area, offset)) = held {
+                            self.text_selection.attach_transcript(
+                                document,
+                                area,
+                                offset,
+                                mouse.column,
+                                mouse.row,
+                            );
+                        } else if let Some(painted) = &self.transcript_frame {
+                            if painted.area.contains((mouse.column, mouse.row).into())
+                                && painted.document.is_none()
+                            {
+                                self.text_selection.clear();
+                                self.cancel_completed_turn_click();
+                                return;
+                            }
+                            if let Some(document) = &painted.document {
+                                self.text_selection.attach_transcript(
+                                    document.clone(),
+                                    painted.area,
+                                    painted.offset,
+                                    mouse.column,
+                                    mouse.row,
+                                );
+                            }
+                        }
+                    }
                     let click_count = self.text_selection.click_count().unwrap_or(1);
                     if click_count > 1 {
                         self.pressed_completed_turn = None;
-                        if click_count == 2 {
-                            self.restore_completed_turn_click(mouse.column, mouse.row);
-                        }
                         return;
                     }
                     self.last_completed_turn_click = None;
@@ -707,6 +899,16 @@ impl App {
                     self.text_selection.handle_mouse(mouse);
                 }
                 crossterm::event::MouseEventKind::Up(crossterm::event::MouseButton::Left) => {
+                    if self
+                        .text_selection
+                        .transcript
+                        .as_ref()
+                        .is_some_and(|selection| !selection.is_dragging())
+                    {
+                        self.cancel_completed_turn_click();
+                        self.pressed_input_dialog = None;
+                        return;
+                    }
                     let active_tab_id = self.active_mouse_tab_id();
                     let input_pressed = self.pressed_input_dialog.take();
                     if input_pressed
@@ -773,6 +975,8 @@ impl App {
                                 }
                         })
                     }) {
+                        self.text_selection.end_transcript_click_action();
+                        self.transcript_frame = None;
                         let active_tool_anchor = pressed.as_ref().and_then(|pressed| {
                             pressed
                                 .active_tool_ids
@@ -845,6 +1049,7 @@ impl App {
                                 column: mouse.column,
                                 row: mouse.row,
                                 turn_index: hit.turn_index,
+                                revision: tab.completed_turns.revision(hit.turn_index),
                                 previous_selected_index,
                                 previous_selection_pending,
                                 previous_expanded,
@@ -934,12 +1139,14 @@ impl App {
             }
             AppEvent::RevealTick => {
                 self.advance_reveal();
+                self.text_selection.advance_transcript();
             }
             AppEvent::FocusChanged(focused) => {
                 self.cancel_completed_turn_click();
                 self.pressed_queue_control = None;
                 self.pane_focused = focused;
                 if !focused {
+                    self.text_selection.cancel_drag();
                     self.current_tab_mut().input_all_selected = false;
                     self.current_tab_mut().input_vertical_goal = None;
                 }
@@ -1119,13 +1326,15 @@ impl App {
                     .tab_sessions
                     .get(&bind_tab)
                     .is_some_and(|tab| tab.loading_session);
-                if session_capabilities_ready && !loading_session {
+                if session_id.is_empty() || (session_capabilities_ready && !loading_session) {
                     self.pending_yolo_session_tabs.remove(&bind_tab);
                 } else {
                     self.pending_yolo_session_tabs.insert(bind_tab.clone());
                 }
-                self.session_to_tab
-                    .insert(session_id.clone(), bind_tab.clone());
+                if !session_id.is_empty() {
+                    self.session_to_tab
+                        .insert(session_id.clone(), bind_tab.clone());
+                }
                 let tab = self.tab_mut(&bind_tab);
                 if session_capabilities_ready && !loading_session {
                     if let Some(binding) = tab
@@ -1136,7 +1345,8 @@ impl App {
                         tab.telemetry_observation = Some(binding);
                     }
                 }
-                if tab.session_id.as_deref() != Some(session_id.as_str()) {
+                let connected_session_id = (!session_id.is_empty()).then_some(session_id.as_str());
+                if tab.session_id.as_deref() != connected_session_id {
                     if tab.session_id.is_some() {
                         tab.pending_queue_action = None;
                         tab.invalidate_pending_prompt_session();
@@ -1145,7 +1355,7 @@ impl App {
                     tab.usage_staleness = crate::usage::UsageStaleness::default();
                     tab.reattached_session_id = None;
                 }
-                tab.session_id = Some(session_id.clone());
+                tab.session_id = connected_session_id.map(str::to_owned);
                 let has_real_content = !tab.completed_turns.is_empty()
                     || tab
                         .messages
@@ -2326,7 +2536,9 @@ impl App {
                 }
                 // Update in-place in messages
                 tab.finish_thought();
-                for msg in &mut tab.messages {
+                tab.messages.edit_matching(
+                    |message| matches!(message, ChatMessage::ToolCall { id: mid, .. } if mid == &id),
+                    |msg| {
                     if let ChatMessage::ToolCall {
                         id: ref mid,
                         title: ref mut current_title,
@@ -2380,7 +2592,8 @@ impl App {
                             }
                         }
                     }
-                }
+                    },
+                );
             }
             AppEvent::ToolTerminalOutput {
                 session_id,
@@ -2426,19 +2639,22 @@ impl App {
                     }
                     contains_terminal
                 };
-                for message in &mut tab.messages {
+                let contains_terminal = |message: &ChatMessage| {
+                    matches!(message,
+                    ChatMessage::ToolCall { content, .. } if content.iter().any(|item| matches!(item,
+                        ToolCallContent::Terminal { id, .. } if id == &terminal_id)))
+                };
+                tab.messages.edit_matching(contains_terminal, |message| {
                     update_content(message);
-                }
-                let mut invalidated_turns = Vec::new();
-                for (index, turn) in tab.completed_turns.iter_mut().enumerate() {
-                    let mut changed = false;
-                    for message in &mut turn.details {
-                        changed |= update_content(message);
-                    }
-                    if changed {
-                        invalidated_turns.push(index);
-                    }
-                }
+                });
+                let invalidated_turns = tab.completed_turns.edit_matching(
+                    |turn| turn.details.iter().any(contains_terminal),
+                    |turn| {
+                        turn.details.edit_matching(contains_terminal, |message| {
+                            update_content(message);
+                        });
+                    },
+                );
                 for index in invalidated_turns {
                     tab.invalidate_completed_turn_height(index);
                 }
@@ -2892,6 +3108,18 @@ impl App {
                 tracing::debug!(target: "agents_view", request_id, "master mutation completed; refetching open views");
                 self.schedule_agents_refetch_for_open_views();
             }
+            AppEvent::AgentPaneOriginLookupCompleted { found } => {
+                self.complete_agent_pane_origin_lookup(found);
+            }
+            AppEvent::AgentPaneOriginRecorded { pane_id, key } => {
+                if self.agent_pane_origin_lookup().is_some_and(|lookup| {
+                    lookup.key == key
+                        && crate::agent_sessions::pane_key(&lookup.pane_id)
+                            == crate::agent_sessions::pane_key(&pane_id)
+                }) {
+                    self.agent_sessions.mark_agent_pane_origin(&pane_id, &key);
+                }
+            }
             AppEvent::WtEvent {
                 method,
                 pane_id,
@@ -2987,23 +3215,13 @@ impl App {
                     // from here would apply one real hook once per live helper.
                     // What the helper still needs is the pane→session binding
                     // its OSC 133;A and autofix paths read synchronously.
-                    let origin_scope = self
-                        .pane_id
-                        .as_deref()
-                        .filter(|own_pane| own_pane.eq_ignore_ascii_case(pane_id.as_str()))
-                        .and_then(|_| {
-                            crate::agent_pane_origin::OriginScope::new(
-                                &self.current_agent_id,
-                                self.current_agent_source.session_location(),
-                                None,
-                            )
-                        });
-                    let _ = route_agent_event_to_registry_scoped(
-                        &mut self.agent_sessions,
-                        pane_id.as_str(),
-                        &params,
-                        origin_scope.as_ref(),
-                    );
+                    route_agent_event_to_registry(&mut self.agent_sessions, &pane_id, &params);
+                    if self.pane_id.as_deref().is_some_and(|own_pane| {
+                        crate::agent_sessions::pane_key(own_pane)
+                            == crate::agent_sessions::pane_key(&pane_id)
+                    }) {
+                        self.refresh_agent_pane_origin();
+                    }
                     // Diagnostics aid: surface the raw event payload in the
                     // active tab's chat so a developer can correlate hook
                     // wire-format with registry behavior. Off by default.
@@ -4036,11 +4254,13 @@ impl App {
                         == Some(crate::agent_sessions::SessionOrigin::Unknown)
                 {
                     if let Some(key) = self.agent_sessions.key_for_pane(&pane_id) {
-                        self.publish_session_hook(crate::agent_sessions::SessionEvent::ShellPrompt {
-                            pane_session_id: pane_id.clone(),
-                            key,
-                            context: params.get("foreground_retirement").cloned(),
-                        });
+                        self.publish_session_hook(
+                            crate::agent_sessions::SessionEvent::ShellPrompt {
+                                pane_session_id: pane_id.clone(),
+                                key,
+                                context: params.get("foreground_retirement").cloned(),
+                            },
+                        );
                     }
                 }
 

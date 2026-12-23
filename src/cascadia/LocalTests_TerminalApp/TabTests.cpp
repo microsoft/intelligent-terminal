@@ -23,6 +23,7 @@
 #include "../TerminalApp/AgentPaneDragStash.h"
 #include "../TerminalApp/Tab.h"
 #include "../TerminalApp/CommandPalette.h"
+#include "../TerminalApp/ColorPickupFlyout.h"
 #include "../TerminalApp/ContentManager.h"
 #include "../TerminalApp/ContentTransfer.h"
 #include "../TerminalApp/BasicPaneEvents.h"
@@ -51,6 +52,7 @@
 #include <winrt/Windows.Data.Xml.Dom.h>
 #include <winrt/Windows.Globalization.NumberFormatting.h>
 #include <winrt/Windows.Storage.Streams.h>
+#include <winrt/Windows.Security.Cryptography.h>
 #include <winrt/Windows.UI.Xaml.Markup.h>
 #include <winrt/Windows.UI.Xaml.Automation.h>
 #include <winrt/Windows.UI.Xaml.Automation.Peers.h>
@@ -85,6 +87,28 @@ namespace winrt
 
 namespace TerminalAppLocalTests
 {
+    static auto CreateInertCopilotFixture()
+    {
+        SetLastError(ERROR_SUCCESS);
+        const auto pathPresent = GetEnvironmentVariableW(L"PATH", nullptr, 0) != 0 || GetLastError() != ERROR_ENVVAR_NOT_FOUND;
+        const auto originalPath = wil::TryGetEnvironmentVariableW<std::wstring>(L"PATH");
+        const auto directory = std::filesystem::path{ winrt::Windows::Storage::ApplicationData::Current().TemporaryFolder().Path().c_str() } /
+                               (L"CopilotRestore-" + std::wstring{ Utils::GuidToString(Utils::CreateGuid()) });
+        std::filesystem::create_directory(directory);
+        auto cleanup = wil::scope_exit([directory, originalPath, pathPresent]() {
+            LOG_IF_WIN32_BOOL_FALSE(SetEnvironmentVariableW(L"PATH", pathPresent ? originalPath.c_str() : nullptr));
+            std::filesystem::remove_all(directory);
+        });
+        {
+            // Discovery only: detached panes never Start this non-executable file.
+            std::ofstream executable{ directory / L"copilot.exe" };
+            executable.put('\n');
+            VERIFY_IS_TRUE(executable.good());
+        }
+        VERIFY_WIN32_BOOL_SUCCEEDED(SetEnvironmentVariableW(L"PATH", directory.c_str()));
+        return cleanup;
+    }
+
     static Profile AddNativeAgentIconProfile(const CascadiaSettings& settings, const winrt::hstring& providerId, const winrt::hstring& icon)
     {
         Profile profile{ ::Microsoft::Terminal::AgentProfiles::GeneratedGuid(std::wstring_view{ providerId }) };
@@ -110,6 +134,11 @@ namespace TerminalAppLocalTests
         public winrt::TerminalApp::implementation::BasicPaneEvents
     {
     public:
+        TestSettingsPaneContent(const Media::Brush& background = nullptr) :
+            _background{ background }
+        {
+        }
+
         FrameworkElement GetRoot() { return _root; }
         void UpdateSettings(const CascadiaSettings&) {}
         winrt::Windows::Foundation::Size MinimumSize() { return { 1, 1 }; }
@@ -119,13 +148,14 @@ namespace TerminalAppLocalTests
         bool ReadOnly() { return false; }
         winrt::hstring Icon() { return L"\xE713"; }
         winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color> TabColor() { return nullptr; }
-        winrt::Windows::UI::Xaml::Media::Brush BackgroundBrush() { return nullptr; }
+        winrt::Windows::UI::Xaml::Media::Brush BackgroundBrush() { return _background; }
         INewContentArgs GetNewTerminalArgs(BuildStartupKind) { return BaseContentArgs{ L"settings" }; }
         void Focus(FocusState) {}
         void Close() {}
 
     private:
         Grid _root;
+        Media::Brush _background;
     };
 
     static FrameworkElement _findProgressElement(const FrameworkElement& root, const winrt::hstring& name)
@@ -516,6 +546,12 @@ namespace TerminalAppLocalTests
         TEST_METHOD(AgentChromeMirrorsWithoutChangingTerminalFlowDirection);
         TEST_METHOD(VerticalRailVisibilityRestoresWidth);
         TEST_METHOD(VerticalRailCollapseRestoresWidth);
+        TEST_METHOD(CollapsedTabContextMenuPreservesStructureAndGatesActions);
+        TEST_METHOD(CollapsedTabContextMenuTracksContextAndRestores);
+        TEST_METHOD(CollapsedTabDuplicateUsesOwningTab);
+        TEST_METHOD(CollapsedTabColorPickerKeepsRailAndOwner);
+        TEST_METHOD(CollapsedTabColorPickerRejectsUnavailableOwner);
+        TEST_METHOD(TabColorPickerPreservesLayoutAnchors);
         TEST_METHOD(SidebarCollapsedRestoresFromSettingsOrWindowLayout);
         TEST_METHOD(SidebarCollapsedSaveFailureRollsBack);
         TEST_METHOD(SidebarToggleBackgroundTracksCollapseAndPointerStates);
@@ -629,8 +665,14 @@ namespace TerminalAppLocalTests
         TEST_METHOD(NativeAgentResumeRejectsUncorrelatedLaunch);
         TEST_METHOD(NativeAgentDirectResumeReturnsOwnedReceipt);
         TEST_METHOD(NativeAgentPreHookPersistenceRestoresTabAndSplit);
+        TEST_METHOD(NativeAgentConfirmedSnapshotPersistsWithoutPageBinding);
         TEST_METHOD(HorizontalNativeIconSelectionAppliesTemplateAgainWithReusableMasks);
         TEST_METHOD(VerticalTabThemeChangesDoNotReprojectPanes);
+        TEST_METHOD(TabThemeRetainsUnchangedVisualResources);
+        TEST_METHOD(TabThemeReevaluatesMutableTerminalBackground);
+        TEST_METHOD(TabThemeReevaluatesAccentResourcesAndRowContrast);
+        TEST_METHOD(TabThemeRestoresReplacedVisualResources);
+        TEST_METHOD(VerticalTabSelectionRetainsThemedPreviousAndCurrentColors);
         TEST_METHOD(VerticalTabColorsFollowSidebarTheme);
         TEST_METHOD(VerticalTabStripUsesNativeInteractionStates);
         TEST_METHOD(VerticalTabStripContrastsRenderedColors);
@@ -670,6 +712,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(AgentSnapshotAttentionBellOnlyNotifiesTransitions);
         TEST_METHOD(AttentionBellPreservesTerminalNotifications);
         TEST_METHOD(SessionCompletionUnreadFollowsTabFocus);
+        TEST_METHOD(SessionCompletionClosingSelectedTabAcknowledgesReplacement);
         TEST_METHOD(SessionCompletionClearsWhenActivePaneRegainsFocus);
         TEST_METHOD(SessionCompletionSnapshotsPreserveReadState);
         TEST_METHOD(PureOscFocusedActivePaneDoesNotProjectUnread);
@@ -717,6 +760,8 @@ namespace TerminalAppLocalTests
         TEST_METHOD(VerticalTabHistoryRecyclingPreservesRowInsets);
         TEST_METHOD(VerticalTabHistoryWslDistroMetadata);
         TEST_METHOD(VerticalTabHistoryCurrentSessionTracksPane);
+        TEST_METHOD(VerticalTabSelectionCoalescesHistoryCurrentRefresh);
+        TEST_METHOD(VerticalTabSelectionHistoryRefreshRecoversAfterThemeFailure);
         TEST_METHOD(VerticalTabHistoryKeepRunningTracksOwningTab);
         TEST_METHOD(VerticalTabHistoryHeadlessRestoreChangesWindow);
         TEST_METHOD(VerticalTabHistoryKeepRunningFollowsPaneTransfer);
@@ -817,6 +862,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(AgentSessionRestoreRequiresPersistedBufferPath);
         TEST_METHOD(InteractiveResumeCommandPublishesSessionLifecycle);
         TEST_METHOD(InteractiveResumeOscPersistsSessionWithoutHooks);
+        TEST_METHOD(CopilotResumeReportsAcquirePersistAndRestoreDistinctManagedTabs);
         TEST_METHOD(AgentPaneRestoreRecordRoundTrips);
         TEST_METHOD(AgentPaneRestorePreservesSettingsBinding);
         TEST_METHOD(RestoredAgentSelectionBecomesExplicitOnlyAfterUserChoice);
@@ -923,6 +969,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(MoveNormalPaneGroupPreservesDestinationAgent);
         TEST_METHOD(MovePaneToAgentFocusedWindowPreservesAgent);
 
+        TEST_METHOD(CollapsedTabSplitPreservesSelectedZoom);
         TEST_METHOD(TryZoomPane);
         TEST_METHOD(MoveFocusFromZoomedPane);
         TEST_METHOD(CloseZoomedPane);
@@ -966,6 +1013,8 @@ namespace TerminalAppLocalTests
         TEST_METHOD(DetachTerminalPanePreservesRemainingFocus);
         TEST_METHOD(ClosingAgentPaneSuppressesPrewarm);
         TEST_METHOD(HiddenAgentPrewarmPreservesFullSize);
+        TEST_METHOD(StashingAgentPanePreservesTabFocus);
+        TEST_METHOD(StashingAgentPaneRestoresFocusWithoutStealingIt);
         TEST_METHOD(VisibleRootSplitKeepsEntranceAnimation);
         TEST_METHOD(ClosingLastNormalPaneWithAgentSkipsAnimation);
         TEST_METHOD(ClosingNormalPanePreservesSurvivingPaneAnimation);
@@ -1028,7 +1077,7 @@ namespace TerminalAppLocalTests
             const winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage>& source,
             std::optional<bool> sidebarCollapsed = std::nullopt,
             bool settingsStartupActions = false);
-        std::unique_ptr<ContentTransferFixture> _createContentTransferFixture(bool agentFirst, bool hidden, bool freshReceiver = false, bool twoLeaves = false, std::optional<int32_t> historySize = std::nullopt);
+        std::unique_ptr<ContentTransferFixture> _createContentTransferFixture(bool agentFirst, bool hidden, bool freshReceiver = false, bool twoLeaves = false, std::optional<int32_t> historySize = std::nullopt, std::optional<bool> verticalLayout = std::nullopt);
         VerticalProgressProjectionFixture _createVerticalProgressProjectionFixture(const winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage>& page,
                                                                                   const winrt::com_ptr<TestConnection>& first,
                                                                                   const winrt::com_ptr<TestConnection>& second,
@@ -1076,7 +1125,7 @@ namespace TerminalAppLocalTests
             winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection connection = nullptr,
             Grid layoutHost = nullptr,
             std::optional<int32_t> historySize = std::nullopt,
-            bool verticalLayout = false);
+            std::optional<bool> verticalLayout = std::nullopt);
         winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage> _keepRunningSetup(
             winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection connection);
         void _splitKeepRunningPane(
@@ -1906,6 +1955,292 @@ namespace TerminalAppLocalTests
                 std::wstring{ L"resume-without-conversation" },
                 ::Microsoft::Terminal::AgentPaneRestore::ParseResumeCommandline(terminalArgs.Commandline()).sessionId);
         });
+    }
+
+    void TabTests::CopilotResumeReportsAcquirePersistAndRestoreDistinctManagedTabs()
+    {
+        BEGIN_TEST_METHOD_PROPERTIES()
+            TEST_METHOD_PROPERTY(L"IsolationLevel", L"Method")
+        END_TEST_METHOD_PROPERTIES()
+
+        const auto executableFixture = CreateInertCopilotFixture();
+        namespace Resume = ::Microsoft::Terminal::CopilotResume;
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        using Manager = winrt::TerminalApp::implementation::ContentManager;
+        const auto encode = [](const std::wstring_view text) {
+            using namespace winrt::Windows::Security::Cryptography;
+            return winrt::to_string(CryptographicBuffer::EncodeToBase64String(
+                CryptographicBuffer::ConvertStringToBinary(text, BinaryStringEncoding::Utf8)));
+        };
+        for (const auto management : { false, true })
+        {
+            auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+            const auto cleanup = wil::scope_exit([&]() { RunOnUIThread([&]() { page->ShutdownPanes(); page = nullptr; }); });
+            const auto directory = wil::ExpandEnvironmentStringsW<std::wstring>(L"%SystemRoot%");
+            std::vector<ActionAndArgs> savedActions;
+            winrt::guid profileId{};
+            for (const auto id : { L"11111111-2222-4333-8444-555555555555", L"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee" })
+            {
+                const auto connection = winrt::make_self<TestConnection>(winrt::guid{ Utils::CreateGuid() }, State::Connected);
+                winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
+                winrt::com_ptr<winrt::TerminalApp::implementation::Tab> tab;
+                const auto token = Resume::NewToken();
+                const auto initialized = std::make_shared<::details::Event>();
+                const auto parsed = std::make_shared<::details::Event>();
+                const auto resumeSender = std::make_shared<std::atomic<bool>>(false);
+                const auto legacySender = std::make_shared<std::atomic<bool>>(false);
+                TestOnUIThread([&]() {
+                    page->_settings.GlobalSettings().AgentSessionManagementEnabled(management);
+                    page->_settings.GlobalSettings().FirstWindowPreference(FirstWindowPreference::PersistedLayoutAndContent);
+                    page->_SyncNativeAgentStatusMode();
+                    const auto profile = page->_settings.ActiveProfiles().GetAt(0);
+                    profile.AgentProfileId(L"copilot");
+                    profile.ClearCommandline();
+                    profile.AgentProfileArguments(L"--yolo --autopilot --agent memory-assistant");
+                    profile.AgentProfileResumeArguments(L"--resume");
+                    profile.StartingDirectory(winrt::hstring{ directory });
+                    profileId = profile.Guid();
+                    // Production registers the launch's environment token before
+                    // content exists; CreateAgentCliCore claims that registration.
+                    const auto manager = winrt::get_self<Manager>(page->_manager);
+                    manager->RegisterCopilotResumeReports(*connection, L"CoPiLoT", token);
+                    NewTerminalArgs args;
+                    args.Profile(Utils::GuidToString(profileId));
+                    const auto pane = page->_MakePane(args, nullptr, *connection);
+                    control = pane->GetTerminalControl();
+                    const auto core = manager->TryLookupCore(control.ContentId()).Core();
+                    core.VtSequenceReceived([weakCore = winrt::make_weak(core), source = connection.as<winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection>(), resumeSender, legacySender](const winrt::Windows::Foundation::IInspectable& sender, const winrt::hstring& sequence) {
+                        if (std::wstring_view{ sequence }.starts_with(L"osc:7577;"))
+                        {
+                            resumeSender->store(sender == source);
+                        }
+                        else if (sequence == L"osc:777;sender-preservation")
+                        {
+                            legacySender->store(sender == weakCore.get());
+                        }
+                    });
+                    control.Initialized([initialized](auto&&, auto&&) { initialized->Set(); });
+                    control.VtSequenceReceived([parsed](auto&&, const winrt::hstring& sequence) {
+                        if (std::wstring_view{ sequence }.starts_with(L"osc:7577;"))
+                        {
+                            parsed->Set();
+                        }
+                    });
+                    tab = page->_GetTabImpl(page->_CreateNewTabFromPane(pane));
+                    tab->SuppressAgentPrewarm();
+                    VERIFY_IS_FALSE(page->_paneAgentSessions.contains(connection->SessionId()));
+                    VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Unknown,
+                                     winrt::get_self<Manager>(page->_manager)->AgentRestoreStateForContent(control.ContentId()).kind);
+                    page->UpdateLayout();
+                });
+                VERIFY_ARE_EQUAL(DWORD{ WAIT_OBJECT_0 }, WaitForSingleObject(initialized->m_handle, 10000));
+                const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+                const auto body = "pid=123:time=" + std::to_string(now) + ":argv=" + encode(L"copilot") + "," +
+                                  encode(std::wstring{ L"--resume=" } + id) + ":cwd=" + encode(directory);
+                const auto sequence = winrt::to_hstring("\x1b]7577;" + body + ":mac=" + Resume::Digest(body + ":" + token) + "\x1b\\");
+                const auto wire = std::u16string_view{ reinterpret_cast<const char16_t*>(sequence.data()), sequence.size() };
+                // ConPTY starts its reader before transitioning to Connected.
+                // Exercise that first report, split across actual parser reads.
+                connection->SetState(State::Connecting);
+                const std::u16string_view legacy{ u"\x1b]777;sender-preservation\x1b\\" };
+                connection->WriteInput({ legacy.data(), legacy.data() + legacy.size() });
+                connection->WriteInput({ wire.data(), wire.data() + 17 });
+                connection->WriteInput({ wire.data() + 17, wire.data() + wire.size() });
+                // Applied before UI dispatch, not by the page callback.
+                VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Exact,
+                                 winrt::get_self<Manager>(page->_manager)->AgentRestoreStateForContent(control.ContentId()).kind);
+                VERIFY_IS_TRUE(resumeSender->load());
+                VERIFY_IS_TRUE(legacySender->load());
+                VERIFY_ARE_EQUAL(DWORD{ WAIT_OBJECT_0 }, WaitForSingleObject(parsed->m_handle, 10000));
+                TestOnUIThread([&]() {
+                    const auto manager = winrt::get_self<Manager>(page->_manager);
+                    const auto identity = manager->AgentRestoreStateForContent(control.ContentId());
+                    VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Exact, identity.kind);
+                    VERIFY_ARE_EQUAL(std::wstring{ id }, identity.sessionId);
+                    VERIFY_ARE_EQUAL(winrt::hstring{ L"copilot" }, identity.providerId);
+                    // No hooks or session-management event injected the binding.
+                    VERIFY_IS_FALSE(page->_paneAgentSessions.contains(connection->SessionId()));
+                    const auto actions = page->_BuildPersistedTabActions(tab.get(), false);
+                    VERIFY_ARE_EQUAL(size_t{ 1 }, actions.size());
+                    const auto args = _getTerminalArgs(actions.front());
+                    VERIFY_ARE_EQUAL(winrt::hstring{ id }, args.NativeAgentSessionId());
+                    VERIFY_ARE_NOT_EQUAL(Utils::GuidToString(connection->SessionId()), args.NativeAgentSessionId());
+                    VERIFY_ARE_EQUAL(Utils::GuidToString(profileId), args.Profile());
+                    VERIFY_IS_TRUE(args.Commandline().empty());
+                    VERIFY_ARE_EQUAL(winrt::hstring{ directory }, args.StartingDirectory());
+                    savedActions.push_back(actions.front());
+                    if (page->_tabs.Size() == 2)
+                    {
+                        // A different tab's root cannot acquire this tab's
+                        // new report, even though the page contains both.
+                        NewTerminalArgs foreignArgs;
+                        foreignArgs.Profile(args.Profile());
+                        foreignArgs.SessionId(connection->SessionId());
+                        auto foreignActions = std::vector<ActionAndArgs>{ ActionAndArgs{ ShortcutAction::NewTab, NewTabArgs{ foreignArgs } } };
+                        page->_StampAgentResumeCommandlines(foreignActions, page->_GetTabImpl(page->_tabs.GetAt(0))->GetRootPane());
+                        VERIFY_IS_TRUE(foreignArgs.NativeAgentSessionId().empty());
+                    }
+
+                    // Report B must not append another selector/UUID to an
+                    // explicit profile launch A, nor append a bare UUID when
+                    // the configured resume selector is empty/unsupported.
+                    const auto profile = page->_settings.FindProfile(profileId);
+                    struct ConfiguredLaunch
+                    {
+                        const wchar_t* arguments;
+                        const wchar_t* resumeArguments;
+                    };
+                    const ConfiguredLaunch configuredLaunches[]{
+                        { L"--yolo --resume cccccccc-dddd-4eee-8fff-000000000000", L"--resume" },
+                        { L"--resume=cccccccc-dddd-4eee-8fff-000000000000", L"--resume" },
+                        { L"-r cccccccc-dddd-4eee-8fff-000000000000", L"--resume" },
+                        { L"--continue", L"--resume" },
+                        { L"--session-id cccccccc-dddd-4eee-8fff-000000000000", L"--resume" },
+                        { L"--yolo --autopilot --agent memory-assistant", L"" },
+                        { L"--yolo --autopilot --agent memory-assistant", L"--unsupported-resume" },
+                    };
+                    for (const auto& configured : configuredLaunches)
+                    {
+                        profile.AgentProfileArguments(configured.arguments);
+                        profile.AgentProfileResumeArguments(configured.resumeArguments);
+                        auto configuredActions = page->_BuildPersistedTabActions(tab.get(), false);
+                        VERIFY_IS_TRUE(_getTerminalArgs(configuredActions.front()).NativeAgentSessionId().empty());
+                        WindowLayout layout;
+                        layout.TabLayout(winrt::single_threaded_vector<ActionAndArgs>(std::move(configuredActions)));
+                        const auto saved = WindowLayout::FromJson(WindowLayout::ToJson(layout));
+                        const auto launchArgs = _getTerminalArgs(saved.TabLayout().GetAt(0));
+                        VERIFY_IS_TRUE(launchArgs.NativeAgentSessionId().empty());
+                        VERIFY_ARE_EQUAL(Utils::GuidToString(profileId), launchArgs.Profile());
+                        const auto restored = page->_MakePane(launchArgs, nullptr);
+                        const auto launch = restored->GetTerminalControl().Connection().as<winrt::Microsoft::Terminal::TerminalConnection::ConptyConnection>();
+                        VERIFY_ARE_EQUAL(winrt::hstring{ ::Microsoft::Terminal::AgentProfiles::Command(profile, true) }, launch.Commandline());
+                        restored->Close();
+
+                        // Declining this new report must not erase a saved
+                        // identity or replace an existing baseline page binding.
+                        auto priorActions = page->_BuildPersistedTabActions(tab.get(), false);
+                        const auto priorArgs = _getTerminalArgs(priorActions.front());
+                        constexpr auto priorId = L"cccccccc-dddd-4eee-8fff-000000000000";
+                        priorArgs.NativeAgentSessionId(priorId);
+                        const auto priorCommand = priorArgs.Commandline();
+                        page->_StampAgentResumeCommandlines(priorActions, tab->GetRootPane());
+                        VERIFY_ARE_EQUAL(winrt::hstring{ priorId }, priorArgs.NativeAgentSessionId());
+                        VERIFY_ARE_EQUAL(priorCommand, priorArgs.Commandline());
+                        page->_paneAgentSessions.insert_or_assign(connection->SessionId(), winrt::TerminalApp::implementation::TerminalPage::_PaneAgentSession{ priorId, L"copilot" });
+                        page->_StampAgentResumeCommandlines(priorActions, tab->GetRootPane());
+                        VERIFY_ARE_EQUAL(winrt::hstring{ priorId }, priorArgs.NativeAgentSessionId());
+                        VERIFY_ARE_EQUAL(winrt::hstring{ priorId }, page->_paneAgentSessions.at(connection->SessionId()).sessionId);
+                        page->_paneAgentSessions.erase(connection->SessionId());
+                    }
+                    profile.AgentProfileArguments(L"--yolo --autopilot --agent memory-assistant");
+                    profile.AgentProfileResumeArguments(L"-r");
+                    // The documented alias supports NEW reports too.
+                    const auto aliasActions = page->_BuildPersistedTabActions(tab.get(), false);
+                    VERIFY_ARE_EQUAL(winrt::hstring{ id }, _getTerminalArgs(aliasActions.front()).NativeAgentSessionId());
+                    // Explicit Resume-in-New-Tab baseline and prior intent
+                    // without any current report/page binding retain -r.
+                    for (const auto hasPageBinding : { false, true })
+                    {
+                        const auto paneId = winrt::guid{ Utils::CreateGuid() };
+                        constexpr auto priorId = L"cccccccc-dddd-4eee-8fff-000000000000";
+                        NewTerminalArgs priorArgs;
+                        priorArgs.Profile(Utils::GuidToString(profileId));
+                        priorArgs.SessionId(paneId);
+                        priorArgs.NativeAgentSessionId(priorId);
+                        if (hasPageBinding)
+                        {
+                            page->_paneAgentSessions.insert_or_assign(paneId, winrt::TerminalApp::implementation::TerminalPage::_PaneAgentSession{ priorId, L"copilot" });
+                        }
+                        auto priorActions = std::vector<ActionAndArgs>{ ActionAndArgs{ ShortcutAction::NewTab, NewTabArgs{ priorArgs } } };
+                        page->_StampAgentResumeCommandlines(priorActions, tab->GetRootPane());
+                        VERIFY_ARE_EQUAL(winrt::hstring{ priorId }, priorArgs.NativeAgentSessionId());
+                        WindowLayout layout;
+                        layout.TabLayout(winrt::single_threaded_vector<ActionAndArgs>(std::move(priorActions)));
+                        const auto saved = WindowLayout::FromJson(WindowLayout::ToJson(layout));
+                        const auto restored = page->_MakePane(_getTerminalArgs(saved.TabLayout().GetAt(0)), nullptr);
+                        const auto launch = restored->GetTerminalControl().Connection().as<winrt::Microsoft::Terminal::TerminalConnection::ConptyConnection>();
+                        VERIFY_ARE_EQUAL(winrt::hstring{ ::Microsoft::Terminal::AgentProfiles::ResumeCommand(profile, priorId, true) }, launch.Commandline());
+                        restored->Close();
+                        page->_paneAgentSessions.erase(paneId);
+                    }
+                    profile.AgentProfileResumeArguments(L"--resume");
+
+                    // A withdrawal beats older page/launch identities without
+                    // modifying runtime ownership or closing the connection.
+                    const auto ownerGeneration = manager->NativeAgentOwnerGenerationForContent(control.ContentId());
+                    const auto clearBody = "pid=123:time=" + std::to_string(now) + ":clear=1";
+                    const auto clear = winrt::to_hstring("\x1b]7577;" + clearBody + ":mac=" + Resume::Digest(clearBody + ":" + token) + "\x1b\\");
+                    for (const auto state : { State::Closing, State::Closed, State::Failed })
+                    {
+                        connection->SetState(state);
+                        manager->ReceiveCopilotResumeReport(control.ContentId(), *connection, clearBody + ":mac=" + Resume::Digest(clearBody + ":" + token));
+                        VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Exact, manager->AgentRestoreStateForContent(control.ContentId()).kind);
+                    }
+                    connection->SetState(State::Connected);
+                    connection->WriteInput({ reinterpret_cast<const char16_t*>(clear.data()), reinterpret_cast<const char16_t*>(clear.data() + clear.size()) });
+                    VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Withdrawn, manager->AgentRestoreStateForContent(control.ContentId()).kind);
+                    VERIFY_ARE_EQUAL(ownerGeneration, manager->NativeAgentOwnerGenerationForContent(control.ContentId()));
+                    VERIFY_ARE_EQUAL(State::Connected, connection->State());
+                    page->_paneAgentSessions.insert_or_assign(connection->SessionId(), winrt::TerminalApp::implementation::TerminalPage::_PaneAgentSession{ winrt::hstring{ id }, L"copilot" });
+                    NewTerminalArgs staleArgs;
+                    staleArgs.Profile(args.Profile());
+                    staleArgs.SessionId(connection->SessionId());
+                    staleArgs.NativeAgentSessionId(id);
+                    auto staleActions = std::vector<ActionAndArgs>{ ActionAndArgs{ ShortcutAction::NewTab, NewTabArgs{ staleArgs } } };
+                    page->_StampAgentResumeCommandlines(staleActions, tab->GetRootPane());
+                    VERIFY_IS_TRUE(_getTerminalArgs(staleActions.front()).NativeAgentSessionId().empty());
+                    page->_paneAgentSessions.erase(connection->SessionId());
+
+                    const auto replacement = winrt::make_self<TestConnection>(winrt::guid{ Utils::CreateGuid() }, State::Connected);
+                    const auto replacementToken = Resume::NewToken();
+                    manager->RegisterCopilotResumeReports(*replacement, L"copilot", replacementToken);
+                    manager->RestartNativeAgentConnectionTracking(control.ContentId(), *replacement);
+                    control.Connection(*replacement);
+                    manager->ReceiveCopilotResumeReport(control.ContentId(), *connection, winrt::to_string(std::wstring_view{ sequence }.substr(7, sequence.size() - 9)));
+                    VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Unknown, manager->AgentRestoreStateForContent(control.ContentId()).kind);
+                    const auto replacementBody = "pid=123:time=" +
+                                                 std::to_string(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()) +
+                                                 ":argv=" + encode(L"copilot") + "," + encode(std::wstring{ L"--resume=" } + id) + ":cwd=" + encode(directory);
+                    const auto replacementSequence = winrt::to_hstring("\x1b]7577;" + replacementBody + ":mac=" + Resume::Digest(replacementBody + ":" + replacementToken) + "\x1b\\");
+                    const auto replacementWire = std::u16string_view{ reinterpret_cast<const char16_t*>(replacementSequence.data()), replacementSequence.size() };
+                    // Replacement claims pending registration on actual parsed
+                    // output, not a direct call to the manager's receive method.
+                    replacement->WriteInput({ replacementWire.data(), replacementWire.data() + replacementWire.size() });
+                    VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Exact, manager->AgentRestoreStateForContent(control.ContentId()).kind);
+                    VERIFY_ARE_EQUAL(std::wstring{ id }, manager->AgentRestoreStateForContent(control.ContentId()).sessionId);
+                    VERIFY_ARE_EQUAL(winrt::hstring{ directory }, _getTerminalArgs(page->_BuildPersistedTabActions(tab.get(), false).front()).StartingDirectory());
+
+                    // Other providers cannot opt into the Copilot admission rule.
+                    const auto unsupported = winrt::make_self<TestConnection>(winrt::guid{ Utils::CreateGuid() }, State::Connected);
+                    manager->RegisterCopilotResumeReports(*unsupported, L"custom:qwen", replacementToken);
+                    manager->RestartNativeAgentConnectionTracking(control.ContentId(), *unsupported);
+                    control.Connection(*unsupported);
+                    unsupported->WriteInput({ replacementWire.data(), replacementWire.data() + replacementWire.size() });
+                    VERIFY_ARE_EQUAL(Manager::NativeAgentRestoreState::Kind::Unknown, manager->AgentRestoreStateForContent(control.ContentId()).kind);
+                });
+            }
+            TestOnUIThread([&]() {
+                WindowLayout layout;
+                layout.TabLayout(winrt::single_threaded_vector<ActionAndArgs>(std::move(savedActions)));
+                const auto restored = WindowLayout::FromJson(WindowLayout::ToJson(layout));
+                VERIFY_ARE_EQUAL(2u, restored.TabLayout().Size());
+                for (const auto& action : restored.TabLayout())
+                {
+                    const auto args = _getTerminalArgs(action);
+                    // Real restore factory, but do not Start a native process.
+                    const auto pane = page->_MakePane(args, nullptr);
+                    const auto connection = pane->GetTerminalControl().Connection().as<winrt::Microsoft::Terminal::TerminalConnection::ConptyConnection>();
+                    const std::wstring_view command{ connection.Commandline() };
+                    VERIFY_IS_TRUE(command.find(args.NativeAgentSessionId()) != std::wstring_view::npos);
+                    VERIFY_IS_TRUE(command.find(L"--resume") != std::wstring_view::npos);
+                    VERIFY_IS_TRUE(command.find(L"--yolo --autopilot --agent memory-assistant") != std::wstring_view::npos);
+                    VERIFY_IS_TRUE(command.find(L"--session-id") == std::wstring_view::npos);
+                    VERIFY_ARE_EQUAL(winrt::hstring{ directory }, connection.StartingDirectory());
+                    VERIFY_ARE_NOT_EQUAL(args.SessionId(), connection.SessionId());
+                    pane->Close();
+                }
+            });
+        }
     }
 
     void TabTests::AgentPaneRestoreRecordRoundTrips()
@@ -5618,7 +5953,14 @@ namespace TerminalAppLocalTests
             actions.emplace_back(ShortcutAction::NewTab, NewTabArgs{ unbound });
             VERIFY_ARE_EQUAL(2u, static_cast<unsigned int>(page->_paneAgentSessions.size()));
 
-            page->_StampAgentResumeCommandlines(actions);
+            for (size_t i = 0; i < actions.size(); ++i)
+            {
+                // This synthetic batch spans two tabs; production passes each
+                // tab's actions and root together.
+                auto paneActions = std::vector<ActionAndArgs>{ actions[i] };
+                const auto root = i < launchCommands.size() ? page->_GetTabImpl(page->_tabs.GetAt(static_cast<uint32_t>(i)))->GetRootPane() : nullptr;
+                page->_StampAgentResumeCommandlines(paneActions, root);
+            }
             WindowLayout layout{};
             layout.TabLayout(winrt::single_threaded_vector<ActionAndArgs>(std::move(actions)));
             const auto saved = WindowLayout::FromJson(WindowLayout::ToJson(layout)).TabLayout();
@@ -8198,6 +8540,7 @@ namespace TerminalAppLocalTests
             page->_SetVerticalRailVisibility(true);
             const auto firstTabItem = page->_tabs.GetAt(0).TabViewItem();
             VERIFY_IS_NOT_NULL(firstTabItem.ContextFlyout());
+            const auto contextMenu = firstTabItem.ContextFlyout();
 
             page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
 
@@ -8227,7 +8570,8 @@ namespace TerminalAppLocalTests
             VERIFY_IS_FALSE(tabStrip->ItemsList().AllowDrop());
             VERIFY_IS_FALSE(tabStrip->ItemsList().CanDragItems());
             VERIFY_IS_FALSE(tabStrip->ItemsList().CanReorderItems());
-            VERIFY_IS_NULL(firstTabItem.ContextFlyout());
+            VERIFY_IS_TRUE(firstTabItem.ContextFlyout() == contextMenu);
+            VERIFY_IS_TRUE(tabStrip->DisplayItemAt(0).ContextFlyout() == contextMenu);
             VERIFY_ARE_EQUAL(46.0, page->VerticalRailColumn().Width().Value);
             VERIFY_ARE_EQUAL(Visibility::Collapsed, page->_verticalRailSplitter.Visibility());
             VERIFY_IS_FALSE(page->_verticalRailSplitter.IsHitTestVisible());
@@ -8243,13 +8587,21 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(tabStrip->SearchTabsButton().IsHitTestVisible());
             VERIFY_ARE_EQUAL(Visibility::Visible, tabStrip->FilterTabsButton().Visibility());
             VERIFY_IS_TRUE(tabStrip->FilterTabsButton().IsHitTestVisible());
-            VERIFY_IS_TRUE(tabStrip->ItemsList().AllowDrop());
-            VERIFY_ARE_EQUAL(page->CanDragDrop(), tabStrip->ItemsList().CanDragItems());
-            VERIFY_ARE_EQUAL(page->CanDragDrop(), tabStrip->ItemsList().CanReorderItems());
+            VERIFY_IS_FALSE(tabStrip->ItemsList().AllowDrop());
+            VERIFY_IS_FALSE(tabStrip->ItemsList().CanDragItems());
+            VERIFY_IS_FALSE(tabStrip->ItemsList().CanReorderItems());
             VERIFY_IS_NOT_NULL(firstTabItem.ContextFlyout());
             VERIFY_ARE_EQUAL(333.0, page->VerticalRailColumn().Width().Value);
             VERIFY_ARE_EQUAL(Visibility::Visible, page->_verticalRailSplitter.Visibility());
             VERIFY_IS_TRUE(page->_verticalRailSplitter.IsHitTestVisible());
+
+            tabStrip->SearchTabsButton().IsChecked(false);
+            tabStrip->OnSearchToggleClick(nullptr, nullptr);
+            VERIFY_IS_FALSE(page->_tabSearchActive);
+            VERIFY_IS_FALSE(page->_tabStrip.SearchActive());
+            VERIFY_IS_TRUE(tabStrip->ItemsList().AllowDrop());
+            VERIFY_ARE_EQUAL(page->CanDragDrop(), tabStrip->ItemsList().CanDragItems());
+            VERIFY_ARE_EQUAL(page->CanDragDrop(), tabStrip->ItemsList().CanReorderItems());
 
             page->_tabFilterMode = winrt::TerminalApp::TabStripFilterMode::AgentsOnly;
             page->_ApplyTabListProjection();
@@ -8262,6 +8614,487 @@ namespace TerminalAppLocalTests
             VERIFY_IS_FALSE(tabStrip->ItemsList().CanDragItems());
             VERIFY_IS_FALSE(tabStrip->ItemsList().CanReorderItems());
         });
+    }
+
+    void TabTests::CollapsedTabContextMenuPreservesStructureAndGatesActions()
+    {
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            const auto menu = tab->TabViewItem().ContextFlyout().as<MenuFlyout>();
+            MenuFlyoutItem futureAction;
+            MenuFlyoutItem unavailableFutureAction;
+            unavailableFutureAction.IsEnabled(false);
+            menu.Items().Append(futureAction);
+            menu.Items().Append(unavailableFutureAction);
+            const auto cleanup = wil::scope_exit([&]() {
+                menu.Items().RemoveAtEnd();
+                menu.Items().RemoveAtEnd();
+            });
+            struct ItemState
+            {
+                MenuFlyoutItemBase item;
+                winrt::hstring text;
+                Visibility visibility;
+                bool enabled;
+            };
+            std::vector<ItemState> original;
+            const auto capture = [&](const auto& self, const auto& items) -> void {
+                for (const auto& item : items)
+                {
+                    if (const auto action = item.template try_as<MenuFlyoutItem>())
+                    {
+                        original.push_back({ item, action.Text(), item.Visibility(), item.IsEnabled() });
+                    }
+                    else if (const auto group = item.template try_as<MenuFlyoutSubItem>())
+                    {
+                        original.push_back({ item, group.Text(), item.Visibility(), item.IsEnabled() });
+                        self(self, group.Items());
+                    }
+                    else
+                    {
+                        original.push_back({ item, {}, item.Visibility(), item.IsEnabled() });
+                    }
+                }
+            };
+            capture(capture, menu.Items());
+            const auto color = menu.Items().GetAt(2);
+            const auto allowed = [&](const auto& item) {
+                return item == color || item == tab->_duplicateTabMenuItem ||
+                       item == tab->_splitTabMenuItem || item == tab->_exportTabMenuItem ||
+                       item == tab->_findMenuItem || item == tab->_switchTabLayoutMenuItem;
+            };
+            page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
+            std::vector<MenuFlyoutItemBase> collapsed;
+            const auto flatten = [&](const auto& self, const auto& items) -> void {
+                for (const auto& item : items)
+                {
+                    collapsed.push_back(item);
+                    if (const auto group = item.template try_as<MenuFlyoutSubItem>())
+                    {
+                        self(self, group.Items());
+                    }
+                }
+            };
+            flatten(flatten, menu.Items());
+            VERIFY_ARE_EQUAL(original.size(), collapsed.size());
+            for (size_t i = 0; i < original.size(); ++i)
+            {
+                const ItemState& before = original[i];
+                VERIFY_IS_TRUE(before.item == collapsed[i]);
+                VERIFY_ARE_EQUAL(before.visibility, before.item.Visibility());
+                if (const auto action = before.item.template try_as<MenuFlyoutItem>())
+                {
+                    VERIFY_ARE_EQUAL(before.text, action.Text());
+                    VERIFY_ARE_EQUAL(before.enabled && allowed(before.item), action.IsEnabled());
+                }
+                else if (const auto group = before.item.template try_as<MenuFlyoutSubItem>())
+                {
+                    VERIFY_ARE_EQUAL(before.text, group.Text());
+                    VERIFY_IS_FALSE(group.IsEnabled());
+                }
+            }
+            VERIFY_IS_FALSE(futureAction.IsEnabled());
+            VERIFY_IS_FALSE(unavailableFutureAction.IsEnabled());
+            page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
+            for (const auto& before : original)
+            {
+                VERIFY_ARE_EQUAL(before.enabled, before.item.IsEnabled());
+            }
+        });
+    }
+
+    void TabTests::CollapsedTabContextMenuTracksContextAndRestores()
+    {
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            const auto menu = tab->TabViewItem().ContextFlyout();
+            const auto activePane = tab->_activePane;
+            for (const auto round : { 0, 1 })
+            {
+                static_cast<void>(round);
+                tab->SetTabPointerInteractionRestricted(true);
+                tab->_activePane = nullptr;
+                tab->_UpdateMenuItemStates();
+                VERIFY_IS_FALSE(tab->_duplicateTabMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_splitTabMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_exportTabMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_findMenuItem.IsEnabled());
+                tab->UpdateTabViewIndex(0, 3, 0);
+                tab->SetVisibleMoveTargets(std::pair{ true, true });
+                tab->SetTabListPositionOperationsRestricted(false, false);
+                tab->_UpdateKeepRunningMenuItem();
+                VERIFY_IS_FALSE(tab->_keepRunningMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_pinMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_moveLeftMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_moveRightMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_closeOtherTabsMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_closeTabsAfterMenuItem.IsEnabled());
+                tab->SetTabPointerInteractionRestricted(false);
+                VERIFY_IS_FALSE(tab->_findMenuItem.IsEnabled());
+                VERIFY_IS_TRUE(tab->_moveLeftMenuItem.IsEnabled());
+                VERIFY_IS_TRUE(tab->_moveRightMenuItem.IsEnabled());
+                VERIFY_IS_TRUE(tab->_closeOtherTabsMenuItem.IsEnabled());
+                tab->_activePane = activePane;
+                tab->_UpdateMenuItemStates();
+                VERIFY_IS_TRUE(tab->_findMenuItem.IsEnabled());
+                tab->SetTabPointerInteractionRestricted(true);
+                VERIFY_IS_TRUE(tab->_findMenuItem.IsEnabled());
+                VERIFY_IS_FALSE(tab->_restartConnectionMenuItem.IsEnabled());
+                tab->SetVerticalTabLayout(false);
+                tab->SetTabPointerInteractionRestricted(false);
+                VERIFY_IS_FALSE(tab->_pinMenuItem.IsEnabled());
+                VERIFY_ARE_EQUAL(Visibility::Collapsed, tab->_pinMenuItem.Visibility());
+                VERIFY_IS_TRUE(tab->_restartConnectionMenuItem.IsEnabled());
+                VERIFY_IS_TRUE(tab->TabViewItem().ContextFlyout() == menu);
+                tab->SetVerticalTabLayout(true);
+            }
+        });
+    }
+
+    void TabTests::CollapsedTabDuplicateUsesOwningTab()
+    {
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto owner = page->_GetFocusedTabImpl();
+            owner->SetTabText(L"Context owner");
+            page->_DuplicateFocusedTab();
+            const auto selected = page->_GetFocusedTabImpl();
+            selected->SetTabText(L"Selected tab");
+            page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == selected);
+            const Automation::Peers::MenuFlyoutItemAutomationPeer peer{ owner->_duplicateTabMenuItem };
+            peer.GetPattern(Automation::Peers::PatternInterface::Invoke).as<Automation::Provider::IInvokeProvider>().Invoke();
+            VERIFY_ARE_EQUAL(3u, page->_tabs.Size());
+            VERIFY_ARE_EQUAL(winrt::hstring{ L"Context owner" }, page->_GetFocusedTabImpl()->GetTabText());
+            ActionEventArgs args;
+            page->_HandleDuplicateTab(nullptr, args);
+            VERIFY_ARE_EQUAL(4u, page->_tabs.Size());
+            VERIFY_ARE_EQUAL(winrt::hstring{ L"Context owner" }, page->_GetFocusedTabImpl()->GetTabText());
+        });
+    }
+
+    void TabTests::CollapsedTabColorPickerKeepsRailAndOwner()
+    {
+        bool physicalInput = false;
+        RuntimeParameters::TryGetValue(L"ColorPickerPhysicalInput", physicalInput);
+        VERIFY_ARE_EQUAL(winrt::hstring{ L"WindowsTerminal.TestHost" }, winrt::Windows::ApplicationModel::Package::Current().Id().Name());
+        const auto settingsPath = std::filesystem::path{ std::wstring_view{ CascadiaSettings::SettingsPath() } };
+        VERIFY_ARE_EQUAL(std::filesystem::path{ std::wstring_view{ winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path() } }, settingsPath.parent_path());
+        const auto hadSettings = std::filesystem::exists(settingsPath);
+        const auto originalSettings = til::io::read_file_as_utf8_string_if_exists(settingsPath);
+        const auto restoreSettings = wil::scope_exit([&]() {
+            if (hadSettings)
+            {
+                std::ofstream file{ settingsPath, std::ios::binary | std::ios::trunc };
+                file << originalSettings;
+                VERIFY_IS_TRUE(file.good());
+            }
+            else
+            {
+                std::filesystem::remove(settingsPath);
+            }
+        });
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        const auto connection = winrt::make_self<TestConnection>(
+            winrt::guid{}, winrt::Microsoft::Terminal::TerminalConnection::ConnectionState::Connected);
+        auto page = _commonSetup(*connection, host, std::nullopt, true);
+        winrt::com_ptr<winrt::TerminalApp::implementation::Tab> owner;
+        winrt::com_ptr<winrt::TerminalApp::implementation::Tab> selected;
+        winrt::TerminalApp::ColorPickupFlyout picker{ nullptr };
+        winrt::event_token collapseToken{}, selectionToken{}, layoutToken{}, openedToken{}, closedToken{};
+        uint32_t collapseRequests = 0;
+        uint32_t selectionChanges = 0;
+        bool layoutChanged = false;
+        double railWidth = 0;
+        std::string collapsedSettings;
+        ::details::Event pickerOpened;
+        ::details::Event pickerClosed;
+        uint32_t inputStep = 0;
+        const auto requestInput = [&](const wchar_t* action) {
+            Automation::AutomationProperties::SetItemStatus(page->_tabStrip, winrt::to_hstring(++inputStep) + L":" + action);
+        };
+        const auto cleanup = wil::scope_exit([&]() {
+            RunOnUIThread([&]() {
+                if (picker)
+                {
+                    picker.Opened(openedToken);
+                    picker.Closed(closedToken);
+                    picker.Hide();
+                }
+                page->_tabStrip.RailCollapseRequested(collapseToken);
+                page->_tabStrip.SelectionChanged(selectionToken);
+                page->LayoutUpdated(layoutToken);
+                Window::Current().Content(nullptr);
+                page = nullptr;
+                owner = nullptr;
+                selected = nullptr;
+            });
+        });
+        TestOnUIThread([&]() {
+            owner = page->_GetFocusedTabImpl();
+            const auto other = page->_CreateNewTabFromPane(std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            selected = page->_GetTabImpl(other);
+            page->_UpdatedSelectedTab(other);
+            page->_OnVerticalRailCollapseRequested(nullptr, nullptr);
+            host.UpdateLayout();
+            VERIFY_IS_TRUE(page->_isVerticalRailCollapsed);
+            railWidth = page->_tabStrip.ActualWidth();
+            VERIFY_IS_TRUE(railWidth > 0);
+            collapsedSettings = til::io::read_file_as_utf8_string_if_exists(settingsPath);
+            picker = winrt::make<winrt::TerminalApp::implementation::ColorPickupFlyout>();
+            page->_tabColorPicker = picker;
+            openedToken = picker.Opened([&](auto&&, auto&&) { pickerOpened.Set(); });
+            closedToken = picker.Closed([&](auto&&, auto&&) { pickerClosed.Set(); });
+            collapseToken = page->_tabStrip.RailCollapseRequested([&](auto&&, auto&&) { ++collapseRequests; });
+            selectionToken = page->_tabStrip.SelectionChanged([&](auto&&, auto&&) { ++selectionChanges; });
+            layoutToken = page->LayoutUpdated([&](auto&&, auto&&) {
+                layoutChanged = layoutChanged || !page->_isVerticalRailCollapsed ||
+                                page->_tabStrip.ActualWidth() != railWidth;
+            });
+            Automation::AutomationProperties::SetAutomationId(page->_tabStrip, L"ColorPickerFixture");
+        });
+        const auto verifyStable = [&]() {
+            VERIFY_ARE_EQUAL(0u, collapseRequests);
+            VERIFY_ARE_EQUAL(0u, selectionChanges);
+            VERIFY_IS_FALSE(layoutChanged);
+            VERIFY_IS_TRUE(page->_isVerticalRailCollapsed);
+            VERIFY_IS_TRUE(page->_tabStrip.IsRailCollapsed());
+            VERIFY_ARE_EQUAL(railWidth, page->_tabStrip.ActualWidth());
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == selected);
+            VERIFY_IS_TRUE(page->_settings.GlobalSettings().SidebarCollapsed());
+            VERIFY_ARE_EQUAL(collapsedSettings, til::io::read_file_as_utf8_string_if_exists(settingsPath));
+        };
+        const auto open = [&](const winrt::com_ptr<winrt::TerminalApp::implementation::Tab>& target) {
+            ResetEvent(pickerOpened.m_handle);
+            ResetEvent(pickerClosed.m_handle);
+            ::details::Event menuOpened;
+            ::details::Event menuClosed;
+            MenuFlyout menu{ nullptr };
+            FrameworkElement anchor{ nullptr };
+            winrt::event_token menuOpenedToken{}, menuClosedToken{};
+            const auto revoke = wil::scope_exit([&]() {
+                RunOnUIThread([&]() {
+                    if (menu)
+                    {
+                        menu.Opened(menuOpenedToken);
+                        menu.Closed(menuClosedToken);
+                        menu.Hide();
+                    }
+                });
+            });
+            TestOnUIThread([&]() {
+                anchor = _sidebarProgressRoot(page->_tabStrip, target->TabViewItem()).FindName(L"TabHeaderGrid").as<FrameworkElement>();
+                VERIFY_IS_TRUE(anchor.IsLoaded());
+                VERIFY_IS_TRUE(anchor.ActualWidth() > 0 && anchor.ActualHeight() > 0);
+                menu = target->TabViewItem().ContextFlyout().as<MenuFlyout>();
+                menuOpenedToken = menu.Opened([&](auto&&, auto&&) { menuOpened.Set(); });
+                menuClosedToken = menu.Closed([&](auto&&, auto&&) { menuClosed.Set(); });
+                if (physicalInput)
+                {
+                    const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
+                    for (const auto& tab : { owner, selected })
+                    {
+                        const auto container = strip->ItemsList().ContainerFromItem(strip->DisplayItemForTab(tab->TabViewItem()));
+                        Automation::AutomationProperties::SetAutomationId(container.as<DependencyObject>(), tab == target ? L"ColorPickerTarget" : L"");
+                    }
+                    requestInput(L"open-menu");
+                }
+                else
+                {
+                    menu.ShowAt(anchor);
+                }
+            });
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(menuOpened.m_handle, 10000));
+            TestOnUIThread([&]() {
+                if (physicalInput)
+                {
+                    requestInput(L"invoke-color");
+                }
+                else
+                {
+                    const Automation::Peers::MenuFlyoutItemAutomationPeer peer{ target->_chooseColorMenuItem };
+                    peer.GetPattern(Automation::Peers::PatternInterface::Invoke).as<Automation::Provider::IInvokeProvider>().Invoke();
+                }
+            });
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(menuClosed.m_handle, 10000));
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(pickerOpened.m_handle, 10000));
+            TestOnUIThread([&]() {
+                verifyStable();
+                VERIFY_IS_TRUE(picker.Target() == anchor);
+                VERIFY_IS_TRUE(target->_tabColorPickup == picker);
+                VERIFY_IS_TRUE(picker.Content().as<FrameworkElement>().IsLoaded());
+            });
+        };
+        const auto invoke = [](const Button& button) {
+            const Automation::Peers::ButtonAutomationPeer peer{ button };
+            peer.GetPattern(Automation::Peers::PatternInterface::Invoke).as<Automation::Provider::IInvokeProvider>().Invoke();
+        };
+        const auto waitClosed = [&]() {
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(pickerClosed.m_handle, 10000));
+            TestOnUIThread([&]() {
+                verifyStable();
+                VERIFY_IS_NULL(owner->_tabColorPickup);
+                VERIFY_IS_NULL(selected->_tabColorPickup);
+            });
+        };
+        open(owner);
+        TestOnUIThread([&]() {
+            if (physicalInput)
+            {
+                requestInput(L"preset");
+            }
+            else
+            {
+                const auto colors = picker.Content().as<StackPanel>().Children().GetAt(0).as<StackPanel>().Children().GetAt(0).as<Grid>().Children().GetAt(0).as<VariableSizedWrapGrid>();
+                invoke(colors.Children().GetAt(0).as<Button>());
+            }
+        });
+        waitClosed();
+        TestOnUIThread([&]() {
+            VERIFY_IS_TRUE(owner->_runtimeTabColor == winrt::Windows::UI::Colors::Crimson());
+            VERIFY_IS_FALSE(selected->_runtimeTabColor.has_value());
+        });
+        open(selected);
+        TestOnUIThread([&]() {
+            if (physicalInput)
+            {
+                requestInput(L"custom");
+            }
+            else
+            {
+                const auto content = picker.Content().as<FrameworkElement>();
+                const auto custom = content.FindName(L"CustomColorButton").as<Primitives::ToggleButton>();
+                const Automation::Peers::ToggleButtonAutomationPeer peer{ custom };
+                peer.GetPattern(Automation::Peers::PatternInterface::Toggle).as<Automation::Provider::IToggleProvider>().Toggle();
+                content.FindName(L"customColorPicker").as<winrt::MUX::Controls::ColorPicker>().Color(winrt::Windows::UI::Colors::DodgerBlue());
+                invoke(content.FindName(L"OkButton").as<Button>());
+            }
+        });
+        waitClosed();
+        TestOnUIThread([&]() {
+            VERIFY_IS_TRUE(selected->_runtimeTabColor == winrt::Windows::UI::Colors::DodgerBlue());
+            VERIFY_IS_TRUE(owner->_runtimeTabColor == winrt::Windows::UI::Colors::Crimson());
+        });
+        open(owner);
+        TestOnUIThread([&]() {
+            if (physicalInput)
+            {
+                requestInput(L"clear");
+            }
+            else
+            {
+                invoke(picker.Content().as<FrameworkElement>().FindName(L"ClearColorButton").as<Button>());
+            }
+        });
+        waitClosed();
+        TestOnUIThread([&]() {
+            VERIFY_IS_FALSE(owner->_runtimeTabColor.has_value());
+            VERIFY_IS_TRUE(selected->_runtimeTabColor == winrt::Windows::UI::Colors::DodgerBlue());
+        });
+        open(owner);
+        TestOnUIThread([&]() {
+            if (physicalInput)
+            {
+                requestInput(L"dismiss");
+            }
+            else
+            {
+                picker.Hide();
+            }
+        });
+        waitClosed();
+        open(owner);
+        TestOnUIThread([&]() {
+            if (physicalInput)
+            {
+                requestInput(L"light-dismiss");
+            }
+            else
+            {
+                picker.Hide();
+            }
+        });
+        waitClosed();
+    }
+
+    void TabTests::CollapsedTabColorPickerRejectsUnavailableOwner()
+    {
+        const auto connection = winrt::make_self<TestConnection>(
+            winrt::guid{}, winrt::Microsoft::Terminal::TerminalConnection::ConnectionState::Connected);
+        auto page = _commonSetup(*connection, nullptr, std::nullopt, true);
+        const auto cleanup = wil::scope_exit([&]() {
+            RunOnUIThread([&]() { page = nullptr; });
+        });
+        TestOnUIThread([&]() {
+            const auto owner = page->_GetFocusedTabImpl();
+            page->_isVerticalRailCollapsed = true;
+            page->_tabStrip.IsRailCollapsed(true);
+            uint32_t collapseRequests = 0;
+            const auto observer = page->_tabStrip.RailCollapseRequested(winrt::auto_revoke, [&](auto&&, auto&&) { ++collapseRequests; });
+            ActionEventArgs args;
+            page->_HandleOpenTabColorPicker(owner.as<winrt::Windows::Foundation::IInspectable>(), args);
+            VERIFY_IS_FALSE(args.Handled());
+            VERIFY_ARE_EQUAL(0u, collapseRequests);
+            VERIFY_IS_TRUE(page->_isVerticalRailCollapsed);
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == owner);
+            VERIFY_IS_NULL(page->_tabColorPicker);
+            VERIFY_IS_NULL(owner->_tabColorPickup);
+
+            const auto removed = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            ActionEventArgs removedArgs;
+            page->_HandleOpenTabColorPicker(removed.as<winrt::Windows::Foundation::IInspectable>(), removedArgs);
+            VERIFY_IS_FALSE(removedArgs.Handled());
+            VERIFY_IS_NULL(page->_tabColorPicker);
+            VERIFY_IS_NULL(removed->_tabColorPickup);
+        });
+    }
+
+    void TabTests::TabColorPickerPreservesLayoutAnchors()
+    {
+        for (const auto vertical : { false, true })
+        {
+            Grid host{ nullptr };
+            TestOnUIThread([&]() { host = Grid{}; });
+            const auto connection = winrt::make_self<TestConnection>(
+                winrt::guid{}, winrt::Microsoft::Terminal::TerminalConnection::ConnectionState::Connected);
+            auto page = _commonSetup(*connection, host, std::nullopt, vertical);
+            ::details::Event opened;
+            ::details::Event closed;
+            winrt::event_token openedToken{}, closedToken{};
+            const auto cleanup = wil::scope_exit([&]() {
+                RunOnUIThread([&]() {
+                    if (page->_tabColorPicker)
+                    {
+                        page->_tabColorPicker.Opened(openedToken);
+                        page->_tabColorPicker.Closed(closedToken);
+                        page->_tabColorPicker.Hide();
+                    }
+                    Window::Current().Content(nullptr);
+                    page = nullptr;
+                });
+            });
+            TestOnUIThread([&]() {
+                host.UpdateLayout();
+                const auto tab = page->_GetFocusedTabImpl();
+                const auto expected = tab->_HeaderControl();
+                VERIFY_IS_NOT_NULL(expected);
+                page->_tabColorPicker = winrt::make<winrt::TerminalApp::implementation::ColorPickupFlyout>();
+                openedToken = page->_tabColorPicker.Opened([&](auto&&, auto&&) { opened.Set(); });
+                closedToken = page->_tabColorPicker.Closed([&](auto&&, auto&&) { closed.Set(); });
+                ActionEventArgs args;
+                page->_HandleOpenTabColorPicker(tab.as<winrt::Windows::Foundation::IInspectable>(), args);
+                VERIFY_IS_TRUE(args.Handled());
+                VERIFY_IS_TRUE(page->_tabColorPicker.Target() == expected);
+                VERIFY_IS_FALSE(page->_isVerticalRailCollapsed);
+            });
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(opened.m_handle, 10000));
+            TestOnUIThread([&]() { page->_tabColorPicker.Hide(); });
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(closed.m_handle, 10000));
+        }
     }
 
     void TabTests::VerticalNewTabTouchKeepsActionsSeparate()
@@ -9405,7 +10238,6 @@ namespace TerminalAppLocalTests
                             L"C:\\Agent Tools\\" + std::wstring{ agent } + (batch ? L".cmd" : L".exe"),
                             agent,
                             L"model with spaces",
-                            L"plan",
                             L"--resume old-session");
                     }
                     NewTerminalArgs args;
@@ -10214,12 +11046,13 @@ namespace TerminalAppLocalTests
             const auto copy = settings.DuplicateProfile(profile);
             VERIFY_ARE_EQUAL(profile.AgentProfileId(), copy.AgentProfileId());
             VERIFY_ARE_EQUAL(profile.AgentProfileModel(), copy.AgentProfileModel());
-            VERIFY_ARE_EQUAL(profile.AgentProfilePermissionMode(), copy.AgentProfilePermissionMode());
             VERIFY_ARE_EQUAL(profile.AgentProfileArguments(), copy.AgentProfileArguments());
             VERIFY_ARE_EQUAL(profile.AgentProfileResumeArguments(), copy.AgentProfileResumeArguments());
             VERIFY_ARE_EQUAL(profile.DefaultSplitProfile(), copy.DefaultSplitProfile());
             VERIFY_IS_FALSE(copy.HasCommandline());
-            VERIFY_IS_TRUE(winrt::Microsoft::Terminal::Settings::TerminalSettings::CreateWithProfile(settings, copy).DefaultSettings()->UsesManagedAgentCommand());
+            const auto copiedSettings = winrt::Microsoft::Terminal::Settings::TerminalSettings::CreateWithProfile(settings, copy).DefaultSettings();
+            VERIFY_IS_TRUE(copiedSettings->UsesManagedAgentCommand());
+            VERIFY_IS_TRUE(std::wstring_view{ copiedSettings->Commandline() }.find(L"--permission-mode") == std::wstring_view::npos);
             const winrt::hstring edited{ L"claude --model handwritten --custom-option" };
             profile.Commandline(edited);
             const auto editedCopy = settings.DuplicateProfile(profile);
@@ -13680,8 +14513,15 @@ namespace TerminalAppLocalTests
             winrt::guid{ L"64111111-2222-3333-4444-555555555555" }, State::Connected);
         const auto second = winrt::make_self<TestConnection>(
             winrt::guid{ L"64211111-2222-3333-4444-555555555555" }, State::Connected);
-        auto page = _commonSetup(*first, nullptr, std::nullopt, true);
-        const auto cleanup = wil::scope_exit([&]() { RunOnUIThread([&]() { page = nullptr; }); });
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        auto page = _commonSetup(*first, host, std::nullopt, true);
+        const auto cleanup = wil::scope_exit([&]() {
+            RunOnUIThread([&]() {
+                host.Children().Clear();
+                page = nullptr;
+            });
+        });
         TestOnUIThread([&]() {
             const auto owner = page->_GetFocusedTabImpl();
             const auto control = owner->GetActiveTerminalControl();
@@ -13704,6 +14544,11 @@ namespace TerminalAppLocalTests
             VERIFY_ARE_EQUAL(std::string{ "Complete" }, report("completion-session", 4000, "Idle"));
 
             owner->Focus(FocusState::Programmatic);
+            VERIFY_IS_TRUE(owner->IsFocused());
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() != owner);
+            VERIFY_ARE_EQUAL(std::string{ "Complete" }, report("completion-session", 4001, "Idle"));
+            VERIFY_IS_TRUE(page->_SelectTab(0));
+            page->UpdateLayout();
             VERIFY_ARE_EQUAL(std::string{ "Idle" }, page->_BuildRichTabFirstPartyFields(control).at("agentStatusId"));
             VERIFY_IS_FALSE(owner->_tabStatus.BellIndicator());
             VERIFY_ARE_EQUAL(std::string{ "Idle" }, report("completion-session", 5000, "Idle"));
@@ -13716,6 +14561,7 @@ namespace TerminalAppLocalTests
             const auto split = winrt::make_self<TestConnection>(
                 winrt::guid{ L"64311111-2222-3333-4444-555555555555" }, State::Connected);
             VERIFY_IS_TRUE(page->_SplitPane(owner, SplitDirection::Right, 0.5f, page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *split)));
+            owner->Focus(FocusState::Unfocused);
             VERIFY_ARE_EQUAL(std::string{ "Complete" }, page->_BuildRichTabFirstPartyFields(control).at("agentStatusId"));
             const auto splitId = winrt::to_string(::Microsoft::Console::Utils::GuidToPlainString(split->SessionId()));
             VERIFY_IS_TRUE(page->_ApplyAgentSessionStatusDelta("split-session", splitId, "copilot", 1000, "Working"));
@@ -13743,13 +14589,112 @@ namespace TerminalAppLocalTests
         });
     }
 
+    void TabTests::SessionCompletionClosingSelectedTabAcknowledgesReplacement()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        for (const bool verticalLayout : { false, true })
+        {
+            Log::Comment(verticalLayout ? L"Close into unread MRU owner: vertical tabs." : L"Close into unread MRU owner: horizontal tabs.");
+            Grid host{ nullptr };
+            TestOnUIThread([&]() { host = Grid{}; });
+            const auto background = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+            const auto otherBackground = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+            const auto foreground = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+            auto page = _commonSetup(*background, host, std::nullopt, verticalLayout);
+            const auto session = verticalLayout ? "close-vertical-session" : "close-horizontal-session";
+            const auto paneId = winrt::to_string(::Microsoft::Console::Utils::GuidToPlainString(background->SessionId()));
+            winrt::com_ptr<winrt::TerminalApp::implementation::Tab> replacement;
+            winrt::com_ptr<winrt::TerminalApp::implementation::Tab> closing;
+            winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
+            const auto cleanup = wil::scope_exit([&]() {
+                LOG_IF_FAILED(RunOnUIThread([&]() {
+                    host.Children().Clear();
+                    control = nullptr;
+                    closing = nullptr;
+                    replacement = nullptr;
+                    page = nullptr;
+                }));
+            });
+            const auto otherInitialized = std::make_shared<::details::Event>();
+            TestOnUIThread([&]() {
+                replacement = page->_GetFocusedTabImpl();
+                control = replacement->GetActiveTerminalControl();
+                const auto pane = page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *otherBackground);
+                pane->GetTerminalControl().Initialized([otherInitialized](auto&&, auto&&) { otherInitialized->Set(); });
+                const auto other = page->_CreateNewTabFromPane(pane);
+                VERIFY_IS_NOT_NULL(other);
+                page->_GetTabImpl(other)->SuppressAgentPrewarm();
+                page->UpdateLayout();
+            });
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(otherInitialized->m_handle, 10000));
+
+            const auto foregroundInitialized = std::make_shared<::details::Event>();
+            TestOnUIThread([&]() {
+                const auto pane = page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *foreground);
+                pane->GetTerminalControl().Initialized([foregroundInitialized](auto&&, auto&&) { foregroundInitialized->Set(); });
+                const auto other = page->_CreateNewTabFromPane(pane);
+                VERIFY_IS_NOT_NULL(other);
+                closing = page->_GetTabImpl(other);
+                closing->SuppressAgentPrewarm();
+                page->UpdateLayout();
+                VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == closing);
+                VERIFY_IS_FALSE(replacement->IsFocused());
+            });
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(foregroundInitialized->m_handle, 10000));
+
+            const std::u16string completed{ u"\x1b]7501;state=done\x1b\\\x1b]7501;state=idle\x1b\\" };
+            TestOnUIThread([&]() {
+                page->_SelectTab(0);
+                page->_SelectTab(2);
+                VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == closing);
+                VERIFY_IS_TRUE(page->_mruTabs.GetAt(1) == *replacement);
+                VERIFY_IS_TRUE(page->_ApplyAgentSessionStatusDelta(session, paneId, "copilot", 1000, "Working"));
+                VERIFY_IS_TRUE(page->_ApplyAgentSessionStatusDelta(session, paneId, "copilot", 2000, "Idle"));
+                background->TerminalOutput.raise(winrt::array_view<const char16_t>{ completed.data(), completed.data() + completed.size() });
+            });
+            _waitForContentTransferReviewUI([&]() {
+                Json::Value snapshot;
+                std::string errors;
+                std::istringstream stream{ winrt::to_string(control.ProgramStatusJson()) };
+                const auto manager = winrt::get_self<winrt::TerminalApp::implementation::ContentManager>(page->_manager);
+                return Json::parseFromStream(Json::CharReaderBuilder{}, stream, &snapshot, &errors) &&
+                       snapshot["unseen_done"].asUInt() == 1u &&
+                       manager->HasUnreadAgentCompletion(background->SessionId(), session, "copilot") &&
+                       replacement->_headerControl.Presentation().HasUnreadActivity();
+            });
+
+            TestOnUIThread([&]() {
+                page->_RemoveTab(*closing);
+                VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == replacement);
+                VERIFY_IS_TRUE(replacement->IsFocused());
+                const auto manager = winrt::get_self<winrt::TerminalApp::implementation::ContentManager>(page->_manager);
+                VERIFY_IS_FALSE(manager->HasUnreadAgentCompletion(background->SessionId(), session, "copilot"));
+                Json::Value snapshot;
+                std::string errors;
+                std::istringstream stream{ winrt::to_string(control.ProgramStatusJson()) };
+                VERIFY_IS_TRUE(Json::parseFromStream(Json::CharReaderBuilder{}, stream, &snapshot, &errors));
+                VERIFY_ARE_EQUAL(0u, snapshot["unseen_done"].asUInt());
+            });
+            _waitForContentTransferReviewUI([&]() {
+                return !replacement->_headerControl.Presentation().HasUnreadActivity();
+            });
+        }
+    }
+
     void TabTests::SessionAttentionUnreadIsPaneLocal()
     {
         using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
         const auto first = winrt::make_self<TestConnection>(winrt::guid{ L"64911111-2222-3333-4444-555555555555" }, State::Connected);
         const auto second = winrt::make_self<TestConnection>(winrt::guid{ L"64921111-2222-3333-4444-555555555555" }, State::Connected);
-        auto page = _commonSetup(*first, nullptr, std::nullopt, true);
-        const auto cleanup = wil::scope_exit([&]() { RunOnUIThread([&]() { page = nullptr; }); });
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        auto page = _commonSetup(*first, host, std::nullopt, true);
+        const auto cleanup = wil::scope_exit([&]() {
+            RunOnUIThread([&]() {
+                host.Children().Clear();
+                page = nullptr;
+            });
+        });
         TestOnUIThread([&]() {
             const auto tab = page->_GetFocusedTabImpl();
             const auto firstControl = tab->GetActiveTerminalControl();
@@ -13936,10 +14881,13 @@ namespace TerminalAppLocalTests
         const auto connection = winrt::make_self<TestConnection>(
             winrt::guid{ L"64911111-2222-3333-4444-555555555555" },
             winrt::Microsoft::Terminal::TerminalConnection::ConnectionState::Connected);
-        auto page = _commonSetup(*connection, nullptr, std::nullopt, true);
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        auto page = _commonSetup(*connection, host, std::nullopt, true);
         winrt::Microsoft::Terminal::Control::TermControl receiver{ nullptr };
         const auto cleanup = wil::scope_exit([&]() {
             RunOnUIThread([&]() {
+                host.Children().Clear();
                 if (receiver)
                 {
                     receiver.Close();
@@ -13980,6 +14928,8 @@ namespace TerminalAppLocalTests
             control.Close();
             VERIFY_IS_TRUE(control.TransferState() == TransferState::Closed);
             verifySkipped();
+            // Retire the detached source before queued layout/projection callbacks inspect it.
+            tab->Shutdown();
         });
     }
 
@@ -14067,7 +15017,7 @@ namespace TerminalAppLocalTests
             VERIFY_ARE_EQUAL(std::string{ "Working" }, complete("Idle", true));
             VERIFY_ARE_EQUAL(std::string{ "Complete" }, complete("Idle"));
             VERIFY_ARE_EQUAL(std::string{ "Complete" }, complete("Idle"));
-            owner->Focus(FocusState::Programmatic);
+            VERIFY_IS_TRUE(page->_SelectTab(0));
             VERIFY_ARE_EQUAL(std::string{ "Idle" }, complete("Idle"));
             VERIFY_ARE_EQUAL(std::string{ "Idle" }, complete("Idle"));
             VERIFY_ARE_EQUAL(std::string{ "Idle" }, page->_richTabAgentStatusBySessionId.at("snapshot-completion").status);
@@ -14081,11 +15031,14 @@ namespace TerminalAppLocalTests
             winrt::guid{ L"64a11111-2222-3333-4444-555555555555" }, State::Connected);
         const auto second = winrt::make_self<TestConnection>(
             winrt::guid{ L"64b11111-2222-3333-4444-555555555555" }, State::Connected);
-        auto page = _commonSetup(*first, nullptr, std::nullopt, true);
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        auto page = _commonSetup(*first, host, std::nullopt, true);
         winrt::com_ptr<winrt::TerminalApp::implementation::Tab> owner;
         winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
         const auto cleanup = wil::scope_exit([&]() {
             RunOnUIThread([&]() {
+                host.Children().Clear();
                 control = nullptr;
                 owner = nullptr;
                 page = nullptr;
@@ -14111,14 +15064,14 @@ namespace TerminalAppLocalTests
             const auto display = strip->DisplayItemForTab(owner->TabViewItem());
             VERIFY_IS_NOT_NULL(display);
             VERIFY_IS_TRUE(std::ranges::any_of(display.PaneItems(), [&](const auto& pane) {
-                return pane.ContentId() == control.ContentId() && pane.HasUnreadActivity();
+                return pane.ContentId() == owner->GetRootPane()->ContentId().value() && pane.HasUnreadActivity();
             }));
 
             page->_richTabAgentStatusByPaneId.clear();
             page->_richTabAgentStatusBySessionId.clear();
             VERIFY_IS_TRUE(owner->_headerControl.Presentation().HasUnreadActivity());
             VERIFY_IS_TRUE(std::ranges::any_of(display.PaneItems(), [&](const auto& pane) {
-                return pane.ContentId() == control.ContentId() && pane.HasUnreadActivity();
+                return pane.ContentId() == owner->GetRootPane()->ContentId().value() && pane.HasUnreadActivity();
             }));
         });
 
@@ -14136,7 +15089,7 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(owner->_headerControl.Presentation().HasUnreadActivity());
             const auto display = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->DisplayItemForTab(owner->TabViewItem());
             VERIFY_IS_TRUE(std::ranges::any_of(display.PaneItems(), [&](const auto& pane) {
-                return pane.ContentId() == control.ContentId() && pane.HasUnreadActivity();
+                return pane.ContentId() == owner->GetRootPane()->ContentId().value() && pane.HasUnreadActivity();
             }));
 
             const auto paneId = winrt::to_string(::Microsoft::Console::Utils::GuidToPlainString(first->SessionId()));
@@ -14157,7 +15110,7 @@ namespace TerminalAppLocalTests
         TestOnUIThread([&]() {
             const auto manager = winrt::get_self<winrt::TerminalApp::implementation::ContentManager>(page->_manager);
             VERIFY_IS_FALSE(manager->HasUnreadAgentCompletion(first->SessionId(), "osc-native-completion", "copilot"));
-            owner->Focus(FocusState::Programmatic);
+            VERIFY_IS_TRUE(page->_SelectTab(0));
         });
         _waitForContentTransferReviewUI([&]() {
             return !owner->_headerControl.Presentation().HasUnreadActivity();
@@ -14172,11 +15125,14 @@ namespace TerminalAppLocalTests
             winrt::guid{ L"64c11111-2222-3333-4444-555555555555" }, State::Connected);
         const auto second = winrt::make_self<TestConnection>(
             winrt::guid{ L"64d11111-2222-3333-4444-555555555555" }, State::Connected);
-        auto page = _commonSetup(*first, nullptr, std::nullopt, true);
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        auto page = _commonSetup(*first, host, std::nullopt, true);
         winrt::com_ptr<winrt::TerminalApp::implementation::Tab> owner;
         winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
         const auto cleanup = wil::scope_exit([&]() {
             RunOnUIThread([&]() {
+                host.Children().Clear();
                 control = nullptr;
                 owner = nullptr;
                 page = nullptr;
@@ -14190,10 +15146,14 @@ namespace TerminalAppLocalTests
             VERIFY_IS_NOT_NULL(other);
             page->_GetTabImpl(other)->SuppressAgentPrewarm();
             VERIFY_IS_FALSE(owner->IsFocused());
+            owner->Focus(FocusState::Programmatic);
+            VERIFY_IS_TRUE(owner->IsFocused());
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() != owner);
 
             const auto manager = winrt::get_self<winrt::TerminalApp::implementation::ContentManager>(page->_manager);
             VERIFY_IS_FALSE(manager->HasReportedAgentStatus(control.ContentId()));
             VERIFY_ARE_EQUAL(CompletionKind::None, manager->UnreadAgentCompletion(control.ContentId()));
+            VERIFY_IS_FALSE(page->_IsAgentScopeEffective());
         });
 
         const std::u16string completed{ u"\x1b]7501;state=done\x1b\\\x1b]7501;state=idle\x1b\\" };
@@ -14201,7 +15161,12 @@ namespace TerminalAppLocalTests
             first->TerminalOutput.raise(winrt::array_view<const char16_t>{ completed.data(), completed.data() + completed.size() });
         });
         _waitForContentTransferReviewUI([&]() {
-            return owner->_headerControl.Presentation().HasUnreadActivity();
+            const auto display = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->DisplayItemForTab(owner->TabViewItem());
+            return owner->_headerControl.Presentation().HasUnreadActivity() &&
+                   display &&
+                   std::ranges::any_of(display.PaneItems(), [&](const auto& pane) {
+                       return pane.ContentId() == owner->GetRootPane()->ContentId().value() && pane.HasUnreadActivity();
+                   });
         });
 
         TestOnUIThread([&]() {
@@ -14222,10 +15187,10 @@ namespace TerminalAppLocalTests
             const auto display = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->DisplayItemForTab(owner->TabViewItem());
             VERIFY_IS_NOT_NULL(display);
             VERIFY_IS_TRUE(std::ranges::any_of(display.PaneItems(), [&](const auto& pane) {
-                return pane.ContentId() == control.ContentId() && pane.HasUnreadActivity();
+                return pane.ContentId() == owner->GetRootPane()->ContentId().value() && pane.HasUnreadActivity();
             }));
 
-            owner->Focus(FocusState::Programmatic);
+            VERIFY_IS_TRUE(page->_SelectTab(0));
         });
         _waitForContentTransferReviewUI([&]() {
             return !owner->_headerControl.Presentation().HasUnreadActivity();
@@ -14244,11 +15209,14 @@ namespace TerminalAppLocalTests
         using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
         const auto connection = winrt::make_self<TestConnection>(
             winrt::guid{ L"64e11111-2222-3333-4444-555555555555" }, State::Connected);
-        auto page = _commonSetup(*connection, nullptr, std::nullopt, true);
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        auto page = _commonSetup(*connection, host, std::nullopt, true);
         winrt::com_ptr<winrt::TerminalApp::implementation::Tab> owner;
         winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
         const auto cleanup = wil::scope_exit([&]() {
             RunOnUIThread([&]() {
+                host.Children().Clear();
                 control = nullptr;
                 owner = nullptr;
                 page = nullptr;
@@ -14338,7 +15306,6 @@ namespace TerminalAppLocalTests
         });
         TestOnUIThread([&]() {
             VERIFY_IS_FALSE(owner->_tabStatus.IsProgressRingActive());
-            VERIFY_IS_FALSE(owner->_tabStatus.IsProgressRingIndeterminate());
             owner->UpdateIcon(L"\xE8A5", IconStyle::Default);
             VERIFY_IS_NOT_NULL(owner->TabViewItem().IconSource());
             VERIFY_IS_TRUE(owner->TabViewItem().IconSource() == owner->_iconSource);
@@ -14356,7 +15323,7 @@ namespace TerminalAppLocalTests
             VERIFY_IS_NOT_NULL(display);
             VERIFY_ARE_EQUAL(1u, display.PaneItems().Size());
             const auto pane = display.PaneItems().GetAt(0);
-            VERIFY_ARE_EQUAL(control.ContentId(), pane.ContentId());
+            VERIFY_ARE_EQUAL(owner->GetRootPane()->ContentId().value(), pane.ContentId());
             VERIFY_IS_NOT_NULL(pane.IconSource());
             VERIFY_ARE_EQUAL(uint64_t{ 1 }, pane.ProgressState());
             VERIFY_ARE_EQUAL(0u, pane.ProgressValue());
@@ -14373,7 +15340,7 @@ namespace TerminalAppLocalTests
             const auto display = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->DisplayItemForTab(owner->TabViewItem());
             VERIFY_ARE_EQUAL(1u, display.PaneItems().Size());
             const auto pane = display.PaneItems().GetAt(0);
-            VERIFY_ARE_EQUAL(control.ContentId(), pane.ContentId());
+            VERIFY_ARE_EQUAL(owner->GetRootPane()->ContentId().value(), pane.ContentId());
             VERIFY_ARE_EQUAL(uint64_t{ 1 }, pane.ProgressState());
             VERIFY_ARE_EQUAL(37u, pane.ProgressValue());
             VERIFY_IS_TRUE(pane.IsProgressRingActive());
@@ -14388,7 +15355,7 @@ namespace TerminalAppLocalTests
             const auto display = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->DisplayItemForTab(owner->TabViewItem());
             VERIFY_ARE_EQUAL(1u, display.PaneItems().Size());
             const auto pane = display.PaneItems().GetAt(0);
-            VERIFY_ARE_EQUAL(control.ContentId(), pane.ContentId());
+            VERIFY_ARE_EQUAL(owner->GetRootPane()->ContentId().value(), pane.ContentId());
             VERIFY_ARE_EQUAL(uint64_t{ 3 }, pane.ProgressState());
             VERIFY_IS_TRUE(pane.IsProgressRingActive());
             VERIFY_IS_TRUE(pane.IsProgressRingIndeterminate());
@@ -14444,11 +15411,14 @@ namespace TerminalAppLocalTests
             winrt::guid{ L"64f11111-2222-3333-4444-555555555555" }, State::Connected);
         const auto second = winrt::make_self<TestConnection>(
             winrt::guid{ L"65011111-2222-3333-4444-555555555555" }, State::Connected);
-        auto page = _commonSetup(*first, nullptr, std::nullopt, true);
+        Grid host{ nullptr };
+        TestOnUIThread([&]() { host = Grid{}; });
+        auto page = _commonSetup(*first, host, std::nullopt, true);
         winrt::com_ptr<winrt::TerminalApp::implementation::Tab> owner;
         winrt::Microsoft::Terminal::Control::TermControl firstControl{ nullptr };
         const auto cleanup = wil::scope_exit([&]() {
             RunOnUIThread([&]() {
+                host.Children().Clear();
                 firstControl = nullptr;
                 owner = nullptr;
                 page = nullptr;
@@ -14940,121 +15910,172 @@ namespace TerminalAppLocalTests
     void TabTests::AgentSnapshotRecentUsesQualifiedInferenceOnly()
     {
         using Page = winrt::TerminalApp::implementation::TerminalPage;
-        auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
-        const auto cleanup = wil::scope_exit([&]() { RunOnUIThread([&]() { page = nullptr; }); });
-        TestOnUIThread([&]() {
-            page->_settings.GlobalSettings().AgentSessionManagementEnabled(false);
-            page->_SyncNativeAgentStatusMode();
-            page->_agentSnapshotRefreshInFlight = true;
-            page->_agentSnapshotRefreshPending = false;
-            page->_agentSnapshotLoaded = true;
-            page->_historyRefreshInFlight = true;
-            page->_settings.GlobalSettings().SidebarShowRecentAgentSessions(true);
-            page->_ApplySidebarFilterSettings();
-            page->_StopSidebarHistoryRefreshTimer();
-            page->_historyRefreshInFlight = false;
-            const winrt::guid paneId{ L"63211111-2222-3333-4444-555555555555" };
-            const auto connection = winrt::make_self<TestConnection>(
-                paneId, winrt::Microsoft::Terminal::TerminalConnection::ConnectionState::Connected);
-            NewTerminalArgs args;
-            args.NativeAgentProviderId(L"copilot");
-            const auto nativePane = page->_MakePane(args, nullptr, *connection);
-            VERIFY_IS_NOT_NULL(page->_CreateNewTabFromPane(nativePane));
-            const auto control = nativePane->GetTerminalControl();
-            const auto manager = winrt::get_self<winrt::TerminalApp::implementation::ContentManager>(page->_manager);
-            const auto identity = manager->NativeAgentObservationForContent(control.ContentId()).value();
-            Json::Value response;
-            response["history_status"] = "ready";
-            Json::Value conversation;
-            conversation["session_id"] = "inferred-conversation";
-            conversation["provider_id"] = "copilot";
-            conversation["location"] = "Host";
-            conversation["status"] = "InUse";
-            response["sessions"].append(conversation);
-            conversation["provider_id"] = "claude";
-            response["sessions"].append(conversation);
-            conversation["provider_id"] = "copilot";
-            conversation["location"] = Json::objectValue;
-            conversation["location"]["Wsl"]["distro"] = "Ubuntu";
-            response["sessions"].append(conversation);
-            Json::Value pane;
-            pane["pane_id"] = "63211111-2222-3333-4444-555555555555";
-            pane["provider_id"] = "copilot";
-            pane["location"] = "Host";
-            pane["status"] = "Working";
-            pane["window_id"] = Json::UInt64{ identity.windowId };
-            pane["tab_id"] = identity.tabId;
-            pane["mode_epoch"] = Json::UInt64{ identity.modeEpoch };
-            auto& key = pane["inferred_history_key"];
-            key["session_id"] = "inferred-conversation";
-            key["provider_id"] = "copilot";
-            key["location"] = "Host";
-            response["pane_statuses"].append(pane);
-            const auto project = [&](const Json::Value& input) {
-                Json::StreamWriterBuilder writer;
-                return Page::_ParseSidebarHistorySnapshot(Json::writeString(writer, input), identity.windowId);
-            };
-            const auto history = project(response);
-            VERIFY_ARE_EQUAL(size_t{ 3 }, history.items.size());
-            const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
-            strip->CommitHistorySnapshot(history.items);
-            const auto applyPane = [&](const Json::Value& input) {
-                ::Microsoft::Terminal::WtaProcess::CaptureResult capture;
-                capture.completed = true;
-                capture.exitCode = 0;
-                Json::StreamWriterBuilder writer;
-                capture.output = Json::writeString(writer, input);
-                const Page::_AgentSnapshotRequest request{
-                    ++page->_agentSnapshotRequestGeneration,
-                    winrt::TerminalApp::implementation::SharedWta::Instance().MasterGeneration(),
-                    std::nullopt,
-                    {}
-                };
+        for (const auto provider : { "copilot", "custom:qwen" })
+        {
+            auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+            const auto cleanup = wil::scope_exit([&]() { RunOnUIThread([&]() { page = nullptr; }); });
+            TestOnUIThread([&]() {
+                page->_settings.GlobalSettings().AgentSessionManagementEnabled(false);
+                page->_SyncNativeAgentStatusMode();
                 page->_agentSnapshotRefreshInFlight = true;
-                page->_CompleteAgentSnapshot(
-                    request, capture, input, Page::_BuildAgentStatusSnapshot(Page::_ParsePaneAgentStatuses(input), {}), true);
-                return page->_tabStrip.HistoryItems().Size();
-            };
-            auto beforeInference = response;
-            beforeInference["pane_statuses"][0].removeMember("inferred_history_key");
-            VERIFY_ARE_EQUAL(3u, applyPane(beforeInference));
-            VERIFY_ARE_EQUAL(2u, applyPane(response));
-            VERIFY_IS_FALSE(response["pane_statuses"][0].isMember("agent_session_id"));
-            VERIFY_IS_TRUE(response["sessions"][0]["pane_session_id"].isNull());
-            const auto statuses = Page::_ParsePaneAgentStatuses(response);
-            VERIFY_ARE_EQUAL(size_t{ 1 }, statuses.size());
-            VERIFY_IS_TRUE(statuses[0].sessionId.empty());
-            VERIFY_ARE_EQUAL(std::string{ "Working" }, statuses[0].status);
-            auto changed = response;
-            changed["pane_statuses"] = Json::arrayValue;
-            VERIFY_ARE_EQUAL(3u, applyPane(changed));
-            changed = response;
-            changed["pane_statuses"][0]["inferred_history_key"]["session_universe"] = "different-store";
-            VERIFY_ARE_EQUAL(3u, applyPane(changed));
-            changed = response;
-            changed["pane_statuses"][0]["mode_epoch"] = Json::UInt64{ 0 };
-            VERIFY_ARE_EQUAL(3u, applyPane(changed));
-            changed = response;
-            changed["pane_statuses"][0]["agent_session_id"] = "another-confirmed-session";
-            VERIFY_ARE_EQUAL(3u, applyPane(changed));
-            changed = response;
-            changed["pane_statuses"][0]["window_id"] = Json::UInt64{ identity.windowId + 1 };
-            VERIFY_ARE_EQUAL(3u, applyPane(changed));
-            changed = response;
-            changed["sessions"][0]["pane_session_id"] = "63311111-2222-3333-4444-555555555555";
-            strip->CommitHistorySnapshot(project(changed).items);
-            VERIFY_ARE_EQUAL(3u, applyPane(changed));
-            strip->CommitHistorySnapshot(project(response).items);
-            VERIFY_ARE_EQUAL(2u, applyPane(response));
-            const auto retainedHistory = strip->_historySnapshot[0];
-            const auto historyGeneration = page->_historyRequestGeneration;
-            page->_historyNextRefresh = std::chrono::steady_clock::now() + std::chrono::seconds{ 60 };
-            page->_richTabAgentStatusByPaneId.erase(paneId);
-            page->_ApplyTabListProjection();
-            VERIFY_ARE_EQUAL(3u, page->_tabStrip.HistoryItems().Size());
-            VERIFY_ARE_EQUAL(historyGeneration, page->_historyRequestGeneration);
-            VERIFY_IS_TRUE(strip->_historySnapshot[0] == retainedHistory);
-        });
+                page->_agentSnapshotRefreshPending = false;
+                page->_agentSnapshotLoaded = true;
+                page->_historyRefreshInFlight = true;
+                page->_settings.GlobalSettings().SidebarShowRecentAgentSessions(true);
+                page->_ApplySidebarFilterSettings();
+                page->_StopSidebarHistoryRefreshTimer();
+                page->_historyRefreshInFlight = false;
+                const winrt::guid paneId{ L"63211111-2222-3333-4444-555555555555" };
+                const auto connection = winrt::make_self<TestConnection>(
+                    paneId, winrt::Microsoft::Terminal::TerminalConnection::ConnectionState::Connected);
+                NewTerminalArgs args;
+                args.NativeAgentProviderId(winrt::to_hstring(provider));
+                const auto nativePane = page->_MakePane(args, nullptr, *connection);
+                const auto tab = page->_GetTabImpl(page->_CreateNewTabFromPane(nativePane));
+                VERIFY_IS_NOT_NULL(tab);
+                const auto control = nativePane->GetTerminalControl();
+                const auto manager = winrt::get_self<winrt::TerminalApp::implementation::ContentManager>(page->_manager);
+                const auto identity = manager->NativeAgentObservationForContent(control.ContentId()).value();
+                Json::Value response;
+                response["history_status"] = "ready";
+                Json::Value conversation;
+                conversation["session_id"] = "inferred-conversation";
+                conversation["provider_id"] = provider;
+                conversation["location"] = "Host";
+                conversation["status"] = "InUse";
+                response["sessions"].append(conversation);
+                conversation["provider_id"] = "claude";
+                response["sessions"].append(conversation);
+                conversation["provider_id"] = provider;
+                conversation["location"] = Json::objectValue;
+                conversation["location"]["Wsl"]["distro"] = "Ubuntu";
+                response["sessions"].append(conversation);
+                Json::Value pane;
+                pane["pane_id"] = "63211111-2222-3333-4444-555555555555";
+                pane["provider_id"] = provider;
+                pane["location"] = "Host";
+                pane["status"] = "Working";
+                pane["window_id"] = Json::UInt64{ identity.windowId };
+                pane["tab_id"] = identity.tabId;
+                pane["mode_epoch"] = Json::UInt64{ identity.modeEpoch };
+                auto& key = pane["inferred_history_key"];
+                key["session_id"] = "inferred-conversation";
+                key["provider_id"] = provider;
+                key["location"] = "Host";
+                response["pane_statuses"].append(pane);
+                const auto project = [&](const Json::Value& input) {
+                    Json::StreamWriterBuilder writer;
+                    return Page::_ParseSidebarHistorySnapshot(Json::writeString(writer, input), identity.windowId);
+                };
+                const auto history = project(response);
+                VERIFY_ARE_EQUAL(size_t{ 3 }, history.items.size());
+                const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
+                strip->CommitHistorySnapshot(history.items);
+                const auto applyPane = [&](const Json::Value& input, const bool stale = false) {
+                    ::Microsoft::Terminal::WtaProcess::CaptureResult capture;
+                    capture.completed = true;
+                    capture.exitCode = 0;
+                    Json::StreamWriterBuilder writer;
+                    capture.output = Json::writeString(writer, input);
+                    const Page::_AgentSnapshotRequest request{
+                        stale ? page->_agentSnapshotRequestGeneration - 1 : ++page->_agentSnapshotRequestGeneration,
+                        winrt::TerminalApp::implementation::SharedWta::Instance().MasterGeneration(),
+                        std::nullopt,
+                        {}
+                    };
+                    page->_agentSnapshotRefreshInFlight = true;
+                    page->_CompleteAgentSnapshot(
+                        request, capture, input, Page::_BuildAgentStatusSnapshot(Page::_ParsePaneAgentStatuses(input), {}), true);
+                    return page->_tabStrip.HistoryItems().Size();
+                };
+                auto beforeInference = response;
+                beforeInference["pane_statuses"][0].removeMember("inferred_history_key");
+                VERIFY_ARE_EQUAL(3u, applyPane(beforeInference));
+                VERIFY_ARE_EQUAL(2u, applyPane(response));
+                const auto projected = manager->NativeAgentObservationForContent(control.ContentId()).value();
+                VERIFY_IS_TRUE(projected.advisoryHistoryKey == key);
+                VERIFY_IS_TRUE(projected.agentSessionId.empty());
+                VERIFY_IS_TRUE(projected.qualifiedSessionId.empty());
+                VERIFY_IS_TRUE(page->_paneAgentSessions.empty());
+                VERIFY_ARE_EQUAL(decltype(manager->AgentRestoreStateForContent(control.ContentId()).kind)::Unknown,
+                                 manager->AgentRestoreStateForContent(control.ContentId()).kind);
+                VERIFY_IS_TRUE(page->_richTabAgentStatusByPaneId.at(paneId).inferredHistoryKey.isNull());
+                VERIFY_IS_TRUE(_getTerminalArgs(page->_BuildPersistedTabActions(tab.get(), false).front()).NativeAgentSessionId().empty());
+                VERIFY_IS_FALSE(response["pane_statuses"][0].isMember("agent_session_id"));
+                VERIFY_IS_TRUE(response["sessions"][0]["pane_session_id"].isNull());
+                const auto statuses = Page::_ParsePaneAgentStatuses(response);
+                VERIFY_ARE_EQUAL(size_t{ 1 }, statuses.size());
+                VERIFY_IS_TRUE(statuses[0].sessionId.empty());
+                VERIFY_ARE_EQUAL(std::string{ "Working" }, statuses[0].status);
+                auto changed = response;
+                changed["pane_statuses"] = Json::arrayValue;
+                VERIFY_ARE_EQUAL(2u, applyPane(changed, true));
+                VERIFY_IS_TRUE(manager->NativeAgentObservationForContent(control.ContentId())->advisoryHistoryKey == key);
+                VERIFY_ARE_EQUAL(3u, applyPane(changed));
+                VERIFY_IS_TRUE(manager->NativeAgentObservationForContent(control.ContentId())->advisoryHistoryKey.isNull());
+                VERIFY_ARE_EQUAL(3u, applyPane(response, true));
+                VERIFY_ARE_EQUAL(2u, applyPane(response));
+                changed = response;
+                changed["pane_statuses"][0]["inferred_history_key"]["session_id"] = "other-conversation";
+                VERIFY_ARE_EQUAL(3u, applyPane(changed));
+                VERIFY_ARE_EQUAL(std::string{ "other-conversation" },
+                                 manager->NativeAgentObservationForContent(control.ContentId())->advisoryHistoryKey["session_id"].asString());
+                changed = response;
+                changed["pane_statuses"][0]["inferred_history_key"]["session_universe"] = "different-store";
+                VERIFY_ARE_EQUAL(3u, applyPane(changed));
+                changed = response;
+                changed["pane_statuses"][0]["mode_epoch"] = Json::UInt64{ 0 };
+                VERIFY_ARE_EQUAL(3u, applyPane(changed));
+                changed = response;
+                changed["pane_statuses"][0]["agent_session_id"] = "another-confirmed-session";
+                VERIFY_ARE_EQUAL(3u, applyPane(changed));
+                VERIFY_IS_TRUE(manager->NativeAgentObservationForContent(control.ContentId())->advisoryHistoryKey.isNull());
+                changed = response;
+                changed["pane_statuses"][0]["location"] = "invalid-location";
+                VERIFY_ARE_EQUAL(3u, applyPane(changed));
+                changed = response;
+                changed["pane_statuses"][0]["provider_id"] = "claude";
+                changed["pane_statuses"][0]["inferred_history_key"]["provider_id"] = "claude";
+                VERIFY_ARE_EQUAL(3u, applyPane(changed));
+                changed = response;
+                changed["pane_statuses"][0]["window_id"] = Json::UInt64{ identity.windowId + 1 };
+                VERIFY_ARE_EQUAL(3u, applyPane(changed));
+                changed = response;
+                changed["sessions"][0]["pane_session_id"] = "63311111-2222-3333-4444-555555555555";
+                strip->CommitHistorySnapshot(project(changed).items);
+                VERIFY_ARE_EQUAL(3u, applyPane(changed));
+                strip->CommitHistorySnapshot(project(response).items);
+                VERIFY_ARE_EQUAL(2u, applyPane(response));
+                const auto retainedHistory = strip->_historySnapshot[0];
+                const auto historyGeneration = page->_historyRequestGeneration;
+                page->_historyNextRefresh = std::chrono::steady_clock::now() + std::chrono::seconds{ 60 };
+                page->_richTabAgentStatusByPaneId.erase(paneId);
+                page->_ApplyTabListProjection();
+                VERIFY_ARE_EQUAL(2u, page->_tabStrip.HistoryItems().Size());
+                VERIFY_ARE_EQUAL(historyGeneration, page->_historyRequestGeneration);
+                VERIFY_IS_TRUE(strip->_historySnapshot[0] == retainedHistory);
+                const auto renewed = manager->AdmitNativeAgentObservation(
+                    control.ContentId(), identity.windowId, identity.tabId, {}, "Host", true, identity.receiverGeneration);
+                VERIFY_IS_TRUE(renewed.advisoryHistoryKey.isNull());
+                auto current = response;
+                current["pane_statuses"][0]["mode_epoch"] = Json::UInt64{ renewed.modeEpoch };
+                VERIFY_ARE_EQUAL(2u, applyPane(current));
+                // A delayed projection commit cannot clear a newer mode/receiver.
+                manager->ProjectNativeAgentAdvisoryHistory(control.ContentId(), identity.modeEpoch, identity.receiverGeneration, {});
+                manager->ProjectNativeAgentAdvisoryHistory(control.ContentId(), renewed.modeEpoch, renewed.receiverGeneration + 1, {});
+                VERIFY_IS_TRUE(manager->NativeAgentObservationForContent(control.ContentId())->advisoryHistoryKey == key);
+                VERIFY_ARE_EQUAL(2u, applyPane(beforeInference, true));
+                const auto receiverChanged = manager->AdmitNativeAgentObservation(
+                    control.ContentId(), identity.windowId, identity.tabId, {}, "Host", true, identity.receiverGeneration + 1);
+                VERIFY_IS_TRUE(receiverChanged.advisoryHistoryKey.isNull());
+                page->_ApplyTabListProjection();
+                VERIFY_ARE_EQUAL(3u, page->_tabStrip.HistoryItems().Size());
+                manager->RemoveNativeAgentObservation(control.ContentId());
+                VERIFY_IS_FALSE(manager->NativeAgentObservationForContent(control.ContentId()).has_value());
+                page->_ApplyTabListProjection();
+                VERIFY_ARE_EQUAL(3u, page->_tabStrip.HistoryItems().Size());
+            });
+        }
     }
 
     void TabTests::AgentSnapshotRefreshSharesConsumers()
@@ -16213,6 +17234,63 @@ namespace TerminalAppLocalTests
                        snapshot["observed"].asBool();
             };
             const auto firstControl = tab->GetActiveTerminalControl();
+            tab->SetVerticalTabLayout(true);
+            ::Microsoft::Terminal::RichTab::Provider::Presentation provider;
+            provider.text = L"Provider metadata";
+            provider.tooltip = L"Provider tooltip";
+            tab->SetRichTabPresentation(provider);
+            emit(first, u"\x1b]0;Backend\x7\x1b]7501;state=working:title=U3VpdGU=:msg=QnVpbGQ=\x1b\\");
+            tab->UpdateTitle();
+            page->_UpdateProgramStatusForTab(*tab);
+            const auto verifySingle = [&](const winrt::hstring& value) {
+                const std::wstring_view text{ value };
+                const auto title = text.find(L"Backend");
+                const auto message = text.find(L"Build");
+                const auto extra = text.find(L"Suite");
+                const auto metadata = text.find(L"Provider metadata");
+                const auto custom = text.find(L"Provider tooltip");
+                VERIFY_IS_TRUE(title < message && message < extra && extra < metadata && metadata < custom && custom != std::wstring_view::npos);
+                VERIFY_IS_TRUE(text.find(L"Backend", title + 1) == std::wstring_view::npos);
+                VERIFY_IS_TRUE(text.find(L"Build", message + 1) == std::wstring_view::npos);
+            };
+            verifySingle(tab->ToolTipBody());
+            verifySingle(Automation::AutomationProperties::GetHelpText(tab->TabViewItem()));
+            tab->SetTabText(L"Custom title");
+            const auto renamed = tab->ToolTipBody();
+            VERIFY_IS_TRUE(std::wstring_view{ renamed }.find(L"Custom title") != std::wstring_view::npos);
+            VERIFY_IS_TRUE(std::wstring_view{ renamed }.find(L"Backend") != std::wstring_view::npos);
+            tab->SetTabText(L"");
+            page->_tabStrip.RichTabAgentStatusVisible(false);
+            page->_UpdateProgramStatusForTab(*tab);
+            const auto hidden = tab->ToolTipBody();
+            VERIFY_IS_TRUE(std::wstring_view{ hidden }.find(L"Build") == std::wstring_view::npos);
+            VERIFY_IS_TRUE(std::wstring_view{ hidden }.find(L"Provider tooltip") != std::wstring_view::npos);
+            page->_tabStrip.RichTabAgentStatusVisible(true);
+            emit(first, u"\x1b]7501;state=working:title=QnVpbGQ=:msg=QnVpbGQ=\x1b\\");
+            page->_UpdateProgramStatusForTab(*tab);
+            const auto buildCount = [&]() {
+                const std::wstring_view text{ tab->_richTabTooltipText };
+                size_t count = 0;
+                for (auto pos = text.find(L"Build"); pos != std::wstring_view::npos; pos = text.find(L"Build", pos + 5))
+                {
+                    ++count;
+                }
+                return count;
+            };
+            VERIFY_ARE_EQUAL(size_t{ 1 }, buildCount());
+            emit(first, u"\x1b]7501;state=working:title=QnVpbGQ=\x1b\\");
+            page->_UpdateProgramStatusForTab(*tab);
+            VERIFY_ARE_EQUAL(size_t{ 1 }, buildCount());
+            emit(first, u"\x1b]7501;state=working:id=child:msg=QnVpbGQ=\x1b\\");
+            page->_UpdateProgramStatusForTab(*tab);
+            VERIFY_ARE_EQUAL(size_t{ 2 }, buildCount());
+            emit(first, u"\x1b]7501;state=clear:id=child\x1b\\");
+            emit(first, u"\x1b]7501;state=done:msg=QnVpbGQ=\x1b\\"
+                        u"\x1b]7501;state=working:msg=QnVpbGQ=\x1b\\");
+            page->_UpdateProgramStatusForTab(*tab);
+            VERIFY_ARE_EQUAL(size_t{ 2 }, buildCount());
+            VERIFY_IS_TRUE(std::wstring_view{ tab->_richTabTooltipText }.find(RS_(L"ProgramStatusPreviousResult")) != std::wstring_view::npos);
+            firstControl.AcknowledgeProgramStatus(std::numeric_limits<uint64_t>::max());
             emit(first, u"\x1b]7501;state=clear\x1b\\");
             VERIFY_IS_TRUE(isObserved(firstControl));
             page->_UpdateProgramStatusForTab(*tab);
@@ -16243,9 +17321,6 @@ namespace TerminalAppLocalTests
             const auto projected = page->_RichTabAgentInfoForControl(lastControl);
             VERIFY_IS_TRUE(projected.has_value() && projected->inputRequired);
 
-            ::Microsoft::Terminal::RichTab::Provider::Presentation provider;
-            provider.text = L"Provider metadata";
-            provider.tooltip = L"Provider tooltip";
             tab->SetRichTabPresentation(provider);
             for (const bool vertical : { false, true })
             {
@@ -16258,6 +17333,18 @@ namespace TerminalAppLocalTests
                 VERIFY_IS_TRUE(hover.find(L"37%") == std::wstring_view::npos);
                 VERIFY_IS_TRUE(hover.find(L"copilot") == std::wstring_view::npos);
                 VERIFY_IS_TRUE(hover.find(L"question") == std::wstring_view::npos);
+                if (vertical)
+                {
+                    const auto counts = std::wstring{ L"1 " } + RS_(L"VerticalTabsHistoryStatusWorking").c_str() +
+                                        L" \u00b7 1 " + RS_(L"VerticalTabsHistoryStatusAttention").c_str();
+                    VERIFY_IS_TRUE(hover == counts + L"\nProvider metadata\nProvider tooltip");
+                    const auto body = tab->ToolTipBody();
+                    const auto help = Automation::AutomationProperties::GetHelpText(tab->TabViewItem());
+                    VERIFY_IS_TRUE(std::wstring_view{ body }.find(counts) != std::wstring_view::npos);
+                    VERIFY_IS_TRUE(std::wstring_view{ help }.find(counts) != std::wstring_view::npos);
+                    VERIFY_IS_TRUE(std::wstring_view{ tab->_headerControl.MetadataText() }.find(L"Information requested") != std::wstring_view::npos);
+                    continue;
+                }
                 VERIFY_IS_TRUE(hover.find(RS_(L"ProgramStatusPreviousResult")) != std::wstring_view::npos);
                 VERIFY_IS_TRUE(hover.find(L"\u2068Previous\u2069") != std::wstring_view::npos);
                 VERIFY_IS_TRUE(hover.find(L"OSC 7501:") != std::wstring_view::npos);
@@ -16265,7 +17352,7 @@ namespace TerminalAppLocalTests
                 VERIFY_IS_TRUE(hover.find(L"Empty pane") == std::wstring_view::npos);
                 VERIFY_IS_TRUE(hover.find(L"\n\nLast pane\n") != std::wstring_view::npos);
                 VERIFY_IS_TRUE(hover.find(L"\n\n\n") == std::wstring_view::npos);
-                VERIFY_ARE_EQUAL(vertical, hover.starts_with(L"Provider tooltip\n"));
+                VERIFY_IS_FALSE(hover.starts_with(L"Provider tooltip\n"));
             }
 
             page->_RefreshTabStripPaneItems(tab);
@@ -20158,6 +21245,169 @@ namespace TerminalAppLocalTests
             VERIFY_IS_FALSE(secondItem.IsCurrent());
             VERIFY_IS_TRUE(strip->ApplyHistoryStatusDelta(L"second-session", winrt::to_hstring(secondId), L"Idle", L"Idle"));
             VERIFY_IS_TRUE(secondItem.IsCurrent());
+        });
+    }
+
+    void TabTests::VerticalTabSelectionCoalescesHistoryCurrentRefresh()
+    {
+        using Item = winrt::TerminalApp::TabStripHistoryItem;
+        struct CountingHistoryItems :
+            winrt::implements<CountingHistoryItems, IObservableVector<Item>, IVector<Item>, IVectorView<Item>, IIterable<Item>>,
+            winrt::observable_vector_base<CountingHistoryItems, Item>
+        {
+            std::vector<Item> values;
+            uint32_t firstItemReads = 0;
+            auto& get_container() noexcept { return values; }
+            const auto& get_container() const noexcept { return values; }
+            Item GetAt(const uint32_t index)
+            {
+                firstItemReads += index == 0;
+                return values.at(index);
+            }
+        };
+
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        const auto first = winrt::make_self<TestConnection>(winrt::guid{ L"{15a970e1-676f-440e-b250-e93717c1edc3}" }, State::Connected);
+        const auto second = winrt::make_self<TestConnection>(winrt::guid{ L"{15a970e1-676f-440e-b250-e93717c1edc4}" }, State::Connected);
+        const auto page = _commonSetup(*first, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto firstTab = page->_GetFocusedTabImpl();
+            const auto secondTab = page->_GetTabImpl(page->_CreateNewTabFromPane(
+                page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *second)));
+            const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
+            page->_tabStrip.HistoryActive(true);
+            strip->SetRepresentedHistorySessions({});
+            const auto makeItem = [](const winrt::guid& pane) {
+                auto item = winrt::make<winrt::TerminalApp::implementation::TabStripHistoryItem>();
+                item.SessionId(winrt::to_hstring(pane));
+                item.PaneSessionId(winrt::to_hstring(pane));
+                item.IsLive(true);
+                return item;
+            };
+            const auto firstItem = makeItem(first->SessionId());
+            const auto secondItem = makeItem(second->SessionId());
+            strip->CommitHistorySnapshot({ firstItem, secondItem });
+            const auto originalHistory = strip->_historyItems;
+            const auto history = winrt::make_self<CountingHistoryItems>();
+            for (const auto& item : originalHistory)
+            {
+                history->values.push_back(item);
+            }
+            strip->_historyItems = *history;
+            const auto restoreHistory = wil::scope_exit([&]() noexcept { strip->_historyItems = originalHistory; });
+            const auto display = strip->DisplayItemForTab(firstTab->TabViewItem());
+            const auto paneRow = display.PaneItems().GetAt(0);
+            uint32_t projections = 0;
+            const auto changed = display.PropertyChanged(winrt::auto_revoke, [&](auto&&, const auto& args) {
+                projections += args.PropertyName() == L"SearchText";
+            });
+            uint32_t colorNotifications = 0;
+            const auto observeColor = [&]() {
+                ++colorNotifications;
+                VERIFY_ARE_EQUAL(0u, history->firstItemReads);
+                VERIFY_IS_FALSE(page->_pendingSidebarUpdates);
+            };
+            const auto firstToken = firstTab->TabColorChanged(observeColor);
+            const auto secondToken = secondTab->TabColorChanged(observeColor);
+            auto revokeColors = wil::scope_exit([&]() noexcept {
+                firstTab->TabColorChanged(firstToken);
+                secondTab->TabColorChanged(secondToken);
+            });
+
+            for (const auto expanded : { false, true })
+            {
+                strip->_historyExpanded = expanded;
+                for (const auto& tab : { firstTab, secondTab })
+                {
+                    // Measure one real refresh for this target, then require exactly
+                    // the same history traversal count for the entire selection.
+                    page->_changingTabLayout = true;
+                    page->_selectedTabItem(tab->TabViewItem());
+                    page->_changingTabLayout = false;
+                    history->firstItemReads = 0;
+                    page->_UpdateSidebarHistoryCurrentSession();
+                    const auto singleRefreshReads = history->firstItemReads;
+                    VERIFY_IS_TRUE(singleRefreshReads > 0);
+                    strip->SetCurrentHistoryItem(tab == firstTab ? secondItem : firstItem,
+                                                 tab == firstTab ? secondTab->TabViewItem() : firstTab->TabViewItem());
+                    history->firstItemReads = 0;
+                    colorNotifications = 0;
+                    page->_UpdatedSelectedTab(*tab);
+                    VERIFY_ARE_EQUAL(page->_tabs.Size(), colorNotifications);
+                    VERIFY_ARE_EQUAL(singleRefreshReads, history->firstItemReads);
+                    VERIFY_ARE_EQUAL(tab == firstTab, firstItem.IsCurrent());
+                    VERIFY_ARE_EQUAL(tab == secondTab, secondItem.IsCurrent());
+                    VERIFY_IS_TRUE(strip->DisplayItemForTab(firstTab->TabViewItem()) == display);
+                    VERIFY_IS_TRUE(display.PaneItems().GetAt(0) == paneRow);
+                    VERIFY_ARE_EQUAL(0u, projections);
+                    VERIFY_IS_FALSE(page->_pendingSidebarUpdates);
+                    VERIFY_IS_FALSE(page->_sidebarUpdateFlushQueued);
+                    VERIFY_IS_FALSE(page->_deferSidebarHistoryCurrentSessionRefresh);
+                    VERIFY_IS_TRUE(history->values[0] == originalHistory.GetAt(0));
+                    VERIFY_IS_TRUE(history->values[1] == originalHistory.GetAt(1));
+                }
+            }
+
+            {
+                const auto restoreDeferral = wil::scope_exit([&]() noexcept { page->_deferSidebarHistoryCurrentSessionRefresh = false; });
+                page->_deferSidebarHistoryCurrentSessionRefresh = true;
+                history->firstItemReads = 0;
+                page->_UpdatedSelectedTab(*secondTab);
+                VERIFY_ARE_EQUAL(0u, history->firstItemReads);
+                VERIFY_IS_TRUE(page->_deferSidebarHistoryCurrentSessionRefresh);
+            }
+
+            firstTab->TabColorChanged(firstToken);
+            secondTab->TabColorChanged(secondToken);
+            revokeColors.release();
+            history->firstItemReads = 0;
+            secondTab->SetRuntimeTabColor(winrt::Windows::UI::Colors::DarkBlue());
+            VERIFY_IS_TRUE(history->firstItemReads > 0);
+            VERIFY_ARE_EQUAL(winrt::Windows::UI::Colors::DarkBlue(),
+                             secondItem.CurrentBackground().as<Media::SolidColorBrush>().Color());
+        });
+    }
+
+    void TabTests::VerticalTabSelectionHistoryRefreshRecoversAfterThemeFailure()
+    {
+        using RuntimeTab = winrt::TerminalApp::Tab;
+        struct FailingThemeTabs :
+            winrt::implements<FailingThemeTabs, IObservableVector<RuntimeTab>, IVector<RuntimeTab>, IVectorView<RuntimeTab>, IIterable<RuntimeTab>>,
+            winrt::observable_vector_base<FailingThemeTabs, RuntimeTab>
+        {
+            std::vector<RuntimeTab> values;
+            const bool* deferred = nullptr;
+            bool failedDuringTheme = false;
+            auto& get_container() noexcept { return values; }
+            const auto& get_container() const noexcept { return values; }
+            auto First()
+            {
+                if (deferred && *deferred)
+                {
+                    failedDuringTheme = true;
+                    throw winrt::hresult_error{ E_FAIL };
+                }
+                return winrt::observable_vector_base<FailingThemeTabs, RuntimeTab>::First();
+            }
+        };
+
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            const auto originalTabs = page->_tabs;
+            const auto failingTabs = winrt::make_self<FailingThemeTabs>();
+            for (const auto& value : originalTabs)
+            {
+                failingTabs->values.push_back(value);
+            }
+            failingTabs->deferred = &page->_deferSidebarHistoryCurrentSessionRefresh;
+            page->_tabs = *failingTabs;
+            const auto restoreTabs = wil::scope_exit([&]() noexcept { page->_tabs = originalTabs; });
+            page->_UpdatedSelectedTab(*tab);
+            VERIFY_IS_TRUE(failingTabs->failedDuringTheme);
+            VERIFY_IS_FALSE(page->_deferSidebarHistoryCurrentSessionRefresh);
+            tab->SetRuntimeTabColor(winrt::Windows::UI::Colors::DarkBlue());
+            VERIFY_IS_FALSE(page->_pendingSidebarUpdates);
         });
     }
 
@@ -27444,12 +28694,28 @@ namespace TerminalAppLocalTests
         TestOnUIThread([&]() {
             const auto tab = page->_GetFocusedTabImpl();
             VERIFY_IS_NOT_NULL(tab);
+            const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
+            page->_tabStrip.SelectedItem(tab->TabViewItem());
+            uint32_t selectionChanges = 0;
+            const auto selectionToken = page->_tabStrip.SelectionChanged([&](auto&&, auto&&) {
+                ++selectionChanges;
+            });
+            const auto revokeSelection = wil::scope_exit([&]() {
+                page->_tabStrip.SelectionChanged(selectionToken);
+            });
             for (uint32_t i = 0; i < 128; ++i)
             {
-                VERIFY_IS_TRUE(page->_MoveTab(tab, MoveTabArgs{ L"", MoveTabDirection::Backward }));
+                const auto forward = i % 2 == 0;
+                VERIFY_IS_TRUE(page->_MoveTab(tab, MoveTabArgs{ L"", forward ? MoveTabDirection::Forward : MoveTabDirection::Backward }));
+                VERIFY_ARE_EQUAL(forward ? 1u : 0u, page->_GetFocusedTabIndex().value());
+                const auto nativeSelection = strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>();
+                VERIFY_IS_TRUE(nativeSelection.Tab() == tab->TabViewItem());
+                VERIFY_ARE_EQUAL(0u, selectionChanges);
             }
             page->UpdateLayout();
             VERIFY_ARE_EQUAL(0u, page->_GetFocusedTabIndex().value());
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == tab->TabViewItem());
+
         });
 
         for (uint32_t i = 1; i < 32; ++i)
@@ -27485,6 +28751,41 @@ namespace TerminalAppLocalTests
             }
             page->UpdateLayout();
             VERIFY_ARE_EQUAL(31u, page->_GetFocusedTabIndex().value());
+        });
+
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            VERIFY_IS_NOT_NULL(tab);
+            const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
+            page->_tabStrip.SelectedItem(tab->TabViewItem());
+            uint32_t selectionChanges = 0;
+            const auto selectionToken = page->_tabStrip.SelectionChanged([&](auto&&, auto&&) {
+                ++selectionChanges;
+            });
+            const auto revokeSelection = wil::scope_exit([&]() {
+                page->_tabStrip.SelectionChanged(selectionToken);
+            });
+
+            // Moving the preceding tab past the selected row forces that row's node to be recreated.
+            VERIFY_ARE_EQUAL(31u, page->_GetFocusedTabIndex().value());
+            const auto movedTab = page->_tabs.GetAt(30);
+            page->_MoveTabToIndex(30, 31, false);
+            VERIFY_IS_TRUE(page->_tabs.GetAt(31) == movedTab);
+            VERIFY_ARE_EQUAL(30u, page->_GetFocusedTabIndex().value());
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == tab->TabViewItem());
+            VERIFY_ARE_EQUAL(0u, selectionChanges);
+
+            VERIFY_IS_TRUE(page->_SelectTab(0));
+            VERIFY_ARE_EQUAL(1u, selectionChanges);
+            const auto selected = page->_tabs.GetAt(0);
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == selected.TabViewItem());
+
+            NewTerminalArgs args;
+            VERIFY_SUCCEEDED(page->_OpenNewTab(args));
+            const auto newTab = page->_GetFocusedTabImpl();
+            VERIFY_IS_NOT_NULL(newTab);
+            VERIFY_IS_TRUE(strip->SidebarTree().SelectedItem().as<winrt::TerminalApp::TabStripDisplayItem>().Tab() == newTab->TabViewItem());
+            VERIFY_ARE_EQUAL(2u, selectionChanges);
         });
     }
 
@@ -27765,6 +29066,126 @@ namespace TerminalAppLocalTests
                     VERIFY_IS_NOT_NULL(tab);
                     VERIFY_ARE_EQUAL(winrt::hstring{ L"ms-appx:///AgentIcons/copilot.svg" }, page->_GetTabImpl(tab)->Icon());
                 }
+            }
+        });
+    }
+
+    void TabTests::NativeAgentConfirmedSnapshotPersistsWithoutPageBinding()
+    {
+        BEGIN_TEST_METHOD_PROPERTIES()
+            TEST_METHOD_PROPERTY(L"IsolationLevel", L"Method")
+        END_TEST_METHOD_PROPERTIES()
+
+        const auto executableFixture = CreateInertCopilotFixture();
+        using Page = winrt::TerminalApp::implementation::TerminalPage;
+        using Manager = winrt::TerminalApp::implementation::ContentManager;
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        const auto cleanup = wil::scope_exit([&]() { RunOnUIThread([&]() { page->ShutdownPanes(); page = nullptr; }); });
+        TestOnUIThread([&]() {
+            page->_settings.GlobalSettings().AgentSessionManagementEnabled(false);
+            page->_settings.GlobalSettings().FirstWindowPreference(FirstWindowPreference::PersistedLayoutAndContent);
+            page->_SyncNativeAgentStatusMode();
+            const auto directory = wil::ExpandEnvironmentStringsW<std::wstring>(L"%SystemRoot%");
+            const auto profile = page->_settings.ActiveProfiles().GetAt(0);
+            profile.ClearCommandline();
+            profile.AgentProfileId(L"copilot");
+            profile.AgentProfileArguments(L"--yolo --autopilot --agent memory-assistant");
+            profile.AgentProfileResumeArguments(L"--resume");
+            profile.StartingDirectory(winrt::hstring{ directory });
+            const auto manager = winrt::get_self<Manager>(page->_manager);
+            Json::Value response;
+            response["sessions"] = Json::arrayValue;
+            std::vector<winrt::com_ptr<winrt::TerminalApp::implementation::Tab>> tabs;
+            for (const auto session : { "11111111-2222-4333-8444-555555555555", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee" })
+            {
+                const auto connection = winrt::make_self<TestConnection>(winrt::guid{ Utils::CreateGuid() }, State::Connected);
+                NewTerminalArgs args;
+                args.Profile(Utils::GuidToString(profile.Guid()));
+                const auto pane = page->_MakePane(args, nullptr, *connection);
+                const auto tab = page->_GetTabImpl(page->_CreateNewTabFromPane(pane));
+                tab->SuppressAgentPrewarm();
+                tabs.push_back(tab);
+                const auto identity = manager->NativeAgentObservationForContent(pane->GetTerminalControl().ContentId()).value();
+                Json::Value row;
+                row["pane_id"] = _formatPaneId(connection->SessionId());
+                row["provider_id"] = "copilot";
+                row["agent_session_id"] = session;
+                row["location"] = "Host";
+                row["status"] = "Working";
+                row["window_id"] = Json::UInt64{ identity.windowId };
+                row["tab_id"] = identity.tabId;
+                row["mode_epoch"] = Json::UInt64{ identity.modeEpoch };
+                response["pane_statuses"].append(row);
+            }
+            const auto applySnapshot = [&](const Json::Value& input) {
+                ::Microsoft::Terminal::WtaProcess::CaptureResult capture;
+                capture.completed = true;
+                capture.exitCode = 0;
+                capture.output = Json::writeString(Json::StreamWriterBuilder{}, input);
+                const Page::_AgentSnapshotRequest request{
+                    ++page->_agentSnapshotRequestGeneration,
+                    winrt::TerminalApp::implementation::SharedWta::Instance().MasterGeneration(),
+                    std::nullopt,
+                    {}
+                };
+                page->_CompleteAgentSnapshot(request, capture, input, Page::_BuildAgentStatusSnapshot(Page::_ParsePaneAgentStatuses(input), {}), true);
+            };
+            auto inferred = response;
+            for (auto& row : inferred["pane_statuses"])
+            {
+                row["inferred_history_key"]["session_id"] = row["agent_session_id"];
+                row["inferred_history_key"]["provider_id"] = row["provider_id"];
+                row["inferred_history_key"]["location"] = row["location"];
+                row.removeMember("agent_session_id");
+            }
+            applySnapshot(inferred);
+            // Merely having a confirmed-looking row available is not
+            // qualification. Saving must not call the mutating ingress helper.
+            page->_richTabAgentStatusByPaneId = Page::_BuildAgentStatusSnapshot(Page::_ParsePaneAgentStatuses(response), {}).byPane;
+            for (const auto& tab : tabs)
+            {
+                const auto contentId = tab->GetActiveTerminalControl().ContentId();
+                VERIFY_IS_TRUE(manager->NativeAgentObservationForContent(contentId)->qualifiedSessionId.empty());
+                const auto actions = page->_BuildPersistedTabActions(tab.get(), false);
+                VERIFY_IS_TRUE(_getTerminalArgs(actions.front()).NativeAgentSessionId().empty());
+                VERIFY_IS_TRUE(manager->NativeAgentObservationForContent(contentId)->qualifiedSessionId.empty());
+            }
+            // Acquire through the existing canonical snapshot ingress, not a
+            // hook callback or direct insertion into _paneAgentSessions.
+            applySnapshot(response);
+            for (size_t i = 0; i < tabs.size(); ++i)
+            {
+                const auto control = tabs[i]->GetActiveTerminalControl();
+                VERIFY_IS_FALSE(page->_paneAgentSessions.contains(control.Connection().SessionId()));
+                VERIFY_ARE_EQUAL(response["pane_statuses"][static_cast<int>(i)]["agent_session_id"].asString(),
+                                 manager->NativeAgentObservationForContent(control.ContentId())->qualifiedSessionId);
+                WindowLayout layout;
+                layout.TabLayout(winrt::single_threaded_vector<ActionAndArgs>(page->_BuildPersistedTabActions(tabs[i].get(), false)));
+                const auto saved = WindowLayout::FromJson(WindowLayout::ToJson(layout));
+                const auto args = _getTerminalArgs(saved.TabLayout().GetAt(0));
+                VERIFY_ARE_EQUAL(winrt::to_hstring(response["pane_statuses"][static_cast<int>(i)]["agent_session_id"].asString()), args.NativeAgentSessionId());
+                const auto restored = page->_MakePane(args, nullptr);
+                const auto connection = restored->GetTerminalControl().Connection().as<winrt::Microsoft::Terminal::TerminalConnection::ConptyConnection>();
+                const std::wstring_view command{ connection.Commandline() };
+                VERIFY_IS_TRUE(command.find(args.NativeAgentSessionId()) != std::wstring_view::npos);
+                VERIFY_IS_TRUE(command.find(L"--yolo --autopilot --agent memory-assistant") != std::wstring_view::npos);
+                VERIFY_IS_TRUE(command.find(L"--session-id") == std::wstring_view::npos);
+                VERIFY_ARE_EQUAL(winrt::hstring{ directory }, connection.StartingDirectory());
+                restored->Close();
+            }
+            // The new snapshot fallback is not a change to other profiles or
+            // handwritten shell overrides, even if qualified data is retained.
+            profile.AgentProfileId(L"claude");
+            for (const auto& tab : tabs)
+            {
+                VERIFY_IS_TRUE(_getTerminalArgs(page->_BuildPersistedTabActions(tab.get(), false).front()).NativeAgentSessionId().empty());
+            }
+            profile.AgentProfileId(L"copilot");
+            profile.Commandline(L"cmd.exe");
+            for (const auto& tab : tabs)
+            {
+                VERIFY_IS_TRUE(_getTerminalArgs(page->_BuildPersistedTabActions(tab.get(), false).front()).NativeAgentSessionId().empty());
             }
         });
     }
@@ -30439,6 +31860,337 @@ namespace TerminalAppLocalTests
         });
     }
 
+    void TabTests::TabThemeRetainsUnchangedVisualResources()
+    {
+        TestOnUIThread([&]() {
+            const auto tab = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            const auto focused = ThemeColor::FromColor(til::color{ winrt::Windows::UI::Colors::Black() });
+            const auto unfocused = ThemeColor::FromColor(til::color{ winrt::Windows::UI::Colors::White() });
+            const auto item = tab->TabViewItem();
+            uint32_t notifications = 0;
+            const auto token = tab->TabColorChanged([&]() { ++notifications; });
+            const auto revoke = wil::scope_exit([&]() { tab->TabColorChanged(token); });
+            tab->ThemeColor(focused, unfocused, til::color{});
+            const auto light = item.Resources().ThemeDictionaries().Lookup(winrt::box_value(L"Light"));
+            const auto dark = item.Resources().ThemeDictionaries().Lookup(winrt::box_value(L"Dark"));
+            const auto highContrast = item.Resources().ThemeDictionaries().Lookup(winrt::box_value(L"HighContrast"));
+            const auto background = item.Background();
+            for (const auto theme : { ElementTheme::Light, ElementTheme::Dark })
+            {
+                item.RequestedTheme(theme);
+                for (const auto selected : { false, true, false })
+                {
+                    item.IsSelected(selected);
+                    tab->ThemeColor(focused, unfocused, til::color{});
+                    VERIFY_ARE_EQUAL(theme, item.RequestedTheme());
+                    VERIFY_ARE_EQUAL(selected, item.IsSelected());
+                    VERIFY_IS_TRUE(background == item.Background());
+                    VERIFY_IS_TRUE(light == item.Resources().ThemeDictionaries().Lookup(winrt::box_value(L"Light")));
+                    VERIFY_IS_TRUE(dark == item.Resources().ThemeDictionaries().Lookup(winrt::box_value(L"Dark")));
+                    VERIFY_IS_TRUE(highContrast == item.Resources().ThemeDictionaries().Lookup(winrt::box_value(L"HighContrast")));
+                }
+            }
+            VERIFY_ARE_EQUAL(7u, notifications);
+        });
+    }
+
+    void TabTests::TabThemeReevaluatesMutableTerminalBackground()
+    {
+        TestOnUIThread([&]() {
+            const auto background = ThemeColor::FromTerminalBackground();
+            const auto verifyColors = [&](const Media::Brush& brush, const auto& mutateColor, const auto& mutateOpacity, const auto& expectedColor) {
+                const auto tab = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                    std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>(brush)));
+                const auto verify = [&]() {
+                    tab->ThemeColor(background, background, til::color{});
+                    VERIFY_IS_TRUE(tab->_BackgroundBrush() == brush);
+                    for (const auto name : { L"Light", L"Dark", L"HighContrast" })
+                    {
+                        const auto resources = tab->TabViewItem().Resources().ThemeDictionaries().Lookup(winrt::box_value(name)).as<ResourceDictionary>();
+                        const auto selected = resources.Lookup(winrt::box_value(L"TabViewItemHeaderBackgroundSelected"))
+                                                  .as<Media::SolidColorBrush>();
+                        VERIFY_ARE_EQUAL(expectedColor(), selected.Color());
+                        VERIFY_ARE_EQUAL(1.0, selected.Opacity());
+                        const auto expectedForeground = expectedColor() == winrt::Windows::UI::Colors::Black() ?
+                                                            winrt::Windows::UI::Colors::White() :
+                                                            winrt::Windows::UI::Colors::Black();
+                        const auto foreground = resources.Lookup(winrt::box_value(L"TabViewItemHeaderForegroundSelected"))
+                                                    .as<Media::SolidColorBrush>();
+                        VERIFY_ARE_EQUAL(expectedForeground, foreground.Color());
+                        const auto hover = resources.Lookup(winrt::box_value(L"TabViewItemHeaderBackgroundPointerOver"))
+                                               .as<Media::SolidColorBrush>();
+                        VERIFY_ARE_EQUAL(std::wstring_view{ name } == L"HighContrast" ? expectedForeground : expectedColor(),
+                                         hover.Color());
+                    }
+                    const auto inactive = tab->TabViewItem().Background().as<Media::SolidColorBrush>();
+                    VERIFY_ARE_EQUAL(til::color{ expectedColor() }.with_alpha(255), til::color{ inactive.Color() });
+                    VERIFY_ARE_EQUAL(static_cast<double>(77 / 255.f), inactive.Opacity());
+                };
+                verify();
+                mutateColor();
+                verify();
+                mutateOpacity();
+                verify();
+            };
+
+            const Media::SolidColorBrush solid{ winrt::Windows::UI::Colors::Black() };
+            verifyColors(solid, [&]() { solid.Color(winrt::Windows::UI::Colors::White()); }, [&]() { solid.Opacity(0.25); }, [&]() { return solid.Color(); });
+
+            Media::AcrylicBrush acrylic;
+            acrylic.TintColor(winrt::Windows::UI::Colors::White());
+            acrylic.TintOpacity(0.8);
+            verifyColors(acrylic, [&]() { acrylic.TintColor(winrt::Windows::UI::Colors::Black()); }, [&]() { acrylic.TintOpacity(0.25); }, [&]() { return acrylic.TintColor(); });
+        });
+    }
+
+    void TabTests::TabThemeReevaluatesAccentResourcesAndRowContrast()
+    {
+        TestOnUIThread([&]() {
+            const auto tab = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            const auto resources = Application::Current().Resources();
+            const auto accentKey = winrt::box_value(L"SystemAccentColor");
+            const auto hadAccent = resources.HasKey(accentKey);
+            const auto originalAccent = hadAccent ? resources.Lookup(accentKey) : nullptr;
+            const auto restoreAccent = wil::scope_exit([&]() {
+                if (hadAccent)
+                {
+                    resources.Insert(accentKey, originalAccent);
+                }
+                else
+                {
+                    resources.Remove(accentKey);
+                }
+            });
+            const auto accent = ThemeColor::FromAccent();
+            for (const auto color : { winrt::Windows::UI::Colors::Black(), winrt::Windows::UI::Colors::White() })
+            {
+                resources.Insert(accentKey, winrt::box_value(color));
+                tab->ThemeColor(accent, accent, til::color{});
+                for (const auto name : { L"Light", L"Dark", L"HighContrast" })
+                {
+                    const auto dictionary = tab->TabViewItem().Resources().ThemeDictionaries().Lookup(winrt::box_value(name)).as<ResourceDictionary>();
+                    const auto selected = dictionary.Lookup(winrt::box_value(L"TabViewItemHeaderBackgroundSelected"))
+                                              .as<Media::SolidColorBrush>();
+                    VERIFY_ARE_EQUAL(color, selected.Color());
+                }
+                VERIFY_ARE_EQUAL(static_cast<double>(77 / 255.f),
+                                 tab->TabViewItem().Background().Opacity());
+            }
+
+            const auto translucent = ThemeColor::FromColor(til::color{ 255, 255, 255, 128 });
+            for (const auto& unfocused : { translucent, accent })
+            {
+                tab->ThemeColor(accent, unfocused, til::color{});
+                const auto inactive = tab->TabViewItem().Background().as<Media::SolidColorBrush>();
+                VERIFY_ARE_EQUAL(winrt::Windows::UI::Colors::White(), inactive.Color());
+                VERIFY_ARE_EQUAL(static_cast<double>((unfocused == translucent ? 128 : 77) / 255.f), inactive.Opacity());
+            }
+
+            const auto transparent = ThemeColor::FromColor(til::color{});
+            for (const auto rowColor : { winrt::Windows::UI::Colors::Black(), winrt::Windows::UI::Colors::White() })
+            {
+                tab->ThemeColor(transparent, transparent, til::color{ rowColor });
+                const auto expectedForeground = rowColor == winrt::Windows::UI::Colors::Black() ?
+                                                    winrt::Windows::UI::Colors::White() :
+                                                    winrt::Windows::UI::Colors::Black();
+                for (const auto name : { L"Light", L"Dark", L"HighContrast" })
+                {
+                    const auto dictionary = tab->TabViewItem().Resources().ThemeDictionaries().Lookup(winrt::box_value(name)).as<ResourceDictionary>();
+                    for (const auto key : { L"TabViewItemHeaderForeground", L"TabViewItemHeaderForegroundSelected" })
+                    {
+                        VERIFY_ARE_EQUAL(expectedForeground,
+                                         dictionary.Lookup(winrt::box_value(key)).as<Media::SolidColorBrush>().Color());
+                    }
+                }
+            }
+            VERIFY_ARE_EQUAL(0.0, tab->TabViewItem().Background().Opacity());
+            tab->ThemeColor(nullptr, nullptr, til::color{});
+            VERIFY_ARE_EQUAL(uint8_t{ 0 }, tab->TabViewItem().Background().as<Media::SolidColorBrush>().Color().A);
+            for (const auto name : { L"Light", L"Dark", L"HighContrast" })
+            {
+                const auto dictionary = tab->TabViewItem().Resources().ThemeDictionaries().Lookup(winrt::box_value(name)).as<ResourceDictionary>();
+                VERIFY_IS_FALSE(dictionary.HasKey(winrt::box_value(L"TabViewItemHeaderBackgroundSelected")));
+            }
+        });
+    }
+
+    void TabTests::TabThemeRestoresReplacedVisualResources()
+    {
+        TestOnUIThread([&]() {
+            const auto tab = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            const auto focused = ThemeColor::FromColor(til::color{ winrt::Windows::UI::Colors::Black() });
+            const auto unfocused = ThemeColor::FromColor(til::color{ winrt::Windows::UI::Colors::White() });
+            const auto item = tab->TabViewItem();
+            const auto applyAndVerify = [&]() {
+                const auto identity = Media::MatrixHelper::Identity();
+                tab->ThemeColor(focused, unfocused, til::color{});
+                VERIFY_ARE_EQUAL(winrt::Windows::UI::Colors::White(), item.Background().as<Media::SolidColorBrush>().Color());
+                VERIFY_ARE_EQUAL(1.0, item.Background().Opacity());
+                VERIFY_IS_TRUE(item.Background().Transform().as<Media::MatrixTransform>().Matrix() == identity);
+                VERIFY_IS_TRUE(item.Background().RelativeTransform().as<Media::MatrixTransform>().Matrix() == identity);
+                for (const auto name : { L"Light", L"Dark", L"HighContrast" })
+                {
+                    const auto dictionary = item.Resources().ThemeDictionaries().Lookup(winrt::box_value(name)).as<ResourceDictionary>();
+                    const auto selectedBrush = dictionary.Lookup(winrt::box_value(L"TabViewItemHeaderBackgroundSelected")).as<Media::SolidColorBrush>();
+                    VERIFY_ARE_EQUAL(1.0, selectedBrush.Opacity());
+                    VERIFY_IS_TRUE(selectedBrush.Transform().as<Media::MatrixTransform>().Matrix() == identity);
+                    VERIFY_IS_TRUE(selectedBrush.RelativeTransform().as<Media::MatrixTransform>().Matrix() == identity);
+                    VERIFY_ARE_EQUAL(winrt::Windows::UI::Colors::Black(),
+                                     selectedBrush.Color());
+                    VERIFY_ARE_EQUAL(winrt::Windows::UI::Colors::White(),
+                                     dictionary.Lookup(winrt::box_value(L"TabViewItemHeaderForegroundSelected")).as<Media::SolidColorBrush>().Color());
+                }
+            };
+            applyAndVerify();
+
+            // Equal evaluated inputs do not prove that the applied resources
+            // still exist or retain their original values.
+            const auto selectedKey = winrt::box_value(L"TabViewItemHeaderBackgroundSelected");
+            for (const auto name : { L"Light", L"Dark", L"HighContrast" })
+            {
+                const auto dictionary = item.Resources().ThemeDictionaries().Lookup(winrt::box_value(name)).as<ResourceDictionary>();
+                dictionary.Lookup(selectedKey).as<Media::SolidColorBrush>().Color(winrt::Windows::UI::Colors::Red());
+            }
+            applyAndVerify();
+            auto dictionary = item.Resources().ThemeDictionaries().Lookup(winrt::box_value(L"Light")).as<ResourceDictionary>();
+            dictionary.Lookup(selectedKey).as<Media::SolidColorBrush>().Opacity(0.25);
+            applyAndVerify();
+            dictionary = item.Resources().ThemeDictionaries().Lookup(winrt::box_value(L"Light")).as<ResourceDictionary>();
+            const auto transform = dictionary.Lookup(selectedKey).as<Media::SolidColorBrush>().Transform().as<Media::MatrixTransform>();
+            auto matrix = transform.Matrix();
+            matrix.OffsetX = 12;
+            transform.Matrix(matrix);
+            applyAndVerify();
+            dictionary = item.Resources().ThemeDictionaries().Lookup(winrt::box_value(L"Dark")).as<ResourceDictionary>();
+            dictionary.Lookup(selectedKey).as<Media::SolidColorBrush>().Transform(Media::TranslateTransform{});
+            applyAndVerify();
+            item.Background().RelativeTransform(Media::TranslateTransform{});
+            applyAndVerify();
+            dictionary = item.Resources().ThemeDictionaries().Lookup(winrt::box_value(L"HighContrast")).as<ResourceDictionary>();
+            dictionary.Remove(selectedKey);
+            applyAndVerify();
+            item.Background(Media::SolidColorBrush{ winrt::Windows::UI::Colors::Red() });
+            applyAndVerify();
+            item.Resources().ThemeDictionaries().Clear();
+            applyAndVerify();
+            item.Resources(ResourceDictionary{});
+            applyAndVerify();
+        });
+    }
+
+    void TabTests::VerticalTabSelectionRetainsThemedPreviousAndCurrentColors()
+    {
+        TestOnUIThread([&]() {
+            const auto findNamedElement = [](auto&& self, const DependencyObject& root, const winrt::hstring& name) -> FrameworkElement {
+                if (const auto element = root.try_as<FrameworkElement>(); element && element.Name() == name)
+                {
+                    return element;
+                }
+                for (int32_t index = 0; index < Media::VisualTreeHelper::GetChildrenCount(root); ++index)
+                {
+                    if (const auto found = self(self, Media::VisualTreeHelper::GetChild(root, index), name))
+                    {
+                        return found;
+                    }
+                }
+                return nullptr;
+            };
+            winrt::TerminalApp::TabStrip strip;
+            strip.Width(240);
+            strip.Height(320);
+            const auto first = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            const auto second = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>()));
+            uint32_t notifications = 0;
+            const auto firstToken = first->TabColorChanged([&]() { ++notifications; });
+            const auto secondToken = second->TabColorChanged([&]() { ++notifications; });
+            const auto revoke = wil::scope_exit([&]() {
+                first->TabColorChanged(firstToken);
+                second->TabColorChanged(secondToken);
+            });
+            const auto background = ThemeColor::FromColor(til::color{ winrt::Windows::UI::Colors::Black() });
+            const auto inactive = ThemeColor::FromColor(til::color{ winrt::Windows::UI::Colors::White() });
+            for (const auto& tab : { first, second })
+            {
+                tab->ThemeColor(background, inactive, til::color{});
+                strip.TabItems().Append(tab->TabViewItem());
+            }
+            Window::Current().Content(strip);
+            Window::Current().Activate();
+            const auto impl = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(strip);
+            // Eagerly realize this two-row fixture; virtualization otherwise
+            // waits for a render turn before providing row containers.
+            impl->ItemsList().ItemsPanel(
+                winrt::Windows::UI::Xaml::Markup::XamlReader::Load(
+                    LR"(<ItemsPanelTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel /></ItemsPanelTemplate>)")
+                    .as<ItemsPanelTemplate>());
+            // Appending selects the first tab before containers exist. Realize
+            // both rows, then prime a different selection so every checked
+            // transition exercises the previous/current-row refresh.
+            strip.Measure({ 240, 320 });
+            strip.Arrange({ 0, 0, 240, 320 });
+            strip.UpdateLayout();
+            strip.SelectedItem(second->TabViewItem());
+            for (const auto theme : { ElementTheme::Light, ElementTheme::Dark })
+            {
+                strip.RequestedTheme(theme);
+                VERIFY_ARE_EQUAL(theme, strip.ActualTheme());
+                for (const auto highContrast : { false, true, false })
+                {
+                    impl->_setHighContrastMode(highContrast);
+                    for (const auto& selected : { first, second, first })
+                    {
+                        strip.SelectedItem(selected->TabViewItem());
+                        for (const auto& tab : { first, second })
+                        {
+                            tab->ThemeColor(background, inactive, til::color{});
+                        }
+                        strip.Measure({ 240, 320 });
+                        strip.Arrange({ 0, 0, 240, 320 });
+                        strip.UpdateLayout();
+                        VERIFY_ARE_EQUAL(2u, impl->_displayItems.Size());
+                        VERIFY_ARE_EQUAL(2u, impl->_viewportItems.Size());
+                        VERIFY_ARE_EQUAL(2u, impl->SidebarTree().RootNodes().Size());
+                        VERIFY_ARE_EQUAL(2u, impl->ItemsList().Items().Size());
+                        VERIFY_IS_TRUE(impl->ItemsList().ActualHeight() > 0);
+                        for (const auto& tab : { first, second })
+                        {
+                            const auto isSelected = tab == selected;
+                            VERIFY_ARE_EQUAL(isSelected, tab->TabViewItem().IsSelected());
+                            const auto container = strip.ContainerFromIndex(tab == first ? 0 : 1).as<ListViewItem>();
+                            VERIFY_IS_TRUE(container != nullptr);
+                            const auto border = findNamedElement(findNamedElement, container, L"TabColorSelectionBackground").template as<Border>();
+                            VERIFY_IS_TRUE(border != nullptr);
+                            VERIFY_ARE_EQUAL(theme, border.ActualTheme());
+                            const auto brush = border.Background().template as<Media::SolidColorBrush>();
+                            const auto expected = isSelected   ? winrt::Windows::UI::Colors::Black() :
+                                                  highContrast ? winrt::Windows::UI::Colors::Transparent() :
+                                                                 winrt::Windows::UI::Colors::White();
+                            VERIFY_ARE_EQUAL(expected, brush.Color());
+                            VERIFY_ARE_EQUAL(1.0, brush.Opacity());
+                            const auto header = findNamedElement(findNamedElement, container, L"TabHeaderPresenter").template as<Control>();
+                            VERIFY_IS_TRUE(header != nullptr);
+                            if (highContrast && !isSelected)
+                            {
+                                VERIFY_IS_TRUE(header.ReadLocalValue(Control::ForegroundProperty()) == DependencyProperty::UnsetValue());
+                            }
+                            else
+                            {
+                                VERIFY_ARE_EQUAL(isSelected ? winrt::Windows::UI::Colors::White() : winrt::Windows::UI::Colors::Black(),
+                                                 header.Foreground().template as<Media::SolidColorBrush>().Color());
+                            }
+                        }
+                    }
+                }
+            }
+            VERIFY_ARE_EQUAL(38u, notifications);
+        });
+    }
+
     void TabTests::VerticalTabColorsFollowSidebarTheme()
     {
         const CascadiaSettings settings{ LR"({
@@ -31696,6 +33448,131 @@ namespace TerminalAppLocalTests
                 VERIFY_IS_NULL(root.Background());
             }
         });
+    }
+
+    void TabTests::StashingAgentPanePreservesTabFocus()
+    {
+        TestOnUIThread([]() {
+            for (const bool focused : { false, true })
+            {
+                const auto tab = winrt::make_self<winrt::TerminalApp::implementation::Tab>(
+                    std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>(), true));
+                tab->Initialize();
+                const auto agent = std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>());
+                agent->IsAgentPane(true);
+                const auto visible = tab->SplitPaneAtRoot(SplitDirection::Down, agent, 0.5f, false).first;
+                VERIFY_IS_TRUE(tab->FocusPane(agent->Id().value()));
+                tab->Focus(focused ? FocusState::Programmatic : FocusState::Unfocused);
+
+                unsigned int focusEvents = 0;
+                const auto token = tab->Focused([&]() { ++focusEvents; });
+                const auto revoke = wil::scope_exit([&]() { tab->Focused(token); });
+                tab->StashAgentPane();
+
+                VERIFY_IS_TRUE(tab->HasStashedAgentPane());
+                VERIFY_IS_TRUE(tab->GetActivePane() == visible);
+                VERIFY_IS_TRUE(tab->GetRootPane()->GetActivePane() == visible);
+                VERIFY_ARE_EQUAL(focused, tab->IsFocused());
+                VERIFY_ARE_EQUAL(focused ? 1u : 0u, focusEvents);
+                tab->Focus(FocusState::Programmatic);
+                VERIFY_IS_TRUE(tab->GetActivePane() == visible);
+                VERIFY_IS_TRUE(tab->GetRootPane()->GetActivePane() == visible);
+            }
+        });
+    }
+
+    void TabTests::StashingAgentPaneRestoresFocusWithoutStealingIt()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        for (const bool helperWasActive : { false, true })
+        {
+            for (const bool moveFocusAway : { false, true })
+            {
+                Grid host{ nullptr };
+                TextBox otherInput{ nullptr };
+                TestOnUIThread([&]() { host = Grid{}; });
+                const auto connection = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+                const auto helperConnection = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+                auto page = _commonSetup(*connection, host);
+                winrt::com_ptr<winrt::TerminalApp::implementation::Tab> tab;
+                winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
+                winrt::Microsoft::Terminal::Control::TermControl helperControl{ nullptr };
+                const auto cleanup = wil::scope_exit([&]() {
+                    LOG_IF_FAILED(RunOnUIThread([&]() {
+                        host.Children().Clear();
+                        otherInput = nullptr;
+                        helperControl = nullptr;
+                        control = nullptr;
+                        tab = nullptr;
+                        page = nullptr;
+                        host = nullptr;
+                    }));
+                });
+                const auto processed = std::make_shared<::details::Event>();
+                const auto helperInitialized = std::make_shared<::details::Event>();
+                TestOnUIThread([&]() {
+                    tab = page->_GetFocusedTabImpl();
+                    control = tab->GetActiveTerminalControl();
+                    otherInput = TextBox{};
+                    otherInput.VerticalAlignment(VerticalAlignment::Top);
+                    host.Children().Append(otherInput);
+                    const auto agent = page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *helperConnection);
+                    agent->IsAgentPane(true);
+                    helperControl = agent->GetTerminalControl();
+                    helperControl.Initialized([helperInitialized](auto&&, auto&&) { helperInitialized->Set(); });
+                    tab->SplitPaneAtRoot(SplitDirection::Down, agent, 0.5f, false);
+                    page->UpdateLayout();
+                });
+                VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(helperInitialized->m_handle, 10000));
+                TestOnUIThread([&]() {
+                    VERIFY_IS_TRUE(otherInput.Focus(FocusState::Programmatic));
+                });
+                _waitForContentTransferReviewUI([&]() {
+                    return !tab->IsFocused() && otherInput.FocusState() != FocusState::Unfocused;
+                });
+                const auto& focusOwner = helperWasActive ? helperControl : control;
+                TestOnUIThread([&]() {
+                    VERIFY_IS_TRUE(focusOwner.Focus(FocusState::Programmatic));
+                });
+                _waitForContentTransferReviewUI([&]() {
+                    return tab->IsFocused() && tab->GetActiveTerminalControl() == focusOwner &&
+                           focusOwner.FocusState() != FocusState::Unfocused;
+                });
+                TestOnUIThread([&]() {
+                    if (helperWasActive)
+                    {
+                        VERIFY_IS_TRUE(helperControl.FocusState() != FocusState::Unfocused);
+                        VERIFY_ARE_EQUAL(FocusState::Unfocused, control.FocusState());
+                    }
+                    else
+                    {
+                        VERIFY_IS_TRUE(control.FocusState() != FocusState::Unfocused);
+                    }
+                    VERIFY_IS_TRUE(tab->IsFocused());
+                    tab->StashAgentPane();
+                    page->UpdateLayout();
+                    if (moveFocusAway)
+                    {
+                        VERIFY_IS_TRUE(otherInput.Focus(FocusState::Programmatic));
+                        VERIFY_IS_TRUE(otherInput.FocusState() != FocusState::Unfocused);
+                    }
+                    VERIFY_IS_TRUE(DispatcherQueue::GetForCurrentThread().TryEnqueue(
+                        DispatcherQueuePriority::Low, [processed]() { processed->Set(); }));
+                });
+                VERIFY_ARE_EQUAL(static_cast<DWORD>(WAIT_OBJECT_0), WaitForSingleObject(processed->m_handle, 10000));
+                TestOnUIThread([&]() {
+                    VERIFY_IS_TRUE(tab->HasStashedAgentPane());
+                    VERIFY_IS_TRUE(tab->GetActiveTerminalControl() == control);
+                    if (!moveFocusAway)
+                    {
+                        VERIFY_IS_TRUE(tab->IsFocused());
+                    }
+                    VERIFY_IS_TRUE(moveFocusAway ?
+                                       otherInput.FocusState() != FocusState::Unfocused :
+                                       control.FocusState() != FocusState::Unfocused);
+                });
+            }
+        }
     }
 
     void TabTests::VisibleRootSplitKeepsEntranceAnimation()
@@ -33705,7 +35582,7 @@ namespace TerminalAppLocalTests
         winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection connection,
         Grid layoutHost,
         std::optional<int32_t> historySize,
-        const bool verticalLayout)
+        const std::optional<bool> verticalLayout)
     {
         static constexpr std::wstring_view settingsJson0{ LR"(
         {
@@ -33818,7 +35695,7 @@ namespace TerminalAppLocalTests
 
         if (verticalLayout)
         {
-            settings0.GlobalSettings().TabLayout(TabLayout::Vertical);
+            settings0.GlobalSettings().TabLayout(*verticalLayout ? TabLayout::Vertical : TabLayout::Horizontal);
         }
 
         if (historySize)
@@ -35032,6 +36909,88 @@ namespace TerminalAppLocalTests
         });
     }
 
+    void TabTests::CollapsedTabSplitPreservesSelectedZoom()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        for (const auto selectedZoomed : { true, false })
+        {
+            for (const auto ownerZoomed : { false, true })
+            {
+                Grid host{ nullptr };
+                TestOnUIThread([&]() { host = Grid{}; });
+                const auto connection = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+                const auto page = _commonSetup(*connection, host, std::nullopt, true);
+                const auto cleanup = wil::scope_exit([&]() {
+                    TestOnUIThread([&]() {
+                        page->ShutdownPanes();
+                        Window::Current().Content(nullptr);
+                    });
+                });
+                TestOnUIThread([&]() {
+                    const auto makePane = []() {
+                        return std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>());
+                    };
+                    const auto selected = page->_GetFocusedTabImpl();
+                    VERIFY_IS_TRUE(page->_SplitPane(selected, SplitDirection::Right, .5f, makePane()));
+                    if (selectedZoomed)
+                    {
+                        selected->ToggleZoom();
+                    }
+
+                    const auto ownerConnection = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+                    const auto owner = page->_GetTabImpl(page->_CreateNewTabFromPane(
+                        page->_MakePane(nullptr, nullptr, *ownerConnection)));
+                    owner->SuppressAgentPrewarm();
+                    if (ownerZoomed)
+                    {
+                        VERIFY_IS_TRUE(page->_SplitPane(owner, SplitDirection::Right, .5f, makePane()));
+                        owner->ToggleZoom();
+                    }
+                    VERIFY_IS_TRUE(page->_SelectTab(0));
+                    page->_isVerticalRailCollapsed = true;
+                    page->_SetVerticalRailVisibility(true);
+                    host.UpdateLayout();
+                    VERIFY_ARE_EQUAL(selectedZoomed, selected->IsZoomed());
+                    VERIFY_ARE_EQUAL(ownerZoomed, owner->IsZoomed());
+                    const auto selectedContent = selected->Content();
+                    const auto selectedPane = selected->GetActivePane();
+                    const auto selectedZoom = selected->GetZoomedPane();
+                    const auto ownerPaneCount = owner->GetLeafPaneCount();
+                    VERIFY_ARE_EQUAL(1u, page->_tabContent.Children().Size());
+                    VERIFY_IS_TRUE(page->_tabContent.Children().GetAt(0) == selectedContent);
+
+                    VERIFY_IS_TRUE(page->_SplitPane(owner, SplitDirection::Right, .5f, makePane()));
+
+                    VERIFY_ARE_EQUAL(selectedZoomed, selected->IsZoomed());
+                    VERIFY_IS_TRUE(selected->GetZoomedPane() == selectedZoom);
+                    VERIFY_IS_TRUE(selected->GetActivePane() == selectedPane);
+                    VERIFY_IS_TRUE(selected->Content() == selectedContent);
+                    VERIFY_ARE_EQUAL(2, selected->GetLeafPaneCount());
+                    VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == selected);
+                    VERIFY_ARE_EQUAL(1u, page->_tabContent.Children().Size());
+                    VERIFY_IS_TRUE(page->_tabContent.Children().GetAt(0) == selectedContent);
+                    VERIFY_ARE_EQUAL(ownerPaneCount + 1, owner->GetLeafPaneCount());
+                    VERIFY_IS_FALSE(owner->IsZoomed());
+                    VERIFY_IS_TRUE(page->_isVerticalRailCollapsed);
+                    VERIFY_IS_TRUE(page->_tabStrip.IsRailCollapsed());
+
+                    if (!selectedZoomed)
+                    {
+                        selected->ToggleZoom();
+                    }
+                    VERIFY_IS_TRUE(selected->IsZoomed());
+                    VERIFY_IS_TRUE(page->_SplitPane(selected, SplitDirection::Right, .5f, makePane()));
+                    VERIFY_IS_FALSE(selected->IsZoomed());
+                    VERIFY_ARE_EQUAL(3, selected->GetLeafPaneCount());
+                    VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == selected);
+                    VERIFY_ARE_EQUAL(1u, page->_tabContent.Children().Size());
+                    VERIFY_IS_TRUE(page->_tabContent.Children().GetAt(0) == selected->Content());
+                    VERIFY_IS_TRUE(selected->Content() == selected->GetRootPane()->GetRootElement());
+                });
+            }
+        }
+    }
+
     void TabTests::TryZoomPane()
     {
         BEGIN_TEST_METHOD_PROPERTIES()
@@ -35560,7 +37519,7 @@ namespace TerminalAppLocalTests
         return snapshot;
     }
 
-    std::unique_ptr<ContentTransferFixture> TabTests::_createContentTransferFixture(bool agentFirst, bool hidden, bool freshReceiver, bool twoLeaves, std::optional<int32_t> historySize)
+    std::unique_ptr<ContentTransferFixture> TabTests::_createContentTransferFixture(bool agentFirst, bool hidden, bool freshReceiver, bool twoLeaves, std::optional<int32_t> historySize, std::optional<bool> verticalLayout)
     {
         auto fixture = std::make_unique<ContentTransferFixture>();
         auto cleanup = wil::scope_exit([&]() {
@@ -35571,7 +37530,7 @@ namespace TerminalAppLocalTests
             fixture->host.RowDefinitions().Append(RowDefinition{});
             fixture->host.RowDefinitions().Append(RowDefinition{});
         });
-        fixture->source = _commonSetup(nullptr, fixture->host, historySize);
+        fixture->source = _commonSetup(nullptr, fixture->host, historySize, verticalLayout);
         fixture->hidden = hidden;
         std::vector<std::shared_ptr<::details::Event>> initialized;
         const auto trackLayout = [&](const winrt::Microsoft::Terminal::Control::TermControl& control) {
@@ -35955,7 +37914,7 @@ namespace TerminalAppLocalTests
     void TabTests::_verifyContentTransferCompletions(bool rollback, bool focused, bool activePaneAlreadyRead)
     {
         using TransferState = winrt::Microsoft::Terminal::Control::ContentTransferState;
-        auto fixture = _createContentTransferFixture(false, true, false, true);
+        auto fixture = _createContentTransferFixture(false, true, false, true, std::nullopt, false);
         const auto cleanup = wil::scope_exit([&]() {
             RunOnUIThread([&]() {
                 _closeContentTransferFixture(*fixture, false);
@@ -35965,12 +37924,8 @@ namespace TerminalAppLocalTests
         TestOnUIThread([&]() {
             const auto sourceTab = fixture->original.tab;
             const auto manager = winrt::get_self<winrt::TerminalApp::implementation::ContentManager>(fixture->source->_manager);
-            for (const auto& page : { fixture->source, fixture->destination })
-            {
-                VERIFY_IS_TRUE(page->_ApplyTabLayout(TabLayout::Horizontal));
-                page->_CompleteTabLayoutChange(page->_tabLayoutGeneration);
-                VERIFY_IS_FALSE(page->_isVerticalLayout);
-            }
+            VERIFY_IS_FALSE(fixture->source->_isVerticalLayout);
+            VERIFY_IS_FALSE(fixture->destination->_isVerticalLayout);
             sourceTab->Focus(FocusState::Unfocused);
             const auto completionSession = [](const auto& leaf) {
                 return "transfer-completion-" + std::to_string(leaf.contentId);

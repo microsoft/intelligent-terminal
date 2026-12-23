@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -19,7 +20,7 @@ pub struct SupportedDelegateAgent {
     pub description: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DelegateAgentRuntime {
     pub id: String,
     pub name: String,
@@ -329,7 +330,10 @@ pub async fn run_recommendation_executor(
     delegate_agents: Arc<std::sync::Mutex<Vec<DelegateAgentRuntime>>>,
 ) {
     while let Some(mut exec) = rx.recv().await {
-        let delegate_agents = delegate_agents.lock().unwrap().clone();
+        let delegate_agents = match exec.context.delegate.take() {
+            Some(runtime) => vec![*runtime],
+            None => delegate_agents.lock().unwrap().clone(),
+        };
         if let Some(run) = exec.run {
             // Emit both on the consumer: a successful send can wake this task
             // before the UI finishes finalizing the confirmation.
@@ -422,6 +426,18 @@ async fn execute_choice(
     delegate_agents: &[DelegateAgentRuntime],
     event_tx: &mpsc::UnboundedSender<AppEvent>,
 ) -> Result<()> {
+    for action in &choice.actions {
+        validate_action(action)?;
+        match action {
+            RecommendedAction::Send { input, .. }
+            | RecommendedAction::OpenAndSend {
+                input, agent: None, ..
+            } => {
+                validate_shell_command_input(input)?;
+            }
+            _ => {}
+        }
+    }
     for action in &choice.actions {
         match action {
             RecommendedAction::Send { parent, input } => {
@@ -770,6 +786,7 @@ fn validate_action(action: &RecommendedAction) -> Result<()> {
     match action {
         RecommendedAction::Send { parent: _, input } => {
             // parent may be empty for auto-fix actions (filled in at execution time)
+            // Replay shares structural validation; execution checks shell text.
             ensure_non_empty("input", input)?;
         }
         RecommendedAction::OpenAndSend {
@@ -798,6 +815,45 @@ fn validate_action(action: &RecommendedAction) -> Result<()> {
         }
     }
 
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShellCommandInputError {
+    Empty,
+    /// Keep the empty-input diagnostic and the existing line-break classification.
+    EmptyWithLineBreak,
+    LineBreak,
+    AsciiControl,
+}
+
+impl std::fmt::Display for ShellCommandInputError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Empty | Self::EmptyWithLineBreak => "field 'input' must not be empty",
+            Self::LineBreak => "This command contains a line break. Provide a single-line command, or, if the task needs multiple steps and the tool is available, propose delegating it with `delegate_task_in_new_workspace`.",
+            Self::AsciiControl => "shell commands must not contain ASCII control characters (U+0000–U+001F or U+007F)",
+        })
+    }
+}
+
+impl std::error::Error for ShellCommandInputError {}
+
+/// Shell commands are literal single-line text; delegated tasks are separate.
+pub(crate) fn validate_shell_command_input(input: &str) -> Result<(), ShellCommandInputError> {
+    if input.trim().is_empty() {
+        return Err(if input.contains(['\r', '\n']) {
+            ShellCommandInputError::EmptyWithLineBreak
+        } else {
+            ShellCommandInputError::Empty
+        });
+    }
+    if input.contains(['\r', '\n']) {
+        return Err(ShellCommandInputError::LineBreak);
+    }
+    if input.chars().any(|ch| ch.is_ascii_control()) {
+        return Err(ShellCommandInputError::AsciiControl);
+    }
     Ok(())
 }
 
@@ -957,6 +1013,7 @@ fn build_delegate_launch_commandline(
     };
     let resolved_ref = with_session.as_str();
 
+    let use_cmd = needs_shell_launch(&resolved);
     let raw = match input {
         // Interactive (no prompt): launch the bare agent CLI regardless of
         // the configured prompt-delivery mode.
@@ -965,43 +1022,100 @@ fn build_delegate_launch_commandline(
             DelegatePromptDelivery::LaunchThenSend => resolved_ref.to_string(),
             DelegatePromptDelivery::LaunchWithStartupPrompt => {
                 ensure_non_empty("input", input)?;
-                build_delegate_startup_prompt_commandline(resolved_ref, input)?
-            }
-        },
-    };
-    // .cmd/.bat shims (e.g. npm-installed CLIs) can't be launched directly via
-    // CreateProcess — normally we wrap with `cmd /c` so the interpreter resolves
-    // them. But `cmd /c` truncates a command-line argument at the first newline
-    // (#403), dropping the multi-line `## Terminal Context` block. For a
-    // multi-line prompt, prefer PowerShell 7 (`pwsh`) and otherwise invoke a
-    // known agent through Windows PowerShell just as a user would. Both paths
-    // keep the prompt base64-encoded until after the WT commandline transport.
-    // The Windows PowerShell fallback replaces its black-box-unsafe characters
-    // with ASCII HTML entities before handing the prompt to the agent.
-    if needs_shell_launch(&resolved) {
-        if let Some(input) = input {
-            if input.contains('\n')
-                && matches!(
-                    runtime.prompt_delivery,
-                    DelegatePromptDelivery::LaunchWithStartupPrompt
-                )
-            {
-                if is_direct_known_agent_command(commandline) {
-                    let commandline = build_shell_multiline_delegate_launch(
+                // Keep the existing multiline PowerShell transport for known
+                // agents (#403). Only prompts actually passed to cmd /c need
+                // normalization, including context added by direct delegation.
+                if use_cmd && input.contains('\n') && is_direct_known_agent_command(commandline) {
+                    return Ok(build_shell_multiline_delegate_launch(
                         commandline,
                         profile,
                         runtime.model.as_deref(),
                         session_id,
                         input,
                         pwsh_available(),
-                    );
-                    return Ok(commandline);
+                    ));
                 }
+                build_delegate_startup_prompt_commandline(resolved_ref, input, use_cmd)?
             }
+        },
+    };
+    if use_cmd {
+        // When the batch path itself is quoted, CMD consumes the outer pair.
+        if raw.starts_with('"')
+            && input.is_some()
+            && runtime.prompt_delivery == DelegatePromptDelivery::LaunchWithStartupPrompt
+        {
+            return Ok(format!("cmd /c \"{raw}\""));
         }
         return Ok(format!("cmd /c {}", raw));
     }
     Ok(raw)
+}
+
+const CMD_PROMPT_REPLACEMENTS: [char; 10] = [
+    '"', '%', '!', '\r', '\n', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}',
+];
+
+fn normalize_cmd_delegate_prompt(input: &str) -> Cow<'_, str> {
+    if !input.contains(CMD_PROMPT_REPLACEMENTS) {
+        return Cow::Borrowed(input);
+    }
+    Cow::Owned(
+        input
+            .replace("\r\n", "'")
+            .replace(CMD_PROMPT_REPLACEMENTS, "'"),
+    )
+}
+
+/// Stage the same text that the selected proposal chat displays and Enter dispatches.
+pub(crate) fn prepare_delegate_prompts(
+    set: &mut RecommendationSet,
+    runtime: Option<DelegateAgentRuntime>,
+) -> Result<Option<DelegateAgentRuntime>> {
+    let Some(mut runtime) = runtime else {
+        return Ok(None);
+    };
+    let mut prompts = set
+        .choices
+        .iter_mut()
+        .flat_map(|choice| &mut choice.actions)
+        .filter_map(|action| match action {
+            RecommendedAction::OpenAndSend {
+                agent: Some(_),
+                input,
+                ..
+            } => Some(input),
+            _ => None,
+        })
+        .peekable();
+    if prompts.peek().is_none() {
+        return Ok(None);
+    }
+    runtime.commandline = resolve_commandline_executable(runtime.commandline.trim());
+    if runtime.prompt_delivery == DelegatePromptDelivery::LaunchWithStartupPrompt
+        && needs_shell_launch(&runtime.commandline)
+    {
+        // Prepare a single-line proposal before approval. Direct delegation can
+        // still use the existing multiline PowerShell transport for known agents.
+        for input in prompts {
+            if let Cow::Owned(normalized) = normalize_cmd_delegate_prompt(input) {
+                *input = normalized;
+            }
+            // Count the complete command, reserving the launch-time UUID for
+            // agents that support it. CMD's limit is in UTF-16 code units.
+            let launch = build_delegate_launch_commandline(
+                &runtime,
+                Some(input),
+                Some("00000000-0000-0000-0000-000000000000"),
+            )?;
+            if launch.encode_utf16().count() > 8191 {
+                bail!(
+                    "The CMD launch exceeds 8191 characters. Shorten the delegated task and retry."
+                );
+            }
+        }
+    }
+    Ok(Some(runtime))
 }
 
 fn is_direct_known_agent_command(commandline: &str) -> bool {
@@ -1422,7 +1536,11 @@ pub fn join_windows_commandline(args: &[&str]) -> String {
         .join(" ")
 }
 
-fn build_delegate_startup_prompt_commandline(commandline: &str, input: &str) -> Result<String> {
+fn build_delegate_startup_prompt_commandline(
+    commandline: &str,
+    input: &str,
+    use_cmd: bool,
+) -> Result<String> {
     let tokens = split_windows_commandline(commandline);
     if tokens.is_empty() {
         bail!("delegate agent runtime commandline is empty");
@@ -1436,6 +1554,22 @@ fn build_delegate_startup_prompt_commandline(commandline: &str, input: &str) -> 
     let profile = agent_registry::lookup_profile(exe);
     if let PromptFlag::Flag(flag) = profile.delegate_prompt_flag {
         args.push(flag);
+    }
+    if use_cmd {
+        // A batch path or fixed argument can contain an ampersand without spaces.
+        let launcher = args
+            .iter()
+            .map(|arg| {
+                if arg.contains('&') {
+                    always_quote_windows_arg(arg)
+                } else {
+                    quote_windows_commandline_arg(arg)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let prompt = always_quote_windows_arg(&normalize_cmd_delegate_prompt(input));
+        return Ok(format!("{launcher} {prompt}"));
     }
     args.push(input);
     Ok(join_windows_commandline(&args))
@@ -1805,6 +1939,10 @@ pub(crate) fn quote_windows_commandline_arg(arg: &str) -> String {
         return arg.to_string();
     }
 
+    always_quote_windows_arg(arg)
+}
+
+fn always_quote_windows_arg(arg: &str) -> String {
     let mut quoted = String::with_capacity(arg.len() + 2);
     quoted.push('"');
     let mut backslashes = 0usize;
@@ -2028,6 +2166,46 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use tokio::sync::mpsc;
 
+    #[test]
+    fn shell_command_input_has_stable_typed_reasons_and_precedence() {
+        use super::{validate_shell_command_input, ShellCommandInputError};
+        for input in ["", " ", "\t", "\u{b}", "\u{c}", " \t\u{b}\u{c} "] {
+            assert_eq!(
+                validate_shell_command_input(input),
+                Err(ShellCommandInputError::Empty)
+            );
+        }
+        for input in ["\r", "\n", "\r\n", " \r\n\t"] {
+            let error = validate_shell_command_input(input).unwrap_err();
+            assert_eq!(error, ShellCommandInputError::EmptyWithLineBreak);
+            assert_eq!(error.to_string(), "field 'input' must not be empty");
+        }
+        for code in (0u8..=0x1f).chain([0x7f]) {
+            let input = format!("first{}second", char::from(code));
+            let expected = if matches!(code, b'\r' | b'\n') {
+                ShellCommandInputError::LineBreak
+            } else {
+                ShellCommandInputError::AsciiControl
+            };
+            assert_eq!(
+                validate_shell_command_input(&input),
+                Err(expected),
+                "{code}"
+            );
+        }
+        assert_eq!(
+            validate_shell_command_input(concat!("first", "\t", "\r\n", "second")),
+            Err(ShellCommandInputError::LineBreak),
+        );
+        for input in [
+            "  echo '你好 λ 👩‍💻 e\u{301}'  ",
+            "echo a\u{85}b\u{2028}c\u{2029}d",
+            r"echo \r literal",
+        ] {
+            assert_eq!(validate_shell_command_input(input), Ok(()));
+        }
+    }
+
     #[derive(Default)]
     struct RecordingWtChannel {
         requests: Mutex<Vec<(String, serde_json::Value)>>,
@@ -2056,6 +2234,41 @@ mod tests {
 
         fn is_available(&self) -> bool {
             true
+        }
+    }
+
+    #[tokio::test]
+    async fn live_shell_validation_rejects_later_action_before_any_dispatch() {
+        for input in [
+            concat!("echo first", "\n", "echo second"),
+            concat!("echo", "\t", "value"),
+            "git status\r\n",
+        ] {
+            for insert_only in [false, true] {
+                let channel = Arc::new(RecordingWtChannel::default());
+                let shell =
+                    ShellManager::new().with_wt_channel(channel.clone() as Arc<dyn WtChannel>);
+                let (event_tx, _event_rx) = mpsc::unbounded_channel();
+                let choice = RecommendationChoice {
+                    choice: 1,
+                    title: "Command".into(),
+                    rationale: String::new(),
+                    actions: vec![
+                        RecommendedAction::Send {
+                            parent: "pane".into(),
+                            input: "echo valid".into(),
+                        },
+                        RecommendedAction::Send {
+                            parent: "pane".into(),
+                            input: input.into(),
+                        },
+                    ],
+                };
+                assert!(execute_choice(&choice, insert_only, &shell, &[], &event_tx)
+                    .await
+                    .is_err());
+                assert!(channel.requests.lock().unwrap().is_empty());
+            }
         }
     }
 
@@ -2430,7 +2643,7 @@ mod tests {
             rationale: String::new(),
             actions: vec![RecommendedAction::Send {
                 parent: "target-pane".to_string(),
-                input: "git status\r\n".to_string(),
+                input: "git status".to_string(),
             }],
         };
 
@@ -2734,6 +2947,118 @@ mod tests {
     }
 
     #[test]
+    fn delegate_text_context_echo_is_not_a_session_title() {
+        use crate::session_registry::{title_is_displayable, TERMINAL_CONTEXT_TITLE_MARKER};
+
+        let prompt = format!("Check status\n\n{TERMINAL_CONTEXT_TITLE_MARKER}1)\n```\nReady\n```");
+        for exe in ["custom.exe", "custom.cmd"] {
+            let launch = build_delegate_launch_commandline_with_session(
+                &base64_runtime(exe),
+                Some(&prompt),
+                None,
+            )
+            .unwrap();
+            let args = super::split_windows_commandline(&launch);
+            assert!(!title_is_displayable(None, args.last().unwrap()), "{exe}");
+        }
+        assert!(title_is_displayable(
+            None,
+            "Check Terminal Context for pane 1"
+        ));
+    }
+
+    #[test]
+    fn delegate_text_normalizes_only_cmd_startup_prompts() {
+        let plain = "检查  版本２, cafe\u{301} Ⅲ. What's next? (A&B) 🙂 src/main.rs";
+        assert!(matches!(
+            super::normalize_cmd_delegate_prompt(plain),
+            std::borrow::Cow::Borrowed(text) if std::ptr::eq(text, plain)
+        ));
+        for executable in ["copilot.exe", "copilot.cmd", "copilot.bat"] {
+            let runtime = base64_runtime(executable);
+            for (prompt, expected) in [
+                (plain, plain),
+                (
+                    "Today's notes: “你好” 🙂\tDone!",
+                    "Today's notes: “你好” 🙂\tDone'",
+                ),
+                ("R&D(版本_1-2)", "R&D(版本_1-2)"),
+                ("50%!", "50''"),
+            ] {
+                let launch =
+                    build_delegate_launch_commandline_with_session(&runtime, Some(prompt), None)
+                        .unwrap();
+                if executable == "copilot.exe" {
+                    assert!(launch.ends_with(&super::quote_windows_commandline_arg(prompt)));
+                } else {
+                    assert!(launch.ends_with(&format!("\"{expected}\"")), "{launch}");
+                }
+            }
+        }
+        let multiline = "1\r\n2\r3\n4\u{85}5\u{2028}6\u{2029}7";
+        for (exe, expected) in [("custom.cmd", "1'2'3'4'5'6'7"), ("custom.exe", multiline)] {
+            let launch = build_delegate_launch_commandline_with_session(
+                &base64_runtime(exe),
+                Some(multiline),
+                None,
+            )
+            .unwrap();
+            assert_eq!(
+                super::split_windows_commandline(&launch).last().unwrap(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn delegate_text_batch_forwards_one_literal_argument() {
+        let dir = std::env::temp_dir().join(format!("delegate text {}", uuid::Uuid::new_v4()));
+        let batch_dir = dir.join("R&D");
+        std::fs::create_dir_all(&batch_dir).unwrap();
+        let shim = batch_dir.join("custom.cmd");
+        std::fs::write(
+            &shim,
+            "@powershell.exe -NoProfile -File \"%~dp0record.ps1\" %*\r\n",
+        )
+        .unwrap();
+        std::fs::write(
+            batch_dir.join("record.ps1"),
+            "[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'args.json'), (ConvertTo-Json -InputObject @($args) -Compress))",
+        )
+        .unwrap();
+        let absolute = format!("\"{}\"", shim.display());
+        for (launcher, prompt, expected) in [
+            (
+                r".\R&D\custom.cmd",
+                r"C:\资料\R&D(v1)\",
+                r"C:\资料\R&D(v1)\",
+            ),
+            (
+                absolute.as_str(),
+                "Check \"draft\" 50%!\r\nRelease_1-2",
+                "Check 'draft' 50'''Release_1-2",
+            ),
+        ] {
+            let runtime = base64_runtime(&format!("{launcher} --team R&D"));
+            let launch =
+                build_delegate_launch_commandline_with_session(&runtime, Some(prompt), None)
+                    .unwrap();
+            let output = std::process::Command::new("cmd.exe")
+                .current_dir(&dir)
+                .arg("/d")
+                .raw_arg(launch.strip_prefix("cmd ").unwrap())
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            let args: Vec<String> =
+                serde_json::from_slice(&std::fs::read(batch_dir.join("args.json")).unwrap())
+                    .unwrap();
+            assert_eq!(args, ["--team", "R&D", "-i", expected]);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn pinned_session_id_follows_agent_not_cmd_wrapper() {
         let mut runtime = DelegateAgentRuntime {
             id: "copilot".to_string(),
@@ -2758,13 +3083,13 @@ mod tests {
             );
             assert!(
                 commandline.contains("--session-id 11111111-2222-3333-4444-555555555555"),
-                "pinned flag missing: {commandline}"
+                "pinned --session-id flag missing"
             );
             let agent_pos = commandline.find(executable).expect("agent name present");
             let flag_pos = commandline.find("--session-id").unwrap();
             assert!(
                 flag_pos > agent_pos,
-                "--session-id must follow the agent, not attach to a cmd wrapper: {commandline}"
+                "--session-id must follow the agent, not attach to a cmd wrapper"
             );
         }
     }
@@ -2796,7 +3121,7 @@ mod tests {
 
         assert!(
             commandline.contains("--session-id 11111111-2222-3333-4444-555555555555"),
-            "adapter launch must be identified as a pinnable agent: {commandline}"
+            "adapter launch must be identified as a pinnable agent"
         );
     }
 
@@ -4332,11 +4657,11 @@ mod tests {
 
             assert!(
                 launch.starts_with("pwsh ") || launch.starts_with("powershell.exe "),
-                "mixed-case known batch command must use a PowerShell builder: {launch}"
+                "mixed-case known batch command must use a PowerShell builder"
             );
             assert!(
                 !launch.starts_with("cmd /c "),
-                "multiline prompt must not use cmd /c: {launch}"
+                "multiline prompt must not use cmd /c"
             );
         }
     }

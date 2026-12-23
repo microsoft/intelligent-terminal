@@ -27,8 +27,8 @@ jobs:
         with:
           script: |
             const { pathToFileURL } = require('node:url');
-            const { validateCiRun, validateCiPull } = await import(pathToFileURL(
-              `${process.env.GITHUB_WORKSPACE}/.github/skills/ghaw-pr-security/scripts/security-review.mjs`));
+            const { nativeBuildsSkipped, validateCiRun, validateCiPull } = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/skills/pr-security/scripts/security-review.mjs`));
             const { relevantPath } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/build/scripts/ci-accessibility-scope.mjs`));
             const source = context.payload.workflow_run;
@@ -50,6 +50,7 @@ jobs:
             const files = await github.paginate(github.rest.pulls.listFiles,
               { ...context.repo, pull_number: pr.number, per_page: 100 });
             if (files.length < 3000 && !files.some(f => relevantPath(f.filename) || relevantPath(f.previous_filename || ''))) return;
+            if (await nativeBuildsSkipped(github, context.repo, run, process.env.TRUSTED_SHA)) return;
             // Only immutable routing identity crosses into the default-branch worker.
             const pull = { number: pr.number,
               head: { sha: pr.head.sha, ref: pr.head.ref, repo: { id: identity.repositoryId, full_name: repository } },

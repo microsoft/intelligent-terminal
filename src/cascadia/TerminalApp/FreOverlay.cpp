@@ -25,6 +25,7 @@ using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::UI::Xaml;
 using namespace winrt::Windows::UI::Xaml::Controls;
 using namespace winrt::Windows::UI::Xaml::Documents;
+using winrt::Microsoft::Terminal::Settings::Model::FirstWindowPreference;
 namespace Automation = winrt::Windows::UI::Xaml::Automation;
 
 namespace winrt::TerminalApp::implementation
@@ -603,6 +604,22 @@ namespace winrt::TerminalApp::implementation
         else if (currentPos == L"top") PanePositionComboBox().SelectedIndex(3);
         else PanePositionComboBox().SelectedIndex(0); // default: bottom
 
+        // Only FRE offers a new default. Do not change the model default or
+        // replace a startup preference the user has already saved.
+        {
+            const ScopedResourceLoader settingsResources{
+                L"Microsoft.Terminal.Settings.Editor/Resources"
+            };
+            const auto items = StartupComboBox().Items();
+            items.Clear();
+            items.Append(winrt::box_value(settingsResources.GetLocalizedString(L"Globals_FirstWindowPreferenceDefaultProfile/Content")));
+            items.Append(winrt::box_value(settingsResources.GetLocalizedString(L"Globals_FirstWindowPreferencePersistedLayout/Content")));
+            items.Append(winrt::box_value(settingsResources.GetLocalizedString(L"Globals_FirstWindowPreferencePersistedLayoutAndContent/Content")));
+            const auto preference = globals.HasFirstWindowPreference() ?
+                globals.FirstWindowPreference() : FirstWindowPreference::PersistedLayoutAndContent;
+            StartupComboBox().SelectedIndex(static_cast<int32_t>(preference));
+        }
+
         // Map the two persisted settings to the single error-detection choice.
         // EffectiveAutoFixEnabled already accounts for both the auto-fix policy
         // and detection being disabled.
@@ -656,6 +673,10 @@ namespace winrt::TerminalApp::implementation
             AgentComboBox(), RS_(L"FreOverlay_AgentLabel/Text"));
         Automation::AutomationProperties::SetName(
             PanePositionComboBox(), RS_(L"FreOverlay_PanePositionLabel/Text"));
+        Automation::AutomationProperties::SetName(
+            StartupComboBox(), RS_(L"FreOverlay_StartupLabel/Text"));
+        Automation::AutomationProperties::SetHelpText(
+            StartupComboBox(), RS_(L"FreOverlay_StartupDescription/Text"));
 
         // Seed the SavingProgressRing's accessible name. The progress
         // helpers update it to the current step before moving the ring.
@@ -1717,6 +1738,12 @@ namespace winrt::TerminalApp::implementation
             globals.ClearAgentPaneYoloModeIfPolicyBlocked();
             globals.AutoErrorDetectionEnabled(errorDetectionEnabled);
             globals.AutoFixEnabled(autoFixEnabled);
+            const auto startupIndex = StartupComboBox().SelectedIndex();
+            if (startupIndex >= static_cast<int32_t>(FirstWindowPreference::DefaultProfile) &&
+                startupIndex <= static_cast<int32_t>(FirstWindowPreference::PersistedLayoutAndContent))
+            {
+                globals.FirstWindowPreference(static_cast<FirstWindowPreference>(startupIndex));
+            }
             if (!globals.IsAgentSessionHooksPolicyLocked())
             {
                 globals.AgentSessionManagementEnabled(SessionManagementToggle().IsOn());

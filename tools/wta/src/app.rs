@@ -6,7 +6,7 @@ use ratatui::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
@@ -94,7 +94,7 @@ fn agent_command_on_enter(input: &str, selected: Option<&AvailableAgent>) -> Opt
     })
 }
 
-mod agent_markdown;
+pub(crate) mod agent_markdown;
 mod attachments;
 mod autofix;
 mod input_edit;
@@ -115,6 +115,9 @@ pub use tab_state::{
 };
 pub(crate) use tab_state::{ChatReadingPosition, CompletedTurnViewportAnchor, DEFAULT_TAB_ID};
 pub use turn_state::{AutofixContext, ChunkKind, SubmittedPrompt, TurnOutcome, TurnState};
+
+/// Sentinel for "no caret cell painted this frame" in `App::input_caret_cell`.
+const NO_CARET_CELL: u32 = u32::MAX;
 
 // ─── MVP sessions origin filter ────────────────────────────────────────────────────
 //
@@ -778,6 +781,8 @@ pub fn plan_agent_event(
                 .or_else(|| payload.get("notificationType").and_then(|v| v.as_str()))
                 .unwrap_or("");
             if notification_type == "idle_prompt"
+                || (matches!(cli_source, crate::agent_sessions::CliSource::Claude)
+                    && notification_type == "plugin_notification")
                 || (matches!(cli_source, crate::agent_sessions::CliSource::Copilot)
                     && matches!(
                         notification_type,
@@ -884,28 +889,12 @@ pub fn plan_agent_event(
 /// rather than N.
 ///
 /// Returns `true` if the registry was updated and the UI should redraw.
-#[allow(dead_code)]
 pub fn route_agent_event_to_registry(
     reg: &mut crate::agent_sessions::AgentSessionRegistry,
     pane_session_id: &str,
     params: &serde_json::Value,
 ) -> bool {
-    route_agent_event_to_registry_scoped(reg, pane_session_id, params, None)
-}
-
-pub fn route_agent_event_to_registry_scoped(
-    reg: &mut crate::agent_sessions::AgentSessionRegistry,
-    pane_session_id: &str,
-    params: &serde_json::Value,
-    origin_scope: Option<&crate::agent_pane_origin::OriginScope>,
-) -> bool {
-    route_agent_event_to_registry_with_scope_and_hook_sink(
-        reg,
-        pane_session_id,
-        params,
-        origin_scope,
-        |_| {},
-    )
+    route_agent_event_to_registry_with_hook_sink(reg, pane_session_id, params, |_| {})
 }
 
 fn session_removed_matches_scope(
@@ -937,25 +926,6 @@ pub fn route_agent_event_to_registry_with_hook_sink<F>(
     reg: &mut crate::agent_sessions::AgentSessionRegistry,
     pane_session_id: &str,
     params: &serde_json::Value,
-    mut hook_sink: F,
-) -> bool
-where
-    F: FnMut(crate::agent_sessions::SessionEvent),
-{
-    route_agent_event_to_registry_with_scope_and_hook_sink(
-        reg,
-        pane_session_id,
-        params,
-        None,
-        &mut hook_sink,
-    )
-}
-
-fn route_agent_event_to_registry_with_scope_and_hook_sink<F>(
-    reg: &mut crate::agent_sessions::AgentSessionRegistry,
-    pane_session_id: &str,
-    params: &serde_json::Value,
-    origin_scope: Option<&crate::agent_pane_origin::OriginScope>,
     mut hook_sink: F,
 ) -> bool
 where
@@ -1043,7 +1013,6 @@ where
             }
         }
     }
-    let key_for_refresh = key.clone();
     if opencode_end_from_another_pane(
         &cli_source,
         event,
@@ -1154,28 +1123,6 @@ where
             return false;
         }
         hook_sink(ev);
-    }
-
-    // Stamp `AgentPane` origin on the live session if the agent-pane
-    // origin index recorded its session id. This is what flips the
-    // "agent pane" prefix on for *live* rows. Rows rebuilt from ACP
-    // `session/list` never get it: `session_history::classify_and_map`
-    // consults the same index to subtract agent-pane sessions from
-    // history outright rather than to badge them. We
-    // re-read the index on every routed event (small file, infrequent
-    // event) rather than caching, to stay correct after a new session
-    // is created while wta is already running.
-    if !key_for_refresh.is_empty() {
-        if origin_scope.is_some_and(|scope| {
-            scope.row_key(&key_for_refresh).is_some_and(|key| {
-                crate::agent_pane_origin::load_default_index().contains_key(&key)
-            })
-        }) {
-            reg.set_origin(
-                &key_for_refresh,
-                crate::agent_sessions::SessionOrigin::AgentPane,
-            );
-        }
     }
 
     let dirty = reg.take_dirty();
@@ -1512,6 +1459,12 @@ pub struct App {
     /// opened pane is normally focused, and conpty only delivers an event
     /// on the *transition*, so absent a signal we assume focused.
     pub pane_focused: bool,
+    /// Screen cell (`col << 16 | row`, `u32::MAX` = none) where `ui::input`
+    /// painted the text caret this frame. `draw_frame` parks the (hidden) OS
+    /// cursor there so the IME composition string, which Windows Terminal
+    /// anchors at the real cursor, appears at the caret instead of wherever
+    /// the last diffed cell left the cursor.
+    input_caret_cell: AtomicU32,
     pub should_quit: bool,
     prompt_tx: mpsc::UnboundedSender<PromptSubmission>,
     #[cfg(test)]
@@ -1548,6 +1501,7 @@ pub struct App {
     pub debug_scroll: usize,
     pub(crate) render_agent_markdown: bool,
     pub(crate) text_selection: crate::text_selection::TextSelection,
+    pub(crate) transcript_frame: Option<crate::ui::chat::SelectionFrame>,
     agent_context_menu: context_menu::AgentContextMenu,
     pub(crate) completed_turn_hits: Vec<CompletedTurnHitRegion>,
     pub(crate) pressed_completed_turn: Option<PressedCompletedTurn>,
@@ -1615,6 +1569,9 @@ pub struct App {
     /// session list itself is global; only the *picker view* (open state
     /// + selected row) lives per-tab on `TabSession`.
     pub agent_sessions: crate::agent_sessions::AgentSessionRegistry,
+    origin_lookup: Option<app_events::AgentPaneOriginLookup>,
+    origin_lookup_queued: bool,
+    origin_store: crate::agent_pane_origin::OriginStore,
     /// Whether the connected ACP agent advertised the `loadSession`
     /// capability in its initialize response. Used by the
     /// session management view's Enter handler to short-circuit
@@ -1882,6 +1839,7 @@ impl App {
             terminal_rows: 24,
             terminal_cols: 80,
             pane_focused: true,
+            input_caret_cell: AtomicU32::new(NO_CARET_CELL),
             should_quit: false,
             prompt_tx,
             #[cfg(test)]
@@ -1906,6 +1864,7 @@ impl App {
             debug_scroll: 0,
             render_agent_markdown: true,
             text_selection: crate::text_selection::TextSelection::default(),
+            transcript_frame: None,
             agent_context_menu: context_menu::AgentContextMenu::default(),
             completed_turn_hits: Vec::new(),
             pressed_completed_turn: None,
@@ -1931,6 +1890,9 @@ impl App {
             pending_session_load: None,
             session_to_tab: HashMap::new(),
             agent_sessions: crate::agent_sessions::AgentSessionRegistry::new(),
+            origin_lookup: None,
+            origin_lookup_queued: false,
+            origin_store: Default::default(),
             agent_supports_load_session: false,
             agent_supports_image: false,
             sessions_origin_filter: resolve_sessions_origin_filter(),
@@ -5455,8 +5417,22 @@ impl App {
 
     /// Key used for lookup into `tab_sessions`. Falls back to
     /// `DEFAULT_TAB_ID` until `tab_changed` from Windows Terminal arrives.
-    fn active_tab_key(&self) -> &str {
+    pub(crate) fn active_tab_key(&self) -> &str {
         self.tab_id.as_deref().unwrap_or(DEFAULT_TAB_ID)
+    }
+
+    /// Records the cell where the input caret was painted this frame (`None`
+    /// when the input is not the live caret target).
+    pub(crate) fn set_input_caret_cell(&self, cell: Option<(u16, u16)>) {
+        let packed = cell.map_or(NO_CARET_CELL, |(column, row)| {
+            (u32::from(column) << 16) | u32::from(row)
+        });
+        self.input_caret_cell.store(packed, Ordering::Relaxed);
+    }
+
+    pub(crate) fn take_input_caret_cell(&self) -> Option<(u16, u16)> {
+        let packed = self.input_caret_cell.swap(NO_CARET_CELL, Ordering::Relaxed);
+        (packed != NO_CARET_CELL).then(|| ((packed >> 16) as u16, (packed & 0xFFFF) as u16))
     }
 
     /// Read-only view of the currently focused tab's per-tab state. Always
@@ -5693,28 +5669,166 @@ impl App {
         Ok(())
     }
 
+    fn clear_text_selection(&mut self) {
+        self.pin_text_selection_reading_position();
+        self.text_selection.clear();
+    }
+
+    fn pin_text_selection_reading_position(&mut self) {
+        if self
+            .transcript_frame
+            .as_ref()
+            .is_some_and(|painted| painted.matches(self))
+        {
+            if let Some(selection) = &self.text_selection.transcript {
+                {
+                    if let Some((source, row_offset)) =
+                        selection.document.reading_source(selection.top)
+                    {
+                        let tab = self.current_tab();
+                        let mapped = if source.active {
+                            if let Some(turn) = tab.held_completed_turn() {
+                                Some((turn, source.promoted_message))
+                            } else if source.turn == tab.completed_turns.len() {
+                                Some((source.turn, source.message))
+                            } else {
+                                None
+                            }
+                        } else if source.turn < tab.completed_turns.len() {
+                            Some((source.turn, source.message))
+                        } else {
+                            None
+                        };
+                        if let Some((turn_index, message_index)) = mapped {
+                            let position = tab_state::ChatReadingPosition {
+                                turn_index,
+                                message_index,
+                                row_offset,
+                                scroll_offset: selection
+                                    .document
+                                    .height()
+                                    .saturating_sub(
+                                        usize::from(selection.area.height) + selection.top,
+                                    )
+                                    .max(1),
+                                thought_source: None,
+                            };
+                            self.current_tab_mut()
+                                .pin_transcript_reading_position(position);
+                        } else {
+                            tracing::debug!(target: "text_selection",
+                                "retaining the live reading position after the selected source was removed");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     pub(crate) fn begin_agent_markdown_frame(&mut self) {
         self.sync_agent_markdown_selection();
-        let current = self.active_tab_key().to_owned();
-        let selecting = self.text_selection.has_selection_or_gesture();
-        for (key, tab) in &mut self.tab_sessions {
-            tab.begin_agent_markdown_frame(
-                self.render_agent_markdown,
-                !selecting || key != &current,
-            );
+        for tab in self.tab_sessions.values_mut() {
+            tab.begin_agent_markdown_frame(self.render_agent_markdown, true);
         }
     }
 
     pub(crate) fn sync_agent_markdown_selection(&mut self) {
         let current = self.active_tab_key().to_owned();
+        let selection_width = self
+            .text_selection
+            .transcript
+            .as_ref()
+            .map_or(0, |selection| usize::from(selection.area.width));
+        let mut projection_failed = false;
         let selecting = self.mode == AppMode::Chat
             && self
                 .tab_sessions
                 .get(&current)
                 .is_some_and(|tab| tab.current_view == View::Chat)
             && self.text_selection.has_selection_or_gesture();
+        let raw_messages = self
+            .text_selection
+            .transcript
+            .as_ref()
+            .map(|selection| selection.raw_messages().collect::<HashSet<_>>())
+            .unwrap_or_default();
+        let markdown_messages = self
+            .text_selection
+            .transcript
+            .as_ref()
+            .map(|selection| {
+                selection
+                    .markdown_messages()
+                    .map(|(revision, block)| (revision.id, (revision.version, block)))
+                    .collect::<HashMap<_, _>>()
+            })
+            .unwrap_or_default();
         for (key, tab) in &mut self.tab_sessions {
+            if self.text_selection.transcript.is_none() {
+                tab.active_selection_blocks.get_mut().clear();
+            }
+            let held = if key == &current {
+                raw_messages.clone()
+            } else {
+                HashSet::new()
+            };
+            let mut markdown = if key == &current {
+                markdown_messages.clone()
+            } else {
+                HashMap::new()
+            };
+            if let Err(reason) = tab.refresh_selected_markdown(&mut markdown, selection_width) {
+                tracing::warn!(target: "text_selection", ?reason,
+                    "could not project changed selected Markdown; cancelling selection");
+                markdown.clear();
+                projection_failed = true;
+            }
+            let changed: HashSet<_> = tab
+                .selected_raw_messages
+                .symmetric_difference(&held)
+                .copied()
+                .chain(
+                    tab.selected_markdown_messages
+                        .keys()
+                        .chain(markdown.keys())
+                        .filter(|id| {
+                            tab.selected_markdown_messages
+                                .get(id)
+                                .map(|(version, _)| version)
+                                != markdown.get(id).map(|(version, _)| version)
+                        })
+                        .copied(),
+                )
+                .collect();
+            if !changed.is_empty() {
+                for (index, turn) in tab.completed_turns.iter().enumerate() {
+                    for (message, value) in turn.details.iter().enumerate() {
+                        if !matches!(value, ChatMessage::Agent(_)) {
+                            continue;
+                        }
+                        if turn.details.revision(message).is_some_and(|revision| {
+                            changed.contains(&revision.id)
+                                && (tab.agent_markdown.borrow().has_published(Some(index))
+                                    || tab.selected_markdown_messages.contains_key(&revision.id)
+                                    || markdown.contains_key(&revision.id))
+                        }) {
+                            tab.invalidate_completed_turn_height(index);
+                        }
+                    }
+                }
+            }
+            tab.selected_raw_messages = held;
+            tab.selected_markdown_messages = markdown;
             tab.sync_markdown_selection(self.render_agent_markdown, selecting && key == &current);
+        }
+        if projection_failed {
+            self.clear_text_selection();
+            self.invalidate_context_menu();
+            for tab in self.tab_sessions.values_mut() {
+                tab.selected_raw_messages.clear();
+                tab.selected_markdown_messages.clear();
+                tab.sync_markdown_selection(self.render_agent_markdown, false);
+            }
         }
     }
 
@@ -5741,9 +5855,8 @@ impl App {
         ui_trace::log_slow("ui_render", render_started.elapsed(), || self.trace_state());
 
         // The text caret is painted as an inverse buffer cell by `ui::input`
-        // in every state, so the OS cursor is always hidden. With no
-        // `show_cursor`/`set_cursor_position` interleaved after the content
-        // flush, there's no partial-frame tearing to hide — hence no need for
+        // in every state, so the OS cursor stays hidden even when repositioned.
+        // There's no visible cursor tearing to hide — hence no need for
         // a synchronized-update (CSI ? 2026) wrapper around the frame (which
         // was also the prime suspect for frames being held until the next
         // redraw on an unfocused pane).
@@ -5759,6 +5872,12 @@ impl App {
         crate::action_links::paint(terminal.backend_mut(), &action_overlay)?;
         self.painted_completed_turn_action_links
             .clone_from(&self.completed_turn_action_links);
+
+        // Keep the OS cursor hidden but parked on the painted caret: IME
+        // preedit text (Korean/Japanese/Chinese) is drawn at the real cursor.
+        if let Some((column, row)) = self.take_input_caret_cell() {
+            terminal.set_cursor_position((column, row))?;
+        }
 
         let backend_flush_started = std::time::Instant::now();
         terminal.backend_mut().flush()?;
@@ -5869,6 +5988,8 @@ impl App {
             AppEvent::SystemMessage(_) => "system_message",
             AppEvent::DebugPipeMessage(_) => "debug_pipe_message",
             AppEvent::WtEvent { .. } => "wt_event",
+            AppEvent::AgentPaneOriginLookupCompleted { .. } => "agent_pane_origin_lookup_completed",
+            AppEvent::AgentPaneOriginRecorded { .. } => "agent_pane_origin_recorded",
             AppEvent::AgentInstallComplete { .. } => "agent_install_complete",
             AppEvent::LoginProgress { .. } => "login_progress",
             AppEvent::LoginComplete { .. } => "login_complete",
@@ -6245,6 +6366,7 @@ pub(crate) struct CompletedTurnClickRecord {
     pub(crate) column: u16,
     pub(crate) row: u16,
     pub(crate) turn_index: usize,
+    pub(crate) revision: Option<crate::transcript_entities::Revision>,
     pub(crate) previous_selected_index: Option<usize>,
     pub(crate) previous_selection_pending: bool,
     pub(crate) previous_expanded: bool,
@@ -6269,8 +6391,11 @@ impl App {
             // unrevealed pending text on the *visible* tab. When the reveal
             // has caught up (or nothing is streaming) this is a cheap no-op
             // tick that doesn't redraw — so idle/no-backlog costs nothing.
-            AppEvent::RevealTick => self.has_reveal_backlog(),
+            AppEvent::RevealTick => {
+                self.has_reveal_backlog() || self.text_selection.transcript_needs_redraw()
+            }
             AppEvent::AgentThoughtChunk { .. } | AppEvent::AgentMessageChunk { .. } => true,
+            AppEvent::AgentPaneOriginLookupCompleted { found } => *found,
             AppEvent::DebugPipeMessage(_) => self.show_debug_panel,
             _ => true,
         }

@@ -1473,7 +1473,10 @@ mod tests {
             } else {
                 "get_pane_context: 'session_id' must be a string"
             };
-            assert_eq!(error.to_string(), expected, "source: {session_id}");
+            assert!(
+                error.to_string() == expected,
+                "unexpected get_pane_context validation error; expected {expected}"
+            );
         }
     }
 

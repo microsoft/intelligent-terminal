@@ -245,8 +245,60 @@ change. It will reuse the exact same id-pinning and born-bound registration as
 Managed native profiles do not reserve conversation UUIDs, append session-ID
 flags, or pre-bind conversations when Terminal creates their ConPTY connections.
 The CLI creates its own conversation ID, and the existing hook and session
-discovery paths establish the actual binding. Profile restarts follow the same
+discovery paths can establish the actual binding. Profile restarts follow the same
 behavior. Restore and resume bindings for known conversations remain unchanged.
+
+### Copilot managed-profile layout restoration
+
+Copilot CLI documents `OSC7577_TOKEN` and the
+[Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume).
+For a managed Host Copilot profile, Terminal supplies a new random token in that
+connection's environment. An interactive local CLI reports its actual foreground
+session as `copilot --resume=<UUID>` using OSC 7577. This does not select or reserve
+a session and does not trigger the cloud lookup that motivated #1285's removal
+of #1258's generated `--session-id`.
+
+The app validates the report's token-derived SHA-256 MAC, time window, owner,
+syntax, base64, UTF-8, and UUID. The receiver retains validation state, not a
+conversation binding. Each terminal content owns normalized restore state:
+Unknown, Exact (UUID and optional absolute cwd), or Withdrawn. Parsed reports are
+applied synchronously outside the terminal write lock, before UI dispatch, and
+fenced to the originating connection, including output delivered while that
+connection is still Connecting. Closing, closed, and failed connections cannot
+update the state. A pane transfer retains this content; a
+replacement connection starts Unknown with a new token. Reports are consumed
+privately, not forwarded to protocol clients.
+
+One read-only save resolver prefers Exact state, otherwise existing confirmed
+bindings or previously qualified canonical snapshots for managed Host Copilot,
+then saved explicit launch intent. Saving never qualifies an identity. Withdrawn
+blocks all older identity fallbacks, including saved launch IDs;
+unauthenticated/stale reports leave state unchanged. A report, replacement
+report, or withdrawal never binds, retires, detaches, or otherwise changes WTA's
+runtime ownership/status registry.
+
+New report/snapshot stamps require `--resume` or its documented `-r` alias and
+no session-selection flag in the profile's launch arguments. Ineligible new
+candidates fall back to an existing page binding or leave saved launch intent
+untouched; they never erase it. Only authenticated withdrawal clears older IDs.
+
+On layout save an exact report takes precedence over hook/discovery snapshots.
+The existing profile GUID, `nativeAgentSessionId` and cwd are serialized. Restore
+uses the existing managed-profile resume builder with the effective model,
+arguments and resume arguments; it never executes the reported argv. This works
+with Session Management off and without hooks, and disambiguates multiple panes
+sharing a directory. No latest-session, title, cwd, ordering or
+`inferred_history_key` inference is promoted to a restore identity.
+
+This is deliberately not general-purpose program resumption or a replacement for
+WTA's session/status registry. Ordinary shells, handwritten command overrides,
+other agents and WTA delegation are unchanged. Fresh managed restarts remain
+fresh; explicit resume behavior remains explicit. CLI versions without this
+reporting feature still need an existing authoritative binding. Existing saved
+layouts lacking conversation IDs cannot safely be repaired retrospectively.
+Copilot documents
+that custom-config-directory sessions and session-only sandbox choices suppress
+reports; Terminal does not guess an identity when reports are unavailable.
 
 Command previews and profile settings do not contain a generated UUID.
 Handwritten command overrides, resume/continue commands, help/version commands,

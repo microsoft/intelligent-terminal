@@ -329,6 +329,7 @@ async fn run_acp_tui_mode(
     )?;
     terminal.show_cursor()?;
     restore_guard.disarm();
+    crate::agent_pane_origin::flush_agent_pane_origins().await;
 
     if let Err(e) = result {
         // This is the real exit point for a TUI/helper failure (connection

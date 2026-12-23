@@ -1001,6 +1001,15 @@
     <value>Die Seitenleiste in allen Terminal-Fenstern verwenden</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Eine Änderung des Tab-Layouts erfordert einen Neustart</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Starten Sie Windows Terminal neu, um das neue Tab-Layout anzuwenden.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>Tableiste</value>
+  </data>
   <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
     <value>Das Beendigungsverhalten kann in den erweiterten Profileinstellungen konfiguriert werden.</value>
   </data>
@@ -1278,6 +1287,8 @@
     <value>Fehler erkennen</value>
     <comment>Dropdown option that detects shell errors without automatically sending failed commands to the selected AI agent.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Die Arbeit Ihrer Agenten nach einem Neustart von Terminal fortsetzen</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Stellen Sie beim Start von Terminal Ihr vorheriges Fensterlayout und Ihre Agentensitzungen wieder her.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Sitzungen</value>
   </data>

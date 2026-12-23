@@ -86,6 +86,8 @@ uses each CLI's own update command for an existing stale bridge, because a
 second `install` is a no-op once the plugin is registered.
 `wta hooks install --force` bypasses this plan and reruns the first-install
 flow as a manual recovery path when status cannot observe the real problem.
+It still skips hooks disabled in the CLI's settings or whose enablement
+configuration cannot be verified.
 
 OpenCode has no separate hook marketplace. `wta hooks install --cli opencode`
 resolves the actual host executable and probes `--version` with a five-second
@@ -156,14 +158,17 @@ ownership and invokes the native plugin manager, then verifies removal. If the
 native CLI is absent, cleanup fails explicitly without rewriting shared JSON or
 discarding managed files. This does not claim a cross-provider filesystem transaction.
 
-`PreInvocation` maps to `agent.prompt.submit`, `PreToolUse` to
-`agent.tool.starting`, and `Stop` to `agent.stop` only when `fullyIdle` is true;
-provider errors become `agent.error`. The native bridge projects `conversationId`
-and the first `workspacePaths` entry onto the shared session/cwd fields and drops
-transcript, model, artifact and injected-content metadata. Only callbacks with a
-CLI transcript are accepted, because the upstream plugin directory is also shared
-by other Antigravity frontends. The ordinary `WT_SESSION`/COM gate still suppresses
-shared ACP processes.
+`PreInvocation` maps to `agent.prompt.submit`, and `Stop` maps to `agent.stop`
+only when `fullyIdle` is true; provider errors become `agent.error`. Antigravity
+does not subscribe `PreToolUse`: its hook response participates in the provider's
+permission flow, so using it for telemetry would change native approval behavior.
+This intentionally leaves Antigravity without per-tool starting events. The native
+bridge projects `conversationId` and the first `workspacePaths` entry onto the
+shared session/cwd fields and drops transcript, model, artifact and
+injected-content metadata. Only callbacks with a CLI transcript are accepted,
+because the upstream plugin directory is also shared by other Antigravity
+frontends. The ordinary `WT_SESSION`/COM gate still suppresses shared ACP
+processes.
 
 Antigravity's Windows hook executor splits the command into argv without stripping
 quote characters. Keep the script after PowerShell's `-Command` **unquoted**:
@@ -177,12 +182,9 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -Command try { wtcli.exe agent
 ```
 
 Antigravity parses hook responses as JSON even though `wtcli agent-hook` itself is
-silent. `PreInvocation` and `Stop` return `{}` without injecting steps or requesting
-that the execution loop continue. `PreToolUse` requires a permission decision:
-return `{"decision":"ask"}` so the provider retains normal approval and existing
-"Always Allow" grants. An empty response denies tools, while `"allow"` bypasses
-their approval. Do not return either for `PreToolUse`, including when `wtcli.exe`
-is unavailable.
+silent. `PreInvocation` and `Stop` return `{}` without injecting steps or
+requesting that the execution loop continue. No managed hook runs in the
+`PreToolUse` permission path.
 
 The executable bundle tests reproduce the provider's Windows argv dispatch, rather
 than incorrectly treating the command as a PowerShell or Bash shell expression.

@@ -1,6 +1,8 @@
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
 use ratatui::prelude::Modifier;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use unicode_width::UnicodeWidthStr;
 
@@ -43,10 +45,15 @@ pub(crate) struct TextSelection {
     selection: Option<Selection>,
     last_click: Option<ClickRecord>,
     copied: bool,
+    pub(crate) transcript: Option<crate::transcript_selection::Selection>,
+    transcript_click: Option<crate::transcript_selection::ClickToken>,
+    transcript_click_released_at: Option<Instant>,
 }
 
 impl TextSelection {
     pub(crate) fn select_all(&mut self) {
+        self.transcript = None;
+        self.transcript_click = None;
         self.copied = false;
         let Some(buffer) = self.buffer.as_ref() else {
             self.clear();
@@ -92,10 +99,39 @@ impl TextSelection {
     }
 
     pub(crate) fn handle_mouse(&mut self, mouse: MouseEvent) -> Option<String> {
-        self.handle_mouse_at(mouse, Instant::now())
+        self.handle_mouse_at(mouse, tokio::time::Instant::now().into_std())
     }
 
     fn handle_mouse_at(&mut self, mouse: MouseEvent, now: Instant) -> Option<String> {
+        if !matches!(mouse.kind, MouseEventKind::Down(MouseButton::Left)) {
+            if let Some(selection) = &mut self.transcript {
+                match mouse.kind {
+                    MouseEventKind::Drag(MouseButton::Left) => {
+                        if selection.is_dragging() {
+                            selection.update(mouse.column, mouse.row);
+                            self.copied = false;
+                            if selection.moved() {
+                                self.last_click = None;
+                                self.click_buffer = None;
+                                self.transcript_click = None;
+                            }
+                        }
+                    }
+                    MouseEventKind::Up(MouseButton::Left) => {
+                        selection.update(mouse.column, mouse.row);
+                        selection.stop();
+                        if !selection.moved() {
+                            self.selection = None;
+                        }
+                    }
+                    _ => {}
+                }
+                return None;
+            }
+        } else {
+            self.transcript = None;
+            self.transcript_click_released_at = None;
+        }
         let point = self
             .buffer
             .as_ref()
@@ -110,8 +146,13 @@ impl TextSelection {
                 };
                 let click_count = self.register_click(point, now);
                 if click_count == 1 {
+                    self.transcript_click = None;
                     self.click_buffer = self.buffer.clone();
-                } else if let Some(buffer) = self.click_buffer.as_ref() {
+                } else if let Some(buffer) = self
+                    .click_buffer
+                    .as_ref()
+                    .filter(|_| self.transcript_click.is_none())
+                {
                     self.buffer = Some(buffer.clone());
                 }
                 let buffer = self.buffer.as_ref()?;
@@ -179,13 +220,160 @@ impl TextSelection {
     }
 
     pub(crate) fn selected_text(&self) -> Option<String> {
+        if let Some(selection) = &self.transcript {
+            return selection.selected_text();
+        }
         let buffer = self.buffer.as_ref()?;
         let selection = self.selection?;
         selected_text(buffer, selection).filter(|text| !text.is_empty())
     }
 
     pub(crate) fn has_selection_or_gesture(&self) -> bool {
-        self.selection.is_some()
+        self.transcript.as_ref().map_or_else(
+            || self.selection.is_some(),
+            |selection| selection.is_selection_or_gesture(),
+        )
+    }
+
+    pub(crate) fn attach_transcript(
+        &mut self,
+        document: Arc<crate::transcript_selection::Document>,
+        area: Rect,
+        offset: usize,
+        column: u16,
+        row: u16,
+    ) {
+        if !area.contains((column, row).into()) {
+            return;
+        }
+        if self.click_count().unwrap_or(1) > 1 {
+            if let Some(selection) = self.transcript_click.as_ref().and_then(|token| {
+                token.selection(
+                    document.clone(),
+                    area,
+                    offset,
+                    (column, row),
+                    self.click_count().unwrap_or(1),
+                )
+            }) {
+                self.transcript = Some(selection);
+                return;
+            }
+            tracing::debug!(target: "text_selection", "painted multi-click target changed; starting a new gesture");
+            if let Some(click) = &mut self.last_click {
+                click.count = 1;
+            }
+            let point = Point { x: column, y: row };
+            self.selection = Some(Selection {
+                anchor: point,
+                focus: point,
+                kind: SelectionKind::Linear,
+                moved: false,
+                atomic: false,
+            });
+            self.click_buffer = self.buffer.clone();
+        }
+        let Some(mut selection) =
+            crate::transcript_selection::Selection::new(document, area, offset, column, row)
+        else {
+            if area.contains((column, row).into()) {
+                self.clear();
+            }
+            return;
+        };
+        self.transcript_click = self.click_buffer.as_ref().and_then(|buffer| {
+            let point = point_in_buffer(buffer, column, row)?;
+            let (start, end) = word_bounds(buffer, point);
+            selection.click_token(((start.x, start.y), (end.x, end.y)))
+        });
+        if let Some(legacy) = self.selection {
+            match legacy.kind {
+                SelectionKind::Word => selection.select_cells(
+                    (legacy.anchor.x, legacy.anchor.y),
+                    (legacy.focus.x, legacy.focus.y),
+                ),
+                SelectionKind::Lines => {
+                    selection.select_cells((area.x, row), (area.right().saturating_sub(1), row))
+                }
+                _ => {}
+            }
+        }
+        self.transcript = Some(selection);
+    }
+
+    pub(crate) fn cancel_drag(&mut self) {
+        if let Some(selection) = &mut self.transcript {
+            selection.stop();
+        }
+    }
+
+    pub(crate) fn scroll_transcript(&mut self, delta: isize) -> Option<usize> {
+        let selection = self.transcript.as_mut()?;
+        let offset = selection.scroll(delta);
+        if selection.is_dragging() {
+            self.copied = false;
+        }
+        self.selection = None;
+        self.click_buffer = None;
+        self.last_click = None;
+        self.transcript_click = None;
+        self.transcript_click_released_at = None;
+        Some(offset)
+    }
+
+    pub(crate) fn advance_transcript(&mut self) {
+        if self.transcript_click_expired() {
+            self.clear();
+        } else if let Some(selection) = &mut self.transcript {
+            selection.tick();
+        }
+    }
+
+    fn transcript_click_expired(&self) -> bool {
+        self.transcript
+            .as_ref()
+            .is_some_and(|selection| selection.click_expired())
+            || (self.transcript.is_none()
+                && self.transcript_click.is_some()
+                && self
+                    .transcript_click_released_at
+                    .or_else(|| self.last_click.map(|click| click.at))
+                    .is_some_and(|at| {
+                        tokio::time::Instant::now().into_std().duration_since(at)
+                            >= MULTI_CLICK_WINDOW
+                    }))
+    }
+
+    pub(crate) fn transcript_needs_redraw(&self) -> bool {
+        self.transcript_click_expired()
+            || self
+                .transcript
+                .as_ref()
+                .is_some_and(|selection| selection.needs_redraw())
+    }
+
+    pub(crate) fn has_released_transcript_click(&self) -> bool {
+        self.transcript
+            .as_ref()
+            .is_some_and(|selection| !selection.is_dragging() && !selection.moved())
+    }
+
+    pub(crate) fn release_transcript_click(&mut self) {
+        self.transcript = None;
+        self.transcript_click_released_at = Some(tokio::time::Instant::now().into_std());
+    }
+
+    pub(crate) fn restore_transcript_click_revision(
+        &mut self,
+        revision: crate::transcript_entities::Revision,
+    ) {
+        if let Some(token) = &mut self.transcript_click {
+            token.restore_revision(revision);
+        }
+    }
+
+    pub(crate) fn end_transcript_click_action(&mut self) {
+        self.release_transcript_click();
     }
 
     pub(crate) fn click_count(&self) -> Option<u8> {
@@ -205,12 +393,18 @@ impl TextSelection {
         self.selection = None;
         self.last_click = None;
         self.copied = false;
+        self.transcript = None;
+        self.transcript_click = None;
+        self.transcript_click_released_at = None;
     }
 
     /// Capture the unmodified frame for text extraction, then paint the
     /// selection overlay onto the frame that will be flushed.
     pub(crate) fn snapshot_and_render(&mut self, buffer: &mut Buffer) {
         self.buffer = Some(buffer.clone());
+        if self.transcript.is_some() {
+            return;
+        }
         let Some(selection) = self.selection else {
             return;
         };

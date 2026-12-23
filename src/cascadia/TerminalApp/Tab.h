@@ -39,7 +39,7 @@ namespace winrt::TerminalApp::implementation
         std::shared_ptr<Pane> DetachPane(const std::shared_ptr<Pane>& pane);
         void AttachPane(std::shared_ptr<Pane> pane);
 
-        void AttachColorPicker(winrt::TerminalApp::ColorPickupFlyout& colorPicker);
+        void AttachColorPicker(winrt::TerminalApp::ColorPickupFlyout& colorPicker, const winrt::Windows::UI::Xaml::FrameworkElement& anchor);
 
         std::pair<std::shared_ptr<Pane>, std::shared_ptr<Pane>> SplitPane(winrt::Microsoft::Terminal::Settings::Model::SplitDirection splitType,
                                                                           const float splitSize,
@@ -72,7 +72,14 @@ namespace winrt::TerminalApp::implementation
         void UpdateSettings(const winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings& settings);
         void UpdateTitle();
         void SetRichTabPresentation(const std::optional<::Microsoft::Terminal::RichTab::Provider::Presentation>& presentation);
-        void SetProgramStatusPresentation(const winrt::hstring& text, const winrt::hstring& details, std::vector<Pane::TaskbarStateWithContentId> states, std::string_view status = "Idle", bool visible = true);
+        struct VerticalProgramHover
+        {
+            winrt::hstring summary;
+            winrt::hstring paneTitle;
+            winrt::hstring details;
+            bool operator==(const VerticalProgramHover&) const = default;
+        };
+        void SetProgramStatusPresentation(const winrt::hstring& text, const winrt::hstring& details, std::vector<Pane::TaskbarStateWithContentId> states, std::string_view status = "Idle", bool visible = true, std::optional<VerticalProgramHover> hover = std::nullopt);
         void SetUnreadAgentActivity(bool unread, bool needsAttention = false);
 
         void Close();
@@ -304,10 +311,17 @@ namespace winrt::TerminalApp::implementation
         static constexpr double HeaderRenameBoxWidthDefault{ 165 };
         static constexpr double HeaderRenameBoxWidthTitleLength{ std::numeric_limits<double>::infinity() };
 
+        struct ContextMenuItemState
+        {
+            winrt::Windows::UI::Xaml::Controls::MenuFlyoutItemBase item;
+            bool contextualEnabled;
+        };
+
         winrt::Windows::UI::Xaml::FocusState _focusState{ winrt::Windows::UI::Xaml::FocusState::Unfocused };
         winrt::Windows::UI::Xaml::Controls::MenuFlyoutItem _keepRunningMenuItem{};
         winrt::Windows::UI::Xaml::Controls::MenuFlyoutItem _pinMenuItem{};
         bool _isVerticalTabLayout{ false };
+        winrt::Windows::UI::Xaml::Controls::MenuFlyoutItem _chooseColorMenuItem{};
         winrt::Windows::UI::Xaml::Controls::MenuFlyoutItem _duplicateTabMenuItem{};
         winrt::Windows::UI::Xaml::Controls::MenuFlyoutItem _splitTabMenuItem{};
         winrt::Windows::UI::Xaml::Controls::MenuFlyoutItem _moveToNewWindowMenuItem{};
@@ -324,6 +338,7 @@ namespace winrt::TerminalApp::implementation
         std::optional<std::pair<bool, bool>> _visibleMoveTargets;
         bool _tabPointerInteractionRestricted{ false };
         winrt::Windows::UI::Xaml::Controls::MenuFlyout _contextMenuFlyout{ nullptr };
+        std::vector<ContextMenuItemState> _contextMenuItemStates;
         winrt::Windows::UI::Xaml::Controls::MenuFlyoutItem _closeTabsAfterMenuItem{};
         winrt::Windows::UI::Xaml::Controls::MenuFlyoutItem _closePaneMenuItem{};
         winrt::TerminalApp::ShortcutActionDispatch _dispatch;
@@ -416,6 +431,7 @@ namespace winrt::TerminalApp::implementation
         std::optional<::Microsoft::Terminal::RichTab::Provider::Presentation> _richTabPresentation;
         winrt::hstring _programStatusText;
         winrt::hstring _programStatusDetails;
+        std::optional<VerticalProgramHover> _verticalProgramHover;
         std::string _programStatusId;
         bool _programStatusVisible{ true };
         std::vector<Pane::TaskbarStateWithContentId> _programTaskbarStates;
@@ -434,6 +450,9 @@ namespace winrt::TerminalApp::implementation
         void _UpdateHeaderControlMaxWidth();
 
         void _CreateContextMenu();
+        bool _IsCollapsedContextMenuItemAllowed(const winrt::Windows::UI::Xaml::Controls::MenuFlyoutItemBase& item) const;
+        void _SetContextMenuItemEnabled(const winrt::Windows::UI::Xaml::Controls::MenuFlyoutItemBase& item, bool enabled);
+        void _ApplyContextMenuItemStates(const winrt::Windows::Foundation::Collections::IVector<winrt::Windows::UI::Xaml::Controls::MenuFlyoutItemBase>& items);
         void _UpdateKeepRunningMenuItem();
         void _UpdatePinMenuItem();
         winrt::hstring _CreateToolTipTitle();

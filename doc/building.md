@@ -3,7 +3,11 @@
 
 This repository's dependencies come from NuGet, vcpkg, and the vendored `oss/` tree, and are restored automatically by the build.
 
-OpenConsole.slnx may be built from within Visual Studio or from the command-line using a set of convenience scripts & tools in the **/tools** directory:
+OpenConsole.slnx may be built from within Visual Studio or from the command-line using a set of convenience scripts & tools in the **/tools** directory.
+
+Before building a solution configuration that includes CascadiaPackage, build WTA from the repository root:
+`cargo build --target x86_64-pc-windows-msvc --manifest-path tools/wta/Cargo.toml` for x64 Debug.
+For x86 use `i686-pc-windows-msvc`; for ARM64 use `aarch64-pc-windows-msvc`. Add `--release` for Release.
 
 When using Visual Studio, be sure to set up the path for code formatting. To download the required clang-format.exe file, follow one of the building instructions below and run:
 ```powershell
@@ -65,18 +69,24 @@ AuditMode is an experimental mode that enables some additional static analysis f
 After initializing the normal MSBuild environment, run from the repository root:
 
 ```cmd
-msbuild src\types\lib\types.vcxproj "/p:SolutionDir=%CD%\\" /p:Configuration=AuditMode /p:Platform=x64 /p:PerformanceAnalysis=Extended /t:"Build;ClangTidy" /m
+msbuild OpenConsole.slnx /p:Configuration=Debug /p:Platform=x64 /t:Shared\types /m
+msbuild src\types\lib\types.vcxproj "/p:SolutionDir=%CD%\\" /p:Configuration=Debug /p:Platform=x64 /p:PerformanceAnalysis=Extended /t:ClangTidy /m
 ```
 
-The explicit `SolutionDir` gives a direct project build its repository-root
-imports and header filter; solution builds normally supply it automatically.
-Substitute the existing project relevant to your change. `PerformanceAnalysis=Extended`
+First build the owning project through the solution in Debug, so MSBuild
+prepares its solution-only dependencies. Then run the explicit analyzer target
+on the project, as native PR analysis does. `SolutionDir` supplies the
+repository-root imports and header filter for this direct invocation.
+Substitute the solution target and project relevant to your change. `PerformanceAnalysis=Extended`
 is the only named profile; unknown nonempty values fail the build. Omitting it
 preserves the normal configuration, including AuditMode's CppCoreCheck/PREfast gate.
 This reusable profile can analyze local work, branches, or pull requests.
 The profile uses Visual Studio's standard ClangTidy imports and explicit target,
 not automatic fixes or a replacement compiler. Install the Visual Studio C++
 Clang tools before using it.
+The opt-in profile defaults `ClangTidyExtraArgs` to `-Wno-error` unless explicitly
+overridden, keeping diagnostics advisory rather than inheriting MSVC's `/WX`.
+Real compiler/parser errors still fail. Ordinary builds are unchanged.
 
 The additional checks are `performance-inefficient-vector-operation`,
 `performance-for-range-copy`, `performance-unnecessary-value-param`, and

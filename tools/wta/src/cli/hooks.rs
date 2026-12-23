@@ -2,12 +2,70 @@ use anyhow::Result;
 
 use super::args::HooksCliFilter;
 
+pub(crate) fn run_restore_sessions(
+    allow_claude: bool,
+    allow_copilot: bool,
+    allow_antigravity: bool,
+    allow_gemini: bool,
+    allow_codex: bool,
+    allow_opencode: bool,
+    cancel_event: &str,
+    settings_path: &std::path::Path,
+) -> Result<()> {
+    use crate::agent_hooks_installer::{restore_session_hooks, HookRestoreOutcome};
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
+    use windows_sys::Win32::System::Threading::{
+        OpenEventW, WaitForSingleObject, SYNCHRONIZATION_SYNCHRONIZE,
+    };
+
+    let name: Vec<_> = cancel_event.encode_utf16().chain(Some(0)).collect();
+    // The UTF-16 name is terminated, and a non-null result is adopted once.
+    let event = unsafe { OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr()) };
+    if event.is_null() {
+        anyhow::bail!("cannot open the Sessions restore cancellation event");
+    }
+    let event = unsafe { OwnedHandle::from_raw_handle(event) };
+    anyhow::ensure!(
+        settings_path.is_absolute(),
+        "expected an absolute Settings path"
+    );
+    let active = || unsafe { WaitForSingleObject(event.as_raw_handle(), 0) == WAIT_TIMEOUT };
+    let outcomes = restore_session_hooks(
+        allow_claude,
+        allow_copilot,
+        allow_antigravity,
+        allow_gemini,
+        allow_codex,
+        allow_opencode,
+        settings_path,
+        active,
+    );
+    let clis = outcomes
+        .iter()
+        .map(|(name, outcome)| serde_json::json!({ "name": name, "outcome": outcome }))
+        .collect::<Vec<_>>();
+    println!(
+        "{}",
+        serde_json::json!({ "schema_version": 1, "clis": clis })
+    );
+    if outcomes.iter().any(|(_, outcome)| {
+        matches!(
+            outcome,
+            HookRestoreOutcome::Failed | HookRestoreOutcome::Unverified
+        )
+    }) {
+        anyhow::bail!("agent hook restoration was incomplete");
+    }
+    Ok(())
+}
+
 pub(crate) fn run_install(cli: HooksCliFilter, force: bool, json_mode: bool) -> Result<()> {
     // Logging is initialized in `main()`; the install attempt is written under
     // the canonical `logging::log_dir()` (the packaged cache path when packaged).
     let scope = cli.into_scope();
 
-    let (plan, spawn_failures, report, missing) = if force {
+    let (plan, spawn_failures, report, mut missing) = if force {
         let plan = full_install_plan(scope);
         let spawn_failures = crate::agent_hooks_installer::apply_install_plan(&plan);
         let report = crate::agent_hooks_installer::status_scoped(scope);
@@ -22,7 +80,18 @@ pub(crate) fn run_install(cli: HooksCliFilter, force: bool, json_mode: bool) -> 
             reconciled.missing,
         )
     };
-    let install_report = build_install_report(scope, &report, &spawn_failures, &missing);
+    let protected = crate::agent_hooks_installer::protected_hook_configs(scope);
+    missing.retain(|name| !protected.contains(name));
+    if !protected.is_empty() {
+        tracing::info!(target: "agent_hooks", ?protected, "skipped protected hook enablement configuration");
+    }
+    let mut install_report = build_install_report(scope, &report, &spawn_failures, &missing);
+    for cli in &mut install_report.clis {
+        if protected.contains(&cli.name) && cli.reason.is_none() {
+            cli.outcome = crate::agent_hooks_installer::INSTALL_OUTCOME_SKIPPED;
+            cli.reason = Some("hook enablement configuration is protected".into());
+        }
+    }
     for cli in &install_report.clis {
         let attempted = plan.iter().any(|(kind, action)| {
             kind.name() == cli.name
@@ -52,7 +121,7 @@ pub(crate) fn run_install(cli: HooksCliFilter, force: bool, json_mode: bool) -> 
         let installed: Vec<String> = report
             .clis
             .iter()
-            .filter(|c| c.binary_on_path && c.plugin_installed)
+            .filter(|c| c.binary_on_path && c.plugin_installed && !protected.contains(&c.name))
             .map(
                 |c| match crate::agent_hooks_installer::installed_plugin_version(c.name) {
                     Some(v) => format!("{} (v{v})", c.name),
@@ -77,8 +146,8 @@ pub(crate) fn run_install(cli: HooksCliFilter, force: bool, json_mode: bool) -> 
     anyhow::bail!(message)
 }
 
-/// Preserve the historical full-install behavior for explicit
-/// `wta hooks install --force` recovery calls.
+/// Skip version checks for explicit recovery. Applying the plan still
+/// protects opt-outs.
 fn full_install_plan(
     scope: crate::agent_hooks_installer::CliScope,
 ) -> Vec<(

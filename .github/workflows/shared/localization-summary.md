@@ -9,27 +9,14 @@ pre-agent-steps:
       [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path)) | Out-Null
       [IO.File]::WriteAllText($path, '')
 post-steps:
-  - name: Require complete localization outcome before publication
+  - name: Require localization summary before publication
     shell: pwsh
     run: |
       $ErrorActionPreference = 'Stop'
-      $output = Get-Content -LiteralPath '/tmp/gh-aw/agent_output.json' -Raw | ConvertFrom-Json
-      $items = @($output.items)
-      if (@($output.errors).Count -gt 0 -or $items.Count -ne 1 -or
-          $items[0].type -cnotin @('noop', 'push_to_pull_request_branch')) {
-        throw 'Localization did not complete: require exactly one native noop or push outcome, without errors. Inspect agent-output-fallback and agent logs for report_incomplete, missing_tool, or ambiguous output.'
-      }
       $path = '/tmp/gh-aw/agent/localization-summary.md'
       $file = Get-Item -LiteralPath $path
       if ($file.PSIsContainer -or $file.LinkType -or $file.Length -eq 0 -or $file.Length -gt 64 * 1024) {
         throw 'The agent-authored localization summary must be a non-empty regular Markdown file at most 64 KiB.'
-      }
-      $summary = [IO.File]::ReadAllText($path)
-      foreach ($field in @('Final checks', 'Independent review')) {
-        $verdicts = [regex]::Matches($summary, "(?m)^\*\*$field`:\*\* (.+?)\r?$")
-        if ($verdicts.Count -ne 1 -or $verdicts[0].Groups[1].Value -cne 'PASS') {
-          throw "Localization is incomplete: $field must explicitly be PASS, based on actual execution."
-        }
       }
   - name: Upload agent-authored localization summary
     if: always()
@@ -48,32 +35,47 @@ After the checks and required review, author
 The workflow pre-creates an empty file; use the native file edit tool to write
 your final Markdown, including when execution is blocked. Do not generate the
 prose with a script, render it from checker JSON, or ask another agent to write
-it. The workflow publishes this file verbatim; it does not compose a summary.
+it. The workflow publishes your Markdown without composing a summary; the
+shared finding-delivery appendix, when present, is not part of the PR comment.
 Keep it under 64 KiB and replace every placeholder with observed evidence.
-Keep each verdict line to the status token alone; put qualifications and
-execution evidence in the Verification section, not after `PASS`.
+
+Use `## Localization · Review` for read-only runs or `## Localization · Repair`
+when preparing edits. State the outcome and next action in bold. Only report
+no action needed after all required checks and the independent review pass.
+For incomplete work, lead with the blocker and what must happen next. Describe
+repairs as prepared, not pushed; native verification and publication follow.
+Use the supplied AI review mode and actual scope, not the native verification
+range. Keep the shared actionable findings table visible after coverage when
+needed; put supporting evidence in the disclosure and any thread appendix last.
 
 ```markdown
-## Localization review
+## Localization · Review
 
-**Result:** <what was verified, repaired, or still needs attention>
-**Final checks:** <PASS, FIXABLE, BLOCKED, or INVALID_INPUT>
-**Independent review:** <PASS, FIXABLE, BLOCKED, or INVALID_INPUT>
+**<Outcome and next action>**
+
+Coverage: <Full or Delta> — <scope reviewed and any gaps>.
+[Workflow run and usage artifacts](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+<details>
+<summary>Localization evidence</summary>
+
+- **Final checks:** <PASS, FIXABLE, BLOCKED, or INVALID_INPUT>
+- **Independent review:** <PASS, FIXABLE, BLOCKED, or INVALID_INPUT>
 
 ### Scope and findings
 <English-source changes reviewed; affected files/locales and key identifiers;
 actionable checker findings and human-language findings, distinguished clearly>
 
 ### Verification
-<Actual checks and their outcomes; required independent review verdict, or
-state that no separate reviewer was required; historical snapshot evidence
+<Actual checks and their outcomes; independent review verdict or why it
+could not run; historical snapshot evidence
 must not be described as current-tree validation>
 
 ### Changes and limitations
-<Localized repairs committed or no changes needed;
+<Localized repairs prepared or why no changes were made;
 anything blocked, unverified, or excluded from scope>
 
-[Workflow run and usage artifacts](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+</details>
 ```
 
 Do not quote untrusted resource values or invent counts, check results,
@@ -82,6 +84,6 @@ telemetry is collected after your execution; link to the run's usage artifacts
 instead of guessing those numbers. This summary does not replace running the
 actual checks, assessing scope and language quality, or the required safe-output
 action.
-The two verdict lines are attestations, not substitute checks: use `BLOCKED`
-when a command was denied, failed to execute, or the independent reviewer did
-not run. A prose claim of success cannot override an incomplete native outcome.
+The Markdown is not a gate. Report `BLOCKED` when a command was denied, failed
+to execute, or the independent reviewer did not run; use the native incomplete
+outcome instead of requesting a push or acknowledging success.

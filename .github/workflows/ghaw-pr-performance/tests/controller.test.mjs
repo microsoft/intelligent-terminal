@@ -27,11 +27,11 @@ function expression(value, { needs = {}, github = {}, steps = {}, job = {}, canc
         needs, github, steps, job, () => cancelled);
 }
 
-function publicationAllowed(result, applicable = 'true', cancelled = false) {
+function publicationAllowed(result, applicable = 'true', cancelled = false, review_mode = 'full') {
     const condition = workflowJob('publish-report').match(/^ {4}if: (.+)$/m)?.[1];
     assert.ok(condition, 'publication must explicitly handle failed and cancelled reviews');
     return expression(condition, {
-        needs: { 'performance-review': { result, outputs: { applicable } } }, cancelled,
+        needs: { 'performance-review': { result, outputs: { applicable, review_mode } } }, cancelled,
     });
 }
 
@@ -92,6 +92,55 @@ function temporaryDirectory(prefix) {
     fs.mkdirSync(generated, { recursive: true });
     return fs.mkdtempSync(path.join(generated, prefix));
 }
+
+test('planner skips an out-of-scope push and uses delta for a subsequent source change', async t => {
+    const root = temporaryDirectory('performance-incremental-');
+    const original = process.cwd();
+    t.after(() => { process.chdir(original); fs.rmSync(root, { recursive: true, force: true }); });
+    process.chdir(root);
+    const git = args => execFileSync('git', args, { encoding: 'utf8' }).trim();
+    git(['init', '--quiet']);
+    const commit = () => {
+        git(['add', '--all']);
+        git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'fixture']);
+        return git(['rev-parse', 'HEAD']);
+    };
+    fs.mkdirSync('src');
+    fs.writeFileSync('src/worker.cpp', 'baseline\n');
+    const base = commit();
+    fs.writeFileSync('src/worker.cpp', 'reviewed\n');
+    const prior = commit();
+    fs.writeFileSync('README.md', 'documentation only\n');
+    const docs = commit();
+    fs.writeFileSync('src/worker.cpp', 'changed\n');
+    const source = commit();
+    const script = new AsyncFunction('github', 'context', 'core', 'process', 'require',
+        extract('Plan incremental AI review'));
+    const comment = { id: 77, user: { login: 'github-actions[bot]' }, body: [
+        '<!-- ghaw-pr-performance -->', `<!-- reviewed-head: ${prior} -->`,
+        `<!-- comparison-base: ${base} -->`, '<!-- review-state: complete -->',
+        '<!-- ghaw-pr-performance-run:100:1 -->',
+    ].join('\n') };
+    const plan = async (head, checkpoint = comment, comments = [checkpoint]) => {
+        const outputs = {};
+        const github = { rest: { issues: { listComments: 'comments' } }, async paginate() { return comments; } };
+        await script(github, { repo: { owner: 'owner', repo: 'repo' } }, {
+            setOutput(name, value) { outputs[name] = value; }, info() {},
+        }, { env: { GITHUB_WORKSPACE: original, PR_NUMBER: '42', BASE_SHA: base, HEAD_SHA: head,
+            APPLICABLE: 'true' } }, createRequire(import.meta.url));
+        return outputs;
+    };
+    assert.deepEqual(await plan(docs), {
+        mode: 'skip', review_base_sha: prior, prior_comment_id: '77', applicable: 'true',
+    });
+    assert.deepEqual(await plan(source), {
+        mode: 'delta', review_base_sha: prior, prior_comment_id: '77', applicable: 'true',
+    });
+    assert.deepEqual(await plan(source, { ...comment, body: comment.body.replace('state: complete', 'state: incomplete') }), {
+        mode: 'full', review_base_sha: base, prior_comment_id: '', applicable: 'true',
+    });
+    assert.equal((await plan(prior, comment, [comment, { ...comment, id: 76 }])).mode, 'full');
+});
 
 test('controller loads its helper from the workflow revision when the PR base predates it', t => {
     const root = temporaryDirectory('performance-controller-checkout-');
@@ -189,11 +238,13 @@ test('preparation reads metadata only from the owning repository and preserves i
 async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead = 'a'.repeat(40),
     outcome = 'success', comments = [], failComment = false, commentSequence, headSequence,
     store = { comments: structuredClone(comments) }, runId = 100, runAttempt = '1',
-    workerRunId = '101', afterCommentRead } = {}) {
+    workerRunId = '101', afterCommentRead, reviewMode = 'full', currentBase = 'b'.repeat(40), currentBaseRef = 'main',
+    workerConclusion = outcome, createReviewComment } = {}) {
     const root = temporaryDirectory('performance-delivery-');
     const checks = [];
     const posted = [];
     const warnings = [];
+    const summaries = [];
     let initialConclusion;
     let commentRead = 0;
     let headRead = 0;
@@ -222,10 +273,18 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
             createComment: writeComment,
             updateComment: writeComment,
         },
-        pulls: { async get() {
-            return { data: { head: { sha: headSequence?.[Math.min(headRead++, headSequence.length - 1)] ?? currentHead } } };
-        } },
-    }, async paginate() {
+        pulls: {
+            async get() {
+                return { data: { state: 'open', head: { sha: headSequence?.[Math.min(headRead++, headSequence.length - 1)] ?? currentHead },
+                    base: { sha: currentBase, ref: currentBaseRef } } };
+            },
+            listReviewComments: 'threads',
+            listFiles: 'files',
+            createReviewComment: createReviewComment && (value => createReviewComment(value, posted)),
+        },
+    }, async paginate(method) {
+        if (method === 'threads') return [];
+        if (method === 'files') return [{ filename: 'tools/wta/src/master/mod.rs', patch: '@@ -1,0 +2 @@\n+sample' }];
         const snapshot = structuredClone(commentSequence?.[Math.min(commentRead, commentSequence.length - 1)] ?? store.comments);
         commentRead++;
         await afterCommentRead?.(commentRead, snapshot);
@@ -244,21 +303,46 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
         },
     } : name === 'timers/promises' ? { async setTimeout(delay) { assert.equal(delay, 2000); } } : nativeRequire(name);
     const core = { warning(message) { warnings.push(message); },
-        summary: { addRaw() { return this; }, async write() {} } };
+        summary: { addRaw(text) { summaries.push(text); return this; }, async write() {} } };
     let error;
     try {
         await reportScript(github, { repo: { owner: 'owner', repo: 'repo' }, runId }, core, {
             env: { GITHUB_RUN_ATTEMPT: runAttempt, GITHUB_WORKSPACE: process.cwd(), RUNNER_TEMP: root,
-                PR_NUMBER: '42', WORKER_RUN_ID: workerRunId, RUN_OUTCOME: outcome,
-                REVIEWED_HEAD_SHA: 'a'.repeat(40),
+                PR_NUMBER: '42', WORKER_RUN_ID: workerRunId, RUN_OUTCOME: outcome, REVIEW_MODE: reviewMode,
+                REVIEW_BASE_SHA: (reviewMode === 'delta' ? 'd' : 'c').repeat(40),
+                REVIEWED_HEAD_SHA: 'a'.repeat(40), COMPARISON_BASE_SHA: 'c'.repeat(40),
+                EXPECTED_BASE_SHA: 'b'.repeat(40), EXPECTED_BASE_REF: 'main',
+                CI_RUN_ID: '99', CI_RUN_ATTEMPT: '3',
                 CONTROLLER_RUN_URL: `https://github.com/owner/repo/actions/runs/${runId}`,
                 WORKER_RUN_URL: workerRunId ? 'https://github.com/owner/repo/actions/runs/101' : '',
-                WORKER_CONCLUSION: workerRunId ? outcome : '' },
+                WORKER_CONCLUSION: workerRunId ? workerConclusion : '' },
         }, require);
     } catch (caught) { error = caught; }
     finally { fs.rmSync(root, { recursive: true, force: true }); }
-    return { check: checks[0], checks, posted, warnings, initialConclusion, error, headRead, store };
+    return { check: checks[0], checks, posted, warnings, summaries, initialConclusion, error, headRead, store };
 }
+
+test('inline delivery failure preserves the published finding and successful report check', async () => {
+    const row = '| MEDIUM | sample-finding | Extra work on each update |';
+    const finding = { id: 'sample-finding', severity: 'MEDIUM', path: 'tools/wta/src/master/mod.rs',
+        side: 'RIGHT', line: 2, message: 'Reuse the current state instead of rebuilding it.' };
+    const attempts = [];
+    const result = await reportRun(`⚠️ Action needed\n\n${row}\n\`\`\`gh-aw-review-threads\n${JSON.stringify([finding])}\n\`\`\``, {
+        createReviewComment(comment, posted) {
+            attempts.push([comment, [...posted]]);
+            throw new Error('GitHub rejected the line');
+        }
+    });
+    assert.equal(attempts.length, 1);
+    const [[comment, posted]] = attempts;
+    assert.equal(comment.commit_id, 'a'.repeat(40));
+    assert.equal(posted.length, 1);
+    assert.ok(posted[0].body.includes(row));
+    assert.ok(!posted[0].body.includes('```gh-aw-review-threads'));
+    assert.equal(result.error, undefined);
+    assert.equal(result.check.conclusion, 'success');
+    assert.match(result.warnings[0], /finding remains in the PR summary/);
+});
 
 test('queued publication protects the entire final read/write interval for updates, first creation and reruns', async t => {
     for (const [name, existing, first, second] of [
@@ -314,6 +398,8 @@ test('publication continues after a failed writer without turning its check gree
 });
 
 test('publication handles failed reviews but skips cancelled, skipped and inapplicable reviews', () => {
+    assert.equal(publicationAllowed('success', 'true', false, 'skip'), true, 'publish the current-head native result');
+    assert.equal(publicationAllowed('failure', 'true', false, 'skip'), true, 'native failures still report');
     for (const result of ['success', 'failure', 'cancelled', 'skipped']) {
         for (const applicable of ['true', 'false', '']) {
             const expected = applicable === 'true' && ['success', 'failure'].includes(result);
@@ -334,13 +420,31 @@ test('publication handles failed reviews but skips cancelled, skipped and inappl
     }
 });
 
+test('AI skip publishes current native status without changing the prior Conversation report', async () => {
+    const comments = [{ id: 77, body: '<!-- ghaw-pr-performance -->\nPrior verdict' }];
+    for (const outcome of ['success', 'failure']) {
+        const result = await reportRun(undefined, { reviewMode: 'skip', outcome, comments });
+        assert.equal(result.error, undefined);
+        assert.equal(result.check.head_sha, 'a'.repeat(40));
+        assert.equal(result.check.conclusion, outcome);
+        assert.match(result.check.output.summary, /Prior AI verdict retained/);
+        assert.deepEqual(result.posted, []);
+        assert.deepEqual(result.store.comments, comments);
+    }
+    for (const drift of [{ currentHead: 'b'.repeat(40) }, { currentBase: 'c'.repeat(40) }, { currentBaseRef: 'release' }]) {
+        const stale = await reportRun(undefined, { reviewMode: 'skip', ...drift });
+        assert.equal(stale.check, undefined);
+        assert.match(stale.warnings[0], /PR head or base changed/);
+    }
+});
+
 test('publication has its own trusted checkout and receives producer outputs rather than its own job status', () => {
     const review = workflowJob('performance-review');
     const publisher = workflowJob('publish-report');
     assert.match(publisher, /uses: actions\/checkout@[^\r\n]+\r?\n\s+with:\r?\n\s+ref: \$\{\{ github\.workflow_sha \}\}/);
     assert.match(publisher, /persist-credentials: false/);
     for (const [output, step] of [
-        ['applicable', 'gate.outputs.applicable'],
+        ['applicable', 'plan.outputs.applicable'],
         ['worker_run_id', 'worker.outputs.run_id'],
         ['worker_run_url', 'worker.outputs.run_url'],
         ['worker_conclusion', 'worker.outputs.conclusion'],
@@ -348,9 +452,9 @@ test('publication has its own trusted checkout and receives producer outputs rat
         const value = review.match(new RegExp(`^ {6}${output}: (.+)$`, 'm'))?.[1];
         assert.ok(value, `producer output missing: ${output}`);
         assert.equal(expression(value, { steps: {
-            gate: { outputs: { applicable: 'true' } },
+            plan: { outputs: { applicable: 'true' } },
             worker: { outputs: { run_id: '101', run_url: 'worker-url', conclusion: 'failure' } },
-        } }), { 'gate.outputs.applicable': 'true', 'worker.outputs.run_id': '101',
+        } }), { 'plan.outputs.applicable': 'true', 'worker.outputs.run_id': '101',
             'worker.outputs.run_url': 'worker-url', 'worker.outputs.conclusion': 'failure' }[step]);
     }
     const env = publisher.match(/name: Publish linked PR run report[\s\S]*?\r?\n {8}env:\r?\n([\s\S]*?)\r?\n {8}with:/)?.[1];
@@ -384,9 +488,44 @@ test('failed reviews still publish their failure even without a correlated worke
         const result = await reportRun(undefined, { outcome: 'failure', workerRunId });
         assert.equal(result.error, undefined);
         assert.equal(result.check.conclusion, 'failure');
+        assert.equal(result.store.comments[0].body.split('\n')[3], '<!-- review-state: incomplete -->');
         assert.match(result.store.comments[0].body, /Run outcome: \*\*failure\*\*/);
         assert.match(result.store.comments[0].body, /Summary delivery: \*\*missing/);
     }
+});
+
+test('a downloaded clean draft cannot override cancellation, failure or incomplete execution (#1529)', async () => {
+    const draft = '✅ No action needed\n\nNo actionable findings.\n```gh-aw-review-threads\n' +
+        JSON.stringify([{ id: 'sample', severity: 'HIGH', path: 'tools/wta/src/master/mod.rs',
+            side: 'RIGHT', line: 2, message: 'Do not post.' }]) + '\n```';
+    for (const [outcome, workerConclusion] of [['failure', 'cancelled'], ['failure', 'failure'],
+        ['failure', 'success'], ['success', 'cancelled'], ['success', '']]) {
+        let threads = 0;
+        const result = await reportRun(draft, { outcome, workerConclusion, reviewMode: 'delta',
+            createReviewComment() { threads++; } });
+        assert.equal(threads, 0);
+        assert.equal(result.check.conclusion, outcome === 'failure' ? 'failure' : 'action_required');
+        const body = result.posted[0].body;
+        assert.equal(body.split('\n')[3], '<!-- review-state: incomplete -->');
+        for (const text of [body, result.check.output.summary, result.summaries[0]]) {
+            assert.match(text, /## Performance · Review\n\n\*\*Review incomplete .*retry\.\*\*\n\nCoverage: Delta · `ddddddd` → `aaaaaaa`/);
+            assert.match(text, /received but withheld/);
+            assert.match(text, /actions\/runs\/99\/attempts\/3/);
+            assert.match(text, /actions\/runs\/101/);
+            assert.doesNotMatch(text, /No action|Do not post|gh-aw-review-threads/);
+        }
+        if (workerConclusion === 'cancelled') assert.match(body, /\*\*Review incomplete \(worker cancelled\)/);
+    }
+});
+
+test('a completed delta preserves an unanchored finding and describes only the AI range', async () => {
+    const finding = '| MEDIUM | Shared caller | Repeated enumeration |';
+    const result = await reportRun(finding, { reviewMode: 'delta' });
+    const body = result.posted[0].body;
+    assert.equal(body.split('\n')[3], '<!-- review-state: complete -->');
+    assert.match(body, /## Performance · Review\n\n\*\*Review completed .*?\*\*\n\nCoverage: Delta · `ddddddd` → `aaaaaaa`/);
+    assert.ok(body.indexOf(finding) > 0 && body.indexOf(finding) < body.indexOf('<details>'));
+    assert.doesNotMatch(body, /No action needed/);
 });
 
 test('controller delivers the agent table, separate commit links and one shared notice unchanged', async () => {
@@ -397,7 +536,14 @@ test('controller delivers the agent table, separate commit links and one shared 
     assert.equal(result.initialConclusion, 'action_required');
     assert.equal(result.check.conclusion, 'success');
     assert.equal(result.posted.length, 1);
-    assert.ok(result.posted[0].body.endsWith(markdown));
+    assert.deepEqual(result.posted[0].body.split('\n', 5), [
+        '<!-- ghaw-pr-performance -->', `<!-- reviewed-head: ${'a'.repeat(40)} -->`,
+        `<!-- comparison-base: ${'c'.repeat(40)} -->`, '<!-- review-state: complete -->',
+        '<!-- ghaw-pr-performance-run:100:1 -->',
+    ]);
+    assert.match(result.posted[0].body, /## Performance · Review\n\n\*\*Proposals committed .*revert the fixes\.\*\*\n\nCoverage: Full/);
+    assert.ok(result.posted[0].body.includes(markdown));
+    assert.ok(result.posted[0].body.indexOf(markdown) < result.posted[0].body.indexOf('<details>'));
     assert.equal(result.posted[0].body.match(/without build\/test/g).length, 1);
     assert.doesNotMatch(result.posted[0].body, /Validated repair|review result: \*\*fixed/);
     assert.match(result.posted[0].body, /workflow execution, not build\/test validation/);
@@ -411,24 +557,29 @@ test('failed comment delivery never leaves green and report transport suppresses
     const safe = await reportRun('Mention @copilot in source.\n');
     assert.match(safe.posted[0].body, /@\u200bcopilot/);
     assert.doesNotMatch(safe.posted[0].body, /@copilot/);
-    assert.ok(safe.check.output.summary.endsWith('Mention @copilot in source.\n'));
+    assert.ok(safe.check.output.summary.includes('Mention @copilot in source.\n'));
 });
 
 test('missing, invalid UTF-8 or malformed report head cannot produce green', async () => {
     for (const [markdown, options] of [[undefined, {}], [' \t\r\n', {}], [Buffer.from([0xff]), {}],
-        ['Summary\n', { recordedHead: 'invalid' }]]) {
+        ['✅ No action needed\n', { recordedHead: 'invalid' }]]) {
         const result = await reportRun(markdown, options);
         assert.equal(result.check.conclusion, 'action_required');
         assert.equal(result.warnings.length, 1);
         assert.match(result.error.message, /delivery requires action/);
+        assert.match(result.posted[0].body, /<!-- review-state: incomplete -->/);
+        assert.doesNotMatch(result.posted[0].body, /No action needed/);
     }
 });
 
 test('newer PR head is not overwritten; a known pushed head may propagate briefly', async () => {
-    const stale = await reportRun('Older findings.\n', { currentHead: 'c'.repeat(40) });
-    assert.equal(stale.posted.length, 0);
-    assert.equal(stale.check.conclusion, 'action_required');
-    assert.match(stale.error.message, /delivery requires action/);
+    for (const drift of [{ currentHead: 'c'.repeat(40) }, { currentBase: 'c'.repeat(40) }, { currentBaseRef: 'release' }]) {
+        const stale = await reportRun('Older findings.\n', drift);
+        assert.equal(stale.posted.length, 0);
+        assert.equal(stale.check.conclusion, 'action_required');
+        assert.doesNotMatch(stale.check.output.summary, /Older findings/);
+        assert.match(stale.error.message, /delivery requires action/);
+    }
     const converging = await reportRun('Pushed proposal.\n', {
         recordedHead: 'b'.repeat(40), headSequence: ['a'.repeat(40), 'b'.repeat(40)],
     });
@@ -482,7 +633,8 @@ test('worker/controller source contains no build/test, proposal renderer or nati
     assert.match(workflow, /readReviewSummary/);
 });
 
-async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchError, cancelError } = {}) {
+async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchError, cancelError,
+    reviewMode = 'full', nativeAnalysis = 'true' } = {}) {
     const dispatch = new AsyncFunction('github', 'context', 'core', 'process', 'setTimeout',
         extract('Dispatch and wait for isolated worker'));
     const head = 'a'.repeat(40);
@@ -492,6 +644,7 @@ async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchE
     const calls = [];
     const outputs = {};
     const warnings = [];
+    const summaries = [];
     const waits = [];
     const reads = { list: 0, run: 0, jobs: 0 };
     const workflowSha = 'd'.repeat(40);
@@ -539,19 +692,23 @@ async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchE
         assert.equal(method, 'jobs');
         assert.equal(value.run_id, 101);
         const index = read('jobs');
-        return jobsSequence?.[Math.min(index, jobsSequence.length - 1)] ?? [agent];
+        return jobsSequence?.[Math.min(index, jobsSequence.length - 1)] ?? [agent,
+            { name: 'native_analysis', conclusion: nativeAnalysis === 'true' ? 'success' : 'skipped' }];
     } };
     let error;
     try {
         await dispatch(github, { repo: { owner: 'owner', repo: 'repo' }, runId: 100,
             payload: { repository: { default_branch: 'main' } } },
-        { setOutput(name, value) { outputs[name] = value; }, warning(message) { warnings.push(message); } },
+        { setOutput(name, value) { outputs[name] = value; }, warning(message) { warnings.push(message); },
+            summary: { addRaw(text) { summaries.push(text); return this; }, async write() {} } },
         { env: { GITHUB_RUN_ATTEMPT: '2', PR_NUMBER: '42', CI_RUN_ID: '99', CI_RUN_ATTEMPT: '3',
             EXPECTED_HEAD_SHA: head, EXPECTED_BASE_SHA: base,
-            COMPARISON_BASE_SHA: mergeBase, HEAD_REF: 'feature', BASE_REF: 'main', HEAD_REPO: 'owner/repo' } },
+            COMPARISON_BASE_SHA: mergeBase, HEAD_REF: 'feature', BASE_REF: 'main', HEAD_REPO: 'owner/repo',
+            REVIEW_MODE: reviewMode, REVIEW_BASE_SHA: reviewMode === 'full' ? mergeBase : head,
+            PRIOR_COMMENT_ID: reviewMode === 'full' ? '' : '77', NATIVE_ANALYSIS: nativeAnalysis } },
         (callback, delay) => { waits.push(delay); callback(); });
     } catch (caught) { error = caught; }
-    return { calls, outputs, warnings, waits, reads, error, head, base, mergeBase, dispatchId, agent };
+    return { calls, outputs, warnings, summaries, waits, reads, error, head, base, mergeBase, dispatchId, agent };
 }
 
 test('controller dispatches only the repair worker with immutable pull-request context and correlates its run', async () => {
@@ -571,6 +728,7 @@ test('controller dispatches only the repair worker with immutable pull-request c
     assert.equal(inputs.ci_run_id, '99');
     assert.equal(inputs.ci_run_attempt, '3');
     assert.equal(inputs.comparison_base_sha, mergeBase);
+    assert.equal(inputs.review_base_sha, mergeBase);
     assert.deepEqual(JSON.parse(inputs.aw_context), {
         run_id: '100', workflow_id: 'ghaw-pr-performance-controller',
         item_type: 'pull_request', item_number: 42, repo: 'owner/repo',
@@ -603,20 +761,41 @@ test('controller bounds transient read retries and does not retry permanent read
 
 test('controller waits for completed agent-step visibility but still rejects missing execution', async () => {
     const { agent } = await workerRun();
-    const delayed = await workerRun({ jobsSequence: [[], [{ ...agent, steps: [] }], [agent]] });
+    const native = { name: 'native_analysis', conclusion: 'success' };
+    const delayed = await workerRun({ jobsSequence: [[], [{ ...agent, steps: [] }], [agent, native]] });
     assert.equal(delayed.error, undefined);
     assert.equal(delayed.reads.jobs, 3);
     assert.equal(delayed.warnings.length, 2);
     const missing = await workerRun({ jobsSequence: [[]] });
     assert.match(missing.error.message, /did not complete the agent execution step/);
     assert.equal(missing.reads.jobs, 3);
+    const skipped = await workerRun({ jobsSequence: [[agent, { ...native, conclusion: 'skipped' }]] });
+    assert.match(skipped.error.message, /required native checks/);
+});
+
+test('planned AI skip succeeds only with preparation and the expected native result', async () => {
+    const agent = { name: 'agent', conclusion: 'skipped' };
+    const prepare = { name: 'prepare', conclusion: 'success' };
+    const native = { name: 'native_analysis', conclusion: 'success' };
+    const skipped = await workerRun({ reviewMode: 'skip', jobsSequence: [[agent, prepare, native]] });
+    assert.equal(skipped.error, undefined);
+    assert.match(skipped.summaries[0], /prior verdict retained/);
+    assert.equal(skipped.calls[0][1].inputs.prior_comment_id, '77');
+    const nativeSkipped = { ...native, conclusion: 'skipped' };
+    const notNeeded = await workerRun({ reviewMode: 'skip', nativeAnalysis: 'false',
+        jobsSequence: [[agent, prepare, nativeSkipped]] });
+    assert.equal(notNeeded.error, undefined);
+    const missingNative = await workerRun({ reviewMode: 'skip', jobsSequence: [[agent, prepare, nativeSkipped]] });
+    assert.match(missingNative.error.message, /did not complete native checks/);
+    const unexpected = await workerRun({ reviewMode: 'delta', jobsSequence: [[agent, prepare, native]] });
+    assert.match(unexpected.error.message, /did not complete the agent execution step/);
 });
 
 test('controller handles a cancellation conflict only when the worker actually completed', async () => {
     const overdue = { name: 'activation', status: 'in_progress', started_at: '2000-01-01T00:00:00Z' };
     const { agent } = await workerRun();
     const completed = await workerRun({ runSequence: [{ status: 'in_progress' }, { status: 'completed' }],
-        jobsSequence: [[overdue], [agent]], cancelError: 409 });
+        jobsSequence: [[overdue], [agent, { name: 'native_analysis', conclusion: 'success' }]], cancelError: 409 });
     assert.equal(completed.error, undefined);
     assert.equal(completed.outputs.conclusion, 'success');
     assert.equal(completed.calls.filter(([name]) => name === 'cancel').length, 1);

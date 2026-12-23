@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -21,6 +23,14 @@ namespace Microsoft::Terminal::ProgramStatusPresentation
         Error,
         Blocked,
         InputRequest,
+    };
+
+    enum class DescriptionSource
+    {
+        None,
+        Message,
+        Title,
+        InputMessage,
     };
 
     struct PaneStatus
@@ -44,6 +54,7 @@ namespace Microsoft::Terminal::ProgramStatusPresentation
         uint32_t error{};
         bool oscOwned{};
         bool suppressLegacyProgress{};
+        bool canonicalIdle{};
 
         bool SuppressesLegacyBadge() const noexcept { return oscOwned || suppressLegacyProgress; }
 
@@ -60,6 +71,8 @@ namespace Microsoft::Terminal::ProgramStatusPresentation
         std::optional<uint32_t> progress;
         std::string blockKind;
         std::wstring description;
+        DescriptionSource source{};
+        bool representsTask{};
     };
 
     inline std::wstring DisplayText(const std::wstring_view text)
@@ -77,6 +90,16 @@ namespace Microsoft::Terminal::ProgramStatusPresentation
             }
         }
         return result;
+    }
+
+    inline bool SameDisplayText(const std::wstring_view left, const std::wstring_view right)
+    {
+        const auto trim = [](std::wstring_view text) {
+            constexpr std::wstring_view spaces{ L" \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000" };
+            const auto first = text.find_first_not_of(spaces);
+            return first == text.npos ? std::wstring_view{} : text.substr(first, text.find_last_not_of(spaces) - first + 1);
+        };
+        return trim(DisplayText(left)) == trim(DisplayText(right));
     }
 
     inline Summary Reduce(const std::span<const PaneStatus> panes)
@@ -125,6 +148,7 @@ namespace Microsoft::Terminal::ProgramStatusPresentation
             if (request || genericAttention)
             {
                 result.description = DisplayText(pane.inputMessage);
+                result.source = result.description.empty() ? DescriptionSource::None : DescriptionSource::InputMessage;
                 break;
             }
             const auto matches = (result.category == Category::Blocked && pane.taskState == "blocked") ||
@@ -135,9 +159,62 @@ namespace Microsoft::Terminal::ProgramStatusPresentation
             if (matches)
             {
                 result.blockKind = pane.blockKind;
+                result.representsTask = true;
                 result.description = DisplayText(pane.message.empty() ? pane.title : pane.message);
+                if (!result.description.empty())
+                {
+                    result.source = pane.message.empty() ? DescriptionSource::Title : DescriptionSource::Message;
+                }
                 break;
             }
+        }
+        return result;
+    }
+
+    inline std::wstring FormatPaneCounts(const std::span<const PaneStatus> panes, const auto& label)
+    {
+        constexpr std::array order{ Category::Working, Category::InputRequest, Category::Blocked, Category::Attention, Category::Error, Category::Done, Category::Idle };
+        std::array<size_t, order.size()> counts{};
+        for (const auto& pane : panes)
+        {
+            auto category = Reduce(std::span{ &pane, 1 }).category;
+            if (category == Category::None || category == Category::Idle)
+            {
+                // Reduce also reports Idle after a clear, which isn't an explicit pane status.
+                if (pane.taskState != "idle" && !pane.canonicalIdle)
+                {
+                    continue;
+                }
+                category = Category::Idle;
+            }
+            ++counts[std::ranges::find(order, category) - order.begin()];
+        }
+        std::array<std::wstring, order.size()> labels;
+        for (size_t i = 0; i < order.size(); ++i)
+        {
+            if (counts[i])
+            {
+                labels[i] = label(order[i]);
+                const auto previous = std::find(labels.begin(), labels.begin() + i, labels[i]);
+                if (previous != labels.begin() + i)
+                {
+                    counts[previous - labels.begin()] += counts[i];
+                    counts[i] = 0;
+                }
+            }
+        }
+        std::wstring result;
+        for (size_t i = 0; i < order.size(); ++i)
+        {
+            if (!counts[i])
+            {
+                continue;
+            }
+            if (!result.empty())
+            {
+                result.append(L" \u00b7 ");
+            }
+            result.append(std::to_wstring(counts[i])).append(L" ").append(labels[i]);
         }
         return result;
     }

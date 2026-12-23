@@ -998,6 +998,15 @@
     <value>Utiliser la barre latérale dans toutes les fenêtres du Terminal</value>
     <comment>Tooltip for the command that changes the tab layout from horizontal tabs to the sidebar in every Terminal window.</comment>
   </data>
+  <data name="TabLayoutRestartInfoBar.Title" xml:space="preserve">
+    <value>Le changement de disposition des onglets nécessite un redémarrage</value>
+  </data>
+  <data name="TabLayoutRestartInfoBar.Message" xml:space="preserve">
+    <value>Redémarrez Windows Terminal pour appliquer la nouvelle disposition des onglets.</value>
+  </data>
+  <data name="TabStrip_ControlType" xml:space="preserve">
+    <value>barre d'onglets</value>
+  </data>
   <data name="CloseOnExitInfoBar.Message" xml:space="preserve">
     <value>Le comportement d’arrêt peut être configuré dans les paramètres de profil avancés.</value>
   </data>
@@ -1288,6 +1297,8 @@
     <value>L’option de correction automatique est gérée par votre organisation.</value>
     <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
+  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Reprenez vos agents après le redémarrage de Terminal</value><comment>{Locked="Terminal"}</comment></data>
+  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Restaurez la disposition précédente de vos fenêtres et vos sessions d’agents au démarrage de Terminal.</value><comment>{Locked="Terminal"}</comment></data>
   <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
     <value>Sessions</value>
   </data>

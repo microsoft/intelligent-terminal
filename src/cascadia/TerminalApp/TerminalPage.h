@@ -379,6 +379,7 @@ namespace winrt::TerminalApp::implementation
         bool _pendingSidebarUpdates{ false };
         bool _flushingSidebarUpdates{ false };
         bool _sidebarUpdateFlushQueued{ false };
+        bool _deferSidebarHistoryCurrentSessionRefresh{ false };
         bool _mutatingTabCollections{ false };
         bool _suppressTabFocusRequests{ false };
         uint64_t _historyRequestGeneration{ 0 };
@@ -1077,7 +1078,7 @@ namespace winrt::TerminalApp::implementation
             uint64_t windowId{ 0 };
             std::string tabId;
             Json::Value location;
-            Json::Value inferredHistoryKey;
+            Json::Value inferredHistoryKey; // Transient WTA input; moved into the content observation at accepted ingress.
             bool inputRequired{};
             bool canonicalError{};
             bool canonicalWorking{};
@@ -1086,6 +1087,8 @@ namespace winrt::TerminalApp::implementation
             std::optional<uint64_t> oscAuthoritySinceRevision;
             uint64_t oscAuthorityModeEpoch{ 0 };
         };
+        bool _MatchesNativeAgentSnapshotForControl(const Microsoft::Terminal::Control::TermControl& control, const _RichTabAgentInfo& info, uint64_t receiverGeneration);
+        void _ProjectNativeAgentAdvisoryHistory(const Microsoft::Terminal::Control::TermControl& control, uint64_t receiverGeneration);
         static bool _IsBuiltinAgentProviderId(std::string_view id);
         static bool _ShouldUseIncomingAgentProvider(std::string_view existingProviderId, std::string_view incomingProviderId);
         static bool _ShouldReplaceReportedAgentState(const _RichTabAgentInfo& existing, const _RichTabAgentInfo& incoming);
@@ -1103,6 +1106,7 @@ namespace winrt::TerminalApp::implementation
         std::optional<_RichTabAgentInfo> _ManagedProfileLaunchInfoForControl(const Microsoft::Terminal::Control::TermControl& control);
         std::optional<_RichTabAgentInfo> _RichTabAgentInfoForControl(const Microsoft::Terminal::Control::TermControl& control);
         void _UpdateAgentCompletions();
+        bool _CanAcknowledgePaneActivity(const Tab& tab, const Microsoft::Terminal::Control::TermControl& control) const;
         void _ReadFocusedPaneAgentActivity(Tab& tab);
         bool _HasUnreadAgentActivity(const Microsoft::Terminal::Control::TermControl& control, bool* needsAttention = nullptr);
         void _RefreshTabUnreadActivity(Tab& tab);
@@ -1317,7 +1321,7 @@ namespace winrt::TerminalApp::implementation
 
         safe_void_coroutine _ExportTab(const Tab& tab, winrt::hstring filepath);
         void _RefreshAgentRestoreIdentity(Tab* tab);
-        void _StampAgentResumeCommandlines(std::vector<winrt::Microsoft::Terminal::Settings::Model::ActionAndArgs>& actions);
+        void _StampAgentResumeCommandlines(std::vector<winrt::Microsoft::Terminal::Settings::Model::ActionAndArgs>& actions, const std::shared_ptr<Pane>& rootPane);
         std::vector<winrt::Microsoft::Terminal::Settings::Model::ActionAndArgs> _BuildPersistedTabActions(Tab* tab, bool elevated);
         winrt::Microsoft::Terminal::Settings::Model::WindowLayout _AppendKeptTabsToStartupLayout(const winrt::Microsoft::Terminal::Settings::Model::WindowLayout& visibleLayout);
         // Pane ids whose terminal end event (`closed` / `failed`) already went
@@ -1340,6 +1344,7 @@ namespace winrt::TerminalApp::implementation
             };
             std::optional<VerifiedHost> verifiedHost;
         };
+        std::optional<_PaneAgentSession> _ResolvePaneAgentRestoreBinding(const winrt::Microsoft::Terminal::Settings::Model::NewTerminalArgs& args, const Microsoft::Terminal::Control::TermControl& control);
         // Most recent resumable agent session observed in each shell pane.
         // Retained after the CLI exits so a persisted-layout restore can
         // relaunch it; removed only when the pane itself closes or a new

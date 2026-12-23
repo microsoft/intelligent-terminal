@@ -26,8 +26,10 @@ Abstract:
 
 #include <mutex>
 #include <string_view>
+#include <json/json.h>
 #include "ContentManager.g.h"
 #include "SharedWta.h"
+#include "../inc/CopilotResumeReport.h"
 
 #include <inc/cppwinrt_utils.h>
 namespace winrt::TerminalApp::implementation
@@ -55,6 +57,21 @@ namespace winrt::TerminalApp::implementation
         winrt::hstring NativeAgentProviderId(uint64_t contentId) const;
         winrt::hstring NativeAgentProviderIdForPane(const winrt::guid& paneId) const;
         bool UsesNativeAgentFallback(uint64_t contentId) const;
+        void RegisterCopilotResumeReports(const Microsoft::Terminal::TerminalConnection::ITerminalConnection& connection, const winrt::hstring& providerId, std::string token);
+        void ReceiveCopilotResumeReport(uint64_t contentId, const Microsoft::Terminal::TerminalConnection::ITerminalConnection& connection, std::string_view report);
+        struct NativeAgentRestoreState
+        {
+            enum class Kind
+            {
+                Unknown,
+                Exact,
+                Withdrawn
+            } kind{ Kind::Unknown };
+            std::wstring sessionId;
+            std::wstring cwd;
+            winrt::hstring providerId;
+        };
+        NativeAgentRestoreState AgentRestoreStateForContent(uint64_t contentId) const;
         struct NativeAgentObservationIdentity
         {
             winrt::hstring providerId;
@@ -75,6 +92,9 @@ namespace winrt::TerminalApp::implementation
             std::optional<uint64_t> programBadgeCandidate;
             std::optional<bool> programBadgeApproved;
             std::optional<uint64_t> retiredPendingBadgeCandidate;
+            // Full WTA history key. Advisory UI projection only: never an owner,
+            // replay receipt, or provider-issued exact restore identity.
+            Json::Value advisoryHistoryKey;
         };
         void SetExplicitNativeAgentProvider(uint64_t contentId, const winrt::hstring& providerId);
         bool RefineNativeAgentLaunchLocation(uint64_t contentId, const winrt::hstring& providerId, const std::string& location);
@@ -95,8 +115,9 @@ namespace winrt::TerminalApp::implementation
         std::optional<uint64_t> NativeAgentProgressForContent(uint64_t contentId) const;
         NativeAgentObservationIdentity AdmitNativeAgentObservation(uint64_t contentId, uint64_t windowId, const std::string& tabId, const std::string& agentSessionId, const std::string& location, bool reset, uint64_t receiverGeneration = 0, const winrt::hstring& hookProviderId = {});
         void RetainQualifiedNativeAgentIdentity(uint64_t contentId, uint64_t modeEpoch, const std::string& sessionId, const std::string& location);
+        void ProjectNativeAgentAdvisoryHistory(uint64_t contentId, uint64_t modeEpoch, uint64_t receiverGeneration, Json::Value key);
         void RemoveNativeAgentObservation(uint64_t contentId);
-        void RestartNativeAgentConnectionTracking(uint64_t contentId);
+        void RestartNativeAgentConnectionTracking(uint64_t contentId, const Microsoft::Terminal::TerminalConnection::ITerminalConnection& replacement = nullptr);
         void SetNativeAgentSessionEventsEnabled(bool enabled);
         void MarkAgentHelper(uint64_t contentId);
         bool AcceptsAgentSessionEvents(const winrt::guid& paneId) const;
@@ -186,6 +207,15 @@ namespace winrt::TerminalApp::implementation
 
     private:
         mutable std::mutex _mutex;
+        struct CopilotResumeRegistration
+        {
+            winrt::weak_ref<Microsoft::Terminal::TerminalConnection::ITerminalConnection> connection;
+            ::Microsoft::Terminal::CopilotResume::Receiver receiver;
+            winrt::hstring providerId;
+        };
+        // Launch initialization precedes content creation. These pending entries
+        // contain validators only and are consumed by the matching connection.
+        std::unordered_map<winrt::guid, CopilotResumeRegistration> _pendingCopilotResumeReceivers;
         struct TerminalContent
         {
             Microsoft::Terminal::Control::ControlInteractivity core;
@@ -217,6 +247,9 @@ namespace winrt::TerminalApp::implementation
             } lastConfirmedOwner;
             uint64_t ownerGeneration{ 0 };
             std::optional<uint64_t> observationOwnerGeneration;
+            std::optional<CopilotResumeRegistration> copilotResumeReceiver;
+            winrt::weak_ref<Microsoft::Terminal::TerminalConnection::ITerminalConnection> restoreConnection;
+            NativeAgentRestoreState agentRestoreState;
         };
         static void _FenceReplacedNativeAgentProgress(TerminalContent& content);
         static void _ConfirmNativeAgentOwner(TerminalContent& content, const winrt::hstring& providerId, const std::string& sessionId, const std::string& location);

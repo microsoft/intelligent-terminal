@@ -46,8 +46,34 @@ namespace winrt::TerminalApp::implementation
 
         {
             std::lock_guard lock{ _mutex };
-            _content.emplace(content.Id(), TerminalContent{ content, providerId, createdAtMs, ++_nativeAgentPaneCreationSequence, nativeAgentLaunchLocation });
+            auto& entry = _content.emplace(content.Id(), TerminalContent{ content, providerId, createdAtMs, ++_nativeAgentPaneCreationSequence, nativeAgentLaunchLocation }).first->second;
+            if (connection)
+            {
+                entry.restoreConnection = winrt::make_weak(connection);
+                if (const auto pending = _pendingCopilotResumeReceivers.find(connection.SessionId());
+                    pending != _pendingCopilotResumeReceivers.end() && pending->second.connection.get() == connection)
+                {
+                    entry.copilotResumeReceiver = std::move(pending->second);
+                    _pendingCopilotResumeReceivers.erase(pending);
+                }
+            }
         }
+        // ControlCore delivers parsed output outside its terminal write lock.
+        // This content-owned subscriber runs before any UI-thread dispatch and
+        // remains attached when the same content moves between tabs/windows.
+        content.Core().VtSequenceReceived([weakThis = get_weak(), id = content.Id()](const winrt::Windows::Foundation::IInspectable& sender, const winrt::hstring& sequence) {
+            constexpr std::wstring_view prefix = L"osc:7577;";
+            if (std::wstring_view{ sequence }.starts_with(prefix))
+            {
+                if (const auto manager = weakThis.get())
+                {
+                    if (const auto source = sender.try_as<ITerminalConnection>())
+                    {
+                        manager->ReceiveCopilotResumeReport(id, source, winrt::to_string(std::wstring_view{ sequence }.substr(prefix.size())));
+                    }
+                }
+            }
+        });
 
         return content;
     }
@@ -57,6 +83,75 @@ namespace winrt::TerminalApp::implementation
         std::lock_guard lock{ _mutex };
         const auto it = _content.find(id);
         return it != _content.end() ? it->second.core : ControlInteractivity{ nullptr };
+    }
+
+    void ContentManager::RegisterCopilotResumeReports(const ITerminalConnection& connection, const winrt::hstring& providerId, std::string token)
+    {
+        const auto provider = ::Microsoft::Terminal::Settings::Model::AgentRegistry::CanonicalNativeAgentProviderId(providerId);
+        if (provider != L"copilot")
+        {
+            return; // No other provider admission rule is enabled.
+        }
+        std::lock_guard lock{ _mutex };
+        CopilotResumeRegistration registration{ winrt::make_weak(connection), ::Microsoft::Terminal::CopilotResume::Receiver{ std::move(token) }, winrt::hstring{ provider } };
+        std::erase_if(_pendingCopilotResumeReceivers, [](const auto& entry) { return !entry.second.connection.get(); });
+        _pendingCopilotResumeReceivers.insert_or_assign(connection.SessionId(), std::move(registration));
+    }
+
+    void ContentManager::ReceiveCopilotResumeReport(const uint64_t contentId, const ITerminalConnection& connection, const std::string_view report)
+    {
+        std::lock_guard lock{ _mutex };
+        const auto found = _content.find(contentId);
+        if (found == _content.end() || found->second.restoreConnection.get() != connection)
+        {
+            return;
+        }
+        // The ConPTY reader can deliver the first report before Start marks
+        // the connection Connected. The registered lifetime is already fenced.
+        const auto state = connection.State();
+        if (state != ConnectionState::Connecting && state != ConnectionState::Connected)
+        {
+            return;
+        }
+        auto& content = found->second;
+        if (!content.copilotResumeReceiver)
+        {
+            if (const auto pending = _pendingCopilotResumeReceivers.find(connection.SessionId());
+                pending != _pendingCopilotResumeReceivers.end() && pending->second.connection.get() == connection)
+            {
+                content.copilotResumeReceiver = std::move(pending->second);
+                _pendingCopilotResumeReceivers.erase(pending);
+            }
+        }
+        if (!content.copilotResumeReceiver || content.copilotResumeReceiver->connection.get() != connection)
+        {
+            return;
+        }
+        const auto identity = content.copilotResumeReceiver->receiver.Receive(report);
+        if (identity)
+        {
+            content.agentRestoreState = {
+                identity->sessionId.empty() ? NativeAgentRestoreState::Kind::Withdrawn : NativeAgentRestoreState::Kind::Exact,
+                identity->sessionId,
+                identity->cwd,
+                content.copilotResumeReceiver->providerId
+            };
+        }
+    }
+
+    ContentManager::NativeAgentRestoreState ContentManager::AgentRestoreStateForContent(const uint64_t contentId) const
+    {
+        std::lock_guard lock{ _mutex };
+        if (const auto found = _content.find(contentId); found != _content.end())
+        {
+            const auto& content = found->second;
+            if (content.copilotResumeReceiver &&
+                content.copilotResumeReceiver->connection.get() == content.core.Core().Connection())
+            {
+                return content.agentRestoreState;
+            }
+        }
+        return {};
     }
 
     winrt::hstring ContentManager::NativeAgentProviderId(const uint64_t contentId) const
@@ -414,6 +509,7 @@ namespace winrt::TerminalApp::implementation
         {
             return;
         }
+        content.observation.advisoryHistoryKey = {};
         auto& owner = content.lastConfirmedOwner;
         const auto changed = !owner.sessionId.empty() &&
                              (!::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(owner.providerId, providerId) ||
@@ -502,6 +598,23 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
+    void ContentManager::ProjectNativeAgentAdvisoryHistory(
+        const uint64_t contentId,
+        const uint64_t modeEpoch,
+        const uint64_t receiverGeneration,
+        Json::Value key)
+    {
+        std::lock_guard lock{ _mutex };
+        if (const auto it = _content.find(contentId);
+            it != _content.end() && !it->second.agentHelper && modeEpoch != 0 &&
+            it->second.observation.modeEpoch == modeEpoch &&
+            it->second.observation.receiverGeneration == receiverGeneration &&
+            it->second.observationOwnerGeneration == it->second.ownerGeneration)
+        {
+            it->second.observation.advisoryHistoryKey = std::move(key);
+        }
+    }
+
     void ContentManager::RemoveNativeAgentObservation(const uint64_t contentId)
     {
         std::lock_guard lock{ _mutex };
@@ -512,7 +625,7 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    void ContentManager::RestartNativeAgentConnectionTracking(const uint64_t contentId)
+    void ContentManager::RestartNativeAgentConnectionTracking(const uint64_t contentId, const ITerminalConnection& replacement)
     {
         _CheckThread();
         std::lock_guard lock{ _mutex };
@@ -529,6 +642,9 @@ namespace winrt::TerminalApp::implementation
             it->second.reportedAgentStatusPaneId.reset();
             it->second.parsedProgress.reset();
             it->second.lastConfirmedOwner = {};
+            it->second.copilotResumeReceiver.reset();
+            it->second.restoreConnection = replacement ? winrt::make_weak(replacement) : winrt::weak_ref<ITerminalConnection>{};
+            it->second.agentRestoreState = {};
             if (_UsesNativeAgentFallback(it->second))
             {
                 it->second.explicitNativeAgentProviderId = winrt::hstring{};

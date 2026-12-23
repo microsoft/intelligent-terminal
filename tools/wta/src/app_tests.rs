@@ -10,6 +10,86 @@ use crate::app::tab_state::{collapsed_prompt_preview, PendingTerminalActionPropo
 use crate::app_contracts::{PermOption, PlanEntry};
 use serde_json::json;
 use std::sync::Mutex;
+use std::time::Duration;
+
+mod five_file_dispatch_comparison {
+    use super::*;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    fn keyboard_insert_probe(actions: serde_json::Value, expected_insert: bool) {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+        app.current_tab_mut().pane_open = true;
+        app.current_tab_mut()
+            .replace_input("keep this draft".into());
+        let choice: crate::coordinator::RecommendationChoice = serde_json::from_value(json!({
+            "choice": 1, "title": "Mixed actions", "rationale": "", "actions": actions,
+        }))
+        .unwrap();
+        let expected_actions = choice.actions.clone();
+        stage_surfaced_recommendation(&mut app, vec![choice], 0, Some("pane-9"));
+        let before = render_to_text(&mut app, 100, 40);
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Right,
+            KeyModifiers::NONE,
+        )));
+        let focused_button = app.current_tab().selected_button;
+        let focused_frame = render_to_text(&mut app, 100, 40);
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        let execution = app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .expect("Enter must hand off the visible recommendation");
+        eprintln!(
+            "focused_button={focused_button}; expected_insert={expected_insert}; dispatch={execution:?}; input={:?}\nBEFORE:\n{before}\nFOCUSED:\n{focused_frame}",
+            app.current_tab().input,
+        );
+        assert_eq!(execution.choice.actions, expected_actions);
+        assert_eq!(execution.context.target_pane_id(), Some("pane-9"));
+        assert_eq!(app.current_tab().input, "keep this draft");
+        assert_eq!(
+            execution.insert_only, expected_insert,
+            "Insert must not dispatch actions that still execute OpenAndSend",
+        );
+        assert_eq!(focused_button, usize::from(expected_insert));
+        assert!(app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .is_err());
+    }
+
+    #[test]
+    fn open_then_send_retains_keyboard_insert_compatibility() {
+        keyboard_insert_probe(
+            json!([
+                {"type":"open","target":"tab"},
+                {"type":"send","parent":"pane-9","input":"echo second"}
+            ]),
+            true,
+        );
+    }
+
+    #[test]
+    fn multiple_send_retains_keyboard_insert_compatibility() {
+        keyboard_insert_probe(
+            json!([
+                {"type":"send","parent":"pane-9","input":"echo first"},
+                {"type":"send","parent":"pane-9","input":"echo second"}
+            ]),
+            true,
+        );
+    }
+}
 
 #[test]
 fn qualified_session_removal_only_demotes_matching_helper_scope() {
@@ -720,7 +800,7 @@ fn agent_paste_text_ignores_non_chat_or_non_live_input() {
     app.tab_mut("tab-a").current_view = View::Chat;
     app.tab_mut("tab-a").completed_turns.push(CompletedTurn {
         prompt: "old".into(),
-        details: Vec::new(),
+        details: Vec::new().into(),
         expanded: false,
         trailing_marker: None,
     });
@@ -753,7 +833,7 @@ fn agent_paste_input_live_requires_existing_chat_input_focus() {
     app.tab_mut("tab-a").current_view = View::Chat;
     app.tab_mut("tab-a").completed_turns.push(CompletedTurn {
         prompt: "old".into(),
-        details: Vec::new(),
+        details: Vec::new().into(),
         expanded: false,
         trailing_marker: None,
     });
@@ -2064,6 +2144,136 @@ fn claude_idle_prompt_notification_leaves_turn_end_idle_intact() {
     );
 }
 
+const PLUGIN_NOTIFICATION_PANE: &str = "ee1b7549-2c86-47a1-9337-38753ddc03fc";
+
+fn route_plugin_notification_test_event(
+    registry: &mut crate::agent_sessions::AgentSessionRegistry,
+    provider: &str,
+    event: &str,
+    payload: serde_json::Value,
+) -> Vec<crate::agent_sessions::SessionEvent> {
+    let mut events = Vec::new();
+    route_agent_event_to_registry_with_hook_sink(
+        registry,
+        PLUGIN_NOTIFICATION_PANE,
+        &json!({
+            "event": event,
+            "cli_source": provider,
+            "agent_session_id": "notification-session",
+            "payload": payload
+        }),
+        |event| events.push(event),
+    );
+    events
+}
+
+#[test]
+fn claude_plugin_notification_does_not_create_session() {
+    let mut registry = crate::agent_sessions::AgentSessionRegistry::new();
+    let events = route_plugin_notification_test_event(
+        &mut registry,
+        "claude",
+        "agent.notification",
+        json!({"notification_type": "plugin_notification", "message": "Plugin toast"}),
+    );
+    assert!(registry.get(&"notification-session".into()).is_none());
+    assert!(registry.key_for_pane(PLUGIN_NOTIFICATION_PANE).is_none());
+    assert!(events.is_empty());
+}
+
+#[test]
+fn claude_plugin_notification_preserves_idle() {
+    use crate::agent_sessions::{AgentSessionRegistry, AgentStatus};
+    for primary in [json!(""), json!(42)] {
+        let mut registry = AgentSessionRegistry::new();
+        for event in ["agent.session.start", "agent.prompt.submit", "agent.stop"] {
+            route_plugin_notification_test_event(&mut registry, "claude", event, json!({}));
+        }
+        let key = "notification-session".into();
+        assert_eq!(registry.get(&key).unwrap().status, AgentStatus::Idle);
+        let events = route_plugin_notification_test_event(
+            &mut registry,
+            "claude",
+            "agent.notification",
+            json!({
+                "notification_type": primary,
+                "notificationType": "plugin_notification",
+                "message": "Plugin toast"
+            }),
+        );
+        let row = registry.get(&key).unwrap();
+        assert_eq!(row.status, AgentStatus::Idle);
+        assert!(row.attention_reason.is_none());
+        assert!(events.is_empty());
+    }
+}
+
+#[test]
+fn claude_plugin_notification_preserves_pending_permission() {
+    use crate::agent_sessions::{AgentSessionRegistry, AgentStatus};
+    let mut registry = AgentSessionRegistry::new();
+    route_plugin_notification_test_event(&mut registry, "claude", "agent.session.start", json!({}));
+    route_plugin_notification_test_event(
+        &mut registry,
+        "claude",
+        "agent.notification",
+        json!({
+            "notification_type": "permission_prompt",
+            "notificationType": "plugin_notification",
+            "message": "Approve shell command"
+        }),
+    );
+    let key = "notification-session".into();
+    let row = registry.get(&key).unwrap();
+    assert_eq!(row.status, AgentStatus::Attention);
+    assert_eq!(
+        row.attention_reason.as_deref(),
+        Some("Approve shell command")
+    );
+
+    let events = route_plugin_notification_test_event(
+        &mut registry,
+        "claude",
+        "agent.notification",
+        json!({"notification_type": "plugin_notification", "message": "Plugin toast"}),
+    );
+    let row = registry.get(&key).unwrap();
+    assert_eq!(row.status, AgentStatus::Attention);
+    assert_eq!(
+        row.attention_reason.as_deref(),
+        Some("Approve shell command")
+    );
+    assert!(events.is_empty());
+}
+
+#[test]
+fn plugin_notification_filter_preserves_other_notification_types() {
+    use crate::agent_sessions::{AgentSessionRegistry, AgentStatus};
+    for (provider, kind) in [
+        ("claude", "elicitation_dialog"),
+        ("claude", "quota_auto_resume_stale"),
+        ("copilot", "plugin_notification"),
+    ] {
+        let mut registry = AgentSessionRegistry::new();
+        route_plugin_notification_test_event(
+            &mut registry,
+            provider,
+            "agent.session.start",
+            json!({}),
+        );
+        let events = route_plugin_notification_test_event(
+            &mut registry,
+            provider,
+            "agent.notification",
+            json!({"notification_type": kind, "message": "Notification"}),
+        );
+        let row = registry.get(&"notification-session".into()).unwrap();
+        assert_eq!(row.status, AgentStatus::Attention, "{provider}: {kind}");
+        assert_eq!(row.attention_reason.as_deref(), Some("Notification"));
+        assert!(!events.is_empty());
+    }
+}
+
 /// The other half of the same discriminator: a permission request is the case
 /// Attention exists for, and it must survive the `idle_prompt` filter.
 #[test]
@@ -2543,6 +2753,190 @@ fn helper_agent_event_for_unknown_session_binds_locally_only() {
     assert!(
         rx.try_recv().is_err(),
         "neither the synthetic start nor the tool event may reach master"
+    );
+}
+
+fn agent_pane_origin_hook(pane_id: &str, session_id: &str) -> AppEvent {
+    AppEvent::WtEvent {
+        method: "agent_event".into(),
+        pane_id: pane_id.into(),
+        tab_id: Some(DEFAULT_TAB_ID.into()),
+        params: json!({
+            "event": "agent.session.start",
+            "cli_source": "copilot",
+            "agent_session_id": session_id,
+        }),
+    }
+}
+
+#[tokio::test]
+async fn agent_pane_origin_lock_allows_input_and_redraw_before_unlock() {
+    use crate::agent_pane_origin::{append_qualified_to, OriginScope};
+    use crate::agent_sessions::{SessionLocation, SessionOrigin};
+
+    let pane = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    let path = std::env::current_dir().unwrap().join(format!(
+        "agent-pane-origin-test-{}.jsonl",
+        uuid::Uuid::new_v4()
+    ));
+    let scope = OriginScope::new("copilot", SessionLocation::Host, None).unwrap();
+    append_qualified_to(&path, &scope, "old-session", Some(pane)).unwrap();
+    let writer = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    writer.lock().unwrap();
+    // Fail cleanly if the event handler regresses to an inline lock wait.
+    let (release, locked) = std::sync::mpsc::channel();
+    let locker = std::thread::spawn(move || {
+        let rendered_before_release = locked.recv_timeout(Duration::from_secs(5)).is_ok();
+        drop(writer);
+        rendered_before_release
+    });
+
+    let mut app = test_app();
+    app.state = ConnectionState::Connected;
+    app.pane_id = Some(pane.into());
+    app.current_agent_id = "copilot".into();
+    app.origin_store.set_test_path(path.clone());
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    app.set_event_tx(tx);
+
+    let started = std::time::Instant::now();
+    app.handle_event_and_capture(agent_pane_origin_hook(pane, "old-session"))
+        .await;
+    let hook_elapsed = started.elapsed();
+    let draft = "lock-alive-input";
+    for ch in draft.chars() {
+        let input = AppEvent::Key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        assert!(app.event_requires_redraw(&input));
+        app.handle_event_and_capture(input).await;
+    }
+    assert_eq!(app.current_tab().input, draft);
+    assert!(render_to_text(&mut app, 80, 24).contains(draft));
+    let frame_elapsed = started.elapsed();
+
+    // A replacement hook queues work without starting another blocking read.
+    app.handle_event_and_capture(agent_pane_origin_hook(pane, "replacement"))
+        .await;
+    assert!(rx.try_recv().is_err(), "lookup completed before unlock");
+    let _ = release.send(());
+    assert!(
+        locker.join().unwrap(),
+        "lock released before input and redraw"
+    );
+    eprintln!("locked origin hook: {hook_elapsed:?}; input/redraw: {frame_elapsed:?}");
+
+    let first = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        first,
+        AppEvent::AgentPaneOriginLookupCompleted { found: true }
+    ));
+    // Record the replacement after the first snapshot but before it is applied.
+    append_qualified_to(&path, &scope, "replacement", Some(pane)).unwrap();
+    app.handle_event_and_capture(first).await;
+    assert_eq!(
+        app.agent_sessions.origin_for_pane(pane),
+        Some(SessionOrigin::Unknown)
+    );
+
+    let second = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    app.handle_event_and_capture(second).await;
+    assert_eq!(
+        app.agent_sessions.origin_for_pane(pane),
+        Some(SessionOrigin::AgentPane)
+    );
+    assert_eq!(
+        app.agent_sessions.key_for_pane(pane).as_deref(),
+        Some("replacement")
+    );
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn agent_pane_origin_lock_releases_blocking_worker_on_helper_exit() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    let path = std::env::current_dir()
+        .unwrap()
+        .join(format!("origin-exit-{}.jsonl", uuid::Uuid::new_v4()));
+    let writer = std::fs::File::create(&path).unwrap();
+    writer.lock().unwrap();
+    let exited = runtime.block_on(async {
+        let pane = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+        let mut app = test_app();
+        app.pane_id = Some(pane.into());
+        app.current_agent_id = "copilot".into();
+        app.origin_store.set_test_path(path.clone());
+        let (tx, rx) = mpsc::unbounded_channel();
+        app.set_event_tx(tx);
+        app.handle_event(agent_pane_origin_hook(pane, "locked-session"));
+
+        // A marker on the sole blocking worker cannot run until the lookup exits.
+        let mut marker = tokio::task::spawn_blocking(|| ());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(250), &mut marker)
+                .await
+                .is_err()
+        );
+        drop(rx);
+        drop(app);
+        tokio::time::timeout(Duration::from_secs(2), marker).await
+    });
+    drop(writer);
+    drop(runtime);
+    std::fs::remove_file(path).unwrap();
+    exited.expect("lookup blocked helper shutdown").unwrap();
+}
+
+#[tokio::test]
+async fn agent_pane_origin_recorded_after_a_miss_preserves_qualified_origin() {
+    use crate::agent_sessions::SessionOrigin;
+    use crate::session_registry::HistoryRowKey;
+
+    let pane = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    let sid = "shared-session-id";
+    let mut app = test_app();
+    app.pane_id = Some(pane.into());
+    app.current_agent_id = "copilot".into();
+    app.origin_store
+        .set_test_path(std::path::PathBuf::from(format!(
+            "nonexistent-origin-{}.jsonl",
+            uuid::Uuid::new_v4()
+        )));
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    app.set_event_tx(tx);
+    app.handle_event(agent_pane_origin_hook(pane, sid));
+    let miss = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        miss,
+        AppEvent::AgentPaneOriginLookupCompleted { found: false }
+    ));
+
+    let recorded = |pane: &str, provider: &str| AppEvent::AgentPaneOriginRecorded {
+        pane_id: pane.into(),
+        key: HistoryRowKey::new(provider, SessionLocation::Host, sid, None).unwrap(),
+    };
+    app.handle_event(recorded("another-pane", "copilot"));
+    app.handle_event(recorded(pane, "claude"));
+    assert_eq!(
+        app.agent_sessions.origin_for_pane(pane),
+        Some(SessionOrigin::Unknown)
+    );
+    app.handle_event(recorded(pane, "copilot"));
+    app.handle_event(miss);
+    assert_eq!(
+        app.agent_sessions.origin_for_pane(pane),
+        Some(SessionOrigin::AgentPane)
     );
 }
 
@@ -3723,7 +4117,8 @@ get time"#
             locations: Vec::new(),
         },
         ChatMessage::Agent("Here are the files...".to_string()),
-    ];
+    ]
+    .into();
 
     tab.pack_replayed_messages_into_turns();
 
@@ -3770,7 +4165,8 @@ fn pack_replayed_turns_keep_the_whole_prompt() {
             "# Terminal Agent\n...\n\n## User Request\n{request}"
         )),
         ChatMessage::Agent("done".to_string()),
-    ];
+    ]
+    .into();
 
     tab.pack_replayed_messages_into_turns();
 
@@ -3823,7 +4219,8 @@ get time"#
 ```"#
                 .to_string(),
         ),
-    ];
+    ]
+    .into();
 
     tab.pack_replayed_messages_into_turns();
 
@@ -3850,7 +4247,8 @@ fn render_replayed_turn_matches_live_expanded_conversation() {
                 .to_string(),
         ),
         ChatMessage::Agent("RESTORED_AGENT_REPLY".to_string()),
-    ];
+    ]
+    .into();
     tab.pack_replayed_messages_into_turns();
 
     let rendered = render_to_text(&mut app, 80, 24);
@@ -3885,7 +4283,8 @@ fn pack_replayed_messages_preserves_pre_user_orphans() {
         ChatMessage::Agent("stray context dump".to_string()),
         ChatMessage::User("hi".to_string()),
         ChatMessage::Agent("hello".to_string()),
-    ];
+    ]
+    .into();
 
     tab.pack_replayed_messages_into_turns();
 
@@ -13875,6 +14274,23 @@ fn render_agent_input_accepts_non_ascii() {
 }
 
 #[test]
+fn ime_anchor_tracks_the_visible_input_caret_only_while_focused() {
+    let mut app = test_app();
+    let tab = app.current_tab_mut();
+    tab.input = "first\nsecond\n테스트\u{0644}\u{0627}".into();
+    tab.cursor_pos = tab.input.len();
+    let buffer = render_to_buffer(&mut app, 40, 12);
+    let (x, y) = app.take_input_caret_cell().expect("active input");
+    assert!(buffer[(x, y)]
+        .modifier
+        .contains(ratatui::style::Modifier::REVERSED));
+
+    app.pane_focused = false;
+    render_to_buffer(&mut app, 40, 12);
+    assert_eq!(app.take_input_caret_cell(), None);
+}
+
+#[test]
 fn unhandled_modified_characters_do_not_leak_into_agent_input() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -13910,6 +14326,1895 @@ fn render_chat_shows_agent_message() {
         text.contains("VISIBLE_REPLY_XYZ"),
         "the chat view must paint the agent message; rendered:\n{text}"
     );
+}
+
+mod transcript_drag_regressions {
+    use super::*;
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    use std::time::Duration;
+
+    fn reply() -> App {
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        app.show_welcome_hint = false;
+        app.current_tab_mut().copy_on_select = false;
+        app.current_tab_mut().messages.push(ChatMessage::Agent(
+            (1..=80)
+                .map(|index| format!("reply-{index:02}: selected text"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ));
+        app.current_tab_mut().replace_input("PRIVATE_DRAFT".into());
+        app
+    }
+
+    fn position(frame: &str, marker: &str) -> (u16, u16) {
+        frame
+            .lines()
+            .enumerate()
+            .find_map(|(row, line)| {
+                line.find(marker)
+                    .map(|column| (line[..column].chars().count() as u16, row as u16))
+            })
+            .expect("fixture text must be visible")
+    }
+
+    fn mouse(app: &mut App, kind: MouseEventKind, (column, row): (u16, u16)) {
+        app.handle_event(AppEvent::Mouse(MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+
+    fn streaming_reply(text: &str) -> App {
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        app.show_welcome_hint = false;
+        app.render_agent_markdown = false;
+        app.current_tab_mut().copy_on_select = false;
+        submit_test_prompt(&mut app, "reply");
+        append_live(&mut app, text);
+        app
+    }
+
+    fn append_live(app: &mut App, text: &str) {
+        app.handle_event(AppEvent::AgentMessageChunk {
+            session_id: DEFAULT_TAB_ID.into(),
+            text: text.into(),
+        });
+        app.current_tab_mut().reveal_chars = usize::MAX;
+    }
+
+    fn wheel(app: &mut App, kind: MouseEventKind, modifiers: KeyModifiers) {
+        app.handle_event(AppEvent::Mouse(MouseEvent {
+            kind,
+            column: 0,
+            row: 0,
+            modifiers,
+        }));
+    }
+
+    #[test]
+    fn wheel_preserves_released_selection_offscreen_and_restores_its_highlight() {
+        let text = (1..=80)
+            .map(|index| format!("reply-{index:02}: selected text"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for markdown in [false, true] {
+            for (modifiers, lines) in [(KeyModifiers::NONE, 3), (KeyModifiers::ALT, 1)] {
+                let source = if markdown {
+                    format!("```text\n{text}\n```")
+                } else {
+                    text.clone()
+                };
+                let mut app = streaming_reply(&source);
+                app.render_agent_markdown = markdown;
+                if markdown {
+                    app.handle_event(AppEvent::AgentMessageEnd {
+                        session_id: DEFAULT_TAB_ID.into(),
+                    });
+                    app.current_tab_mut().completed_turns[0].expanded = true;
+                }
+                let before = render_to_text(&mut app, 60, 16);
+                let start = position(&before, "reply-79");
+                let end = (start.0 + 7, start.1);
+                mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+                mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+                mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+                let selected = app.text_selection.selected_text();
+                assert_eq!(selected.as_deref(), Some("reply-79"));
+                let top = app.text_selection.transcript.as_ref().unwrap().top;
+                for step in 1..=20 {
+                    wheel(&mut app, MouseEventKind::ScrollUp, modifiers);
+                    let frame = render_to_text(&mut app, 60, 16);
+                    assert_eq!(app.text_selection.selected_text(), selected);
+                    assert_eq!(
+                        app.text_selection.transcript.as_ref().unwrap().top,
+                        top.saturating_sub(step * lines),
+                        "wheel must move the viewport, not just retain a stationary selection"
+                    );
+                    if step == 20 {
+                        assert!(!frame.contains("reply-79"));
+                    }
+                }
+                for _ in 0..20 {
+                    wheel(&mut app, MouseEventKind::ScrollDown, modifiers);
+                    render_to_text(&mut app, 60, 16);
+                    assert_eq!(app.text_selection.selected_text(), selected);
+                }
+                let after = render_to_buffer(&mut app, 60, 16);
+                assert_eq!(buffer_to_text(&after), before);
+                for column in start.0..=end.0 {
+                    assert!(after[(column, start.1)]
+                        .modifier
+                        .contains(ratatui::style::Modifier::REVERSED));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn wheel_selection_survives_live_append_and_clears_at_the_scrolled_position() {
+        let text = (1..=80)
+            .map(|index| format!("reply-{index:02}: selected text"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut app = streaming_reply(&text);
+        let before = render_to_text(&mut app, 60, 16);
+        let start = position(&before, "reply-79");
+        let end = (start.0 + 7, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        wheel(&mut app, MouseEventKind::ScrollUp, KeyModifiers::NONE);
+        let scrolled = render_to_text(&mut app, 60, 16);
+        assert_ne!(scrolled, before);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("reply-79")
+        );
+        append_live(&mut app, "\nNEW_OUTPUT");
+        assert_eq!(
+            reading_rows(&render_to_text(&mut app, 60, 16), "reply-"),
+            reading_rows(&scrolled, "reply-")
+        );
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("reply-79")
+        );
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+        )));
+        assert!(app.text_selection.selected_text().is_none());
+        assert_eq!(
+            reading_rows(&render_to_text(&mut app, 60, 16), "reply-"),
+            reading_rows(&scrolled, "reply-")
+        );
+    }
+
+    #[test]
+    fn wheel_during_drag_moves_focus_and_clamps_at_document_edges() {
+        let mut app = reply();
+        let before = render_to_text(&mut app, 60, 16);
+        let start = position(&before, "reply-79");
+        let end = (start.0 + 7, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        wheel(&mut app, MouseEventKind::ScrollUp, KeyModifiers::NONE);
+        render_to_text(&mut app, 60, 16);
+        let selected = app.text_selection.selected_text();
+        assert_eq!(
+            selected.as_deref(),
+            Some("6: selected text\r\nreply-77: selected text\r\nreply-78: selected text\r\nr")
+        );
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        for _ in 0..100 {
+            wheel(&mut app, MouseEventKind::ScrollUp, KeyModifiers::NONE);
+        }
+        assert!(render_to_text(&mut app, 60, 16).contains("reply-01"));
+        assert_eq!(app.text_selection.transcript.as_ref().unwrap().top, 0);
+        assert_eq!(app.text_selection.selected_text(), selected);
+        for _ in 0..100 {
+            wheel(&mut app, MouseEventKind::ScrollDown, KeyModifiers::NONE);
+        }
+        assert!(render_to_text(&mut app, 60, 16).contains("reply-80"));
+        assert_eq!(app.current_tab().chat_scroll.offset, 0);
+        assert_eq!(app.text_selection.selected_text(), selected);
+    }
+
+    #[test]
+    fn round2_first_prose_chunk_preserves_the_painted_thought_for_mouse_down() {
+        let mut app = streaming_reply("EARLIER_UNRELATED_TEXT");
+        app.handle_event(AppEvent::AgentThoughtChunk {
+            session_id: DEFAULT_TAB_ID.into(),
+            text: (0..20).map(|row| format!("THOUGHT_{row:02}\n")).collect(),
+        });
+        let frame = render_to_text(&mut app, 70, 18);
+        let start = position(&frame, "THOUGHT_19");
+        append_live(&mut app, "new prose");
+        let end = (start.0 + 9, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("THOUGHT_19")
+        );
+        render_to_text(&mut app, 70, 18);
+        assert!(
+            app.text_selection.selected_text().is_none(),
+            "collapsed selected thought must cancel, not retarget"
+        );
+    }
+
+    #[test]
+    fn round2_idle_selection_does_not_reproject_active_tool_or_thought_rows() {
+        for thought in [false, true] {
+            let mut app = streaming_reply("KEEP_SELECTED");
+            let text = (0..80)
+                .map(|row| format!("detail-{row}\n"))
+                .collect::<String>();
+            let detail = if thought {
+                ChatMessage::Thought {
+                    id: crate::app::tab_state::ThoughtId::default(),
+                    text,
+                    expanded: true,
+                    duration_ms: Some(10),
+                }
+            } else {
+                let mut tool = search_tool_message("idle-tool", "Completed", "query");
+                if let ChatMessage::ToolCall { output, .. } = &mut tool {
+                    *output = Some(ToolCallOutput {
+                        text,
+                        truncated: false,
+                    });
+                }
+                tool
+            };
+            app.current_tab_mut().messages.insert(0, detail);
+            if !thought {
+                app.current_tab_mut().toggle_all_completed_tool_calls();
+            }
+            let frame = render_to_text(&mut app, 70, 20);
+            let start = position(&frame, "KEEP_SELECTED");
+            let end = (start.0 + 12, start.1);
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+            mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+            mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+            render_to_text(&mut app, 70, 20);
+            super::super::agent_markdown::take_projection_calls();
+            for _ in 0..3 {
+                assert!(!app.event_requires_redraw(&AppEvent::RevealTick));
+                app.handle_event(AppEvent::RevealTick);
+            }
+            assert_eq!(
+                super::super::agent_markdown::take_projection_calls(),
+                0,
+                "thought={thought}"
+            );
+            assert_eq!(
+                app.text_selection.selected_text().as_deref(),
+                Some("KEEP_SELECTED")
+            );
+        }
+    }
+
+    #[test]
+    fn round2_welcome_and_disclaimer_have_their_own_selection_rows() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        app.show_welcome_hint = true;
+        app.current_tab_mut().copy_on_select = false;
+        app.current_tab_mut().messages.push(ChatMessage::Disclaimer);
+        let frame = render_to_text(&mut app, 90, 30);
+        let title = t!("chat.welcome_title").into_owned();
+        let start = position(&frame, &title);
+        let end = (start.0 + 2, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text(),
+            Some(title.chars().take(3).collect())
+        );
+        assert!(app
+            .text_selection
+            .transcript
+            .as_ref()
+            .unwrap()
+            .document
+            .reading_source(0)
+            .is_none());
+        render_to_text(&mut app, 90, 30);
+        assert_eq!(
+            app.text_selection.selected_text(),
+            Some(title.chars().take(3).collect())
+        );
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+        )));
+        let frame = render_to_text(&mut app, 90, 30);
+        let disclaimer = t!("chat.welcome_disclaimer").into_owned();
+        let prefix: String = disclaimer.chars().take(3).collect();
+        let start = frame
+            .lines()
+            .enumerate()
+            .skip(usize::from(start.1) + 1)
+            .find_map(|(row, line)| line.find(&prefix).map(|column| (column as u16, row as u16)))
+            .expect("disclaimer must be below the welcome title");
+        let end = (start.0 + 2, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some(prefix.as_str())
+        );
+    }
+
+    #[test]
+    fn round2_growing_viewport_keeps_highlight_on_the_selected_content() {
+        let mut app = reply();
+        app.render_agent_markdown = false;
+        let frame = render_to_text(&mut app, 60, 20);
+        let start = position(&frame, "reply-79");
+        let end = (start.0 + 7, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        let after = render_to_buffer(&mut app, 60, 25);
+        let area = app.transcript_frame.as_ref().unwrap().area;
+        let mut highlighted = String::new();
+        for row in area.y..area.bottom() {
+            for column in area.x..area.right() {
+                let cell = &after[(column, row)];
+                if cell.modifier.contains(ratatui::style::Modifier::REVERSED) {
+                    highlighted.push_str(cell.symbol());
+                }
+            }
+        }
+        assert_eq!(highlighted, "reply-79");
+        let selection = app.text_selection.transcript.as_ref().unwrap();
+        assert!(
+            selection.top
+                <= selection
+                    .document
+                    .height()
+                    .saturating_sub(usize::from(area.height))
+        );
+    }
+
+    #[test]
+    fn round2_offscreen_filtered_system_text_does_not_disable_selection() {
+        let mut app = reply();
+        app.render_agent_markdown = false;
+        app.current_tab_mut()
+            .messages
+            .insert(0, ChatMessage::System("left\tright".into()));
+        let frame = render_to_text(&mut app, 60, 20);
+        let start = position(&frame, "reply-79");
+        let end = (start.0 + 7, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("reply-79")
+        );
+    }
+
+    #[test]
+    fn review_dragging_the_last_character_into_padding_selects_it() {
+        for return_to_start in [false, true] {
+            let mut app = streaming_reply("OK");
+            let frame = render_to_text(&mut app, 60, 20);
+            let start = position(&frame, "K");
+            let mut end = (start.0 + 5, start.1);
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+            mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+            if return_to_start {
+                end = start;
+                mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+            }
+            mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+            assert_eq!(app.text_selection.selected_text().as_deref(), Some("K"));
+        }
+    }
+
+    #[test]
+    fn review_bulk_tool_disclosure_invalidates_selection_layout() {
+        let mut app = reply();
+        app.render_agent_markdown = false;
+        app.current_tab_mut().messages.clear();
+        app.current_tab_mut().completed_turns.push(CompletedTurn {
+            prompt: "cache request".into(),
+            details: vec![search_tool_message(
+                "review-tool",
+                "Completed",
+                "QUERY_SELECTED",
+            )]
+            .into(),
+            expanded: true,
+            trailing_marker: None,
+        });
+        let frame = render_to_text(&mut app, 70, 24);
+        let start = position(&frame, "cache request");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0 + 4, start.1),
+        );
+        mouse(
+            &mut app,
+            MouseEventKind::Up(MouseButton::Left),
+            (start.0 + 4, start.1),
+        );
+        let width = usize::from(app.transcript_frame.as_ref().unwrap().area.width);
+        assert!(app
+            .current_tab()
+            .cached_selection_blocks(0, width)
+            .is_some());
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+        )));
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Char('o'),
+            KeyModifiers::CONTROL,
+        )));
+        assert!(
+            app.current_tab()
+                .cached_selection_blocks(0, width)
+                .is_none(),
+            "bulk disclosure must invalidate cached selection geometry as well as height"
+        );
+        let expanded = render_to_text(&mut app, 70, 24);
+        let start = position(&expanded, "QUERY_SELECTED");
+        let end = (start.0 + 13, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("QUERY_SELECTED")
+        );
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+        )));
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Char('o'),
+            KeyModifiers::CONTROL,
+        )));
+        assert!(app
+            .current_tab()
+            .cached_selection_blocks(0, width)
+            .is_none());
+        let collapsed = render_to_text(&mut app, 70, 24);
+        assert!(!collapsed.contains("QUERY_SELECTED"), "{collapsed}");
+        let start = position(&collapsed, "Searching");
+        let end = (start.0 + 8, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("Searching")
+        );
+    }
+
+    #[test]
+    fn live_selection_append_is_painted_without_extending_selected_text() {
+        let mut app = streaming_reply("FIRST selected words\nSECOND original");
+        let before = render_to_text(&mut app, 60, 20);
+        let start = position(&before, "selected");
+        let end = (start.0 + "selected".len() as u16 - 1, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("selected")
+        );
+        append_live(&mut app, "\nTHIRD new live output");
+        let after = render_to_text(&mut app, 60, 20);
+        assert!(after.contains("THIRD new live output"), "{after}");
+        assert_eq!(position(&after, "FIRST"), position(&before, "FIRST"));
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("selected")
+        );
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("selected")
+        );
+    }
+
+    #[test]
+    fn live_selection_unchanged_paint_reuses_the_streaming_layout() {
+        let mut app = streaming_reply(&format!("{}SELECT_ME", "paragraph word ".repeat(2048)));
+        let before = render_to_text(&mut app, 60, 20);
+        let start = position(&before, "SELECT_ME");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0 + 8, start.1),
+        );
+        render_to_text(&mut app, 60, 20);
+        crate::transcript_selection::take_work();
+        let unchanged = render_to_text(&mut app, 60, 20);
+        let work = crate::transcript_selection::take_work();
+        assert!(unchanged.contains("SELECT_ME"));
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("SELECT_ME")
+        );
+        assert!(
+            work.wrap_bytes < 100,
+            "an unchanged selected source must share its exact layout with ordinary painting, not solve OptimalFit again: {work:?}",
+        );
+    }
+
+    #[test]
+    fn live_selection_down_uses_the_painted_revision_without_hiding_pending_output() {
+        let mut app = streaming_reply("FIRST selected\nSECOND original");
+        let before = render_to_text(&mut app, 60, 20);
+        let start = position(&before, "selected");
+        let end = (start.0 + 7, start.1);
+        append_live(&mut app, "\nTHIRD arrived before Down");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        let after = render_to_text(&mut app, 60, 20);
+        assert!(after.contains("THIRD arrived before Down"), "{after}");
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("selected")
+        );
+    }
+
+    #[test]
+    fn live_selection_same_coordinate_release_after_append_does_not_rehit() {
+        let mut app = streaming_reply("alpha selected");
+        let before = render_to_text(&mut app, 26, 20);
+        let start = position(&before, "selected");
+        let end = (start.0 + 7, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("selected")
+        );
+        append_live(&mut app, " beta gamma delta epsilon zeta eta theta");
+        let after = render_to_text(&mut app, 26, 20);
+        assert!(after.contains("theta"), "{after}");
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("selected")
+        );
+    }
+
+    #[test]
+    fn live_selection_highlight_follows_content_through_optimal_fit_reflow() {
+        let mut app = streaming_reply("iiiiiiiii ggggggg ccc ccc dddd selected");
+        let before = render_to_text(&mut app, 26, 40);
+        let start = position(&before, "selected");
+        let end = (start.0 + 7, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        let mut reflowed = false;
+        for _ in 0..12 {
+            append_live(&mut app, " hhhhhhhh dddd hhhhhhhh bb ccc");
+            let buffer = render_to_buffer(&mut app, 26, 40);
+            let text = buffer_to_text(&buffer);
+            reflowed |= position(&text, "selected") != start;
+            let area = app.transcript_frame.as_ref().unwrap().area;
+            let mut highlighted = String::new();
+            for row in area.y..area.bottom() {
+                for column in area.x..area.right() {
+                    let cell = &buffer[(column, row)];
+                    if cell.modifier.contains(ratatui::style::Modifier::REVERSED) {
+                        highlighted.push_str(cell.symbol());
+                    }
+                }
+            }
+            assert_eq!(highlighted, "selected", "{text}");
+            assert_eq!(
+                app.text_selection.selected_text().as_deref(),
+                Some("selected")
+            );
+        }
+        assert!(
+            reflowed,
+            "the fixture must move selected text across a soft wrap"
+        );
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("selected")
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn live_selection_bottom_dwell_enters_an_appended_same_row_suffix() {
+        let mut app = streaming_reply("START selected TAIL");
+        let before = render_to_text(&mut app, 60, 20);
+        let start = position(&before, "selected");
+        let area = app.transcript_frame.as_ref().unwrap().area;
+        let edge = (area.right() - 1, area.bottom() - 1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), edge);
+        let selected = app.text_selection.selected_text().unwrap();
+        append_live(&mut app, " FRESH");
+        let after = render_to_text(&mut app, 60, 20);
+        assert!(after.contains("TAIL FRESH"), "{after}");
+        assert_eq!(app.text_selection.selected_text(), Some(selected));
+        tokio::time::advance(Duration::from_millis(100)).await;
+        assert!(app.event_requires_redraw(&AppEvent::RevealTick));
+        app.handle_event(AppEvent::RevealTick);
+        render_to_text(&mut app, 60, 20);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("selected TAIL FRESH")
+        );
+        assert!(!app.event_requires_redraw(&AppEvent::RevealTick));
+    }
+
+    #[test]
+    fn live_selection_appending_offscreen_does_not_follow_the_new_bottom() {
+        let text = (1..=80)
+            .map(|index| format!("live-{index:02}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut app = streaming_reply(&text);
+        let before = render_to_text(&mut app, 60, 16);
+        let start = position(&before, "live-79");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0 + 3, start.1),
+        );
+        let selected = app.text_selection.selected_text();
+        append_live(&mut app, "\nlive-81\nlive-82\nlive-83");
+        let after = render_to_text(&mut app, 60, 16);
+        assert_eq!(position(&after, "live-79"), start);
+        assert_eq!(app.text_selection.selected_text(), selected);
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+        )));
+        let cleared = render_to_text(&mut app, 60, 16);
+        assert_eq!(position(&cleared, "live-79"), start);
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::PageDown,
+            KeyModifiers::NONE,
+        )));
+        assert!(render_to_text(&mut app, 60, 16).contains("live-83"));
+    }
+
+    #[test]
+    fn live_selection_selected_grapheme_growth_cancels_in_the_append_transaction() {
+        for (text, marker, suffix) in [
+            ("prefix te", "te", "\u{301}"),
+            ("prefix x\u{1f469}", "x\u{1f469}", "\u{200d}\u{1f4bb}"),
+        ] {
+            let mut app = streaming_reply(text);
+            let frame = render_to_text(&mut app, 60, 20);
+            let start = position(&frame, marker);
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+            mouse(
+                &mut app,
+                MouseEventKind::Drag(MouseButton::Left),
+                (start.0 + 1, start.1),
+            );
+            assert_eq!(app.text_selection.selected_text().as_deref(), Some(marker));
+            append_live(&mut app, suffix);
+            assert!(
+                app.text_selection.selected_text().is_none(),
+                "{text:?} + {suffix:?}"
+            );
+            assert!(!app.text_selection.has_selection_or_gesture());
+            assert!(!app.text_selection.was_copied());
+        }
+    }
+
+    #[test]
+    fn live_selection_unselected_tail_grapheme_growth_preserves_selection() {
+        let mut app = streaming_reply("selected tail e");
+        let frame = render_to_text(&mut app, 60, 20);
+        let start = position(&frame, "selected");
+        let end = (start.0 + 7, start.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        append_live(&mut app, "\u{301}");
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("selected")
+        );
+        let after = render_to_text(&mut app, 60, 20);
+        assert!(after.contains("tail e\u{301}"), "{after}");
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("selected")
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn live_selection_bottom_dwell_reaches_new_rows_without_another_drag() {
+        let text = (1..=80)
+            .map(|index| format!("live-{index:02}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut app = streaming_reply(&text);
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "live-79");
+        let area = app.transcript_frame.as_ref().unwrap().area;
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (area.right() - 1, area.bottom() - 1),
+        );
+        let selected = app.text_selection.selected_text();
+        assert_eq!(selected.as_deref(), Some("live-79\r\nlive-80"));
+        append_live(&mut app, "\nlive-81\nlive-82\nlive-83");
+        render_to_text(&mut app, 60, 16);
+        assert_eq!(app.text_selection.selected_text(), selected);
+        for _ in 0..3 {
+            tokio::time::advance(Duration::from_millis(100)).await;
+            app.handle_event(AppEvent::RevealTick);
+            render_to_text(&mut app, 60, 16);
+        }
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("live-79\r\nlive-80\r\nlive-81\r\nlive-82\r\nlive-83")
+        );
+        assert!(!app.event_requires_redraw(&AppEvent::RevealTick));
+    }
+
+    #[test]
+    fn live_selection_menu_survives_focus_loss_but_rejects_selected_text_mutation() {
+        for conflict in [false, true] {
+            let _events = crate::wt_protocol_events::capture_test_published_events();
+            let mut app = streaming_reply("prefix te");
+            app.window_id = Some("selection-window".into());
+            app.owner_tab_id = Some(DEFAULT_TAB_ID.into());
+            app.tab_id = Some(DEFAULT_TAB_ID.into());
+            app.pane_id = Some("selection-pane".into());
+            app.current_tab_mut().pane_open = true;
+            let owner = serde_json::json!({
+                "window_id": "selection-window", "tab_id": DEFAULT_TAB_ID,
+                "pane_id": "selection-pane", "context_menu_bridge": true,
+            });
+            app.enable_context_menu_bridge(&owner);
+            let frame = render_to_text(&mut app, 60, 20);
+            let start = position(&frame, "te");
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+            mouse(
+                &mut app,
+                MouseEventKind::Drag(MouseButton::Left),
+                (start.0 + 1, start.1),
+            );
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Right), start);
+            let events = crate::wt_protocol_events::take_test_published_events()
+                .iter()
+                .map(|event| serde_json::from_str::<serde_json::Value>(event).unwrap())
+                .collect::<Vec<_>>();
+            let ready = events
+                .iter()
+                .find(|event| event["params"]["action"] == "ready")
+                .unwrap();
+            let mut action = events
+                .iter()
+                .find(|event| event["params"]["action"] == "show")
+                .unwrap()["params"]
+                .clone();
+            action["action"] = serde_json::json!("copy");
+            app.handle_event(AppEvent::FocusChanged(false));
+            assert_eq!(app.text_selection.selected_text().as_deref(), Some("te"));
+            append_live(
+                &mut app,
+                if conflict {
+                    "\u{301}"
+                } else {
+                    " safe outside append"
+                },
+            );
+            let mut copied = None;
+            app.handle_agent_context_menu_action_with(&action, |text| {
+                copied = Some(text.to_owned());
+                Ok(())
+            });
+            assert_eq!(copied.as_deref(), if conflict { None } else { Some("te") });
+            app.enable_context_menu_bridge(&owner);
+            let ready_again = crate::wt_protocol_events::take_test_published_events()
+                .iter()
+                .map(|event| serde_json::from_str::<serde_json::Value>(event).unwrap())
+                .find(|event| event["params"]["action"] == "ready")
+                .unwrap();
+            assert_eq!(ready["params"]["epoch"], ready_again["params"]["epoch"]);
+        }
+    }
+
+    #[test]
+    fn live_selection_tracks_entity_identity_across_removal_before_the_selection() {
+        let mut app = test_app();
+        app.show_welcome_hint = false;
+        app.render_agent_markdown = false;
+        app.current_tab_mut().copy_on_select = false;
+        app.current_tab_mut().messages.extend([
+            ChatMessage::Agent("REMOVE BEFORE".into()),
+            ChatMessage::Agent("selected identity".into()),
+            ChatMessage::Agent("SAME LATER".into()),
+        ]);
+        let frame = render_to_text(&mut app, 60, 20);
+        let start = position(&frame, "selected");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0 + 7, start.1),
+        );
+        app.current_tab_mut().retain_current_messages(
+            |message| !matches!(message, ChatMessage::Agent(text) if text == "REMOVE BEFORE"),
+        );
+        render_to_text(&mut app, 60, 20);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("selected")
+        );
+        app.current_tab_mut().retain_current_messages(
+            |message| !matches!(message, ChatMessage::Agent(text) if text == "selected identity"),
+        );
+        app.current_tab_mut()
+            .messages
+            .insert(0, ChatMessage::Agent("selected identity".into()));
+        render_to_text(&mut app, 60, 20);
+        assert!(app.text_selection.selected_text().is_none());
+    }
+
+    #[test]
+    #[ignore = "manual monotonic-time resource profile; run with --ignored --nocapture"]
+    fn live_selection_resource_profile() {
+        for shape in ["paragraph", "multiline", "messages"] {
+            for units in [1024, 2048, 4096] {
+                let mut app = if shape == "messages" {
+                    let mut app = test_app();
+                    app.show_welcome_hint = false;
+                    app.render_agent_markdown = false;
+                    app.current_tab_mut().copy_on_select = false;
+                    app.current_tab_mut().messages.extend(
+                        (0..units).map(|index| ChatMessage::Agent(format!("word-{index:04}"))),
+                    );
+                    app.current_tab_mut()
+                        .messages
+                        .push(ChatMessage::Agent("SELECT_ME".into()));
+                    app
+                } else {
+                    let separator = if shape == "paragraph" { " " } else { "\n" };
+                    let text = (0..units)
+                        .map(|index| format!("word-{index:04}"))
+                        .collect::<Vec<_>>()
+                        .join(separator);
+                    streaming_reply(&format!("{text}{separator}SELECT_ME"))
+                };
+                let started = std::time::Instant::now();
+                let frame = render_to_text(&mut app, 80, 24);
+                let first_render_us = started.elapsed().as_micros();
+                let area = app.transcript_frame.as_ref().unwrap().area;
+                let start = position(&frame, "SELECT_ME");
+                crate::transcript_selection::take_work();
+                let started = std::time::Instant::now();
+                mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+                mouse(
+                    &mut app,
+                    MouseEventKind::Drag(MouseButton::Left),
+                    (start.0 + 8, start.1),
+                );
+                let down_us = started.elapsed().as_micros();
+                assert_eq!(
+                    app.text_selection.selected_text().as_deref(),
+                    Some("SELECT_ME")
+                );
+                let retained = app
+                    .text_selection
+                    .transcript
+                    .as_ref()
+                    .unwrap()
+                    .document
+                    .retained_layout();
+                let first_work = crate::transcript_selection::take_work();
+                let started = std::time::Instant::now();
+                app.handle_event(AppEvent::RevealTick);
+                render_to_text(&mut app, 80, 24);
+                let settle_us = started.elapsed().as_micros();
+                let settle_work = crate::transcript_selection::take_work();
+                let mut steady_max_us = 0;
+                for _ in 0..3 {
+                    let started = std::time::Instant::now();
+                    app.handle_event(AppEvent::RevealTick);
+                    render_to_text(&mut app, 80, 24);
+                    steady_max_us = steady_max_us.max(started.elapsed().as_micros());
+                }
+                let steady_work = crate::transcript_selection::take_work();
+                let started = std::time::Instant::now();
+                app.clear_text_selection();
+                render_to_text(&mut app, 80, 24);
+                let clear_us = started.elapsed().as_micros();
+                println!("LIVE_RESOURCE shape={shape} units={units} viewport={}x{} first_render_us={first_render_us} down_us={down_us} settle_us={settle_us} steady_max_us={steady_max_us} clear_us={clear_us} document_only={retained:?} first_work={first_work:?} settle_work={settle_work:?} steady_work={steady_work:?}", area.width, area.height);
+            }
+        }
+    }
+
+    #[test]
+    fn live_selection_inserting_a_member_between_surviving_endpoints_cancels() {
+        let mut app = test_app();
+        app.show_welcome_hint = false;
+        app.render_agent_markdown = false;
+        app.current_tab_mut().copy_on_select = false;
+        app.current_tab_mut().messages.extend([
+            ChatMessage::Agent("FIRST selected".into()),
+            ChatMessage::Agent("LAST selected".into()),
+        ]);
+        let frame = render_to_text(&mut app, 60, 20);
+        let start = position(&frame, "FIRST");
+        let end = position(&frame, "LAST");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        assert!(app.text_selection.selected_text().is_some());
+        app.current_tab_mut()
+            .messages
+            .insert(1, ChatMessage::Agent("NEW INTERNAL MEMBER".into()));
+        render_to_text(&mut app, 60, 20);
+        assert!(app.text_selection.selected_text().is_none());
+        assert!(!app.text_selection.was_copied());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn transcript_drag_enters_top_edge_without_another_wheel_event() {
+        let mut app = reply();
+        let before = render_to_text(&mut app, 60, 16);
+        let start = position(&before, "reply-79");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0, 0),
+        );
+        let mut after = before;
+        for _ in 0..100 {
+            tokio::time::advance(std::time::Duration::from_millis(100)).await;
+            app.handle_event(AppEvent::RevealTick);
+            after = render_to_text(&mut app, 60, 16);
+        }
+        assert!(
+            after.contains("reply-01: selected text"),
+            "a stationary edge drag must traverse multiple screens:\n{after}"
+        );
+    }
+
+    #[test]
+    fn transcript_drag_cannot_select_the_input_draft_below_it() {
+        let mut app = reply();
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-79");
+        let input = position(&frame, "PRIVATE_DRAFT");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), input);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), input);
+        let selected = app.text_selection.selected_text().expect("reply selection");
+        assert!(
+            !selected.contains("PRIVATE_DRAFT"),
+            "a transcript drag must clamp at its boundary, not copy the draft: {selected:?}"
+        );
+        assert!(selected.contains("reply-80"));
+    }
+
+    #[test]
+    fn transcript_drag_retains_its_text_when_live_output_appends() {
+        let mut app = reply();
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-78");
+        let end = position(&frame, "reply-79");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        let selected = app.text_selection.selected_text().expect("reply selection");
+        let Some(ChatMessage::Agent(text)) = app.current_tab_mut().messages.last_mut() else {
+            panic!("fixture must end with the agent reply");
+        };
+        text.push_str("\nreply-81: later output\nreply-82: later output");
+        render_to_text(&mut app, 60, 16);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some(selected.as_str()),
+            "live output must not retarget an existing drag to different text"
+        );
+    }
+
+    #[test]
+    fn transcript_drag_clamps_before_every_character_of_the_input() {
+        let mut app = reply();
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-79");
+        let (input_x, input_y) = position(&frame, "PRIVATE_DRAFT");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        assert_eq!(app.text_selection.click_count(), Some(1));
+        let input_end = (input_x + "PRIVATE_DRAFT".len() as u16 - 1, input_y);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), input_end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), input_end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("reply-79: selected text\r\nreply-80: selected text"),
+            "selection must stop at transcript text, excluding all draft and UI characters"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn transcript_drag_copies_offscreen_rows_and_stops_when_released() {
+        let mut app = reply();
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-79");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        let edge = (start.0, 0);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), edge);
+        for _ in 0..100 {
+            tokio::time::advance(std::time::Duration::from_millis(100)).await;
+            app.handle_event(AppEvent::RevealTick);
+            render_to_text(&mut app, 60, 16);
+        }
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), edge);
+        let expected = (1..79)
+            .map(|index| format!("reply-{index:02}: selected text"))
+            .chain(std::iter::once("r".to_owned()))
+            .collect::<Vec<_>>()
+            .join("\r\n");
+        assert_eq!(app.text_selection.selected_text(), Some(expected));
+        let released = render_to_text(&mut app, 60, 16);
+        for _ in 0..10 {
+            tokio::time::advance(std::time::Duration::from_millis(100)).await;
+            app.handle_event(AppEvent::RevealTick);
+        }
+        assert_eq!(render_to_text(&mut app, 60, 16), released);
+    }
+
+    #[test]
+    fn transcript_copy_preserves_hard_breaks_spaces_and_graphemes_not_soft_wraps() {
+        let mut app = reply();
+        let source =
+            "alpha e\u{301} 中文 👨‍👩‍👧‍👦 beta gamma delta epsilon zeta eta theta\n  indented  \n\nEND";
+        app.current_tab_mut().messages = vec![ChatMessage::Agent(source.into())].into();
+        let frame = render_to_text(&mut app, 34, 20);
+        let start = position(&frame, "alpha");
+        let end = position(&frame, "END");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (end.0 + 2, end.1),
+        );
+        mouse(
+            &mut app,
+            MouseEventKind::Up(MouseButton::Left),
+            (end.0 + 2, end.1),
+        );
+        assert_eq!(
+            app.text_selection.selected_text(),
+            Some(source.replace('\n', "\r\n"))
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn leaving_the_edge_and_losing_focus_stop_scrolling_without_losing_text() {
+        let mut app = reply();
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-79");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0, 0),
+        );
+        for _ in 0..10 {
+            tokio::time::advance(Duration::from_millis(100)).await;
+            app.handle_event(AppEvent::RevealTick);
+        }
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0, 5),
+        );
+        let interior = render_to_text(&mut app, 60, 16);
+        tokio::time::advance(Duration::from_secs(1)).await;
+        app.handle_event(AppEvent::RevealTick);
+        assert_eq!(render_to_text(&mut app, 60, 16), interior);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0, 0),
+        );
+        app.handle_event(AppEvent::FocusChanged(false));
+        let stopped = render_to_text(&mut app, 60, 16);
+        let selected = app.text_selection.selected_text();
+        for _ in 0..10 {
+            tokio::time::advance(Duration::from_millis(100)).await;
+            app.handle_event(AppEvent::RevealTick);
+        }
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0, 15),
+        );
+        mouse(
+            &mut app,
+            MouseEventKind::Up(MouseButton::Left),
+            (start.0, 15),
+        );
+        assert_eq!(render_to_text(&mut app, 60, 16), stopped);
+        assert_eq!(app.text_selection.selected_text(), selected);
+    }
+
+    #[test]
+    fn reversing_a_drag_shrinks_then_crosses_the_original_anchor() {
+        let mut app = reply();
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-79");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            position(&frame, "reply-76"),
+        );
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            position(&frame, "reply-78"),
+        );
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("reply-78: selected text\r\nr"),
+        );
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            position(&frame, "reply-80"),
+        );
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("reply-79: selected text\r\nr"),
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn edge_ticks_only_request_redraw_when_a_row_will_change() {
+        let mut app = reply();
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-79");
+        assert!(!app.event_requires_redraw(&AppEvent::RevealTick));
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0, 0),
+        );
+        assert!(!app.event_requires_redraw(&AppEvent::RevealTick));
+        tokio::time::advance(Duration::from_millis(20)).await;
+        assert!(!app.event_requires_redraw(&AppEvent::RevealTick));
+        app.handle_event(AppEvent::RevealTick);
+        tokio::time::advance(Duration::from_millis(30)).await;
+        assert!(app.event_requires_redraw(&AppEvent::RevealTick));
+        app.handle_event(AppEvent::RevealTick);
+        assert!(!app.event_requires_redraw(&AppEvent::RevealTick));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unmoved_click_keeps_its_multiclick_token_without_freezing_output() {
+        let mut app = reply();
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-79");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), start);
+        assert!(!app.text_selection.has_selection_or_gesture());
+        let Some(ChatMessage::Agent(source)) = app.current_tab_mut().messages.last_mut() else {
+            panic!("agent fixture");
+        };
+        source.push_str("\nreply-81: later output");
+        let live = render_to_text(&mut app, 60, 16);
+        assert!(live.contains("reply-81: later output"));
+        assert_eq!(position(&live, "reply-79"), start);
+        tokio::time::advance(Duration::from_millis(501)).await;
+        assert!(app.event_requires_redraw(&AppEvent::RevealTick));
+        app.handle_event(AppEvent::RevealTick);
+        assert!(render_to_text(&mut app, 60, 16).contains("reply-81: later output"));
+        assert!(!app.event_requires_redraw(&AppEvent::RevealTick));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn live_click_candidate_releases_history_and_preserves_its_painted_word() {
+        let mut app = streaming_reply("iiiiiiiii ggggggg ccc ccc dddd selected");
+        let before = render_to_text(&mut app, 26, 20);
+        let start = position(&before, "selected");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        let document = Arc::downgrade(&app.text_selection.transcript.as_ref().unwrap().document);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), start);
+        render_to_text(&mut app, 26, 20);
+        assert!(
+            document.upgrade().is_none(),
+            "an unmoved released click must retain a bounded token, not its history document",
+        );
+        append_live(&mut app, " hhhhhhhh dddd hhhhhhhh bb ccc");
+        let after = render_to_text(&mut app, 26, 20);
+        assert_ne!(position(&after, "selected"), start, "fixture must reflow");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), start);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("selected"),
+            "the second click must resolve the first painted word, not re-hit its old coordinates",
+        );
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), start);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("ccc dddd selected"),
+            "the third click must preserve the initial painted line",
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn live_click_candidate_expiry_does_not_clear_a_later_input_selection() {
+        let mut app = streaming_reply("reply SELECTABLE");
+        app.current_tab_mut().input = "INPUT_WORD".into();
+        let before = render_to_text(&mut app, 60, 20);
+        let source = position(&before, "SELECTABLE");
+        let input = position(&before, "INPUT_WORD");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), source);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), source);
+        render_to_text(&mut app, 60, 20);
+        for _ in 0..2 {
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), input);
+            mouse(&mut app, MouseEventKind::Up(MouseButton::Left), input);
+        }
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("INPUT_WORD")
+        );
+        tokio::time::advance(Duration::from_millis(501)).await;
+        app.handle_event(AppEvent::RevealTick);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("INPUT_WORD")
+        );
+    }
+
+    #[test]
+    fn live_click_candidate_does_not_restore_rewritten_text() {
+        let mut app = streaming_reply("FIRST selected LAST");
+        let before = render_to_text(&mut app, 60, 20);
+        let start = position(&before, "selected");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), start);
+        render_to_text(&mut app, 60, 20);
+        let Some(ChatMessage::Agent(source)) = app.current_tab_mut().messages.last_mut() else {
+            panic!("agent fixture");
+        };
+        *source = "FIRST replaced LAST".into();
+        append_live(&mut app, " LIVE");
+        render_to_text(&mut app, 60, 20);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), start);
+        assert_eq!(app.text_selection.click_count(), Some(1));
+        assert!(app.text_selection.selected_text().is_none());
+    }
+
+    #[test]
+    fn a_chunk_and_reveal_before_down_still_select_the_last_painted_revision() {
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        app.show_welcome_hint = false;
+        app.current_tab_mut().copy_on_select = false;
+        submit_test_prompt(&mut app, "reply");
+        app.handle_event(AppEvent::AgentMessageChunk {
+            session_id: DEFAULT_TAB_ID.into(),
+            text: (1..=80)
+                .map(|index| format!("reply-{index:02}: selected text"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        });
+        app.current_tab_mut().reveal_chars = usize::MAX;
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-79");
+        let last = position(&frame, "reply-80");
+        let end = (last.0 + "reply-80: selected text".len() as u16 - 1, last.1);
+        app.handle_event(AppEvent::AgentMessageChunk {
+            session_id: DEFAULT_TAB_ID.into(),
+            text: "\nreply-81: must not enter the painted selection".into(),
+        });
+        app.handle_event(AppEvent::RevealTick);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        let held = render_to_text(&mut app, 60, 16);
+        assert!(!held.contains("reply-81"));
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("reply-79: selected text\r\nreply-80: selected text"),
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stationary_bottom_drag_reverses_across_screens_and_clamps_at_the_end() {
+        let mut app = reply();
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-79");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0, 0),
+        );
+        for _ in 0..100 {
+            tokio::time::advance(Duration::from_millis(100)).await;
+            app.handle_event(AppEvent::RevealTick);
+        }
+        assert!(render_to_text(&mut app, 60, 16).contains("reply-01"));
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0, 15),
+        );
+        for _ in 0..100 {
+            tokio::time::advance(Duration::from_millis(100)).await;
+            app.handle_event(AppEvent::RevealTick);
+        }
+        assert!(render_to_text(&mut app, 60, 16).contains("reply-80"));
+        mouse(
+            &mut app,
+            MouseEventKind::Up(MouseButton::Left),
+            (start.0, 15),
+        );
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("reply-79: selected text\r\nreply-80: selected text"),
+        );
+        assert!(!app.event_requires_redraw(&AppEvent::RevealTick));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn offscreen_selection_reaches_the_menu_clipboard_sink_and_survives_failure() {
+        let _events = crate::wt_protocol_events::capture_test_published_events();
+        let mut app = reply();
+        app.window_id = Some("selection-window".into());
+        app.owner_tab_id = Some(DEFAULT_TAB_ID.into());
+        app.tab_id = Some(DEFAULT_TAB_ID.into());
+        app.pane_id = Some("selection-pane".into());
+        app.current_tab_mut().pane_open = true;
+        app.enable_context_menu_bridge(&serde_json::json!({
+            "window_id": "selection-window", "tab_id": DEFAULT_TAB_ID,
+            "pane_id": "selection-pane", "context_menu_bridge": true,
+        }));
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-79");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0, 0),
+        );
+        for _ in 0..100 {
+            tokio::time::advance(Duration::from_millis(100)).await;
+            app.handle_event(AppEvent::RevealTick);
+        }
+        let expected = (1..79)
+            .map(|index| format!("reply-{index:02}: selected text"))
+            .chain(std::iter::once("r".to_owned()))
+            .collect::<Vec<_>>()
+            .join("\r\n");
+        for fail in [true, false] {
+            mouse(
+                &mut app,
+                MouseEventKind::Down(MouseButton::Right),
+                (start.0, 0),
+            );
+            let mut action = crate::wt_protocol_events::take_test_published_events()
+                .iter()
+                .map(|event| serde_json::from_str::<serde_json::Value>(event).unwrap())
+                .find(|event| event["params"]["action"] == "show")
+                .expect("native context-menu request")["params"]
+                .clone();
+            action["action"] = serde_json::json!("copy");
+            let mut copied = None;
+            app.handle_agent_context_menu_action_with(&action, |text| {
+                copied = Some(text.to_owned());
+                if fail {
+                    Err(std::io::Error::other("clipboard temporarily unavailable"))
+                } else {
+                    Ok(())
+                }
+            });
+            assert_eq!(copied.as_deref(), Some(expected.as_str()));
+            if fail {
+                assert_eq!(
+                    app.text_selection.selected_text().as_deref(),
+                    Some(expected.as_str())
+                );
+                assert!(app.transient_hint.is_none());
+            } else {
+                assert!(app.text_selection.selected_text().is_none());
+                assert!(app.transient_hint.is_some());
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn clearing_an_autoscrolled_selection_keeps_the_new_reading_position() {
+        let mut app = reply();
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-79");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (start.0, 0),
+        );
+        for _ in 0..100 {
+            tokio::time::advance(Duration::from_millis(100)).await;
+            app.handle_event(AppEvent::RevealTick);
+        }
+        mouse(
+            &mut app,
+            MouseEventKind::Up(MouseButton::Left),
+            (start.0, 0),
+        );
+        assert!(render_to_text(&mut app, 60, 16).contains("reply-01"));
+        app.handle_event(AppEvent::Key(KeyEvent::new(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+        )));
+        assert!(!app.text_selection.has_selection_or_gesture());
+        let after = render_to_text(&mut app, 60, 16);
+        assert!(
+            after.contains("reply-01"),
+            "clearing must not jump to the live bottom:\n{after}"
+        );
+        assert!(app.current_tab().chat_scroll.offset > 0);
+    }
+    #[test]
+    fn a_transcript_padding_drag_cannot_sweep_in_the_input() {
+        let mut app = reply();
+        app.current_tab_mut().messages = vec![ChatMessage::Agent("short reply".into())].into();
+        let frame = render_to_text(&mut app, 60, 16);
+        let area = app.transcript_frame.as_ref().unwrap().area;
+        let input = position(&frame, "PRIVATE_DRAFT");
+        mouse(
+            &mut app,
+            MouseEventKind::Down(MouseButton::Left),
+            (area.x, area.bottom() - 1),
+        );
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (input.0 + 12, input.1),
+        );
+        mouse(
+            &mut app,
+            MouseEventKind::Up(MouseButton::Left),
+            (input.0 + 12, input.1),
+        );
+        assert!(
+            app.text_selection.selected_text().is_none(),
+            "area={area:?}, selected={:?}\n{frame}",
+            app.text_selection.selected_text()
+        );
+    }
+
+    #[test]
+    fn rtl_transcript_selection_keeps_the_painted_alignment_and_exact_interval() {
+        const CHILD: &str = "WTA_TEST_RTL_TRANSCRIPT_SELECTION";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "app::tests::transcript_drag_regressions::rtl_transcript_selection_keeps_the_painted_alignment_and_exact_interval", "--nocapture"])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("fa-IR");
+        assert_eq!(
+            crate::rtl::text_alignment(),
+            ratatui::layout::Alignment::Right
+        );
+        let mut app = reply();
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "reply-79");
+        let end = position(&frame, "reply-80");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        assert_eq!(render_to_text(&mut app, 60, 16), frame);
+        let end = (end.0 + "reply-80: selected text".len() as u16 - 1, end.1);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some("reply-79: selected text\r\nreply-80: selected text"),
+        );
+    }
+
+    #[test]
+    fn held_transcript_cancels_when_its_pane_or_window_owner_changes() {
+        for change in 0..4 {
+            let mut app = reply();
+            app.current_tab_mut().pane_open = true;
+            let frame = render_to_text(&mut app, 60, 16);
+            let start = position(&frame, "reply-79");
+            let end = position(&frame, "reply-80");
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+            mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+            assert!(app.text_selection.selected_text().is_some());
+            match change {
+                0 => app.pane_id = Some("replacement-pane".into()),
+                1 => app.window_id = Some("replacement-window".into()),
+                2 => app.owner_tab_id = Some("replacement-owner".into()),
+                _ => app.current_tab_mut().pane_open = false,
+            }
+            app.handle_event(AppEvent::RevealTick);
+            assert!(
+                app.text_selection.transcript.is_none() && app.transcript_frame.is_none(),
+                "owner change {change} must release the old painted document"
+            );
+        }
+    }
+
+    #[test]
+    fn clicking_completed_turns_keeps_their_exact_displayed_presentation() {
+        for width in [20, 60] {
+            for expanded in [false, true] {
+                for marker in [None, Some("TURN_MARKER".to_owned())] {
+                    let mut app = reply();
+                    app.current_tab_mut().messages.clear();
+                    app.current_tab_mut().completed_turns.push(CompletedTurn {
+                        prompt: "completed prompt".into(),
+                        details: vec![ChatMessage::Agent("completed answer".into())].into(),
+                        expanded,
+                        trailing_marker: marker.clone(),
+                    });
+                    let before = render_to_text(&mut app, width, 16);
+                    let start = position(&before, "completed");
+                    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+                    assert_eq!(
+                        render_to_text(&mut app, width, 16),
+                        before,
+                        "width={width}, expanded={expanded}, marker={marker:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn expanded_thought_copy_omits_wraps_and_gutters_but_preserves_source_breaks() {
+        let mut app = reply();
+        let source = format!("{}\n\n  CODE  preserved  \nOMEGA", "ALPHA ".repeat(12));
+        app.current_tab_mut().messages = vec![ChatMessage::Thought {
+            id: Default::default(),
+            text: source.clone(),
+            expanded: true,
+            duration_ms: None,
+        }]
+        .into();
+        let before = render_to_text(&mut app, 36, 16);
+        let start = position(&before, "ALPHA");
+        let end = position(&before, "OMEGA");
+        let end = (end.0 + 4, end.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        assert_eq!(render_to_text(&mut app, 36, 16), before);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        assert_eq!(
+            app.text_selection.selected_text().as_deref(),
+            Some(source.replace('\n', "\r\n").as_str())
+        );
+    }
+
+    #[test]
+    fn notice_and_error_copy_preserves_hard_breaks_without_wrap_indentation() {
+        let source = format!("{}\n\n  CODE  preserved  \nOMEGA", "ALPHA ".repeat(12));
+        let expected = source.replace('\n', "\r\n");
+        let mut copied = Vec::new();
+        for message in [
+            ChatMessage::Error(source.clone()),
+            ChatMessage::Notice {
+                kind: NoticeKind::Info,
+                text: source,
+            },
+        ] {
+            let mut app = reply();
+            app.current_tab_mut().messages = vec![message].into();
+            let before = render_to_text(&mut app, 36, 16);
+            let start = position(&before, "ALPHA");
+            let end = position(&before, "OMEGA");
+            let end = (end.0 + 4, end.1);
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+            assert_eq!(render_to_text(&mut app, 36, 16), before);
+            mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+            mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+            copied.push(app.text_selection.selected_text());
+        }
+        assert_eq!(copied, vec![Some(expected.clone()), Some(expected)]);
+    }
+
+    #[test]
+    fn live_selection_tool_field_survives_changes_to_other_fields() {
+        for (select_query, replace_selected) in
+            [(true, false), (true, true), (false, false), (false, true)]
+        {
+            let mut app = reply();
+            app.current_tab_mut().messages.clear();
+            submit_test_prompt(&mut app, "inspect fields");
+            app.handle_event(AppEvent::ToolCall {
+                session_id: DEFAULT_TAB_ID.into(),
+                id: "field-selection".into(),
+                title: "OLD_HEADER".into(),
+                status: "InProgress".into(),
+                kind: ToolCallKind::Search,
+                query: Some(ToolCallOutput {
+                    text: "QUERY_SELECTED".into(),
+                    truncated: false,
+                }),
+                location: None,
+                location_is_command: false,
+                cwd: None,
+                output: Some(ToolCallOutput {
+                    text: "OLD_OUTPUT".into(),
+                    truncated: false,
+                }),
+                exit_code: None,
+                content: Vec::new(),
+                locations: Vec::new(),
+            });
+            app.current_tab_mut()
+                .expanded_completed_tool_calls
+                .insert("field-selection".into());
+            let frame = render_to_text(&mut app, 70, 24);
+            let selected = if select_query {
+                "QUERY_SELECTED"
+            } else {
+                "OLD_OUTPUT"
+            };
+            let first = position(&frame, selected);
+            let last = (first.0 + selected.len() as u16 - 1, first.1);
+            let (start, end) = if select_query {
+                (first, last)
+            } else {
+                (last, first)
+            };
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+            mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+            mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+            assert_eq!(
+                app.text_selection.selected_text().as_deref(),
+                Some(selected)
+            );
+            app.handle_event(AppEvent::ToolCallUpdate {
+                session_id: DEFAULT_TAB_ID.into(),
+                id: "field-selection".into(),
+                title: Some("LATEST_HEADER".into()),
+                status: Some("Completed".into()),
+                kind: None,
+                query: (!select_query || replace_selected).then(|| ToolCallOutput {
+                    text: if select_query {
+                        "REPLACED_QUERY"
+                    } else {
+                        "OLD_OUTPUT\nLATEST_QUERY"
+                    }
+                    .into(),
+                    truncated: false,
+                }),
+                location: None,
+                location_is_command: false,
+                cwd: None,
+                output: Some(ToolCallOutput {
+                    text: if select_query {
+                        "QUERY_SELECTED\nLATEST_OUTPUT"
+                    } else if replace_selected {
+                        "REPLACED_OUTPUT\nLATEST_OUTPUT"
+                    } else {
+                        "OLD_OUTPUT\nLATEST_OUTPUT"
+                    }
+                    .into(),
+                    truncated: false,
+                }),
+                exit_code: None,
+                content: None,
+                locations: None,
+            });
+            let expected = (!replace_selected).then_some(selected);
+            assert_eq!(app.text_selection.selected_text().as_deref(), expected);
+            let latest = render_to_text(&mut app, 70, 24);
+            assert!(latest.contains("LATEST_HEADER"), "{latest}");
+            assert!(latest.contains("LATEST_OUTPUT"), "{latest}");
+            assert_eq!(app.text_selection.selected_text().as_deref(), expected);
+            assert!(!app.text_selection.was_copied());
+        }
+    }
+
+    #[test]
+    fn expanded_tool_copy_uses_displayed_sources_without_soft_wraps_or_gutters() {
+        let query = format!(
+            "QUERY_START {}\n\n  exact query  \nQUERY_END",
+            "alpha ".repeat(10)
+        );
+        let output = format!(
+            "RESULT_START {}\n\n  exact output  \nRESULT_END",
+            "beta ".repeat(10)
+        );
+        let mut copied = Vec::new();
+        let mut expected = Vec::new();
+        for kind in [ToolCallKind::Search, ToolCallKind::Read] {
+            let search = kind == ToolCallKind::Search;
+            let mut app = reply();
+            app.current_tab_mut().messages.clear();
+            app.current_tab_mut().completed_turns.push(CompletedTurn {
+                prompt: "tool request".into(),
+                details: vec![ChatMessage::ToolCall {
+                    id: "selection-tool".into(),
+                    title: "Inspect".into(),
+                    status: "Completed".into(),
+                    kind,
+                    query: search.then(|| ToolCallOutput {
+                        text: query.clone(),
+                        truncated: false,
+                    }),
+                    location: None,
+                    location_is_command: false,
+                    cwd: None,
+                    output: search.then(|| ToolCallOutput {
+                        text: output.clone(),
+                        truncated: false,
+                    }),
+                    exit_code: None,
+                    content: vec![ToolCallContent::Text(ToolCallOutput {
+                        text: if search {
+                            "HIDDEN_TOOL_PROGRESS".into()
+                        } else {
+                            output.clone()
+                        },
+                        truncated: false,
+                    })],
+                    locations: Vec::new(),
+                }]
+                .into(),
+                expanded: true,
+                trailing_marker: None,
+            });
+            assert!(app.current_tab_mut().toggle_completed_tool_call(0, 0));
+            let before = render_to_text(&mut app, 36, 30);
+            assert!(!before.contains("HIDDEN_TOOL_PROGRESS"));
+            let start = position(
+                &before,
+                if search {
+                    "QUERY_START"
+                } else {
+                    "RESULT_START"
+                },
+            );
+            let end = position(&before, "RESULT_END");
+            let end = (end.0 + "RESULT_END".len() as u16 - 1, end.1);
+            mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+            assert_eq!(render_to_text(&mut app, 36, 30), before);
+            mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+            mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+            copied.push(app.text_selection.selected_text());
+            expected.push(Some(
+                if search {
+                    format!("{query}\n{output}")
+                } else {
+                    output.clone()
+                }
+                .replace('\n', "\r\n"),
+            ));
+        }
+        assert_eq!(copied, expected);
+    }
+
+    #[test]
+    fn expanded_tool_copy_retains_visible_omission_without_copying_hidden_output() {
+        let mut app = reply();
+        app.current_tab_mut().messages.clear();
+        app.current_tab_mut().completed_turns.push(CompletedTurn {
+            prompt: "tool request".into(),
+            details: vec![ChatMessage::ToolCall {
+                id: "capped-tool".into(),
+                title: "Inspect".into(),
+                status: "Completed".into(),
+                kind: ToolCallKind::Read,
+                query: None,
+                location: None,
+                location_is_command: false,
+                cwd: None,
+                output: Some(ToolCallOutput {
+                    text: (1..=30)
+                        .map(|index| format!("VISIBLE-{index:02}"))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    truncated: false,
+                }),
+                exit_code: None,
+                content: Vec::new(),
+                locations: Vec::new(),
+            }]
+            .into(),
+            expanded: true,
+            trailing_marker: None,
+        });
+        assert!(app.current_tab_mut().toggle_completed_tool_call(0, 0));
+        let before = render_to_text(&mut app, 40, 28);
+        assert!(!before.contains("VISIBLE-18"));
+        let start = position(&before, "…");
+        let end = position(&before, "VISIBLE-30");
+        let end = (end.0 + "VISIBLE-30".len() as u16 - 1, end.1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
+        let expected = std::iter::once("…".to_owned())
+            .chain((19..=30).map(|index| format!("VISIBLE-{index:02}")))
+            .collect::<Vec<_>>()
+            .join("\r\n");
+        assert_eq!(app.text_selection.selected_text(), Some(expected));
+    }
+
+    #[test]
+    fn repeated_selection_reuses_completed_raw_sources_and_releases_the_held_document() {
+        let mut app = reply();
+        app.render_agent_markdown = false;
+        app.current_tab_mut().messages.clear();
+        for index in 0..100 {
+            app.current_tab_mut().completed_turns.push(CompletedTurn {
+                prompt: format!("request-{index:02}"),
+                details: vec![ChatMessage::Agent(format!(
+                    "body-{index:02} {}",
+                    "history ".repeat(30)
+                ))]
+                .into(),
+                expanded: true,
+                trailing_marker: None,
+            });
+        }
+        let frame = render_to_text(&mut app, 60, 16);
+        let start = position(&frame, "body-99");
+        crate::transcript_selection::take_work();
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        let first = crate::transcript_selection::take_work();
+        assert!(first.source_bytes > 24_000, "{first:?}");
+        let held = Arc::downgrade(&app.text_selection.transcript.as_ref().unwrap().document);
+        app.clear_text_selection();
+        render_to_text(&mut app, 60, 16);
+        assert!(
+            held.upgrade().is_none(),
+            "clearing must release the held document after repaint"
+        );
+        crate::transcript_selection::take_work();
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
+        assert_eq!(
+            crate::transcript_selection::take_work().source_bytes,
+            0,
+            "a repeated gesture must share completed source revisions"
+        );
+    }
 }
 
 #[test]
@@ -16996,7 +19301,7 @@ fn recommendation_hint_uses_panel_horizontal_inset() {
     let rendered = render_to_text(&mut app, 80, 40);
     let command_line = rendered
         .lines()
-        .find(|line| line.contains("PADDING_XYZ"))
+        .find(|line| line.contains("PADDING_XYZ") && line.chars().nth(1) == Some('│'))
         .unwrap_or_else(|| panic!("recommendation command must be visible:\n{rendered}"));
     assert_eq!(
         command_line.chars().nth(1),
@@ -17078,7 +19383,7 @@ fn render_chat_completed_turn_expanded_with_marker() {
     app.state = ConnectionState::Connected;
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "TURN_PROMPT_XYZ".into(),
-        details: vec![ChatMessage::Agent("TURN_DETAIL_XYZ".into())],
+        details: vec![ChatMessage::Agent("TURN_DETAIL_XYZ".into())].into(),
         expanded: true,
         trailing_marker: Some("TURN_MARKER_XYZ".into()),
     });
@@ -17100,7 +19405,7 @@ fn clicking_completed_turn_triangle_toggles_details() {
     app.state = ConnectionState::Connected;
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "MOUSE_TOGGLE_PROMPT".into(),
-        details: vec![ChatMessage::Agent("MOUSE_TOGGLE_DETAIL".into())],
+        details: vec![ChatMessage::Agent("MOUSE_TOGGLE_DETAIL".into())].into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -17153,7 +19458,7 @@ fn clicking_multiline_completed_turn_prompt_selects_and_reuses_enter_toggle() {
     app.state = ConnectionState::Connected;
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "MULTILINE_FIRST\nMULTILINE_SECOND internal space AUTO_WRAP_TARGET".into(),
-        details: vec![ChatMessage::Agent("MULTILINE_DETAIL".into())],
+        details: vec![ChatMessage::Agent("MULTILINE_DETAIL".into())].into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -17225,7 +19530,7 @@ fn completed_turn_user_input_hits_follow_rendered_text_boundaries() {
     app.state = ConnectionState::Connected;
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "BOUNDARY_FIRST\nBOUNDARY_SECOND  x AUTO_WRAP_TARGET_MORE\n\nBOUNDARY_LAST".into(),
-        details: vec![ChatMessage::Agent("BOUNDARY_DETAIL".into())],
+        details: vec![ChatMessage::Agent("BOUNDARY_DETAIL".into())].into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -17328,7 +19633,7 @@ fn clicking_input_dialog_restores_input_navigation_after_mouse_turn_selection() 
     app.state = ConnectionState::Connected;
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "INPUT_FOCUS_PROMPT".into(),
-        details: vec![ChatMessage::Agent("INPUT_FOCUS_DETAIL".into())],
+        details: vec![ChatMessage::Agent("INPUT_FOCUS_DETAIL".into())].into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -18771,7 +21076,7 @@ mod input_undo_tests {
                 "history" => {
                     app.current_tab_mut().completed_turns.push(CompletedTurn {
                         prompt: "old turn".into(),
-                        details: Vec::new(),
+                        details: Vec::new().into(),
                         expanded: false,
                         trailing_marker: None,
                     });
@@ -19362,7 +21667,7 @@ fn input_selection_requires_live_edit_focus_not_just_draft_text() {
             "history" => {
                 app.current_tab_mut().completed_turns.push(CompletedTurn {
                     prompt: "old turn".into(),
-                    details: Vec::new(),
+                    details: Vec::new().into(),
                     expanded: false,
                     trailing_marker: None,
                 });
@@ -19491,7 +21796,7 @@ fn ctrl_a_selects_current_rendered_frame_without_altering_input() {
     app.state = ConnectionState::Connected;
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "SELECT_ALL_PROMPT".into(),
-        details: vec![ChatMessage::Agent("SELECT_ALL_REPLY".into())],
+        details: vec![ChatMessage::Agent("SELECT_ALL_REPLY".into())].into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -19586,7 +21891,7 @@ fn completed_turn_user_input_multi_click_preserves_turn_state_and_text_selection
         app.state = ConnectionState::Connected;
         app.current_tab_mut().completed_turns.push(CompletedTurn {
             prompt: "MULTI_CLICK_FIRST\nMULTI_CLICK_PROMPT_WORD".into(),
-            details: vec![ChatMessage::Agent("MULTI_CLICK_DETAIL".into())],
+            details: vec![ChatMessage::Agent("MULTI_CLICK_DETAIL".into())].into(),
             expanded: true,
             trailing_marker: None,
         });
@@ -19658,7 +21963,7 @@ fn right_click_copies_and_clears_text_selection() {
     app.state = ConnectionState::Connected;
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "RIGHT_CLICK_COPY_MARKER".into(),
-        details: Vec::new(),
+        details: Vec::new().into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -20152,7 +22457,7 @@ fn completed_turn_user_input_hit_spans_full_row_with_wide_cells() {
     app.state = ConnectionState::Connected;
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "界 A".into(),
-        details: Vec::new(),
+        details: Vec::new().into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -20177,7 +22482,7 @@ fn completed_turn_prompt_rows_expose_state_aware_action_links() {
     app.state = ConnectionState::Connected;
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "ACTION_LINK_FIRST\nACTION_LINK_SECOND".into(),
-        details: vec![ChatMessage::Agent("ACTION_LINK_DETAIL".into())],
+        details: vec![ChatMessage::Agent("ACTION_LINK_DETAIL".into())].into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -20221,7 +22526,7 @@ fn completed_turn_triangle_click_ignores_text_drag_and_hidden_chat() {
     app.state = ConnectionState::Connected;
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "MOUSE_GUARD_PROMPT".into(),
-        details: vec![ChatMessage::Agent("MOUSE_GUARD_DETAIL".into())],
+        details: vec![ChatMessage::Agent("MOUSE_GUARD_DETAIL".into())].into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -20395,7 +22700,7 @@ fn completed_turn_mouse_selection_continues_with_keyboard_navigation() {
     for prompt in ["MOUSE_SELECT_OLDER", "MOUSE_SELECT_NEWER"] {
         app.current_tab_mut().completed_turns.push(CompletedTurn {
             prompt: prompt.into(),
-            details: vec![ChatMessage::Agent(format!("DETAIL_{prompt}"))],
+            details: vec![ChatMessage::Agent(format!("DETAIL_{prompt}"))].into(),
             expanded: true,
             trailing_marker: None,
         });
@@ -20441,7 +22746,8 @@ fn completed_turn_triangle_hits_follow_visible_scrolled_turns() {
             prompt: format!("MOUSE_VISIBLE_TURN_{index:02}"),
             details: vec![ChatMessage::Agent(format!(
                 "MOUSE_VISIBLE_DETAIL_{index:02}"
-            ))],
+            ))]
+            .into(),
             expanded: false,
             trailing_marker: None,
         });
@@ -20508,7 +22814,7 @@ fn completed_turn_prompt_hits_survive_a_clipped_header_row() {
             .map(|index| format!("CLIPPED_PROMPT_ROW_{index}"))
             .collect::<Vec<_>>()
             .join("\n"),
-        details: vec![ChatMessage::Agent("CLIPPED_PROMPT_DETAIL".into())],
+        details: vec![ChatMessage::Agent("CLIPPED_PROMPT_DETAIL".into())].into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -20555,7 +22861,7 @@ fn completed_turn_triangle_hit_uses_header_glyph_not_prompt_glyphs() {
     app.state = ConnectionState::Connected;
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "▼ ▶ MOUSE_GLYPH_PROMPT".into(),
-        details: vec![ChatMessage::Agent("MOUSE_GLYPH_DETAIL".into())],
+        details: vec![ChatMessage::Agent("MOUSE_GLYPH_DETAIL".into())].into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -20636,7 +22942,8 @@ fn clicking_completed_tool_header_toggles_only_that_tool() {
                 content: Vec::new(),
                 locations: Vec::new(),
             },
-        ],
+        ]
+        .into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -20827,7 +23134,8 @@ fn pending_tool_in_completed_turn_keeps_clickable_status_marker() {
                 exit_code: None,
                 content: Vec::new(),
                 locations: Vec::new(),
-            }],
+            }]
+            .into(),
             expanded: true,
             trailing_marker: None,
         });
@@ -21158,7 +23466,7 @@ fn estimated_chat_height_stops_after_filling_available_rows() {
     for index in 0..100 {
         app.current_tab_mut().completed_turns.push(CompletedTurn {
             prompt: format!("prompt {index}"),
-            details: vec![ChatMessage::Agent(format!("response {index}"))],
+            details: vec![ChatMessage::Agent(format!("response {index}"))].into(),
             expanded: true,
             trailing_marker: None,
         });
@@ -21203,7 +23511,8 @@ fn render_large_mixed_chat_keeps_latest_content_and_width_correct() {
                     content: Vec::new(),
                     locations: Vec::new(),
                 },
-            ],
+            ]
+            .into(),
             expanded: true,
             trailing_marker: None,
         });
@@ -21282,7 +23591,8 @@ fn render_large_mixed_chat_keeps_latest_content_and_width_correct() {
                     status: PlanEntryStatus::Pending,
                 },
             ]),
-        ],
+        ]
+        .into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -21359,7 +23669,8 @@ fn repeated_deep_scroll_reuses_intermediate_turn_heights() {
             prompt: format!("CACHED_SCROLL_TURN_{index:03}"),
             details: vec![ChatMessage::Agent(format!(
                 "CACHED_SCROLL_DETAIL_{index:03}"
-            ))],
+            ))]
+            .into(),
             expanded: true,
             trailing_marker: None,
         });
@@ -21399,7 +23710,7 @@ fn wrapped_live_message_stops_before_completed_history() {
         )));
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "OLDER_COMPLETED_TURN".into(),
-        details: vec![ChatMessage::Agent("older detail".into())],
+        details: vec![ChatMessage::Agent("older detail".into())].into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -21423,7 +23734,8 @@ fn completed_turn_height_cache_invalidates_for_width_and_expansion() {
         prompt: "CACHE_INVALIDATION_PROMPT".into(),
         details: vec![ChatMessage::Agent(
             "detail text that wraps differently after the pane becomes narrow".repeat(4),
-        )],
+        )]
+        .into(),
         expanded: false,
         trailing_marker: None,
     });
@@ -21462,7 +23774,7 @@ fn completed_turn_height_estimate_tracks_cache_updates_and_width() {
     for index in 0..4 {
         tab.completed_turns.push(CompletedTurn {
             prompt: format!("ESTIMATED_HEIGHT_TURN_{index}"),
-            details: Vec::new(),
+            details: Vec::new().into(),
             expanded: false,
             trailing_marker: None,
         });
@@ -21545,7 +23857,7 @@ fn collapsing_old_turn_immediately_restores_newer_collapsed_turn() {
     for index in 0..2 {
         app.current_tab_mut().completed_turns.push(CompletedTurn {
             prompt: format!("COLLAPSE_SCROLL_TURN_{index}"),
-            details: vec![ChatMessage::Agent("detail\n".repeat(20))],
+            details: vec![ChatMessage::Agent("detail\n".repeat(20))].into(),
             expanded: false,
             trailing_marker: None,
         });
@@ -21584,7 +23896,7 @@ fn expanding_completed_turn_keeps_prompt_and_older_buffer_rows_anchored() {
     for index in 0..4 {
         app.current_tab_mut().completed_turns.push(CompletedTurn {
             prompt: format!("ANCHOR_TOGGLE_TURN_{index}"),
-            details: vec![ChatMessage::Agent("expanded detail\n".repeat(20))],
+            details: vec![ChatMessage::Agent("expanded detail\n".repeat(20))].into(),
             expanded: false,
             trailing_marker: None,
         });
@@ -21633,7 +23945,7 @@ fn wheel_up_does_not_hide_collapsed_turns_when_history_fits() {
     for index in 0..2 {
         app.current_tab_mut().completed_turns.push(CompletedTurn {
             prompt: format!("FITTING_SCROLL_TURN_{index}"),
-            details: vec![ChatMessage::Agent("detail".into())],
+            details: vec![ChatMessage::Agent("detail".into())].into(),
             expanded: false,
             trailing_marker: None,
         });
@@ -21668,7 +23980,7 @@ fn chat_scrollbar_appears_only_for_overflow_and_tracks_scroll_position() {
         .completed_turns
         .push(CompletedTurn {
             prompt: "SCROLLBAR_FITTING_TURN".into(),
-            details: Vec::new(),
+            details: Vec::new().into(),
             expanded: false,
             trailing_marker: None,
         });
@@ -21689,7 +24001,7 @@ fn chat_scrollbar_appears_only_for_overflow_and_tracks_scroll_position() {
             .completed_turns
             .push(CompletedTurn {
                 prompt: format!("SCROLLBAR_OVERFLOW_TURN_{index}"),
-                details: Vec::new(),
+                details: Vec::new().into(),
                 expanded: false,
                 trailing_marker: None,
             });
@@ -21754,7 +24066,7 @@ fn assert_completed_turn_toggle_render_is_stable(markdown: bool) {
             for index in 0..4 {
                 app.current_tab_mut().completed_turns.push(CompletedTurn {
                     prompt: format!("STABLE_TOGGLE_TURN_{index}"),
-                    details: vec![ChatMessage::Agent("detail\n".repeat(20))],
+                    details: vec![ChatMessage::Agent("detail\n".repeat(20))].into(),
                     expanded: false,
                     trailing_marker: None,
                 });
@@ -21816,7 +24128,8 @@ fn completed_tool_output_update_invalidates_cached_turn_height() {
                 exit_code: None,
             }],
             locations: Vec::new(),
-        }],
+        }]
+        .into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -22950,7 +25263,8 @@ fn search_and_thought_hit_rows_follow_scrolling_and_skipped_active_content() {
                     duration_ms: None,
                 },
                 search_tool_message(&id, "Completed", "history query with wrapped words"),
-            ],
+            ]
+            .into(),
             expanded: true,
             trailing_marker: None,
         });
@@ -23599,7 +25913,8 @@ fn chat_reading_position_completed_history_survives_active_cleanup() {
                     .map(|i| format!("HISTORY_{i:03}"))
                     .collect::<Vec<_>>()
                     .join("\n"),
-            )],
+            )]
+            .into(),
             expanded: true,
             trailing_marker: None,
         });
@@ -23646,7 +25961,7 @@ fn chat_reading_position_background_cancel_preserves_viewport() {
             };
             app.current_tab_mut().completed_turns.push(CompletedTurn {
                 prompt: "history".into(),
-                details: vec![ChatMessage::System(lines("HISTORY"))],
+                details: vec![ChatMessage::System(lines("HISTORY"))].into(),
                 expanded: true,
                 trailing_marker: None,
             });
@@ -23725,7 +26040,8 @@ fn chat_reading_position_completed_marker_geometry_and_click() {
                 ChatMessage::System(first),
                 ChatMessage::System("LATER_MESSAGE".into()),
                 search_tool_message("later", "Completed", "LATER_QUERY"),
-            ],
+            ]
+            .into(),
             expanded: true,
             trailing_marker: Some("MARKER".into()),
         });
@@ -23765,7 +26081,8 @@ fn chat_reading_position_completed_marker_preserves_later_message() {
                     .join("\n"),
             ),
             search_tool_message("later", "Completed", "LATER_QUERY"),
-        ],
+        ]
+        .into(),
         expanded: true,
         trailing_marker: Some("MARKER".into()),
     });
@@ -23796,7 +26113,8 @@ fn chat_reading_position_completed_marker_preserves_thought_source() {
                 .join("\n"),
             expanded: true,
             duration_ms: Some(12345),
-        }],
+        }]
+        .into(),
         expanded: true,
         trailing_marker: Some("(canceled)".into()),
     });
@@ -24436,7 +26754,7 @@ fn chat_reading_position_is_tab_local_and_keeps_history_navigation_lazy() {
     for index in 0..200 {
         app.current_tab_mut().completed_turns.push(CompletedTurn {
             prompt: format!("HISTORY_{index:03}"),
-            details: vec![ChatMessage::Agent("detail".into())],
+            details: vec![ChatMessage::Agent("detail".into())].into(),
             expanded: true,
             trailing_marker: None,
         });
@@ -24887,7 +27205,8 @@ fn completed_tool_call_defaults_compact_and_expands_independently() {
                 path: r"C:\src\main.rs".into(),
                 line: Some(42),
             }],
-        }],
+        }]
+        .into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -24946,7 +27265,8 @@ fn failed_completed_tool_keeps_bounded_diagnostic_preview() {
             exit_code: Some(1),
             content: Vec::new(),
             locations: Vec::new(),
-        }],
+        }]
+        .into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -25035,7 +27355,8 @@ fn completed_tool_expansion_preserves_its_header_row_and_rebuilds_height() {
                 locations: Vec::new(),
             },
             ChatMessage::Agent("answer below the tool".repeat(8)),
-        ],
+        ]
+        .into(),
         expanded: true,
         trailing_marker: None,
     });
@@ -25126,7 +27447,7 @@ fn completed_tool_disclosures_anchor_visible_headers_below_clipped_prompts() {
                 .map(|index| format!("CLIPPED_TOOL_PROMPT_{index}"))
                 .collect::<Vec<_>>()
                 .join("\n"),
-            details,
+            details: details.into(),
             expanded: true,
             trailing_marker: None,
         });
@@ -26488,7 +28809,11 @@ fn error_fix_telemetry_overlapping_autocomplete_and_clipping_suppress_offer() {
     for (width, height) in [(100, 12), (1, 1)] {
         assert!(app.command_popup_state().is_some());
         let text = flush_error_fix_telemetry_frame(&mut app, width, height);
-        assert!(!text.contains("Get-Date"), "command is obscured or clipped");
+        // Literal chat may remain visible behind the popup; offer telemetry
+        // still requires the recommendation card itself to be unobscured.
+        if width == 1 {
+            assert!(!text.contains("Get-Date"), "one-cell frame clips the text");
+        }
         assert!(!app.recommendation_rendered);
         assert!(take().is_empty(), "no offer at {width}x{height}");
     }
@@ -26894,10 +29219,14 @@ fn executing_committed_recommendation_keeps_compact_summary() {
     app.handle_event(AppEvent::AgentMessageEnd {
         session_id: session_id.into(),
     });
-    assert!(matches!(
-        app.session_tab(session_id).completed_turns[0].details.last(),
-        Some(ChatMessage::Agent(text)) if text == "Restart-Service foo"
-    ));
+    assert!(!app.session_tab(session_id).completed_turns[0]
+        .details
+        .iter()
+        .any(|message| matches!(message, ChatMessage::Agent(text)
+            if text.contains("Restart-Service foo"))));
+    // Producer completion is not command confirmation: the authoritative
+    // proposal is still visible, but is not yet a permanent history summary.
+    assert!(render_to_text(&mut app, 80, 24).contains("Restart-Service foo"));
 
     app.turn_execute_card(session_id);
 
@@ -27111,6 +29440,38 @@ fn direct_proposal_cancel_history_marks_action_not_title() {
 }
 
 #[test]
+fn replayed_legacy_shell_text_keeps_plain_summary_without_live_validation() {
+    let _locale = crate::test_support::lock_locale();
+    rust_i18n::set_locale("en-US");
+    for input in ["echo first\necho second", "echo\tvalue", "git status\r\n"] {
+        let mut tab = TabSession::default();
+        tab.messages = vec![
+            ChatMessage::User("saved request".into()),
+            ChatMessage::Agent(
+                json!({
+                    "choices": [{
+                        "choice": 1, "title": "Saved command", "rationale": "",
+                        "actions": [{"type": "send", "parent": "", "input": input}]
+                    }]
+                })
+                .to_string(),
+            ),
+        ]
+        .into();
+        tab.pack_replayed_messages_into_turns();
+        assert_eq!(
+            tab.completed_turns[0].details,
+            vec![ChatMessage::Agent(input.into())],
+            "history must decode old shell text rather than expose its JSON"
+        );
+        assert!(
+            tab.turn.recommendations().is_none(),
+            "replay is not a live proposal"
+        );
+    }
+}
+
+#[test]
 fn replayed_recommendations_do_not_assume_run_or_insert() {
     let _locale = crate::test_support::lock_locale();
     for locale in ["en-US", "zh-CN"] {
@@ -27130,7 +29491,8 @@ fn replayed_recommendations_do_not_assume_run_or_insert() {
                 })
                 .to_string(),
             ),
-        ];
+        ]
+        .into();
         tab.pack_replayed_messages_into_turns();
         assert_eq!(
             tab.completed_turns[0].details,
@@ -27795,13 +30157,13 @@ fn message_list_focus_routes_arrows_to_completed_turn_selection() {
     tab.record_input_history("historical prompt");
     tab.completed_turns.push(CompletedTurn {
         prompt: "older prompt".into(),
-        details: Vec::new(),
+        details: Vec::new().into(),
         expanded: false,
         trailing_marker: None,
     });
     tab.completed_turns.push(CompletedTurn {
         prompt: "newer prompt".into(),
-        details: Vec::new(),
+        details: Vec::new().into(),
         expanded: false,
         trailing_marker: None,
     });
@@ -27845,7 +30207,8 @@ fn render_chat_keeps_keyboard_selected_completed_turn_visible() {
             prompt: format!("SELECT_SCROLL_TURN_{index:02}"),
             details: vec![ChatMessage::Agent(format!(
                 "ACK_SELECT_SCROLL_TURN_{index:02}"
-            ))],
+            ))]
+            .into(),
             expanded: true,
             trailing_marker: None,
         });
@@ -28151,7 +30514,7 @@ fn typing_is_ignored_while_a_past_turn_is_selected() {
     let mut app = test_app();
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "old prompt".into(),
-        details: Vec::new(),
+        details: Vec::new().into(),
         expanded: false,
         trailing_marker: None,
     });
@@ -28178,7 +30541,7 @@ fn typing_returns_to_input_after_clearing_selection() {
     let mut app = test_app();
     app.current_tab_mut().completed_turns.push(CompletedTurn {
         prompt: "old prompt".into(),
-        details: Vec::new(),
+        details: Vec::new().into(),
         expanded: false,
         trailing_marker: None,
     });
@@ -28242,6 +30605,7 @@ fn stage_surfaced_recommendation(
         submitted_at_unix_s: 0.0,
         context: TurnContext {
             target_pane_id: target_pane_id.map(str::to_string),
+            ..TurnContext::default()
         },
         autofix: target_pane_id.map(|_| AutofixContext { generation: 0 }),
     };
@@ -29004,7 +31368,7 @@ fn usage_cleared_removes_only_owner_snapshot_without_changing_chat() {
     app.tab_sessions.insert(
         "OWNER-TAB".to_string(),
         TabSession {
-            messages: vec![ChatMessage::System("keep this message".to_string())],
+            messages: vec![ChatMessage::System("keep this message".to_string())].into(),
             usage: Some(snapshot.clone()),
             session_id: Some("usage-session".to_string()),
             ..Default::default()
@@ -29276,4 +31640,531 @@ fn a_turn_with_no_chunks_still_makes_the_session_resumable() {
         app.tab_mut(DEFAULT_TAB_ID).resumable_session_id(),
         Some("fresh-session")
     );
+}
+
+mod five_file_projection_requirements {
+    use super::*;
+    use crate::agent_tools::action_proposal::{
+        channel::{ProposalChannelManager, ProposalValidationStatus},
+        pipe::ProposalPayloadSource,
+        schema::McpActionTool,
+    };
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    fn key(app: &mut App, code: KeyCode) {
+        app.handle_event(AppEvent::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+    }
+
+    // Keep recommendation chrome out of copy-count assertions.
+    fn chat_only(app: &mut App, width: u16, height: u16) -> String {
+        use ratatui::{backend::TestBackend, layout::Rect, Terminal};
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| {
+                crate::ui::chat::render(
+                    frame,
+                    app,
+                    Rect::new(0, 0, width - 1, height),
+                    Rect::new(width - 1, 0, 1, height),
+                );
+            })
+            .unwrap();
+        buffer_to_text(terminal.backend().buffer())
+    }
+
+    fn active_choices(app: &mut App, choices: Vec<crate::coordinator::RecommendationChoice>) {
+        app.state = ConnectionState::Connected;
+        stage_proposal_session(app, DEFAULT_TAB_ID);
+        submit_proposal_prompt(app, DEFAULT_TAB_ID);
+        stage_surfaced_recommendation(app, choices, 1, Some("pane-9"));
+        if let TurnState::Surfaced { end_pending, .. } = &mut app.current_tab_mut().turn {
+            *end_pending = true;
+        }
+        app.current_tab_mut().pane_open = true;
+    }
+
+    #[test]
+    fn active_selected_choice_projects_all_actions_literally_once() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        let selected = serde_json::from_value(json!({
+            "choice": 2, "title": "selected", "actions": [
+                {"type":"send","input":"  echo  `literal` **stars** λ中  "},
+                {"type":"open_and_send","target":"tab","agent":"copilot",
+                 "input":"SECOND_ACTION <tag> [link](literal)"},
+                {"type":"open","target":"panel","direction":"right",
+                 "cwd":"C:\\literal path","title":"THIRD_ACTION"}
+            ]
+        }))
+        .unwrap();
+        active_choices(
+            &mut app,
+            vec![send_choice("", "UNSELECTED_SENTINEL"), selected],
+        );
+        for ended in [false, true] {
+            if ended {
+                app.handle_event(AppEvent::AgentMessageEnd {
+                    session_id: DEFAULT_TAB_ID.into(),
+                });
+            }
+            let chat = chat_only(&mut app, 160, 30);
+            assert!(chat.contains("  echo  `literal` **stars** λ"), "{chat}");
+            assert!(chat.contains('中'), "{chat}");
+            for marker in ["SECOND_ACTION", "THIRD_ACTION", "C:\\literal path"] {
+                assert_eq!(chat.matches(marker).count(), 1, "{chat}");
+            }
+            assert_eq!(chat.matches("`literal`").count(), 1, "{chat}");
+            assert!(!chat.contains("UNSELECTED_SENTINEL"), "{chat}");
+            assert!(
+                !app.current_tab().completed_turns.iter().any(|turn| {
+                    turn.details.iter().any(|message| {
+                        matches!(message,
+                    ChatMessage::Agent(text) if text.contains("UNSELECTED_SENTINEL")
+                        || text.contains("SECOND_ACTION"))
+                    })
+                }),
+                "an unresolved card must not become an all-choice history copy"
+            );
+        }
+    }
+
+    #[test]
+    fn unbroken_command_head_and_tail_are_reachable_with_existing_page_keys() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        let command = format!("HEAD_MARKER{}TAIL_MARKER", "x".repeat(2400));
+        active_choices(
+            &mut app,
+            vec![
+                send_choice("", "UNSELECTED_SENTINEL"),
+                send_choice("", &command),
+            ],
+        );
+        let mut saw_head = false;
+        let mut saw_tail = false;
+        for code in [KeyCode::PageUp, KeyCode::PageDown] {
+            for _ in 0..100 {
+                let chat = chat_only(&mut app, 48, 10);
+                saw_head |= chat.contains("HEAD_MARKER");
+                saw_tail |= chat.contains("TAIL_MARKER");
+                key(&mut app, code);
+            }
+        }
+        assert!(saw_head && saw_tail, "head={saw_head}, tail={saw_tail}");
+        assert!(app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .is_err());
+    }
+
+    #[test]
+    fn run_and_insert_dispatch_selected_bytes_and_history_before_and_after_end() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let first = "  echo  `literal` **stars** λ中  ";
+        let second = "echo SECOND_ACTION";
+        for ended_before_action in [false, true] {
+            for insert in [false, true] {
+                let mut app = test_app();
+                let mut selected = send_choice("pane-9", first);
+                selected
+                    .actions
+                    .push(crate::coordinator::RecommendedAction::Send {
+                        parent: "pane-9".into(),
+                        input: second.into(),
+                    });
+                let expected_actions = selected.actions.clone();
+                active_choices(
+                    &mut app,
+                    vec![send_choice("", "UNSELECTED_SENTINEL"), selected],
+                );
+                app.current_tab_mut().replace_input("draft stays λ".into());
+                if ended_before_action {
+                    app.handle_event(AppEvent::AgentMessageEnd {
+                        session_id: DEFAULT_TAB_ID.into(),
+                    });
+                }
+                render_to_text(&mut app, 120, 35);
+                if insert {
+                    key(&mut app, KeyCode::Right);
+                }
+                key(&mut app, KeyCode::Enter);
+                let execution = app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .unwrap();
+                assert_eq!(execution.choice.actions, expected_actions);
+                assert_eq!(execution.insert_only, insert);
+                assert_eq!(execution.context.target_pane_id(), Some("pane-9"));
+                assert_eq!(app.current_tab().input, "draft stays λ");
+                if !ended_before_action {
+                    app.handle_event(AppEvent::AgentMessageEnd {
+                        session_id: DEFAULT_TAB_ID.into(),
+                    });
+                }
+                let label = if insert {
+                    t!("chat.tool_kind.insert")
+                } else {
+                    t!("chat.tool_kind.run")
+                };
+                let expected = format!("{label}: {first}");
+                let details = &app.current_tab().completed_turns.last().unwrap().details;
+                assert_eq!(
+                    details
+                        .iter()
+                        .filter(|message| matches!(message,
+                        ChatMessage::Agent(text) if text == &expected))
+                        .count(),
+                    1,
+                    "history must retain exact selected command bytes: {details:?}",
+                );
+                assert!(!format!("{details:?}").contains("UNSELECTED_SENTINEL"));
+                assert!(app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn escape_cancels_card_before_clearing_draft() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        for ended_before_cancel in [false, true] {
+            let mut app = test_app();
+            let (proposal_id, mut final_rx) = stage_error_fix_telemetry_proposal(&mut app, false);
+            assert!(app.commit_terminal_action_proposal(&proposal_id));
+            if ended_before_cancel {
+                app.handle_event(AppEvent::AgentMessageEnd {
+                    session_id: "fix-telemetry".into(),
+                });
+            }
+            app.current_tab_mut().replace_input("keep draft".into());
+            render_to_text(&mut app, 100, 30);
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(
+                final_rx.try_recv().unwrap(),
+                crate::agent_tools::action_proposal::channel::ProposalFinalStatus::Cancelled
+            );
+            assert!(app.current_tab().turn.recommendations().is_none());
+            assert_eq!(app.current_tab().input, "keep draft");
+            assert!(app.close_pane_armed_at.is_none());
+            assert!(app
+                .test_recommendation_rx
+                .as_mut()
+                .unwrap()
+                .try_recv()
+                .is_err());
+            key(&mut app, KeyCode::Esc);
+            assert!(
+                app.current_tab().input.is_empty(),
+                "only the next Escape clears the draft"
+            );
+            if !ended_before_cancel {
+                app.handle_event(AppEvent::AgentMessageEnd {
+                    session_id: "fix-telemetry".into(),
+                });
+            }
+            let details = &app.current_tab().completed_turns.last().unwrap().details;
+            assert_eq!(
+                details
+                    .iter()
+                    .filter(|message| matches!(message,
+                    ChatMessage::Agent(text) if text == "Get-Date (canceled)"))
+                    .count(),
+                1,
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn normal_mcp_line_break_feedback_is_retryable_without_card_or_dispatch() {
+        async fn dispatch(
+            app: &mut App,
+            manager: &ProposalChannelManager,
+            tool: &str,
+            arguments: serde_json::Value,
+        ) -> serde_json::Value {
+            use crate::agent_tools::action_proposal::pipe::{
+                ProposalValidationResponse, ValidationPhase,
+            };
+            crate::agent_tools::session_mcp::dispatch(
+                json!({"jsonrpc":"2.0", "id":1, "method":"tools/call",
+                    "params":{"name":tool, "arguments":arguments}}),
+                |tool, arguments| async move {
+                    let context = manager.begin_mcp_validation(DEFAULT_TAB_ID).unwrap();
+                    let proposal_id = context.proposal_id.clone();
+                    let (tx, rx) = tokio::sync::oneshot::channel();
+                    app.handle_event(AppEvent::DirectTerminalActionProposal {
+                        context,
+                        payload: arguments.to_string(),
+                        source: ProposalPayloadSource::Mcp(tool),
+                        responder: tx,
+                    });
+                    let decision = rx.await.unwrap();
+                    let accepted = decision.status == ProposalValidationStatus::Accepted;
+                    let retryable = if accepted {
+                        assert!(manager.accept_validation_detached(&proposal_id));
+                        assert!(app.commit_terminal_action_proposal(&proposal_id));
+                        false
+                    } else {
+                        manager.reject_validation(&proposal_id, decision.retryable)
+                    };
+                    Ok(ProposalValidationResponse {
+                        phase: ValidationPhase::Validation,
+                        status: decision.status,
+                        proposal_id: accepted.then_some(proposal_id),
+                        reason: decision.reason,
+                        retryable,
+                    })
+                },
+                |_| async { panic!("command proposal must not request clarification") },
+            )
+            .await
+            .unwrap()
+        }
+        let task = format!(
+            "HEAD \"50%!\r\n{} MIDDLE {} TAIL",
+            "abc ".repeat(300),
+            "xyz ".repeat(300)
+        );
+        for (exe, replacement) in [
+            ("copilot.cmd", "copilot.exe"),
+            ("copilot.exe", "copilot.cmd"),
+        ] {
+            let mut app = test_app();
+            app.state = ConnectionState::Connected;
+            app.current_tab_mut().pane_open = true;
+            app.delegate_agents = Some(Arc::new(std::sync::Mutex::new(
+                crate::coordinator::default_delegate_agent_runtimes(Some(exe), None, None),
+            )));
+            stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+            submit_proposal_prompt(&mut app, DEFAULT_TAB_ID);
+            let manager = Arc::new(ProposalChannelManager::new());
+            app.set_proposal_channels(Arc::clone(&manager));
+            manager
+                .issue(DEFAULT_TAB_ID.into(), 99, Some("pane-9".into()), false)
+                .unwrap();
+            if exe == "copilot.cmd" {
+                let long_path = format!(r"C:\{}\copilot.cmd", "folder".repeat(34));
+                app.apply_delegate_config(&long_path, "", Some("copilot"));
+                let too_long = dispatch(
+                    &mut app,
+                    &manager,
+                    "delegate_task_in_new_workspace",
+                    json!({"summary":"Check", "task":format!("Check\n{}", "a".repeat(7994)), "placement":"new_tab"}),
+                )
+                .await;
+                assert_eq!(too_long["result"]["structuredContent"]["retryable"], true);
+                assert!(too_long["result"]["content"][0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("8191"));
+                assert!(app.current_tab().turn.recommendations().is_none());
+                app.apply_delegate_config(exe, "", Some("copilot"));
+            }
+            let response = dispatch(
+                &mut app,
+                &manager,
+                "delegate_task_in_new_workspace",
+                json!({"summary":"Investigate", "task":task, "placement":"new_tab"}),
+            )
+            .await;
+            assert_eq!(
+                response["result"]["structuredContent"]["status"],
+                "accepted"
+            );
+            let (head, expected) = if exe == "copilot.cmd" {
+                ("HEAD '50'''", task.replace("\"50%!\r\n", "'50'''"))
+            } else {
+                ("HEAD \"50%!", task.clone())
+            };
+            app.apply_delegate_config(replacement, "", Some("copilot"));
+            let mut visible = String::new();
+            for code in [KeyCode::PageUp, KeyCode::PageDown] {
+                for _ in 0..30 {
+                    visible.push_str(&chat_only(&mut app, 64, 10));
+                    key(&mut app, code);
+                }
+            }
+            for marker in [head, "MIDDLE", "TAIL"] {
+                assert!(visible.contains(marker), "{exe}: {marker}");
+            }
+            assert!(app
+                .test_recommendation_rx
+                .as_mut()
+                .unwrap()
+                .try_recv()
+                .is_err());
+            key(&mut app, KeyCode::Enter);
+            let execution = app
+                .test_recommendation_rx
+                .as_mut()
+                .unwrap()
+                .try_recv()
+                .unwrap();
+            assert_eq!(
+                execution.context.delegate.as_ref().unwrap().commandline,
+                exe
+            );
+            assert!(matches!(&execution.choice.actions[0],
+                crate::coordinator::RecommendedAction::OpenAndSend { input, .. } if input == &expected));
+        }
+
+        let line_break_expected = "Terminal action request rejected: malformed payload: This command contains a line break. Provide a single-line command, or, if the task needs multiple steps and the tool is available, propose delegating it with `delegate_task_in_new_workspace`.";
+        let control_expected = "Terminal action request rejected: malformed payload: shell commands must not contain ASCII control characters (U+0000–U+001F or U+007F)";
+        let separators = ["\r", "\n", "\r\n"].into_iter().map(str::to_string).chain(
+            (0u8..=0x1f)
+                .chain([0x7f])
+                .filter(|ch| !matches!(ch, b'\r' | b'\n'))
+                .map(|ch| char::from(ch).to_string()),
+        );
+        let mut invalid_commands: Vec<(String, String)> = separators
+            .map(|separator| {
+                let expected = if separator.contains(['\r', '\n']) {
+                    line_break_expected
+                } else {
+                    control_expected
+                };
+                (
+                    format!("echo first{separator}echo second"),
+                    expected.to_string(),
+                )
+            })
+            .collect();
+        let empty_expected = "Terminal action request rejected: malformed payload: field `command` must not be empty or whitespace-only";
+        for input in [
+            "", " ", "\t", "\u{b}", "\u{c}", "\r", "\n", "\r\n", " \r\n\t",
+        ] {
+            invalid_commands.push((input.to_string(), empty_expected.to_string()));
+        }
+        let max = crate::agent_tools::action_proposal::schema::MAX_INPUT_CHARS;
+        let length_expected = format!(
+            "Terminal action request rejected: malformed payload: field `command` exceeds {max} characters"
+        );
+        for input in ["x".repeat(max + 1), format!("{}\n", "x".repeat(max))] {
+            invalid_commands.push((input, length_expected.clone()));
+        }
+        invalid_commands.push((" ".repeat(max + 1), empty_expected.to_string()));
+        assert_eq!(invalid_commands.len(), 46);
+        for (command, expected) in invalid_commands {
+            for tool in ["run_command_in_current_shell", "create_workspace"] {
+                let mut app = test_app();
+                stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+                submit_proposal_prompt(&mut app, DEFAULT_TAB_ID);
+                let manager = Arc::new(ProposalChannelManager::new());
+                app.set_proposal_channels(Arc::clone(&manager));
+                let channel = manager
+                    .issue(DEFAULT_TAB_ID.into(), 99, Some("pane-9".into()), false)
+                    .unwrap();
+                let mut payload = json!({
+                    "summary":"Invalid command", "command": &command
+                });
+                if tool == "create_workspace" {
+                    payload["placement"] = json!("new_tab");
+                }
+                let response = dispatch(&mut app, &manager, tool, payload.clone()).await;
+                assert_eq!(response["result"]["content"][0]["text"], expected.as_str());
+                assert_eq!(response["result"]["isError"], true);
+                assert_eq!(
+                    response["result"]["structuredContent"]["status"],
+                    "rejected"
+                );
+                assert_eq!(response["result"]["structuredContent"]["retryable"], true);
+                assert!(app.current_tab().pending_terminal_action_proposal.is_none());
+                assert!(app.current_tab().turn.recommendations().is_none());
+                assert!(app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .is_err());
+                manager
+                    .validate_permission(DEFAULT_TAB_ID, &channel)
+                    .unwrap();
+                payload["command"] = json!("echo corrected");
+                let corrected = dispatch(&mut app, &manager, tool, payload).await;
+                assert_eq!(
+                    corrected["result"]["structuredContent"]["status"],
+                    "accepted"
+                );
+                assert_eq!(corrected["result"]["isError"], false);
+                assert!(app
+                    .test_recommendation_rx
+                    .as_mut()
+                    .unwrap()
+                    .try_recv()
+                    .is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn visual_wrap_and_unicode_delegate_text_remain_valid() {
+        let _locale = crate::test_support::lock_locale();
+        rust_i18n::set_locale("en-US");
+        let mut app = test_app();
+        app.state = ConnectionState::Connected;
+        app.current_tab_mut().pane_open = true;
+        stage_proposal_session(&mut app, DEFAULT_TAB_ID);
+        submit_proposal_prompt(&mut app, DEFAULT_TAB_ID);
+        let command = format!("echo HEAD{}TAIL", "x".repeat(290));
+        let manager = Arc::new(ProposalChannelManager::new());
+        app.set_proposal_channels(Arc::clone(&manager));
+        let channel = manager
+            .issue(DEFAULT_TAB_ID.into(), 99, Some("pane-9".into()), false)
+            .unwrap();
+        let context = manager.begin_validation(&channel).unwrap();
+        let proposal_id = context.proposal_id.clone();
+        let accepted = app.evaluate_direct_terminal_action_proposal(
+            &context,
+            &json!({"summary":"Long command", "command":command}).to_string(),
+            ProposalPayloadSource::Mcp(McpActionTool::RunCommandInCurrentShell),
+        );
+        assert_eq!(accepted.status, ProposalValidationStatus::Accepted);
+        let (tx, _rx) = tokio::sync::oneshot::channel();
+        assert!(manager.accept_validation(&proposal_id, tx));
+        assert!(app.commit_terminal_action_proposal(&proposal_id));
+        let chat = chat_only(&mut app, 40, 20);
+        assert!(chat.contains("HEAD") && chat.contains("TAIL"), "{chat}");
+        key(&mut app, KeyCode::Enter);
+        let execution = app
+            .test_recommendation_rx
+            .as_mut()
+            .unwrap()
+            .try_recv()
+            .unwrap();
+        assert!(matches!(&execution.choice.actions[0],
+            crate::coordinator::RecommendedAction::Send { input, .. } if input == &command));
+
+        let task = "检查 (版本２) & cafe\u{301} Ⅲ. What's next? 🙂\nC:\\src\\release_1-file.rs";
+        let wire = crate::agent_tools::action_proposal::schema::parse_mcp_action_payload(
+            McpActionTool::DelegateTaskInNewWorkspace,
+            json!({"summary":"Investigate", "task":task, "placement":"new_tab"})
+                .to_string()
+                .as_bytes(),
+            false,
+        )
+        .unwrap();
+        let recommendations =
+            crate::agent_tools::action_proposal::schema::build_recommendation_set(
+                &wire,
+                false,
+                Some("copilot"),
+                Some("pane-9"),
+                None,
+            )
+            .unwrap();
+        assert!(matches!(&recommendations.choices[0].actions[0],
+            crate::coordinator::RecommendedAction::OpenAndSend { input, .. } if input == task));
+    }
 }

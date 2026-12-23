@@ -1,0 +1,1061 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!--
+    Microsoft ResX Schema
+
+    Version 2.0
+
+    The primary goals of this format is to allow a simple XML format
+    that is mostly human readable. The generation and parsing of the
+    various data types are done through the TypeConverter classes
+    associated with the data types.
+
+    Example:
+
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+
+    There are any number of "resheader" rows that contain simple
+    name/value pairs.
+
+    Each data row contains a name, and value. The row also contains a
+    type or mimetype. Type corresponds to a .NET class that support
+    text/value conversion through the TypeConverter architecture.
+    Classes that don't support this are serialized and stored with the
+    mimetype set.
+
+    The mimetype is used for serialized objects, and tells the
+    ResXResourceReader how to depersist the object. This is currently not
+    extensible. For a given mimetype the value must be set accordingly:
+
+    Note - application/x-microsoft.net.object.binary.base64 is the format
+    that the ResXResourceWriter will generate, however the reader can
+    read any of the formats listed below.
+
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="SetColorSchemeParentCommandName" xml:space="preserve">
+    <value>రంగుల పథకాన్ని ఎంచుకోండి...</value>
+  </data>
+  <data name="NewTabParentCommandName" xml:space="preserve">
+    <value>కొత్త ట్యాబ్...</value>
+  </data>
+  <data name="SplitPaneParentCommandName" xml:space="preserve">
+    <value>పేన్‌ను విభజించండి...</value>
+  </data>
+  <data name="SnippetsPaneCommandName" xml:space="preserve">
+    <value>స్నిప్పెట్‌ల పేన్‌ను తెరవండి</value>
+    <comment>This will open a pane with a list of the users's saved commands ("snippets") in it</comment>
+  </data>
+  <data name="ApplicationDisplayNamePortable" xml:space="preserve">
+    <value>టెర్మినల్ (పోర్టబుల్)</value>
+    <comment>This display name is used when the Terminal application is running in a "portable" mode, where settings are not stored in a shared location.</comment>
+  </data>
+  <data name="ApplicationDisplayNameUnpackaged" xml:space="preserve">
+    <value>టెర్మినల్ (ప్యాకేజీ చేయనిది)</value>
+    <comment>This display name is used when the application's name cannot be determined</comment>
+  </data>
+  <data name="ApplicationVersionUnknown" xml:space="preserve">
+    <value>తెలియదు</value>
+    <comment>This is displayed when the version of the application cannot be determined</comment>
+  </data>
+  <data name="AdjustFontSizeCommandKey" xml:space="preserve">
+    <value>ఫాంట్ పరిమాణాన్ని సర్దుబాటు చేయండి</value>
+  </data>
+  <data name="CloseOtherTabsCommandKey" xml:space="preserve">
+    <value>{0} సూచికలోనిది మినహా ఇతర ట్యాబ్‌లను మూసివేయండి</value>
+    <comment>{0} will be replaced with a number</comment>
+  </data>
+  <data name="CloseOtherTabsDefaultCommandKey" xml:space="preserve">
+    <value>మిగతా అన్ని ట్యాబ్‌లను మూసివేయండి</value>
+  </data>
+  <data name="ClosePaneCommandKey" xml:space="preserve">
+    <value>పేన్‌ను మూసివేయండి</value>
+  </data>
+  <data name="CloseTabAtIndexCommandKey" xml:space="preserve">
+    <value>{0} సూచికలోని ట్యాబ్‌ను మూసివేయండి</value>
+    <comment>{0} will be replaced with a number</comment>
+  </data>
+  <data name="CloseTabCommandKey" xml:space="preserve">
+    <value>ట్యాబ్‌ను మూసివేయండి</value>
+  </data>
+  <data name="CloseTabsAfterCommandKey" xml:space="preserve">
+    <value>{0} సూచిక తర్వాతి ట్యాబ్‌లను మూసివేయండి</value>
+    <comment>{0} will be replaced with a number</comment>
+  </data>
+  <data name="CopySuffix" xml:space="preserve">
+    <value>నకలు</value>
+    <comment>The suffix we add to the name of a duplicated profile.</comment>
+  </data>
+  <data name="MoveTabCommandKey" xml:space="preserve">
+    <value>ట్యాబ్‌ను తరలించండి {0}</value>
+    <comment>{0} will be replaced with a "forward (right)" / "backward (left)"</comment>
+  </data>
+  <data name="MoveTabToWindowCommandKey" xml:space="preserve">
+    <value>ట్యాబ్‌ను "{0}" విండోకు తరలించండి</value>
+    <comment>{0} will be replaced with a user-specified name of a window</comment>
+  </data>
+  <data name="MoveTabToNewWindowCommandKey" xml:space="preserve">
+    <value>ట్యాబ్‌ను కొత్త విండోకు తరలించండి</value>
+  </data>
+  <data name="MoveTabDirectionForward" xml:space="preserve">
+    <value>ముందుకు (కుడి)</value>
+  </data>
+  <data name="MoveTabDirectionBackward" xml:space="preserve">
+    <value>వెనుకకు (ఎడమ)</value>
+  </data>
+  <data name="CloseTabsAfterDefaultCommandKey" xml:space="preserve">
+    <value>ప్రస్తుత ట్యాబ్ తర్వాతి అన్ని ట్యాబ్‌లను మూసివేయండి</value>
+  </data>
+  <data name="CloseWindowCommandKey" xml:space="preserve">
+    <value>విండోను మూసివేయండి</value>
+  </data>
+  <data name="OpenSystemMenuCommandKey" xml:space="preserve">
+    <value>సిస్టమ్ మెనును తెరవండి</value>
+  </data>
+  <data name="CommandPromptDisplayName" xml:space="preserve">
+    <value>కమాండ్ ప్రాంప్ట్</value>
+    <comment>This is the name of "Command Prompt", as localized in Windows. The localization here should match the one in the Windows product for "Command Prompt"</comment>
+  </data>
+  <data name="CopyTextAsSingleLineCommandKey" xml:space="preserve">
+    <value>వచనాన్ని ఒకే పంక్తిగా కాపీ చేయండి</value>
+  </data>
+  <data name="CopyTextCommandKey" xml:space="preserve">
+    <value>వచనాన్ని కాపీ చేయండి</value>
+  </data>
+  <data name="DecreaseFontSizeCommandKey" xml:space="preserve">
+    <value>ఫాంట్ పరిమాణాన్ని తగ్గించండి</value>
+  </data>
+  <data name="DecreaseFontSizeWithAmountCommandKey" xml:space="preserve">
+    <value>ఫాంట్ పరిమాణాన్ని తగ్గించండి, పరిమాణం: {0}</value>
+    <comment>{0} will be replaced with a positive number</comment>
+  </data>
+  <data name="DirectionDown" xml:space="preserve">
+    <value>కిందకు</value>
+  </data>
+  <data name="DirectionLeft" xml:space="preserve">
+    <value>ఎడమకు</value>
+  </data>
+  <data name="DirectionRight" xml:space="preserve">
+    <value>కుడికి</value>
+  </data>
+  <data name="DirectionUp" xml:space="preserve">
+    <value>పైకి</value>
+  </data>
+  <data name="DirectionPrevious" xml:space="preserve">
+    <value>మునుపటిది</value>
+  </data>
+  <data name="DuplicatePaneCommandKey" xml:space="preserve">
+    <value>పేన్‌ను నకలు చేయండి</value>
+  </data>
+  <data name="SplitUpCurrentProfileCommandName" xml:space="preserve">
+    <value>పేన్‌ను విభజించండి (ప్రస్తుత ప్రొఫైల్), split: up</value>
+    <comment>Command Palette action to split upward, always using the focused pane's profile, not the global default or configured split target. The suffix matches the generated command name and must remain literal. {Locked=", split: up"}</comment>
+  </data>
+  <data name="SplitDownCurrentProfileCommandName" xml:space="preserve">
+    <value>పేన్‌ను విభజించండి (ప్రస్తుత ప్రొఫైల్), split: down</value>
+    <comment>Command Palette action to split downward, always using the focused pane's profile, not the global default or configured split target. The suffix matches the generated command name and must remain literal. {Locked=", split: down"}</comment>
+  </data>
+  <data name="SplitLeftCurrentProfileCommandName" xml:space="preserve">
+    <value>పేన్‌ను విభజించండి (ప్రస్తుత ప్రొఫైల్), split: left</value>
+    <comment>Command Palette action to split leftward, always using the focused pane's profile, not the global default or configured split target. The suffix matches the generated command name and must remain literal. {Locked=", split: left"}</comment>
+  </data>
+  <data name="SplitRightCurrentProfileCommandName" xml:space="preserve">
+    <value>పేన్‌ను విభజించండి (ప్రస్తుత ప్రొఫైల్), split: right</value>
+    <comment>Command Palette action to split rightward, always using the focused pane's profile, not the global default or configured split target. The suffix matches the generated command name and must remain literal. {Locked=", split: right"}</comment>
+  </data>
+  <data name="DuplicateTabCommandKey" xml:space="preserve">
+    <value>ట్యాబ్‌ను నకలు చేయండి</value>
+  </data>
+  <data name="ExecuteCommandlineCommandKey" xml:space="preserve">
+    <value>ఈ విండోలో "{0}" కమాండ్ లైన్‌ను అమలు చేయండి</value>
+    <comment>{0} will be replaced with a user-defined commandline</comment>
+  </data>
+  <data name="FindCommandKey" xml:space="preserve">
+    <value>కనుగొనండి</value>
+  </data>
+  <data name="FindNextCommandKey" xml:space="preserve">
+    <value>తదుపరి శోధన సరిపోలికను కనుగొనండి</value>
+  </data>
+  <data name="FindPrevCommandKey" xml:space="preserve">
+    <value>మునుపటి శోధన సరిపోలికను కనుగొనండి</value>
+  </data>
+  <data name="IncreaseFontSizeCommandKey" xml:space="preserve">
+    <value>ఫాంట్ పరిమాణాన్ని పెంచండి</value>
+  </data>
+  <data name="IncreaseFontSizeWithAmountCommandKey" xml:space="preserve">
+    <value>ఫాంట్ పరిమాణాన్ని పెంచండి, పరిమాణం: {0}</value>
+    <comment>{0} will be replaced with a positive number</comment>
+  </data>
+  <data name="MoveFocusCommandKey" xml:space="preserve">
+    <value>ఫోకస్ తరలించండి</value>
+  </data>
+  <data name="MoveFocusWithArgCommandKey" xml:space="preserve">
+    <value>ఫోకస్ తరలించండి {0}</value>
+    <comment>{0} will be replaced with one of the four directions "DirectionLeft", "DirectionRight", "DirectionUp", "DirectionDown"</comment>
+  </data>
+  <data name="MoveFocusToLastUsedPane" xml:space="preserve">
+    <value>చివరిగా ఉపయోగించిన పేన్‌కు ఫోకస్ తరలించండి</value>
+  </data>
+  <data name="MoveFocusNextInOrder" xml:space="preserve">
+    <value>వరుసలోని తదుపరి పేన్‌కు ఫోకస్ తరలించండి</value>
+  </data>
+  <data name="MoveFocusPreviousInOrder" xml:space="preserve">
+    <value>వరుసలోని మునుపటి పేన్‌కు ఫోకస్ తరలించండి</value>
+  </data>
+  <data name="MoveFocusFirstPane" xml:space="preserve">
+    <value>మొదటి పేన్‌కు ఫోకస్ తరలించండి</value>
+  </data>
+  <data name="MoveFocusParentPane" xml:space="preserve">
+    <value>మాతృ పేన్‌కు ఫోకస్ తరలించండి</value>
+  </data>
+  <data name="MoveFocusChildPane" xml:space="preserve">
+    <value>ఉప పేన్‌కు ఫోకస్ తరలించండి</value>
+  </data>
+  <data name="SwapPaneCommandKey" xml:space="preserve">
+    <value>పేన్ స్థానాన్ని మార్చండి</value>
+  </data>
+  <data name="SwapPaneWithArgCommandKey" xml:space="preserve">
+    <value>పేన్ స్థానాన్ని మార్చండి {0}</value>
+    <comment>{0} will be replaced with one of the four directions "DirectionLeft", "DirectionRight", "DirectionUp", "DirectionDown"</comment>
+  </data>
+  <data name="SwapPaneToLastUsedPane" xml:space="preserve">
+    <value>చివరిగా ఉపయోగించిన పేన్‌తో స్థానాన్ని మార్చండి</value>
+  </data>
+  <data name="SwapPaneNextInOrder" xml:space="preserve">
+    <value>వరుసలోని తదుపరి పేన్‌తో స్థానాన్ని మార్చండి</value>
+  </data>
+  <data name="SwapPanePreviousInOrder" xml:space="preserve">
+    <value>వరుసలోని మునుపటి పేన్‌తో స్థానాన్ని మార్చండి</value>
+  </data>
+  <data name="SwapPaneFirstPane" xml:space="preserve">
+    <value>మొదటి పేన్‌తో స్థానాన్ని మార్చండి</value>
+  </data>
+  <data name="NewTabCommandKey" xml:space="preserve">
+    <value>కొత్త ట్యాబ్</value>
+  </data>
+  <data name="NewWindowCommandKey" xml:space="preserve">
+    <value>కొత్త విండో</value>
+  </data>
+  <data name="IdentifyWindowCommandKey" xml:space="preserve">
+    <value>విండోను గుర్తించండి</value>
+  </data>
+  <data name="IdentifyWindowsCommandKey" xml:space="preserve">
+    <value>విండోలను గుర్తించండి</value>
+  </data>
+  <data name="NextTabCommandKey" xml:space="preserve">
+    <value>తదుపరి ట్యాబ్</value>
+  </data>
+  <data name="NextSidebarTabCommandKey" xml:space="preserve">
+    <value>కనిపించే తదుపరి సైడ్‌బార్ ట్యాబ్</value>
+    <comment>Command that activates the next currently displayed open tab in the vertical sidebar, wrapping from last to first. Filtered-out tabs and recent-session history rows are skipped.</comment>
+  </data>
+  <data name="PrevSidebarTabCommandKey" xml:space="preserve">
+    <value>కనిపించే మునుపటి సైడ్‌బార్ ట్యాబ్</value>
+    <comment>Command that activates the previous currently displayed open tab in the vertical sidebar, wrapping from first to last. Filtered-out tabs and recent-session history rows are skipped.</comment>
+  </data>
+  <data name="OpenBothSettingsFilesCommandKey" xml:space="preserve">
+    <value>సెట్టింగ్‌లు మరియు డిఫాల్ట్ సెట్టింగ్‌ల ఫైల్‌లు రెండింటినీ తెరవండి (JSON)</value>
+    <comment>{Locked="JSON"}. "JSON" is the extension of the file that will be opened.</comment>
+  </data>
+  <data name="OpenDefaultSettingsCommandKey" xml:space="preserve">
+    <value>డిఫాల్ట్ సెట్టింగ్‌ల ఫైల్‌ను తెరవండి (JSON)</value>
+    <comment>{Locked="JSON"}. "JSON" is the extension of the file that will be opened.</comment>
+  </data>
+  <data name="OpenNewTabDropdownCommandKey" xml:space="preserve">
+    <value>కొత్త ట్యాబ్ డ్రాప్‌డౌన్‌ను తెరవండి</value>
+  </data>
+  <data name="OpenSettingsCommandKey" xml:space="preserve">
+    <value>సెట్టింగ్‌ల ఫైల్‌ను తెరవండి (JSON)</value>
+    <comment>{Locked="JSON"}. "JSON" is the extension of the file that will be opened.</comment>
+  </data>
+  <data name="SettingsFileOpenInExplorerCommandKey" xml:space="preserve">
+    <value>సెట్టింగ్‌ల ఫైల్ డైరెక్టరీని తెరవండి</value>
+  </data>
+  <data name="OpenTabColorPickerCommandKey" xml:space="preserve">
+    <value>ట్యాబ్ రంగును సెట్ చేయండి...</value>
+  </data>
+  <data name="PasteTextCommandKey" xml:space="preserve">
+    <value>అతికించండి</value>
+  </data>
+  <data name="PrevTabCommandKey" xml:space="preserve">
+    <value>మునుపటి ట్యాబ్</value>
+  </data>
+  <data name="RenameTabCommandKey" xml:space="preserve">
+    <value>ట్యాబ్ పేరును "{0}"గా మార్చండి</value>
+    <comment>{0} will be replaced with a user-defined string</comment>
+  </data>
+  <data name="ResetFontSizeCommandKey" xml:space="preserve">
+    <value>ఫాంట్ పరిమాణాన్ని రీసెట్ చేయండి</value>
+  </data>
+  <data name="ResetTabColorCommandKey" xml:space="preserve">
+    <value>ట్యాబ్ రంగును రీసెట్ చేయండి</value>
+  </data>
+  <data name="ResetTabNameCommandKey" xml:space="preserve">
+    <value>ట్యాబ్ శీర్షికను రీసెట్ చేయండి</value>
+  </data>
+  <data name="OpenTabRenamerCommandKey" xml:space="preserve">
+    <value>ట్యాబ్ పేరు మార్చండి</value>
+  </data>
+  <data name="ResizePaneCommandKey" xml:space="preserve">
+    <value>పేన్ పరిమాణాన్ని మార్చండి</value>
+  </data>
+  <data name="ResizePaneWithArgCommandKey" xml:space="preserve">
+    <value>పేన్ పరిమాణాన్ని మార్చండి {0}</value>
+    <comment>{0} will be replaced with one of the four directions "DirectionLeft", "DirectionRight", "DirectionUp", or "DirectionDown"</comment>
+  </data>
+  <data name="ScrollDownCommandKey" xml:space="preserve">
+    <value>కిందకు స్క్రోల్ చేయండి</value>
+  </data>
+  <data name="ScrollDownSeveralRowsCommandKey" xml:space="preserve">
+    <value>{0} పంక్తులు కిందకు స్క్రోల్ చేయండి</value>
+    <comment>{0} will be replaced with the number of lines to scroll"</comment>
+  </data>
+  <data name="ScrollDownPageCommandKey" xml:space="preserve">
+    <value>ఒక పేజీ కిందకు స్క్రోల్ చేయండి</value>
+  </data>
+  <data name="ScrollUpCommandKey" xml:space="preserve">
+    <value>పైకి స్క్రోల్ చేయండి</value>
+  </data>
+  <data name="ScrollUpSeveralRowsCommandKey" xml:space="preserve">
+    <value>{0} పంక్తులు పైకి స్క్రోల్ చేయండి</value>
+    <comment>{0} will be replaced with the number of lines to scroll"</comment>
+  </data>
+  <data name="ScrollUpPageCommandKey" xml:space="preserve">
+    <value>ఒక పేజీ పైకి స్క్రోల్ చేయండి</value>
+  </data>
+  <data name="ScrollToTopCommandKey" xml:space="preserve">
+    <value>చరిత్ర మొదటికి స్క్రోల్ చేయండి</value>
+  </data>
+  <data name="ScrollToBottomCommandKey" xml:space="preserve">
+    <value>చరిత్ర చివరికి స్క్రోల్ చేయండి</value>
+  </data>
+  <data name="ScrollToPreviousMarkCommandKey" xml:space="preserve">
+    <value>మునుపటి గుర్తుకు స్క్రోల్ చేయండి</value>
+  </data>
+  <data name="ScrollToNextMarkCommandKey" xml:space="preserve">
+    <value>తదుపరి గుర్తుకు స్క్రోల్ చేయండి</value>
+  </data>
+  <data name="ScrollToFirstMarkCommandKey" xml:space="preserve">
+    <value>మొదటి గుర్తుకు స్క్రోల్ చేయండి</value>
+  </data>
+  <data name="ScrollToLastMarkCommandKey" xml:space="preserve">
+    <value>చివరి గుర్తుకు స్క్రోల్ చేయండి</value>
+  </data>
+  <data name="AddMarkCommandKey" xml:space="preserve">
+    <value>స్క్రోల్ గుర్తును జోడించండి</value>
+  </data>
+  <data name="AddMarkWithColorCommandKey" xml:space="preserve">
+    <value>స్క్రోల్ గుర్తును జోడించండి, color:{0}</value>
+    <comment>{Locked="color"}. "color" is a literal parameter name that shouldn't be translated. {0} will be replaced with a color in hexadecimal format, like `#123456`</comment>
+  </data>
+  <data name="ClearMarkCommandKey" xml:space="preserve">
+    <value>గుర్తును తీసివేయండి</value>
+  </data>
+  <data name="ClearAllMarksCommandKey" xml:space="preserve">
+    <value>అన్ని గుర్తులను తీసివేయండి</value>
+  </data>
+  <data name="SendInputCommandKey" xml:space="preserve">
+    <value>ఇన్‌పుట్ పంపండి: "{0}"</value>
+    <comment>{0} will be replaced with a string of input as defined by the user</comment>
+  </data>
+  <data name="SetColorSchemeCommandKey" xml:space="preserve">
+    <value>రంగుల పథకాన్ని {0}గా సెట్ చేయండి</value>
+    <comment>{0} will be replaced with the name of a color scheme as defined by the user.</comment>
+  </data>
+  <data name="SetTabColorCommandKey" xml:space="preserve">
+    <value>ట్యాబ్ రంగును {0}గా సెట్ చేయండి</value>
+    <comment>{0} will be replaced with a color, displayed in hexadecimal (#RRGGBB) notation.</comment>
+  </data>
+  <data name="SplitHorizontalCommandKey" xml:space="preserve">
+    <value>పేన్‌ను అడ్డంగా విభజించండి</value>
+  </data>
+  <data name="MovePaneCommandKey" xml:space="preserve">
+    <value>పేన్‌ను తరలించండి</value>
+  </data>
+  <data name="MovePaneToNewWindowCommandKey" xml:space="preserve">
+    <value>పేన్‌ను కొత్త విండోకు తరలించండి</value>
+  </data>
+  <data name="SplitPaneCommandKey" xml:space="preserve">
+    <value>పేన్‌ను విభజించండి</value>
+  </data>
+  <data name="SplitVerticalCommandKey" xml:space="preserve">
+    <value>పేన్‌ను నిలువుగా విభజించండి</value>
+  </data>
+  <data name="SwitchToTabCommandKey" xml:space="preserve">
+    <value>ట్యాబ్‌కు మారండి</value>
+  </data>
+  <data name="SwitchToLastTabCommandKey" xml:space="preserve">
+    <value>చివరి ట్యాబ్‌కు మారండి</value>
+  </data>
+  <data name="TabSearchCommandKey" xml:space="preserve">
+    <value>ట్యాబ్ కోసం శోధించండి...</value>
+  </data>
+  <data name="ToggleAlwaysOnTopCommandKey" xml:space="preserve">
+    <value>ఎల్లప్పుడూ పైన ఉండే మోడ్‌ను మార్చండి</value>
+  </data>
+  <data name="ToggleCommandPaletteCommandKey" xml:space="preserve">
+    <value>కమాండ్ పాలెట్‌ను చూపండి/దాచండి</value>
+  </data>
+  <data name="ShowProtocolInfoCommandKey" xml:space="preserve">
+    <value>Terminal Protocol సమాచారాన్ని చూపండి</value>
+    <comment>{Locked="Terminal Protocol"}</comment>
+  </data>
+  <data name="SuggestionsCommandKey" xml:space="preserve">
+    <value>సూచనలను తెరవండి</value>
+  </data>
+  <data name="ToggleCommandPaletteCommandLineModeCommandKey" xml:space="preserve">
+    <value>కమాండ్ లైన్ మోడ్‌లో కమాండ్ పాలెట్‌ను చూపండి/దాచండి</value>
+  </data>
+  <data name="ToggleCommandPaletteAgentDelegationModeCommandKey" xml:space="preserve">
+    <value>ఏజెంట్‌కు అప్పగించే మోడ్‌లో కమాండ్ పాలెట్‌ను చూపండి/దాచండి</value>
+  </data>
+  <data name="ToggleFocusModeCommandKey" xml:space="preserve">
+    <value>ఫోకస్ మోడ్‌ను మార్చండి</value>
+    <comment>"Focus mode" is a mode with minimal UI elements, for a distraction-free experience</comment>
+  </data>
+  <data name="EnableFocusModeCommandKey" xml:space="preserve">
+    <value>ఫోకస్ మోడ్‌ను ప్రారంభించండి</value>
+  </data>
+  <data name="DisableFocusModeCommandKey" xml:space="preserve">
+    <value>ఫోకస్ మోడ్‌ను నిలిపివేయండి</value>
+  </data>
+  <data name="ToggleFullscreenCommandKey" xml:space="preserve">
+    <value>పూర్తి స్క్రీన్‌ను మార్చండి</value>
+  </data>
+  <data name="EnableFullScreenCommandKey" xml:space="preserve">
+    <value>పూర్తి స్క్రీన్‌ను ప్రారంభించండి</value>
+  </data>
+  <data name="DisableFullScreenCommandKey" xml:space="preserve">
+    <value>పూర్తి స్క్రీన్‌ను నిలిపివేయండి</value>
+  </data>
+  <data name="EnableMaximizedCommandKey" xml:space="preserve">
+    <value>విండోను గరిష్ఠీకరించండి</value>
+  </data>
+  <data name="DisableMaximizedCommandKey" xml:space="preserve">
+    <value>గరిష్ఠీకరించిన విండోను పునరుద్ధరించండి</value>
+  </data>
+  <data name="ToggleSplitOrientationCommandKey" xml:space="preserve">
+    <value>పేన్ విభజన దిశను మార్చండి</value>
+  </data>
+  <data name="TogglePaneZoomCommandKey" xml:space="preserve">
+    <value>పేన్ జూమ్‌ను మార్చండి</value>
+  </data>
+  <data name="TogglePaneVisibilityCommandKey" xml:space="preserve">
+    <value>పేన్‌ను చూపండి/దాచండి</value>
+  </data>
+  <data name="ToggleSidebarCommandKey" xml:space="preserve">
+    <value>సైడ్‌బార్‌ను చూపండి/దాచండి</value>
+    <comment>A command that shows or collapses the vertical tabs sidebar.</comment>
+  </data>
+  <data name="ToggleSidebarAgentsOnlyCommandKey" xml:space="preserve">
+    <value>ఏజెంట్‌లు మాత్రమే చూపే సైడ్‌బార్ వడపోతను మార్చండి</value>
+    <comment>Command that toggles whether the sidebar shows only open AI-agent tabs. It does not change the independent Recent agent sessions option. Global sidebar search includes all tabs regardless of this preference.</comment>
+  </data>
+  <data name="ToggleSidebarRecentAgentSessionsCommandKey" xml:space="preserve">
+    <value>సైడ్‌బార్‌లో ఇటీవలి ఏజెంట్ సెషన్‌లను చూపండి/దాచండి</value>
+    <comment>Command that toggles the Recent agent sessions section in the sidebar without changing the independent Agents only filter. Recent sessions are also included while a global search query is present.</comment>
+  </data>
+  <data name="TogglePaneReadOnlyCommandKey" xml:space="preserve">
+    <value>పేన్ చదవడానికి మాత్రమే ఉండే మోడ్‌ను మార్చండి</value>
+  </data>
+  <data name="EnablePaneReadOnlyCommandKey" xml:space="preserve">
+    <value>పేన్ చదవడానికి మాత్రమే ఉండే మోడ్‌ను ప్రారంభించండి</value>
+  </data>
+  <data name="DisablePaneReadOnlyCommandKey" xml:space="preserve">
+    <value>పేన్ చదవడానికి మాత్రమే ఉండే మోడ్‌ను నిలిపివేయండి</value>
+  </data>
+  <data name="ToggleShaderEffectsCommandKey" xml:space="preserve">
+    <value>టెర్మినల్ దృశ్య ప్రభావాలను మార్చండి</value>
+  </data>
+  <data name="BreakIntoDebuggerCommandKey" xml:space="preserve">
+    <value>డీబగ్గర్‌లో ఆపండి</value>
+  </data>
+  <data name="OpenSettingsUICommandKey" xml:space="preserve">
+    <value>సెట్టింగ్‌లను తెరవండి</value>
+  </data>
+  <data name="RenameWindowCommandKey" xml:space="preserve">
+    <value>విండో పేరును "{0}"గా మార్చండి</value>
+    <comment>{0} will be replaced with a user-defined string</comment>
+  </data>
+  <data name="ResetWindowNameCommandKey" xml:space="preserve">
+    <value>విండో పేరును రీసెట్ చేయండి</value>
+  </data>
+  <data name="OpenWorkspaceCommandKey" xml:space="preserve">
+    <value>"{0}" వర్క్‌స్పేస్‌ను తెరవండి</value>
+    <comment>{0} will be replaced with the workspace name</comment>
+  </data>
+  <data name="OpenWorkspaceDefaultCommandKey" xml:space="preserve">
+    <value>వర్క్‌స్పేస్‌ను తెరవండి</value>
+  </data>
+  <data name="OpenWindowRenamerCommandKey" xml:space="preserve">
+    <value>విండో పేరు మార్చండి...</value>
+  </data>
+  <data name="DisplayWorkingDirectoryCommandKey" xml:space="preserve">
+    <value>టెర్మినల్ ప్రస్తుత పని డైరెక్టరీని ప్రదర్శించండి</value>
+  </data>
+  <data name="GlobalSummonCommandKey" xml:space="preserve">
+    <value>టెర్మినల్ విండోను చూపండి/దాచండి</value>
+  </data>
+  <data name="QuakeModeCommandKey" xml:space="preserve">
+    <value>Quake విండోను చూపండి/దాచండి</value>
+    <comment>Quake is a well-known computer game and isn't related to earthquakes, etc. See https://en.wikipedia.org/wiki/Quake_(video_game)</comment>
+  </data>
+  <data name="FocusPaneCommandKey" xml:space="preserve">
+    <value>{0} పేన్‌పై ఫోకస్ పెట్టండి</value>
+    <comment>{0} will be replaced with a user-specified number</comment>
+  </data>
+  <data name="ExportBufferToPathCommandKey" xml:space="preserve">
+    <value>వచనాన్ని {0}కు ఎగుమతి చేయండి</value>
+    <comment>{0} will be replaced with a user-specified file path</comment>
+  </data>
+  <data name="ExportBufferCommandKey" xml:space="preserve">
+    <value>వచనాన్ని ఎగుమతి చేయండి</value>
+  </data>
+  <data name="ClearAllCommandKey" xml:space="preserve">
+    <value>బఫర్‌ను ఖాళీ చేయండి</value>
+    <comment>A command to clear the entirety of the Terminal output buffer</comment>
+  </data>
+  <data name="ClearViewportCommandKey" xml:space="preserve">
+    <value>వీక్షణ ప్రాంతాన్ని ఖాళీ చేయండి</value>
+    <comment>A command to clear the active viewport of the Terminal</comment>
+  </data>
+  <data name="ClearScrollbackCommandKey" xml:space="preserve">
+    <value>స్క్రోల్‌బ్యాక్‌ను ఖాళీ చేయండి</value>
+    <comment>A command to clear the part of the buffer above the viewport</comment>
+  </data>
+  <data name="DefaultWindowsConsoleName" xml:space="preserve">
+    <value>Windowsను నిర్ణయించనివ్వండి</value>
+    <comment>This is the default option if a user doesn't choose to override Microsoft's choice of a Terminal.</comment>
+  </data>
+  <data name="InboxWindowsConsoleAuthor" xml:space="preserve">
+    <value>Microsoft Corporation</value>
+    <comment>Paired with `InboxWindowsConsoleName`, this is the application author... which is us: Microsoft.</comment>
+  </data>
+  <data name="InboxWindowsConsoleName" xml:space="preserve">
+    <value>Windows కన్సోల్ హోస్ట్</value>
+    <comment>Name describing the usage of the classic windows console as the terminal UI. (`conhost.exe`)</comment>
+  </data>
+  <data name="QuitCommandKey" xml:space="preserve">
+    <value>టెర్మినల్ నుండి నిష్క్రమించండి</value>
+  </data>
+  <data name="SetOpacityParentCommandName" xml:space="preserve">
+    <value>నేపథ్య అపారదర్శకతను సెట్ చేయండి...</value>
+  </data>
+  <data name="IncreaseOpacityCommandKey" xml:space="preserve">
+    <value>నేపథ్య అపారదర్శకతను {0}% పెంచండి</value>
+    <comment>A command to change how transparent the background of the window is</comment>
+  </data>
+  <data name="DecreaseOpacityCommandKey" xml:space="preserve">
+    <value>నేపథ్య అపారదర్శకతను {0}% తగ్గించండి</value>
+    <comment>A command to change how transparent the background of the window is</comment>
+  </data>
+  <data name="AdjustOpacityCommandKey" xml:space="preserve">
+    <value>నేపథ్య అపారదర్శకతను {0}%కి సెట్ చేయండి</value>
+    <comment>A command to change how transparent the background of the window is</comment>
+  </data>
+  <data name="RestoreLastClosedCommandKey" xml:space="preserve">
+    <value>చివరిగా మూసిన పేన్ లేదా ట్యాబ్‌ను పునరుద్ధరించండి</value>
+  </data>
+  <data name="SelectAllCommandKey" xml:space="preserve">
+    <value>మొత్తం వచనాన్ని ఎంచుకోండి</value>
+  </data>
+  <data name="MarkModeCommandKey" xml:space="preserve">
+    <value>గుర్తు మోడ్‌ను మార్చండి</value>
+    <comment>A command that will toggle "mark mode". This is a mode in the application where the user can mark the text by selecting portions of the text.</comment>
+  </data>
+  <data name="ToggleBlockSelectionCommandKey" xml:space="preserve">
+    <value>బ్లాక్ ఎంపికను మార్చండి</value>
+  </data>
+  <data name="SwitchSelectionEndpointCommandKey" xml:space="preserve">
+    <value>ఎంపిక ముగింపును మార్చండి</value>
+  </data>
+  <data name="ColorSelection_allMatches" xml:space="preserve">
+    <value>అన్ని సరిపోలికలు</value>
+    <comment>This is used in the description of an action which changes the color of selected text, to indicate that not only the selected text will be colored, but also all matching text.</comment>
+  </data>
+  <data name="ColorSelection_fg_action" xml:space="preserve">
+    <value>ఎంపికకు రంగు వేయండి, ముందుభాగం: {0}{1}</value>
+    <comment>This is the description of an action which changes the color of selected text. {0}: the color. {1}: empty string OR a clause indicating that all matching text will be colored (ColorSelection_allMatches).</comment>
+  </data>
+  <data name="ColorSelection_bg_action" xml:space="preserve">
+    <value>ఎంపికకు రంగు వేయండి, నేపథ్యం: {0}{1}</value>
+    <comment>This is the description of an action which changes the background color of selected text. {0}: the color. {1}: empty string OR a clause indicating that all matching text will be colored (ColorSelection_allMatches).</comment>
+  </data>
+  <data name="ColorSelection_fg_bg_action" xml:space="preserve">
+    <value>ఎంపికకు రంగు వేయండి, ముందుభాగం: {0}, నేపథ్యం: {1}{2}</value>
+    <comment>This is the description of an action which changes the color of selected text and the background. {0}: the foreground color. {1}: the background color. {2}: empty string OR a clause indicating that all matching text will be colored (ColorSelection_allMatches).</comment>
+  </data>
+  <data name="ColorSelection_default_action" xml:space="preserve">
+    <value>ఎంపికకు రంగు వేయండి, (డిఫాల్ట్ ముందుభాగం/నేపథ్యం){0}</value>
+    <comment>This is the description of an action which changes the color of selected text and the background to the default colors. {0}: empty string OR a clause indicating that all matching text will be colored (ColorSelection_allMatches).</comment>
+  </data>
+  <data name="ColorSelection_defaultColor" xml:space="preserve">
+    <value>[డిఫాల్ట్]</value>
+    <comment>This is used in the description of an action which changes the color of selected text, as a placeholder for a color, to indicate that the default (foreground or background) color will be used.</comment>
+  </data>
+  <data name="ColorSelection_Black" xml:space="preserve">
+    <value>నలుపు</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_Red" xml:space="preserve">
+    <value>ఎరుపు</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_Green" xml:space="preserve">
+    <value>ఆకుపచ్చ</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_Yellow" xml:space="preserve">
+    <value>పసుపు</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_Blue" xml:space="preserve">
+    <value>నీలం</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_Purple" xml:space="preserve">
+    <value>ఊదా</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_Cyan" xml:space="preserve">
+    <value>నీలి ఆకుపచ్చ</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_White" xml:space="preserve">
+    <value>తెలుపు</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightBlack" xml:space="preserve">
+    <value>ప్రకాశవంతమైన నలుపు</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightRed" xml:space="preserve">
+    <value>ప్రకాశవంతమైన ఎరుపు</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightGreen" xml:space="preserve">
+    <value>ప్రకాశవంతమైన ఆకుపచ్చ</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightYellow" xml:space="preserve">
+    <value>ప్రకాశవంతమైన పసుపు</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightBlue" xml:space="preserve">
+    <value>ప్రకాశవంతమైన నీలం</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightPurple" xml:space="preserve">
+    <value>ప్రకాశవంతమైన ఊదా</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightCyan" xml:space="preserve">
+    <value>ప్రకాశవంతమైన నీలి ఆకుపచ్చ</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ColorSelection_BrightWhite" xml:space="preserve">
+    <value>ప్రకాశవంతమైన తెలుపు</value>
+    <comment>A color used in the "ColorSelection" action.</comment>
+  </data>
+  <data name="ExpandSelectionToWordCommandKey" xml:space="preserve">
+    <value>ఎంపికను పదం వరకు విస్తరించండి</value>
+  </data>
+  <data name="ShowContextMenuCommandKey" xml:space="preserve">
+    <value>సందర్భ మెనును చూపండి</value>
+  </data>
+  <data name="CloseOtherPanesCommandKey" xml:space="preserve">
+    <value>మిగతా అన్ని పేన్‌లను మూసివేయండి</value>
+  </data>
+  <data name="ToggleBroadcastInputCommandKey" xml:space="preserve">
+    <value>అన్ని పేన్‌లకు ఇన్‌పుట్ ప్రసారాన్ని మార్చండి</value>
+    <comment>When enabled, input will go to all panes in this tab simultaneously</comment>
+  </data>
+  <data name="RestartConnectionKey" xml:space="preserve">
+    <value>సెషన్‌ను పునఃప్రారంభించండి</value>
+  </data>
+  <data name="OpenScratchpadKey" xml:space="preserve">
+    <value>రాత ప్యాడ్‌ను తెరవండి</value>
+  </data>
+  <data name="SelectOutputNextCommandKey" xml:space="preserve">
+    <value>తదుపరి కమాండ్ అవుట్‌పుట్‌ను ఎంచుకోండి</value>
+  </data>
+  <data name="SelectOutputPreviousCommandKey" xml:space="preserve">
+    <value>మునుపటి కమాండ్ అవుట్‌పుట్‌ను ఎంచుకోండి</value>
+  </data>
+  <data name="SelectCommandNextCommandKey" xml:space="preserve">
+    <value>తదుపరి కమాండ్‌ను ఎంచుకోండి</value>
+  </data>
+  <data name="SelectCommandPreviousCommandKey" xml:space="preserve">
+    <value>మునుపటి కమాండ్‌ను ఎంచుకోండి</value>
+  </data>
+  <data name="SearchForTextCommandKey" xml:space="preserve">
+    <value>{0}లో శోధించండి</value>
+    <comment>{0} will be replaced with a user-specified URL to a web page</comment>
+  </data>
+  <data name="SearchWebCommandKey" xml:space="preserve">
+    <value>ఎంచుకున్న వచనం కోసం వెబ్‌లో శోధించండి</value>
+    <comment>This will open a web browser to search for some user-selected text</comment>
+  </data>
+  <data name="OpenAboutCommandKey" xml:space="preserve">
+    <value>పరిచయ డైలాగ్‌ను తెరవండి</value>
+    <comment>This will open the "about" dialog, to display version info and other documentation</comment>
+  </data>
+  <data name="BugReportCommandKey" xml:space="preserve">
+    <value>లోపాన్ని నివేదించండి (లాగ్‌లను సేకరించండి)</value>
+    <comment>Command palette entry that collects diagnostic log files into a zip archive on the user's Desktop, for attaching to a bug report.</comment>
+  </data>
+  <data name="SaveSnippetNamePrefix" xml:space="preserve">
+    <value>స్నిప్పెట్‌ను సేవ్ చేయండి</value>
+  </data>
+  <data name="QuickFixCommandKey" xml:space="preserve">
+    <value>త్వరిత పరిష్కార మెనును తెరవండి</value>
+  </data>
+  <data name="OpenCWDCommandKey" xml:space="preserve">
+    <value>ప్రస్తుత పని డైరెక్టరీని తెరవండి</value>
+  </data>
+  <data name="OpenAgentPaneCommandKey" xml:space="preserve">
+    <value>AI సహాయకుడిని చూపండి/దాచండి</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="FocusAgentPaneCommandKey" xml:space="preserve">
+    <value>AI సహాయకుడి పేన్‌పై ఫోకస్ పెట్టండి</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="OpenAgentSessionsCommandKey" xml:space="preserve">
+    <value>AI సహాయకుడి సెషన్‌ల జాబితాను తెరవండి</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="TriggerAutofixCommandKey" xml:space="preserve">
+    <value>స్వయంచాలక పరిష్కారాన్ని ప్రారంభించండి</value>
+  </data>
+  <data name="WorkspacesCommandKey" xml:space="preserve">
+    <value>వర్క్‌స్పేస్‌లు...</value>
+  </data>
+  <data name="CloseTab" xml:space="preserve">
+    <value>ట్యాబ్‌ను మూసివేయండి</value>
+  </data>
+  <data name="SendInput" xml:space="preserve">
+    <value>ఇన్‌పుట్ పంపండి</value>
+  </data>
+  <data name="SetFocusMode" xml:space="preserve">
+    <value>ఫోకస్ మోడ్‌ను సెట్ చేయండి</value>
+  </data>
+  <data name="SetFullScreen" xml:space="preserve">
+    <value>పూర్తి స్క్రీన్‌ను సెట్ చేయండి</value>
+  </data>
+  <data name="SetMaximized" xml:space="preserve">
+    <value>గరిష్ఠ పరిమాణాన్ని సెట్ చేయండి</value>
+  </data>
+  <data name="SetColorScheme" xml:space="preserve">
+    <value>రంగుల పథకాన్ని సెట్ చేయండి</value>
+  </data>
+  <data name="CloseOtherTabs" xml:space="preserve">
+    <value>ఇతర ట్యాబ్‌లను మూసివేయండి</value>
+  </data>
+  <data name="CloseTabsAfter" xml:space="preserve">
+    <value>తర్వాతి ట్యాబ్‌లను మూసివేయండి</value>
+  </data>
+  <data name="MoveTab" xml:space="preserve">
+    <value>ట్యాబ్‌ను తరలించండి</value>
+  </data>
+  <data name="FindMatch" xml:space="preserve">
+    <value>సరిపోలికను కనుగొనండి</value>
+  </data>
+  <data name="SearchForText" xml:space="preserve">
+    <value>వచనం కోసం శోధించండి</value>
+  </data>
+  <data name="FocusPane" xml:space="preserve">
+    <value>పేన్‌పై ఫోకస్ పెట్టండి</value>
+  </data>
+  <data name="ExportBuffer" xml:space="preserve">
+    <value>బఫర్‌ను ఎగుమతి చేయండి</value>
+  </data>
+  <data name="ClearBuffer" xml:space="preserve">
+    <value>బఫర్‌ను ఖాళీ చేయండి</value>
+  </data>
+  <data name="MultipleActions" xml:space="preserve">
+    <value>బహుళ చర్యలు</value>
+  </data>
+  <data name="AdjustOpacity" xml:space="preserve">
+    <value>అపారదర్శకతను సర్దుబాటు చేయండి</value>
+  </data>
+  <data name="SelectCommand" xml:space="preserve">
+    <value>కమాండ్‌ను ఎంచుకోండి</value>
+  </data>
+  <data name="SelectOutput" xml:space="preserve">
+    <value>అవుట్‌పుట్‌ను ఎంచుకోండి</value>
+  </data>
+  <data name="Suggestions" xml:space="preserve">
+    <value>సూచనలు</value>
+  </data>
+  <data name="ColorSelection" xml:space="preserve">
+    <value>ఎంపికకు రంగు వేయండి</value>
+  </data>
+  <data name="WslDistroGeneratorDisplayName" xml:space="preserve">
+    <value>WSL పంపిణీ ప్రొఫైల్ జనరేటర్</value>
+    <comment>The display name of a dynamic profile generator for WSL distros</comment>
+  </data>
+  <data name="PowershellCoreProfileGeneratorDisplayName" xml:space="preserve">
+    <value>PowerShell ప్రొఫైల్ జనరేటర్</value>
+    <comment>The display name of a dynamic profile generator for PowerShell</comment>
+  </data>
+  <data name="AzureCloudShellGeneratorDisplayName" xml:space="preserve">
+    <value>Azure Cloud Shell ప్రొఫైల్ జనరేటర్</value>
+    <comment>The display name of a dynamic profile generator for Azure Cloud Shell</comment>
+  </data>
+  <data name="VisualStudioGeneratorDisplayName" xml:space="preserve">
+    <value>Visual Studio ప్రొఫైల్ జనరేటర్</value>
+    <comment>The display name of a dynamic profile generator for Visual Studio</comment>
+  </data>
+  <data name="SshHostGeneratorDisplayName" xml:space="preserve">
+    <value>SSH హోస్ట్ ప్రొఫైల్ జనరేటర్</value>
+    <comment>The display name of a dynamic profile generator for SSH hosts</comment>
+  </data>
+  <data name="DismissSelectionActionArgumentLocalized" xml:space="preserve">
+    <value>ఎంపికను తీసివేయండి</value>
+  </data>
+  <data name="SingleLineActionArgumentLocalized" xml:space="preserve">
+    <value>ఒకే పంక్తి</value>
+  </data>
+  <data name="WithControlSequencesActionArgumentLocalized" xml:space="preserve">
+    <value>నియంత్రణ క్రమాలతో</value>
+  </data>
+  <data name="CopyFormattingActionArgumentLocalized" xml:space="preserve">
+    <value>ఆకృతీకరణను కాపీ చేయండి</value>
+  </data>
+  <data name="TabIndexActionArgumentLocalized" xml:space="preserve">
+    <value>ట్యాబ్ సూచిక</value>
+  </data>
+  <data name="WindowActionArgumentLocalized" xml:space="preserve">
+    <value>విండో</value>
+  </data>
+  <data name="ResizeDirectionActionArgumentLocalized" xml:space="preserve">
+    <value>పరిమాణ మార్పు దిశ</value>
+  </data>
+  <data name="FocusDirectionActionArgumentLocalized" xml:space="preserve">
+    <value>ఫోకస్ దిశ</value>
+  </data>
+  <data name="DirectionActionArgumentLocalized" xml:space="preserve">
+    <value>దిశ</value>
+  </data>
+  <data name="DeltaActionArgumentLocalized" xml:space="preserve">
+    <value>మార్పు పరిమాణం</value>
+  </data>
+  <data name="InputActionArgumentLocalized" xml:space="preserve">
+    <value>ఇన్‌పుట్</value>
+  </data>
+  <data name="TargetActionArgumentLocalized" xml:space="preserve">
+    <value>లక్ష్యం</value>
+  </data>
+  <data name="IsFocusModeActionArgumentLocalized" xml:space="preserve">
+    <value>ఫోకస్ మోడ్‌లో ఉందా</value>
+  </data>
+  <data name="IsMaximizedActionArgumentLocalized" xml:space="preserve">
+    <value>గరిష్ఠీకరించబడిందా</value>
+  </data>
+  <data name="IsFullScreenActionArgumentLocalized" xml:space="preserve">
+    <value>పూర్తి స్క్రీన్‌లో ఉందా</value>
+  </data>
+  <data name="SchemeNameActionArgumentLocalized" xml:space="preserve">
+    <value>పథకం పేరు</value>
+  </data>
+  <data name="TabColorActionArgumentLocalized" xml:space="preserve">
+    <value>ట్యాబ్ రంగు</value>
+  </data>
+  <data name="TitleActionArgumentLocalized" xml:space="preserve">
+    <value>శీర్షిక</value>
+  </data>
+  <data name="CommandlineActionArgumentLocalized" xml:space="preserve">
+    <value>కమాండ్ లైన్</value>
+  </data>
+  <data name="IndexActionArgumentLocalized" xml:space="preserve">
+    <value>సూచిక</value>
+  </data>
+  <data name="RowsToScrollActionArgumentLocalized" xml:space="preserve">
+    <value>స్క్రోల్ చేయాల్సిన వరుసలు</value>
+  </data>
+  <data name="ColorActionArgumentLocalized" xml:space="preserve">
+    <value>రంగు</value>
+  </data>
+  <data name="LaunchModeActionArgumentLocalized" xml:space="preserve">
+    <value>ప్రారంభ మోడ్</value>
+  </data>
+  <data name="NameActionArgumentLocalized" xml:space="preserve">
+    <value>పేరు</value>
+  </data>
+  <data name="KeyChordActionArgumentLocalized" xml:space="preserve">
+    <value>కీల కలయిక</value>
+  </data>
+  <data name="SourceActionArgumentLocalized" xml:space="preserve">
+    <value>మూలం</value>
+  </data>
+  <data name="UseCommandlineActionArgumentLocalized" xml:space="preserve">
+    <value>కమాండ్ లైన్‌ను ఉపయోగించండి</value>
+  </data>
+  <data name="SwitcherModeActionArgumentLocalized" xml:space="preserve">
+    <value>స్విచ్చర్ మోడ్</value>
+  </data>
+  <data name="QueryUrlActionArgumentLocalized" xml:space="preserve">
+    <value>శోధన URL</value>
+  </data>
+  <data name="DesktopActionArgumentLocalized" xml:space="preserve">
+    <value>డెస్క్‌టాప్</value>
+  </data>
+  <data name="MonitorActionArgumentLocalized" xml:space="preserve">
+    <value>మానిటర్</value>
+  </data>
+  <data name="ToggleVisibilityActionArgumentLocalized" xml:space="preserve">
+    <value>కనిపించే స్థితిని మార్చండి</value>
+  </data>
+  <data name="DropdownDurationActionArgumentLocalized" xml:space="preserve">
+    <value>డ్రాప్‌డౌన్ వ్యవధి</value>
+  </data>
+  <data name="IdActionArgumentLocalized" xml:space="preserve">
+    <value>గుర్తింపు</value>
+  </data>
+  <data name="PathActionArgumentLocalized" xml:space="preserve">
+    <value>మార్గం</value>
+  </data>
+  <data name="ClearActionArgumentLocalized" xml:space="preserve">
+    <value>తీసివేయండి</value>
+  </data>
+  <data name="OpacityActionArgumentLocalized" xml:space="preserve">
+    <value>అపారదర్శకత</value>
+  </data>
+  <data name="RelativeActionArgumentLocalized" xml:space="preserve">
+    <value>సాపేక్షం</value>
+  </data>
+  <data name="ForegroundActionArgumentLocalized" xml:space="preserve">
+    <value>ముందుభాగం</value>
+  </data>
+  <data name="BackgroundActionArgumentLocalized" xml:space="preserve">
+    <value>నేపథ్యం</value>
+  </data>
+  <data name="MatchModeActionArgumentLocalized" xml:space="preserve">
+    <value>సరిపోలిక మోడ్</value>
+  </data>
+  <data name="StartingDirectoryActionArgumentLocalized" xml:space="preserve">
+    <value>ప్రారంభ డైరెక్టరీ</value>
+  </data>
+  <data name="TabTitleActionArgumentLocalized" xml:space="preserve">
+    <value>ట్యాబ్ శీర్షిక</value>
+  </data>
+  <data name="ProfileIndexActionArgumentLocalized" xml:space="preserve">
+    <value>ప్రొఫైల్ సూచిక</value>
+  </data>
+  <data name="ProfileActionArgumentLocalized" xml:space="preserve">
+    <value>ప్రొఫైల్</value>
+  </data>
+  <data name="SuppressApplicationTitleActionArgumentLocalized" xml:space="preserve">
+    <value>అప్లికేషన్ శీర్షికను అణచివేయండి</value>
+  </data>
+  <data name="ColorSchemeActionArgumentLocalized" xml:space="preserve">
+    <value>రంగుల పథకం</value>
+  </data>
+  <data name="ElevateActionArgumentLocalized" xml:space="preserve">
+    <value>నిర్వాహక హక్కులతో అమలు చేయండి</value>
+  </data>
+  <data name="ReloadEnvironmentVariablesActionArgumentLocalized" xml:space="preserve">
+    <value>ఎన్విరాన్‌మెంట్ వేరియబుల్స్‌ను మళ్లీ లోడ్ చేయండి</value>
+  </data>
+  <data name="SplitDirectionActionArgumentLocalized" xml:space="preserve">
+    <value>విభజన దిశ</value>
+  </data>
+  <data name="SplitModeActionArgumentLocalized" xml:space="preserve">
+    <value>విభజన మోడ్</value>
+  </data>
+  <data name="SplitSizeActionArgumentLocalized" xml:space="preserve">
+    <value>విభజన పరిమాణం</value>
+  </data>
+  <data name="PromptActionArgumentLocalized" xml:space="preserve">
+    <value>ప్రాంప్ట్</value>
+  </data>
+  <data name="OpenBackgroundAgentCommandKey" xml:space="preserve">
+    <value>నేపథ్య ఏజెంట్‌ను కొత్త ట్యాబ్‌లో తెరవండి</value>
+  <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
+  <data name="AgentProfileGeneratorDisplayName" xml:space="preserve">
+    <value>AI ఏజెంట్‌లు</value>
+    <comment>Display name of the native AI agent profile generator source shown in Settings &gt; Extensions. This source generates profiles for installed native AI agent command-line applications.</comment>
+  </data>
+</root>

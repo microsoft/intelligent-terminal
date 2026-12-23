@@ -21,6 +21,7 @@
 #include <TerminalThemeHelpers.h>
 #include <ScopedResourceLoader.h>
 #include <til/hash.h>
+#include <til/io.h>
 #include <til/unicode.h>
 #include <Utils.h>
 
@@ -29,6 +30,7 @@
 #include "../WinRTUtils/inc/WtExeUtils.h"
 #include "../inc/AcpModelUtils.h"
 #include "../inc/AgentAvailability.h"
+#include "../inc/AgentHooksRestore.h"
 #include "../inc/AgentRegistry.h"
 #include "../inc/AgentIconUtils.h"
 #include "../inc/AgentProfileUtils.h"
@@ -2715,6 +2717,7 @@ namespace winrt::TerminalApp::implementation
     winrt::fire_and_forget TerminalPage::_ReconcileAgentHooksAsync(
         const AgentHooksReconciliationScope scope,
         std::wstring agentId)
+    try
     {
         const auto strong = get_strong();
         std::wstring args{ L"hooks install" };
@@ -2725,6 +2728,22 @@ namespace winrt::TerminalApp::implementation
         }
 
         co_await winrt::resume_background();
+
+        if (scope == AgentHooksReconciliationScope::All)
+        {
+            namespace HooksRestore = ::Microsoft::Terminal::AgentHooksRestore;
+            const auto settingsPath = CascadiaSettings::SettingsPath();
+            if (!HooksRestore::WaitForPendingRestore(settingsPath.c_str(), HooksRestore::RestoreProcessTimeoutMs + 5'000))
+            {
+                _agentPaneLog("hook reconciliation skipped: could not wait for Settings hook restoration");
+                co_return;
+            }
+            if (!AgentPolicy::IsAgentSessionHooksAllowed() ||
+                HooksRestore::ReadCommittedSessionsSetting(til::io::read_file_as_utf8_string_if_exists(std::filesystem::path{ settingsPath.c_str() })) == false)
+            {
+                co_return;
+            }
+        }
 
         namespace Wta = ::Microsoft::Terminal::WtaProcess;
         const auto wtaPath = Wta::ResolveWtaExePath();
@@ -2746,6 +2765,7 @@ namespace winrt::TerminalApp::implementation
                  " agent=" + winrt::to_string(winrt::hstring{ agentId }) :
                  std::string{}));
     }
+    CATCH_LOG();
 
     bool TerminalPage::_ShouldDeferAgentSettingsChange(
         const AgentSettingsChangeKind changeKind,
@@ -7484,7 +7504,10 @@ namespace winrt::TerminalApp::implementation
 
     void TerminalPage::_UpdateSidebarHistoryCurrentSession()
     {
-        if (!_DeferSidebarUpdates())
+        // During selection's theme sweep, drop history refresh requests without
+        // marking broad sidebar updates pending (which would force a full projection).
+        // Successful selection requests the final refresh after restoring the flag.
+        if (!_deferSidebarHistoryCurrentSessionRefresh && !_DeferSidebarUpdates())
         {
             _UpdateSidebarHistoryCurrentSessionCore();
         }
@@ -10037,6 +10060,7 @@ namespace winrt::TerminalApp::implementation
 
         TerminalConnection::ITerminalConnection connection{ nullptr };
         bool managedAgent = false;
+        std::string copilotResumeToken;
 
         auto connectionType = profile.ConnectionType();
         Windows::Foundation::Collections::ValueSet valueSet;
@@ -10062,6 +10086,25 @@ namespace winrt::TerminalApp::implementation
             auto settingsInternal{ winrt::get_self<Settings::TerminalSettings>(settings) };
             managedAgent = settingsInternal->UsesManagedAgentCommand();
             auto environment = settingsInternal->EnvironmentVariables();
+            if (managedAgent && ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(profile.AgentProfileId(), L"copilot"))
+            {
+                // Advertise the supported CLI report, not a caller-generated
+                // --session-id (which triggers Copilot's cloud lookup path).
+                copilotResumeToken = ::Microsoft::Terminal::CopilotResume::NewToken();
+                auto overrides = winrt::single_threaded_map<winrt::hstring, winrt::hstring>();
+                if (environment)
+                {
+                    for (const auto& [key, value] : environment)
+                    {
+                        if (_wcsicmp(key.c_str(), L"OSC7577_TOKEN") != 0)
+                        {
+                            overrides.Insert(key, value);
+                        }
+                    }
+                }
+                overrides.Insert(L"OSC7577_TOKEN", winrt::to_hstring(copilotResumeToken));
+                environment = overrides.GetView();
+            }
             HRESULT startupError = S_OK;
             winrt::hstring startupErrorMessage;
             if (settingsInternal->UsesManagedAgentCommand())
@@ -10155,6 +10198,10 @@ namespace winrt::TerminalApp::implementation
         }
 
         connection.Initialize(valueSet);
+        if (!copilotResumeToken.empty())
+        {
+            winrt::get_self<ContentManager>(_manager)->RegisterCopilotResumeReports(connection, profile.AgentProfileId(), std::move(copilotResumeToken));
+        }
         const auto agentId = managedAgent ? AgentSessionTelemetry::AgentId(winrt::to_string(profile.AgentProfileId())) : "none";
         const auto defaultProfile = profile.Guid() == _settings.GlobalSettings().DefaultProfile();
         if (managedAgent && std::string_view{ _sidebarLaunchSource } != "other")
@@ -13459,12 +13506,51 @@ namespace winrt::TerminalApp::implementation
             response["native_observation_listener_ready"].asBool();
     }
 
-    void TerminalPage::_PreserveNativeAgentIdentity(const TermControl& control)
+    bool TerminalPage::_MatchesNativeAgentSnapshotForControl(
+        const TermControl& control,
+        const _RichTabAgentInfo& info,
+        const uint64_t receiverGeneration)
     {
         const auto paneId = _TryParsePaneSessionId(_FindSessionIdForControl(control));
         const auto manager = winrt::get_self<ContentManager>(_manager);
         const auto identity = manager->NativeAgentObservationForContent(control.ContentId());
-        if (!paneId || !identity || identity->receiverGeneration != _nativeAgentStatusSnapshotReceiverGeneration)
+        return paneId && identity && identity->receiverGeneration == receiverGeneration &&
+               info.paneSessionId == paneId && info.modeEpoch == identity->modeEpoch &&
+               ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(
+                   winrt::to_hstring(info.providerId), identity->providerId) &&
+               info.windowId == identity->windowId && info.tabId == identity->tabId &&
+               (identity->agentSessionId.empty() || info.sessionId == identity->agentSessionId) &&
+               (identity->location.empty() || info.location == _NativeAgentObservationLocation(identity->location));
+    }
+
+    void TerminalPage::_ProjectNativeAgentAdvisoryHistory(const TermControl& control, const uint64_t receiverGeneration)
+    {
+        const auto manager = winrt::get_self<ContentManager>(_manager);
+        const auto identity = manager->NativeAgentObservationForContent(control.ContentId());
+        if (!identity || identity->receiverGeneration != receiverGeneration)
+        {
+            return;
+        }
+        Json::Value key;
+        const auto paneId = _TryParsePaneSessionId(_FindSessionIdForControl(control));
+        if (const auto row = paneId ? _richTabAgentStatusByPaneId.find(*paneId) : _richTabAgentStatusByPaneId.end();
+            row != _richTabAgentStatusByPaneId.end())
+        {
+            // Keep one durable projection, not a second page-local key cache.
+            auto incoming = std::exchange(row->second.inferredHistoryKey, Json::Value{});
+            if (row->second.sessionId.empty() && incoming.isObject() &&
+                _MatchesNativeAgentSnapshotForControl(control, row->second, receiverGeneration))
+            {
+                key = std::move(incoming);
+            }
+        }
+        manager->ProjectNativeAgentAdvisoryHistory(control.ContentId(), identity->modeEpoch, receiverGeneration, std::move(key));
+    }
+
+    void TerminalPage::_PreserveNativeAgentIdentity(const TermControl& control)
+    {
+        const auto paneId = _TryParsePaneSessionId(_FindSessionIdForControl(control));
+        if (!paneId)
         {
             return;
         }
@@ -13474,12 +13560,7 @@ namespace winrt::TerminalApp::implementation
             return;
         }
         const auto& info = row->second;
-        if (info.sessionId.empty() || info.paneSessionId != paneId || info.modeEpoch != identity->modeEpoch ||
-            !::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(
-                winrt::to_hstring(info.providerId), identity->providerId) ||
-            info.windowId != identity->windowId || info.tabId != identity->tabId ||
-            (!identity->agentSessionId.empty() && info.sessionId != identity->agentSessionId) ||
-            (!identity->location.empty() && info.location != _NativeAgentObservationLocation(identity->location)))
+        if (info.sessionId.empty() || !_MatchesNativeAgentSnapshotForControl(control, info, _nativeAgentStatusSnapshotReceiverGeneration))
         {
             return;
         }
@@ -13495,7 +13576,10 @@ namespace winrt::TerminalApp::implementation
         }
         if (!location.empty())
         {
-            manager->RetainQualifiedNativeAgentIdentity(control.ContentId(), identity->modeEpoch, info.sessionId, location);
+            const auto manager = winrt::get_self<ContentManager>(_manager);
+            // Commit against the epoch that was validated, never a later
+            // observation sampled after the snapshot/lifetime check.
+            manager->RetainQualifiedNativeAgentIdentity(control.ContentId(), *info.modeEpoch, info.sessionId, location);
         }
     }
 
@@ -13694,6 +13778,7 @@ namespace winrt::TerminalApp::implementation
                 result.canonicalAttention = canonical->status == "Attention";
                 result.connectionError = result.connectionError || canonical->canonicalError;
                 result.canonicalWorking = canonical->canonicalWorking;
+                result.canonicalIdle = canonical->status == "Idle" && !canonical->launchMetadata;
                 result.inputMessage = winrt::to_hstring(canonical->inputMessage);
             }
         }
@@ -13773,10 +13858,11 @@ namespace winrt::TerminalApp::implementation
     };
 
     static winrt::hstring _ProgramStatusDetails(const Json::Value& snapshot,
-                                              const ::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus& status,
-                                              const ProgramStatusDetailsSurface surface)
+                                                const ::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus& status,
+                                                const ProgramStatusDetailsSurface surface,
+                                                const ::Microsoft::Terminal::ProgramStatusPresentation::Summary* hover = nullptr)
     {
-        using Category = ::Microsoft::Terminal::ProgramStatusPresentation::Category;
+        using namespace ::Microsoft::Terminal::ProgramStatusPresentation;
         const auto showSourceLabels = surface == ProgramStatusDetailsSurface::PaneList;
         std::wstring details;
         if (showSourceLabels && (status.canonicalInput || status.canonicalWorking))
@@ -13798,7 +13884,7 @@ namespace winrt::TerminalApp::implementation
             }
             details.append(L"OSC 7501:");
         }
-        else if (status.canonicalInput && !status.inputMessage.empty())
+        else if (status.canonicalInput && !status.inputMessage.empty() && (!hover || hover->source != DescriptionSource::InputMessage))
         {
             details.append(L"\u2068");
             details.append(::Microsoft::Terminal::ProgramStatusPresentation::DisplayText(status.inputMessage));
@@ -13829,6 +13915,17 @@ namespace winrt::TerminalApp::implementation
                                       state == "done"    ? Category::Done :
                                       state == "error"   ? Category::Error :
                                                            Category::Idle;
+                // The vertical summary and records come from the same single-pane snapshot.
+                const auto selected = hover && hover->representsTask && !archived && record["id"] == snapshot["task_id"];
+                const auto omitMessage = selected && hover->source == DescriptionSource::Message;
+                const auto omitTitle = (selected && hover->source == DescriptionSource::Title) ||
+                                       (hover && !record["message"].asString().empty() &&
+                                        SameDisplayText(winrt::to_hstring(record["title"].asString()), winrt::to_hstring(record["message"].asString())));
+                auto hasText = showSourceLabels || (showResult && !selected);
+                if (!hasText && (omitTitle || record["title"].asString().empty()) && (omitMessage || record["message"].asString().empty()))
+                {
+                    continue;
+                }
                 if (!details.empty())
                 {
                     details.append(L"\n");
@@ -13844,7 +13941,6 @@ namespace winrt::TerminalApp::implementation
                     details.append(RS_(L"ProgramStatusPreviousResult"));
                     details.append(L" - ");
                 }
-                auto hasText = showSourceLabels || showResult;
                 if (hasText)
                 {
                     details.append(_ProgramStatusLabel(category));
@@ -13855,7 +13951,9 @@ namespace winrt::TerminalApp::implementation
                 }
                 for (const auto* field : { "app", "title", "kind", "message" })
                 {
-                    if (!showSourceLabels && (std::string_view{ field } == "app" || std::string_view{ field } == "kind"))
+                    const std::string_view name{ field };
+                    if ((!showSourceLabels && (name == "app" || name == "kind")) ||
+                        (omitTitle && name == "title") || (omitMessage && name == "message"))
                     {
                         continue;
                     }
@@ -13886,6 +13984,10 @@ namespace winrt::TerminalApp::implementation
         using namespace ::Microsoft::Terminal::ProgramStatusPresentation;
         std::vector<PaneStatus> panes;
         std::vector<std::pair<uint32_t, TermControl>> controls;
+        auto visible = tab.GetVisiblePaneSnapshot();
+        std::erase_if(visible, [](const auto& pane) { return pane.IsAgentPane; });
+        std::vector<PaneStatus> splitStatuses;
+        std::optional<Tab::VerticalProgramHover> hover;
         std::wstring details;
         if (const auto root = tab.GetRootPane())
         {
@@ -13894,8 +13996,24 @@ namespace winrt::TerminalApp::implementation
                 {
                     const auto snapshot = _ReadProgramStatus(control);
                     auto status = _ProgramPaneStatus(snapshot, control);
+                    const auto contentId = pane->ContentId().value();
+                    if (visible.size() == 1 && visible.front().ContentId == contentId)
+                    {
+                        const auto single = Reduce(std::span{ &status, 1 });
+                        if (single.category != Category::None)
+                        {
+                            hover.emplace();
+                            hover->summary = _ProgramSummaryText(single);
+                            hover->paneTitle = control.Title();
+                            hover->details = _ProgramStatusDetails(snapshot, status, ProgramStatusDetailsSurface::TabHover, &single);
+                        }
+                    }
+                    else if (visible.size() > 1 && std::ranges::find(visible, contentId, &Tab::VisiblePaneSnapshot::ContentId) != visible.end())
+                    {
+                        splitStatuses.push_back(status);
+                    }
                     panes.push_back(status);
-                    controls.emplace_back(pane->ContentId().value(), control);
+                    controls.emplace_back(contentId, control);
                     if (status.observed && details.size() < 32768)
                     {
                         const auto paneDetails = _ProgramStatusDetails(snapshot, status, ProgramStatusDetailsSurface::TabHover);
@@ -13919,6 +14037,15 @@ namespace winrt::TerminalApp::implementation
             });
         }
         const auto summary = std::any_of(panes.begin(), panes.end(), [](const auto& pane) { return pane.observed; }) ? Reduce(panes) : Summary{};
+        if (visible.size() > 1)
+        {
+            hover.emplace().summary = winrt::hstring{ FormatPaneCounts(splitStatuses, _ProgramStatusLabel) };
+        }
+        else if (!hover && summary.category != Category::None)
+        {
+            // A hidden or auxiliary pane may still contribute to the permanent header.
+            hover.emplace();
+        }
         auto text = _ProgramSummaryText(summary);
         std::vector<Pane::TaskbarStateWithContentId> states;
         for (size_t i = 0; i < panes.size(); ++i)
@@ -13951,7 +14078,7 @@ namespace winrt::TerminalApp::implementation
                 .StatusOnly = state == 2 || state == 4,
             });
         }
-        tab.SetProgramStatusPresentation(text, winrt::hstring{ details }, std::move(states), StatusId(summary.category), _tabStrip.RichTabAgentStatusVisible());
+        tab.SetProgramStatusPresentation(text, winrt::hstring{ details }, std::move(states), StatusId(summary.category), _tabStrip.RichTabAgentStatusVisible(), std::move(hover));
     }
 
     void TerminalPage::_PublishNativeAgentObservation(const TermControl& control, const std::string_view kind, const bool reset, const std::optional<uint64_t> progressState, const bool birthBeforeReset, Json::Value* const promptContext, const uint64_t promptProgressReceipt)
@@ -14546,7 +14673,8 @@ namespace winrt::TerminalApp::implementation
         {
             if (const auto tab = _GetTabImpl(runtimeTab))
             {
-                const auto focusedControl = tab->IsFocused() ? tab->GetActiveTerminalControl() : nullptr;
+                const auto activeControl = tab->GetActiveTerminalControl();
+                const auto focusedControl = _CanAcknowledgePaneActivity(*tab, activeControl) ? activeControl : nullptr;
                 if (const auto root = tab->GetRootPane())
                 {
                     root->WalkTree([&](const auto& pane) {
@@ -14626,26 +14754,31 @@ namespace winrt::TerminalApp::implementation
         tab.SetUnreadAgentActivity(unread, needsAttention);
     }
 
+    bool TerminalPage::_CanAcknowledgePaneActivity(const Tab& tab, const TermControl& control) const
+    {
+        return tab.Content() && tab.IsFocused() &&
+               _selectedTabItem() == tab.TabViewItem() &&
+               control && control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned &&
+               tab.GetActiveTerminalControl() == control;
+    }
+
     void TerminalPage::_ReadFocusedPaneAgentActivity(Tab& tab)
     {
-        if (_GetTabIndex(tab) && tab.Content() && tab.IsFocused())
+        if (const auto control = tab.GetActiveTerminalControl();
+            _GetTabIndex(tab) && _CanAcknowledgePaneActivity(tab, control))
         {
-            if (const auto control = tab.GetActiveTerminalControl();
-                control && control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned)
+            if constexpr (Feature_ProgramStatusProtocol::IsEnabled())
             {
-                if constexpr (Feature_ProgramStatusProtocol::IsEnabled())
+                if (control.Connection())
                 {
-                    if (control.Connection())
+                    const auto snapshot = _ReadProgramStatus(control);
+                    if (snapshot["revision"].isUInt64())
                     {
-                        const auto snapshot = _ReadProgramStatus(control);
-                        if (snapshot["revision"].isUInt64())
-                        {
-                            control.AcknowledgeProgramStatus(snapshot["revision"].asUInt64());
-                        }
+                        control.AcknowledgeProgramStatus(snapshot["revision"].asUInt64());
                     }
                 }
-                winrt::get_self<ContentManager>(_manager)->MarkAgentCompletionRead(control.ContentId());
             }
+            winrt::get_self<ContentManager>(_manager)->MarkAgentCompletionRead(control.ContentId());
         }
     }
 
@@ -15177,6 +15310,10 @@ namespace winrt::TerminalApp::implementation
                                 if (const auto control = pane->GetTerminalControl())
                                 {
                                     page->_PreserveNativeAgentIdentity(control);
+                                    if (receiverMatches)
+                                    {
+                                        page->_ProjectNativeAgentAdvisoryHistory(control, receiverGeneration);
+                                    }
                                     page->_AttachOrUpdateRichTabControl(control);
                                     page->_UpdateRichTabFirstPartyFields(control);
                                 }
@@ -15582,10 +15719,7 @@ namespace winrt::TerminalApp::implementation
                                     break;
                                 }
                             }
-                            if (ownerTab &&
-                                ownerTab->IsFocused() &&
-                                control.TransferState() == Microsoft::Terminal::Control::ContentTransferState::Owned &&
-                                ownerTab->GetActiveTerminalControl() == control)
+                            if (ownerTab && page->_CanAcknowledgePaneActivity(*ownerTab, control))
                             {
                                 const auto snapshot = _ReadProgramStatus(control);
                                 if (snapshot["revision"].isUInt64() &&
@@ -15716,6 +15850,12 @@ namespace winrt::TerminalApp::implementation
 
             term.VtSequenceReceived(
                 [weakThis = get_weak(), weakTerm, publication](auto&&, const winrt::hstring& seq) {
+                    if (std::wstring_view{ seq }.starts_with(L"osc:7577;"))
+                    {
+                        // Already applied synchronously by the content-owned
+                        // receiver. Never queue or broadcast private reports.
+                        return;
+                    }
                     if (publication && !publication->load(std::memory_order_acquire))
                     {
                         return;
@@ -16461,7 +16601,7 @@ namespace winrt::TerminalApp::implementation
         auto actions = tab->BuildStartupActions(BuildStartupKind::Persist, !elevated);
         if (!elevated)
         {
-            _StampAgentResumeCommandlines(actions);
+            _StampAgentResumeCommandlines(actions, tab->GetRootPane());
         }
         return actions;
     }
@@ -18109,7 +18249,14 @@ namespace winrt::TerminalApp::implementation
             return false;
         }
 
-        _UnZoomIfNeeded();
+        if (activeTab->IsZoomed())
+        {
+            if (activeTab == _GetFocusedTabImpl())
+            {
+                _tabContent.Children().Clear();
+            }
+            activeTab->ExitZoom();
+        }
         if (_receivingContentTransfer)
         {
             const auto control = newPane->GetTerminalControl();
@@ -19617,7 +19764,7 @@ namespace winrt::TerminalApp::implementation
                 _ForgetPaneAgentIdentity(*oldPaneSessionId);
             }
         }
-        manager->RestartNativeAgentConnectionTracking(termControl.ContentId());
+        manager->RestartNativeAgentConnectionTracking(termControl.ContentId(), connection);
         // Reset the terminal's VT state before attaching the new connection.
         // The previous client may have left dirty modes (e.g., bracketed
         // paste, mouse tracking, alternate buffer, kitty keyboard) that

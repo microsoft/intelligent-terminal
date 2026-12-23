@@ -234,6 +234,7 @@ impl App {
     ) -> DirectProposalEvaluation {
         use crate::agent_tools::action_proposal::schema::{
             build_recommendation_set, parse_mcp_action_payload, parse_proposal_payload,
+            ProposalError,
         };
 
         if !self.session_to_tab.contains_key(session_id) {
@@ -289,21 +290,38 @@ impl App {
             Ok(wire) => wire,
             Err(error) => return DirectProposalEvaluation::Rejected(error),
         };
-        let configured_delegate_id = self
+        let configured_delegate = self
             .delegate_agents
             .as_ref()
             .and_then(|shared| shared.lock().ok())
-            .and_then(|guard| guard.first().map(|runtime| runtime.id.clone()));
-        let recommendations = match build_recommendation_set(
+            .and_then(|guard| guard.first().cloned());
+        let mut recommendations = match build_recommendation_set(
             &wire,
             is_autofix,
-            configured_delegate_id.as_deref(),
+            configured_delegate
+                .as_ref()
+                .map(|runtime| runtime.id.as_str()),
             active_target,
             self.pane_id.as_deref(),
         ) {
             Ok(set) => set,
             Err(error) => return DirectProposalEvaluation::Rejected(error),
         };
+
+        let delegate = match crate::coordinator::prepare_delegate_prompts(
+            &mut recommendations,
+            configured_delegate,
+        ) {
+            Ok(delegate) => delegate,
+            Err(error) => {
+                return DirectProposalEvaluation::Rejected(ProposalError::Malformed(
+                    error.to_string(),
+                ))
+            }
+        };
+        if let Some(prompt) = self.session_tab_mut(session_id).turn.prompt_mut() {
+            prompt.context.delegate = delegate.map(Box::new);
+        }
 
         self.session_tab_mut(session_id)
             .pending_terminal_action_proposal = Some(PendingTerminalActionProposal {
@@ -547,19 +565,15 @@ impl App {
         // target the same ordered source of truth.
         let surfaced_commit = match &self.session_tab(session_id).turn {
             TurnState::Surfaced {
-                outcome: TurnOutcome::Recommendation(recommendations),
+                outcome: TurnOutcome::Recommendation(_),
                 end_pending: true,
                 ..
-            } => Some((
-                format_recommendations_for_chat(recommendations, None),
-                None,
-                true,
-            )),
+            } => Some((None, None, true)),
             TurnState::Surfaced {
                 outcome: TurnOutcome::ResolvedRecommendation { summary },
                 end_pending: true,
                 ..
-            } => Some((summary.clone(), None, false)),
+            } => Some((Some(summary.clone()), None, false)),
             TurnState::Surfaced {
                 end_pending: true, ..
             } => {
@@ -657,7 +671,7 @@ impl App {
         let prompt = tab.turn.prompt().cloned().expect("prompt set");
         let details = tab.take_current_turn_details();
         if !details.is_empty() {
-            tab.completed_turns.push(CompletedTurn {
+            tab.push_completed_turn(CompletedTurn {
                 prompt: t!("chat.autofix_prompt_label").into_owned(),
                 details,
                 expanded: true,
@@ -686,7 +700,7 @@ impl App {
         let tab = self.session_tab_mut(session_id);
         let prompt = tab.turn.prompt().cloned().expect("prompt set");
         let details = tab.take_current_turn_details();
-        tab.completed_turns.push(CompletedTurn {
+        tab.push_completed_turn(CompletedTurn {
             prompt: prompt.text.clone(),
             details,
             expanded: true,
@@ -703,7 +717,7 @@ impl App {
     fn turn_commit_recommendation_history(
         &mut self,
         session_id: &str,
-        summary: String,
+        summary: Option<String>,
         trailing_marker: Option<String>,
     ) {
         let tab = self.session_tab_mut(session_id);
@@ -714,8 +728,11 @@ impl App {
             prompt.text
         };
         let mut details = tab.take_current_turn_details();
-        details.push(ChatMessage::Agent(summary));
-        tab.completed_turns.push(CompletedTurn {
+        // Unresolved choices remain transient; history records only resolution.
+        if let Some(summary) = summary {
+            details.push(ChatMessage::Agent(summary));
+        }
+        tab.push_completed_turn(CompletedTurn {
             prompt: prompt_label,
             details,
             expanded: true,
@@ -766,7 +783,7 @@ impl App {
         };
         let tab = self.session_tab(session_id);
         let TurnState::Surfaced {
-            outcome: TurnOutcome::Recommendation(recommendations),
+            outcome: TurnOutcome::Recommendation(_),
             prompt,
             ..
         } = &tab.turn
@@ -774,7 +791,6 @@ impl App {
             return;
         };
         let prompt_id = prompt.id;
-        let recommendation_summary = format_recommendations_for_chat(recommendations, None);
         let direct_proposal_id = self
             .session_tab(session_id)
             .active_direct_proposal_id
@@ -874,15 +890,11 @@ impl App {
                 summary: executed_summary,
             }
         } else {
-            // AgentMessageEnd already committed the recommendation list while
-            // the card was visible. Replace it with only the selected action.
-            if let Some((index, last)) = tab.completed_turns.iter_mut().enumerate().next_back() {
-                if let Some(ChatMessage::Agent(text)) = last.details.last_mut() {
-                    if text == &recommendation_summary {
-                        *text = executed_summary;
-                        tab.agent_markdown.borrow_mut().invalidate(index);
-                    }
-                }
+            // AgentMessageEnd committed prose/tools, not unresolved choices.
+            let index = tab.completed_turns.len().saturating_sub(1);
+            if let Some(last) = tab.completed_turns.last_mut() {
+                last.details.push(ChatMessage::Agent(executed_summary));
+                tab.agent_markdown.borrow_mut().invalidate(index);
                 last.trailing_marker = None;
                 tab.invalidate_completed_turn_height(index);
             }
@@ -1059,12 +1071,9 @@ impl App {
                 outcome: TurnOutcome::Recommendation(recommendations),
                 end_pending: false,
                 ..
-            } => Some((
-                format_recommendations_for_chat(recommendations, None),
-                format_recommendations_for_chat(
-                    recommendations,
-                    user_cancelled.then_some(canceled_marker.as_str()),
-                ),
+            } => Some(format_recommendations_for_chat(
+                recommendations,
+                user_cancelled.then_some(canceled_marker.as_str()),
             )),
             _ => None,
         };
@@ -1073,20 +1082,17 @@ impl App {
             if let Some(summary) = summary {
                 details.push(ChatMessage::Agent(summary));
             }
-            tab.completed_turns.push(CompletedTurn {
+            tab.push_completed_turn(CompletedTurn {
                 prompt: prompt_label,
                 details,
                 expanded: true,
                 trailing_marker,
             });
-        } else if let Some((summary, canceled_summary)) = canceled_card_summary {
-            if let Some((index, last)) = tab.completed_turns.iter_mut().enumerate().next_back() {
-                if let Some(ChatMessage::Agent(text)) = last.details.last_mut() {
-                    if text == &summary {
-                        *text = canceled_summary;
-                        tab.agent_markdown.borrow_mut().invalidate(index);
-                    }
-                }
+        } else if let Some(canceled_summary) = canceled_card_summary {
+            let index = tab.completed_turns.len().saturating_sub(1);
+            if let Some(last) = tab.completed_turns.last_mut() {
+                last.details.push(ChatMessage::Agent(canceled_summary));
+                tab.agent_markdown.borrow_mut().invalidate(index);
                 last.trailing_marker = None;
                 tab.invalidate_completed_turn_height(index);
             }
@@ -1323,7 +1329,7 @@ impl App {
             // clicks the Suggested pill they came here specifically to
             // read the explanation, so showing the collapsed preview
             // would force a second click.
-            tab.completed_turns.push(CompletedTurn {
+            tab.push_completed_turn(CompletedTurn {
                 prompt: turn_prompt_label,
                 details,
                 expanded: true,

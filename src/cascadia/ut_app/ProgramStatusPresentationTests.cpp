@@ -24,7 +24,52 @@ namespace TerminalAppUnitTests
         TEST_METHOD(HookAndProgramArrivalOrderPreservesIndependentFacts);
         TEST_METHOD(AcknowledgedCurrentErrorRemainsVisibleUntilReplaced);
         TEST_METHOD(CurrentChildErrorSurvivesAnIdleRootWithoutOverridingWork);
+        TEST_METHOD(VerticalHoverCountsReportedPanesNotTasks);
+        TEST_METHOD(VerticalHoverTracksTheDescriptionSource);
     };
+
+    void ProgramStatusPresentationTests::VerticalHoverCountsReportedPanesNotTasks()
+    {
+        const auto label = [](Category category) -> std::wstring_view {
+            switch (category)
+            {
+            case Category::Working:
+                return L"Working";
+            case Category::Error:
+                return L"Error";
+            case Category::Idle:
+                return L"Idle";
+            default:
+                return L"Waiting";
+            }
+        };
+        std::vector<PaneStatus> panes{ {}, { .observed = true } };
+        VERIFY_IS_TRUE(FormatPaneCounts(panes, label).empty());
+        panes.push_back({ .observed = true, .taskState = "idle" });
+        panes.push_back({ .canonicalIdle = true });
+        panes.push_back({ .connectionError = true });
+        panes.push_back({ .observed = true, .working = 3, .blocked = 1 });
+        panes.push_back({ .canonicalInput = true, .canonicalWorking = true });
+        panes.push_back({ .canonicalWorking = true });
+        panes.push_back({ .observed = true, .working = 2, .unseenError = 1 });
+        VERIFY_ARE_EQUAL(std::wstring{ L"2 Working \u00b7 2 Waiting \u00b7 1 Error \u00b7 2 Idle" }, FormatPaneCounts(panes, label));
+    }
+
+    void ProgramStatusPresentationTests::VerticalHoverTracksTheDescriptionSource()
+    {
+        PaneStatus pane{ .observed = true, .working = 1, .taskState = "working", .title = L"Build", .message = L"Build" };
+        const auto reduce = [&]() { return Reduce(std::span{ &pane, 1 }); };
+        VERIFY_IS_TRUE(reduce().source == DescriptionSource::Message);
+        pane.message.clear();
+        VERIFY_IS_TRUE(reduce().source == DescriptionSource::Title);
+        pane.canonicalInput = true;
+        pane.inputMessage = L"Build";
+        VERIFY_IS_TRUE(reduce().source == DescriptionSource::InputMessage);
+        VERIFY_IS_TRUE(SameDisplayText(L" Build ", L"Build"));
+        VERIFY_IS_FALSE(SameDisplayText(L"Build", L"build"));
+        VERIFY_IS_FALSE(SameDisplayText(L"Build", L"Build!"));
+        VERIFY_IS_FALSE(SameDisplayText(L"Build logs", L"Build  logs"));
+    }
 
     void ProgramStatusPresentationTests::DescendantsAndUnseenResultsSurviveRootCompletion()
     {
