@@ -705,7 +705,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(RichTabMetadataFlyoutDismissalBehavior);
         TEST_METHOD(VerticalTabHistoryStatusText);
         TEST_METHOD(VerticalTabProgressPercentUsesLocaleFormatting);
-        TEST_METHOD(AgentContextDetailsPreserveDisplayText);
+        TEST_METHOD(AgentContextDetailsUseEligibleMetricsAndLocalizedText);
         TEST_METHOD(AgentBillingUsesLocaleCurrencyFormatting);
         TEST_METHOD(SessionRegistryStatusDeltaUpdatesCaches);
         TEST_METHOD(SessionRegistryAttentionBellUsesOrdinaryLifecycle);
@@ -14030,7 +14030,7 @@ namespace TerminalAppLocalTests
         });
     }
 
-    void TabTests::AgentContextDetailsPreserveDisplayText()
+    void TabTests::AgentContextDetailsUseEligibleMetricsAndLocalizedText()
     {
         TestOnUIThread([&]() {
             using namespace ::TerminalApp::AgentUsage;
@@ -14048,6 +14048,11 @@ namespace TerminalAppLocalTests
             verify(L"25%");
             items.front().reportedPercent = 40;
             verify(L"40%");
+
+            items.front().displayKind = DisplayKind::Other;
+            const auto display = BuildPrimaryDisplay(items, L"jetons", true, L"Contexte", L"fr-FR");
+            VERIFY_IS_FALSE(display.visible);
+            VERIFY_IS_TRUE(display.items.empty());
         });
     }
 

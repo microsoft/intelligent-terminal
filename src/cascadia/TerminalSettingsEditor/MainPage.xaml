@@ -308,7 +308,6 @@
                     <Button x:Name="SaveButton"
                             x:Uid="Settings_SaveSettingsButton"
                             Click="SaveButton_Click"
-                            IsTabStop="False"
                             Style="{StaticResource AccentButtonStyle}" />
                     <Button x:Name="ResetButton"
                             x:Uid="Settings_ResetSettingsButton"

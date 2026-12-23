@@ -512,7 +512,7 @@ namespace TerminalApp::AgentUsage
             tokensUnit,
             contextWindowLabel,
             languageTag);
-        const auto visible = !items.empty();
+        const auto visible = !displayItems.empty();
         return PrimaryDisplay{
             .items = std::move(displayItems),
             .visible = visible,

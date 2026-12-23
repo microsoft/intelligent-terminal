@@ -38,7 +38,7 @@
                                   AutomationProperties.LabeledBy="{Binding ElementName=CheckingForUpdatesLabel}"
                                   IsActive="True"
                                   IsIndeterminate="True"
-                                  IsTabStop="True" />
+                                  IsTabStop="False" />
                 <TextBlock x:Name="CheckingForUpdatesLabel"
                            x:Uid="AboutDialog_CheckingForUpdatesLabel" />
             </StackPanel>
