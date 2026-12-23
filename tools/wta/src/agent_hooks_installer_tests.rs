@@ -440,7 +440,11 @@ fn antigravity_install_repairs_owned_local_install_registration() {
     let config_path = fixture_home.join(".gemini/config/config.json");
     let config_before = fs::read(&config_path).unwrap();
 
-    let status = status_for(CliKind::Antigravity, Some(&fixture_home));
+    let status = status_for(
+        CliKind::Antigravity,
+        Some(&fixture_home),
+        ProbeMode::Interactive,
+    );
     assert!(status.marketplace_registered);
     assert!(!status.plugin_installed);
     let mut calls = 0;
@@ -465,7 +469,11 @@ fn antigravity_install_repairs_owned_local_install_registration() {
         },
     )
     .unwrap();
-    let repaired = status_for(CliKind::Antigravity, Some(&fixture_home));
+    let repaired = status_for(
+        CliKind::Antigravity,
+        Some(&fixture_home),
+        ProbeMode::Interactive,
+    );
     assert!(repaired.plugin_installed && repaired.plugin_enabled);
     assert_eq!(
         repaired.installed_version,
@@ -687,7 +695,7 @@ fn antigravity_hooks_report_native_import_enablement_and_partial_state() {
     assert!(CliKind::ALL.contains(&cli));
     let home = antigravity_test_home("status");
     let plugin = write_antigravity_test_install(&home);
-    let status = status_for(cli, Some(&home));
+    let status = status_for(cli, Some(&home), ProbeMode::Interactive);
     assert!(status.marketplace_registered && status.marketplace_path_valid);
     assert!(status.plugin_installed && status.plugin_enabled);
     assert_eq!(status.installed_version.as_deref(), Some("0.1.1"));
@@ -702,9 +710,9 @@ fn antigravity_hooks_report_native_import_enablement_and_partial_state() {
         r#"{"plugins":{"wt-agent-hooks":{"enabled":false}}}"#,
     )
     .unwrap();
-    assert!(!status_for(cli, Some(&home)).plugin_enabled);
+    assert!(!status_for(cli, Some(&home), ProbeMode::Interactive).plugin_enabled);
     fs::remove_file(plugin.join("hooks.json")).unwrap();
-    let mut partial = status_for(cli, Some(&home));
+    let mut partial = status_for(cli, Some(&home), ProbeMode::Interactive);
     assert!(partial.marketplace_registered);
     assert!(!partial.plugin_installed);
     partial.binary_on_path = true;
@@ -3211,7 +3219,7 @@ fn install_action(status: &CliStatus) -> InstallAction {
     decide_install_action(CliKind::Copilot, status, None)
 }
 
-fn installed_status(name: &'static str) -> CliStatus {
+pub(super) fn installed_status(name: &'static str) -> CliStatus {
     CliStatus {
         name,
         binary_on_path: true,
@@ -4709,7 +4717,7 @@ fn read_version_field_parses_plugin_json() {
 fn codex_status_falls_back_when_binary_missing() {
     let tmp_root = unique_dir("codex_status_fallback");
     std::fs::create_dir_all(&tmp_root).unwrap();
-    let s = codex_status(false, None, Some(&tmp_root));
+    let s = codex_status(false, None, Some(&tmp_root), ProbeMode::Interactive);
     assert_eq!(s.name, "codex");
     assert!(!s.binary_on_path);
     assert_eq!(s.detection_fallback, Some("fs"));

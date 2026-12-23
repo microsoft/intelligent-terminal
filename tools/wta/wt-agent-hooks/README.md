@@ -65,8 +65,17 @@ The first-run setup installs hooks for the agent selected in FRE. Afterward,
 automatic reconciliation runs when session management is enabled at
 `wta-master` startup, when the setting changes from off to on, and when the
 selected built-in agent changes. Manual repair remains available through
-`wta hooks install`. All automatic paths end up in
-`agent_hooks_installer::reconcile_agent_hooks()`, which dispatches per CLI:
+`wta hooks install`. All paths use the same locked install/upgrade planner.
+
+To limit startup memory, the master runs plugin and marketplace queries
+sequentially. It can skip them for up to 24 hours after a successful CLI
+verification of a live Copilot installation or a supported Claude, Codex or
+Gemini installation. Each provider has a separate, package-local cache stamp
+based on the launcher, WTA, hook bundle, configuration and installed files.
+An expired stamp, missing file, changed registration or unsupported layout
+requires fresh verification. Failed checks and filesystem fallbacks never
+produce stamps. OpenCode still probes its API version; Antigravity checks its
+local files. Manual status and repair commands bypass the startup cache.
 
 ```
            wta hooks install
