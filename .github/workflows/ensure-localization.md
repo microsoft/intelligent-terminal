@@ -99,6 +99,16 @@ on:
 
         type: string
 
+      ci_run_id:
+        description: 'Authoritative PR CI run ID'
+        required: true
+        type: string
+
+      ci_run_attempt:
+        description: 'Successful PR CI attempt'
+        required: true
+        type: string
+
 permissions:
 
   contents: read
@@ -152,6 +162,7 @@ tools:
 
 jobs:
   prepare:
+    if: github.ref_name == github.event.repository.default_branch && github.sha == github.workflow_sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -199,6 +210,11 @@ jobs:
 
   agent:
     needs: [prepare]
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      copilot-requests: write
 
   safe_outputs:
     if: needs.agent.result == 'success'
@@ -243,6 +259,39 @@ safe-outputs:
     fallback-as-pull-request: false
 
 pre-agent-steps:
+  - name: Check out CI admission policy separately from candidate resources
+    uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+    with:
+      ref: ${{ github.workflow_sha }}
+      path: .localization-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      sparse-checkout: |
+        .github/skills/pr-security/scripts
+        .github/workflows/shared
+      persist-credentials: false
+  - name: Revalidate the CI attempt before allowing inference
+    uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+    with:
+      script: |
+        const { pathToFileURL } = require('node:url');
+        const { rmSync } = require('node:fs');
+        const policy = `${process.env.GITHUB_WORKSPACE}/.localization-ci-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`;
+        const { admitSourceReview } = await import(pathToFileURL(`${policy}/.github/workflows/shared/pr-ci-admission.mjs`));
+        const input = context.payload.inputs;
+        const pull = { number: Number(input.pr_number),
+          head: { sha: input.expected_head_sha, ref: input.head_ref }, base: { sha: input.expected_base_sha } };
+        const source = { id: Number(input.ci_run_id), run_attempt: Number(input.ci_run_attempt),
+          head_sha: input.expected_head_sha, head_branch: input.head_ref };
+        const admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA, { pull, source });
+        if (!admitted)
+          throw Error('Localization requires successful PR CI for the live PR head and admitted attempt.');
+        const aw = JSON.parse(input.aw_context || '{}');
+        const repo = `${context.repo.owner}/${context.repo.repo}`;
+        if (input.repo !== repo || input.head_repo !== repo || input.base_ref !== admitted.pr.base.ref ||
+            aw.item_type !== 'pull_request' || aw.item_number !== pull.number || aw.repo !== repo ||
+            aw.head_sha !== pull.head.sha || aw.base_sha !== pull.base.sha ||
+            aw.comparison_base_sha !== input.comparison_base_sha)
+          throw Error('Localization dispatch context differs from the admitted PR.');
+        rmSync(policy, { recursive: true, force: true });
   - name: Fetch prior localization review as evidence
     if: github.event.inputs.review_mode == 'delta'
     uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3

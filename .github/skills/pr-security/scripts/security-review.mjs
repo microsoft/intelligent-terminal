@@ -1087,6 +1087,14 @@ export function validateCiFreshness(run, runs) {
   }
 }
 
+export function ciPredatesPullChange(run, timeline) {
+  const startsAt = Date.parse(run.created_at);
+  if (!Number.isFinite(startsAt) || !Array.isArray(timeline)) fail('CI admission requires PR lifecycle history');
+  return timeline.some(event => [
+    'reopened', 'ready_for_review', 'head_ref_force_pushed', 'base_ref_changed', 'base_ref_force_pushed',
+  ].includes(event.event) && Date.parse(event.created_at) > startsAt);
+}
+
 export function validateCiArtifact(artifacts, run, name) {
   const matches = artifacts.filter(item => item.name === name);
   if (matches.length !== 1 || matches[0].expired !== false ||
@@ -1125,7 +1133,8 @@ export function verifyCiSecurity({ environment = process.env, request, artifactN
   const collect = (endpoint, key) => {
     const items = [];
     for (let page = 1; page <= 20; page++) {
-      const batch = api(`${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=100&page=${page}`)[key];
+      const response = api(`${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+      const batch = key ? response[key] : response;
       if (!Array.isArray(batch)) fail('invalid CI API list');
       items.push(...batch);
       if (batch.length < 100) return items;
@@ -1141,11 +1150,11 @@ export function verifyCiSecurity({ environment = process.env, request, artifactN
   validateCiDefinition(api(`git/trees/${identity.headSha}?recursive=1`),
     api(`git/trees/${comparison.merge_base_commit.sha}?recursive=1`));
   validateCiPull(api(`pulls/${identity.prNumber}`), run, identity);
-  if (artifactNames) {
-    // Other CI consumers reuse this identity boundary, not the security report schema.
-    validateCiFreshness(run, collect(
-      `actions/workflows/${workflow.id}/runs?event=pull_request&head_sha=${identity.headSha}`, 'workflow_runs'));
-  }
+  // Reopening, force-pushing back to an old head, or rerunning the same head
+  // must not allow the earlier successful run to admit any native consumer.
+  validateCiFreshness(run, collect(
+    `actions/workflows/${workflow.id}/runs?event=pull_request&head_sha=${identity.headSha}`, 'workflow_runs'));
+  if (ciPredatesPullChange(run, collect(`issues/${identity.prNumber}/timeline`))) fail('CI predates a PR lifecycle change');
   let producer;
   if (producerJob !== undefined) {
     if (typeof producerJob !== 'string' || !producerJob || !artifactNames) fail('CI producer selection is invalid');

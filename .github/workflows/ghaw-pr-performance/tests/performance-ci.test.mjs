@@ -9,7 +9,8 @@ import { CI_DEFINITION_PATHS } from '../../../skills/pr-security/scripts/securit
 function fixture() {
     const head = 'a'.repeat(40), base = 'b'.repeat(40), trusted = 'c'.repeat(40), merge = 'd'.repeat(40);
     const repository = { id: 1, full_name: 'owner/repo', default_branch: 'main' };
-    const run = { id: 99, run_attempt: 2, workflow_id: 3, repository, head_repository: repository,
+    const run = { id: 99, run_attempt: 2, run_number: 4, created_at: '2026-12-01T10:00:00Z',
+        workflow_id: 3, repository, head_repository: repository,
         path: '.github/workflows/pr-ci.yml', name: 'PR CI', event: 'pull_request',
         head_sha: head, head_branch: 'topic', status: 'completed', conclusion: 'success' };
     run.referenced_workflows = [{ path: 'owner/repo/.github/workflows/pr-ci-native.yml@refs/pull/42/merge', sha: merge }];
@@ -37,6 +38,8 @@ function fixture() {
         if (endpoint === `git/commits/${merge}`) return commit;
         if (endpoint.startsWith('actions/runs/99/jobs?')) return { jobs };
         if (endpoint === 'pulls/42') return pr;
+        if (endpoint.startsWith('actions/workflows/3/runs?')) return { workflow_runs: [run] };
+        if (endpoint.startsWith('issues/42/timeline?')) return [];
         if (endpoint.startsWith('actions/runs/99/artifacts?')) return { artifacts };
         throw Error(`Unexpected API request: ${endpoint}`);
     };

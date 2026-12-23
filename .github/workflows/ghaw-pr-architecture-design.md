@@ -3,11 +3,12 @@ name: Architecture and Design Review
 description: 'Read-only source-backed design review for materially sized same-repository PRs.'
 
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows: ['PR CI']
+    types: [completed]
   roles: [admin, maintainer, write]
 
-if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id
+if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.repository_id
 
 permissions:
   contents: read
@@ -50,10 +51,11 @@ sandbox:
 jobs:
   prepare:
     needs: []
-    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.repository_id
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
@@ -62,6 +64,9 @@ jobs:
       mode: ${{ steps.gate.outputs.mode }}
       review_base_sha: ${{ steps.gate.outputs.review_base_sha }}
       prior_comment_id: ${{ steps.gate.outputs.prior_comment_id }}
+      pull: ${{ steps.gate.outputs.pull }}
+      pr_number: ${{ steps.gate.outputs.pr_number }}
+      head: ${{ steps.gate.outputs.head }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,6 +83,11 @@ jobs:
             const { execFileSync } = require('node:child_process');
             const { pathToFileURL } = require('node:url');
             const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/workflows/`);
+            const { admitSourceReview } = await import(new URL('shared/pr-ci-admission.mjs', root));
+            const admission = await admitSourceReview(github, context, process.env.GITHUB_SHA);
+            if (!admission) return;
+            const { pr, run } = admission;
+            context.payload.pull_request = pr;
             const { prepareReview } = await import(new URL('ghaw-pr-architecture-design/scripts/architecture-design-review.mjs', root));
             const scope = await prepareReview(github, context);
             core.setOutput('admitted', String(scope.admitted));
@@ -85,9 +95,14 @@ jobs:
             await core.summary.addRaw('## Architecture and design · Admission\n\n' +
               (scope.admitted ? '**Eligible for source review; size alone is not a finding.**' :
                 '**Below size threshold: inference and publication skipped.** This is not a clean design assessment. AI review credits: 0.') +
-              `\n\n${scope.relevantLines} relevant added+deleted lines, ${scope.relevantFiles} files.`).write();
+              `\n\n${scope.relevantLines} relevant added+deleted lines, ${scope.relevantFiles} files. ` +
+              `PR CI run ${run.id}, attempt ${run.run_attempt}, succeeded for ${run.head_sha}.`).write();
             if (!scope.admitted) return;
-            const pr = context.payload.pull_request;
+            const snapshot = ({ sha, ref, repo }) => ({ sha, ref, repo: { id: repo.id, full_name: repo.full_name } });
+            core.setOutput('pull', JSON.stringify({ number: pr.number, state: pr.state, draft: pr.draft,
+              head: snapshot(pr.head), base: snapshot(pr.base) }));
+            core.setOutput('pr_number', String(pr.number));
+            core.setOutput('head', pr.head.sha);
             execFileSync('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
               'fetch', '--no-tags', '--no-recurse-submodules', 'origin', pr.head.sha], { timeout: 60000 });
             const { planReview } = await import(new URL('shared/incremental-review.mjs', root));
@@ -106,15 +121,24 @@ jobs:
           COMPARISON_BASE: ${{ needs.prepare.outputs.comparison_base }}
           REVIEW_BASE: ${{ needs.prepare.outputs.review_base_sha }}
           REVIEW_MODE: ${{ needs.prepare.outputs.mode }}
+          PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
+          REVIEW_HEAD: ${{ needs.prepare.outputs.head }}
         with:
           script: |
             core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE', process.env.COMPARISON_BASE);
             core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA', process.env.REVIEW_BASE);
             core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_MODE', process.env.REVIEW_MODE);
+            core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER', process.env.PR_NUMBER);
+            core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD', process.env.REVIEW_HEAD);
 
   agent:
     needs: [prepare]
     if: needs.prepare.outputs.admitted == 'true' && needs.prepare.outputs.mode != 'skip'
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      copilot-requests: write
     timeout-minutes: 35
 
   safe_outputs:
@@ -126,12 +150,24 @@ jobs:
       pull-requests: write
 
 pre-agent-steps:
+  - name: Recheck the admitted CI attempt before inference
+    uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+    env:
+      EXPECTED_PULL: ${{ needs.prepare.outputs.pull }}
+    with:
+      script: |
+        const { pathToFileURL } = require('node:url');
+        const { admitSourceReview } = await import(pathToFileURL(
+          `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-ci-admission.mjs`));
+        if (!await admitSourceReview(github, context, process.env.GITHUB_SHA,
+          { pull: JSON.parse(process.env.EXPECTED_PULL) }))
+          throw Error('Architecture requires successful PR CI for the live PR head and admitted attempt.');
   - name: Prepare the PR diff and source
     shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
       BASE: ${{ needs.prepare.outputs.review_base_sha }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      HEAD_SHA: ${{ needs.prepare.outputs.head }}
       PRIOR_COMMENT_ID: ${{ needs.prepare.outputs.prior_comment_id }}
     run: |
       set -euo pipefail
@@ -168,6 +204,7 @@ safe-outputs:
       env:
         COMPARISON_BASE: ${{ needs.prepare.outputs.comparison_base }}
         REVIEW_MODE: ${{ needs.prepare.outputs.mode }}
+        EXPECTED_PULL: ${{ needs.prepare.outputs.pull }}
       with:
         script: |
           const { readFileSync, writeFileSync } = require('node:fs');
@@ -183,7 +220,7 @@ safe-outputs:
           const { splitReviewReport, publishReviewThreads } = await import(new URL('shared/review-threads.mjs', root));
           const { summary, findings } = splitReviewReport(items[0].body);
           if (!summary.trim()) throw Error('Architecture review did not produce a complete report.');
-          const expected = context.payload.pull_request;
+          const expected = JSON.parse(process.env.EXPECTED_PULL);
           const workflow = 'ghaw-pr-architecture-design';
           const target = { ...context.repo, issue_number: expected.number };
           const comments = await github.paginate(github.rest.issues.listComments, { ...target, per_page: 100 });
@@ -208,7 +245,7 @@ safe-outputs:
             target: { ...context.repo, pull_number: expected.number },
             head: expected.head.sha, base: expected.base.sha });
   add-comment:
-    target: triggering
+    target: ${{ needs.prepare.outputs.pr_number }}
     max: 1
   noop:
     report-as-issue: false
@@ -226,16 +263,17 @@ safe-outputs:
 timeout-minutes: 25
 max-ai-credits: 500
 concurrency:
-  group: ghaw-pr-architecture-design-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ghaw-pr-architecture-design-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+  queue: max
 ---
 
 # Architecture and design review
 
 Use the imported reviewer and architecture-design-review skill.
-Review PR ${{ github.event.pull_request.number }} in ${{ github.repository }}:
+Review PR ${{ needs.prepare.outputs.pr_number }} in ${{ github.repository }}:
 comparison base `${{ needs.prepare.outputs.comparison_base }}`,
-reviewed head `${{ github.event.pull_request.head.sha }}`.
+reviewed head `${{ needs.prepare.outputs.head }}`.
 Review mode `${{ needs.prepare.outputs.mode }}`, review base
 `${{ needs.prepare.outputs.review_base_sha }}`. In delta mode read
 `/tmp/gh-aw/architecture-review/prior-review.md` before reconciling findings.

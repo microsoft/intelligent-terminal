@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,12 +8,29 @@ import test from 'node:test';
 
 const source = fs.readFileSync(new URL('../../ghaw-pr-architecture-design.md', import.meta.url), 'utf8');
 const compiled = fs.readFileSync(new URL('../../ghaw-pr-architecture-design.lock.yml', import.meta.url), 'utf8');
+const workspace = fileURLToPath(new URL('../../../../', import.meta.url));
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
 function job(text, name) {
     const block = text.match(new RegExp(`^  ${name}:\\r?\\n([\\s\\S]*?)(?=^  [\\w-]+:\\r?$|^\\S|(?![\\s\\S]))`, 'm'))?.[1];
     assert.ok(block, `Missing ${name} job`);
     return block;
+}
+
+function stepScript(step) {
+    const inline = step.match(/^ {10}script: (".*")\r?$/m);
+    if (inline) return JSON.parse(inline[1]);
+    const block = step.match(/^ {10}script: \|\r?\n((?: {12}[^\r\n]*(?:\r?\n|$))+)/m);
+    assert.ok(block, 'Missing compiled github-script body');
+    return block[1].replace(/^ {12}/gm, '').replaceAll('\r\n', '\n');
+}
+
+function bindPrepareOutputs(step, outputs) {
+    return Object.fromEntries([...step.matchAll(/^ {10}([A-Z_]+): \$\{\{ needs\.prepare\.outputs\.(\w+) \}\}\r?$/gm)]
+        .map(([, env, output]) => {
+            assert.ok(Object.hasOwn(outputs, output), `Missing fixture prepare output ${output}`);
+            return [env, outputs[output]];
+        }));
 }
 
 test('compiled dependency graph gates inference and detection before publication', () => {
@@ -34,7 +50,7 @@ test('compiled dependency graph gates inference and detection before publication
     assert.match(job(compiled, 'detection'), /needs\.agent\.result != 'skipped'/);
     const publisher = job(compiled, 'safe_outputs');
     assert.match(publisher, /runs-on: ubuntu-latest/);
-    for (const dependency of ['agent', 'detection'])
+    for (const dependency of ['agent', 'detection', 'prepare'])
         assert.match(publisher, new RegExp(`needs:[\\s\\S]*?- ${dependency}`));
     assert.doesNotMatch(publisher, /needs\.freshness/);
     const publishCondition = publisher.match(/^ {4}if: >\r?\n([\s\S]*?)(?=^ {4}\S)/m)?.[1].trim();
@@ -49,40 +65,47 @@ test('compiled dependency graph gates inference and detection before publication
     }
 });
 
-test('activation renders the admitted comparison base into the imported prompt', async () => {
-    const needs = { prepare: { outputs: { comparison_base: 'c'.repeat(40),
-        review_base_sha: 'b'.repeat(40), mode: 'delta' } } };
+test('activation binds the admitted PR identity and review range into the imported prompt', async () => {
+    const outputs = { comparison_base: 'c'.repeat(40), review_base_sha: 'b'.repeat(40),
+        mode: 'delta', pr_number: '42', head: 'a'.repeat(40) };
     const steps = job(compiled, 'activation').split(/^      - /m);
     const binding = steps.findIndex(step => step.startsWith('name: Bind admitted comparison base'));
     const rendering = steps.findIndex(step => step.startsWith('name: Interpolate variables'));
     assert.ok(binding > 0 && binding < rendering);
-    const expression = steps[binding].match(/COMPARISON_BASE: \$\{\{ (needs\.[\w.]+) \}\}/)?.[1];
-    assert.ok(expression);
-    const value = expression.split('.').slice(1).reduce((object, key) => object[key], needs);
-    const script = steps[binding].match(/script: \|\r?\n([\s\S]*)/)[1];
+    assert.ok(steps.slice(binding, rendering).some(step =>
+        step.includes('{{#runtime-import .github/workflows/ghaw-pr-architecture-design.md}}')));
     const environment = {};
-    await new AsyncFunction('core', 'process', script)(
+    await new AsyncFunction('core', 'process', stepScript(steps[binding]))(
         { exportVariable: (name, value) => { environment[name] = value; } },
-        { env: { COMPARISON_BASE: value, REVIEW_BASE: needs.prepare.outputs.review_base_sha,
-            REVIEW_MODE: needs.prepare.outputs.mode } });
-    const prompt = source.slice(source.lastIndexOf('\n---') + 4)
+        { env: bindPrepareOutputs(steps[binding], outputs) });
+    const prompt = source.slice(source.lastIndexOf('\n---') + 4).replaceAll('\r\n', '\n')
         .replace(/\$\{\{\s*(needs\.[\w.]+)\s*\}\}/g, (original, expression) =>
             environment[`GH_AW_${expression.replaceAll('.', '_').toUpperCase()}`] ?? original);
-    assert.ok(prompt.includes(`comparison base \`${needs.prepare.outputs.comparison_base}\``),
-        'The imported prompt must contain the admitted SHA, not an unresolved needs expression.');
-    assert.ok(prompt.includes(`\`${needs.prepare.outputs.review_base_sha}\``));
+    assert.ok(prompt.includes(`Review PR ${outputs.pr_number} in `));
+    assert.ok(prompt.includes(`comparison base \`${outputs.comparison_base}\``));
+    assert.ok(prompt.includes(`reviewed head \`${outputs.head}\``));
+    assert.ok(prompt.includes(`Review mode \`${outputs.mode}\`, review base\n\`${outputs.review_base_sha}\``));
     assert.doesNotMatch(prompt, /\$\{\{\s*needs\./);
 });
 
 test('trusted checkout never activates candidate configuration or adds a repair path', () => {
-    assert.match(source, /pull_request_target:/);
     assert.match(source, /roles: \[admin, maintainer, write\]/);
-    assert.doesNotMatch(compiled, /name: Checkout PR branch/);
+    for (const name of ['activation', 'agent']) {
+        const checkout = job(compiled, name).split(/^      - /m).find(step => step.startsWith('name: Checkout PR branch'));
+        if (!checkout) continue;
+        const condition = checkout.match(/^ {8}if: \|\r?\n {10}(.+)$/m)?.[1];
+        assert.ok(condition, `${name} must not implicitly check out the candidate`);
+        const evaluate = new Function('github', 'fromJSON', `return Boolean(${condition});`);
+        assert.equal(evaluate({ event_name: 'workflow_run', event: { workflow_run: { pull_requests: [{ number: 42 }] },
+            issue: {} } }, JSON.parse), false);
+    }
     assert.doesNotMatch(compiled, /ref:.*pull_request\.head/);
-    assert.match(compiled, /ref: \$\{\{ github\.workflow_sha \}\}/);
+    assert.doesNotMatch(compiled, /ref:.*workflow_run\.(?:head_sha|head_branch)/);
+    for (const id of ['prepare', 'agent', 'safe_outputs'])
+        assert.match(job(compiled, id), /ref: \$\{\{ github\.workflow_sha \}\}/);
     assert.match(source, /edit: false/);
     assert.doesNotMatch(source, /push-to-pull-request-branch:|create-pull-request:|contents: write/);
-    assert.match(source, /add-comment:\r?\n {4}target: triggering\r?\n {4}max: 1/);
+    assert.match(source, /add-comment:\r?\n {4}target: \$\{\{ needs\.prepare\.outputs\.pr_number \}\}\r?\n {4}max: 1/);
     assert.match(source, /full comparison\r?\nbase and reviewed head SHAs/);
     assert.match(source, /blob\/<revision>\/<path>#L<line>/);
     assert.doesNotMatch(job(source, 'prepare'), /copilot-requests|engine:/);
@@ -93,27 +116,152 @@ test('hosted research prepares pinned source before inference without model shel
     assert.match(source, /bash: false/);
     assert.doesNotMatch(source, /mcp-scripts:/);
     const agent = job(compiled, 'agent');
+    const recheck = agent.indexOf('name: Recheck the admitted CI attempt before inference');
     const prepare = agent.indexOf('name: Prepare the PR diff and source');
-    assert.ok(prepare > 0 && prepare < agent.indexOf('name: Execute GitHub Copilot CLI'));
+    assert.ok(recheck > 0 && recheck < prepare && prepare < agent.indexOf('name: Execute GitHub Copilot CLI'));
     assert.match(agent, /BASE: \$\{\{ needs.prepare.outputs.review_base_sha \}\}/);
-    assert.match(agent, /HEAD_SHA: \$\{\{ github.event.pull_request.head.sha \}\}/);
+    assert.match(agent, /HEAD_SHA: \$\{\{ needs.prepare.outputs.head \}\}/);
     const execution = agent.split(/^      - /m).find(step => step.startsWith('name: Execute GitHub Copilot CLI'));
     assert.doesNotMatch(execution, /--allow-all-tools|--allow-tool shell[\s(]/);
     assert.match(execution, /architecture-review:\/tmp\/gh-aw\/architecture-review:ro/);
     assert.match(execution, /--no-custom-instructions/);
 });
 
-test('the compiled gate skips forks and drafts before preparation', () => {
-    const condition = job(compiled, 'prepare').match(/^ {4}if: (.+)$/m)?.[1];
+test('the compiled gate rejects failed, non-PR and fork CI events before preparation', () => {
+    const condition = job(compiled, 'prepare').match(/^ {4}if: >\r?\n([\s\S]*?)(?=^ {4}\S)/m)?.[1].trim();
     assert.ok(condition);
     const eligible = new Function('github', `return ${condition};`);
-    for (const [draft, id, result] of [[false, 1, true], [false, 2, false], [true, 1, false]]) {
-        assert.equal(eligible({ repository_id: 1, event: { pull_request: { draft, head: { repo: { id } } } } }), result);
+    for (const [conclusion, event, id, result] of [
+        ['success', 'pull_request', 1, true], ['success', 'pull_request', 2, false],
+        ['success', 'push', 1, false], ['failure', 'pull_request', 1, false],
+        ['cancelled', 'pull_request', 1, false], [null, 'pull_request', 1, false],
+    ]) {
+        assert.equal(eligible({ repository_id: 1,
+            event: { workflow_run: { conclusion, event, head_repository: { id } } } }), result);
     }
 });
 
+test('compiled preparation and worker bind the same live PR and CI attempt', async () => {
+    const repository = { id: 4, full_name: 'example/project', default_branch: 'main' };
+    const repo = { owner: 'example', repo: 'project' };
+    const head = 'a'.repeat(40), base = 'b'.repeat(40), comparisonBase = 'c'.repeat(40);
+    const merge = 'd'.repeat(40), trusted = 'e'.repeat(40);
+    const workflow = { id: 3, path: '.github/workflows/pr-ci.yml', state: 'active' };
+    const run = { id: 7, run_attempt: 2, run_number: 8, workflow_id: workflow.id, path: workflow.path,
+        name: 'PR CI', event: 'pull_request', repository, head_repository: repository, head_branch: 'topic',
+        head_sha: head, status: 'completed', conclusion: 'success', created_at: '2026-12-01T10:00:00Z',
+        referenced_workflows: [{ path: `${repository.full_name}/.github/workflows/pr-ci-native.yml@refs/pull/42/merge`,
+            sha: merge }] };
+    const pr = { number: 42, state: 'open', draft: false, changed_files: 1,
+        head: { sha: head, ref: 'topic', repo: repository }, base: { sha: base, ref: 'main', repo: repository } };
+    const delivery = () => ({ repo, eventName: 'workflow_run',
+        payload: { repository, workflow_run: { ...run, pull_requests: [] } } });
+    const tree = { truncated: false, tree: [workflow.path, '.github/workflows/pr-ci-native.yml'].map(path =>
+        ({ path, mode: '100644', type: 'blob', sha: 'f'.repeat(40) })) };
+    const scope = { name: 'native / performance-scope', run_id: run.id, run_attempt: run.run_attempt, head_sha: head,
+        status: 'completed', conclusion: 'success',
+        steps: [{ name: 'Confirm default-target CI origin', status: 'completed', conclusion: 'success' }] };
+    const runs = [{ ...run }];
+    const live = structuredClone(pr);
+    let additions = 100;
+    const github = {
+        paginate: (method, args) => method(args),
+        rest: {
+            actions: {
+                getWorkflow: async ({ workflow_id }) => {
+                    assert.equal(workflow_id, 'pr-ci.yml');
+                    return { data: workflow };
+                },
+                listWorkflowRuns: async ({ workflow_id, event, head_sha }) => {
+                    assert.deepEqual([workflow_id, event, head_sha], [workflow.id, 'pull_request', head]);
+                    return runs;
+                },
+                getWorkflowRun: async ({ run_id }) => {
+                    assert.equal(run_id, run.id);
+                    return { data: run };
+                },
+                listJobsForWorkflowRun: async () => [scope],
+            },
+            repos: {
+                listPullRequestsAssociatedWithCommit: async ({ commit_sha }) => {
+                    assert.equal(commit_sha, head);
+                    return [pr];
+                },
+                compareCommits: async ({ base: from, head: to }) => {
+                    assert.equal(from, base);
+                    assert.ok(to === head || to === trusted);
+                    return { data: { status: 'ahead', merge_base_commit: { sha: comparisonBase } } };
+                },
+            },
+            pulls: {
+                get: async ({ pull_number }) => {
+                    assert.equal(pull_number, pr.number);
+                    return { data: live };
+                },
+                listFiles: async ({ pull_number }) => {
+                    assert.equal(pull_number, pr.number);
+                    return [{ filename: 'src/thing.cpp', additions, deletions: 0 }];
+                },
+            },
+            issues: { listEventsForTimeline: async () => [], listComments: async () => [] },
+            git: {
+                getCommit: async ({ commit_sha }) => {
+                    assert.equal(commit_sha, merge);
+                    return { data: { sha: merge, parents: [{ sha: base }, { sha: head }] } };
+                },
+                getTree: async () => ({ data: tree }),
+            },
+        },
+    };
+    const prepareStep = job(compiled, 'prepare').split(/^      - /m)
+        .find(step => step.startsWith('name: Admit material immutable changes'));
+    const workerStep = job(compiled, 'agent').split(/^      - /m)
+        .find(step => step.includes('name: Recheck the admitted CI attempt before inference'));
+    const execute = step => new AsyncFunction('github', 'context', 'process', 'require', 'core', stepScript(step));
+    const require = createRequire(import.meta.url);
+    const environment = { GITHUB_WORKSPACE: workspace, GITHUB_SHA: trusted };
+    const outputs = {};
+    const fetches = [];
+    const prepare = () => execute(prepareStep)(github, delivery(), { env: environment },
+        module => module === 'node:child_process' ? { execFileSync: (...args) => fetches.push(args) } : require(module),
+        { setOutput: (name, value) => { outputs[name] = value; }, info() {},
+            summary: { addRaw: () => ({ write: async () => {} }) } });
+
+    live.draft = true;
+    await prepare();
+    assert.deepEqual(outputs, {});
+    live.draft = false;
+    additions = 1;
+    await prepare();
+    assert.deepEqual(outputs, { admitted: 'false', comparison_base: comparisonBase });
+    assert.deepEqual(fetches, []);
+    additions = 100;
+    await prepare();
+    assert.equal(outputs.admitted, 'true');
+    assert.equal(outputs.head, head);
+    assert.equal(outputs.pr_number, '42');
+    assert.equal(outputs.mode, 'full');
+    assert.equal(outputs.review_base_sha, comparisonBase);
+    assert.equal(JSON.parse(outputs.pull).base.sha, base);
+    assert.equal(JSON.parse(outputs.pull).head.sha, head);
+    assert.equal(fetches.length, 1);
+    assert.equal(fetches[0][1].at(-1), head);
+
+    const recheck = () => execute(workerStep)(github, delivery(),
+        { env: { ...environment, ...bindPrepareOutputs(workerStep, outputs) } }, require, {});
+    await recheck();
+    live.head.sha = '0'.repeat(40);
+    await assert.rejects(recheck(), /requires successful PR CI for the live PR head/);
+    live.head.sha = head;
+    live.base.sha = '0'.repeat(40);
+    await assert.rejects(recheck(), /stale, foreign or non-default-target CI pull request identity/);
+    live.base.sha = base;
+    runs[0].run_attempt++;
+    await assert.rejects(recheck(), /requires successful PR CI for the live PR head/);
+});
+
 test('evidence contains both revisions and unchanged consumers without checking out candidate instructions', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-evidence-'));
+    const root = fs.mkdtempSync(path.join(workspace, 'arch-evidence-'));
     const git = (...args) => execFileSync('git', ['-c', 'core.hooksPath=' +
         (process.platform === 'win32' ? 'NUL' : '/dev/null'), '-c', 'commit.gpgsign=false',
     '-c', 'core.autocrlf=false', ...args], { cwd: root, encoding: 'utf8' }).trim();
@@ -181,15 +329,16 @@ test('selected reviewer can report insufficient evidence and the run fails visib
     assert.ok(tools.includes('safeoutputs/report_incomplete'));
 });
 
-test('new PR heads preempt the old run independently of size admission or CI events', () => {
+test('only completed PR CI delivers review and branch serialization cannot cancel active inference', () => {
+    const trigger = compiled.match(/^on:\r?\n([\s\S]*?)(?=^\S)/m)?.[1];
+    assert.ok(trigger);
+    assert.match(trigger, /^ {2}workflow_run:\r?\n(?: {4}#[^\r\n]*\r?\n)* {4}types:\r?\n {6}- completed\r?\n {4}workflows:\r?\n {6}- PR CI\r?$/m);
+    assert.doesNotMatch(trigger, /^ {2}(?:pull_request(?:_target)?|workflow_dispatch):/m);
     const concurrency = compiled.match(/^concurrency:\r?\n([\s\S]*?)(?=^\S)/m)?.[1];
     assert.ok(concurrency);
-    assert.match(concurrency, /cancel-in-progress: true/);
+    assert.match(concurrency, /cancel-in-progress: false/);
     const group = concurrency.match(/^ {2}group: (.+)$/m)?.[1];
-    assert.equal(group, 'ghaw-pr-architecture-design-${{ github.event.pull_request.number }}');
-    assert.match(source, /types: \[opened, reopened, synchronize, ready_for_review\]/);
-    assert.doesNotMatch(source, /workflow_run:|workflows: \['PR CI'\]/);
-    assert.doesNotMatch(source.match(/^if: (.+)$/m)?.[1] ?? '', /admitted|relevantLines|relevantFiles/);
+    assert.equal(group, 'ghaw-pr-architecture-design-${{ github.event.workflow_run.head_branch }}');
 });
 
 test('compiled inference steps isolate telemetry while native runner configuration remains available', () => {
@@ -214,6 +363,10 @@ test('compiled publisher revalidates after detection and artifact setup before n
     assert.match(steps[check - 1], /ref: \$\{\{ github\.workflow_sha \}\}/);
     assert.doesNotMatch(steps[check], /continue-on-error: true/);
     assert.doesNotMatch(steps[handler], /\b(?:always|failure|cancelled)\(\)/);
+    const config = steps[handler].match(/GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: (".*")\r?$/m);
+    assert.ok(config);
+    const { add_comment } = JSON.parse(JSON.parse(config[1]));
+    assert.deepEqual(add_comment, { max: 1, target: '${{ needs.prepare.outputs.pr_number }}' });
     assert.match(publisher, /permissions:\r?\n {6}contents: read/);
 });
 
@@ -222,33 +375,43 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
     const script = block?.match(/script: \|\r?\n((?: {10}[^\r\n]*(?:\r?\n|$))+)/)?.[1].split(/\r?\n/)
         .map(line => line.slice(10)).join('\n');
     assert.ok(script);
-    assert.ok(job(compiled, 'safe_outputs').replace(/^ {12}/gm, '').replaceAll('\r\n', '\n').includes(script.trim()));
-    const execute = new AsyncFunction('github', 'context', 'process', 'require', 'core', script);
+    const step = job(compiled, 'safe_outputs').split(/^      - /m)
+        .find(step => step.startsWith('name: Reject stale or incomplete review before publication'));
+    assert.equal(stepScript(step).trim(), script.trim());
+    const execute = new AsyncFunction('github', 'context', 'process', 'require', 'core', stepScript(step));
     const repo = { id: 4, full_name: 'example/project' };
     const expected = { number: 2, state: 'open', draft: false,
         base: { sha: 'b'.repeat(40), ref: 'main', repo },
         head: { sha: 'a'.repeat(40), ref: 'feature', repo } };
-    const context = { payload: { pull_request: expected, repository: repo }, repo: { owner: 'example', repo: 'project' } };
-    const environment = { env: { GITHUB_WORKSPACE: fileURLToPath(new URL('../../../../', import.meta.url)),
-        COMPARISON_BASE: expected.base.sha, REVIEW_MODE: 'full' } };
+    const context = { eventName: 'workflow_run', payload: { workflow_run: { head_sha: expected.head.sha, pull_requests: [] },
+        repository: repo }, repo: { owner: 'example', repo: 'project' }, serverUrl: 'https://github.com', runId: 321 };
     const require = createRequire(import.meta.url);
-    for (const mutation of [null, 'existing', 'head', 'base', 'closed', 'draft', 'incomplete', 'missing', 'mixed', 'errors']) {
+    for (const mutation of [null, 'existing', 'head', 'base', 'closed', 'draft', 'fork', 'incomplete', 'missing', 'mixed', 'errors']) {
         const pr = structuredClone(expected);
         if (mutation === 'head') pr.head.sha = 'c'.repeat(40);
         if (mutation === 'base') pr.base.sha = 'c'.repeat(40);
         if (mutation === 'closed') pr.state = 'closed';
         if (mutation === 'draft') pr.draft = true;
+        if (mutation === 'fork') pr.head.repo = { id: 5, full_name: 'fork/project' };
         const published = [];
-        const github = { paginate: async () => mutation === 'existing' ? [{
-            id: 100, user: { login: 'github-actions[bot]' }, body: '<!-- ghaw-pr-architecture-design -->',
-        }] : [], rest: { issues: {
+        const github = { paginate: async (method, request) => {
+            assert.equal(method, github.rest.issues.listComments);
+            assert.deepEqual(request, { ...context.repo, issue_number: expected.number, per_page: 100 });
+            return mutation === 'existing' ? [{
+                id: 100, user: { login: 'github-actions[bot]' }, body: '<!-- ghaw-pr-architecture-design -->',
+            }] : [];
+        }, rest: { issues: {
+            listComments() {},
             createComment: request => published.push(request),
             updateComment: request => published.push(request),
         }, pulls: { get: async request => {
-            assert.equal(request.pull_number, 2);
+            assert.deepEqual(request, { ...context.repo, pull_number: expected.number });
             return { data: pr };
         } } } };
-        environment.env.REVIEW_MODE = mutation === 'existing' ? 'delta' : 'full';
+        const mode = mutation === 'existing' ? 'delta' : 'full';
+        const environment = { env: { GITHUB_WORKSPACE: workspace, ...bindPrepareOutputs(step, {
+            comparison_base: expected.base.sha, mode, pull: JSON.stringify(expected),
+        }) } };
         const report = { type: 'add_comment', body: '⚠️ Action needed: 2 LOW\n\n| Severity | Location |' };
         const incomplete = { type: 'report_incomplete', reason: 'Source unavailable' };
         const items = mutation === 'incomplete' ? [incomplete] : mutation === 'missing' ? [] :
@@ -266,7 +429,8 @@ test('actual publisher check rejects drift and missing or incomplete reports', a
             await publishAfterDetection();
             assert.equal(published.length, 1);
             assert.equal(published[0].comment_id, mutation === 'existing' ? 100 : undefined);
-            assert.ok(published[0].body.includes(`\n\n## Architecture and design · Review (${mutation === 'existing' ? 'Delta' : 'Full'})\n\n${report.body}\n\nWorkflow:`));
+            assert.equal(published[0].issue_number, mutation === 'existing' ? undefined : expected.number);
+            assert.ok(published[0].body.includes(`\n\n## Architecture and design · Review (${mode === 'delta' ? 'Delta' : 'Full'})\n\n${report.body}\n\nWorkflow: https://github.com/example/project/actions/runs/321`));
             assert.match(published[0].body, new RegExp(`^<!-- ghaw-pr-architecture-design -->\\n<!-- reviewed-head: ${expected.head.sha} -->\\n<!-- comparison-base: ${expected.base.sha} -->\\n<!-- review-state: complete -->`));
             assert.equal(consumed, true);
         }
