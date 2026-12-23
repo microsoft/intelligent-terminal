@@ -489,7 +489,7 @@ pub(crate) enum Command {
         #[arg(long)]
         retry_startup: bool,
     },
-    /// List built-in ACP agents installed inside one WSL distro.
+    /// List built-in ACP agents ready or eligible for bootstrap inside one WSL distro.
     /// Used by the per-profile Settings picker.
     #[command(hide = true)]
     ProbeAgentSources {

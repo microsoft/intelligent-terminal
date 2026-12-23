@@ -357,7 +357,8 @@ documents the current distribution.
 | WSL Linux | `agy acp` (or `antigravity acp` under the archive's original name), plus `--process-per-session` when supported |
 
 Install the Linux CLI inside the intended distro; a Windows executable exposed through
-WSL interop is not a native Linux ACP installation.
+WSL interop is not a native Linux ACP installation. The distro needs `findmnt` from
+`util-linux` so Terminal can verify the executable is on a native Linux filesystem.
 
 For a Windows agent pane, select **Google Antigravity** in agent settings. For WSL,
 open that distro's profile settings and select its Antigravity backend. Authentication

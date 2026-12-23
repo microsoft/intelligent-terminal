@@ -138,9 +138,35 @@ struct AgentSourceProbeEntry {
 }
 
 #[derive(serde::Serialize)]
+struct WslAgentProbeEntry {
+    #[serde(flatten)]
+    agent: AgentSourceProbeEntry,
+    launch_ready: bool,
+    acp_bootstrap_available: bool,
+    delegate_available: bool,
+}
+
+impl WslAgentProbeEntry {
+    fn for_available_source(
+        profile: &crate::agent_registry::AgentProfile,
+        status: &crate::agent_check::WslAgentAvailability,
+    ) -> Option<Self> {
+        status.acp_selectable().then_some(Self {
+            agent: AgentSourceProbeEntry {
+                id: profile.id,
+                display_name: profile.display_name,
+            },
+            launch_ready: status.launch_ready,
+            acp_bootstrap_available: status.acp_bootstrap_available,
+            delegate_available: status.delegate_available,
+        })
+    }
+}
+
+#[derive(serde::Serialize)]
 struct AgentSourceProbeResult {
     wsl_distro: String,
-    agents: Vec<AgentSourceProbeEntry>,
+    agents: Vec<WslAgentProbeEntry>,
 }
 
 #[derive(serde::Serialize)]
@@ -204,12 +230,8 @@ pub(crate) async fn run_agent_sources(wsl_distro: &str) -> Result<()> {
     use futures::StreamExt as _;
     let agents = futures::stream::iter(crate::agent_registry::KNOWN_AGENTS)
         .map(|profile| async move {
-            crate::agent_check::wsl_agent_available(distro, profile.id)
-                .await
-                .then_some(AgentSourceProbeEntry {
-                    id: profile.id,
-                    display_name: profile.display_name,
-                })
+            let status = crate::agent_check::check_wsl_agent_availability(profile.id, distro).await;
+            WslAgentProbeEntry::for_available_source(profile, &status)
         })
         .buffer_unordered(crate::agent_registry::KNOWN_AGENTS.len())
         .filter_map(async move |entry| entry)
@@ -401,5 +423,23 @@ mod tests {
         assert_eq!(payload["acp_bootstrap_available"], true);
         assert_eq!(payload["launch_ready"], false);
         assert_eq!(payload["native_cli_found"], false);
+    }
+
+    #[test]
+    fn wsl_probe_includes_bootstrap_only_antigravity_without_offering_delegate() {
+        let profile = crate::agent_registry::lookup_profile_by_id(
+            crate::agent_registry::ANTIGRAVITY_AGENT_ID,
+        );
+        let mut status = crate::agent_check::WslAgentAvailability::default();
+        assert!(WslAgentProbeEntry::for_available_source(profile, &status).is_none());
+        status.acp_bootstrap_available = true;
+        let payload = serde_json::to_value(
+            WslAgentProbeEntry::for_available_source(profile, &status).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(payload["id"], "antigravity");
+        assert_eq!(payload["acp_bootstrap_available"], true);
+        assert_eq!(payload["launch_ready"], false);
+        assert_eq!(payload["delegate_available"], false);
     }
 }

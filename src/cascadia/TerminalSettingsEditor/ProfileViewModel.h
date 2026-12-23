@@ -188,6 +188,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         std::unordered_set<std::wstring> _availableHostAgents;
         std::wstring _availableWslDistro;
         std::vector<std::wstring> _availableWslAgents;
+        std::vector<std::wstring> _availableWslDelegates;
         uint64_t _agentPaneBackendProbeGeneration{ 0 };
 
         winrt::Windows::UI::Xaml::Thickness _parsedPadding;

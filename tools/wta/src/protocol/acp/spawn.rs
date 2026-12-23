@@ -324,19 +324,16 @@ fn spawn_host_agent_process(
     environment_policy: ChildEnvironmentPolicy,
     provider_selection: SharedProviderSelection<'_>,
 ) -> Result<AgentSpawn> {
-    let parts: Vec<&str> = agent_cmd.split_whitespace().collect();
-    let raw_program = parts
-        .first()
-        .copied()
-        .ok_or_else(|| anyhow!("empty agent command"))?;
-    let args: Vec<&str> = parts[1..].to_vec();
+    let mut parts = crate::coordinator::split_windows_commandline(agent_cmd).into_iter();
+    let raw_program = parts.next().ok_or_else(|| anyhow!("empty agent command"))?;
+    let args = parts.as_slice();
     let base_path = crate::agent_check::spawn_path()
         .map(std::ffi::OsString::from)
         .or_else(|| std::env::var_os("PATH"));
     let resolution_cwd =
         std::env::current_dir().context("failed to capture agent resolution directory")?;
     let (mut cmd, resolved_program) = host_agent_command(
-        raw_program,
+        &raw_program,
         resolve_spawn_profile(agent_cmd, agent_id),
         base_path.as_deref().unwrap_or_default(),
         &resolution_cwd,
@@ -346,9 +343,7 @@ fn spawn_host_agent_process(
         || resolved_program.eq_ignore_ascii_case("npx.cmd")
         || resolved_program.eq_ignore_ascii_case("npx.exe");
     let adapter_package = if is_npx {
-        args.iter()
-            .find(|a| a.starts_with('@'))
-            .map(|s| s.to_string())
+        args.iter().find(|a| a.starts_with('@')).cloned()
     } else {
         None
     };
@@ -439,7 +434,7 @@ fn spawn_host_agent_process(
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
     }
-    cmd.args(&args)
+    cmd.args(args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -449,7 +444,7 @@ fn spawn_host_agent_process(
 
     Ok(AgentSpawn {
         child,
-        raw_program: raw_program.to_string(),
+        raw_program,
         resolved_program,
         adapter_package,
     })
@@ -478,7 +473,7 @@ fn host_agent_command(
     };
     // Rust's Windows batch launcher quotes a pinned .cmd path and its argv.
     // Do not feed an already-tokenized full path to a command-line parser.
-    let command = if !pinned_opencode && crate::coordinator::needs_shell_launch(&resolved_program) {
+    let command = if !pinned_opencode && crate::coordinator::needs_cmd_wrapper(&resolved_program) {
         let mut command = tokio::process::Command::new("cmd");
         command.arg("/c").arg(&resolved_program);
         command
@@ -827,6 +822,84 @@ mod tests {
     use super::*;
 
     #[test]
+    fn host_acp_argv_fixture() {
+        let args = std::env::args()
+            .skip_while(|arg| arg != "--")
+            .skip(1)
+            .collect::<Vec<_>>();
+        if !args.is_empty() {
+            println!(
+                "HOST_ACP_ARGV_FIXTURE:{}",
+                serde_json::json!({
+                    "exe": std::env::current_exe().unwrap(),
+                    "argv": args,
+                })
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn host_acp_runs_quoted_executable_with_atomic_arguments() {
+        use tokio::io::AsyncReadExt;
+
+        struct Fixture(PathBuf);
+        impl Drop for Fixture {
+            fn drop(&mut self) {
+                if let Err(error) = std::fs::remove_dir_all(&self.0) {
+                    eprintln!("failed to remove host ACP fixture: {error}");
+                }
+            }
+        }
+        let test_exe = std::env::current_exe().unwrap();
+        let fixture = Fixture(
+            test_exe
+                .parent()
+                .unwrap()
+                .join(format!("host ACP argv fixture {}", uuid::Uuid::new_v4())),
+        );
+        std::fs::create_dir(&fixture.0).unwrap();
+        let exe = fixture.0.join("acp fixture.exe");
+        std::fs::hard_link(&test_exe, &exe).unwrap();
+        let command = format!(
+            r#""{}" --exact protocol::acp::spawn::tests::host_acp_argv_fixture --nocapture -- --acp --label "two words""#,
+            exe.display()
+        );
+        let mut spawned = spawn_agent_process_with_provider(
+            &command,
+            None,
+            Some("custom:argv-fixture"),
+            ChildEnvironmentPolicy::CleanCloudDiscovery,
+            SharedProviderSelection::Inherit,
+        )
+        .unwrap();
+        let mut stdout = String::new();
+        let mut stderr = String::new();
+        let mut err_pipe = spawned.child.stderr.take().unwrap();
+        let status = tokio::time::timeout(Duration::from_secs(10), async {
+            let mut out_pipe = spawned.child.take_stdout().await.unwrap();
+            tokio::try_join!(
+                out_pipe.read_to_string(&mut stdout),
+                err_pipe.read_to_string(&mut stderr),
+            )
+            .unwrap();
+            spawned.child.wait().await.unwrap()
+        })
+        .await
+        .unwrap();
+        assert!(status.success(), "{status}: {stdout}\n{stderr}");
+        let payload = stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("HOST_ACP_ARGV_FIXTURE:"))
+            .unwrap_or_else(|| panic!("missing fixture output: {stdout}"));
+        let value: serde_json::Value = serde_json::from_str(payload).unwrap();
+        assert_eq!(value["exe"], serde_json::json!(exe));
+        assert_eq!(
+            value["argv"],
+            serde_json::json!(["--acp", "--label", "two words"])
+        );
+    }
+
+    #[test]
     fn opencode_host_command_fixture() {
         if std::env::var_os("WTA_OPENCODE_SPAWN_FIXTURE_EXE").is_none() {
             return;
@@ -1144,7 +1217,7 @@ mod tests {
         ] {
             let script = antigravity_wsl_launch_script(&parts, policy);
             assert!(script.contains("--process-per-session"));
-            assert!(script.contains("readlink -f"));
+            assert!(script.contains("wta_select_native_acp"));
             assert!(script.contains(".intelligent-terminal-acp.json"));
             assert!(script.contains("unset CLAUDECODE"));
             for key in crate::custom_model_provider::cloud_discovery_environment_keys() {

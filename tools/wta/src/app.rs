@@ -1424,7 +1424,7 @@ pub struct App {
     allowed_agent_ids: Vec<String>,
     /// Distinguishes a manual/legacy launch from an explicitly empty policy.
     host_agent_allowlist_present: bool,
-    /// Installed subset of the host-allowed agents, refreshed by `/agent`.
+    /// Selectable ACP sources for policy-allowed agents, refreshed by `/agent`.
     pub available_agents: Vec<AvailableAgent>,
     agent_source_probe_generation: u64,
     /// True when preflight detected an issue and is showing Setup screen.
@@ -2687,8 +2687,9 @@ impl App {
                 .map(|(id, display_name)| {
                     let distro = distro.clone();
                     async move {
-                        crate::agent_check::wsl_agent_available(&distro, id)
+                        crate::agent_check::check_wsl_agent_availability(id, &distro)
                             .await
+                            .acp_selectable()
                             .then(|| {
                                 let source = crate::agent_source::AgentSource::Wsl { distro };
                                 AvailableAgent {

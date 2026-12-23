@@ -240,6 +240,9 @@ and ACP wrapper prerequisites.
 
 The read-only `probe-host-agents` and `probe-agent-sources` availability commands
 only report readiness or bootstrap eligibility; they do not install dependencies.
+WSL Antigravity can appear as an ACP source when its supported distro can
+bootstrap the managed runtime. Only a native installation is offered for
+interactive delegation (`delegate_available`); the managed runtime is ACP-only.
 
 WSL ACP launches start Bash directly as the selected distribution's default user.
 The login-shell environment is loaded without sending the generated launch script

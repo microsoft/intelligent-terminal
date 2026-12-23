@@ -499,34 +499,71 @@ pub(crate) fn wsl_cache_setup() -> String {
 }
 
 pub(crate) fn wsl_cached_server_fallback() -> String {
+    // Compose after wsl_installed_cli_resolution_script, which defines the selectors.
     format!(
-        "{}; if [ -z \"$resolved\" ] && [ \"$wta_platform\" != unsupported ] && \
-         [ -f \"$wta_acp_root/{OWNER_FILE}\" ] && \
-         [ \"$(cat \"$wta_acp_root/{OWNER_FILE}\")\" = \"$wta_acp_owner\" ]; then \
-         resolved=\"$wta_acp_root/antigravity\"; fi",
+        "if [ -z \"$resolved\" ]; then {}; \
+         if [ \"$wta_platform\" != unsupported ]; then \
+         wta_select_owned_acp \"$wta_acp_root\" \"$wta_acp_owner\" || :; fi; fi",
         wsl_cache_setup()
     )
 }
 
 pub(crate) fn wsl_server_resolution_script() -> String {
     format!(
-        "{}; {}; if [ ! -f \"$resolved\" ] || [ ! -x \"$resolved\" ]; then resolved=; fi",
+        "{}; {}",
         wsl_installed_cli_resolution_script(),
         wsl_cached_server_fallback()
     )
 }
 
-fn wsl_installed_cli_resolution_script() -> &'static str {
-    "resolved=; for candidate in agy antigravity; do \
-     while IFS= read -r entry; do \
-     native=$(readlink -f -- \"$entry\" 2>/dev/null || true); \
-     case \"$native\" in /*) ;; *) continue ;; esac; \
-     if command -v findmnt >/dev/null 2>&1; then \
-     filesystem=$(findmnt -n -o FSTYPE -T \"$native\") || exit 1; \
-     case \"$filesystem\" in drvfs|9p) continue ;; esac; \
-     else case \"$native\" in /mnt/*) continue ;; esac; fi; \
-     if [ -f \"$native\" ] && [ -x \"$native\" ]; then resolved=\"$native\"; break 2; fi; \
-     done < <(type -aP \"$candidate\" 2>/dev/null || true); done"
+// A rejected candidate is unavailable; an indeterminate check stops lookup.
+// Keep trailing newlines until path validation, and don't infer mount type from its location.
+const WSL_NATIVE_ACP_SELECTION_FUNCTION: &str = "\
+    wta_select_native_acp() { \
+    local native filesystem; \
+    [ -f \"$1\" ] && [ -x \"$1\" ] || return 1; \
+    if ! native=$(readlink -en -- \"$1\" && printf '.'); then \
+    printf '%s\\n' 'Cannot canonicalize the Antigravity ACP executable.' >&2; exit 1; fi; \
+    native=${native%.}; \
+    case \"$native\" in *$'\\n'*|*$'\\r'*) return 1 ;; /*) ;; *) return 1 ;; esac; \
+    [ -f \"$native\" ] && [ -x \"$native\" ] || return 1; \
+    if ! filesystem=$(findmnt -n -o FSTYPE -T \"$native\"); then \
+    printf '%s\\n' 'Cannot identify the Antigravity ACP executable filesystem.' >&2; exit 1; fi; \
+    case \"$filesystem\" in drvfs|9p) return 1 ;; ''|*[!a-zA-Z0-9._-]*) \
+    printf '%s\\n' 'Cannot identify the Antigravity ACP executable filesystem.' >&2; exit 1 ;; esac; \
+    resolved=\"$native\"; \
+    }";
+
+fn wsl_owned_acp_selection_function() -> String {
+    format!(
+        "wta_select_owned_acp() {{ \
+         local marker; [ -f \"$1/{OWNER_FILE}\" ] || return 1; \
+         if ! marker=$(cat -- \"$1/{OWNER_FILE}\"); then \
+         printf '%s\\n' 'Cannot read the Antigravity ACP ownership marker.' >&2; exit 1; fi; \
+         [ \"$marker\" = \"$2\" ] || return 1; \
+         wta_select_native_acp \"$1/antigravity\"; }}"
+    )
+}
+
+pub(crate) fn wsl_installed_cli_resolution_script() -> String {
+    format!(
+        "{WSL_NATIVE_ACP_SELECTION_FUNCTION}; {}; resolved=; \
+         for candidate in agy antigravity; do \
+         while IFS= read -r entry; do \
+         if wta_select_native_acp \"$entry\"; then break 2; fi; \
+         done < <(type -aP \"$candidate\" 2>/dev/null || true); done",
+        wsl_owned_acp_selection_function()
+    )
+}
+
+fn wsl_activated_cli_resolution_script(directory: &str, owner: &str) -> String {
+    let q = crate::coordinator::sh_quote;
+    format!(
+        "{WSL_NATIVE_ACP_SELECTION_FUNCTION}; {}; resolved=; wta_select_owned_acp {} {} || :",
+        wsl_owned_acp_selection_function(),
+        q(directory),
+        q(owner)
+    )
 }
 
 async fn wsl_command(distro: &str, script: &str) -> Result<tokio::process::Command> {
@@ -555,7 +592,7 @@ async fn wsl_command(distro: &str, script: &str) -> Result<tokio::process::Comma
     Ok(command)
 }
 
-async fn run_wsl_script(distro: &str, script: &str) -> Result<String> {
+pub(crate) async fn run_wsl_script(distro: &str, script: &str) -> Result<String> {
     let mut command = wsl_command(distro, script).await?;
     command.stdin(std::process::Stdio::null());
     let result = tokio::time::timeout(Duration::from_secs(30), command.output())
@@ -585,7 +622,7 @@ async fn find_wsl_cli(distro: &str, resolution: &str) -> Result<Option<String>> 
 }
 
 pub(crate) async fn find_wsl_installed_cli(distro: &str) -> Result<Option<String>> {
-    find_wsl_cli(distro, wsl_installed_cli_resolution_script()).await
+    find_wsl_cli(distro, &wsl_installed_cli_resolution_script()).await
 }
 
 pub(crate) async fn find_wsl_acp_cli(distro: &str) -> Result<Option<String>> {
@@ -775,7 +812,12 @@ pub(crate) async fn ensure_wsl(distro: &str) -> Result<String> {
             &wsl_activation_script(&ownership, &directory, &stage_name, &owner, &backup),
         )
         .await?;
-        Ok(format!("{directory}/{name}"))
+        find_wsl_cli(
+            distro,
+            &wsl_activated_cli_resolution_script(&directory, &owner),
+        )
+        .await?
+        .context("The activated Antigravity ACP fallback is not an owned native Linux executable")
     }
     .await;
     let cleanup = run_wsl_script(
@@ -1099,25 +1141,40 @@ mod tests {
     }
 
     #[test]
-    fn wsl_resolution_does_not_replace_an_installed_cli_with_a_managed_pin() {
-        let root = fixture();
+    fn wsl_resolution_requires_a_native_canonical_executable() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!(".wta-acp-resolution-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
         let setup = wsl_cache_setup();
         let resolve = wsl_server_resolution_script();
+        let activated = wsl_activated_cli_resolution_script("activated/../activated", "fixture");
         let script = format!(
-            "set -eu; export PATH=/usr/bin:/bin; export XDG_DATA_HOME=\"$PWD/cache\"; \
-             {setup}; mkdir -p \"$wta_acp_root\" \"$PWD/installed\" \"$PWD/foreign\" \"$PWD/tools\"; \
+            "set -eu; export PATH=/usr/bin:/bin; export XDG_DATA_HOME=\"$PWD/cache/../cache\"; \
+             {setup}; cache_suffix=${{wta_acp_root#\"$XDG_DATA_HOME\"}}; \
+             mkdir -p \"$PWD/cache\" \"$wta_acp_root\" \"$PWD/installed\" \"$PWD/foreign\" activated; \
              printf '%s\\n' \"$wta_acp_owner\" > \"$wta_acp_root/{OWNER_FILE}\"; \
-             printf '#!/bin/sh\\nexit 0\\n' > \"$wta_acp_root/antigravity\"; \
+             printf '#!/bin/sh\\n# fixture only\\n' > \"$wta_acp_root/antigravity\"; \
              cp \"$wta_acp_root/antigravity\" \"$PWD/installed/agy\"; \
              cp \"$wta_acp_root/antigravity\" \"$PWD/foreign/agy\"; \
-             printf '#!/bin/sh\\ncase \"$5\" in */foreign/*) echo drvfs ;; *) echo ext4 ;; esac\\n' > \"$PWD/tools/findmnt\"; \
-             chmod +x \"$wta_acp_root/antigravity\" \"$PWD/installed/agy\" \"$PWD/foreign/agy\" \"$PWD/tools/findmnt\"; \
-             {resolve}; [ \"$resolved\" = \"$wta_acp_root/antigravity\" ]; \
-             export PATH=\"$PWD/tools:$PWD/foreign:$PWD/installed:$PATH\"; \
+             cp \"$wta_acp_root/antigravity\" activated/antigravity; \
+             printf '%s\\n' fixture > activated/{OWNER_FILE}; \
+             chmod +x \"$wta_acp_root/antigravity\" \"$PWD/installed/agy\" \"$PWD/foreign/agy\" activated/antigravity; \
+             findmnt() {{ case \"$5\" in */foreign/*) echo drvfs ;; */cache/*|*/activated/*) echo \"$fixture_fs\" ;; *) echo ext4 ;; esac; }}; \
+             fixture_fs=ext4; \
+             {resolve}; [ \"$resolved\" = \"$PWD/cache$cache_suffix/antigravity\" ]; \
+             {activated}; [ \"$resolved\" = \"$PWD/activated/antigravity\" ]; \
+             fixture_fs=9p; \
+             {resolve}; [ -z \"$resolved\" ]; \
+             {activated}; [ -z \"$resolved\" ]; \
+             fixture_fs=; \
+             if ( {resolve}; ); then exit 1; fi; \
+             if ( {activated}; ); then exit 1; fi; \
+             export PATH=\"$PWD/foreign:$PWD/installed:$PATH\"; \
              {resolve}; [ \"$resolved\" = \"$PWD/installed/agy\" ]"
         );
+        fs::write(root.join("resolution.sh"), script).unwrap();
         let result = std::process::Command::new(fixture_bash())
-            .args(["--noprofile", "--norc", "-xc", &script])
+            .args(["--noprofile", "--norc", "-x", "./resolution.sh"])
             .current_dir(&root)
             .output()
             .unwrap();
