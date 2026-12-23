@@ -16,7 +16,7 @@ Here, Pi is waiting for a test-suite choice in an extension dialog. The
 PowerShell simulation stays in view. You can answer Pi without interrupting it.
 
 1. Press <kbd>Ctrl+Shift+S</kbd> to show the [sidebar](../README.md#sidebar).
-   In its display options, enable **Agent status** for open tabs. Turn off
+   In its display options, enable **Status** for open tabs. Turn off
    **Agents only** if your CLI's tab is hidden.
 2. Start a task in a CLI that reports status and switch tabs. For example, ask your
    coding agent to review a change and run the relevant tests. Keep your
@@ -45,7 +45,7 @@ fail, you need to investigate. If they pass, the next decision is whether to
 publish. The sidebar can show **Error** or **Permission requested** so you
 know which decision you're coming back to.
 
-Open two tabs. In the sidebar, show **Agent status** and turn off **Agents only**
+Open two tabs. In the sidebar's display options, turn on **Status** and turn off **Agents only**
 so ordinary shells are visible. Paste this whole block into **PowerShell 7**
 in the first tab, then switch to the second. This simulates a release without
 building or publishing anything.

@@ -237,12 +237,12 @@ Inside the agent pane, type `/` to see available commands. Type `/help` at any t
 
 In horizontal tab mode, press <kbd>Ctrl+Shift+/</kbd> or click the sessions icon to find tracked sessions, including those in another window. In sidebar mode, use **Recent agent sessions**.
 
-Turn on **Agent status** in the sidebar to see progress and requests for input in open tabs.
+Turn on **Status** in the sidebar's display options to see progress and requests for input in open tabs.
 Any CLI that emits OSC 7501 can [show status in its open tab](./doc/osc-7501-quickstart.md#see-what-your-agents-are-doing), including custom agents.
 
-While a tracked built-in agent session is live, its terminal pane uses the agent's icon. Vertical pane rows show their own icons; tab headers in both layouts follow the focused terminal pane. Focusing the AI helper keeps its associated terminal pane as the source. When the session ends, or the provider is custom or unknown, the profile icon is used instead. This works whether or not Agent status is selected as visible tab metadata.
+While a tracked built-in agent session is live, its terminal pane uses the agent's icon. Vertical pane rows show their own icons; tab headers in both layouts follow the focused terminal pane. Focusing the AI helper keeps its associated terminal pane as the source. When the session ends, or the provider is custom or unknown, the profile icon is used instead. This works whether or not **Status** is selected as visible tab metadata.
 
-Sidebar tab metadata, including Agent status, follows the same terminal source. Focusing the AI helper does not replace it with the helper's status, and the terminal's status continues updating while you use the helper.
+Sidebar tab metadata, including **Status**, follows the same terminal source. Focusing the AI helper does not replace it with the helper's status, and the terminal's status continues updating while you use the helper.
 
 ### Error Detection
 

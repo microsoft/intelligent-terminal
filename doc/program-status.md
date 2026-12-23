@@ -50,7 +50,7 @@ hides an active descendant. Progress appears only when it describes one
 unambiguous working task; unrelated percentages are not averaged.
 
 In open sidebar tabs and panes, program activity occupies the existing
-**Agent status** metadata field, not an additional metadata row. Conversation/tab
+**Status** metadata field, not an additional metadata row. Conversation/tab
 titles and working directories are unchanged. Turning that field off hides the
 program-status line in those entries. Recent agent-session rows retain their
 independent status/age visibility and are not controlled by the tab metadata
@@ -90,7 +90,7 @@ These examples use the English native UI and illustrative producer messages.
 Unless stated otherwise, no other canonical activity or unread result takes
 precedence. The previous column compares the same compatible activity value
 before OSC support; it does not imply the previous terminal parsed OSC.
-Ordinary CLIs could previously have no Agent status field at all.
+Ordinary CLIs could previously have no status field at all.
 
 | OSC report / result situation | Compatible activity | Previous complete text | Current complete text |
 |---|---|---|---|
