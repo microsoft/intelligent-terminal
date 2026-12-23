@@ -2,7 +2,7 @@
 
 ## See what your agents are doing
 
-One agent is running tests. Another needs you to pick a test suite. Instead
+One agent is drafting tests. Another needs you to pick a test suite. Instead
 of opening each tab to read the last line, look at the sidebar. It can show
 progress, a question or a failure alongside the tab that reported it.
 
@@ -10,10 +10,12 @@ progress, a question or a failure alongside the tab that reported it.
 team built. Run it in a terminal tab. You don't need to register it as an
 agent or install session hooks to see its live status.
 
-![The active PowerShell simulation is running tests at 55%. The background Pi tab shows Waiting for input.](images/pi-waiting-for-input.png)
+![The active GitHub Copilot tab is working on unit-test names. The background Pi tab shows Waiting for input.](images/pi-waiting-for-input.png)
 
-Here, Pi is waiting for a test-suite choice in an extension dialog. The
-PowerShell simulation stays in view. You can answer Pi without interrupting it.
+Here, GitHub Copilot is still working while Pi waits for a test-suite choice
+in an extension dialog. Intelligent Terminal shows its built-in Copilot
+session status alongside the OSC 7501 status from Pi, a separately launched
+CLI. Switch to Pi when you're ready to answer.
 
 1. Press <kbd>Ctrl+Shift+S</kbd> to show the [sidebar](../README.md#sidebar).
    In its display options, enable **Status** for open tabs. Turn off
@@ -111,17 +113,24 @@ to the terminal when a task changes state. Use the same task ID for each
 update. Both approaches produce the [same kind of sidebar status](#watch-a-background-release-pause-for-your-approval);
 the difference is what each can report.
 
-**If you can change the tool,** report milestones where they happen. These
-PowerShell examples use `Show-Step` from the demo; a compiled program can
-write the same sequences to standard output.
+**If you can change the tool,** report each milestone where it happens.
+The table shows OSC 7501 fields, not commands for a particular shell.
 
-| When | What to report |
+| What your tool is doing | OSC 7501 fields |
 | --- | --- |
-| Starting tests | `Show-Step working 'Running tests'` (omit the percentage if unknown) |
-| A test fails | `Show-Step error 'Tests failed'` before returning the failing exit code |
-| About to ask for approval | `Show-Step 'blocked:kind=permission' 'Publish the preview?'` before your existing prompt |
-| Approved and publishing | `Show-Step working 'Publishing preview'` |
-| Publish succeeds | `Show-Step done 'Preview published'` |
+| Running tests, halfway through | `state=working:progress=50` |
+| Waiting for approval | `state=blocked:kind=permission` |
+| Finished successfully | `state=done` |
+| Failed | `state=error` |
+
+For example, write these bytes to the terminal when progress reaches 50%:
+
+```python
+print("\x1b]7501;id=tests:state=working:progress=50\x1b\\", end="", flush=True)
+```
+
+In another language, write the same sequence: `ESC ] 7501 ;` followed by
+the fields and `ESC \`, without spaces or a trailing newline.
 
 Your application still asks for and enforces approval. Reporting a state does
 neither. Use `clear` to remove a result when it's no longer relevant.
