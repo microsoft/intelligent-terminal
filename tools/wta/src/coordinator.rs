@@ -932,6 +932,7 @@ pub(crate) fn with_windows_delegate_cwd(commandline: &str, cwd: &str) -> Result<
     let executable = split_windows_commandline(commandline)
         .into_iter()
         .next()
+        .filter(|program| !program.is_empty())
         .ok_or_else(|| anyhow!("delegate command has no executable"))?;
     let quoted = quote_windows_commandline_arg(&executable);
     let always_quoted = format!("\"{executable}\"");
@@ -961,18 +962,25 @@ pub(crate) fn with_windows_delegate_cwd(commandline: &str, cwd: &str) -> Result<
     ))
 }
 
+fn delegate_command_tokens(commandline: &str) -> Result<Vec<String>> {
+    let commandline = commandline.trim();
+    if commandline.is_empty() {
+        bail!("delegate agent runtime commandline is empty");
+    }
+    let tokens = split_windows_commandline(commandline);
+    if tokens.first().is_none_or(String::is_empty) {
+        bail!("delegate agent runtime commandline has no executable");
+    }
+    Ok(tokens)
+}
+
 fn build_delegate_launch_commandline(
     runtime: &DelegateAgentRuntime,
     input: Option<&str>,
     session_id: Option<&str>,
 ) -> Result<String> {
     let commandline = runtime.commandline.trim();
-    if commandline.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
-    if split_windows_commandline(commandline).is_empty() {
-        bail!("delegate agent runtime commandline has no executable");
-    }
+    delegate_command_tokens(commandline)?;
     // Resolve bare names (e.g. "claude" → "claude.exe") at launch time so we
     // always see the current PATH, not a stale snapshot from process startup.
     let resolved = resolve_commandline_executable(commandline);
@@ -1313,7 +1321,7 @@ fn resolve_commandline_executable(commandline: &str) -> String {
         return resolved;
     }
     let tokens = split_windows_commandline(commandline);
-    if let Some(first) = tokens.first() {
+    if let Some(first) = tokens.first().filter(|program| !program.is_empty()) {
         let resolved = agent_registry::resolve_bare_agent_name(first);
         if resolved != *first {
             let mut parts = vec![resolved];
@@ -1414,7 +1422,7 @@ fn resolve_delegate_runtime_commandline(
 
     // For non-ACP agents, derive the delegate command from the base executable name.
     let tokens = split_windows_commandline(agent_cmd?);
-    let command = tokens.first()?;
+    let command = tokens.first().filter(|program| !program.is_empty())?;
     Some(command.clone())
 }
 
@@ -1462,25 +1470,45 @@ pub(crate) fn needs_cmd_wrapper(command: &str) -> bool {
     true
 }
 
+/// Decode the argument format used by `join_windows_commandline`, not shell syntax.
 pub fn split_windows_commandline(commandline: &str) -> Vec<String> {
     let mut args = Vec::new();
-    let mut current = String::new();
-    let mut in_quotes = false;
+    let mut chars = commandline.chars().peekable();
 
-    for ch in commandline.chars() {
-        match ch {
-            '"' => in_quotes = !in_quotes,
-            ch if ch.is_whitespace() && !in_quotes => {
-                if !current.is_empty() {
-                    args.push(std::mem::take(&mut current));
-                }
-            }
-            _ => current.push(ch),
+    while let Some(&next) = chars.peek() {
+        if next.is_whitespace() {
+            chars.next();
+            continue;
         }
-    }
 
-    if !current.is_empty() {
-        args.push(current);
+        // Even the first token uses argument rules: it may be a Linux path
+        // containing literal quotes, rather than a Windows executable name.
+        let mut arg = String::new();
+        let mut in_quotes = false;
+        while let Some(ch) = chars.next() {
+            match ch {
+                ch if ch.is_whitespace() && !in_quotes => break,
+                '\\' => {
+                    let mut count = 1;
+                    while chars.next_if_eq(&'\\').is_some() {
+                        count += 1;
+                    }
+                    if chars.peek() == Some(&'"') {
+                        arg.extend(std::iter::repeat_n('\\', count / 2));
+                        if count % 2 == 1 {
+                            chars.next();
+                            arg.push('"');
+                        }
+                    } else {
+                        arg.extend(std::iter::repeat_n('\\', count));
+                    }
+                }
+                '"' if in_quotes && chars.next_if_eq(&'"').is_some() => arg.push('"'),
+                '"' => in_quotes = !in_quotes,
+                _ => arg.push(ch),
+            }
+        }
+        args.push(arg);
     }
 
     args
@@ -1541,10 +1569,7 @@ fn build_delegate_startup_prompt_commandline(
     input: &str,
     use_cmd: bool,
 ) -> Result<String> {
-    let tokens = split_windows_commandline(commandline);
-    if tokens.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
+    let tokens = delegate_command_tokens(commandline)?;
 
     let mut args = Vec::with_capacity(tokens.len() + 2);
     args.extend(tokens.iter().map(String::as_str));
@@ -1636,22 +1661,14 @@ pub(crate) fn build_wsl_delegate_commandline(
     session_id: Option<&str>,
 ) -> Result<String> {
     let agent_cmd = runtime.commandline.trim();
-    if agent_cmd.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
+    let tokens = delegate_command_tokens(agent_cmd)?;
     let profile =
         agent_registry::lookup_profile_by_id(agent_registry::resolve_agent_id_from_cmd(agent_cmd));
     ensure_delegate_supported(profile)?;
 
     // Agent invocation: the CLI tokens plus model / session-id flags, each
     // single-quoted for the inner bash.
-    let mut parts: Vec<String> = split_windows_commandline(agent_cmd)
-        .into_iter()
-        .map(|token| sh_quote(&token))
-        .collect();
-    if parts.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
+    let mut parts: Vec<String> = tokens.iter().map(|token| sh_quote(token)).collect();
     if let Some(ref model) = runtime.model {
         if let Some(flag) = profile.model_flags.first() {
             parts.push(sh_quote(flag));
@@ -1718,9 +1735,7 @@ pub(crate) fn build_delegate_resume_commandline(
     session_id: &str,
 ) -> Result<String> {
     let commandline = runtime.commandline.trim();
-    if commandline.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
+    delegate_command_tokens(commandline)?;
     let profile = agent_registry::lookup_profile_by_id(agent_registry::resolve_agent_id_from_cmd(
         commandline,
     ));
@@ -1731,10 +1746,8 @@ pub(crate) fn build_delegate_resume_commandline(
     let resolved =
         resolve_commandline_executable(&normalize_delegate_resume_alias(commandline, profile));
     if needs_shell_launch(&resolved) {
-        let mut tokens = split_windows_commandline(&resolved);
-        let executable = tokens
-            .first()
-            .ok_or_else(|| anyhow!("delegate agent runtime commandline has no executable"))?;
+        let mut tokens = delegate_command_tokens(&resolved)?;
+        let executable = &tokens[0];
         let path = std::path::Path::new(executable);
         let shim = if path.is_file() {
             Some(path.to_path_buf())
@@ -1798,24 +1811,16 @@ pub(crate) fn build_wsl_delegate_resume_commandline(
     session_id: &str,
 ) -> Result<String> {
     let agent_cmd = runtime.commandline.trim();
-    if agent_cmd.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
     let profile =
         agent_registry::lookup_profile_by_id(agent_registry::resolve_agent_id_from_cmd(agent_cmd));
+    let commandline = normalize_delegate_resume_alias(agent_cmd, profile);
+    let tokens = delegate_command_tokens(&commandline)?;
     ensure_delegate_supported(profile)?;
     if profile.resume_flag.is_empty() {
         bail!("delegate agent does not support resume");
     }
 
-    let commandline = normalize_delegate_resume_alias(agent_cmd, profile);
-    let mut parts: Vec<String> = split_windows_commandline(&commandline)
-        .into_iter()
-        .map(|token| sh_quote(&token))
-        .collect();
-    if parts.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
+    let mut parts: Vec<String> = tokens.iter().map(|token| sh_quote(token)).collect();
     parts.push(sh_quote(profile.resume_flag));
     parts.push(sh_quote(session_id));
     Ok(escape_for_intermediate_shell(&format!(
@@ -2165,6 +2170,26 @@ mod tests {
     use std::os::windows::process::CommandExt;
     use std::sync::{Arc, Mutex};
     use tokio::sync::mpsc;
+
+    #[test]
+    fn windows_commandline_decodes_quotes_without_interpreting_shell_operators() {
+        assert_eq!(
+            super::split_windows_commandline(
+                r#"  agent "" a\\\"b "C:\Program Files\\" raw\path "two ""quotes""" & | "" "#,
+            ),
+            [
+                "agent",
+                "",
+                r#"a\"b"#,
+                r"C:\Program Files\",
+                r"raw\path",
+                r#"two "quotes""#,
+                "&",
+                "|",
+                "",
+            ]
+        );
+    }
 
     #[test]
     fn shell_command_input_has_stable_typed_reasons_and_precedence() {
@@ -4052,16 +4077,26 @@ mod tests {
     }
 
     #[test]
-    fn delegate_launch_rejects_commandline_without_executable() {
+    fn windows_commandline_delegate_launch_rejects_commandline_without_executable() {
         let mut runtime = base64_runtime("opencode");
-        runtime.commandline = "\"\"".to_string();
-
-        let error = build_delegate_launch_commandline(&runtime, Some("hi"), None)
-            .expect_err("quote-only commandline should be rejected");
-        assert!(
-            error.to_string().contains("has no executable"),
-            "unexpected error: {error:#}"
-        );
+        for commandline in [r#""""#, r#""" copilot.exe --label """#] {
+            runtime.commandline = commandline.to_string();
+            for result in [
+                build_delegate_launch_commandline(&runtime, Some("hi"), None),
+                build_delegate_launch_commandline(&runtime, None, None),
+                super::with_windows_delegate_cwd(commandline, r"C:\workspace"),
+                build_delegate_resume_commandline(&runtime, "session"),
+                build_wsl_delegate_commandline(&runtime, Some("hi"), None),
+                build_wsl_delegate_resume_commandline(&runtime, "session"),
+            ] {
+                let error = result.expect_err("an empty first token is not an executable");
+                assert!(
+                    error.to_string().contains("has no executable"),
+                    "{commandline:?}: {error:#}"
+                );
+            }
+            assert!(!super::delegate_command_launchable(commandline));
+        }
     }
 
     #[test]

@@ -325,7 +325,10 @@ fn spawn_host_agent_process(
     provider_selection: SharedProviderSelection<'_>,
 ) -> Result<AgentSpawn> {
     let mut parts = crate::coordinator::split_windows_commandline(agent_cmd).into_iter();
-    let raw_program = parts.next().ok_or_else(|| anyhow!("empty agent command"))?;
+    let raw_program = parts
+        .next()
+        .filter(|program| !program.is_empty())
+        .ok_or_else(|| anyhow!("empty agent command"))?;
     let args = parts.as_slice();
     let base_path = crate::agent_check::spawn_path()
         .map(std::ffi::OsString::from)
@@ -645,6 +648,7 @@ fn spawn_wsl_agent_process(
     let parts = crate::coordinator::split_windows_commandline(agent_cmd);
     let raw_program = parts
         .first()
+        .filter(|program| !program.is_empty())
         .cloned()
         .ok_or_else(|| anyhow!("empty agent command"))?;
     let is_npx = ["npx", "npx.cmd", "npx.exe"]
@@ -839,7 +843,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn host_acp_runs_quoted_executable_with_atomic_arguments() {
+    async fn windows_commandline_host_acp_runs_quoted_executable_with_atomic_arguments() {
         use tokio::io::AsyncReadExt;
 
         struct Fixture(PathBuf);
@@ -860,10 +864,28 @@ mod tests {
         std::fs::create_dir(&fixture.0).unwrap();
         let exe = fixture.0.join("acp fixture.exe");
         std::fs::hard_link(&test_exe, &exe).unwrap();
-        let command = format!(
-            r#""{}" --exact protocol::acp::spawn::tests::host_acp_argv_fixture --nocapture -- --acp --label "two words""#,
-            exe.display()
-        );
+        let args = [
+            "--acp",
+            "--label",
+            "two words",
+            "--token",
+            "",
+            "--quoted",
+            r#"two "quoted" words"#,
+            "--path",
+            r"C:\path with spaces\",
+            "--operator",
+            "a & b | c",
+        ];
+        let mut command_args = vec![
+            exe.to_str().unwrap(),
+            "--exact",
+            "protocol::acp::spawn::tests::host_acp_argv_fixture",
+            "--nocapture",
+            "--",
+        ];
+        command_args.extend(args);
+        let command = crate::coordinator::join_windows_commandline(&command_args);
         let mut spawned = spawn_agent_process_with_provider(
             &command,
             None,
@@ -893,10 +915,7 @@ mod tests {
             .unwrap_or_else(|| panic!("missing fixture output: {stdout}"));
         let value: serde_json::Value = serde_json::from_str(payload).unwrap();
         assert_eq!(value["exe"], serde_json::json!(exe));
-        assert_eq!(
-            value["argv"],
-            serde_json::json!(["--acp", "--label", "two words"])
-        );
+        assert_eq!(value["argv"], serde_json::json!(args));
     }
 
     #[test]
@@ -1378,16 +1397,18 @@ mod tests {
     }
 
     #[test]
-    fn wsl_launch_script_quotes_every_agent_argument() {
-        let parts = vec![
-            "copilot".to_string(),
-            "--model".to_string(),
-            "model; touch /tmp/nope".to_string(),
-        ];
+    fn windows_commandline_wsl_launch_quotes_every_agent_argument() {
+        let command = crate::coordinator::join_windows_commandline(&[
+            r#"/home/user/Tools "AI"/agy"#,
+            "acp",
+            "",
+            "model; echo literal",
+        ]);
+        let parts = crate::coordinator::split_windows_commandline(&command);
         assert_eq!(
             wsl_agent_launch_script(&parts, ChildEnvironmentPolicy::ApplySharedProvider),
-            "bash -lc 'exec 1>&3 3>&-; unset CLAUDECODE; exec '\\''copilot'\\'' \
-             '\\''--model'\\'' '\\''model; touch /tmp/nope'\\''' 3>&1 >/dev/null"
+            "bash -lc 'exec 1>&3 3>&-; unset CLAUDECODE; exec '\\''/home/user/Tools \"AI\"/agy'\\'' \
+             '\\''acp'\\'' '\\'''\\'' '\\''model; echo literal'\\''' 3>&1 >/dev/null"
         );
     }
 
