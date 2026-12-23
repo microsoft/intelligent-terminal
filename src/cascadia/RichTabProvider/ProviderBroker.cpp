@@ -8,7 +8,9 @@
 #include <bcrypt.h>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
+#include <cwctype>
 #include <iterator>
 #include <stdexcept>
 #include <thread>
@@ -27,6 +29,19 @@ namespace Microsoft::Terminal::RichTab::Provider
                    provider.kind == RegistrationKind::Managed &&
                    provider.enabled && provider.integrityValid &&
                    provider.root == BuiltInProviderCatalog::PackageRoot() / L"RichTabProviders" / L"GitStatus";
+        }
+
+        bool _OnlyHostFields(const std::vector<std::string>& fields) noexcept
+        {
+            // Unknown future fields still need the provider.
+            return std::ranges::all_of(fields, [](const auto& id) {
+                return id == "agentStatus" || id == "workingDirectory";
+            });
+        }
+
+        bool _SkipExecution(const std::vector<std::string>& fields, const bool builtInGitStatus) noexcept
+        {
+            return fields.empty() || (builtInGitStatus && _OnlyHostFields(fields));
         }
 
         bool _IsDiagnosticEligible(const Registration& provider) noexcept
@@ -373,6 +388,7 @@ namespace Microsoft::Terminal::RichTab::Provider
             }
 
             _visibleFields.insert_or_assign(provider->manifest.id, std::move(selectedFields));
+            const auto builtInGitStatus = _IsBuiltInGitStatus(*provider);
 
             for (auto& [sessionId, session] : _sessions)
             {
@@ -380,7 +396,7 @@ namespace Microsoft::Terminal::RichTab::Provider
                 {
                     sessionIdsToRefresh.push_back(sessionId);
                 }
-                if (_VisibleFieldsForSession(session, *provider).empty())
+                if (_SkipExecution(_VisibleFieldsForSession(session, *provider), builtInGitStatus))
                 {
                     if (const auto state = session.providers.find(provider->manifest.id); state != session.providers.end())
                     {
@@ -444,7 +460,7 @@ namespace Microsoft::Terminal::RichTab::Provider
                 return;
             }
             ownerFields.insert_or_assign(provider->manifest.id, std::move(selectedFields));
-            if (_VisibleFieldsForSession(session, *provider).empty())
+            if (_SkipExecution(_VisibleFieldsForSession(session, *provider), _IsBuiltInGitStatus(*provider)))
             {
                 if (const auto state = session.providers.find(provider->manifest.id); state != session.providers.end())
                 {
@@ -587,7 +603,9 @@ namespace Microsoft::Terminal::RichTab::Provider
                 session.visibleFieldsByAttachment.emplace(attachment, std::move(visibleFields));
             }
             _attachmentSessions.emplace(attachment, session.context.sessionId);
-            if (_RecomputeAgentWorkingDirectoryLocked(session))
+            // A second attachment can change the shell directory. Host-only
+            // fields have no later provider completion to notify existing views.
+            if (_RecomputeAgentWorkingDirectoryLocked(session) || contextChanged)
             {
                 for (const auto& [id, listener] : session.callbacks)
                 {
@@ -999,7 +1017,8 @@ namespace Microsoft::Terminal::RichTab::Provider
                 {
                     continue;
                 }
-                if (!onlyProvider.empty() && !_IsBuiltInGitStatus(provider))
+                const auto builtInGitStatus = _IsBuiltInGitStatus(provider);
+                if (!onlyProvider.empty() && !builtInGitStatus)
                 {
                     continue;
                 }
@@ -1014,9 +1033,11 @@ namespace Microsoft::Terminal::RichTab::Provider
                 }
 
                 auto visibleFieldsForProvider = _VisibleFieldsForSession(session, provider);
-
                 auto& providerState = session.providers[provider.manifest.id];
-                if (visibleFieldsForProvider.empty())
+                // _UpdateFor already projects host fields on context changes.
+                // Invalidate any older Git work, but never queue a process for
+                // a command completion or tab activation with nothing to query.
+                if (_SkipExecution(visibleFieldsForProvider, builtInGitStatus))
                 {
                     providerState.generation = _nextGeneration++;
                     providerState.pending.reset();
@@ -1039,7 +1060,7 @@ namespace Microsoft::Terminal::RichTab::Provider
                 request.contextRevision = session.contextRevision;
                 request.shellType = session.context.shellType;
                 request.firstPartyFields = session.context.firstPartyFields;
-                if (_IsBuiltInGitStatus(provider))
+                if (builtInGitStatus)
                 {
                     const auto binary = _gitBinary ? _gitBinary->u8string() : std::u8string{};
                     request.firstPartyFields.insert_or_assign("gitBinary", std::string{ binary.begin(), binary.end() });
@@ -1298,7 +1319,8 @@ namespace Microsoft::Terminal::RichTab::Provider
 
     std::vector<std::string> ProviderBroker::_VisibleFieldsForSession(
         const SessionState& state,
-        const Registration& provider) const
+        const Registration& provider,
+        const std::optional<AttachmentId> onlyAttachment) const
     {
         std::vector<std::string> fields;
         const auto defaults = _visibleFields.find(provider.manifest.id);
@@ -1318,10 +1340,13 @@ namespace Microsoft::Terminal::RichTab::Provider
                            defaults->second.contains(field.id) :
                            field.defaultVisible;
             };
-            if (state.callbacks.empty() ? selectedFor(0) :
-                                          std::any_of(state.callbacks.begin(), state.callbacks.end(), [&](const auto& item) {
-                                              return selectedFor(item.first);
-                                          }))
+            // A request serves the union of the attached views. A presentation
+            // uses just its own selection, even while another view needs Git.
+            if (onlyAttachment || state.callbacks.empty() ?
+                    selectedFor(onlyAttachment.value_or(0)) :
+                    std::any_of(state.callbacks.begin(), state.callbacks.end(), [&](const auto& item) {
+                        return selectedFor(item.first);
+                    }))
             {
                 fields.emplace_back(field.id);
             }
@@ -1329,10 +1354,57 @@ namespace Microsoft::Terminal::RichTab::Provider
         return fields;
     }
 
+    void ProviderBroker::_ProjectHostDirectoryLocked(const SessionState& state, Snapshot& snapshot)
+    {
+        // Match GitStatus/provider.ps1: an active agent owns the directory even
+        // when its path is unknown or ambiguous. Never fall back to the shell then.
+        std::wstring agentDirectory;
+        std::wstring_view directory;
+        if (state.agentActive)
+        {
+            if (!state.agentWorkingDirectory || state.agentWorkingDirectory->size() > MaximumFieldValueSize)
+            {
+                return;
+            }
+            agentDirectory = _ToWide(*state.agentWorkingDirectory);
+            directory = agentDirectory;
+        }
+        else if (state.context.workingDirectoryAuthoritative)
+        {
+            directory = state.context.workingDirectory.native();
+        }
+
+        // Preserve the provider contract's UTF-8 byte limit and reject invalid
+        // input rather than displaying a truncated or lossy path.
+        if (directory.size() > MaximumFieldValueSize || directory.find(L'\0') != std::wstring_view::npos ||
+            std::ranges::all_of(directory, [](const wchar_t ch) { return std::iswspace(ch) != 0; }))
+        {
+            return;
+        }
+        std::array<char, MaximumFieldValueSize> buffer;
+        const auto bytes = WideCharToMultiByte(
+            CP_UTF8,
+            WC_ERR_INVALID_CHARS,
+            directory.data(),
+            static_cast<int>(directory.size()),
+            buffer.data(),
+            static_cast<int>(buffer.size()),
+            nullptr,
+            nullptr);
+        if (bytes > 0)
+        {
+            snapshot.fields.emplace("workingDirectory", std::string{ buffer.data(), static_cast<size_t>(bytes) });
+            if (DiagnosticsEnabled())
+            {
+                snapshot.diagnosticCwdToken = _CwdTokenLocked(std::filesystem::path{ directory });
+            }
+        }
+    }
+
     std::vector<std::pair<ProviderBroker::Callback, BrokerUpdate>> ProviderBroker::_NotificationsFor(
         const std::string& sessionId,
         const SessionState& state,
-        const std::vector<std::string>& diagnostics) const
+        const std::vector<std::string>& diagnostics)
     {
         std::vector<std::pair<Callback, BrokerUpdate>> notifications;
         notifications.reserve(state.callbacks.size());
@@ -1347,7 +1419,7 @@ namespace Microsoft::Terminal::RichTab::Provider
         const std::string& sessionId,
         const SessionState& state,
         std::vector<std::string> diagnostics,
-        const AttachmentId attachment) const
+        const AttachmentId attachment)
     {
         std::unordered_map<std::string, Snapshot> snapshots;
         for (const auto& [id, provider] : state.providers)
@@ -1361,8 +1433,18 @@ namespace Microsoft::Terminal::RichTab::Provider
         {
             if (_IsBuiltInGitStatus(provider))
             {
-                // Host-owned status must not disappear while Git refreshes or fails.
                 auto& snapshot = snapshots[provider.manifest.id];
+                const auto fields = _VisibleFieldsForSession(state, provider, attachment);
+                if (_OnlyHostFields(fields))
+                {
+                    // A previous selection may have left a Git tooltip behind.
+                    snapshot = {};
+                    if (std::ranges::find(fields, "workingDirectory") != fields.end())
+                    {
+                        _ProjectHostDirectoryLocked(state, snapshot);
+                    }
+                }
+                // Host-owned status must not disappear while Git refreshes or fails.
                 snapshot.fields.erase("agentStatus");
                 snapshot.agentStatus.clear();
                 if (const auto status = state.context.firstPartyFields.find("agentStatus");
