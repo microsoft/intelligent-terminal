@@ -208,14 +208,35 @@
             </StackPanel>
 
             <StackPanel x:Name="UsageGroup"
-                        x:Uid="UsageGroup"
                         Grid.Column="2"
                         Orientation="Horizontal"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"
                         Spacing="12"
                         Margin="12,0"
-                        Visibility="Collapsed" />
+                        Visibility="Collapsed">
+                <StackPanel x:Name="UsageSummary"
+                            Orientation="Horizontal"
+                            Spacing="12" />
+                <Button x:Name="UsageDetailsButton"
+                        x:Uid="UsageGroup"
+                        Padding="6,2"
+                        IsTabStop="False">
+                    <FontIcon Glyph="&#xE946;" FontSize="12" />
+                    <Button.Flyout>
+                        <Flyout>
+                            <TextBlock x:Name="UsageDetailsText"
+                                       MaxWidth="320"
+                                       TextWrapping="Wrap"
+                                       IsTextSelectionEnabled="True">
+                                <TextBlock.ContextFlyout>
+                                    <mtu:TextMenuFlyout />
+                                </TextBlock.ContextFlyout>
+                            </TextBlock>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
 
             <Button x:Name="SessionToggleButton"
                     Grid.Column="3"

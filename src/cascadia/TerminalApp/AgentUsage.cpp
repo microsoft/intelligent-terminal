@@ -518,4 +518,28 @@ namespace TerminalApp::AgentUsage
             .visible = visible,
         };
     }
+
+    std::wstring BuildDetailsText(
+        const std::vector<Item>& items,
+        const std::wstring_view tokensUnit,
+        const bool showUsageAndCost,
+        const std::wstring_view languageTag)
+    {
+        const auto display = BuildPrimaryDisplay(items, tokensUnit, showUsageAndCost, L"Context Window", languageTag);
+        if (display.items.size() < MaxPrimaryItems)
+        {
+            return {};
+        }
+
+        std::wstring details;
+        for (const auto& item : display.items)
+        {
+            if (!details.empty())
+            {
+                details += L"\n\n";
+            }
+            details += item.fullText.empty() ? item.text : item.fullText;
+        }
+        return details;
+    }
 }

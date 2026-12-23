@@ -5283,18 +5283,25 @@ namespace winrt::TerminalApp::implementation
 
         if (const auto usageGroup = UsageGroup())
         {
-            usageGroup.Children().Clear();
+            const auto summary = UsageSummary();
+            const auto detailsButton = UsageDetailsButton();
+            summary.Children().Clear();
             bool usageVisible = false;
+            std::wstring details;
             if (activeAgent)
             {
                 const auto impl = winrt::get_self<winrt::TerminalApp::implementation::AgentPaneContent>(activeAgent);
+                const auto tokensUnit = RS_(L"Usage_TokensUnit");
+                const bool showUsage = _settings && _settings.GlobalSettings().ShowTokenUsageAndCost();
+                const auto language = _settings ? _ResolveEffectiveLanguage(_settings.GlobalSettings()) : winrt::hstring{};
                 const auto display = ::TerminalApp::AgentUsage::BuildPrimaryDisplay(
                     impl->GetAgentUsage(),
-                    RS_(L"Usage_TokensUnit"),
-                    _settings && _settings.GlobalSettings().ShowTokenUsageAndCost(),
+                    tokensUnit,
+                    showUsage,
                     RS_(L"Usage_ContextWindowLabel"),
-                    _settings ? _ResolveEffectiveLanguage(_settings.GlobalSettings()) : winrt::hstring{});
+                    language);
                 usageVisible = display.visible;
+                details = ::TerminalApp::AgentUsage::BuildDetailsText(impl->GetAgentUsage(), tokensUnit, showUsage, language);
                 for (const auto& item : display.items)
                 {
                     TextBlock block;
@@ -5308,9 +5315,15 @@ namespace winrt::TerminalApp::implementation
                         ToolTipService::SetToolTip(block, box_value(item.fullText));
                         Automation::AutomationProperties::SetHelpText(block, item.fullText);
                     }
-                    usageGroup.Children().Append(block);
+                    summary.Children().Append(block);
                 }
             }
+            if (details.empty())
+            {
+                detailsButton.Flyout().Hide();
+            }
+            UsageDetailsText().Text(winrt::hstring{ details });
+            detailsButton.Visibility(details.empty() ? Visibility::Collapsed : Visibility::Visible);
             usageGroup.Visibility(usageVisible ? Visibility::Visible : Visibility::Collapsed);
         }
 
