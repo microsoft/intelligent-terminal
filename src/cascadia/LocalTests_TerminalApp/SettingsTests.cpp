@@ -216,12 +216,13 @@ namespace TerminalAppLocalTests
             const auto globals = settings.GlobalSettings();
             const Editor::AIAgentsViewModel viewModel{ globals };
             VERIFY_IS_FALSE(viewModel.CustomAcpConflict().empty());
-            VERIFY_ARE_EQUAL(1u, globals.AcpCustomCommands().Size());
+            VERIFY_ARE_EQUAL(2u, globals.AcpCustomCommands().Size());
             VERIFY_IS_TRUE(viewModel.CurrentAcpAgent().CustomCommand() == L"qwen --last");
             viewModel.CustomAcpCommand(L"Qwen --new");
             viewModel.SaveCustomAcpAgent();
             VERIFY_IS_FALSE(viewModel.CustomAcpConflict().empty());
-            VERIFY_IS_TRUE(globals.AcpCustomCommands().GetAt(0) == L"qwen --last");
+            VERIFY_IS_TRUE(globals.AcpCustomCommands().GetAt(0) == L"QWEN --first");
+            VERIFY_IS_TRUE(globals.AcpCustomCommands().GetAt(1) == L"qwen --last");
         }));
     }
 

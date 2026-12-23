@@ -341,7 +341,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         for (uint32_t i = 0; i < list.Size(); ++i)
         {
-            if (list.GetAt(i).Id() == settingsId)
+            if (isAcpAgent ? ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(list.GetAt(i).Id(), settingsId) :
+                             list.GetAt(i).Id() == settingsId)
             {
                 list.SetAt(i, _CreateCustomAgentEntry(settingsId, displayName, customCommand, isAcpAgent));
                 return;
@@ -395,6 +396,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto effectiveLegacyCommand = settings.AcpCustomCommand();
         namespace Reg = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
         // Match the picker: last command wins, with the singular command applied last.
+        winrt::hstring conflictingId;
         const auto normalize = [&](bool includePlural, bool includeLegacy) {
             std::vector<winrt::hstring> result;
             const auto add = [&](const winrt::hstring& command) {
@@ -405,9 +407,9 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 });
                 if (existing != result.end())
                 {
-                    if (_DeriveId(*existing) != id && list == _acpAgentList)
+                    if (_DeriveId(*existing) != id)
                     {
-                        _customAcpConflict = RS_fmt(L"AIAgents_CustomAcpConflict", id);
+                        conflictingId = id;
                     }
                     result.erase(existing);
                 }
@@ -423,7 +425,15 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto commands = normalize(true, true);
         const bool hasLocalLegacyValue =
             hasLocalLegacyCommand && !effectiveLegacyCommand.empty();
-        if (hasLocalCommands || hasLocalLegacyValue)
+        // A display winner is not consent to discard a different command on Save.
+        if (!conflictingId.empty())
+        {
+            if (list == _acpAgentList)
+            {
+                _customAcpConflict = RS_fmt(L"AIAgents_CustomAcpConflict", conflictingId);
+            }
+        }
+        else if (hasLocalCommands || hasLocalLegacyValue)
         {
             settings.AcpCustomCommands(normalize(hasLocalCommands, hasLocalLegacyValue));
         }

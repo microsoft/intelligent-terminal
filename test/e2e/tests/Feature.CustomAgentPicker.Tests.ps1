@@ -18,7 +18,8 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         }
         $profile = [guid]::NewGuid().ToString('B')
         $script:app = Start-Terminal -Package Dev -PassFre $true -Settings @{
-            acpAgent = 'custom:pwsh'; acpCustomCommand = $commands[0]; acpCustomCommands = $commands
+            acpAgent = 'custom:PWSH'; acpCustomCommand = $commands[0]; acpCustomCommands = $commands
+            showTokenUsageAndCost = $true
             agentSessionManagementEnabled = $false; autoErrorDetectionEnabled = $false; autoFixEnabled = $false
             firstWindowPreference = 'defaultProfile'; defaultProfile = $profile; startupActions = ''
             'warning.confirmOnClose' = 'never'; language = 'en-US'
@@ -61,6 +62,7 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         Send-AgentPrompt -App $script:app -PaneSessionId $target.PaneSessionId -Text '/agent custom:pwsh' | Out-Null
         $back = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId @($sibling.PaneSessionId, $target.PaneSessionId, $pane.PaneSessionId) -TimeoutSec 30
         Assert-FixtureSession pwsh $back
+        ($back.AcpSessionId -split '-')[1] | Should -Be ($sibling.AcpSessionId -split '-')[1] -Because 'the explicit and default selections must share the same fixture process'
         $back.AcpSessionId | Should -Not -Be $pane.AcpSessionId
         Send-AgentPrompt -App $script:app -PaneSessionId $back.PaneSessionId -Text '/agent custom:cmd' | Out-Null
         $target = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId @($sibling.PaneSessionId, $back.PaneSessionId, $target.PaneSessionId)
@@ -86,7 +88,20 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         Assert-FixtureSession pwsh $reset
         $reset.AcpSessionId | Should -Not -Be $back.AcpSessionId
         (Get-AgentPaneSession -App $script:app -PaneSessionId $sibling.PaneSessionId).AcpSessionId | Should -Be $sibling.AcpSessionId
-        Assert-Setting -App $script:app -Key 'acpAgent' -Value 'custom:pwsh'
+        Assert-Setting -App $script:app -Key 'acpAgent' -Value 'custom:PWSH'
         (Get-WtaMasterPipe -App $script:app) | Should -Be $master
+    }
+    It 'Saving an unrelated preference preserves case-conflicting custom commands' {
+        $commands = @('picker-fixture-1472 --first', 'PICKER-FIXTURE-1472 --last')
+        Set-WtSetting -App $script:app -Key acpCustomCommands -Value $commands | Out-Null
+        Open-WtSettings -App $script:app -TimeoutSec 20 | Out-Null
+        Invoke-SettingsNav -App $script:app -NavItem AIAgentsNavItem
+        Invoke-UiElement -App $script:app -Selector ShowTokenUsageAndCostToggle | Out-Null
+        Invoke-UiElement -App $script:app -Selector SaveButton | Out-Null
+        Wait-Until -TimeoutSec 10 -Because 'the unrelated preference was saved' -Condition {
+            (Get-WtSettingsObject -App $script:app).showTokenUsageAndCost -eq $false
+        } | Out-Null
+        $saved = (Get-WtSettingsObject -App $script:app).acpCustomCommands
+        foreach ($command in $commands) { ($saved -ccontains $command) | Should -BeTrue -Because $command }
     }
 }

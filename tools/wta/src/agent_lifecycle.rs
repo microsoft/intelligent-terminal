@@ -306,11 +306,13 @@ pub(crate) fn agent_key(
     };
     // Pool keys also appear in diagnostics; custom arguments are private.
     let fingerprint;
-    let command = if agent_id.is_some_and(|id| id.starts_with("custom:")) {
+    let canonical_id;
+    let (agent_id, command) = if let Some(id) = agent_id.filter(|id| id.starts_with("custom:")) {
+        canonical_id = id.to_ascii_lowercase();
         fingerprint = crate::session_registry::custom_agent_fingerprint(command);
-        fingerprint.as_str()
+        (Some(canonical_id.as_str()), fingerprint.as_str())
     } else {
-        command
+        (agent_id, command)
     };
     format!(
         "{lifecycle}{:?}",
@@ -559,6 +561,10 @@ mod tests {
     fn custom_keys_distinguish_commands_without_logging_arguments() {
         let source = crate::agent_source::AgentSource::Host;
         let key = |cmd| agent_key(cmd, Some("custom:qwen"), &source, "native", false);
+        assert_eq!(
+            key("qwen --one"),
+            agent_key("qwen --one", Some("custom:QWEN"), &source, "native", false)
+        );
         assert_ne!(key("qwen --one"), key("qwen --two"));
         assert!(!key("qwen --one").contains("--one"));
     }
