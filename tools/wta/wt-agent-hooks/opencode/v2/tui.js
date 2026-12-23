@@ -154,9 +154,15 @@ export default {
       if (pending.rpc && pending.native) pendingReleases.delete(owner);
     }
     async function report(topic, owner, payload, expected) {
-      if (!current(expected, owner)) return false;
+      const valid = () => topic === "agent.session.end"
+        ? !disposed && bound === owner
+        : current(expected, owner);
+      if (!valid()) return false;
       await bridge(topic, owner.sessionID, payload);
       if (topic === "agent.session.start") {
+        // Native ownership changes even if readiness is lost during the bridge await.
+        bound = owner;
+        revision = 0;
         // The native bridge has no generation fence; a successful start supersedes old cleanup.
         for (const [previous, pending] of pendingReleases) {
           if (previous.sessionID === owner.sessionID && previous.generation < owner.generation) {
@@ -165,17 +171,16 @@ export default {
           }
         }
       }
-      return current(expected, owner);
+      return valid();
     }
     async function reconcile(snapshot, owner, initial, expected) {
-      if (!current(expected, owner)) return false;
       if (snapshot.status === "deleted") {
         if (!await report("agent.session.end", owner, { reason: "deleted", pane_owner: false }, expected)) return false;
-        if (!await report("agent.session.unbind", owner, {}, expected)) return false;
         observed.delete(ownerKey(owner));
-        if (bound === owner) bound = undefined;
+        await release(owner);
         return true;
       }
+      if (!current(expected, owner)) return false;
       const updates = [];
       if (!initial && snapshot.cwd && snapshot.cwd !== owner.cwd) {
         updates.push(["agent.cwd.changed", { cwd: snapshot.cwd, pane_owner: false }]);
@@ -308,8 +313,6 @@ export default {
         }
         return;
       }
-      bound = owner;
-      revision = 0;
       if (!await reconcile(snapshot, owner, true, attempt.expected)) {
         if (attempt.navigation !== navigation || !sameSelection(desired, owner) || disposed) {
           await release(owner);
@@ -326,23 +329,26 @@ export default {
     async function forward(event) {
       const signal = event.data;
       const owner = bound;
-      if (!matches(event, owner) || !current(intent, owner)) return;
-      const expected = intent;
+      if (disposed || !matches(event, owner)) return;
       if (signal.topic === "agent.session.unbind") {
-        if (!await report("agent.session.unbind", owner, {}, expected)) return;
-        evicted = ownerKey(owner);
-        permit = false;
-        bound = undefined;
+        syncSelection();
+        if (sameSelection(desired, owner)) {
+          evicted = ownerKey(owner);
+          permit = false;
+        }
+        await release(owner);
         return;
       }
       if (signal.revision <= revision) return;
+      if (signal.topic === "agent.session.end") {
+        await reconcile({ status: "deleted" }, owner, false, intent);
+        return;
+      }
+      if (!current(intent, owner)) return;
+      const expected = intent;
       if (!await report(signal.topic, owner, { ...signal.payload, pane_owner: false }, expected)) return;
       revision = signal.revision;
-      if (signal.topic === "agent.session.end") {
-        if (!await report("agent.session.unbind", owner, {}, expected)) return;
-        observed.delete(ownerKey(owner));
-        bound = undefined;
-      } else if (signal.topic === "agent.cwd.changed") {
+      if (signal.topic === "agent.cwd.changed") {
         owner.cwd = signal.payload.cwd;
       } else if (signal.topic === "agent.session.renamed") {
         owner.title = signal.payload.title;
@@ -435,7 +441,8 @@ export default {
             const expected = intent;
             try {
               const snapshot = await rpc.snapshot(identity(owner), options(owner));
-              if (bound === owner && current(expected, owner) && snapshot.revision > revision) {
+              if (bound === owner && snapshot.revision > revision &&
+                  (snapshot.status === "deleted" || current(expected, owner))) {
                 if (!await reconcile(snapshot, owner, false, expected) &&
                     (disposed || !sameSelection(desired, owner))) await release(owner);
               }
@@ -469,7 +476,10 @@ export default {
     function receive(event) {
       const signal = event.data;
       if (signal.clientID !== clientID || signal.terminalID !== terminalID || signal.paneID !== paneID) return;
-      if (candidate && matches(event, candidate.input, true)) {
+      if (matches(event, bound) &&
+          ["agent.session.end", "agent.session.unbind"].includes(signal.topic)) {
+        void enqueue(() => forward(event)).catch(() => {});
+      } else if (candidate && matches(event, candidate.input, true)) {
         candidate.signals.push(event);
       } else if (matches(event, bound)) {
         void enqueue(() => forward(event)).catch(() => {});

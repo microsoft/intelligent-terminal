@@ -761,10 +761,10 @@ export default {
           if (event.type === "session.deleted" && !hooks.rootToken(sessionID)) {
             enqueue("agent.session.end", sessionID, { reason: "deleted" })
           }
-          const pendingEvent = /^(permission|question|form)\./.test(event.type)
-          if (!(recoverySupported && pendingEvent)) await hooks.event({ event })
-          if (recoverySupported && sessionID && hooks.rootToken(sessionID) &&
-              (pendingEvent || /^session\.(status|idle|execution\.)/.test(event.type))) {
+          const stateEvent = /^(permission|question|form)\./.test(event.type) ||
+            /^session\.(status$|idle$|error$|execution\.)/.test(event.type)
+          if (!(recoverySupported && stateEvent)) await hooks.event({ event })
+          if (recoverySupported && sessionID && hooks.rootToken(sessionID) && stateEvent) {
             dirty.add(sessionID)
             queueRebuild(sessionID)
           }
