@@ -32,7 +32,9 @@ branch, and all its `gh-aw` workflows from repository metadata and sources.
 ## Process
 
 1. **Learn from recent PRs.** Inspect actual workflow outcomes, failures, review
-   comments and cards, and reviewer or author friction. On real PRs, verify that reviewers can identify the review and its outcome, see what to do next, and tell which actionable findings are open or resolved. Confirm that hosted PR review inference starts only after `PR CI` succeeds for the exact reviewed head, and distinguish skipped native jobs from passed native checks. Also check open and draft
+   comments and cards, and reviewer or author friction. On real PRs, verify that
+   reviewers can identify the review and its outcome, see what to do next, and
+   tell which actionable findings are open or resolved. Also check open and draft
    PRs in the official repository and relevant forks, and active workers.
 2. **Find what still recurs.** Compare recurring problems with recently merged
    PRs, checked-in changes, and the current `gh-aw` implementation, including
