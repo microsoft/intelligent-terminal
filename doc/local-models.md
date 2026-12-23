@@ -94,14 +94,11 @@ $rows = 'name;duration_ms', 'build;4200', 'tests;6800'
 $rows | ConvertFrom-Csv | Select-Object -ExpandProperty duration_ms -ErrorAction Stop | Measure-Object -Sum
 ```
 
-When PowerShell reports `Property "duration_ms" cannot be found`, Intelligent
-Terminal sends the error context to the agent for a suggestion. You don't
-need to type a prompt. Open the agent pane to review the suggested fix.
-Look for `-Delimiter ';'`, then run the corrected command in the same shell,
-where `$rows` is still available. You should get a sum of **11,000 ms**.
-
-If you prefer the default **Detect errors** mode, press <kbd>Ctrl+Alt+.</kbd>
-after the error to request a suggestion with the same context.
+When the command fails, Intelligent Terminal sends the error context to the
+agent for a suggestion. You don't need to type a prompt. Open the agent pane
+to review the suggestion, then run the corrected command in the same shell,
+where `$rows` is still available. Expect **11,000 ms**. If the suggestion
+doesn't work, see [the error and its fix](#troubleshooting).
 
 To confirm the request stayed local, look for `POST /v1/chat/completions`
 in your local server's log.
@@ -152,3 +149,12 @@ doesn't change the model selected in Terminal settings.
 - **Switching back:** `/model` lists models in the current mode. To return
   from custom models (**BYOK**) to the agent's catalog, change **Model** in
   **Settings > Agents > Agent pane** and save.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| `Property "duration_ms" cannot be found` | The report uses semicolons. Change `ConvertFrom-Csv` to `ConvertFrom-Csv -Delimiter ';'`. |
+| The command fails but no suggestion appears | With **Detect errors**, press <kbd>Ctrl+Alt+.</kbd> to ask for a fix. If the error isn't detected, check [shell integration](configuring-shell-integration-autofix.md#troubleshooting). |
+| PowerShell can't connect to the model server | Start the server and check the host and port in **Base URL**. Run the [model ID lookup](#find-your-model-id) again. |
+| The endpoint returns `401 Unauthorized` | If the server requires authentication, check the key entered in **API key**. This is separate from signing in to the agent. |
