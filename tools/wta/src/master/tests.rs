@@ -4755,6 +4755,7 @@ fn make_state_with_options(
         agent_authentication: Mutex::new(HashMap::new()),
         wt: None,
         agents: Mutex::new(HashMap::new()),
+        sidebar_auto_discovery: watch::channel(true).0,
         history_refresh: Arc::new(Mutex::new(())),
         history_discovery_state: std::sync::atomic::AtomicU8::new(0),
         history_discovery_errors: Mutex::new(HashMap::new()),
@@ -16605,6 +16606,7 @@ fn make_state_with_wt(wt: Arc<dyn crate::shell::wt_channel::WtChannel>) -> Arc<M
         agent_authentication: Mutex::new(HashMap::new()),
         wt: Some(wt),
         agents: Mutex::new(HashMap::new()),
+        sidebar_auto_discovery: watch::channel(true).0,
         history_refresh: Arc::new(Mutex::new(())),
         history_discovery_state: std::sync::atomic::AtomicU8::new(0),
         history_discovery_errors: Mutex::new(HashMap::new()),
@@ -19192,6 +19194,131 @@ async fn history_snapshot_reads_never_query_even_with_a_bound_agent() {
                 state.agents.lock().await.is_empty(),
                 "reading creates no connections"
             );
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn sidebar_auto_discovery_off_is_idle_until_enabled_and_stops_on_reload() {
+    use crate::session_registry::HistoryLoadStatus;
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let channel = mutable_custom_acp_channel(serde_json::json!({}));
+            let mut state = make_state_with_wt(channel.clone());
+            Arc::get_mut(&mut state).unwrap().allowed_agent_ids = Some(HashSet::new());
+            state.sidebar_auto_discovery.send_replace(false);
+            state.history_status.send_replace(initial_history_status(false));
+            assert_eq!(initial_history_status(true).status, HistoryLoadStatus::Loading);
+            let (agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            add_test_agent_to_pool(&state, &agent).await;
+            request_host_history_refresh(&state);
+            start_history_refresh_loop(&state);
+            start_agent_history_worker(&state, &agent);
+            handle_master_wt_event(
+                &state,
+                serde_json::json!({"method":"agent_availability_changed", "params":{"installation_completed":true}}),
+            )
+            .await;
+            tokio::task::yield_now().await;
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL * 3).await;
+            assert_eq!(state.history_status.borrow().status, HistoryLoadStatus::Ready);
+            assert_eq!(state.history_discovery_state.load(Ordering::Acquire), 0);
+            assert_eq!(channel.calls.load(Ordering::SeqCst), 0);
+            assert!(!agent.history_refresh.worker_started.load(Ordering::Acquire));
+            assert!(requests.try_recv().is_err());
+
+            let event = |enabled: bool| serde_json::json!({
+                "method":"agent_config_changed", "params":{"sidebar_session_auto_discovery":enabled}
+            });
+            handle_master_wt_event(&state, event(true)).await;
+            handle_master_wt_event(&state, event(true)).await;
+            assert!(state.history_refresh.try_lock().is_err());
+            tokio::task::yield_now().await;
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL).await;
+            requests.recv().await.unwrap().send(Ok(vec![history_row("kept", "Saved")])).unwrap();
+            while agent.history_refresh.generation.load(Ordering::Acquire) == 0 {
+                tokio::task::yield_now().await;
+            }
+            assert!(channel.calls.load(Ordering::SeqCst) > 0);
+            handle_master_wt_event(&state, event(false)).await;
+            tokio::task::yield_now().await;
+            let calls = channel.calls.load(Ordering::SeqCst);
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL * 3).await;
+            tokio::task::yield_now().await;
+            assert_eq!(channel.calls.load(Ordering::SeqCst), calls);
+            assert!(!agent.history_refresh.worker_started.load(Ordering::Acquire));
+            assert!(requests.try_recv().is_err());
+            assert_eq!(state.agents.lock().await.len(), 1);
+            assert_eq!(state.registry.snapshot().await.len(), 1);
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn sidebar_auto_discovery_off_explicit_host_refresh_reads_catalog_once() {
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let channel = mutable_custom_acp_channel(serde_json::json!({}));
+            let mut state = make_state_with_wt(channel.clone());
+            Arc::get_mut(&mut state).unwrap().allowed_agent_ids = Some(HashSet::new());
+            state.sidebar_auto_discovery.send_replace(false);
+            let params = crate::session_registry::SessionsListParams {
+                rescan: true,
+                ..Default::default()
+            };
+            handle_sessions_list(&state, None, &params).await.unwrap();
+            let _finished = state.history_refresh.lock().await;
+            assert_eq!(channel.calls.load(Ordering::SeqCst), 1);
+            assert!(!*state.sidebar_auto_discovery.borrow());
+            assert_eq!(state.history_discovery_state.load(Ordering::Acquire), 0);
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn sidebar_auto_discovery_off_allows_one_bound_manual_refresh() {
+    use std::sync::atomic::Ordering;
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let state = make_state();
+            state.sidebar_auto_discovery.send_replace(false);
+            state
+                .history_status
+                .send_replace(initial_history_status(false));
+            let (agent, mut requests) =
+                controlled_history_agent("copilot", crate::agent_source::AgentSource::Host);
+            add_test_agent_to_pool(&state, &agent).await;
+            let params = crate::session_registry::SessionsListParams {
+                rescan: true,
+                ..Default::default()
+            };
+            handle_sessions_list(&state, Some(&agent), &params)
+                .await
+                .unwrap();
+            requests
+                .recv()
+                .await
+                .unwrap()
+                .send(Ok(vec![history_row("manual", "Manual")]))
+                .unwrap();
+            while agent.history_refresh.generation.load(Ordering::Acquire) == 0 {
+                tokio::task::yield_now().await;
+            }
+            let response = handle_sessions_list(&state, None, &Default::default())
+                .await
+                .unwrap();
+            let snapshot =
+                crate::session_registry::parse_sessions_list_response(&response.0).unwrap();
+            assert_eq!(snapshot.sessions.len(), 1);
+            assert!(!agent.history_refresh.worker_started.load(Ordering::Acquire));
+            let refresh = agent.history_refresh.gate.lock().await;
+            assert!(refresh.query.process.is_none());
+            drop(refresh);
+            tokio::time::advance(HISTORY_REFRESH_INTERVAL * 3).await;
+            assert!(requests.try_recv().is_err());
         })
         .await;
 }

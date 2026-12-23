@@ -35,6 +35,7 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
                 "autoErrorDetectionEnabled",
                 "autoFixEnabled",
                 "agentSessionManagementEnabled",
+                "sidebarSessionAutoDiscoveryEnabled",
                 "showTokenUsageAndCost",
                 "renderAgentMarkdown",
                 "agentPanePosition",

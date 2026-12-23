@@ -174,6 +174,7 @@ exit 124
             language = 'en-US'; tabLayout = 'vertical'; startupActions = ''
             firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'
             agentSessionManagementEnabled = $false; autoErrorDetectionEnabled = $false; autoFixEnabled = $false
+            sidebarSessionAutoDiscoveryEnabled = $true # Exercise ACP inference independently of hooks.
             acpAgent = 'custom:sessions-off-fixture'
             acpCustomCommand = 'pwsh -NoProfile -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
             actions = @(@{ command = 'restartConnection'; keys = 'ctrl+alt+shift+r' })

@@ -208,10 +208,13 @@ namespace TerminalAppLocalTests
         VERIFY_IS_NULL(viewModel.RequestAddSelectedProfileEntry());
     }
 
+    // CascadiaSettings rejects empty profile lists before the view model is constructed.
+    static constexpr std::wstring_view agentReloadSettings{ LR"({"acpAgent":"","delegateAgent":"","profiles":[{"name":"test"}]})" };
+
     void SettingsTests::TestAgentSettingsReloadReusesUnchangedViewModel()
     {
         VERIFY_SUCCEEDED(RunOnUIThread([&]() {
-            const CascadiaSettings settings{ LR"({"acpAgent":"","delegateAgent":"","profiles":[]})", {} };
+            const CascadiaSettings settings{ agentReloadSettings, {} };
             const CustomModelProvider provider{ L"provider", L"Provider", L"http://localhost:1234" };
             provider.ApiKeyRequired(false);
             provider.Models(winrt::single_threaded_vector<CustomModel>({ CustomModel{ L"model", L"Model" } }));
@@ -243,6 +246,10 @@ namespace TerminalAppLocalTests
                 VERIFY_ARE_EQUAL(model, models.GetAt(0));
                 VERIFY_ARE_EQUAL(0u, preparationChanges);
 
+                viewModel.SidebarSessionAutoDiscoveryEnabled(true);
+                VERIFY_IS_TRUE(reloaded.GlobalSettings().SidebarSessionAutoDiscoveryEnabled());
+                VERIFY_IS_FALSE(settings.GlobalSettings().SidebarSessionAutoDiscoveryEnabled());
+                reloaded.GlobalSettings().ClearSidebarSessionAutoDiscoveryEnabled();
                 viewModel.RenderAgentMarkdown(false);
                 VERIFY_IS_FALSE(reloaded.GlobalSettings().RenderAgentMarkdown());
                 VERIFY_IS_TRUE(settings.GlobalSettings().RenderAgentMarkdown());
@@ -254,7 +261,7 @@ namespace TerminalAppLocalTests
     void SettingsTests::TestAgentSettingsReloadRejectsAgentConfigurationChanges()
     {
         VERIFY_SUCCEEDED(RunOnUIThread([&]() {
-            const CascadiaSettings settings{ LR"({"acpAgent":"","delegateAgent":"","profiles":[]})", {} };
+            const CascadiaSettings settings{ agentReloadSettings, {} };
             const CustomModelProvider provider{ L"provider", L"Provider", L"http://localhost:1234" };
             provider.ApiKeyRequired(false);
             provider.Models(winrt::single_threaded_vector<CustomModel>({ CustomModel{ L"model", L"Model" } }));
@@ -272,6 +279,7 @@ namespace TerminalAppLocalTests
             checkChanged([](const auto& globals) { globals.AcpCustomCommand(L"custom-agent --changed-command"); });
             checkChanged([](const auto& globals) { globals.DelegateAgent(L"claude"); });
             checkChanged([](const auto& globals) { globals.AgentSessionManagementEnabled(false); });
+            checkChanged([](const auto& globals) { globals.SidebarSessionAutoDiscoveryEnabled(true); });
             checkChanged([](const auto& globals) {
                 globals.AcpCustomCommands(winrt::single_threaded_vector<winrt::hstring>({ L"different-agent --acp" }));
             });
@@ -287,7 +295,7 @@ namespace TerminalAppLocalTests
         VERIFY_SUCCEEDED(RunOnUIThread([&]() {
             for (const auto acp : { true, false })
             {
-                const CascadiaSettings source{ LR"({"acpAgent":"","delegateAgent":"","profiles":[]})", {} };
+                const CascadiaSettings source{ agentReloadSettings, {} };
                 const auto original = source.GlobalSettings();
                 const winrt::hstring command{ L"legacy-agent --acp" };
                 if (acp)
@@ -371,7 +379,8 @@ namespace TerminalAppLocalTests
             const auto catalog = winrt::single_threaded_vector<AcpModelInfo>({ AcpModelInfo{ L"available-model", L"Available model", L"" } });
             state.SetAvailableModels(L"", catalog.GetView(), L"available-model");
 
-            const CascadiaSettings source{ LR"({"acpAgent":"","delegateAgent":"","acpModel":"obsolete-model","profiles":[]})", {} };
+            const CascadiaSettings source{ agentReloadSettings, {} };
+            source.GlobalSettings().AcpModel(L"obsolete-model");
             const auto editing = source.Copy();
             const Editor::AIAgentsViewModel viewModel{ editing.GlobalSettings() };
             VERIFY_IS_TRUE(editing.GlobalSettings().AcpModel().empty());

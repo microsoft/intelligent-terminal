@@ -58,7 +58,7 @@ Describe 'Feature: OpenCode historical session resume' -Tag 'Feature' -Skip:(-no
         $fixture | Should -HaveCount 1 -Because 'the unique OpenCode fixture must be discoverable in its session store'
         $script:fixtureSessionId = $fixture[0].id
 
-        $script:app = Start-Terminal -Package Dev -PassFre $true -Settings @{ acpAgent = 'opencode' }
+        $script:app = Start-Terminal -Package Dev -PassFre $true -Settings @{ acpAgent = 'opencode'; sidebarSessionAutoDiscoveryEnabled = $true }
         $shellPane = Get-ActivePane -App $script:app
         Open-AgentPane -App $script:app | Out-Null
         $agentPane = (Wait-NewAgentPaneSession -App $script:app -OwnerPaneSessionId $shellPane.session_id -TimeoutSec 30).PaneSessionId

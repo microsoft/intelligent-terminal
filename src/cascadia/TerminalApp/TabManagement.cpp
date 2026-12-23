@@ -434,7 +434,8 @@ namespace winrt::TerminalApp::implementation
 
                 // CLI tracking is a background consumer even if this tab
                 // suppresses assistant pre-warm or restores only shell panes.
-                if (self->_settings.GlobalSettings().EffectiveAgentSessionManagementEnabled())
+                const auto globals = self->_settings.GlobalSettings();
+                if (globals.EffectiveAgentSessionManagementEnabled() || globals.SidebarSessionAutoDiscoveryEnabled())
                 {
                     self->_EnsureSharedWtaService();
                 }

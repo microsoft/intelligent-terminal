@@ -23,10 +23,9 @@ Agent or human CLI --> wta/wtcli --> COM IProtocolServer --> Windows Terminal
 - **ACP** means Agent Client Protocol. `wta-master` owns a pool of agent
   CLI processes keyed by agent identity, execution source, and command; helpers
   using the same key share one process and multiplex sessions through it.
-  Installed, policy-allowed native host agents other than Gemini and Antigravity
-  initialize in the background at master startup and remain resident. Gemini and
-  Antigravity are excluded from automatic sidebar discovery; explicit selections
-  initialize on demand.
+  Background sidebar discovery is opt-in. With it enabled, installed, policy-allowed
+  native host agents other than Gemini and Antigravity initialize at master startup
+  and remain resident. Explicit selections still initialize on demand.
 - **WT Protocol** is the terminal-control boundary. `wtcli.exe` activates
   `IProtocolServer` through the package COM registration.
 - **Session MCP** exposes `run_command_in_current_shell`, `create_workspace`,
@@ -55,6 +54,7 @@ matching custom command setting.
     "delegateCustomCommand": "",
     "agentPanePosition": "bottom",
     "agentPanePrewarmEnabled": false,
+    "sidebarSessionAutoDiscoveryEnabled": false,
     "autoErrorDetectionEnabled": true,
     "autoFixEnabled": false,
     "aiIntegration.coordinator.enabled": false,
@@ -85,6 +85,8 @@ Important invariants:
   opts new tabs into one stashed helper. Skip pre-warm when WTA is unavailable,
   policy blocks all agents, the tab has no active terminal, or an agent pane
   was restored, transferred or explicitly closed.
+- `sidebarSessionAutoDiscoveryEnabled` controls background provider startup and
+  history polling, not live tracking, explicit refreshes or sidebar visibility.
 - Toggling an agent pane stashes/restores it; it does not destroy the helper,
   ACP session, or chat history.
 - Per-tab events carry tab and window identity. Route responses to the owning

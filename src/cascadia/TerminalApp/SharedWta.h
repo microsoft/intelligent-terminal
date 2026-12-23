@@ -379,6 +379,10 @@ namespace winrt::TerminalApp::implementation
         std::wstring_view MasterPipeName() const noexcept;
         uint64_t MasterGeneration() const noexcept;
 
+        // Mirror the hot setting in crash-recovery argv without restarting chat.
+        static constexpr std::wstring_view SidebarDiscoveryFlag{ L"--sidebar-session-auto-discovery" };
+        void UpdateSidebarDiscoveryForRecovery(bool enabled);
+
     private:
         friend class SharedWtaLease;
         friend class ::TerminalAppUnitTests::SharedWtaTests;

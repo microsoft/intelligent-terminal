@@ -716,6 +716,24 @@ namespace winrt::TerminalApp::implementation
         return _masterGeneration;
     }
 
+    void SharedWta::UpdateSidebarDiscoveryForRecovery(const bool enabled)
+    {
+        std::lock_guard lock{ _mtx };
+        // This optional switch is always first. Do not search flag values,
+        // which can include arbitrary user-supplied commands or model names.
+        if (!_cachedExtraArgs.empty() && (_cachedExtraArgs.front() == SidebarDiscoveryFlag) != enabled)
+        {
+            if (enabled)
+            {
+                _cachedExtraArgs.emplace(_cachedExtraArgs.begin(), SidebarDiscoveryFlag);
+            }
+            else
+            {
+                _cachedExtraArgs.erase(_cachedExtraArgs.begin());
+            }
+        }
+    }
+
     bool SharedWta::CanStart() const noexcept
     {
         std::lock_guard lock{ _mtx };

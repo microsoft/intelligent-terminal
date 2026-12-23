@@ -2725,6 +2725,11 @@
           "description": "Whether the sidebar's Agents only filter is checked. Saved automatically when toggled in the sidebar or through an action, and restored when a window opens. A nonempty search temporarily includes all tabs without changing this preference.",
           "type": "boolean"
         },
+        "sidebarSessionAutoDiscoveryEnabled": {
+          "default": false,
+          "description": "Automatically start available agents in the background and refresh their session history for the sidebar. This does not control live session tracking or manual refreshes.",
+          "type": "boolean"
+        },
         "sidebarShowRecentAgentSessions": {
           "default": true,
           "description": "Whether the sidebar's Recent agent sessions option is checked. Saved automatically when toggled in the sidebar or through an action, and restored when a window opens. A nonempty search temporarily includes recent sessions without changing this preference.",

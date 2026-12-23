@@ -38,6 +38,7 @@
     // Agent Integration
     "agentPanePosition": "bottom",
     "agentPanePrewarmEnabled": false,
+    "sidebarSessionAutoDiscoveryEnabled": false,
 
     "profiles":
     [

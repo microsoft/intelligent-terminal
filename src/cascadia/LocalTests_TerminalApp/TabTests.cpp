@@ -16313,6 +16313,10 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(fallbackCalled);
             VERIFY_IS_TRUE(std::ranges::find(arguments, L"--agent=") != arguments.end());
             VERIFY_IS_TRUE(std::ranges::find(arguments, L"--agent") == arguments.end());
+            VERIFY_IS_TRUE(std::ranges::find(arguments, L"--sidebar-session-auto-discovery") == arguments.end());
+            page->_settings.GlobalSettings().SidebarSessionAutoDiscoveryEnabled(true);
+            const auto optedIn = page->_BuildSharedWtaExtraArgs([]() { return winrt::hstring{}; });
+            VERIFY_IS_TRUE(std::ranges::find(optedIn, L"--sidebar-session-auto-discovery") != optedIn.end());
         });
     }
 

@@ -41,6 +41,7 @@ namespace SettingsModelUnitTests
         TEST_METHOD(SidebarFilterSettingsRoundtrip);
         TEST_METHOD(SidebarCollapsedRoundtrip);
         TEST_METHOD(AgentPanePrewarmRoundtrip);
+        TEST_METHOD(SidebarSessionAutoDiscoveryRoundtrip);
         TEST_METHOD(RenderAgentMarkdown);
         TEST_METHOD(Profile);
         TEST_METHOD(ColorScheme);
@@ -129,6 +130,7 @@ namespace SettingsModelUnitTests
             "autoErrorDetectionEnabled",
             "autoFixEnabled",
             "agentSessionManagementEnabled",
+            "sidebarSessionAutoDiscoveryEnabled",
             "showTokenUsageAndCost",
             "renderAgentMarkdown",
             "agentPanePosition",
@@ -343,6 +345,16 @@ namespace SettingsModelUnitTests
                 VERIFY_ARE_EQUAL(recentSessions, settings->ToJson()["sidebarShowRecentAgentSessions"].asBool());
             }
         }
+    }
+
+    void SerializationTests::SidebarSessionAutoDiscoveryRoundtrip()
+    {
+        const auto settings = implementation::GlobalAppSettings::FromJson(VerifyParseSucceeded("{}"));
+        VERIFY_IS_FALSE(settings->SidebarSessionAutoDiscoveryEnabled());
+        VERIFY_IS_TRUE(settings->AgentSessionManagementEnabled());
+        VERIFY_IS_TRUE(settings->SidebarShowRecentAgentSessions());
+        RoundtripTest<implementation::GlobalAppSettings>(R"({"actions": [], "keybindings": [], "sidebarSessionAutoDiscoveryEnabled": true})");
+        RoundtripTest<implementation::GlobalAppSettings>(R"({"actions": [], "keybindings": [], "sidebarSessionAutoDiscoveryEnabled": false})");
     }
 
     void SerializationTests::AgentPanePrewarmRoundtrip()

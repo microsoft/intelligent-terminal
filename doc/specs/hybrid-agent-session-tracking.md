@@ -813,7 +813,13 @@ receipt cannot release a newer operation. If master restarts or evicts a complet
 receipt before it is observed, status is `unknown`; Terminal conservatively keeps
 the ID and does not automatically redispatch a potentially completed mutation.
 
-At startup, once its named pipe is ready, master checks policy and local
+Background provider discovery is opt-in (`sidebarSessionAutoDiscoveryEnabled`,
+default `false`). It is independent of the recent-session visibility filter and
+of hook-based live tracking. With discovery off, snapshots start `ready`, no
+provider or catalog poll runs, and explicit refreshes list once. Turning it off
+stops future scans without deleting cached rows or retiring active chat routes.
+
+When enabled, once its named pipe is ready, master checks policy and local
 native agent CLI and required `npx` prerequisites, then initializes installed
 Windows-host providers through the existing native-provider agent pool. Discovery
 never automatically installs a native agent CLI or starts an interactive login.
@@ -833,7 +839,8 @@ queries; push notifications remain immediate. The 60-second open-view fallback r
 in Sidebar for vertical layout and in the helper for nonvertical layout. The host
 propagates the actual window layout through helper-ready and hot runtime config,
 so layout switches do not require an ACP reconnect.
-Host discovery runs at startup, after confirmed installation, or through the explicit
+Host discovery runs at opt-in or opted-in startup, after confirmed installation
+when enabled, or in either mode through the explicit
 `wta sessions refresh` command, not on a timer or ordinary snapshot reads. Opening
 History is not required to establish these connections or load the initial histories.
 

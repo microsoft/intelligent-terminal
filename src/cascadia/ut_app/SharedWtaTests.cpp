@@ -158,6 +158,7 @@ namespace TerminalAppUnitTests
         TEST_METHOD(LastPaneAndRetirementLeaveMasterRunning);
         TEST_METHOD(HeadlessServiceDoesNotRequirePaneOwnership);
         TEST_METHOD(StatusPollingCannotRestartExhaustedService);
+        TEST_METHOD(SidebarDiscoveryRecoveryUsesLatestPreference);
         TEST_METHOD(PolicyDisableSignalsAndStopsService);
         TEST_METHOD(ProcessShutdownCannotBeReenabled);
         TEST_METHOD(SystemShutdownBlocksServiceLaunches);
@@ -303,6 +304,21 @@ namespace TerminalAppUnitTests
         VERIFY_IS_TRUE(owner._serviceRequested);
         owner._unexpectedExitRecovery.Arm(7);
         VERIFY_IS_TRUE(owner._unexpectedExitRecovery.ShouldRespawn(7, owner._serviceRequested, false, true));
+    }
+
+    void SharedWtaTests::SidebarDiscoveryRecoveryUsesLatestPreference()
+    {
+        SharedWta owner;
+        const std::vector<std::wstring> arguments{ L"--agent", L"--sidebar-session-auto-discovery" };
+        owner._cachedExtraArgs = arguments;
+        owner.UpdateSidebarDiscoveryForRecovery(true);
+        owner.UpdateSidebarDiscoveryForRecovery(true);
+        VERIFY_ARE_EQUAL(arguments.size() + 1, owner._cachedExtraArgs.size());
+        VERIFY_IS_TRUE(owner._cachedExtraArgs.front() == SharedWta::SidebarDiscoveryFlag);
+        owner.UpdateSidebarDiscoveryForRecovery(false);
+        owner.UpdateSidebarDiscoveryForRecovery(false);
+        VERIFY_IS_TRUE(owner._cachedExtraArgs == arguments);
+        VERIFY_IS_FALSE(owner.IsRunning());
     }
 
     void SharedWtaTests::StatusPollingCannotRestartExhaustedService()

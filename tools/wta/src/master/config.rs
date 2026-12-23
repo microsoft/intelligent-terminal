@@ -4,6 +4,7 @@ pub(crate) struct MasterConfig {
     pub(crate) agent_id: Option<String>,
     pub(crate) allowed_agent_ids: Vec<String>,
     pub(crate) session_management_enabled: bool,
+    pub(crate) sidebar_session_auto_discovery: bool,
 }
 
 pub(crate) fn parse_custom_agent_commands(

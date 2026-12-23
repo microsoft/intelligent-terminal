@@ -316,6 +316,7 @@ Describe 'Feature: Sidebar history hover' -Tag @('Feature', 'SidebarHistoryToolt
             } -Settings @{
                 language = $Language; tabLayout = 'vertical'; tabLayoutVerticalWidth = 320
                 startupActions = ''; firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'
+                sidebarSessionAutoDiscoveryEnabled = $true
                 acpAgent = $Provider; acpCustomCommand = $command; acpModel = ''
                 autoFixEnabled = $false; autoErrorDetectionEnabled = $false; defaultProfile = $profile
                 profiles = @{ list = @(@{ guid = $profile; name = 'History hover shell'

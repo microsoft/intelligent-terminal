@@ -217,7 +217,13 @@ nonzero exit with stderr means discovery is unknown/failed, not unavailable.
 
 ### Sidebar Agent sessions
 
-Master discovers installed, policy-allowed Windows-host agents in the background
+`sidebarSessionAutoDiscoveryEnabled` defaults to `false`. The master serves
+live session updates and cached rows without scanning providers, polling the
+custom command catalog or launching history clients. Explicit refreshes are
+one-shot. Turning the setting off while running stops automatic listing and
+releases dedicated history clients, not pooled chat connections or current sessions.
+
+When enabled, master discovers installed, policy-allowed Windows-host agents
 as soon as its named pipe is ready, without waiting for the sidebar to open. It checks
 the native agent CLI and required `npx` prerequisite before starting ACP, reuses
 matching connections in the agent pool, and merges each supported `session/list`
@@ -395,7 +401,7 @@ listener retries cannot discard a successful creation receipt or trigger a
 second tab creation. A missing, mismatched, or incomplete result is reported as
 an unknown creation outcome, never replaced with the focused/default pane.
 
-The initial
+The initial status is `ready` when discovery is off. Otherwise initial
 discovery stays `loading` until all eligible host providers finish. Providers that
 do not support listing are skipped, while initialization or listing failures
 produce `error`. Later refreshes retain the last completed status until they finish.
@@ -447,8 +453,9 @@ On normal TUI shutdown the helper waits up to two seconds for
 pending writes and logs a warning if they have not drained. Records still
 pending at process exit can be lost; the queue is not durable.
 
-Initial host discovery runs at master startup, after a confirmed host-agent
-installation, or on an explicit `wta sessions refresh` request. There is no unconditional
+Automatic host discovery runs at master startup, when enabled in Settings, or
+after a confirmed host-agent installation. Explicit `wta sessions refresh`
+requests work in either mode. There is no unconditional
 periodic installation scan. Failed host-agent startup discoveries use delays of 5
 and 10 seconds and stop after three total attempts. The master, dedicated history
 workers and model probes use the common startup admission layer; separate probe

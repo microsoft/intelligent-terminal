@@ -639,6 +639,15 @@
                 </StackPanel>
             </local:SettingContainer>
 
+            <local:SettingContainer x:Name="SidebarSessionAutoDiscovery"
+                                    x:Uid="AIAgents_SidebarSessionAutoDiscovery">
+                <ToggleSwitch AutomationProperties.AutomationId="SidebarSessionAutoDiscoveryToggle"
+                              AutomationProperties.AccessibilityView="Content"
+                              AutomationProperties.Name="{Binding Header, ElementName=SidebarSessionAutoDiscovery}"
+                              IsOn="{x:Bind ViewModel.SidebarSessionAutoDiscoveryEnabled, Mode=TwoWay}"
+                              Style="{StaticResource ToggleSwitchInExpanderStyle}" />
+            </local:SettingContainer>
+
             <local:SettingContainer x:Name="ShowTokenUsageAndCost"
                                     x:Uid="AIAgents_ShowTokenUsageAndCost">
                 <ToggleSwitch x:Name="ShowTokenUsageAndCostToggle"

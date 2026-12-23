@@ -2869,6 +2869,14 @@
 Alt+Shift+/ 输入提示词；Alt+Shift+B 不带初始提示词启动。</value>
     <comment>{Locked="CLI","Alt+Shift+/","Alt+Shift+B"} Agent CLI help in Settings &gt; Agents. Keep exactly one line break between the description and the shortcut reference. The UI renders the hotkeys with the same keycap style as Settings &gt; Actions. Start the description after each shortcut with lowercase where the language uses case. Context comes from the active pane; launching without an initial prompt is still interactive. Separate each hotkey and its description with a space, not a colon.</comment>
   </data>
+  <data name="AIAgents_SidebarSessionAutoDiscovery.Header" xml:space="preserve">
+    <value>自动发现历史会话</value>
+    <comment>Toggle for background discovery of AI agent conversations in the sidebar.</comment>
+  </data>
+  <data name="AIAgents_SidebarSessionAutoDiscovery.HelpText" xml:space="preserve">
+    <value>在后台启动可用的智能体，定期更新侧栏中的历史会话。此操作可能会使用网络。</value>
+    <comment>This setting is independent of tracking live agent sessions.</comment>
+  </data>
   <data name="AIAgents_SessionManagement.Header" xml:space="preserve">
     <value>会话</value>
     <comment>Title for the setting that controls agent session tracking.</comment>

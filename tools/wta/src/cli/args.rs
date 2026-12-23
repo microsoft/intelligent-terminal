@@ -132,6 +132,10 @@ pub(crate) struct Cli {
     #[arg(long, hide = true)]
     pub(crate) no_session_management: bool,
 
+    /// Opt the master into automatic provider discovery and sidebar history polling.
+    #[arg(long, hide = true)]
+    pub(crate) sidebar_session_auto_discovery: bool,
+
     /// Ask supported providers to enable their advertised ACP session Yolo mode.
     /// Hidden because Terminal owns this setting.
     #[arg(long, hide = true)]

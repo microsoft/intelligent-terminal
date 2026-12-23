@@ -137,6 +137,7 @@ By default, opening a terminal tab doesn't start an assistant session. Opening t
 | Pane position | Top, Bottom (default), Left, or Right. | `/move left\|right\|up\|down` |
 | Error detection | **Off**, **Detect errors** (default), or **Detect and fix errors**. Detect errors stays local; Detect and fix errors automatically sends failure context to your agent for suggested fixes. | <kbd>Ctrl+Alt+.</kbd> to analyze an error; `/fix` for manual diagnosis |
 | Sessions | Track running agents and sessions that need your attention. Enabled by default. | <kbd>Ctrl+Shift+/</kbd> or `/sessions` to open agent management |
+| Automatically discover past sessions | Start available agents in the background and periodically update sidebar history. Off by default. Turning it off keeps live sessions and already loaded rows. | `"sidebarSessionAutoDiscoveryEnabled": true` in `settings.json` |
 | Token usage | Show remaining context and session cost when your agent reports them. Enabled by default. | |
 | Markdown formatting | Format agent replies after streaming stops, including replies loaded from saved history. Enabled by default. | |
 | Automatic approval | Let the agent run with the full permissions its CLI provides. Off by default; availability depends on the agent and organization policy. Terminal action cards still require your confirmation. | |

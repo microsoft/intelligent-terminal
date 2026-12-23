@@ -624,6 +624,7 @@ namespace winrt::TerminalApp::implementation
             std::string autofixPolicyState{ "unknown" };
             bool sessionsInSidebar{ false };
             bool renderAgentMarkdown{ true };
+            bool sidebarSessionAutoDiscoveryEnabled{ false };
         };
         AgentRuntimeConfigSnapshot _lastAgentRuntimeConfig{};
         bool _agentRuntimeConfigInitialized{ false };

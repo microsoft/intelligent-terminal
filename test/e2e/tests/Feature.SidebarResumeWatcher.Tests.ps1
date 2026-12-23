@@ -87,6 +87,7 @@ Describe 'Feature: Sidebar resume watcher' -Tag @('Feature', 'SidebarResumeWatch
         } -Settings @{
             language = 'en-US'; tabLayout = 'vertical'; tabLayoutVerticalWidth = 420
             sidebarShowRecentAgentSessions = $true
+            sidebarSessionAutoDiscoveryEnabled = $true
             acpAgent = 'copilot'; autoFixEnabled = $false
             startupActions = ''; firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'
             defaultProfile = $profileId; 'warning.confirmOnClose' = 'never'; actions = @()

@@ -364,6 +364,7 @@ Describe 'Feature: sidebar telemetry' -Tag 'Feature', 'Telemetry', 'SidebarTelem
                 sidebarShowAgentsOnly = $false; sidebarShowRecentAgentSessions = $false
                 firstWindowPreference = 'defaultProfile'; startupActions = ''; windowingBehavior = 'useNew'
                 agentPanePrewarmEnabled = $true
+                sidebarSessionAutoDiscoveryEnabled = $true
                 acpAgent = 'custom:sidebar-fixture'; acpCustomCommand = "pwsh -NoProfile -EncodedCommand $encoded"
                 acpModel = ''; autoErrorDetectionEnabled = $false; autoFixEnabled = $false
                 actions = @(

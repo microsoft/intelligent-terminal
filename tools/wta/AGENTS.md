@@ -11,10 +11,10 @@ WTA is a Rust binary with three launch modes:
 - **Master** (`--master <pipe>`): owns a pool of agent CLI subprocesses
   and their ACP stdio connections, accepts helper named-pipe connections, and
   routes each ACP SessionId to its owning helper. Helpers with the same
-  master-derived agent key share a process. Installed, policy-allowed native
-  host agents other than Gemini and Antigravity initialize in the background at
-  startup and remain resident. Gemini and Antigravity are excluded from automatic
-  sidebar discovery; explicit selections initialize on demand.
+  master-derived agent key share a process. Only when sidebar auto-discovery is
+  enabled do installed, policy-allowed native host agents other than Gemini and
+  Antigravity initialize in the background. Explicit selections and one-shot
+  manual refreshes remain available with auto-discovery off.
   Implementation: `src/master/mod.rs`.
 - **Helper** (`--connect-master <pipe>`): one ratatui UI per agent pane. It is
   an ACP client of master and owns pane-local UI state and `ShellManager`.
@@ -82,7 +82,7 @@ host supplied `--agent-id`.
 Custom ACP history discovery reads the master's own host channel through
 `wtcli get-settings --custom-acp-commands`. This local projection uses the
 existing raw settings read and current custom-agent policy; ordinary
-`get-settings` is unchanged. An independent bounded five-second refresh retains
+`get-settings` is unchanged. With auto-discovery enabled, a five-second refresh retains
 the last valid catalog on failure and reports a sanitized discovery error.
 Catalog commands never come from helpers or events. Catalog-only edits do not
 restart helpers or the master, retire pooled clients, or alter live session

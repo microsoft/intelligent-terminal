@@ -94,6 +94,7 @@ Describe 'Feature: Sidebar compact relative time' -Tag @('Feature', 'SidebarRela
             } -Settings @{
                 language = $Locale; tabLayout = 'vertical'; tabLayoutVerticalWidth = 600
                 startupActions = ''; firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'
+                sidebarSessionAutoDiscoveryEnabled = $true
                 acpAgent = $provider; acpCustomCommand = $command; acpModel = ''
                 autoFixEnabled = $false; autoErrorDetectionEnabled = $false; defaultProfile = $profileId
                 profiles = @{ list = @(@{ guid = $profileId; name = 'Demo compact ages'

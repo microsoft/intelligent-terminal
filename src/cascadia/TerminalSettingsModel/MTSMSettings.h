@@ -46,6 +46,7 @@ Author(s):
     X(int32_t, TabLayoutVerticalWidth, "tabLayoutVerticalWidth", 220)                                                                                                                                 \
     X(bool, SidebarCollapsed, "sidebarCollapsed", false)                                                                                                                                              \
     X(bool, SidebarShowAgentsOnly, "sidebarShowAgentsOnly", false)                                                                                                                                   \
+    X(bool, SidebarSessionAutoDiscoveryEnabled, "sidebarSessionAutoDiscoveryEnabled", false)                                                                                                            \
     X(bool, SidebarShowRecentAgentSessions, "sidebarShowRecentAgentSessions", true)                                                                                                                   \
     X(bool, UseAcrylicInTabRow, "useAcrylicInTabRow", true)                                                                                                                                           \
     X(bool, ShowTabsInTitlebar, "showTabsInTitlebar", true)                                                                                                                                           \

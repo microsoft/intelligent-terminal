@@ -63,6 +63,7 @@ Describe 'Feature: History recovery' -Tag 'Feature', 'HistoryRecovery' -Skip:($e
             acpModel = ''
             autoFixEnabled = $false
             agentSessionManagementEnabled = $true
+            sidebarSessionAutoDiscoveryEnabled = $true
             language = 'en-US'
             defaultProfile = $profile
             profiles = @{

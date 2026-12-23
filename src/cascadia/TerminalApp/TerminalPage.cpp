@@ -3159,6 +3159,7 @@ namespace winrt::TerminalApp::implementation
             AgentPolicyTelemetry::AutoFixPolicyName(AgentPolicy::GetAutoFixPolicy()),
             _isVerticalLayout,
             globals.RenderAgentMarkdown(),
+            globals.SidebarSessionAutoDiscoveryEnabled(),
         };
     }
 
@@ -3195,6 +3196,7 @@ namespace winrt::TerminalApp::implementation
     //     resolved for that tab's current provider, and the administrative gate.
     //   - sessions_in_sidebar : the active window layout's session-list surface.
     //   - render_agent_markdown : the helper's stopped-reply presentation.
+    //   - sidebar_session_auto_discovery : process-wide master history workers.
     void TerminalPage::_EmitAgentRuntimeConfigIfChanged()
     {
         const auto current = _CaptureAgentRuntimeConfig();
@@ -3224,8 +3226,10 @@ namespace winrt::TerminalApp::implementation
                                  last.yoloPolicyBlocked != current.yoloPolicyBlocked;
         const bool sessionsLayoutChanged = last.sessionsInSidebar != current.sessionsInSidebar;
         const bool markdownChanged = last.renderAgentMarkdown != current.renderAgentMarkdown;
+        const bool discoveryChanged = last.sidebarSessionAutoDiscoveryEnabled != current.sidebarSessionAutoDiscoveryEnabled;
+        const bool commonChanged = autofixChanged || autofixPolicyChanged || delegateChanged || customModelsChanged || sessionsLayoutChanged || markdownChanged || discoveryChanged;
 
-        if (!autofixChanged && !autofixPolicyChanged && !delegateChanged && !customModelsChanged && !yoloChanged && !sessionsLayoutChanged && !markdownChanged)
+        if (!commonChanged && !yoloChanged)
         {
             _lastAgentRuntimeConfig = current;
             return;
@@ -3261,7 +3265,15 @@ namespace winrt::TerminalApp::implementation
         {
             params["render_agent_markdown"] = current.renderAgentMarkdown;
         }
-        const bool commonChanged = autofixChanged || autofixPolicyChanged || delegateChanged || customModelsChanged || sessionsLayoutChanged || markdownChanged;
+        if (discoveryChanged)
+        {
+            SharedWta::Instance().UpdateSidebarDiscoveryForRecovery(current.sidebarSessionAutoDiscoveryEnabled);
+            if (current.sidebarSessionAutoDiscoveryEnabled)
+            {
+                _EnsureSharedWtaService();
+            }
+            params["sidebar_session_auto_discovery"] = current.sidebarSessionAutoDiscoveryEnabled;
+        }
         if (commonChanged)
         {
             _agentPaneLog("emitting agent_config_changed (hot settings update)");
@@ -4281,6 +4293,11 @@ namespace winrt::TerminalApp::implementation
         });
 
         std::vector<std::wstring> extraArgs;
+        // Keep this switch first for SharedWta::UpdateSidebarDiscoveryForRecovery.
+        if (globals.SidebarSessionAutoDiscoveryEnabled())
+        {
+            extraArgs.emplace_back(SharedWta::SidebarDiscoveryFlag);
+        }
         const auto pushFlagValue = [&extraArgs](const std::wstring_view flag, const std::wstring_view value) {
             if (value.empty())
             {
@@ -13615,6 +13632,15 @@ namespace winrt::TerminalApp::implementation
         }
         const auto replacement = _lastReadyNativeAgentReceiverGeneration != receiverGeneration;
         _lastReadyNativeAgentReceiverGeneration = receiverGeneration;
+        if (replacement && SharedWta::Instance().IsRunning())
+        {
+            // A master starting or recovering from cached argv may have missed a
+            // settings change before it subscribed. No helper is required here.
+            Json::Value params;
+            params["window_id"] = std::to_string(_WindowProperties.WindowId());
+            params["sidebar_session_auto_discovery"] = _settings.GlobalSettings().SidebarSessionAutoDiscoveryEnabled();
+            _RaiseProtocolEvent("agent_config_changed", params);
+        }
         if (replacement && _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled())
         {
             for (const auto& runtimeTab : _RuntimeTabs())

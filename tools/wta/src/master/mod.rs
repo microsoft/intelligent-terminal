@@ -801,6 +801,8 @@ struct MasterStateInner {
     /// a background process at the cost of cold-start latency for the next
     /// tab switch; that trade-off favors warm agents for a terminal app.
     pub(crate) agents: Mutex<HashMap<AgentCmdKey, AgentCell>>,
+    // Independent of hook reconciliation, live status and sidebar visibility.
+    sidebar_auto_discovery: watch::Sender<bool>,
     history_refresh: Arc<Mutex<()>>,
     history_discovery_state: std::sync::atomic::AtomicU8,
     history_discovery_errors: Mutex<HashMap<AgentCmdKey, HistoryRefreshFailure>>,
@@ -5366,7 +5368,7 @@ async fn run_master_loop(config: MasterConfig, pipe_name: String) -> Result<()> 
         .clone()
         .map(|channel| channel as Arc<dyn crate::shell::wt_channel::WtChannel>);
 
-    // Installed native host agents are warmed after the pipe is ready.
+    // Opted-in host discovery starts after the pipe is ready.
     // Other selections are spawned by `get_or_spawn_agent` on helper demand.
     // `config.agent` / `config.agent_id` remain the fallback for helpers
     // that don't declare an agent.
@@ -5415,13 +5417,16 @@ async fn run_master_loop(config: MasterConfig, pipe_name: String) -> Result<()> 
         agent_authentication: Mutex::new(HashMap::new()),
         wt,
         agents: Mutex::new(HashMap::new()),
+        sidebar_auto_discovery: watch::channel(config.sidebar_session_auto_discovery).0,
         history_refresh: Arc::new(Mutex::new(())),
         history_discovery_state: std::sync::atomic::AtomicU8::new(0),
         history_discovery_errors: Mutex::new(HashMap::new()),
         history_discovery_retries: Mutex::new(HashMap::new()),
         history_queries: Mutex::new(HashMap::new()),
-        history_status: watch::channel(crate::session_registry::HistoryLoadStatus::Loading.into())
-            .0,
+        history_status: watch::channel(initial_history_status(
+            config.sidebar_session_auto_discovery,
+        ))
+        .0,
         history_status_gate: Mutex::new(()),
         helper_roles: Mutex::new(HashMap::new()),
         custom_model_generations: Mutex::new(HashMap::new()),
@@ -5565,7 +5570,7 @@ async fn run_master_loop(config: MasterConfig, pipe_name: String) -> Result<()> 
         secured = pipe_security.is_some(),
         "named pipe listening; awaiting helper connections"
     );
-    tracing::info!(target: "master_history", "starting host agent discovery at master startup");
+    tracing::info!(target: "master_history", enabled = config.sidebar_session_auto_discovery, "sidebar session auto-discovery");
     request_host_history_refresh(&inner);
     start_history_refresh_loop(&inner);
 
@@ -8118,7 +8123,21 @@ async fn refresh_agent_history(state: &MasterStateInner, agent: &AgentCli) -> Op
     {
         return refresh.last_count;
     }
-    let result = sync_host_history(state, agent, &mut refresh).await;
+    let one_shot = !*state.sidebar_auto_discovery.borrow();
+    let mut result = sync_host_history(state, agent, &mut refresh).await;
+    // A one-shot manual refresh still owns its request across soft timeout
+    // checkpoints. Do not leave a dedicated history process idle afterwards.
+    while one_shot
+        && refresh.query.in_flight()
+        && !agent.history_refresh.retired.load(Ordering::Acquire)
+    {
+        result = sync_host_history(state, agent, &mut refresh).await;
+    }
+    if !*state.sidebar_auto_discovery.borrow() {
+        if let Err(error) = refresh.query.stop().await {
+            tracing::warn!(target: "master_history", %error, "one-shot history query cleanup failed");
+        }
+    }
     let catalog = if uses_custom_acp_catalog(agent) {
         let catalog = state.custom_agent_commands.lock().await;
         if catalog
@@ -8250,13 +8269,84 @@ fn history_sync_status(
     }
 }
 
+fn initial_history_status(enabled: bool) -> HistorySyncStatus {
+    use crate::session_registry::HistoryLoadStatus;
+    if enabled {
+        HistoryLoadStatus::Loading.into()
+    } else {
+        // There is no initial scan to wait for. Live rows remain available.
+        HistoryLoadStatus::Ready.into()
+    }
+}
+
+fn set_sidebar_auto_discovery(state: &Arc<MasterStateInner>, enabled: bool) {
+    if !state.sidebar_auto_discovery.send_if_modified(|current| {
+        if *current == enabled {
+            return false;
+        }
+        *current = enabled;
+        true
+    }) {
+        return;
+    }
+    tracing::info!(target: "master_history", enabled, "sidebar session auto-discovery changed");
+    if enabled {
+        request_host_history_refresh(state);
+    } else {
+        // Stop only the dedicated session/list clients. Never retire a pooled
+        // chat connection, erase cached rows, or invalidate live pane routes.
+        let state = Arc::clone(state);
+        tokio::task::spawn_local(async move {
+            let gates: Vec<_> = state
+                .history_queries
+                .lock()
+                .await
+                .values()
+                .cloned()
+                .collect();
+            for gate in gates {
+                let mut refresh = gate.lock().await;
+                if *state.sidebar_auto_discovery.borrow() {
+                    break;
+                }
+                if let Err(error) = refresh.query.stop().await {
+                    tracing::warn!(target: "master_history", %error, "disabled history query cleanup failed");
+                }
+            }
+        });
+    }
+}
+
+// No periodic wakeups or wtcli catalog reads while disabled. A watch channel
+// also handles concurrent settings notifications from multiple windows.
+async fn next_history_tick(
+    enabled: &mut watch::Receiver<bool>,
+    ticks: &mut tokio::time::Interval,
+) -> bool {
+    loop {
+        if enabled.wait_for(|on| *on).await.is_err() {
+            return false;
+        }
+        tokio::select! {
+            biased;
+            changed = enabled.changed() => {
+                if changed.is_err() {
+                    return false;
+                }
+                ticks.reset_immediately();
+            },
+            _ = ticks.tick() => return true,
+        }
+    }
+}
+
 fn start_history_refresh_loop(state: &Arc<MasterStateInner>) {
+    let mut enabled = state.sidebar_auto_discovery.subscribe();
     let catalog_state = Arc::downgrade(state);
     tokio::task::spawn_local(async move {
         let mut ticks = tokio::time::interval(HISTORY_REFRESH_INTERVAL);
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        loop {
-            ticks.tick().await;
+        while next_history_tick(&mut enabled, &mut ticks).await {
             let Some(state) = catalog_state.upgrade() else {
                 break;
             };
@@ -8274,18 +8364,20 @@ fn start_history_refresh_loop(state: &Arc<MasterStateInner>) {
                 tokio::task::spawn_local(async move {
                     let commands = state.custom_agent_commands.lock().await.commands();
                     let ids: Vec<_> = commands.keys().map(String::as_str).collect();
-                    refresh_host_history_agents(&state, &ids).await;
+                    if *state.sidebar_auto_discovery.borrow() {
+                        refresh_host_history_agents(&state, &ids).await;
+                    }
                 });
             }
         }
     });
+    let mut enabled = state.sidebar_auto_discovery.subscribe();
     let weak = Arc::downgrade(state);
     tokio::task::spawn_local(async move {
         let mut ticks = tokio::time::interval(HISTORY_REFRESH_INTERVAL);
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         ticks.tick().await;
-        loop {
-            ticks.tick().await;
+        while next_history_tick(&mut enabled, &mut ticks).await {
             let Some(state) = weak.upgrade() else { break };
             retry_failed_host_history_discovery(&state).await;
             let agents: Vec<_> = state
@@ -8305,6 +8397,10 @@ fn start_history_refresh_loop(state: &Arc<MasterStateInner>) {
 
 fn start_agent_history_worker(state: &Arc<MasterStateInner>, agent: &Arc<AgentCli>) {
     use std::sync::atomic::Ordering;
+    let mut enabled = state.sidebar_auto_discovery.subscribe();
+    if !*enabled.borrow() {
+        return;
+    }
     if agent
         .cached_init_resp
         .agent_capabilities
@@ -8333,7 +8429,7 @@ fn start_agent_history_worker(state: &Arc<MasterStateInner>, agent: &Arc<AgentCl
     let ownership = WorkerOwnership(Arc::clone(&agent));
     tokio::spawn(async move {
         let _ownership = ownership;
-        loop {
+        while *enabled.borrow_and_update() {
             let Some(state) = state.upgrade() else { break };
             if uses_custom_acp_catalog(&agent)
                 && state
@@ -8359,6 +8455,7 @@ fn start_agent_history_worker(state: &Arc<MasterStateInner>, agent: &Arc<AgentCl
                 .unwrap_or_else(tokio::time::Instant::now);
             tokio::select! {
                 _ = agent.history_refresh.cancelled.cancelled() => break,
+                _ = enabled.changed() => break,
                 _ = tokio::time::sleep_until(next) => {}
                 _ = agent.history_refresh.retry_requested.notified() => {}
             }
@@ -8550,7 +8647,24 @@ where
 }
 
 fn request_host_history_refresh(state: &Arc<MasterStateInner>) {
-    request_host_history_discovery(state);
+    if *state.sidebar_auto_discovery.borrow() {
+        request_host_history_discovery(state, false);
+    }
+}
+
+fn request_explicit_agent_refresh(state: &Arc<MasterStateInner>, agent: &Arc<AgentCli>) {
+    if *state.sidebar_auto_discovery.borrow() {
+        start_agent_history_worker(state, agent);
+        return;
+    }
+    let state = Arc::clone(state);
+    let agent = Arc::clone(agent);
+    tokio::task::spawn_local(async move {
+        if uses_custom_acp_catalog(&agent) {
+            refresh_custom_agent_catalog(&state).await;
+        }
+        refresh_agent_history(&state, &agent).await;
+    });
 }
 
 async fn refresh_custom_agent_catalog(state: &MasterStateInner) -> bool {
@@ -8793,16 +8907,21 @@ async fn retry_failed_host_history_discovery(state: &Arc<MasterStateInner>) {
             .values()
             .any(HistoryRefreshState::retry_due)
     {
-        request_host_history_discovery(state);
+        request_host_history_refresh(state);
     }
 }
 
-fn request_host_history_discovery(state: &Arc<MasterStateInner>) {
+fn request_host_history_discovery(state: &Arc<MasterStateInner>, explicit: bool) {
     use std::sync::atomic::Ordering;
-    // Bit 0 owns the single worker; bit 1 requests another pass. Every
-    // trigger honors startup-failure backoff. The worker's idle transition
-    // is atomic with respect to requests, even on COM threads.
-    if state.history_discovery_state.fetch_or(3, Ordering::AcqRel) & 1 != 0 {
+    // Preserve manual intent even if a queued automatic scan is disabled.
+    const RUNNING: u8 = 1;
+    const REQUESTED: u8 = 2;
+    const EXPLICIT: u8 = 4;
+    let request = RUNNING | REQUESTED | if explicit { EXPLICIT } else { 0 };
+    let previous = state
+        .history_discovery_state
+        .fetch_or(request, Ordering::AcqRel);
+    if previous & RUNNING != 0 {
         return;
     }
     let guard = Arc::clone(&state.history_refresh).try_lock_owned().ok();
@@ -8814,9 +8933,14 @@ fn request_host_history_discovery(state: &Arc<MasterStateInner>) {
             None => Arc::clone(&state.history_refresh).lock_owned().await,
         };
         loop {
-            state
+            let pending = state
                 .history_discovery_state
-                .fetch_and(!2, Ordering::AcqRel);
+                .fetch_and(RUNNING, Ordering::AcqRel);
+            let explicit = pending & EXPLICIT != 0;
+            if explicit && !*state.sidebar_auto_discovery.borrow() {
+                // No background catalog poll is running in manual mode.
+                refresh_custom_agent_catalog(&state).await;
+            }
             state
                 .history_discovery_errors
                 .lock()
@@ -8856,7 +8980,9 @@ fn request_host_history_discovery(state: &Arc<MasterStateInner>) {
                         .await
                         .retain(|key, _| eligible_keys.contains(key));
                     drop(catalog);
-                    refresh_host_history_agents(&state, &agent_ids).await;
+                    if explicit || *state.sidebar_auto_discovery.borrow() {
+                        refresh_host_history_agents(&state, &agent_ids).await;
+                    }
                 }
                 Err(error) => {
                     state
@@ -8878,7 +9004,7 @@ fn request_host_history_discovery(state: &Arc<MasterStateInner>) {
             }
             if state
                 .history_discovery_state
-                .compare_exchange(1, 0, Ordering::AcqRel, Ordering::Acquire)
+                .compare_exchange(RUNNING, 0, Ordering::AcqRel, Ordering::Acquire)
                 .is_ok()
             {
                 // A pooled refresh can complete while the discovery broadcast
@@ -8969,12 +9095,12 @@ fn request_history_retry(state: &Arc<MasterStateInner>, agent: Option<Arc<AgentC
                             "explicit history retry reopened automatic recovery");
                         agent.history_refresh.retry_requested.notify_one();
                     }
-                    start_agent_history_worker(&state, &agent);
+                    request_explicit_agent_refresh(&state, &agent);
                 }
             });
         }
         if discover {
-            request_host_history_refresh(&state);
+            request_host_history_discovery(&state, true);
         }
     });
 }
@@ -9011,9 +9137,9 @@ where
         } else if let Some(agent) = agent {
             // F5 shares the bound source's worker, but the helper's ACP
             // dispatch must never wait behind a slow history request.
-            start_agent_history_worker(state, agent);
+            request_explicit_agent_refresh(state, agent);
         } else {
-            request_host_history_refresh(state);
+            request_host_history_discovery(state, true);
         }
     }
 
@@ -13012,6 +13138,16 @@ async fn handle_master_wt_event(state: &Arc<MasterStateInner>, event_json: serde
         return;
     }
 
+    if method == "agent_config_changed" {
+        if let Some(enabled) = params
+            .get("sidebar_session_auto_discovery")
+            .and_then(serde_json::Value::as_bool)
+        {
+            set_sidebar_auto_discovery(state, enabled);
+        }
+        return;
+    }
+
     if method == "agent_availability_changed" {
         if params
             .get("installation_completed")
@@ -13369,6 +13505,9 @@ async fn try_refresh_title_via_acp(
     state: &Arc<MasterStateInner>,
     sid: &acp::schema::v1::SessionId,
 ) {
+    if !*state.sidebar_auto_discovery.borrow() {
+        return;
+    }
     let Some(info) = state.registry.lookup(sid).await else {
         return;
     };

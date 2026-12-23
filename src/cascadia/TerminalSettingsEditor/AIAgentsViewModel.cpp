@@ -701,6 +701,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         CHECK_AGENT_SETTING(AutoErrorDetectionEnabled);
         CHECK_AGENT_SETTING(AutoFixEnabled);
         CHECK_AGENT_SETTING(AgentSessionManagementEnabled);
+        CHECK_AGENT_SETTING(SidebarSessionAutoDiscoveryEnabled);
         CHECK_AGENT_SETTING(ShowTokenUsageAndCost);
         CHECK_AGENT_SETTING(RenderAgentMarkdown);
         CHECK_AGENT_SETTING(AgentPanePosition);

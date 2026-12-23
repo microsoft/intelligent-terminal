@@ -821,6 +821,14 @@ Alt+Shift+/ enter a prompt; Alt+Shift+B launch without an initial prompt.</value
     <value>Error detection</value>
     <comment>Automation name for the Error detection dropdown in the AI agents settings page.</comment>
   </data>
+  <data name="AIAgents_SidebarSessionAutoDiscovery.Header" xml:space="preserve">
+    <value>Automatically discover past sessions</value>
+    <comment>Toggle for background discovery of AI agent conversations in the sidebar.</comment>
+  </data>
+  <data name="AIAgents_SidebarSessionAutoDiscovery.HelpText" xml:space="preserve">
+    <value>Start available agents in the background to keep session history in the sidebar up to date. This may use the network.</value>
+    <comment>This setting is independent of tracking live agent sessions.</comment>
+  </data>
   <data name="AIAgents_SessionManagement.Header" xml:space="preserve">
     <value>Sessions</value>
     <comment>Title for the setting that controls agent session tracking.</comment>

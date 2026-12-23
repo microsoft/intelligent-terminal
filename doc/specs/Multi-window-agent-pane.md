@@ -62,8 +62,9 @@ members of the master job.
 
 Policy stops the service only when no built-in agents, custom agents, or
 session hooks remain allowed. Re-enabling policy permits on-demand startup;
-it cannot undo final process shutdown. ACP pool warming and history refresh
-retain their existing policies and are separate from master lifetime.
+it cannot undo final process shutdown. Background ACP pool warming and history
+refresh are opt-in via `sidebarSessionAutoDiscoveryEnabled` and are separate
+from master lifetime and agent-pane prewarming.
 
 ### Non-activating hook delivery
 
