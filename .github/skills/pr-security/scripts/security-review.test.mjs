@@ -935,11 +935,12 @@ test('publication rejects wrong run, revision, source job, attempt and detector 
 function ciFixture() {
   const identity = { repository: 'owner/repo', repositoryId: 42, runId: '91', runAttempt: 2,
     headSha: HEAD, prNumber: 17, baseSha: BASE, headRef: 'topic', defaultBranch: 'main' };
-  const run = { id: 91, run_number: 14, run_attempt: 2, repository: { id: 42, full_name: 'owner/repo' },
+  const run = { id: 91, run_number: 14, run_attempt: 2, created_at: '2026-12-01T10:00:00Z',
+    repository: { id: 42, full_name: 'owner/repo' },
     head_repository: { id: 42, full_name: 'owner/repo' }, head_sha: HEAD, head_branch: 'topic',
     path: '.github/workflows/pr-ci.yml', name: 'PR CI',
     workflow_id: 7, event: 'pull_request', status: 'completed', conclusion: 'success' };
-  const pull = { number: 17, state: 'open', head: { sha: HEAD, ref: 'topic',
+  const pull = { number: 17, state: 'open', created_at: '2026-12-01T09:00:00Z', head: { sha: HEAD, ref: 'topic',
     repo: { id: 42, full_name: 'owner/repo' } },
     base: { sha: BASE, ref: 'main', repo: { id: 42, full_name: 'owner/repo' } } };
   const artifacts = ['cpp', 'rust'].map((language, index) => ({ id: 100 + index,
@@ -1018,6 +1019,8 @@ test('native CI verification rechecks live PR and trusted workflow before return
     'actions/runs/91': run,
     'actions/workflows/pr-ci.yml': { id: 7, path: run.path, state: 'active' },
     'pulls/17': pull, 'actions/runs/91/artifacts?per_page=100&page=1': { artifacts },
+    [`actions/workflows/7/runs?event=pull_request&head_sha=${HEAD}&per_page=100&page=1`]: { workflow_runs: [run] },
+    'issues/17/timeline?per_page=100&page=1': [],
   };
   responses[`compare/${environment.EXPECTED_WORKFLOW_SHA}...${HEAD}?per_page=1`] =
     { merge_base_commit: { sha: BASE } };
@@ -1029,6 +1032,17 @@ test('native CI verification rechecks live PR and trusted workflow before return
   };
   assert.deepEqual(verifyCiSecurity({ environment, request }).identity,
     { runId: '91', runAttempt: 2, headSha: HEAD });
+  const replacementPull = { ...pull, number: 18, created_at: '2026-12-01T10:01:00Z' };
+  responses['pulls/18'] = replacementPull;
+  responses['issues/18/timeline?per_page=100&page=1'] = [];
+  const verifyReplacement = () => verifyCiSecurity({ environment: { ...environment, PR_NUMBER: '18' }, request });
+  assert.throws(verifyReplacement, /predates a PR lifecycle change/, 'CI for the prior PR cannot admit a newer same-head PR');
+  for (const value of [undefined, 'not-a-timestamp', 0]) {
+    replacementPull.created_at = value;
+    assert.throws(verifyReplacement, /valid PR creation timestamp/);
+  }
+  replacementPull.created_at = run.created_at;
+  assert.doesNotThrow(verifyReplacement, 'PR creation and CI may have the same timestamp');
   const markdown = readFileSync(new URL('../../../workflows/ghaw-pr-security.md', import.meta.url), 'utf8');
   const preInferenceStep = markdown.split('  - name: Revalidate successful exact-head CI immediately before inference')[1]
     .split('    run: |')[0];
@@ -1040,6 +1054,20 @@ test('native CI verification rechecks live PR and trusted workflow before return
   }
   assert.deepEqual(verifyCiSecurity({ environment: stepEnvironment, request }).identity,
     { runId: '91', runAttempt: 2, headSha: HEAD }, 'actual pre-inference step supplies every admission binding');
+  run.pull_requests = [{ number: pull.number - 1 }];
+  assert.throws(() => verifyCiSecurity({ environment, request }), /different pull request/);
+  run.pull_requests = [{ number: pull.number }];
+  const runs = responses[`actions/workflows/7/runs?event=pull_request&head_sha=${HEAD}&per_page=100&page=1`].workflow_runs;
+  for (const conclusion of [null, 'failure', 'cancelled']) {
+    runs.push({ ...run, id: 92, run_number: run.run_number + 1, conclusion });
+    assert.throws(() => verifyCiSecurity({ environment, request }), /newer PR CI run/);
+    runs.pop();
+  }
+  responses['issues/17/timeline?per_page=100&page=1'] = [
+    { event: 'reopened', created_at: '2026-12-01T10:01:00Z' },
+  ];
+  assert.throws(() => verifyCiSecurity({ environment, request }), /predates a PR lifecycle change/);
+  responses['issues/17/timeline?per_page=100&page=1'] = [];
   pull.base.ref = 'untrusted-target';
   assert.throws(() => verifyCiSecurity({ environment, request }), /CI pull request/);
   pull.base.ref = 'main';
@@ -1070,6 +1098,7 @@ function accessibilityCiFixture() {
     '': { id: 42, full_name: 'owner/repo', default_branch: 'main' },
     'actions/runs/91': run, 'actions/workflows/pr-ci.yml': workflow, 'pulls/17': pull,
     [runsEndpoint]: { workflow_runs: [run] },
+    'issues/17/timeline?per_page=100&page=1': [],
     [jobsEndpoint]: { jobs: [producer] },
     'actions/runs/91/artifacts?per_page=100&page=1': { artifacts: [artifact] },
     [`compare/${environment.EXPECTED_WORKFLOW_SHA}...${HEAD}?per_page=1`]: { merge_base_commit: { sha: BASE } },

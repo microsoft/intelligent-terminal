@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"3b92b103171650a72bbc4df809f0f72e2d4f0707109dce1b0304f2665d86ea61","body_hash":"cbe7cc45e3e5ea495595ca068cf7a8d94aa993ec7471667c734d2e25fcf98bcc","compiler_version":"v0.87.10","strict":true,"agent_id":"copilot","engine_versions":{"copilot":"1.0.80"}}
-# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/cache/restore","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/cache/save","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c","version":"v8.0.1"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/upload-artifact","sha":"043fb46d1a93c77aae656e7c1c64a875d1fc6a0a","version":"v7.0.1"},{"repo":"github/gh-aw-actions/setup","sha":"bc8c008a419c5b7a29df6f5641edd35fd1c6ea85","version":"v0.87.10"}],"skills":[".github/skills/architecture-design-review"],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.28.10","digest":"sha256:c01e6d16d11ea4f2a46cc023a9f402224a3b3861b026818eec0dc586d7e6918e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.28.10@sha256:c01e6d16d11ea4f2a46cc023a9f402224a3b3861b026818eec0dc586d7e6918e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.28.10","digest":"sha256:c3a18aebb8251339117ea998296315de17bada366f8d03919b3348ea71112e64","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.28.10@sha256:c3a18aebb8251339117ea998296315de17bada366f8d03919b3348ea71112e64"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.28.10","digest":"sha256:c06076f7aca95df713e0748c44d80c0a3c2538fad67bfdd04296d45158e083e6","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.28.10@sha256:c06076f7aca95df713e0748c44d80c0a3c2538fad67bfdd04296d45158e083e6"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.4.14","digest":"sha256:b2f0c2b2f17b5fbe809e5bb99dc185b6ddd70df25295dc63a6d526350334eff5","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.4.14@sha256:b2f0c2b2f17b5fbe809e5bb99dc185b6ddd70df25295dc63a6d526350334eff5"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:bac2192f6374d6262116399b34fc5e143d576f82719e90a18261cae7480f4d4e","pinned_image":"ghcr.io/github/gh-aw-node@sha256:bac2192f6374d6262116399b34fc5e143d576f82719e90a18261cae7480f4d4e"}],"has_pull_request_target":true,"mcp_servers":[{"name":"safeoutputs","tools":["add_comment","noop"]}]}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"0daee9e6b4586fc80c583ea1b38623288da8edaaba161df3a7993208e5c11cbb","body_hash":"806fe90c24e23e0fb6a78b9f1a01d14ff8170864565cbe28921db3ae0367a34a","compiler_version":"v0.87.10","strict":true,"agent_id":"copilot","engine_versions":{"copilot":"1.0.80"}}
+# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/cache/restore","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/cache/save","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c","version":"v8.0.1"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/upload-artifact","sha":"043fb46d1a93c77aae656e7c1c64a875d1fc6a0a","version":"v7.0.1"},{"repo":"github/gh-aw-actions/setup","sha":"bc8c008a419c5b7a29df6f5641edd35fd1c6ea85","version":"v0.87.10"}],"skills":[".github/skills/architecture-design-review"],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.28.10","digest":"sha256:c01e6d16d11ea4f2a46cc023a9f402224a3b3861b026818eec0dc586d7e6918e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.28.10@sha256:c01e6d16d11ea4f2a46cc023a9f402224a3b3861b026818eec0dc586d7e6918e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.28.10","digest":"sha256:c3a18aebb8251339117ea998296315de17bada366f8d03919b3348ea71112e64","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.28.10@sha256:c3a18aebb8251339117ea998296315de17bada366f8d03919b3348ea71112e64"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.28.10","digest":"sha256:c06076f7aca95df713e0748c44d80c0a3c2538fad67bfdd04296d45158e083e6","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.28.10@sha256:c06076f7aca95df713e0748c44d80c0a3c2538fad67bfdd04296d45158e083e6"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.4.14","digest":"sha256:b2f0c2b2f17b5fbe809e5bb99dc185b6ddd70df25295dc63a6d526350334eff5","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.4.14@sha256:b2f0c2b2f17b5fbe809e5bb99dc185b6ddd70df25295dc63a6d526350334eff5"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:bac2192f6374d6262116399b34fc5e143d576f82719e90a18261cae7480f4d4e","pinned_image":"ghcr.io/github/gh-aw-node@sha256:bac2192f6374d6262116399b34fc5e143d576f82719e90a18261cae7480f4d4e"}],"mcp_servers":[{"name":"safeoutputs","tools":["add_comment","noop"]}]}
 # This file was automatically generated by gh-aw (v0.87.10). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -54,22 +54,23 @@
 
 name: "Architecture and Design Review"
 on:
-  pull_request_target:
+  # roles: # Roles processed as role check in pre-activation job
+  # - admin # Roles processed as role check in pre-activation job
+  # - maintainer # Roles processed as role check in pre-activation job
+  # - write # Roles processed as role check in pre-activation job
+  workflow_run:
+    # zizmor: ignore[dangerous-triggers] - workflow_run trigger is secured with role and fork validation
     types:
-      - opened
-      - reopened
-      - synchronize
-      - ready_for_review
-# roles: # Roles processed as role check in pre-activation job
-# - admin # Roles processed as role check in pre-activation job
-# - maintainer # Roles processed as role check in pre-activation job
-# - write # Roles processed as role check in pre-activation job
+      - completed
+    workflows:
+      - PR CI
 
 permissions: {}
 
 concurrency:
-  cancel-in-progress: true
-  group: ghaw-pr-architecture-design-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+  group: ghaw-pr-architecture-design-${{ github.event.workflow_run.head_branch }}
+  queue: max
 
 run-name: "Architecture and Design Review"
 
@@ -86,9 +87,12 @@ jobs:
     needs:
       - pre_activation
       - prepare
+    # zizmor: ignore[dangerous-triggers] - workflow_run trigger is secured with role and fork validation
     if: >
-      (needs.pre_activation.outputs.activated == 'true' && (github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id)) &&
-      (needs.prepare.outputs.admitted == 'true' && needs.prepare.outputs.mode != 'skip')
+      ((needs.pre_activation.outputs.activated == 'true' && (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.repository_id)) &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.repository.id == github.repository_id &&
+      (!(github.event.workflow_run.repository.fork)))) && (needs.prepare.outputs.admitted == 'true' && needs.prepare.outputs.mode != 'skip')
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -97,7 +101,6 @@ jobs:
       GH_AW_MAX_DAILY_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS || '5000' }}
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
     outputs:
-      body: ${{ steps.sanitized.outputs.body }}
       comment_id: ""
       comment_repo: ""
       daily_ai_credits_exceeded: ${{ steps.daily-effective-workflow-guardrail.outputs.daily_ai_credits_exceeded == 'true' }}
@@ -114,8 +117,6 @@ jobs:
       skill_install_errors: ${{ steps.collect-skill-install-failures.outputs.errors || '' }}
       skill_install_failure_count: ${{ steps.collect-skill-install-failures.outputs.failure_count || '0' }}
       stale_lock_file_failed: ${{ steps.check-lock-file.outputs.stale_lock_file_failed == 'true' }}
-      text: ${{ steps.sanitized.outputs.text }}
-      title: ${{ steps.sanitized.outputs.title }}
     steps:
       - name: Setup Scripts
         id: setup
@@ -136,13 +137,17 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           COMPARISON_BASE: ${{ needs.prepare.outputs.comparison_base }}
+          PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
           REVIEW_BASE: ${{ needs.prepare.outputs.review_base_sha }}
+          REVIEW_HEAD: ${{ needs.prepare.outputs.head }}
           REVIEW_MODE: ${{ needs.prepare.outputs.mode }}
         with:
           script: |
             core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_COMPARISON_BASE', process.env.COMPARISON_BASE);
             core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_REVIEW_BASE_SHA', process.env.REVIEW_BASE);
             core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_MODE', process.env.REVIEW_MODE);
+            core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER', process.env.PR_NUMBER);
+            core.exportVariable('GH_AW_NEEDS_PREPARE_OUTPUTS_HEAD', process.env.REVIEW_HEAD);
       - name: Mask OTLP telemetry headers
         run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"
       - name: Generate agentic run info
@@ -274,19 +279,6 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'check_version_updates.cjs'));
             await main();
-      - name: Compute current body text
-        id: sanitized
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          GH_AW_ALLOWED_DOMAINS: "api.snapcraft.io,archive.ubuntu.com,azure.archive.ubuntu.com,crl.geotrust.com,crl.globalsign.com,crl.identrust.com,crl.sectigo.com,crl.thawte.com,crl.usertrust.com,crl.verisign.com,crl3.digicert.com,crl4.digicert.com,crls.ssl.com,json-schema.org,json.schemastore.org,keyserver.ubuntu.com,ocsp.digicert.com,ocsp.geotrust.com,ocsp.globalsign.com,ocsp.identrust.com,ocsp.sectigo.com,ocsp.ssl.com,ocsp.thawte.com,ocsp.usertrust.com,ocsp.verisign.com,packagecloud.io,packages.cloud.google.com,packages.microsoft.com,ppa.launchpad.net,s.symcb.com,s.symcd.com,security.ubuntu.com,ts-crl.ws.symantec.com,ts-ocsp.ws.symantec.com,www.googleapis.com"
-        with:
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require(path.join(actionsDir, 'compute_text.cjs'));
-            await main();
       - name: Upgrade gh CLI for frontmatter skills
         run: bash "${RUNNER_TEMP}/gh-aw/actions/ensure_gh_cli_min_version.sh" "2.90.0"
       - name: "Install frontmatter skill: .github/skills/architecture-design-review"
@@ -327,8 +319,6 @@ jobs:
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
           GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl
           GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"file\":\"xpia.md\"},{\"file\":\"temp_folder_prompt.md\"},{\"file\":\"markdown.md\"},{\"file\":\"safe_outputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0004\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0005\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0006\"}]}"
-          GH_AW_GITHUB_EVENT_PULL_REQUEST_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          GH_AW_GITHUB_EVENT_PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
           GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
           GH_AW_GITHUB_SERVER_URL: ${{ github.server_url }}
           GH_AW_PROMPT_CONTENT_0000: "<system>\n"
@@ -349,8 +339,6 @@ jobs:
         env:
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
           GH_AW_ENGINE_ID: "copilot"
-          GH_AW_GITHUB_EVENT_PULL_REQUEST_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          GH_AW_GITHUB_EVENT_PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
           GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
           GH_AW_GITHUB_SERVER_URL: ${{ github.server_url }}
         with:
@@ -365,8 +353,6 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_GITHUB_EVENT_PULL_REQUEST_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          GH_AW_GITHUB_EVENT_PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
           GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
           GH_AW_GITHUB_SERVER_URL: ${{ github.server_url }}
           GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
@@ -383,8 +369,6 @@ jobs:
             return await substitutePlaceholders({
               file: process.env.GH_AW_PROMPT,
               substitutions: {
-                GH_AW_GITHUB_EVENT_PULL_REQUEST_HEAD_SHA: process.env.GH_AW_GITHUB_EVENT_PULL_REQUEST_HEAD_SHA,
-                GH_AW_GITHUB_EVENT_PULL_REQUEST_NUMBER: process.env.GH_AW_GITHUB_EVENT_PULL_REQUEST_NUMBER,
                 GH_AW_GITHUB_REPOSITORY: process.env.GH_AW_GITHUB_REPOSITORY,
                 GH_AW_GITHUB_SERVER_URL: process.env.GH_AW_GITHUB_SERVER_URL,
                 GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: process.env.GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED
@@ -432,9 +416,13 @@ jobs:
       needs.prepare.outputs.mode != 'skip')
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       copilot-requests: write
       pull-requests: read
+    concurrency:
+      group: "gh-aw-copilot-${{ github.workflow }}"
+      queue: max
     timeout-minutes: 35
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -455,6 +443,7 @@ jobs:
       ai_credits_rate_limit_error: ${{ steps.parse-mcp-gateway.outputs.ai_credits_rate_limit_error || 'false' }}
       aic: ${{ steps.parse-mcp-gateway.outputs.aic }}
       ambient_context: ${{ steps.parse-mcp-gateway.outputs.ambient_context }}
+      checkout_pr_success: ${{ steps.checkout-pr.outputs.checkout_pr_success || 'true' }}
       effective_tokens: ${{ steps.parse-mcp-gateway.outputs.effective_tokens }}
       has_patch: ${{ steps.collect_output.outputs.has_patch }}
       http_400_response_error: ${{ steps.detect-agent-errors.outputs.http_400_response_error || 'false' }}
@@ -556,6 +545,22 @@ jobs:
           GITHUB_SERVER_URL: ${{ github.server_url }}
           GITHUB_TOKEN: ${{ github.token }}
         run: bash "${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh"
+      - name: Checkout PR branch
+        id: checkout-pr
+        if: |
+          github.event.pull_request || github.event.issue.pull_request || github.event_name == 'workflow_dispatch' && fromJSON(github.event.inputs.aw_context || '{}').item_type == 'pull_request'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'checkout_pr_branch.cjs'));
+            await main();
       - name: Install GitHub Copilot CLI
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_copilot_cli.sh"
         env:
@@ -563,6 +568,12 @@ jobs:
           GH_AW_COMPILED_VERSION: v0.87.10
       - name: Install AWF binary
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.28.10 --rootless
+      - name: Restore agent config folders from base branch
+        if: steps.checkout-pr.outcome == 'success'
+        env:
+          GH_AW_AGENT_FOLDERS: ".agents .github"
+          GH_AW_AGENT_FILES: "AGENTS.md"
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/restore_base_github_folders.sh"
       - name: Restore inline sub-agents from activation artifact
         env:
           GH_AW_SUB_AGENT_DIR: ".github/agents"
@@ -573,9 +584,15 @@ jobs:
           GH_AW_SKILL_DIR: ".github/skills"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh"
       - env:
+          EXPECTED_PULL: ${{ needs.prepare.outputs.pull }}
+        name: Recheck the admitted CI attempt before inference
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: "const { pathToFileURL } = require('node:url');\nconst { admitSourceReview } = await import(pathToFileURL(\n  `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));\nif (!await admitSourceReview(github, context, process.env.GITHUB_SHA,\n  { pull: JSON.parse(process.env.EXPECTED_PULL) }))\n  throw Error('Architecture requires successful PR CI for the live PR head and admitted attempt.');\n"
+      - env:
           BASE: ${{ needs.prepare.outputs.review_base_sha }}
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ needs.prepare.outputs.head }}
           PRIOR_COMMENT_ID: ${{ needs.prepare.outputs.prior_comment_id }}
         name: Prepare the PR diff and source
         run: "set -euo pipefail\n[[ \"$BASE\" =~ ^[0-9a-f]{40}$ && \"$HEAD_SHA\" =~ ^[0-9a-f]{40}$ ]]\nexport GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1\ngit -c credential.helper= -c 'credential.helper=!gh auth git-credential' \\\n  fetch --depth=1 --no-tags --no-recurse-submodules origin \"$BASE\" \"$HEAD_SHA\"\nevidence=\"$RUNNER_TEMP/architecture-review\"\nmkdir -p \"$evidence/base\" \"$evidence/head\"\nif [[ \"${PRIOR_COMMENT_ID:-}\" =~ ^[1-9][0-9]*$ ]]; then\n  gh api \"repos/$GITHUB_REPOSITORY/issues/comments/$PRIOR_COMMENT_ID\" --jq .body > \"$evidence/prior-review.md\"\nfi\ngit --no-pager diff --no-ext-diff --no-textconv --name-status \"$BASE\" \"$HEAD_SHA\" -- > \"$evidence/files.txt\"\ngit --no-pager diff --no-ext-diff --no-textconv --no-color \"$BASE\" \"$HEAD_SHA\" -- > \"$evidence/diff.txt\"\n# Use a separate index to materialize source without changing HEAD or running checkout hooks.\nexport GIT_INDEX_FILE=\"$RUNNER_TEMP/architecture-review.index\"\nfor revision in base head; do\n  sha=\"$BASE\"\n  if [[ \"$revision\" == head ]]; then sha=\"$HEAD_SHA\"; fi\n  git read-tree \"$sha\"\n  git -c core.symlinks=false checkout-index --all --prefix=\"$evidence/$revision/\"\ndone\n"
@@ -593,7 +610,7 @@ jobs:
         env:
           GH_AW_FILE_ROOT: "${{ runner.temp }}/gh-aw"
           GH_AW_FILE_CONFIG: "{\"files\":[{\"path\":\"safeoutputs/config.json\",\"content_env\":\"GH_AW_SAFE_OUTPUTS_CONFIG\"}]}"
-          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"add_comment\":{\"max\":1,\"target\":\"triggering\"},\"noop\":{\"max\":1,\"report-as-issue\":\"false\"},\"report_incomplete\":{}}"
+          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"add_comment\":{\"max\":1,\"target\":\"${{ needs.prepare.outputs.pr_number }}\"},\"noop\":{\"max\":1,\"report-as-issue\":\"false\"},\"report_incomplete\":{}}"
         with:
           script: |
             const path = require('path');
@@ -607,7 +624,7 @@ jobs:
           GH_AW_TOOLS_META_JSON: |
             {
               "description_suffixes": {
-                "add_comment": " CONSTRAINTS: Maximum 1 comment(s) can be added. Target: triggering. Supports reply_to_id for discussion threading."
+                "add_comment": " CONSTRAINTS: Maximum 1 comment(s) can be added. Target: ${GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER}. Supports reply_to_id for discussion threading."
               },
               "repo_params": {},
               "dynamic_tools": []
@@ -683,6 +700,7 @@ jobs:
                 }
               }
             }
+          GH_AW_NEEDS_PREPARE_OUTPUTS_PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -1300,6 +1318,7 @@ jobs:
           GH_AW_WORKFLOW_ID: "ghaw-pr-architecture-design"
           GH_AW_ACTION_FAILURE_ISSUE_EXPIRES_HOURS: "0"
           GH_AW_ENGINE_ID: "copilot"
+          GH_AW_CHECKOUT_PR_SUCCESS: ${{ needs.agent.outputs.checkout_pr_success }}
           GH_AW_EFFECTIVE_TOKENS: ${{ needs.agent.outputs.effective_tokens || '' }}
           GH_AW_AI_CREDITS_RATE_LIMIT_ERROR: ${{ needs.agent.outputs.ai_credits_rate_limit_error || 'false' }}
           GH_AW_UNKNOWN_MODEL_AI_CREDITS: ${{ needs.agent.outputs.unknown_model_ai_credits || 'false' }}
@@ -1596,7 +1615,9 @@ jobs:
           bash "${RUNNER_TEMP}/gh-aw/actions/conclude_threat_detection.sh" /tmp/gh-aw/threat-detection/detection_result.json
 
   pre_activation:
-    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id
+    if: >
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.id == github.repository_id
     runs-on: ubuntu-latest
     env:
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
@@ -1635,17 +1656,23 @@ jobs:
             await main();
 
   prepare:
-    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id
+    if: >
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.id == github.repository_id
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     timeout-minutes: 5
     outputs:
       admitted: ${{ steps.gate.outputs.admitted }}
       comparison_base: ${{ steps.gate.outputs.comparison_base }}
+      head: ${{ steps.gate.outputs.head }}
       mode: ${{ steps.gate.outputs.mode }}
+      pr_number: ${{ steps.gate.outputs.pr_number }}
       prior_comment_id: ${{ steps.gate.outputs.prior_comment_id }}
+      pull: ${{ steps.gate.outputs.pull }}
       review_base_sha: ${{ steps.gate.outputs.review_base_sha }}
     steps:
       - name: Configure GH_HOST for enterprise compatibility
@@ -1672,6 +1699,11 @@ jobs:
             const { execFileSync } = require('node:child_process');
             const { pathToFileURL } = require('node:url');
             const root = pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/workflows/`);
+            const { admitSourceReview } = await import(new URL('shared/pr-review-admission.mjs', root));
+            const admission = await admitSourceReview(github, context, process.env.GITHUB_SHA);
+            if (!admission) return;
+            const { pr, run } = admission;
+            context.payload.pull_request = pr;
             const { prepareReview } = await import(new URL('ghaw-pr-architecture-design/scripts/architecture-design-review.mjs', root));
             const scope = await prepareReview(github, context);
             core.setOutput('admitted', String(scope.admitted));
@@ -1679,9 +1711,14 @@ jobs:
             await core.summary.addRaw('## Architecture and design · Admission\n\n' +
               (scope.admitted ? '**Eligible for source review; size alone is not a finding.**' :
                 '**Below size threshold: inference and publication skipped.** This is not a clean design assessment. AI review credits: 0.') +
-              `\n\n${scope.relevantLines} relevant added+deleted lines, ${scope.relevantFiles} files.`).write();
+              `\n\n${scope.relevantLines} relevant added+deleted lines, ${scope.relevantFiles} files. ` +
+              `PR CI run ${run.id}, attempt ${run.run_attempt}, succeeded for ${run.head_sha}.`).write();
             if (!scope.admitted) return;
-            const pr = context.payload.pull_request;
+            const snapshot = ({ sha, ref, repo }) => ({ sha, ref, repo: { id: repo.id, full_name: repo.full_name } });
+            core.setOutput('pull', JSON.stringify({ number: pr.number, state: pr.state, draft: pr.draft,
+              head: snapshot(pr.head), base: snapshot(pr.base) }));
+            core.setOutput('pr_number', String(pr.number));
+            core.setOutput('head', pr.head.sha);
             execFileSync('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
               'fetch', '--no-tags', '--no-recurse-submodules', 'origin', pr.head.sha], { timeout: 60000 });
             const { planReview } = await import(new URL('shared/incremental-review.mjs', root));
@@ -1716,7 +1753,7 @@ jobs:
       GH_AW_EFFECTIVE_TOKENS: ${{ needs.agent.outputs.effective_tokens }}
       GH_AW_ENGINE_ID: "copilot"
       GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
-      GH_AW_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      GH_AW_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
       GH_AW_THREAT_DETECTION_AIC: ${{ needs.detection.outputs.aic }}
       GH_AW_WORKFLOW_ID: "ghaw-pr-architecture-design"
@@ -1790,6 +1827,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           COMPARISON_BASE: ${{ needs.prepare.outputs.comparison_base }}
+          EXPECTED_PULL: ${{ needs.prepare.outputs.pull }}
           REVIEW_MODE: ${{ needs.prepare.outputs.mode }}
         with:
           script: |
@@ -1806,7 +1844,7 @@ jobs:
             const { splitReviewReport, publishReviewThreads } = await import(new URL('shared/review-threads.mjs', root));
             const { summary, findings } = splitReviewReport(items[0].body);
             if (!summary.trim()) throw Error('Architecture review did not produce a complete report.');
-            const expected = context.payload.pull_request;
+            const expected = JSON.parse(process.env.EXPECTED_PULL);
             const workflow = 'ghaw-pr-architecture-design';
             const target = { ...context.repo, issue_number: expected.number };
             const comments = await github.paginate(github.rest.issues.listComments, { ...target, per_page: 100 });
@@ -1839,7 +1877,7 @@ jobs:
           GH_AW_ALLOWED_DOMAINS: "api.snapcraft.io,archive.ubuntu.com,azure.archive.ubuntu.com,crl.geotrust.com,crl.globalsign.com,crl.identrust.com,crl.sectigo.com,crl.thawte.com,crl.usertrust.com,crl.verisign.com,crl3.digicert.com,crl4.digicert.com,crls.ssl.com,json-schema.org,json.schemastore.org,keyserver.ubuntu.com,ocsp.digicert.com,ocsp.geotrust.com,ocsp.globalsign.com,ocsp.identrust.com,ocsp.sectigo.com,ocsp.ssl.com,ocsp.thawte.com,ocsp.usertrust.com,ocsp.verisign.com,packagecloud.io,packages.cloud.google.com,packages.microsoft.com,ppa.launchpad.net,s.symcb.com,s.symcd.com,security.ubuntu.com,ts-crl.ws.symantec.com,ts-ocsp.ws.symantec.com,www.googleapis.com"
           GITHUB_SERVER_URL: ${{ github.server_url }}
           GITHUB_API_URL: ${{ github.api_url }}
-          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"add_comment\":{\"max\":1,\"target\":\"triggering\"},\"noop\":{\"max\":1,\"report-as-issue\":\"false\"},\"report_incomplete\":{}}"
+          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"add_comment\":{\"max\":1,\"target\":\"${{ needs.prepare.outputs.pr_number }}\"},\"noop\":{\"max\":1,\"report-as-issue\":\"false\"},\"report_incomplete\":{}}"
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |

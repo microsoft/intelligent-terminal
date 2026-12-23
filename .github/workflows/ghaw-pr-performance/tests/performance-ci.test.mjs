@@ -9,7 +9,8 @@ import { CI_DEFINITION_PATHS } from '../../../skills/pr-security/scripts/securit
 function fixture() {
     const head = 'a'.repeat(40), base = 'b'.repeat(40), trusted = 'c'.repeat(40), merge = 'd'.repeat(40);
     const repository = { id: 1, full_name: 'owner/repo', default_branch: 'main' };
-    const run = { id: 99, run_attempt: 2, workflow_id: 3, repository, head_repository: repository,
+    const run = { id: 99, run_attempt: 2, run_number: 4, created_at: '2026-12-01T10:00:00Z',
+        workflow_id: 3, repository, head_repository: repository,
         path: '.github/workflows/pr-ci.yml', name: 'PR CI', event: 'pull_request',
         head_sha: head, head_branch: 'topic', status: 'completed', conclusion: 'success' };
     run.referenced_workflows = [{ path: 'owner/repo/.github/workflows/pr-ci-native.yml@refs/pull/42/merge', sha: merge }];
@@ -17,7 +18,7 @@ function fixture() {
     const jobs = ['native / performance-scope', 'native / C++ build', 'native / C++ unit tests', 'native / Rust build and unit tests']
         .map(name => ({ name, run_id: 99, run_attempt: 2, status: 'completed', conclusion: 'success',
             steps: [{ name: 'Confirm default-target CI origin', status: 'completed', conclusion: 'success' }] }));
-    const pr = { number: 42, state: 'open', draft: false,
+    const pr = { number: 42, state: 'open', draft: false, created_at: '2026-12-01T09:00:00Z',
         head: { sha: head, ref: 'topic', repo: repository }, base: { sha: base, ref: 'main', repo: repository } };
     const tree = { truncated: false, tree: CI_DEFINITION_PATHS.map(path =>
         ({ path, mode: '100644', type: 'blob', sha: trusted })) };
@@ -37,6 +38,8 @@ function fixture() {
         if (endpoint === `git/commits/${merge}`) return commit;
         if (endpoint.startsWith('actions/runs/99/jobs?')) return { jobs };
         if (endpoint === 'pulls/42') return pr;
+        if (endpoint.startsWith('actions/workflows/3/runs?')) return { workflow_runs: [run] };
+        if (endpoint.startsWith('issues/42/timeline?')) return [];
         if (endpoint.startsWith('actions/runs/99/artifacts?')) return { artifacts };
         throw Error(`Unexpected API request: ${endpoint}`);
     };

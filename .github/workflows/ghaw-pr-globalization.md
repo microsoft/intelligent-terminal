@@ -1,14 +1,24 @@
 ---
 name: Functional Globalization Review
 description: 'Opt-in source review of selected application text boundaries on same-repository PRs.'
+run-name: Globalization review ${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }} at ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
 
 on:
   pull_request_target:
     types: [labeled]
     branches: [main]
-  roles: [admin, maintainer, write]
+  workflow_run:
+    workflows: ['PR CI']
+    types: [completed]
+  # Authorize the effective label application in prepare, not the CI actor.
+  roles: all
 
-if: github.event.label.name == 'globalization-review' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id && github.sha == github.workflow_sha
+if: >-
+  github.sha == github.workflow_sha &&
+  ((github.event_name == 'pull_request_target' && github.event.label.name == 'globalization-review' &&
+  github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id) ||
+  (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
+  github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.id == github.repository_id))
 
 permissions:
   contents: read
@@ -31,6 +41,8 @@ imports:
   - shared/review-evidence.md
 # Admission and publication reuse Architecture's verifySnapshot export.
 # Keep that export available to both workflows when refactoring its helper.
+# An authorized label stays opted in until removed. If CI is pending when it
+# is applied, the CI completion event handles it; both paths use one queue.
 skills:
   - .github/skills/functional-globalization-review
 
@@ -50,15 +62,25 @@ sandbox:
 jobs:
   prepare:
     needs: []
-    if: github.event.label.name == 'globalization-review' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id && github.sha == github.workflow_sha
+    if: >-
+      github.sha == github.workflow_sha &&
+      ((github.event_name == 'pull_request_target' && github.event.label.name == 'globalization-review' &&
+      github.event.pull_request.draft == false && github.event.pull_request.head.repo.id == github.repository_id) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.id == github.repository_id))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
       base: ${{ steps.scope.outputs.base }}
       paths: ${{ steps.scope.outputs.paths }}
+      pull: ${{ steps.scope.outputs.pull }}
+      pr_number: ${{ steps.scope.outputs.pr_number }}
+      head: ${{ steps.scope.outputs.head }}
+      ci: ${{ steps.scope.outputs.ci }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -72,7 +94,13 @@ jobs:
             const { pathToFileURL } = require('node:url');
             const { verifySnapshot } = await import(pathToFileURL(
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/ghaw-pr-architecture-design/scripts/architecture-design-review.mjs`));
-            const expected = context.payload.pull_request;
+            const { admitSourceReview, activeGlobalizationOptIn, globalizationAlreadyStarted } = await import(pathToFileURL(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
+            const admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA,
+              { pull: context.payload.pull_request });
+            if (!admitted) return;
+            const { pr: expected, run, timeline } = admitted;
+            if (!await activeGlobalizationOptIn(github, context, expected, timeline)) return;
             const request = { ...context.repo, pull_number: expected.number };
             const read = async () => (await github.rest.pulls.get(request)).data;
             const before = await read();
@@ -98,14 +126,28 @@ jobs:
               ...context.repo, base: expected.base.sha, head: expected.head.sha, per_page: 1 });
             const base = data.merge_base_commit?.sha;
             if (!/^[0-9a-f]{40}$/.test(base ?? '')) throw Error('Missing immutable comparison base.');
+            if (await globalizationAlreadyStarted(github, context, expected, Number(process.env.GITHUB_RUN_ATTEMPT))) return;
+            const snapshot = ({ sha, ref, repo }) => ({ sha, ref, repo: { id: repo.id, full_name: repo.full_name } });
+            core.setOutput('pull', JSON.stringify({ number: expected.number, state: expected.state, draft: expected.draft,
+              head: snapshot(expected.head), base: snapshot(expected.base) }));
+            core.setOutput('pr_number', String(expected.number));
+            core.setOutput('head', expected.head.sha);
+            core.setOutput('ci', JSON.stringify({ id: run.id, run_attempt: run.run_attempt,
+              head_sha: run.head_sha, head_branch: run.head_branch }));
             core.setOutput('base', base);
             core.setOutput('paths', JSON.stringify(paths));
+            await core.summary.addRaw(`PR CI run ${run.id}, attempt ${run.run_attempt}, succeeded for ${run.head_sha}.`).write();
   activation:
     needs: [prepare]
     if: needs.prepare.outputs.base != ''
   agent:
     needs: [prepare]
     if: needs.prepare.outputs.base != ''
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      copilot-requests: write
   safe_outputs:
     needs: [agent, prepare]
     if: needs.agent.result == 'success' && needs.detection.result == 'success'
@@ -126,12 +168,28 @@ pre-agent-steps:
     with:
       ref: ${{ github.workflow_sha }}
       persist-credentials: false
+  - name: Recheck exact CI and opt-in at the inference boundary
+    uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+    env:
+      EXPECTED_PULL: ${{ needs.prepare.outputs.pull }}
+      EXPECTED_CI: ${{ needs.prepare.outputs.ci }}
+    with:
+      script: |
+        const { pathToFileURL } = require('node:url');
+        const { admitSourceReview, activeGlobalizationOptIn, globalizationAlreadyStarted } = await import(pathToFileURL(
+          `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
+        const admitted = await admitSourceReview(github, context, process.env.GITHUB_SHA,
+          { pull: JSON.parse(process.env.EXPECTED_PULL), source: JSON.parse(process.env.EXPECTED_CI) });
+        if (!admitted || !await activeGlobalizationOptIn(github, context, admitted.pr, admitted.timeline))
+          throw Error('Globalization requires successful exact-head CI and a live authorized opt-in.');
+        if (await globalizationAlreadyStarted(github, context, admitted.pr, Number(process.env.GITHUB_RUN_ATTEMPT)))
+          throw Error('Globalization inference has already started for this head.');
   - name: Capture the admitted immutable diff without checking out PR code
     shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
       BASE: ${{ needs.prepare.outputs.base }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      HEAD_SHA: ${{ needs.prepare.outputs.head }}
       PATHS: ${{ needs.prepare.outputs.paths }}
     run: |
       trap 'echo "::error::Globalization review incomplete: immutable diff unavailable."' ERR
@@ -193,20 +251,24 @@ safe-outputs:
         persist-credentials: false
     - name: Require one outcome and recheck live opt-in and PR identity
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+      env:
+        EXPECTED_PULL: ${{ needs.prepare.outputs.pull }}
       with:
         script: |
           const { pathToFileURL } = require('node:url');
           const { verifySnapshot } = await import(pathToFileURL(
             `${process.env.GITHUB_WORKSPACE}/.github/workflows/ghaw-pr-architecture-design/scripts/architecture-design-review.mjs`));
-          const expected = context.payload.pull_request;
+          const { activeGlobalizationOptIn } = await import(pathToFileURL(
+            `${process.env.GITHUB_WORKSPACE}/.github/workflows/shared/pr-review-admission.mjs`));
+          const expected = JSON.parse(process.env.EXPECTED_PULL);
           const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: expected.number });
           verifySnapshot(pr, expected, context.payload.repository);
-          if (!pr.labels.some(label => label.name === 'globalization-review')) throw Error('PR opt-in withdrawn.');
+          if (!await activeGlobalizationOptIn(github, context, pr)) throw Error('PR opt-in withdrawn or unauthorized.');
   submit-pull-request-review:
-    target: triggering
+    target: ${{ needs.prepare.outputs.pr_number }}
     max: 1
     allowed-events: [COMMENT]
-    commit-id: ${{ github.event.pull_request.head.sha }}
+    commit-id: ${{ needs.prepare.outputs.head }}
   noop:
     report-as-issue: false
   missing-tool: false
@@ -224,8 +286,9 @@ safe-outputs:
 timeout-minutes: 12
 max-ai-credits: 120
 concurrency:
-  group: ghaw-pr-globalization-${{ github.event.pull_request.number }}-${{ github.event.label.name == 'globalization-review' }}
-  cancel-in-progress: true
+  group: ghaw-pr-globalization-${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+  queue: max
 ---
 
 # Functional globalization review

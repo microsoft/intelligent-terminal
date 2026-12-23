@@ -3,8 +3,10 @@
 The workflow reviews material same-repository PRs using the architecture
 reviewer/skill, read-only Git inspection and native gh-aw comment
 publication with threat detection. It provides advice, not approval or repairs.
-Trusted `pull_request_target` code authorizes `admin`, `maintainer` and `write`
-actors. Fork PRs and drafts are excluded.
+Trusted default-branch code runs after `PR CI` succeeds for the live PR head.
+The CI actor must have `admin`, `maintainer`, or `write` access. Fork PRs and
+drafts are excluded. A green no-build run is enough for this source review;
+it does not indicate that native jobs ran.
 
 ## Admission before inference
 
@@ -58,8 +60,8 @@ than a PR comment. The publication check fails an incomplete or missing report.
 The helper verifies live PR state, repositories, refs and revisions around
 admission. After detection and artifact setup, the same validator checks again
 immediately before native publication. Validation or detection failure prevents
-the comment. PR-number concurrency cancels older runs on `synchronize`,
-independently of the replacement's size.
+the comment. CI completions are serialized by source branch; a superseded
+completion cannot admit an older head.
 
 The publisher places `## Architecture and design · Review (Full)` or
 `(Delta)` after the checkpoint lines, before the agent's verdict. It rejects
@@ -80,9 +82,9 @@ markdownlint -c .github\linters\.markdown-lint.yml .github\agents\architecture-d
 actionlint -shellcheck= -pyflakes= -ignore 'unknown permission scope "copilot-requests"' -ignore 'unexpected key "queue" for "concurrency" section' .github\workflows\ghaw-pr-architecture-design.lock.yml
 ```
 
-Compiler v0.87.10 emits the lock; never hand-edit it. Its generic
-`pull_request_target` checkout warning must be checked against the trusted refs
-actually emitted. Native actionlint v1.7.12 needs only the two exact extension
+Compiler v0.87.10 emits the lock; never hand-edit it. The `workflow_run` branch
+filter refers to the source branch, not the PR target. The admission step
+checks the live default target instead. Native actionlint v1.7.12 needs only the two exact extension
 exceptions above; shellcheck and pyflakes are not run by that command.
 
 References: [GitHub tools](https://github.github.com/gh-aw/reference/github-tools/),
