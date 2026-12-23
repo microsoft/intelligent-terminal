@@ -28,6 +28,7 @@ namespace TerminalAppUnitTests
         TEST_METHOD(BoundedBufferTailPreservesBlankLines);
         TEST_METHOD(CapabilitySupportDistinguishesUnsupportedFromMalformed);
         TEST_METHOD(HookCwdUsesOnlyOwningPaneMetadata);
+        TEST_METHOD(AntigravityStopDistinguishesMissingAndFalseIdle);
         TEST_METHOD(HookCwdPreservesProviderWorkspaceAndExecutionSource);
         TEST_METHOD(OversizedOpenCodeHooksRetainTitle);
         TEST_METHOD(OversizedCopilotHooksRetainNotificationType);
@@ -37,6 +38,28 @@ namespace TerminalAppUnitTests
         TEST_METHOD(HostClsidOverridesStaleEnvironment);
         TEST_METHOD(UnpublishedStartupRemovesInheritedClsid);
     };
+
+    void ProtocolParsingTests::AntigravityStopDistinguishesMissingAndFalseIdle()
+    {
+        Json::Value payload;
+        payload["conversationId"] = "fixture";
+        payload["transcriptPath"] = R"(C:\antigravity-cli\fixture)";
+        Json::Value event;
+        auto reason = wtcli::HookDrop::Filtered;
+        const auto forward = [&]() {
+            Json::StreamWriterBuilder writer;
+            return wtcli::BuildAgentHookEventJson("agent.stop", "antigravity", Json::writeString(writer, payload), "pane", "", event, &reason);
+        };
+        VERIFY_IS_FALSE(forward());
+        VERIFY_IS_TRUE(reason == wtcli::HookDrop::MissingIdleSignal);
+        payload["fullyIdle"] = false;
+        VERIFY_IS_FALSE(forward());
+        VERIFY_IS_TRUE(reason == wtcli::HookDrop::NotFullyIdle);
+        VERIFY_IS_TRUE(event.isNull());
+        payload["fullyIdle"] = true;
+        VERIFY_IS_TRUE(forward());
+        VERIFY_ARE_EQUAL("agent.stop", event["params"]["event"].asString());
+    }
 
     void ProtocolParsingTests::OversizedCopilotHooksRetainNotificationType()
     {

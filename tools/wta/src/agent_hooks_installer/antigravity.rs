@@ -94,7 +94,7 @@ fn load(home: &Path) -> Result<Installation, String> {
             if !owned {
                 return Err(error.clone());
             }
-            tracing::warn!(target: "agent_hooks", %error, "partial managed Antigravity plugin needs repair");
+            tracing::warn!(target: "agent_hooks", "partial managed Antigravity plugin needs repair");
         }
     }
 
@@ -202,9 +202,9 @@ pub(super) fn status(on_path: bool, binary_path: Option<String>, home: Option<&P
             result.plugin_enabled = installation.complete && installation.enabled;
             result.installed_version = installation.version.map(|version| version.to_string());
         }
-        Err(error) => {
+        Err(_) => {
             result.detection_fallback = Some("fs");
-            tracing::warn!(target: "agent_hooks", %error, "cannot read Antigravity hook state");
+            tracing::warn!(target: "agent_hooks", "cannot read Antigravity hook state");
         }
     }
     result
@@ -295,7 +295,7 @@ pub(super) fn with_staged_bundle(
         Ok(()) => result,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => result,
         Err(error) => {
-            tracing::warn!(target: "agent_hooks", path = tracing::field::display(staging.display()), %error, "failed to remove Antigravity hook staging");
+            tracing::warn!(target: "agent_hooks", error_kind = ?error.kind(), "failed to remove Antigravity hook staging");
             let cleanup = format!(
                 "cannot clean Antigravity hook staging {}: {error}",
                 staging.display()
@@ -327,7 +327,7 @@ pub(super) fn install(home: &Path) -> InstallOutcome {
     match result {
         Ok(()) => InstallOutcome::Installed,
         Err(error) => {
-            tracing::warn!(target: "agent_hooks", %error, "Antigravity hook install failed");
+            tracing::warn!(target: "agent_hooks", "Antigravity hook install failed");
             InstallOutcome::Failed(error)
         }
     }
@@ -505,7 +505,7 @@ pub(super) fn uninstall_with(
             });
         }
         Err(error) => {
-            tracing::warn!(target: "agent_hooks", %error, "Antigravity hook removal failed");
+            tracing::warn!(target: "agent_hooks", "Antigravity hook removal failed");
             result.plugin_uninstalled = Some(false);
             result.messages.push(error);
         }

@@ -75,8 +75,8 @@ fn parse_cli_version(output: &str) -> Result<(String, ApiVariant), String> {
 
 fn detect(executable: &str) -> Result<(String, ApiVariant), String> {
     let result = probe_version(executable).and_then(|output| parse_cli_version(&output));
-    if let Err(error) = &result {
-        tracing::warn!(target: "agent_hooks", executable, %error, "OpenCode version detection failed");
+    if result.is_err() {
+        tracing::warn!(target: "agent_hooks", "OpenCode version detection failed");
     }
     result
 }
@@ -101,7 +101,7 @@ fn probe_version_with_timeout(executable: &str, timeout: Duration) -> Result<Str
     if let Err(error) = job.assign(&child) {
         // The unassigned child is still suspended and has no descendants.
         if let Err(cleanup) = child.kill().and_then(|()| child.wait().map(|_| ())) {
-            tracing::warn!(target: "agent_hooks", %cleanup, "failed to reclaim OpenCode version probe");
+            tracing::warn!(target: "agent_hooks", error_kind = ?cleanup.kind(), "failed to reclaim OpenCode version probe");
         }
         return Err(error);
     }
@@ -120,7 +120,7 @@ fn probe_version_with_timeout(executable: &str, timeout: Duration) -> Result<Str
         // Close the assigned job before waiting, even when resume failed.
         drop(job);
         if let Err(cleanup) = child.wait() {
-            tracing::warn!(target: "agent_hooks", %cleanup, "failed to reap OpenCode version probe");
+            tracing::warn!(target: "agent_hooks", error_kind = ?cleanup.kind(), "failed to reap OpenCode version probe");
         }
         return Err(error);
     }
@@ -368,10 +368,10 @@ fn apply_detected(
     };
     tracing::debug!(
         target: "agent_hooks",
-        cli_version = cli_version.as_deref(),
+        version_known = cli_version.is_some(),
         required_api = variant.map(ApiVariant::name),
         installed_api = installed.map(ApiVariant::name),
-        error = error.as_deref(),
+        detection_failed = error.is_some(),
         "checked OpenCode hook compatibility"
     );
     if status.binary_on_path && (variant.is_none() || installed != variant) {
@@ -646,7 +646,7 @@ pub(super) fn install(home: &Path) -> InstallOutcome {
     match copy_bundle(&source, home, variant) {
         Ok(()) => InstallOutcome::Installed,
         Err(error) => {
-            tracing::warn!(target: "agent_hooks", %error, api_variant = variant.name(), "OpenCode hook installation failed");
+            tracing::warn!(target: "agent_hooks", api_variant = variant.name(), "OpenCode hook installation failed");
             InstallOutcome::Failed(format!("OpenCode hook installation failed: {error}"))
         }
     }

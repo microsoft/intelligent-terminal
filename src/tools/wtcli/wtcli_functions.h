@@ -298,6 +298,21 @@ namespace wtcli
         }
     }
 
+    // Append only. Wire order shared with diagnostics/provider.rs.
+    enum class HookDrop : uint8_t
+    {
+        Filtered,
+        TooLarge,
+        NoServer,
+        ContextRejected,
+        SendFailed,
+        InvalidJson,
+        InvalidAntigravityIdentity,
+        NonCliTranscript,
+        MissingIdleSignal,
+        NotFullyIdle,
+    };
+
     // Build an agent hook event directly from the hook JSON delivered on stdin.
     // This is the native equivalent of the former PowerShell bridge.
     //
@@ -312,11 +327,19 @@ namespace wtcli
         const std::string& hookJson,
         const std::string& paneId,
         const std::string& environmentSessionId,
-        Json::Value& outEvt)
+        Json::Value& outEvt,
+        HookDrop* reason = nullptr)
     {
+        const auto reject = [reason](HookDrop cause) {
+            if (reason)
+            {
+                *reason = cause;
+            }
+            return false;
+        };
         if (eventType.empty() || cliSource.empty() || paneId.empty())
         {
-            return false;
+            return reject(HookDrop::Filtered);
         }
 
         Json::Value payload{ Json::nullValue };
@@ -330,7 +353,7 @@ namespace wtcli
             std::istringstream stream{ hookJson };
             if (!Json::parseFromStream(reader, stream, &payload, &errors))
             {
-                return false;
+                return reject(HookDrop::InvalidJson);
             }
         }
 
@@ -354,7 +377,7 @@ namespace wtcli
         {
             if (!payload.isObject())
             {
-                return false;
+                return reject(HookDrop::InvalidAntigravityIdentity);
             }
             const auto conversationId = payload.get("conversationId", Json::Value{});
             const auto transcriptPath = payload.get("transcriptPath", Json::Value{});
@@ -362,7 +385,7 @@ namespace wtcli
                 !::Microsoft::Terminal::AgentSessionId::IsSafeForCliResume(std::string_view{ conversationId.asString() }) ||
                 !transcriptPath.isString())
             {
-                return false;
+                return reject(HookDrop::InvalidAntigravityIdentity);
             }
             auto transcript = transcriptPath.asString();
             std::replace(transcript.begin(), transcript.end(), '\\', '/');
@@ -372,7 +395,7 @@ namespace wtcli
             // The shared plugin directory also serves IDE frontends without a CLI pane.
             if (transcript.find("/antigravity-cli/") == std::string::npos)
             {
-                return false;
+                return reject(HookDrop::NonCliTranscript);
             }
 
             Json::Value normalized{ Json::objectValue };
@@ -395,7 +418,7 @@ namespace wtcli
                     const auto idle = payload.get("fullyIdle", Json::Value{});
                     if (!idle.isBool() || !idle.asBool())
                     {
-                        return false;
+                        return reject(idle.isBool() ? HookDrop::NotFullyIdle : HookDrop::MissingIdleSignal);
                     }
                 }
             }

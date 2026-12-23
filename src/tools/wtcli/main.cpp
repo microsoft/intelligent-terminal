@@ -250,6 +250,39 @@ static HRESULT CallJson(F&& call, Json::Value& out)
     return hr;
 }
 
+using wtcli::HookDrop;
+
+// Only write drops to an existing pane channel; COM success is not a Master receipt.
+static void RecordHookDrop(const GUID& pane, const std::string_view event, const HookDrop reason) noexcept
+{
+    wchar_t name[64]{ L"Local\\IT.Provider.1." };
+    const auto offset = wcslen(name);
+    if (!StringFromGUID2(pane, name + offset, static_cast<int>(ARRAYSIZE(name) - offset)))
+    {
+        return;
+    }
+    wil::unique_handle mapping{ OpenFileMappingW(FILE_MAP_WRITE, FALSE, name) };
+    if (!mapping)
+    {
+        return;
+    }
+    constexpr LONG64 capacity = 64; // StartupDiagnostics::Channel
+    const auto words = static_cast<LONG64*>(MapViewOfFile(mapping.get(), FILE_MAP_WRITE, 0, 0, (capacity + 2) * sizeof(LONG64)));
+    if (!words)
+    {
+        return;
+    }
+    const auto slot = InterlockedIncrement64(words + 1);
+    const auto elapsed = GetTickCount64() - static_cast<ULONGLONG>(InterlockedCompareExchange64(words, 0, 0));
+    if (slot > 0 && slot <= capacity && elapsed <= UINT32_MAX)
+    {
+        const auto kind = event == "agent.prompt.submit" ? 1u : event == "agent.tool.starting" ? 2u : event == "agent.stop" ? 3u : 0u;
+        const auto word = (elapsed << 32) | (static_cast<uint32_t>(reason) << 16) | (kind << 8) | 254u;
+        InterlockedExchange64(words + slot + 1, static_cast<LONG64>(word));
+    }
+    UnmapViewOfFile(words);
+}
+
 static std::string GuidToString(const GUID& g)
 {
     wchar_t buf[40]{};
@@ -1357,25 +1390,30 @@ int wmain(int argc, wchar_t** argv)
                 // Anything this large is a broken or hostile producer, not a
                 // hook. Drop it rather than parse it; the callback still exits
                 // 0 so a fail-closed CLI is unaffected.
+                RecordHookDrop(paneGuid, agentHookEventType, HookDrop::TooLarge);
                 return;
             }
             input.resize(static_cast<size_t>(readChars));
 
             Json::Value event;
+            auto reason = HookDrop::Filtered;
             if (!wtcli::BuildAgentHookEventJson(
                     agentHookEventType,
                     agentHookCliSource,
                     input,
                     paneId,
                     AgentSessionIdFromEnvironment(agentHookCliSource),
-                    event))
+                    event,
+                    &reason))
             {
+                RecordHookDrop(paneGuid, agentHookEventType, reason);
                 return;
             }
 
             auto server = ConnectToTerminal(nullptr, nullptr, skipAuthenticate, true, false, TerminalConnectionMode::ExistingOnly);
             if (!server)
             {
+                RecordHookDrop(paneGuid, agentHookEventType, HookDrop::NoServer);
                 return;
             }
 
@@ -1390,6 +1428,7 @@ int wmain(int argc, wchar_t** argv)
                                          context);
                 if (FAILED(hr))
                 {
+                    RecordHookDrop(paneGuid, agentHookEventType, HookDrop::ContextRejected);
                     LOG_HR(hr);
                     return;
                 }
@@ -1401,6 +1440,7 @@ int wmain(int argc, wchar_t** argv)
                     if (!IsRegisteredWslDistro(actualDistro) ||
                         (!distro.empty() && hookCwd.starts_with('/') && _stricmp(distro.c_str(), actualDistro.c_str()) != 0))
                     {
+                        RecordHookDrop(paneGuid, agentHookEventType, HookDrop::ContextRejected);
                         return;
                     }
                     event["params"]["wsl_distro"] = actualDistro;
@@ -1409,6 +1449,7 @@ int wmain(int argc, wchar_t** argv)
                 {
                     if (!shell.empty() || !IsRegisteredWslDistro(distro))
                     {
+                        RecordHookDrop(paneGuid, agentHookEventType, HookDrop::ContextRejected);
                         return;
                     }
                     event["params"]["wsl_distro"] = distro;
@@ -1422,12 +1463,13 @@ int wmain(int argc, wchar_t** argv)
             const auto serialized = Json::writeString(writer, event);
             if (serialized.size() > wtcli::kMaxHookEventChars)
             {
+                RecordHookDrop(paneGuid, agentHookEventType, HookDrop::TooLarge);
                 return;
             }
             wil::unique_bstr eventJson{ Bstr(serialized) };
-            if (eventJson)
+            if (!eventJson || FAILED(server->SendEvent(eventJson.get())))
             {
-                server->SendEvent(eventJson.get());
+                RecordHookDrop(paneGuid, agentHookEventType, HookDrop::SendFailed);
             }
         }
         catch (...)

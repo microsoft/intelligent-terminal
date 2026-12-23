@@ -107,6 +107,12 @@ pub(crate) enum Stage {
     HelperPromptFailed,
     HelperPromptCancelRequested,
     HelperPromptFirstUpdate,
+    HooksDisabled,
+    HooksPending,
+    HooksComplete,
+    HooksAborted,
+    HookCheck,
+    HooksObserverLimit,
 }
 
 static HELPER: OnceLock<Uuid> = OnceLock::new();
@@ -136,6 +142,12 @@ pub(crate) fn helper_event(stage: Stage) {
 }
 
 impl Trace {
+    pub(crate) fn observe_hooks(self) {
+        if self.channel.is_some() {
+            super::hooks::observe(self);
+        }
+    }
+
     pub(crate) fn begin() -> Self {
         let operation = NEXT.fetch_add(1, Ordering::Relaxed);
         Self {
@@ -163,6 +175,14 @@ impl Trace {
 
     pub(crate) fn record(self, stage: Stage) {
         self.attempt(stage, 0);
+    }
+
+    pub(super) fn hook_check(self, flags: u16) {
+        Self {
+            operation: flags,
+            ..self
+        }
+        .record(Stage::HookCheck);
     }
 
     pub(crate) fn startup_failure(self, failure: &crate::agent_lifecycle::StartupFailure) {
@@ -283,6 +303,14 @@ pub(super) fn encode(channels: &[Channel], out: &mut Vec<u8>) -> Result<(usize, 
             >::new(tag - 1))?;
             let operation = (word >> 16) as u16;
             let attempt = (word >> 8) as u8;
+            if stage == Stage::HookCheck {
+                ensure!(attempt == 0, "unexpected hook attempt");
+                let row = super::hooks::decode(operation, helper, word >> 32)?;
+                serde_json::to_writer(&mut *out, &row)?;
+                out.push(b'\n');
+                count += 1;
+                continue;
+            }
             match stage {
                 Stage::MasterPromptReceived
                 | Stage::MasterPromptQueued

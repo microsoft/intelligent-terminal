@@ -47,6 +47,8 @@ enum Status {
     Ended,
     Historical,
     InUse,
+    ExcludedWorker,
+    UnresolvedSession,
 }
 
 pub(crate) struct Hook {
@@ -95,6 +97,14 @@ impl Hook {
 
     pub(crate) fn ignored(self) {
         self.record(Status::Ignored, false);
+    }
+
+    pub(crate) fn excluded_worker(self) {
+        self.record(Status::ExcludedWorker, false);
+    }
+
+    pub(crate) fn unresolved_session(self) {
+        self.record(Status::UnresolvedSession, false);
     }
 
     pub(crate) fn processed(self, status: Option<&AgentStatus>, changed: bool) {
@@ -159,13 +169,43 @@ pub(super) fn encode(channels: &[Channel], evicted: u32) -> Result<Evidence> {
         result.unavailable += usize::from(!channel.available);
         for &word in &channel.words {
             let tag = (word & 255) as u32;
+            // wtcli uses a distinct tag and two closed byte fields for pre-delivery drops.
+            if tag == 254 {
+                ensure!(word >> 24 & 255 == 0, "reserved bridge flags");
+                let kind = ["other", "prompt", "toolStart", "stop"]
+                    .get((word >> 8 & 255) as usize)
+                    .ok_or_else(|| anyhow::anyhow!("invalid bridge event"))?;
+                let status = [
+                    "filtered",
+                    "tooLarge",
+                    "noServer",
+                    "contextRejected",
+                    "sendFailed",
+                    "invalidJson",
+                    "invalidAntigravityIdentity",
+                    "nonCliTranscript",
+                    "missingIdleSignal",
+                    "notFullyIdle",
+                ]
+                .get((word >> 16 & 255) as usize)
+                .ok_or_else(|| anyhow::anyhow!("invalid bridge result"))?;
+                result.events.push(serde_json::json!({
+                    "source":"wtcli", "pane":index + 1, "elapsedMs":word >> 32,
+                    "kind":kind, "status":status
+                }));
+                continue;
+            }
             ensure!(tag != 0 && word >> 25 & 127 == 0, "invalid provider tag");
             let kind: Kind = ordinal(tag - 1)?;
             let provider: Provider = ordinal((word >> 8 & 255) as u32)?;
             let status: Status = ordinal((word >> 16 & 255) as u32)?;
             let changed = word >> 24 & 1 != 0;
             ensure!(
-                !changed || !matches!(status, Status::Ignored),
+                !changed
+                    || !matches!(
+                        status,
+                        Status::Ignored | Status::ExcludedWorker | Status::UnresolvedSession
+                    ),
                 "ignored hook changed state"
             );
             result.events.push(serde_json::json!({
@@ -201,7 +241,14 @@ mod tests {
         assert_eq!(evidence.events[0]["kind"], "idleReminder");
         assert_eq!(evidence.events[0]["status"], "ignored");
         assert_eq!(evidence.missing, 2);
-        for invalid in [0, 255, 0xff01, 0xff0001, 0x1000001, 0x2000001] {
+        channel.words[0] = 0x03fe;
+        let evidence = encode(std::slice::from_ref(&channel), 0).unwrap();
+        assert_eq!(evidence.events[0]["source"], "wtcli");
+        assert_eq!(evidence.events[0]["kind"], "stop");
+        assert_eq!(evidence.events[0]["status"], "filtered");
+        for invalid in [
+            0, 255, 0xff01, 0xff0001, 0x1000001, 0x2000001, 0x04fe, 0x0a00fe, 0x10000fe,
+        ] {
             channel.words[0] = invalid;
             assert!(encode(std::slice::from_ref(&channel), 0).is_err());
         }

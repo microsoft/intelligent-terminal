@@ -4,6 +4,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
+pub(crate) mod hooks;
 pub(crate) mod provider;
 mod sidebar;
 pub(crate) mod startup;
@@ -197,7 +198,7 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
     let count =
         records.len() + startup_count + snapshot.sidebar.events.len() + provider.events.len();
     let manifest = serde_json::json!({
-        "schemaVersion": 5,
+        "schemaVersion": 6,
         "provider": provider,
         "sidebar": snapshot.sidebar,
         "firstRun": snapshot.first_run.encode()?,
@@ -208,11 +209,12 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
         "startupMissingRecords": missing,
         "evictedHelpers": snapshot.evicted,
         "helpersWithoutStart": unavailable,
-        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts"],
+        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts", "masterHookReconciliation", "hookBridgeDrops"],
         "notCovered": ["accountState", "agentInput", "sessionContents", "otherActivationClients", "upstreamProviderEvents",
-                       "hooks", "wsl", "crashes", "previousRuns", "otherWindows", "analysisResults"],
+                       "pluginRuntime", "manualHookChanges", "wsl", "crashes", "previousRuns", "otherWindows", "analysisResults"],
         "interpretation": {
-            "provider": "First 64 selected hooks per retained pane at Master planning or after reduction. Ignored means no planned transition. Status is the observed row, changed includes metadata. Tool return is not approval. Pane ordinals and clocks are local to this stream, not session identities. Unavailable and evicted count channels.",
+            "hooks": "Master startup check replayed per helper connection at observation time, not a new install. Plan is intended work; flags describe final detection. Failed includes lock or command failures. Incomplete means repair still planned. WindowsApps is a path hint only. Complete ends the check, not proof of plugin loading, access or delivery.",
+            "provider": "First 64 selected observations per retained pane. wtcli records drops, not delivery. Filtered includes invalid inputs and intentionally suppressed events. Master excludedWorker and unresolvedSession precede planning. Ignored means no planned transition. Changed includes metadata. Tool return is not approval. Pane ordinals and clocks are local to this stream, not session identities. Unavailable and evicted count channels.",
             "prompts": "In startup, masterPrompt operations identify turns within a helper, not connections. Queued is not execution. Responded is a local handoff, not rendering. Failed includes lost connections. Helper stages are independent observations. FirstUpdate is the first session update while timing a turn, not necessarily text. Native hooks and ACP turns are separate paths.",
             "sidebar": "Last 64 page events, included in recordCount. Milliseconds from page creation. Nonzero operations link one Sidebar activation to its receipt, not to a specific tab or session. Receipt queries are recorded on return.",
             "tabs": "Compare page tabs, stripTabs and listTabs only in stable vertical layout. Visible and collapsed count realized containers, not pixels. Search and agent filters can hide tabs.",

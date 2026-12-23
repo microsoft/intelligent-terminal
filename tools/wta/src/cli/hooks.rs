@@ -73,7 +73,7 @@ pub(crate) fn run_install(cli: HooksCliFilter, force: bool, json_mode: bool) -> 
     }
 
     let message = format_install_failure(&spawn_failures, &missing);
-    tracing::error!(target: "agent_hooks", "{}", message);
+    tracing::error!(target: "agent_hooks", failures = spawn_failures.len(), missing = missing.len(), "hook installation incomplete");
     anyhow::bail!(message)
 }
 

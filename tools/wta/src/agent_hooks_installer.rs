@@ -543,11 +543,10 @@ mod bundle {
     /// should log + skip in that case.
     pub(super) fn resolve_cli_dir(cli: CliKind) -> Option<PathBuf> {
         let resolved = find_loose_dir(cli, &candidate_roots());
-        if let Some(ref path) = resolved {
+        if resolved.is_some() {
             tracing::debug!(
                 target: "agent_hooks",
                 cli = ?cli,
-                path = %path.display(),
                 "resolved bundle from loose copy",
             );
         }
@@ -1092,8 +1091,7 @@ fn install_for_claude(home: &Path) -> InstallOutcome {
     if let Err(e) = cleanup_legacy_claude_hooks(&settings_path) {
         tracing::warn!(
             target: "agent_hooks",
-            err = %e,
-            path = %settings_path.display(),
+            error_kind = ?e.kind(),
             "failed to strip legacy wta hooks from settings.json; non-fatal",
         );
     }
@@ -1142,7 +1140,7 @@ fn install_for_claude(home: &Path) -> InstallOutcome {
     ) {
         tracing::warn!(
             target: "agent_hooks",
-            err = %e,
+            error_kind = ?e.kind(),
             "claude plugin marketplace add failed; aborting plugin install",
         );
         return InstallOutcome::Failed(format!("claude plugin marketplace add failed: {e}"));
@@ -1157,7 +1155,7 @@ fn install_for_claude(home: &Path) -> InstallOutcome {
     ) {
         tracing::warn!(
             target: "agent_hooks",
-            err = %e,
+            error_kind = ?e.kind(),
             plugin = %plugin_ref,
             "claude plugin install failed",
         );
@@ -1212,7 +1210,7 @@ fn install_for_codex(_home: &Path) -> InstallOutcome {
     if let Err(e) = codex_marketplace_add(&bundle_path) {
         tracing::warn!(
             target: "agent_hooks",
-            err = %e,
+            error_kind = ?e.kind(),
             "codex plugin marketplace add failed; aborting plugin install",
         );
         return InstallOutcome::Failed(format!("codex plugin marketplace add failed: {e}"));
@@ -1224,7 +1222,7 @@ fn install_for_codex(_home: &Path) -> InstallOutcome {
         Err(e) => {
             tracing::warn!(
                 target: "agent_hooks",
-                err = %e,
+                error_kind = ?e.kind(),
                 plugin = %plugin_ref,
                 "codex plugin add failed",
             );
@@ -1255,8 +1253,6 @@ fn codex_marketplace_add(bundle_path: &str) -> Result<(), std::io::Error> {
         if !paths_equivalent(Path::new(&registered), Path::new(bundle_path)) {
             tracing::info!(
                 target: "agent_hooks",
-                old = %registered,
-                new = %bundle_path,
                 "codex marketplace registered from another source; removing before re-adding",
             );
             // Best-effort: if the remove fails the add below reports the real
@@ -1312,8 +1308,6 @@ fn maybe_stage_bundle_for_codex(source: &Path) -> Option<PathBuf> {
         Ok(()) => {
             tracing::info!(
                 target: "agent_hooks",
-                source = %source.display(),
-                staged = %staged.display(),
                 "restaged codex bundle out of WindowsApps",
             );
             Some(staged)
@@ -1321,9 +1315,7 @@ fn maybe_stage_bundle_for_codex(source: &Path) -> Option<PathBuf> {
         Err(e) => {
             tracing::warn!(
                 target: "agent_hooks",
-                err = %e,
-                source = %source.display(),
-                staged = %staged.display(),
+                error_kind = ?e.kind(),
                 "failed to restage codex bundle out of WindowsApps; using original path",
             );
             None
@@ -1372,8 +1364,7 @@ fn install_for_copilot(home: &Path) -> InstallOutcome {
     if let Err(e) = cleanup_stale_copilot_marketplace(&settings_path, &bundle_dir) {
         tracing::warn!(
             target: "copilot_hooks",
-            err = %e,
-            path = %settings_path.display(),
+            error_kind = ?e.kind(),
             "failed to clean up stale wt-local marketplace entry; non-fatal",
         );
     }
@@ -1391,7 +1382,7 @@ fn install_for_copilot(home: &Path) -> InstallOutcome {
     ) {
         tracing::warn!(
             target: "copilot_hooks",
-            err = %e,
+            error_kind = ?e.kind(),
             "copilot plugin marketplace add failed; aborting plugin install",
         );
         return InstallOutcome::Failed(format!("copilot plugin marketplace add failed: {e}"));
@@ -1406,7 +1397,7 @@ fn install_for_copilot(home: &Path) -> InstallOutcome {
     ) {
         tracing::warn!(
             target: "copilot_hooks",
-            err = %e,
+            error_kind = ?e.kind(),
             plugin = %plugin_ref,
             "copilot plugin install failed",
         );
@@ -1421,14 +1412,12 @@ fn install_for_copilot(home: &Path) -> InstallOutcome {
         if let Err(e) = fs::remove_dir_all(&stale) {
             tracing::warn!(
                 target: "copilot_hooks",
-                err = %e,
-                path = %stale.display(),
+                error_kind = ?e.kind(),
                 "failed to remove stale _direct folder; non-fatal",
             );
         } else {
             tracing::info!(
                 target: "copilot_hooks",
-                path = %stale.display(),
                 "removed stale _direct plugin folder",
             );
         }
@@ -1509,7 +1498,7 @@ fn install_for_gemini(_home: &Path) -> InstallOutcome {
         Err(e) => {
             tracing::warn!(
                 target: "gemini_hooks",
-                err = %e,
+                error_kind = ?e.kind(),
                 "gemini extensions install failed",
             );
             InstallOutcome::Failed(format!("gemini extensions install failed: {e}"))
@@ -3170,7 +3159,7 @@ fn spawn_plugin_cli_query(
         Err(e) => {
             tracing::warn!(
                 target: "agent_hooks",
-                err = %e,
+                error_kind = ?e.kind(),
                 exe = exe,
                 query = label,
                 "thread spawn failed; will run query serially as fallback",
@@ -3374,7 +3363,7 @@ const STAGING_SUBDIR: &str = "hook-bundle-staging";
 /// Used to detect MSIX-deployed bundle sources that trip Node.js's
 /// recursive `fs.cpSync` with `EPERM` (see the long-form rationale at
 /// the call site in `install_for_claude`).
-fn is_under_windows_apps(path: &Path) -> bool {
+pub(crate) fn is_under_windows_apps(path: &Path) -> bool {
     let s = path.to_string_lossy();
     let lower = s.to_ascii_lowercase();
     // Match both forward- and back-slashed forms so the heuristic also
@@ -3402,8 +3391,6 @@ fn maybe_stage_bundle_for_claude(source: &Path) -> Option<PathBuf> {
         Ok(()) => {
             tracing::info!(
                 target: "agent_hooks",
-                source = %source.display(),
-                staged = %staged.display(),
                 "staged claude bundle out of WindowsApps to sidestep Node.js cpSync EPERM",
             );
             Some(staged)
@@ -3411,9 +3398,7 @@ fn maybe_stage_bundle_for_claude(source: &Path) -> Option<PathBuf> {
         Err(e) => {
             tracing::warn!(
                 target: "agent_hooks",
-                err = %e,
-                source = %source.display(),
-                staged = %staged.display(),
+                error_kind = ?e.kind(),
                 "failed to stage claude bundle under LOCALAPPDATA; \
                  falling back to WindowsApps source (claude plugin install \
                  may fail with EPERM)",
@@ -3483,8 +3468,7 @@ fn cleanup_legacy_claude_hooks(settings_path: &Path) -> std::io::Result<()> {
         Err(e) => {
             tracing::warn!(
                 target: "agent_hooks",
-                err = %e,
-                path = %settings_path.display(),
+                error_kind = ?e.classify(),
                 "settings.json malformed; leaving untouched",
             );
             return Ok(());
@@ -3536,7 +3520,6 @@ fn cleanup_legacy_claude_hooks(settings_path: &Path) -> std::io::Result<()> {
     fs::write(settings_path, serialized)?;
     tracing::info!(
         target: "agent_hooks",
-        path = %settings_path.display(),
         "stripped legacy wta hooks block",
     );
     Ok(())
@@ -3621,8 +3604,7 @@ fn cleanup_stale_copilot_marketplace(
         Err(e) => {
             tracing::warn!(
                 target: "copilot_hooks",
-                err = %e,
-                path = %settings_path.display(),
+                error_kind = ?e.classify(),
                 "settings.json malformed; leaving untouched",
             );
             return Ok(());
@@ -3630,7 +3612,6 @@ fn cleanup_stale_copilot_marketplace(
     };
 
     let expected_str = expected_source.to_string_lossy().into_owned();
-    let old_path: String;
 
     {
         let Some(root) = settings.as_object_mut() else {
@@ -3667,8 +3648,7 @@ fn cleanup_stale_copilot_marketplace(
             return Ok(());
         }
 
-        source.insert("path".to_string(), Value::String(expected_str.clone()));
-        old_path = current;
+        source.insert("path".to_string(), Value::String(expected_str));
     }
 
     let serialized = serde_json::to_string_pretty(&settings)
@@ -3676,9 +3656,6 @@ fn cleanup_stale_copilot_marketplace(
     fs::write(settings_path, serialized)?;
     tracing::info!(
         target: "copilot_hooks",
-        path = %settings_path.display(),
-        old = %old_path,
-        new = %expected_str,
         "rewrote stale wt-local marketplace path",
     );
     Ok(())
@@ -4583,8 +4560,7 @@ fn cleanup_stale_claude_marketplace(
         Err(e) => {
             tracing::warn!(
                 target: "agent_hooks",
-                err = %e,
-                path = %known_path.display(),
+                error_kind = ?e.classify(),
                 "known_marketplaces.json malformed; leaving untouched",
             );
             return Ok(());
@@ -4593,7 +4569,6 @@ fn cleanup_stale_claude_marketplace(
 
     let expected_str = expected_source.to_string_lossy().into_owned();
     let mut changed = false;
-    let mut old_path = String::new();
 
     {
         let Some(root) = settings.as_object_mut() else {
@@ -4614,7 +4589,6 @@ fn cleanup_stale_claude_marketplace(
                     .to_string();
                 if !paths_equivalent(Path::new(&current), expected_source) {
                     source.insert("path".to_string(), Value::String(expected_str.clone()));
-                    old_path = current;
                     changed = true;
                 }
             }
@@ -4644,9 +4618,6 @@ fn cleanup_stale_claude_marketplace(
     fs::write(known_path, serialized)?;
     tracing::info!(
         target: "agent_hooks",
-        path = %known_path.display(),
-        old = %old_path,
-        new = %expected_str,
         "rewrote stale wt-local marketplace path (claude)",
     );
     Ok(())
@@ -4713,7 +4684,6 @@ fn upgrade_one_cli(
             tracing::warn!(
                 target: "agent_hooks",
                 cli = cli.name(),
-                err = %error,
                 "failed to detect installed hook version; reconciliation will retry later",
             );
             return Err(format!(
@@ -4735,8 +4705,6 @@ fn upgrade_one_cli(
         cli = cli.name(),
         installed_version = ?installed.as_ref().and_then(|i| i.version),
         bundle_version = ?bundle_version,
-        registered_source = ?installed.as_ref().and_then(|i| i.registered_source.as_deref()),
-        expected_dir = ?expected_dir.as_deref(),
         action = ?action,
         "upgrade decision",
     );
@@ -4815,7 +4783,7 @@ fn upgrade_copilot(home: &Path) -> bool {
     if let Err(e) = cleanup_stale_copilot_marketplace(&settings_path, &bundle_dir) {
         tracing::warn!(
             target: "copilot_hooks",
-            err = %e,
+            error_kind = ?e.kind(),
             "cleanup_stale_copilot_marketplace failed; continuing",
         );
     }
@@ -4830,7 +4798,7 @@ fn upgrade_copilot(home: &Path) -> bool {
         Err(e) => {
             tracing::warn!(
                 target: "copilot_hooks",
-                err = %e,
+                error_kind = ?e.kind(),
                 plugin = %plugin_ref,
                 "copilot plugin update failed",
             );
@@ -4856,7 +4824,7 @@ fn upgrade_claude(home: &Path) -> bool {
     if let Err(e) = cleanup_stale_claude_marketplace(&known_path, expected_source) {
         tracing::warn!(
             target: "agent_hooks",
-            err = %e,
+            error_kind = ?e.kind(),
             "cleanup_stale_claude_marketplace failed; continuing",
         );
     }
@@ -4872,7 +4840,7 @@ fn upgrade_claude(home: &Path) -> bool {
         Err(e) => {
             tracing::warn!(
                 target: "agent_hooks",
-                err = %e,
+                error_kind = ?e.kind(),
                 plugin = %plugin_ref,
                 "claude plugin update failed",
             );
@@ -4895,14 +4863,6 @@ fn upgrade_codex(home: &Path) -> bool {
     //    "not installed" / "not registered" idempotency, so it's safe
     //    to call against a partial install state.
     let result = uninstall_for_codex(Some(home));
-    for msg in &result.messages {
-        tracing::debug!(
-            target: "agent_hooks",
-            cli = "codex",
-            msg = %msg,
-            "codex pre-upgrade uninstall step",
-        );
-    }
     if !result.succeeded() {
         return false;
     }
@@ -4929,7 +4889,7 @@ fn upgrade_gemini_in_place() -> bool {
         Err(e) => {
             tracing::warn!(
                 target: "gemini_hooks",
-                err = %e,
+                error_kind = ?e.kind(),
                 "gemini extensions update failed; reconciliation will retry on the next trigger",
             );
             false
@@ -4972,7 +4932,7 @@ fn upgrade_gemini_reinstall(home: &Path) -> bool {
         Err(e) => {
             tracing::warn!(
                 target: "gemini_hooks",
-                err = %e,
+                error_kind = ?e.kind(),
                 "gemini extensions uninstall (pre-reinstall) failed; trying install anyway",
             );
             false
@@ -4996,7 +4956,7 @@ fn upgrade_gemini_reinstall(home: &Path) -> bool {
             Err(e) => {
                 tracing::warn!(
                     target: "gemini_hooks",
-                    err = %e,
+                    error_kind = ?e.kind(),
                     "gemini extensions disable (restore user state) failed",
                 );
                 false

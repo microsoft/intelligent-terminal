@@ -3720,6 +3720,7 @@ impl HelperHandler {
             Trace::from_metadata(wta_meta.diagnostic_trace.as_deref())
         };
         trace.record(Stage::MasterReceived);
+        trace.observe_hooks();
         if requested_control && wta_meta.startup_intent.is_some() {
             return Err(acp::Error::invalid_request()
                 .data("history control clients cannot request agent startup"));
@@ -5132,6 +5133,7 @@ pub async fn run_master_mode(config: MasterConfig, pipe_name: String) -> Result<
     );
 
     if config.session_management_enabled {
+        crate::diagnostics::hooks::start();
         // Reconciliation is fire-and-forget so slow third-party plugin
         // managers never delay ACP startup. Missing hooks are installed and
         // stale hooks are upgraded; failures remain isolated to session status.
@@ -5141,13 +5143,13 @@ pub async fn run_master_mode(config: MasterConfig, pipe_name: String) -> Result<
                     crate::agent_hooks_installer::CliScope::All,
                 )
             }));
+            crate::diagnostics::hooks::finish(result.as_ref().ok());
             match result {
                 Ok(outcome) if !outcome.succeeded() => {
                     for failure in outcome.spawn_failures {
                         tracing::warn!(
                             target: "agent_hooks",
                             cli = failure.cli,
-                            reason = %failure.reason,
                             "hook reconciliation command failed",
                         );
                     }
@@ -5160,15 +5162,9 @@ pub async fn run_master_mode(config: MasterConfig, pipe_name: String) -> Result<
                     }
                 }
                 Ok(_) => {}
-                Err(panic) => {
-                    let msg = panic
-                        .downcast_ref::<&'static str>()
-                        .copied()
-                        .or_else(|| panic.downcast_ref::<String>().map(|s| s.as_str()))
-                        .unwrap_or("<non-string panic payload>");
+                Err(_) => {
                     tracing::error!(
                         target: "agent_hooks",
-                        panic = %msg,
                         "reconcile_agent_hooks panicked; master continues",
                     );
                 }
@@ -12341,23 +12337,28 @@ async fn handle_master_agent_event_with_probe<F, Fut>(
         .get("agent_session_id")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    // Copilot Memory runs internal sidekick workers in the parent CLI process.
-    // Their hooks inherit the parent's WT pane but carry a distinct
-    // `sidekick-*` session id; treating those as user sessions would rebind the
-    // pane away from its real owner.
-    if cli_source == CliSource::Copilot && asid.starts_with("sidekick-") {
-        return;
-    }
     let pane_id = params
         .get("pane_id")
         .and_then(|v| v.as_str())
         .filter(|s| !s.is_empty())
         .or_else(|| params.get("session_id").and_then(|v| v.as_str()))
         .unwrap_or("");
+    let rejected_hook =
+        || crate::diagnostics::provider::Hook::new(pane_id, &cli_source, event, &params["payload"]);
+    // Copilot Memory workers inherit the parent's pane but must not rebind it.
+    if cli_source == CliSource::Copilot && asid.starts_with("sidekick-") {
+        if let Some(hook) = rejected_hook() {
+            hook.excluded_worker();
+        }
+        return;
+    }
 
     let Some((key, session_known)) =
         resolve_master_hook_key(state, asid, pane_id, &cli_source, event).await
     else {
+        if let Some(hook) = rejected_hook() {
+            hook.unresolved_session();
+        }
         // No real ACP session id and no live row to attach to. The helper keeps
         // a `pane:<guid>` placeholder for its own bookkeeping, but master only
         // ever tracks real sessions — a synthetic key here would surface as a
