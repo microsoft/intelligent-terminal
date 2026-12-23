@@ -5097,18 +5097,28 @@ pub async fn run_master_mode(config: MasterConfig, pipe_name: String) -> Result<
         "=== wta-master starting ==="
     );
 
-    if config.session_management_enabled {
-        // Reconciliation is fire-and-forget so slow third-party plugin
-        // managers never delay ACP startup. Missing hooks are installed and
-        // stale hooks are upgraded; failures remain isolated to session status.
-        tokio::task::spawn_blocking(|| {
+    let repair_copilot = normalize_allowed_agent_ids(&config.allowed_agent_ids)
+        .is_none_or(|allowed| allowed.contains("copilot"));
+    let setup_hooks = config.session_management_enabled;
+    let (repair_lifetime, repair_cancel) = tokio::sync::watch::channel(());
+    if repair_copilot || setup_hooks {
+        // Packaged catalog maintenance is independent of Sessions. Keep it
+        // and the existing authorized setup off the ACP startup path.
+        tokio::task::spawn_blocking(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                crate::agent_hooks_installer::reconcile_agent_hooks(
-                    crate::agent_hooks_installer::CliScope::All,
-                )
+                if repair_copilot {
+                    crate::agent_hooks_installer::repair_copilot_marketplace_on_startup(
+                        repair_cancel.clone(),
+                    );
+                }
+                (setup_hooks && repair_cancel.has_changed().is_ok()).then(|| {
+                    crate::agent_hooks_installer::reconcile_agent_hooks(
+                        crate::agent_hooks_installer::CliScope::All,
+                    )
+                })
             }));
             match result {
-                Ok(outcome) if !outcome.succeeded() => {
+                Ok(Some(outcome)) if !outcome.succeeded() => {
                     for failure in outcome.spawn_failures {
                         tracing::warn!(
                             target: "agent_hooks",
@@ -5144,7 +5154,7 @@ pub async fn run_master_mode(config: MasterConfig, pipe_name: String) -> Result<
 
     let local_set = LocalSet::new();
     let result = local_set
-        .run_until(async move { run_master_loop(config, pipe_name).await })
+        .run_until(async move { run_master_loop(config, pipe_name, repair_lifetime).await })
         .await;
 
     // Every master-side failure (named-pipe create/connect, agent CLI spawn,
@@ -5319,7 +5329,11 @@ fn create_master_pipe_instance(
     }
 }
 
-async fn run_master_loop(config: MasterConfig, pipe_name: String) -> Result<()> {
+async fn run_master_loop(
+    config: MasterConfig,
+    pipe_name: String,
+    repair_lifetime: tokio::sync::watch::Sender<()>,
+) -> Result<()> {
     let shutdown = shutdown::ShutdownSignal::from_environment()?;
     // Best-effort wtcli/COM channel for intellterm.wta/focus_session AND
     // the WT connection_state -> PaneClosed bridge: master demotes F2 rows
@@ -5585,6 +5599,9 @@ async fn run_master_loop(config: MasterConfig, pipe_name: String) -> Result<()> 
         tokio::select! {
             biased;
             _ = &mut shutdown_requested => {
+                // Cancel the repair before asynchronous session cleanup so
+                // it cannot finish and start ordinary setup during shutdown.
+                drop(repair_lifetime);
                 drop(server);
                 shutdown_master(&inner).await;
                 return Ok(());

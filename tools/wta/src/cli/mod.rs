@@ -177,7 +177,25 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
             }
         },
         Command::Hooks { action } => match action {
-            HooksAction::Install { cli, force } => hooks::run_install(cli, force, json_mode),
+            HooksAction::RefreshCopilotMarketplace => {
+                let _ = tokio::task::spawn_blocking(
+                    crate::agent_hooks_installer::repair_copilot_marketplace,
+                )
+                .await;
+                Ok(())
+            }
+            HooksAction::Install { cli, force } => {
+                if matches!(
+                    cli,
+                    args::HooksCliFilter::All | args::HooksCliFilter::Copilot
+                ) {
+                    let _ = tokio::task::spawn_blocking(
+                        crate::agent_hooks_installer::repair_copilot_marketplace,
+                    )
+                    .await;
+                }
+                hooks::run_install(cli, force, json_mode)
+            }
             HooksAction::RestoreSessions {
                 allow_claude,
                 allow_copilot,

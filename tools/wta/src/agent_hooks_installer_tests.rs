@@ -2581,211 +2581,6 @@ fn cleanup_legacy_claude_hooks_skips_malformed_json() {
     assert_eq!(after, "{ this is not valid json");
 }
 
-// ---- cleanup_stale_copilot_marketplace (#21) ------------------------
-//
-// Real settings.json shape we rewrite (only `extraKnownMarketplaces`
-// shown for brevity):
-//
-//   "extraKnownMarketplaces": {
-//     "wt-local": {
-//       "source": {
-//         "source": "directory",
-//         "path": "C:\\some\\path\\copilot"
-//       }
-//     }
-//   }
-
-fn copilot_settings_with(market: Value) -> Value {
-    serde_json::json!({
-        "askedSetupTerminals": ["windows-terminal"],
-        "extraKnownMarketplaces": market,
-        "model": "sonnet"
-    })
-}
-
-#[test]
-fn cleanup_stale_copilot_marketplace_noop_when_file_missing() {
-    let dir = unique_dir("copilot-cleanup-missing");
-    let path = dir.join("settings.json");
-    let expected = PathBuf::from("C:\\new\\bundle\\copilot");
-    cleanup_stale_copilot_marketplace(&path, &expected).unwrap();
-    assert!(!path.exists());
-}
-
-#[test]
-fn cleanup_stale_copilot_marketplace_noop_when_no_entry() {
-    let dir = unique_dir("copilot-cleanup-no-entry");
-    let path = dir.join("settings.json");
-    let before = serde_json::json!({
-        "extraKnownMarketplaces": {
-            "superpowers-marketplace": {
-                "source": { "source": "github", "repo": "obra/superpowers-marketplace" }
-            }
-        }
-    });
-    let serialized = serde_json::to_string_pretty(&before).unwrap();
-    fs::write(&path, &serialized).unwrap();
-
-    let expected = PathBuf::from("C:\\new\\bundle\\copilot");
-    cleanup_stale_copilot_marketplace(&path, &expected).unwrap();
-
-    // File should not have been rewritten (content identical).
-    let after = fs::read_to_string(&path).unwrap();
-    assert_eq!(after, serialized);
-}
-
-/// Round-7 legacy case: stale path is the install destination itself
-/// (`~/.copilot/installed-plugins/wt-local/`). Rewrite must point at
-/// the new bundle source.
-#[test]
-fn cleanup_stale_copilot_marketplace_rewrites_install_destination() {
-    let dir = unique_dir("copilot-cleanup-install-dest");
-    let path = dir.join("settings.json");
-    let before = copilot_settings_with(serde_json::json!({
-        "wt-local": {
-            "source": {
-                "source": "directory",
-                "path": "C:\\Users\\u\\.copilot\\installed-plugins\\wt-local"
-            }
-        }
-    }));
-    fs::write(&path, serde_json::to_string_pretty(&before).unwrap()).unwrap();
-
-    let expected = PathBuf::from("C:\\repo\\wta\\wt-agent-hooks\\copilot");
-    cleanup_stale_copilot_marketplace(&path, &expected).unwrap();
-
-    let after: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-    let new_path = after
-        .pointer("/extraKnownMarketplaces/wt-local/source/path")
-        .and_then(|v| v.as_str())
-        .unwrap();
-    assert_eq!(new_path, "C:\\repo\\wta\\wt-agent-hooks\\copilot");
-    // Untouched siblings preserved.
-    assert_eq!(after.get("model").and_then(|v| v.as_str()), Some("sonnet"));
-}
-
-/// Verifier's reproduction scenario: stale path is a sibling worktree
-/// directory that was deleted between runs.
-#[test]
-fn cleanup_stale_copilot_marketplace_rewrites_sibling_worktree_path() {
-    let dir = unique_dir("copilot-cleanup-sibling");
-    let path = dir.join("settings.json");
-    let before = copilot_settings_with(serde_json::json!({
-        "wt-local": {
-            "source": {
-                "source": "directory",
-                "path": "C:\\repo\\.worktree\\track-static-bundle\\wta\\wt-agent-hooks\\copilot"
-            }
-        }
-    }));
-    fs::write(&path, serde_json::to_string_pretty(&before).unwrap()).unwrap();
-
-    let expected =
-        PathBuf::from("C:\\repo\\.worktree\\track-copilot-cleanup\\wta\\wt-agent-hooks\\copilot");
-    cleanup_stale_copilot_marketplace(&path, &expected).unwrap();
-
-    let after: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-    let new_path = after
-        .pointer("/extraKnownMarketplaces/wt-local/source/path")
-        .and_then(|v| v.as_str())
-        .unwrap();
-    assert_eq!(
-        new_path,
-        "C:\\repo\\.worktree\\track-copilot-cleanup\\wta\\wt-agent-hooks\\copilot"
-    );
-}
-
-/// User-managed entries (other marketplaces, github-source `wt-local`)
-/// must be left exactly as-is.
-#[test]
-fn cleanup_stale_copilot_marketplace_leaves_user_entries_alone() {
-    let dir = unique_dir("copilot-cleanup-user");
-    let path = dir.join("settings.json");
-
-    // (a) wt-local is a github-source override — must NOT touch.
-    let before_a = copilot_settings_with(serde_json::json!({
-        "wt-local": {
-            "source": { "source": "github", "repo": "someone/wt-local-fork" }
-        },
-        "superpowers-marketplace": {
-            "source": { "source": "github", "repo": "obra/superpowers-marketplace" }
-        }
-    }));
-    let serialized = serde_json::to_string_pretty(&before_a).unwrap();
-    fs::write(&path, &serialized).unwrap();
-
-    let expected = PathBuf::from("C:\\repo\\wta\\wt-agent-hooks\\copilot");
-    cleanup_stale_copilot_marketplace(&path, &expected).unwrap();
-
-    let after = fs::read_to_string(&path).unwrap();
-    assert_eq!(
-        after, serialized,
-        "github-source wt-local entry must be preserved verbatim"
-    );
-
-    // (b) Only some other marketplace exists (no wt-local at all).
-    let before_b = copilot_settings_with(serde_json::json!({
-        "user-marketplace": {
-            "source": { "source": "directory", "path": "C:\\users-stuff" }
-        }
-    }));
-    let serialized_b = serde_json::to_string_pretty(&before_b).unwrap();
-    fs::write(&path, &serialized_b).unwrap();
-
-    cleanup_stale_copilot_marketplace(&path, &expected).unwrap();
-    let after_b = fs::read_to_string(&path).unwrap();
-    assert_eq!(
-        after_b, serialized_b,
-        "non-wt-local directory entries must be preserved verbatim"
-    );
-}
-
-#[test]
-fn cleanup_stale_copilot_marketplace_idempotent_when_path_matches() {
-    let dir = unique_dir("copilot-cleanup-match");
-    let path = dir.join("settings.json");
-
-    let expected = PathBuf::from("C:\\repo\\wta\\wt-agent-hooks\\copilot");
-    let before = copilot_settings_with(serde_json::json!({
-        "wt-local": {
-            "source": {
-                "source": "directory",
-                "path": expected.to_string_lossy()
-            }
-        }
-    }));
-    let serialized = serde_json::to_string_pretty(&before).unwrap();
-    fs::write(&path, &serialized).unwrap();
-
-    cleanup_stale_copilot_marketplace(&path, &expected).unwrap();
-
-    // File must not have been rewritten (content identical).
-    let after = fs::read_to_string(&path).unwrap();
-    assert_eq!(after, serialized);
-
-    // And on Windows, the comparison is case-insensitive: rewriting
-    // the same path with different case should still be a no-op.
-    if cfg!(windows) {
-        let upper = PathBuf::from("C:\\REPO\\WTA\\WT-AGENT-HOOKS\\COPILOT");
-        cleanup_stale_copilot_marketplace(&path, &upper).unwrap();
-        let after2 = fs::read_to_string(&path).unwrap();
-        assert_eq!(after2, serialized);
-    }
-}
-
-#[test]
-fn cleanup_stale_copilot_marketplace_skips_malformed_json() {
-    let dir = unique_dir("copilot-cleanup-malformed");
-    let path = dir.join("settings.json");
-    fs::write(&path, "{ not valid").unwrap();
-
-    let expected = PathBuf::from("C:\\repo\\wta\\wt-agent-hooks\\copilot");
-    // Must not panic; must not rewrite the file.
-    cleanup_stale_copilot_marketplace(&path, &expected).unwrap();
-    let after = fs::read_to_string(&path).unwrap();
-    assert_eq!(after, "{ not valid");
-}
-
 // ---- status / uninstall parsers (Track 2) ---------------------------
 
 /// Real `copilot plugin list` output captured 2026-05-08 (Copilot
@@ -5254,11 +5049,25 @@ fn read_installed_copilot_any_surfaces_a_registration_whose_directory_is_gone() 
     assert_eq!(info.version, None);
 }
 
-/// The repair has to actually be reachable: a gone-directory registration
-/// must resolve to `UpdatePlugin` so `cleanup_stale_copilot_marketplace`
-/// rewrites the path.
 #[test]
-fn decide_repairs_a_registration_whose_directory_is_gone() {
+fn read_installed_copilot_in_an_explicit_profile_does_not_read_the_default() {
+    let home = unique_dir("copilot-default-home");
+    let profile = unique_dir("copilot-relocated-profile");
+    let former_catalog = unique_dir("copilot-relocated-former-catalog");
+    write_copilot_settings(&profile, &former_catalog, Some(false));
+    fs::remove_dir_all(&former_catalog).unwrap();
+
+    assert!(read_installed_copilot_any(&home).unwrap().is_none());
+    let disabled = read_installed_copilot_any_in(&profile).unwrap().unwrap();
+    assert!(!disabled.enabled);
+    assert_eq!(
+        disabled.registered_source.as_deref(),
+        Some(former_catalog.as_path())
+    );
+}
+
+#[test]
+fn stale_live_copilot_does_not_run_plugin_update() {
     let home = unique_dir("copilot-pruned-decide");
     let cfg_dir = home.join(".copilot");
     fs::create_dir_all(&cfg_dir).unwrap();
@@ -5274,7 +5083,7 @@ fn decide_repairs_a_registration_whose_directory_is_gone() {
         Some(&info),
         Some(&new_pkg),
     );
-    assert_eq!(a, UpgradeAction::UpdatePlugin);
+    assert_eq!(a, UpgradeAction::Skip(SkipReason::LiveInstall));
 }
 
 /// A marketplace registered but never installed from is genuinely not
@@ -5494,13 +5303,8 @@ fn decide_skip_when_loaded_live_from_current_bundle() {
     assert_eq!(a, UpgradeAction::Skip(SkipReason::LiveInstall));
 }
 
-/// A registration left pointing at another tree keeps loading *that* tree's
-/// hooks. The repoint in `upgrade_copilot` is what fixes it, so the decision
-/// must reach it — including when both trees carry the same hook version,
-/// which is the common case and the reason version comparison can't stand in
-/// for this.
 #[test]
-fn decide_updates_live_install_registered_against_another_tree() {
+fn live_install_registered_against_another_tree_does_not_run_plugin_update() {
     let bundle = unique_dir("live-current");
     let other = unique_dir("live-stale");
     let mut info = installed("0.1.6", true);
@@ -5512,7 +5316,7 @@ fn decide_updates_live_install_registered_against_another_tree() {
         Some(&info),
         Some(&bundle),
     );
-    assert_eq!(a, UpgradeAction::UpdatePlugin);
+    assert_eq!(a, UpgradeAction::Skip(SkipReason::LiveInstall));
 }
 
 /// Path comparison is case-insensitive on Windows, so a differently-cased
