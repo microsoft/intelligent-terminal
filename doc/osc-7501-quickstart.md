@@ -35,7 +35,7 @@ If you also want to use your CLI in the docked pane, see
 
 See how far a data import has got, whether a build failed, or which job needs
 your decision, without reopening each tab. Your application can report these
-updates directly. If you don't own the tool, [wrap its command](#report-the-result-of-an-existing-command)
+updates directly. If you don't own the tool, [wrap its command](#add-live-status-to-a-tool-you-already-use)
 to show when it starts and how it ends. Neither approach requires an AI agent.
 
 ### Watch a background release pause for your approval
@@ -44,6 +44,11 @@ You're reviewing a change while a release runs in another tab. If the tests
 fail, you need to investigate. If they pass, the next decision is whether to
 publish. The sidebar can show **Error** or **Permission requested** so you
 know which decision you're coming back to.
+
+![Annotated sidebar: Release preview needs approval, Other work stays active, and Wrapped tests has already completed.](images/osc-7501-background-work.png)
+
+The release preview needs an answer; the wrapped test runner doesn't. Both
+reported their status while **Other work** stayed selected.
 
 Open two tabs. In the sidebar's display options, turn on **Status** and turn off **Agents only**
 so ordinary shells are visible. Paste this whole block into **PowerShell 7**
@@ -99,12 +104,16 @@ for approval. Type `y` and press Enter to simulate success, or press Enter
 alone to skip. At the result, type `r` and press Enter to replay, or press
 Enter alone to clear the demo's status and exit.
 
-### Report milestones from your application
+### Add live status to a tool you already use
 
 Send an [OSC 7501 report](https://www.superlogical.com/rex/docs/build/program-status#examples)
 to the terminal when a task changes state. Use the same task ID for each
-update. The examples below use `Show-Step` from the demo; a compiled program
-can write the same sequences to standard output.
+update. Both approaches produce the [same kind of sidebar status](#watch-a-background-release-pause-for-your-approval);
+the difference is what each can report.
+
+**If you can change the tool,** report milestones where they happen. These
+PowerShell examples use `Show-Step` from the demo; a compiled program can
+write the same sequences to standard output.
 
 | When | What to report |
 | --- | --- |
@@ -117,10 +126,9 @@ can write the same sequences to standard output.
 Your application still asks for and enforces approval. Reporting a state does
 neither. Use `clear` to remove a result when it's no longer relevant.
 
-### Report the result of an existing command
-
-If your test runner doesn't emit status, you can still see when it starts
-and whether it passes. In Bash, paste this in a directory where
+**If you can't change the tool,** wrap its command to report when it starts
+and whether it passes. The **Wrapped tests** tab above shows the result.
+In Bash, paste this in a directory where
 `python -m unittest discover` normally runs your tests. You can substitute
 another executable and its arguments, not a shell function or pipeline.
 
