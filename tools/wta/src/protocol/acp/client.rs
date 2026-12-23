@@ -3963,16 +3963,12 @@ pub async fn run_acp_client_over_pipe(
                 lifecycle_tasks.push(tokio::task::spawn_local(async move {
                     let req = crate::session_registry::build_session_hook_request(&event);
                     match conn_for_hook.ext_method(req).await {
-                        Ok(response) => tracing::debug!(
+                        Ok(_) => tracing::debug!(
                             target: "session_hook",
-                            event = ?event,
-                            response = %response.0.get(),
                             "session_hook sent to master"
                         ),
-                        Err(err) => tracing::warn!(
+                        Err(_) => tracing::warn!(
                             target: "session_hook",
-                            event = ?event,
-                            error = ?err,
                             "session_hook ext-request to master failed"
                         ),
                     }
@@ -4277,21 +4273,16 @@ fn dispatch_master_ext_request_with_yolo_timeout(
                     None => crate::session_registry::build_born_bound_request(&event),
                 };
                 match tokio::time::timeout(BORN_BOUND_TIMEOUT, conn.ext_method(wire)).await {
-                    Ok(Ok(response)) => tracing::debug!(
+                    Ok(Ok(_)) => tracing::debug!(
                         target: "session_hook",
-                        event = ?event,
-                        response = %response.0.get(),
                         "born-bound registration sent to master"
                     ),
-                    Ok(Err(err)) => tracing::warn!(
+                    Ok(Err(_)) => tracing::warn!(
                         target: "session_hook",
-                        event = ?event,
-                        error = ?err,
                         "born-bound registration ext-request failed"
                     ),
                     Err(_) => tracing::warn!(
                         target: "session_hook",
-                        event = ?event,
                         timeout_secs = BORN_BOUND_TIMEOUT.as_secs(),
                         "born-bound registration timed out"
                     ),

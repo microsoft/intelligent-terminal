@@ -1145,12 +1145,14 @@ class CopilotFixture {
                         payload = @{ tool_name = 'auto:smoke:stale-hook'; message = 'auto:smoke:stale-hook' }
                     }
                 } | ConvertTo-Json -Depth 8 -Compress
+                $previousHooks = @( (Get-ItLogText -App $script:app -Name 'wta-main_master*.log' -SinceStart) -split "`n" |
+                    Where-Object { $_.Contains('processed COM agent hook') -and $_.Contains($hookEvent) }).Count
                 Invoke-WtCli -App $script:app -Arguments @('publish', '--existing-only', $hook) | Out-Null
-                Wait-Until -TimeoutSec 5 -Because 'the real master processes this exact leftover COM hook' -Condition {
+                Wait-Until -TimeoutSec 5 -Because 'the real master processes a fresh leftover COM hook' -Condition {
                     $log = Get-ItLogText -App $script:app -Name 'wta-main_master*.log' -SinceStart
                     @($log -split "`n" | Where-Object {
-                        $_.Contains('processed COM agent hook') -and $_.Contains($sid) -and $_.Contains($hookEvent)
-                    }).Count -gt 0
+                        $_.Contains('processed COM agent hook') -and $_.Contains($hookEvent)
+                    }).Count -gt $previousHooks
                 } | Out-Null
                 $deadline = [datetime]::UtcNow.AddSeconds(2)
                 do {

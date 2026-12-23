@@ -8,6 +8,7 @@
 #include "winrt/Microsoft.UI.Xaml.Controls.h"
 #include "winrt/Windows.UI.ViewManagement.h"
 #include "ProgramStatusPresentation.h"
+#include "SidebarDiagnostics.h"
 
 #include "TabStrip.g.h"
 #include "SidebarFiltersViewModel.g.h"
@@ -402,6 +403,7 @@ namespace winrt::TerminalApp::implementation
         void DismissDisplayOptions();
         winrt::Windows::Foundation::Collections::IObservableVector<TerminalApp::TabStripHistoryItem> HistoryItems() const { return _historyItems; }
         void SetHistoryExpanded(bool expanded);
+        void ReadDiagnostics(::TerminalApp::Diagnostics::Sidebar& snapshot) const;
         void CommitHistorySnapshot(std::vector<TerminalApp::TabStripHistoryItem> items, bool ready = false);
         void RefreshHistoryIcons(const std::function<winrt::hstring(const TerminalApp::TabStripHistoryItem&)>& resolveIconPath);
         void SetAgentCompletionResolver(std::function<bool(const TerminalApp::TabStripHistoryItem&)> resolver);

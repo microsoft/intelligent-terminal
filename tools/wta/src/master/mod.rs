@@ -9346,6 +9346,7 @@ async fn handle_session_activation_status(
             action: String::new(),
             accepted: false,
             launched: false,
+            resume_in_progress: false,
             detail: None,
         },
     ))
@@ -9387,6 +9388,7 @@ async fn handle_session_activate(
                 action: String::new(),
                 accepted: false,
                 launched: false,
+                resume_in_progress: false,
                 detail: None,
             },
         },
@@ -9436,6 +9438,7 @@ async fn execute_session_activation(
                 action: $action.to_string(),
                 accepted: $accepted,
                 launched: false,
+                resume_in_progress: false,
                 detail: $detail,
             }
         }};
@@ -9778,11 +9781,13 @@ async fn execute_session_activation(
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 if pending.contains_key(&parsed.identity) {
                     drop(lifecycle_guard);
-                    return respond!(
+                    let mut response = respond!(
                         "resume_cli",
                         false,
                         Some("The selected session is already being resumed.".to_string())
                     );
+                    response.resume_in_progress = true;
+                    return response;
                 }
                 let token = uuid::Uuid::new_v4().to_string();
                 pending.insert(parsed.identity.clone(), token.clone());
@@ -10007,9 +10012,9 @@ async fn handle_session_event(
                 | SessionEvent::PaneClosed { .. }
         );
         if lifecycle {
-            tracing::info!(target: "session_hook", event = ?event, "received helper session hook");
+            tracing::info!(target: "session_hook", started = matches!(event, SessionEvent::SessionStarted { .. }), "received helper session hook");
         } else {
-            tracing::debug!(target: "session_hook", event = ?event, "received helper session hook");
+            tracing::debug!(target: "session_hook", "received helper session hook");
         }
     }
 
@@ -12290,8 +12295,6 @@ where
     state.born_bound.lock().await.remove(&row.session_id);
     tracing::info!(
         target: "master_wt_event",
-        session_key = %row.session_id,
-        pane_id,
         "recovered missing Copilot session-start from verified root prompt"
     );
     true
@@ -12551,7 +12554,6 @@ async fn handle_master_agent_event_with_probe<F, Fut>(
         };
         tracing::debug!(
             target: "master_wt_event",
-            event = ?ev,
             "received COM agent hook"
         );
         if let SessionEvent::ConnectionFailed { reason, .. } = &ev {
@@ -12630,10 +12632,23 @@ async fn handle_master_agent_event_with_probe<F, Fut>(
         None => state.registry.lookup(&sid).await,
     };
     let final_status = final_row.as_ref().and_then(|row| row.status.clone());
+    let hook_event = match event {
+        "agent.session.start"
+        | "agent.session.started"
+        | "agent.session.end"
+        | "agent.tool.starting"
+        | "agent.tool.completed"
+        | "agent.prompt.submit"
+        | "agent.notification"
+        | "agent.stop"
+        | "agent.error"
+        | "agent.session.renamed"
+        | "agent.cwd.changed" => event,
+        _ => "other",
+    };
     tracing::info!(
         target: "master_wt_event",
-        hook_event = event,
-        session_key,
+        hook_event,
         transition_count,
         changed,
         final_status = ?final_status,
@@ -13243,21 +13258,18 @@ async fn handle_master_wt_event(state: &Arc<MasterStateInner>, event_json: serde
     };
     tracing::info!(
         target: "master_wt_event",
-        pane_id = %pane_id,
         state = %pane_state,
         "applying WT connection_state event to master registry"
     );
     if applied {
         tracing::info!(
             target: "master_wt_event",
-            pane_id = %pane_id,
             "broadcasting sessions/changed after WT-driven demotion"
         );
         broadcast_session_status_change(state, None).await;
     } else {
         tracing::debug!(
             target: "master_wt_event",
-            pane_id = %pane_id,
             "WT connection_state event was a no-op (pane not bound to any session)"
         );
     }

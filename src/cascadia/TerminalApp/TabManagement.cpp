@@ -178,6 +178,7 @@ namespace winrt::TerminalApp::implementation
 
         // Add the new tab to the list of our tabs.
         _tabs.InsertAt(insertPosition, *newTabImpl);
+        _sidebarDiagnostics.Observe(SidebarEvent::TabAdded);
         _mruTabs.Append(*newTabImpl);
         _NotifyRestoredSessionBindings(newTabImpl);
 
@@ -1296,6 +1297,7 @@ namespace winrt::TerminalApp::implementation
         }
 
         _tabs.RemoveAt(tabIndex);
+        _sidebarDiagnostics.Observe(SidebarEvent::TabRemoved);
         uint32_t itemIndex{};
         if (_tabItems().IndexOf(tab.TabViewItem(), itemIndex))
         {

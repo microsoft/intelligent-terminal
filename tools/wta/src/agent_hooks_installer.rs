@@ -3215,23 +3215,9 @@ fn join_or_run_plugin_cli(
                 // run_plugin_cli_capture already logged the IO error.
                 None
             }
-            Err(payload) => {
-                // The query thread panicked. Extract the panic message
-                // if it's a &str / String (the common case from
-                // `panic!()` / `assert!()`); otherwise stringify the
-                // type id for a generic diagnostic.
-                let msg = if let Some(s) = payload.downcast_ref::<&'static str>() {
-                    (*s).to_string()
-                } else if let Some(s) = payload.downcast_ref::<String>() {
-                    s.clone()
-                } else {
-                    "(non-string panic payload)".to_string()
-                };
+            Err(_) => {
                 tracing::warn!(
                     target: "agent_hooks",
-                    exe = exe,
-                    args = ?args,
-                    panic_msg = %msg,
                     "plugin CLI query thread panicked; status verification will fall back to filesystem heuristics",
                 );
                 None
@@ -3279,21 +3265,11 @@ fn run_plugin_cli_capture_with_env(
     if !output.status.success() {
         tracing::warn!(
             target: "agent_hooks",
-            exe = exe,
-            args = ?args,
-            stdout = %stdout.trim(),
-            stderr = %stderr.trim(),
             status = ?output.status.code(),
             "plugin CLI returned non-zero exit",
         );
     } else {
-        tracing::info!(
-            target: "agent_hooks",
-            exe = exe,
-            args = ?args,
-            stdout = %stdout.trim(),
-            "plugin CLI succeeded",
-        );
+        tracing::info!(target: "agent_hooks", "plugin CLI succeeded");
     }
     Ok(CliRunOutcome {
         success: output.status.success(),
@@ -3345,8 +3321,6 @@ fn run_plugin_cli_with_env(
         if matches_idempotency_substring(&outcome.stdout, &outcome.stderr, idempotency_substrings) {
             tracing::info!(
                 target: "agent_hooks",
-                exe = exe,
-                args = ?args,
                 "plugin CLI exited non-zero but matched idempotency substring; treating as success",
             );
             return Ok(());

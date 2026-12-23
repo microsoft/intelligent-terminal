@@ -2559,6 +2559,47 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
+    void TabStrip::ReadDiagnostics(::TerminalApp::Diagnostics::Sidebar& snapshot) const
+    {
+        snapshot.stripTabs = _tabItems.Size();
+        snapshot.projectedRows = _historyItems.Size();
+        snapshot.historyRows = static_cast<uint32_t>(_historySnapshot.size());
+        snapshot.expanded = _isHistoryExpanded();
+        snapshot.ready = _historySnapshotReady;
+        for (const auto& row : _historySnapshot)
+        {
+            const auto status = row.Status();
+            snapshot.idle += status == L"Idle";
+            snapshot.working += status == L"Working";
+            snapshot.attention += status == L"Attention";
+            snapshot.ended += status == L"Ended";
+            snapshot.historical += status == L"Historical";
+        }
+        // Never realize a virtualized row to collect diagnostics.
+        if (snapshot.vertical && _itemsList)
+        {
+            const auto items = _itemsList.Items();
+            for (uint32_t index = 0; index < items.Size(); ++index)
+            {
+                if (items.GetAt(index).try_as<TerminalApp::TabStripDisplayItem>())
+                {
+                    ++snapshot.listTabs;
+                    if (const auto container = _itemsList.ContainerFromIndex(index).try_as<ListViewItem>())
+                    {
+                        if (container.Visibility() == Visibility::Visible)
+                        {
+                            ++snapshot.visibleContainers;
+                        }
+                        else
+                        {
+                            ++snapshot.collapsedContainers;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     void TabStrip::CommitHistorySnapshot(std::vector<TerminalApp::TabStripHistoryItem> items, const bool ready)
     {
         _historySnapshotReady = ready;

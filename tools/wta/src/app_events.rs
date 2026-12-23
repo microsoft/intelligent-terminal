@@ -4161,28 +4161,21 @@ impl App {
                     let state = params.get("state").and_then(|v| v.as_str()).unwrap_or("");
                     tracing::info!(
                         target: "helper_wt_event",
-                        pane_id = %pane_id,
-                        state,
-                        self_pane = ?self.pane_id,
                         "helper observed WT connection_state event"
                     );
                     match state {
                         "closed" => {
-                            // Capture the key BEFORE PaneClosed clears
-                            // the pane→key binding, so the log can report
-                            // which row was demoted.
-                            let key_before = self.agent_sessions.key_for_pane(&pane_id);
+                            let was_bound = self.agent_sessions.key_for_pane(&pane_id).is_some();
                             let event = crate::agent_sessions::SessionEvent::PaneClosed {
                                 pane_session_id: pane_id.clone(),
                             };
                             self.agent_sessions.apply(event.clone());
                             self.publish_session_hook(event);
-                            tracing::info!(
-                                target: "helper_wt_event",
-                                pane_id = %pane_id,
-                                key_before = ?key_before,
-                                "helper applied PaneClosed locally + published to master"
-                            );
+                            observe_startup(if was_bound {
+                                StartupStage::HelperClosedBoundPane
+                            } else {
+                                StartupStage::HelperClosedUnboundPane
+                            });
                         }
                         "failed" => {
                             let reason = params

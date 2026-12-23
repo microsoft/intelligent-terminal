@@ -822,6 +822,9 @@ pub struct SessionActivateResponse {
     /// A native CLI was created and bound, independently of subsequent focus.
     #[serde(default)]
     pub launched: bool,
+    /// Master refused a second native resume while the same identity was reserved.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resume_in_progress: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
 }
@@ -11886,6 +11889,7 @@ mod tests {
                 action: String::new(),
                 accepted: false,
                 launched: false,
+                resume_in_progress: false,
                 detail: None,
             };
             let raw = serde_json::value::to_raw_value(&response).unwrap();

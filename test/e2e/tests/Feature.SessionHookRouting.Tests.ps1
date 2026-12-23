@@ -106,7 +106,7 @@ Describe 'Feature: session hook fan-out routing' -Tag 'Feature' -Skip:(-not $scr
         Wait-Until -TimeoutSec 30 -Because 'master to process its COM copy of the hook' -Condition {
             $master = Get-ItLogText -App $script:app -Name 'wta-main_master.log' -SinceStart
             @($master -split "`r?`n" |
-                    Where-Object { $_ -match 'processed COM agent hook' -and $_ -match [regex]::Escape($sid) })
+                    Where-Object { $_ -match 'processed COM agent hook' -and $_.Contains('agent.tool.starting') })
         } | Out-Null
 
         # First prove delivery, then observe for late duplicates. Never truncate
@@ -115,7 +115,7 @@ Describe 'Feature: session hook fan-out routing' -Tag 'Feature' -Skip:(-not $scr
         @(script:Get-HookRoutingHelperListeners).Count | Should -BeGreaterOrEqual 2
         $master = Get-ItLogText -App $script:app -Name 'wta-main_master.log' -SinceStart
         $processed = @($master -split "`r?`n" |
-                Where-Object { $_ -match 'processed COM agent hook' -and $_ -match [regex]::Escape($sid) })
+                Where-Object { $_ -match 'processed COM agent hook' -and $_.Contains('agent.tool.starting') })
 
         @($processed).Count |
             Should -Be 1 -Because 'one raw COM hook must be processed exactly once no matter how many helpers are alive'
@@ -127,7 +127,8 @@ Describe 'Feature: session hook fan-out routing' -Tag 'Feature' -Skip:(-not $scr
         # logged at info even in Release builds. Its absence is a stable,
         # non-debug oracle that helpers kept the broadcast local.
         $master = Get-ItLogText -App $script:app -Name 'wta-main_master.log' -SinceStart
-        $master | Should -Not -Match "received helper session hook.*$([regex]::Escape($sid))" -Because 'helpers maintain local bindings only; forwarding would recreate the N-times amplification'
+        $master | Should -Not -Match 'received helper session hook.*started=true' -Because 'helpers maintain local bindings only; forwarding would recreate the N-times amplification'
+        $master | Should -Not -Match ([regex]::Escape($sid))
     }
 
     It 'Terminal hook for an unknown session creates no row' {
@@ -149,7 +150,7 @@ Describe 'Feature: session hook fan-out routing' -Tag 'Feature' -Skip:(-not $scr
         $applied = Wait-Until -TimeoutSec 30 -Because 'master to process the terminal hook' -Condition {
             $text = Get-ItLogText -App $script:app -Name 'wta-main_master.log' -SinceStart
             @($text -split "`r?`n" |
-                    Where-Object { $_ -match 'processed COM agent hook' -and $_ -match [regex]::Escape($sid) }) |
+                    Where-Object { $_ -match 'processed COM agent hook' -and $_.Contains('agent.session.end') }) |
                 Select-Object -First 1
         }
         $applied | Should -Match 'transition_count=1' -Because 'only the real SessionStopped may be planned; a synthetic start would make this two'
@@ -162,7 +163,7 @@ Describe 'Feature: session hook fan-out routing' -Tag 'Feature' -Skip:(-not $scr
         # deterministic product-owned signal, and it is where the fabricated row was
         # first observable.
         $text = Get-ItLogText -App $script:app -Name 'wta-main_master.log' -SinceStart
-        $text | Should -Not -Match "received helper session hook.*$([regex]::Escape($sid))" -Because 'the terminal hook must come from master COM routing, not a helper forward'
+        $text | Should -Not -Match 'received helper session hook.*started=true' -Because 'the terminal hook must come from master COM routing, not a helper forward'
     }
 
     It 'Agent error for an unknown session still records the failure' {
@@ -185,7 +186,7 @@ Describe 'Feature: session hook fan-out routing' -Tag 'Feature' -Skip:(-not $scr
         $created = Wait-Until -TimeoutSec 30 -Because 'master to create the row the failure reducer needs' -Condition {
             $text = Get-ItLogText -App $script:app -Name 'wta-main_master.log' -SinceStart
             @($text -split "`r?`n" |
-                    Where-Object { $_ -match 'processed COM agent hook' -and $_ -match [regex]::Escape($sid) }) |
+                    Where-Object { $_ -match 'processed COM agent hook' -and $_.Contains('agent.error') }) |
                 Select-Object -First 1
         }
         $created | Should -Match 'transition_count=2' -Because 'the synthetic start and ConnectionFailed must both land'

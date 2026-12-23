@@ -227,8 +227,8 @@ Describe 'Feature: restored session startup' -Tag 'Feature', 'RestoredSessionSta
                         Should -Be $masters[0].ProcessId
                 }
                 $log = Get-ItLogText -App $script:app -Name 'terminal-agent-pane.log'
-                $log | Should -Match ("publishing restored session " + [regex]::Escape($script:sid) + ' receiver=\d+ consumer=(master|helper)')
-                $log | Should -Match ("agent_status_projection: source=snapshot session=" + [regex]::Escape($script:sid) + ' .*status=Idle')
+                $log | Should -Match 'publishing restored session receiver=\d+ consumer=(master|helper)'
+                $log | Should -Not -Match ([regex]::Escape($script:sid))
                 $guardTabs = @(Get-WtTabs -App $script:app -WindowId $script:app.WindowId |
                     Where-Object title -EQ 'Ordinary guard')
                 $guardTabs | Should -HaveCount 1

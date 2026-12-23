@@ -1009,9 +1009,6 @@ impl AgentSessionRegistry {
                                     prev.last_activity_at = now;
                                     tracing::info!(
                                         target: "agent_session_registry",
-                                        prev_key = %prev_key,
-                                        new_key = %key,
-                                        pane = %pane_session_id,
                                         "SessionStarted demoting previous owner of reused pane",
                                     );
                                     // active_by_pane[pane] is overwritten below.
@@ -1051,18 +1048,12 @@ impl AgentSessionRegistry {
                         self.active_by_pane.remove(&old_pane);
                         tracing::info!(
                             target: "agent_session_registry",
-                            key = %key,
-                            old_pane = %old_pane,
-                            new_pane = %pane_session_id,
                             "SessionStarted rebinding pane_session_id",
                         );
                     }
                 } else {
                     tracing::info!(
                         target: "agent_session_registry",
-                        key = %key,
-                        new_pane = %pane_session_id,
-                        cli = ?cli_source,
                         "SessionStarted assigning pane_session_id (first bind)",
                     );
                 }
@@ -1465,17 +1456,12 @@ impl AgentSessionRegistry {
                             self.active_by_pane.remove(&old_pane);
                             tracing::info!(
                                 target: "agent_session_registry",
-                                key = %key,
-                                old_pane = %old_pane,
-                                new_pane = %pane_session_id,
                                 "ResumePaneAssigned rebinding pane_session_id",
                             );
                         }
                     } else {
                         tracing::info!(
                             target: "agent_session_registry",
-                            key = %key,
-                            new_pane = %pane_session_id,
                             "ResumePaneAssigned binding pane_session_id (no hook bridge)",
                         );
                     }
@@ -1764,8 +1750,6 @@ impl AgentSessionRegistry {
                         self.dirty = true;
                         tracing::info!(
                             target: "agent_session_registry",
-                            key = %key,
-                            pane = %pane,
                             "alive snapshot removed pane; row → Ended",
                         );
                     }
@@ -1828,7 +1812,6 @@ impl AgentSessionRegistry {
         }
         tracing::info!(
             target: "agent_session_registry",
-            key = %session_id,
             "master session_removed broadcast demoted row → Ended",
         );
     }
@@ -1924,8 +1907,6 @@ impl AgentSessionRegistry {
                     self.dirty = true;
                     tracing::info!(
                         target: "agent_session_registry",
-                        key = %sid,
-                        pane = ?pane_opt,
                         "alive snapshot bound pane to Live-without-pane row",
                     );
                 }
@@ -1954,8 +1935,6 @@ impl AgentSessionRegistry {
                     // not info (this was by far the highest-volume info line).
                     tracing::debug!(
                         target: "agent_session_registry",
-                        key = %sid,
-                        pane = ?pane_opt,
                         "alive snapshot upgraded Historical row → Live",
                     );
                 }

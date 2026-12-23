@@ -4,6 +4,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
+mod sidebar;
 pub(crate) mod startup;
 
 // Only the owning helper may reply. The random, single-completion
@@ -150,6 +151,7 @@ impl FirstRun {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Snapshot {
     first_run: FirstRun,
+    sidebar: sidebar::Snapshot,
     shell: Vec<Record>,
     startup: Vec<startup::Channel>,
     evicted: u32,
@@ -173,21 +175,26 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
     }
     let mut startup = Vec::new();
     let (startup_count, missing, unavailable) = startup::encode(&snapshot.startup, &mut startup)?;
-    let count = records.len() + startup_count;
+    snapshot.sidebar.validate()?;
+    let count = records.len() + startup_count + snapshot.sidebar.events.len();
     let manifest = serde_json::json!({
-        "schemaVersion": 3,
+        "schemaVersion": 4,
+        "sidebar": snapshot.sidebar,
         "firstRun": snapshot.first_run.encode()?,
         "scope": "currentWindowInMemory",
-        "status": if count == 0 && snapshot.first_run.phase == 0 { "empty" } else { "partial" },
+        "status": if count == 0 && snapshot.first_run.phase == 0 && snapshot.sidebar.tabs == 0 { "empty" } else { "partial" },
         "recordCount": count,
-        "droppedRecords": dropped.checked_add(missing).ok_or_else(|| anyhow::anyhow!("invalid loss count"))?,
+        "droppedRecords": dropped.checked_add(missing).and_then(|n| n.checked_add(snapshot.sidebar.dropped)).ok_or_else(|| anyhow::anyhow!("invalid loss count"))?,
         "startupMissingRecords": missing,
         "evictedHelpers": snapshot.evicted,
         "helpersWithoutStart": unavailable,
-        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun"],
-        "notCovered": ["accountState", "agentInput", "sessions", "notifications",
+        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar"],
+        "notCovered": ["accountState", "agentInput", "sessionContents", "otherActivationClients", "notifications",
                        "hooks", "wsl", "crashes", "previousRuns", "otherWindows", "analysisResults"],
         "interpretation": {
+            "sidebar": "Last 64 page events, included in recordCount. Milliseconds from page creation. Nonzero operations link one Sidebar activation to its receipt, not to a specific tab or session. Receipt queries are recorded on return.",
+            "tabs": "Compare page tabs, stripTabs and listTabs only in stable vertical layout. Visible and collapsed count realized containers, not pixels. Search and agent filters can hide tabs.",
+            "sessions": "Status totals are from the last committed history response before filtering and grouping. Projected rows can exclude sessions represented by tabs. Ready is history readiness, not agent readiness. Pane closure is a local signal, not Master acknowledgement.",
             "firstRun": "Latest overlay phase. Last problem and policy result may precede a retry. Completion is not sign-in.",
             "authentication": "Helper cancellation stops waiting, not the provider. A late provider result does not establish sign-in, a session, or readiness.",
             "history": "Bootstrap response does not establish session list contents or visibility.",
@@ -250,7 +257,7 @@ mod tests {
             "elapsedMs":10, "reportedStatus":"zero", "helper":"informational", "published":true});
         let snapshot = |events: serde_json::Value| {
             encode(
-                serde_json::json!({"shell":events,"startup":[],"evicted":0,"firstRun":{"phase":1,"lastProblem":0,"lastPolicy":0,"saves":0,"completionHandled":false,"settingsWriteFailed":false}})
+                serde_json::json!({"shell":events,"startup":[],"evicted":0,"sidebar":sidebar::Snapshot::default(),"firstRun":{"phase":1,"lastProblem":0,"lastPolicy":0,"saves":0,"completionHandled":false,"settingsWriteFailed":false}})
                     .to_string()
                     .as_bytes(),
             )
@@ -269,7 +276,7 @@ mod tests {
 
     #[test]
     fn first_run_retains_policy_failure_across_retry_without_free_text() {
-        let mut snapshot = serde_json::json!({"shell":[],"startup":[],"evicted":0,"firstRun":{
+        let mut snapshot = serde_json::json!({"shell":[],"startup":[],"evicted":0,"sidebar":sidebar::Snapshot::default(),"firstRun":{
             "phase":10,"lastProblem":2,"lastPolicy":3,"saves":2,"completionHandled":true,"settingsWriteFailed":false
         }});
         let entries = encode(snapshot.to_string().as_bytes()).unwrap();

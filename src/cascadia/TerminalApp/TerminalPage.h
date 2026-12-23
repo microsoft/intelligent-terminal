@@ -6,6 +6,7 @@
 #include "ShellDiagnostics.h"
 #include "StartupDiagnostics.h"
 #include "FreDiagnostics.h"
+#include "SidebarDiagnostics.h"
 
 #include <ThrottledFunc.h>
 #include <atomic>
@@ -963,6 +964,8 @@ namespace winrt::TerminalApp::implementation
 
         ::TerminalApp::ShellDiagnostics::Timeline _shellDiagnostics;
         ::TerminalApp::StartupDiagnostics::Timeline _startupDiagnostics;
+        using SidebarEvent = ::TerminalApp::Diagnostics::Sidebar::Event;
+        ::TerminalApp::Diagnostics::Sidebar _sidebarDiagnostics;
         std::shared_ptr<::TerminalApp::Diagnostics::FirstRun> _firstRun{ std::make_shared<::TerminalApp::Diagnostics::FirstRun>() };
         safe_void_coroutine _CreateBugReportZipAsync();
         safe_void_coroutine _InitShellIntegration(const Microsoft::Terminal::Settings::Model::ShellIntegrationTarget target);
@@ -1238,6 +1241,7 @@ namespace winrt::TerminalApp::implementation
             State state{ State::Error };
             std::vector<TerminalApp::TabStripHistoryItem> items;
         };
+        std::optional<_SidebarHistorySnapshot::State> _lastSidebarRefresh;
         static _SidebarHistorySnapshot _ParseSidebarHistorySnapshot(const std::string& output, uint64_t currentWindowId = 0);
         static _SidebarHistorySnapshot _ParseSidebarHistoryFailure(const std::string& output);
         static std::wstring _BuildSessionsListArguments(std::wstring_view masterPipe);
@@ -1262,6 +1266,7 @@ namespace winrt::TerminalApp::implementation
             winrt::hstring detail;
             std::string action;
             bool launched{ false };
+            bool resumeInProgress{ false };
         };
         _SidebarHistoryActivationRequest _PrepareSidebarHistoryActivation(TerminalApp::TabStripHistoryItem const& item, std::wstring_view masterPipe);
         static _SidebarHistoryActivationResult _ParseSidebarHistoryActivation(const std::string& output, const winrt::hstring& activationId);

@@ -3376,10 +3376,12 @@ namespace winrt::TerminalApp::implementation
 
         if (!_panesWithEmittedTerminalEndState.emplace(std::string{ paneId }).second)
         {
+            _sidebarDiagnostics.Observe(SidebarEvent::DuplicateEnd);
             return false;
         }
 
         _RaiseConnectionStateEvent(paneId, state, tabId, processStarted);
+        _sidebarDiagnostics.Observe(state == "closed" ? SidebarEvent::PaneClosed : SidebarEvent::PaneFailed);
         return true;
     }
 
@@ -3939,8 +3941,7 @@ namespace winrt::TerminalApp::implementation
         }
         if (statusChanged && sessionInfo.status == statusString && sessionInfo.paneSessionId == paneId)
         {
-            _agentPaneLog("agent_status_projection: source=delta session=" + sessionIdString +
-                          " pane=" + std::string{ paneSessionId } + " status=" + statusString);
+            _sidebarDiagnostics.Status(statusString);
         }
         _UpdateAgentCompletions();
         for (const auto& runtimeTab : _RuntimeTabs())
@@ -7872,7 +7873,7 @@ namespace winrt::TerminalApp::implementation
             !response["history_status"].isString() ||
             (!response["history_error_kind"].isNull() && !response["history_error_kind"].isString()))
         {
-            _agentPaneLog("invalid sidebar history snapshot: " + errors);
+            _agentPaneLog("invalid sidebar history snapshot");
             return snapshot;
         }
         const auto historyStatus = response["history_status"].asString();
@@ -8154,6 +8155,7 @@ namespace winrt::TerminalApp::implementation
         _historyRefreshCancellation.reset();
         if (_historyRequestGeneration != generation || !_AreRecentAgentSessionsVisible() || _tabStrip.HistoryActivating())
         {
+            _sidebarDiagnostics.Observe(SidebarEvent::RefreshDiscarded);
             if (_historyRefreshPending && _AreRecentAgentSessionsVisible() && !_tabStrip.HistoryActivating())
             {
                 _historyRefreshPending = false;
@@ -8170,6 +8172,7 @@ namespace winrt::TerminalApp::implementation
         }
         if (snapshot.state == State::Cancelled)
         {
+            _sidebarDiagnostics.Observe(SidebarEvent::Cancelled);
             _ResetSidebarHistoryMasterRecovery();
             return;
         }
@@ -8209,6 +8212,20 @@ namespace winrt::TerminalApp::implementation
             _historyRefreshTimer.Interval(snapshot.state == State::MasterUnavailable || snapshot.state == State::Loading ?
                                               sidebarHistoryFastRefreshInterval :
                                               sidebarHistoryRefreshInterval);
+        }
+        if (!_lastSidebarRefresh || *_lastSidebarRefresh != snapshot.state)
+        {
+            _lastSidebarRefresh = snapshot.state;
+            switch (snapshot.state)
+            {
+            case State::Loading: _sidebarDiagnostics.Observe(SidebarEvent::Loading); break;
+            case State::Ready: _sidebarDiagnostics.Observe(SidebarEvent::Ready); break;
+            case State::Error: _sidebarDiagnostics.Observe(SidebarEvent::Error); break;
+            case State::Timeout: _sidebarDiagnostics.Observe(SidebarEvent::Timeout); break;
+            case State::InvalidResponse: _sidebarDiagnostics.Observe(SidebarEvent::InvalidResponse); break;
+            case State::MasterUnavailable: _sidebarDiagnostics.Observe(SidebarEvent::MasterUnavailable); break;
+            case State::Cancelled: break;
+            }
         }
         if (snapshot.state == State::Timeout)
         {
@@ -8342,7 +8359,7 @@ namespace winrt::TerminalApp::implementation
             (response.isMember("state") && !response["state"].isString()) ||
             (!response["detail"].isNull() && !response["detail"].isString()))
         {
-            _agentPaneLog("invalid sidebar activation receipt: " + errors);
+            _agentPaneLog("invalid sidebar activation receipt");
             return {};
         }
 
@@ -8353,13 +8370,14 @@ namespace winrt::TerminalApp::implementation
             const auto accepted = response["accepted"].asBool();
             const auto action = response["action"].asString();
             const auto launched = response.get("launched", accepted && action == "resume_cli").asBool();
-            return { State::Complete, accepted, winrt::to_hstring(response.get("detail", "").asString()), action, launched };
+            const auto duplicate = !accepted && action == "resume_cli" && response["resume_in_progress"].isBool() && response["resume_in_progress"].asBool();
+            return { State::Complete, accepted, winrt::to_hstring(response.get("detail", "").asString()), action, launched, duplicate };
         }
         if (state == "pending" && !response["accepted"].asBool())
         {
             return { State::Pending, false, {} };
         }
-        _agentPaneLog("sidebar activation outcome unavailable: " + state);
+        _agentPaneLog("sidebar activation outcome unavailable");
         if (state == "unknown" && !response["accepted"].asBool())
         {
             return { State::Unknown, false, winrt::to_hstring(response.get("detail", "").asString()) };
@@ -8416,6 +8434,7 @@ namespace winrt::TerminalApp::implementation
             args.append(L" --status-only");
         }
         const auto activationSerial = ++_historyActivationSerial;
+        _sidebarDiagnostics.Observe(request.statusOnly ? SidebarEvent::ReceiptQuery : SidebarEvent::ActivationRequested, activationSerial);
         _StopSidebarHistoryRefreshTimer();
         _tabStrip.HistoryActivating(true);
         _tabStrip.HistoryError(L"");
@@ -8434,7 +8453,8 @@ namespace winrt::TerminalApp::implementation
             return _SidebarHistoryActivationResult{};
         };
         auto result = capture(request.statusOnly ? 5'000 : 15'000);
-        if (!request.statusOnly && result.state != _SidebarHistoryActivationResult::State::Complete)
+        const auto queriedReceipt = !request.statusOnly && result.state != _SidebarHistoryActivationResult::State::Complete;
+        if (queriedReceipt)
         {
             // A timeout may follow a successful mutation. Never redispatch it.
             args.append(L" --status-only");
@@ -8445,6 +8465,20 @@ namespace winrt::TerminalApp::implementation
         if (const auto page = weakThis.get())
         {
             // Closing/reopening invalidates the UI callback, not the operation ID.
+            if (queriedReceipt)
+            {
+                page->_sidebarDiagnostics.Observe(SidebarEvent::ReceiptQuery, activationSerial);
+            }
+            using State = _SidebarHistoryActivationResult::State;
+            const auto outcome = result.state == State::Unknown ? SidebarEvent::Unknown :
+                                 result.state == State::Pending ? SidebarEvent::Pending :
+                                 result.resumeInProgress ? SidebarEvent::ResumeAlreadyInProgress :
+                                 !result.accepted && result.launched ? SidebarEvent::LaunchedButNotAccepted :
+                                 !result.accepted ? SidebarEvent::Rejected :
+                                 result.action == "resume_cli" && result.launched ? SidebarEvent::CliLaunched :
+                                 result.action == "resume_agent_pane" ? SidebarEvent::AgentAccepted :
+                                 result.action == "focus" ? SidebarEvent::FocusAccepted : SidebarEvent::OtherAccepted;
+            page->_sidebarDiagnostics.Observe(outcome, activationSerial);
             page->_ReconcileSidebarHistoryActivation(request, result);
             if (page->_CompleteSidebarHistoryActivation(activationSerial, result.accepted, result.detail))
             {
@@ -8458,11 +8492,11 @@ namespace winrt::TerminalApp::implementation
     {
         if (!accepted)
         {
-            _agentPaneLog("sidebar activation not accepted serial=" + std::to_string(activationSerial) +
-                          " detail=" + (detail.empty() ? std::string{ "unavailable" } : winrt::to_string(detail)));
+            _agentPaneLog(detail.empty() ? "sidebar activation not accepted" : "sidebar activation not accepted with detail");
         }
         if (_historyActivationSerial != activationSerial || !_AreRecentAgentSessionsVisible())
         {
+            _sidebarDiagnostics.Observe(SidebarEvent::StaleActivation, activationSerial);
             return false;
         }
         _tabStrip.HistoryActivating(false);
@@ -10516,8 +10550,6 @@ namespace winrt::TerminalApp::implementation
             return;
         }
 
-        _agentPaneLog("OnAgentStatusChanged: payload=" + winrt::to_string(eventJson).substr(0, 600));
-
         // A transferred helper can still be starting while WT moves its
         // TermControl to another window. In that race, the one-shot
         // tab_renamed event precedes the helper's WT event subscription, so
@@ -12263,8 +12295,7 @@ namespace winrt::TerminalApp::implementation
             {
                 ++it;
             }
-            _agentPaneLog("_ReplayRestoredSessionBindings: publishing restored session " + params["agent_session_id"].asString() +
-                          " receiver=" + std::to_string(receiverGeneration) +
+            _agentPaneLog("_ReplayRestoredSessionBindings: publishing restored session receiver=" + std::to_string(receiverGeneration) +
                           " consumer=" + (helperSubscribed ? "helper" : "master"));
             _RaiseProtocolEvent("session_born_bound", params);
         }
@@ -12826,11 +12857,11 @@ namespace winrt::TerminalApp::implementation
                                 winrt::get_self<ContentManager>(_manager)->ConfirmNativeAgentOwner(
                                     control.ContentId(), winrt::to_hstring(agent), agentSessionId, _NativeAgentObservationSource(control, bindingBackend));
                             }
-                            _agentPaneLog("OnPaneAgentSessionChanged: bound pane " + paneId + " to session " + agentSessionId);
+                            _agentPaneLog("OnPaneAgentSessionChanged: bound pane to session");
                         }
                         else
                         {
-                            _agentPaneLog("OnPaneAgentSessionChanged: ignored prompt session " + agentSessionId + " for already-bound pane " + paneId);
+                            _agentPaneLog("OnPaneAgentSessionChanged: ignored prompt session for already-bound pane");
                         }
                     }
                     if (sessionStarted)
@@ -15164,10 +15195,7 @@ namespace winrt::TerminalApp::implementation
                          previous->second.sessionId != report.sessionId ||
                          previous->second.status != report.status))
                     {
-                        _agentPaneLog("agent_status_projection: source=snapshot session=" + report.sessionId +
-                                      " pane=" + winrt::to_string(::Microsoft::Console::Utils::GuidToPlainString(paneId)) +
-                                      " status=" + report.status +
-                                      " receiver=" + std::to_string(receiverGeneration));
+                        page->_sidebarDiagnostics.Status(report.status);
                     }
                 }
                 page->_richTabAgentStatusBySessionId = std::move(snapshot.bySession);

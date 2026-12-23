@@ -15644,6 +15644,7 @@ async fn sidebar_activation_reservation_deduplicates_distinct_activation_ids() {
             let second_receipt = parse_session_activate_response(&second_response.0).unwrap();
             assert!(!second_receipt.accepted);
             assert_eq!(second_receipt.action, "resume_cli");
+            assert!(second_receipt.resume_in_progress);
             assert!(second_receipt
                 .detail
                 .as_deref()
@@ -15884,6 +15885,7 @@ async fn sidebar_activation_receipt_capacity_preserves_pending_operations() {
                         action: String::new(),
                         accepted: false,
                         launched: false,
+                        resume_in_progress: false,
                         detail: None,
                     },
                     params: pending,

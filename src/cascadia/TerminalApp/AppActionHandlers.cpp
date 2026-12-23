@@ -1997,7 +1997,8 @@ namespace winrt::TerminalApp::implementation
     static std::string _SerializeDiagnosticSnapshot(const std::vector<::TerminalApp::ShellDiagnostics::Record>& records,
                                                     const std::vector<::TerminalApp::StartupDiagnostics::Snapshot>& channels,
                                                     const uint64_t evicted,
-                                                    const ::TerminalApp::Diagnostics::FirstRun& firstRun)
+                                                    const ::TerminalApp::Diagnostics::FirstRun& firstRun,
+                                                    const ::TerminalApp::Diagnostics::Sidebar& sidebar)
     {
         using namespace ::TerminalApp::ShellDiagnostics;
         Json::Value snapshot{ Json::arrayValue };
@@ -2035,6 +2036,39 @@ namespace winrt::TerminalApp::implementation
         fre["saves"] = firstRun.saves;
         fre["completionHandled"] = firstRun.completionHandled;
         fre["settingsWriteFailed"] = firstRun.settingsWriteFailed;
+        auto& view = root["sidebar"];
+        view["vertical"] = sidebar.vertical;
+        view["switching"] = sidebar.switching;
+        view["search"] = sidebar.search;
+        view["agentsOnly"] = sidebar.agentsOnly;
+        view["tabs"] = sidebar.tabs;
+        view["stripTabs"] = sidebar.stripTabs;
+        view["listTabs"] = sidebar.listTabs;
+        view["visibleContainers"] = sidebar.visibleContainers;
+        view["collapsedContainers"] = sidebar.collapsedContainers;
+        view["historyEnabled"] = sidebar.historyEnabled;
+        view["expanded"] = sidebar.expanded;
+        view["ready"] = sidebar.ready;
+        view["refreshing"] = sidebar.refreshing;
+        view["historyRows"] = sidebar.historyRows;
+        view["projectedRows"] = sidebar.projectedRows;
+        view["idle"] = sidebar.idle;
+        view["working"] = sidebar.working;
+        view["attention"] = sidebar.attention;
+        view["ended"] = sidebar.ended;
+        view["historical"] = sidebar.historical;
+        const auto first = sidebar.total > sidebar.records.size() ? sidebar.total - sidebar.records.size() : 0;
+        view["dropped"] = Json::UInt64{ first };
+        auto& events = view["events"] = Json::Value{ Json::arrayValue };
+        for (auto i = first; i < sidebar.total; ++i)
+        {
+            const auto& event = sidebar.records[i % sidebar.records.size()];
+            Json::Value item;
+            item["event"] = static_cast<unsigned>(event.event);
+            item["operation"] = Json::UInt64{ event.operation };
+            item["elapsedMs"] = Json::UInt64{ event.elapsedMs };
+            events.append(std::move(item));
+        }
         root["shell"] = std::move(snapshot);
         root["evicted"] = Json::UInt64{ evicted };
         auto& startup = root["startup"] = Json::Value{ Json::arrayValue };
@@ -2123,10 +2157,22 @@ namespace winrt::TerminalApp::implementation
             const auto records = _shellDiagnostics.Snapshot();
             const auto channels = _startupDiagnostics.Read();
             const auto firstRun = *_firstRun;
+            auto sidebar = _sidebarDiagnostics;
+            sidebar.tabs = _tabs.Size();
+            sidebar.vertical = _isVerticalLayout;
+            sidebar.switching = _changingTabLayout;
+            sidebar.search = !_tabSearchQuery.empty();
+            sidebar.agentsOnly = _tabFilterMode == TerminalApp::TabStripFilterMode::AgentsOnly;
+            sidebar.historyEnabled = _AreRecentAgentSessionsVisible();
+            sidebar.refreshing = _historyRefreshInFlight;
+            if (_tabStrip)
+            {
+                winrt::get_self<implementation::TabStrip>(_tabStrip)->ReadDiagnostics(sidebar);
+            }
             const auto evicted = _startupDiagnostics.Evicted();
             const auto wta = _DetectWtaPath();
             co_await winrt::resume_background();
-            _PackBugReport(wta, _SerializeDiagnosticSnapshot(records, channels, evicted, firstRun));
+            _PackBugReport(wta, _SerializeDiagnosticSnapshot(records, channels, evicted, firstRun, sidebar));
             co_return;
         }
         CATCH_LOG()

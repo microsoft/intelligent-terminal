@@ -89,6 +89,8 @@ pub(crate) enum Stage {
     RecoveryMasterTimedOut,
     RecoveryConnectionTimedOut,
     RecoveryConnected,
+    HelperClosedBoundPane,
+    HelperClosedUnboundPane,
 }
 
 static HELPER: OnceLock<Uuid> = OnceLock::new();

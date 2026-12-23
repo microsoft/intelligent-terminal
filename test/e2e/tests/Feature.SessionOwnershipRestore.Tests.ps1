@@ -190,6 +190,7 @@ namespace ItE2E
         $paneId = (Get-ActivePane -App $script:app).session_id
 
         $sessionId = "antigravity-source-$([guid]::NewGuid())"
+        Initialize-LogOffsets -App $script:app | Out-Null
         $payload = @{
             conversationId = $sessionId
             workspacePaths = @()
@@ -207,7 +208,7 @@ namespace ItE2E
             $event.params.pane_id | Should -Be $paneId
             Wait-Until -TimeoutSec 15 -Because 'the native persistence map to bind this exact shell session' -Condition {
                 (Get-ItLogText -App $script:app -Name 'terminal-agent-pane.log' -SinceStart) -match
-                    "bound pane .* to session $([regex]::Escape($sessionId))"
+                    'OnPaneAgentSessionChanged: bound pane to session'
             } | Should -BeTrue
         }
         catch {
