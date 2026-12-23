@@ -505,7 +505,8 @@ namespace winrt::TerminalApp::implementation
         namespace Policy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
         // Arm before reading either cache. A policy-triggered reload also gives
         // a failed rebind another attempt without waiting for a registry event.
-        if (_EnsureAgentPolicyWatchers() || !_loadedInitialSettings)
+        const auto recovered = _EnsureAgentPolicyWatchers();
+        if (recovered || !_loadedInitialSettings)
         {
             Policy::Reload();
         }
@@ -536,6 +537,13 @@ namespace winrt::TerminalApp::implementation
             }
             else
             {
+                // A recovered watcher may have picked up a policy change even
+                // though we cannot apply the new settings.
+                if (recovered)
+                {
+                    _UpdateWtaServicePolicy();
+                }
+
                 auto warnings{ winrt::multi_threaded_vector<SettingsLoadWarnings>() };
                 for (auto&& warn : _warnings)
                 {
