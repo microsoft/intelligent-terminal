@@ -2062,20 +2062,19 @@ namespace SettingsModelUnitTests
                 nullptr,
                 &root,
                 nullptr));
-        wil::unique_event changed;
-        changed.create();
+        wil::shared_event changed;
         AgentPolicy::PolicyWatcher watcher;
         const auto arm = [&] {
+            changed.create();
             watcher = AgentPolicy::details::WatchPolicyPath(
                 root.get(),
                 L"Policies\\Microsoft",
-                [&](wil::RegistryChangeKind) {
+                [changed](wil::RegistryChangeKind) {
                     changed.SetEvent();
                 });
             VERIFY_IS_TRUE(static_cast<bool>(watcher.handle));
         };
         const auto createAndObserve = [&](const wchar_t* relativePath) {
-            VERIFY_WIN32_BOOL_SUCCEEDED(ResetEvent(changed.get()));
             arm();
             wil::unique_hkey created;
             VERIFY_ARE_EQUAL(
@@ -2098,7 +2097,6 @@ namespace SettingsModelUnitTests
         createAndObserve(L"Policies\\Microsoft");
         auto policyKey = createAndObserve(L"Policies\\Microsoft\\IntelligentTerminal");
 
-        VERIFY_WIN32_BOOL_SUCCEEDED(ResetEvent(changed.get()));
         arm();
         constexpr DWORD blocked = 0;
         VERIFY_ARE_EQUAL(
@@ -2121,15 +2119,15 @@ namespace SettingsModelUnitTests
         const auto cleanup = wil::scope_exit([&] { RegDeleteTreeW(HKEY_CURRENT_USER, path.c_str()); });
         wil::unique_hkey root;
         VERIFY_ARE_EQUAL(ERROR_SUCCESS, RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &root, nullptr));
-        wil::unique_event changed;
-        changed.create();
+        wil::shared_event changed;
         AgentPolicy::PolicyWatcher watcher;
         const auto rebind = [&] {
-            watcher = AgentPolicy::details::WatchPolicyPath(root.get(), L"Product", [&](wil::RegistryChangeKind) {
+            // Late callbacks must only signal the event for their own binding.
+            changed.create();
+            watcher = AgentPolicy::details::WatchPolicyPath(root.get(), L"Product", [changed](wil::RegistryChangeKind) {
                 changed.SetEvent();
             });
             VERIFY_IS_TRUE(static_cast<bool>(watcher.handle));
-            changed.ResetEvent();
         };
         const auto verifyChange = [&](bool expectReload) {
             VERIFY_ARE_EQUAL(WAIT_OBJECT_0, WaitForSingleObject(changed.get(), 5000));
