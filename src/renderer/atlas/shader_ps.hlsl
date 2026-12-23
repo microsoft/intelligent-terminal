@@ -38,7 +38,10 @@ Output main(PSData data) : SV_Target
     case SHADING_TYPE_TEXT_BACKGROUND:
     {
         float2 cell = data.position.xy / backgroundCellSize;
-        color = background[(uint2)clamp(cell, float2(0, 0), backgroundCellCount - float2(1, 1))];
+        // The background quad's alpha indicates whether to extend the last row.
+        color = cell.y >= backgroundCellCount.y && data.color.a == 0 ?
+                    backgroundColor :
+                    background[(uint2)clamp(cell, float2(0, 0), backgroundCellCount - float2(1, 1))];
         weights = float4(1, 1, 1, 1);
         break;
     }
