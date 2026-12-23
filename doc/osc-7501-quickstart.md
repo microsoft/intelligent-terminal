@@ -59,6 +59,11 @@ and run it from your download folder. It doesn't build or publish anything.
 
 **[PowerShell 7](samples/program-status.ps1)**
 
+Review the downloaded script first. If `RemoteSigned` blocks the file because
+it was downloaded, unblock just that trusted copy with
+`Unblock-File -LiteralPath .\program-status.ps1`. You don't need to change
+your execution policy.
+
 ```powershell
 pwsh -NoProfile -File .\program-status.ps1
 ```
