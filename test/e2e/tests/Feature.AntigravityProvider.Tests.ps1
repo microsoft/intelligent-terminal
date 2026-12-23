@@ -25,7 +25,7 @@ Describe 'Feature Antigravity provider discovery' -Tag 'Feature', 'Antigravity' 
         }
     }
 
-    It 'Antigravity is registered as a standalone ACP provider' {
+    It 'Antigravity is registered as a native ACP provider' {
         $probe = Invoke-Native -FilePath $script:wta -Arguments @('probe-host-agents') -TimeoutSec 30
         $probe.ExitCode | Should -Be 0 -Because 'the packaged availability probe must complete'
         $snapshot = $probe.StdOut | ConvertFrom-Json -Depth 20
@@ -46,7 +46,7 @@ Describe 'Feature Antigravity provider discovery' -Tag 'Feature', 'Antigravity' 
         $configuredServer = $env:ITE2E_ANTIGRAVITY_WSL_ACP_PATH
         if ([string]::IsNullOrWhiteSpace($configuredServer)) {
             $native = Invoke-Native -FilePath 'wsl.exe' -Arguments @(
-                '-d', $distro, '--exec', 'bash', '-lc', 'command -v agy_acp_server.par'
+                '-d', $distro, '--exec', 'bash', '-lc', 'type -P agy || type -P antigravity'
             ) -TimeoutSec 30
             if ($native.ExitCode -ne 0 -or -not $native.StdOut.Trim()) {
                 Set-ItResult -Skipped -Because 'the selected distro needs a native ACP server on PATH or ITE2E_ANTIGRAVITY_WSL_ACP_PATH'
@@ -60,21 +60,18 @@ Describe 'Feature Antigravity provider discovery' -Tag 'Feature', 'Antigravity' 
         }
         $server = $native.StdOut.Trim()
         $server | Should -Match '^/' -Because 'the native server must resolve to an absolute Linux path'
-        $companion = $server.Substring(0, $server.LastIndexOf('/')) + '/localharness_external'
-        foreach ($binary in @($server, $companion)) {
-            $resolved = Invoke-Native -FilePath 'wsl.exe' -Arguments @(
-                '-d', $distro, '--exec', 'readlink', '-f', '--', $binary
+        $resolved = Invoke-Native -FilePath 'wsl.exe' -Arguments @(
+            '-d', $distro, '--exec', 'readlink', '-f', '--', $server
+        ) -TimeoutSec 30
+        $resolved.ExitCode | Should -Be 0
+        $path = $resolved.StdOut.Trim()
+        $path | Should -Match '^/'
+        $path | Should -Not -Match '^/mnt/' -Because 'Windows interop cannot substitute for the Linux CLI'
+        foreach ($check in @('-f', '-x')) {
+            $file = Invoke-Native -FilePath 'wsl.exe' -Arguments @(
+                '-d', $distro, '--exec', 'test', $check, $path
             ) -TimeoutSec 30
-            $resolved.ExitCode | Should -Be 0
-            $path = $resolved.StdOut.Trim()
-            $path | Should -Match '^/'
-            $path | Should -Not -Match '^/mnt/' -Because 'Windows interop cannot substitute for either native ACP executable'
-            foreach ($check in @('-f', '-x')) {
-                $file = Invoke-Native -FilePath 'wsl.exe' -Arguments @(
-                    '-d', $distro, '--exec', 'test', $check, $path
-                ) -TimeoutSec 30
-                $file.ExitCode | Should -Be 0 -Because 'both the server and companion must be executable Linux files'
-            }
+            $file.ExitCode | Should -Be 0 -Because 'the Linux CLI must be executable'
         }
         $probe = Invoke-Native -FilePath $script:wta -Arguments @(
             'probe-agent-sources', '--wsl-distro', $distro

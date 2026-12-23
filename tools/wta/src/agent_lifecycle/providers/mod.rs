@@ -28,6 +28,7 @@ pub(crate) enum PreparationOutcome {
 pub(crate) struct PreparedArtifact {
     pub outcome: PreparationOutcome,
     pub executable: Option<String>,
+    pub launch_command: Option<String>,
 }
 
 impl From<PreparationOutcome> for PreparedArtifact {
@@ -35,6 +36,7 @@ impl From<PreparationOutcome> for PreparedArtifact {
         Self {
             outcome,
             executable: None,
+            launch_command: None,
         }
     }
 }
@@ -174,7 +176,7 @@ mod tests {
         }
         assert_eq!(
             prepare(
-                "agy_acp_server.exe",
+                "agy.exe acp --process-per-session",
                 Some("custom:antigravity"),
                 &AgentSource::Host,
             )

@@ -2399,6 +2399,15 @@
       "component": {
         "type": "cargo",
         "cargo": {
+          "name": "tar",
+          "version": "0.4.47"
+        }
+      }
+    },
+    {
+      "component": {
+        "type": "cargo",
+        "cargo": {
           "name": "terminfo",
           "version": "0.9.0"
         }
@@ -2732,15 +2741,6 @@
       "component": {
         "type": "cargo",
         "cargo": {
-          "name": "typed-path",
-          "version": "0.12.4"
-        }
-      }
-    },
-    {
-      "component": {
-        "type": "cargo",
-        "cargo": {
           "name": "typenum",
           "version": "1.19.0"
         }
@@ -2993,15 +2993,6 @@
       "component": {
         "type": "cargo",
         "cargo": {
-          "name": "windows_x86_64_msvc",
-          "version": "0.52.6"
-        }
-      }
-    },
-    {
-      "component": {
-        "type": "cargo",
-        "cargo": {
           "name": "windows-link",
           "version": "0.2.1"
         }
@@ -3048,15 +3039,6 @@
         "type": "cargo",
         "cargo": {
           "name": "windows-sys",
-          "version": "0.52.0"
-        }
-      }
-    },
-    {
-      "component": {
-        "type": "cargo",
-        "cargo": {
-          "name": "windows-sys",
           "version": "0.61.2"
         }
       }
@@ -3067,15 +3049,6 @@
         "cargo": {
           "name": "windows-targets",
           "version": "0.48.5"
-        }
-      }
-    },
-    {
-      "component": {
-        "type": "cargo",
-        "cargo": {
-          "name": "windows-targets",
-          "version": "0.52.6"
         }
       }
     },
@@ -3175,15 +3148,6 @@
         "cargo": {
           "name": "zerovec-derive",
           "version": "0.11.6"
-        }
-      }
-    },
-    {
-      "component": {
-        "type": "cargo",
-        "cargo": {
-          "name": "zip",
-          "version": "9.0.5"
         }
       }
     },

@@ -50,12 +50,13 @@ pub(crate) async fn start_probe_with_provider(
     provider: SharedProviderSelection<'_>,
     startup: &mut StartupLease,
 ) -> Result<InitializedProbe> {
-    let preparation = providers::prepare(command, agent_id, source)
+    let mut preparation = providers::prepare(command, agent_id, source)
         .await
         .context(StartupPhase::Preparation)?;
+    let launch_command = preparation.launch_command.take();
     startup.prepared(preparation);
     let mut spawned = super::spawn::spawn_agent_process_for_source_with_provider(
-        command,
+        launch_command.as_deref().unwrap_or(command),
         None,
         agent_id,
         source,

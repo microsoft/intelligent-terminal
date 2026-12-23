@@ -21,7 +21,7 @@ The package manifest sets `MinVersion="10.0.19041.0"` (Windows 10, version 2004)
 
 You completed the FRE with one agent (say, Copilot), then later installed Claude or Codex and switched the **agent pane** to it in Settings.
 
-The FRE installs session-tracking hooks only for the selected agent when it has a bundled hook integration. With **Session management** enabled, Intelligent Terminal automatically installs or updates those hooks for newly detected supported Windows CLIs when `wta-master` starts and when you select a different built-in agent. Antigravity requires the separate `agy` CLI for its shell-session hooks; the ACP server alone does not provide that CLI.
+The FRE installs session-tracking hooks only for the selected agent when it has a bundled hook integration. With **Session management** enabled, Intelligent Terminal automatically installs or updates those hooks for newly detected supported Windows CLIs when `wta-master` starts and when you select a different built-in agent. Antigravity shell-session hooks require an installed `agy` CLI; a managed ACP fallback is not used for shell-session hooks.
 
 If the new agent is not tracked:
 
@@ -47,10 +47,10 @@ You must install and authenticate the agent CLI yourself first (Intelligent Term
 
 ## Can I use Google Antigravity on Windows or WSL?
 
-Antigravity is a built-in ACP provider on both Windows and WSL. Installing `agy`
-alone is not sufficient: install the separate official ACP archive and keep its
-server and companion executable together on `PATH`. Windows uses
-`agy_acp_server.exe`; a WSL distro uses `agy_acp_server.par --uid=`.
+Antigravity is a built-in ACP provider on both Windows and WSL. Terminal prefers
+the native CLI already installed in the selected source and uses a verified
+managed fallback only if no native CLI is found. Terminal runs `acp` with
+`--process-per-session` when the selected CLI advertises that option.
 See [the setup instructions](./installing-dependencies.md#google-antigravity-acp-windows-and-wsl).
 
 Complete the authentication offered by the agent pane. An ordinary CLI login is
@@ -58,15 +58,15 @@ not a substitute for selecting the ACP server's authentication method. Models an
 configuration choices come from the connected server, rather than a hard-coded
 model list or `agy --model` flags.
 
-The separately installed `agy` CLI supports interactive delegation, `--conversation`
+The user-installed `agy` CLI supports interactive delegation, `--conversation`
 resume and session-tracking hooks. Windows hook setup uses `wta hooks install --cli
 antigravity`; install the packaged plugin separately inside WSL with `agy plugin
 install`. Its agent-pane connection uses the same shared ACP and per-tab
 source-routing paths as the other providers.
 
-The CLI and ACP server use separate conversation stores. Known CLI sessions can
-resume through the CLI and saved layouts preserve their Windows/WSL source, but the
-ACP history API cannot discover cold-start CLI history. Hook tracking begins with
+Terminal does not use ACP session listing to infer interactive CLI history.
+Known CLI sessions can resume through the CLI and saved layouts preserve their
+Windows/WSL source. Hook tracking begins with
 the first model invocation; fully idle completion and provider errors update the
 session, while shell/pane lifecycle supplies exit detection. Shared Terminal BYOK
 configuration and provider-private quota statistics are not supported.

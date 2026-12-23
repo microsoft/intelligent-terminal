@@ -230,10 +230,9 @@ Discovery never automatically installs a native agent CLI. The pinned Claude and
 Codex ACP adapters are separate: their cache presence is not checked, and the
 existing `npx -y` launch behavior may download and bootstrap an uncached adapter
 during initial startup or a later refresh that starts a provider. Antigravity's
-standalone ACP dependency is prepared only when requested through an agent-pane
-connection or Settings model discovery, not by background sidebar discovery.
-A detected npm CLI shim or a cached ACP installation does not opt Antigravity
-into background startup. Complete existing ACP installations are preserved.
+ACP runtime is prepared only when requested through an agent-pane connection
+or Settings model discovery, not by background sidebar discovery. Antigravity
+uses the native CLI from the selected source before any managed fallback.
 These dependency preparations may require network access; background startup is
 not an offline-only operation. See
 [Installing dependencies](../../doc/installing-dependencies.md) for the native CLI
@@ -472,7 +471,7 @@ Provider-specific detection and preparation adapters live in
 and authentication metadata. Shared admission, safe diagnostics and process-tree
 ownership apply to every provider, including custom launch commands.
 
-`install-acp --agent-id antigravity` prepares the separate ACP dependency and
+`install-acp --agent-id antigravity` uses the installed CLI or prepares a managed fallback and
 performs one initialize-only check. Its JSON distinguishes `dependency_present`
 from `startup_verified`; a failed check exits nonzero but does not uninstall the
 dependency or hide the provider. `verify-acp --agent <command> --agent-id <id>`

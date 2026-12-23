@@ -770,7 +770,7 @@ pub(super) struct HistoryProcess {
 
 impl HistoryProcess {
     async fn spawn(target: &HistoryTarget) -> Result<Self> {
-        crate::agent_lifecycle::providers::prepare(
+        let prepared = crate::agent_lifecycle::providers::prepare(
             &target.command,
             Some(&target.agent_id),
             &target.source,
@@ -778,7 +778,7 @@ impl HistoryProcess {
         .await
         .context(crate::agent_lifecycle::StartupPhase::Preparation)?;
         let mut spawned = crate::protocol::acp::spawn::spawn_history_agent_process(
-            &target.command,
+            prepared.launch_command.as_deref().unwrap_or(&target.command),
             &target.agent_id,
             &target.source,
             target.provider.spawn_selection(),

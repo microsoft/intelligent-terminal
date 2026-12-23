@@ -469,7 +469,7 @@ fn host_agent_command(
             .to_string_lossy()
             .into_owned()
     } else if profile.id == crate::agent_registry::ANTIGRAVITY_AGENT_ID
-        && raw_program.eq_ignore_ascii_case("agy_acp_server.exe")
+        && raw_program.eq_ignore_ascii_case("agy.exe")
     {
         crate::agent_check::find_acp_exe(crate::agent_registry::ANTIGRAVITY_AGENT_ID)
             .context("Antigravity ACP is not ready after dependency preparation")?
@@ -660,7 +660,7 @@ fn spawn_wsl_agent_process(
         .flatten();
     let mut script = wsl_agent_launch_script(&parts, environment_policy);
     if resolve_spawn_profile(agent_cmd, agent_id).id == crate::agent_registry::ANTIGRAVITY_AGENT_ID
-        && raw_program == "agy_acp_server.par"
+        && raw_program == "antigravity"
     {
         script = antigravity_wsl_launch_script(&parts, environment_policy);
     }
@@ -1095,7 +1095,11 @@ mod tests {
     #[test]
     fn wsl_acp_command_executes_bash_directly_without_default_shell_expansion() {
         let script = antigravity_wsl_launch_script(
-            &["agy_acp_server.par".into(), "--uid=".into()],
+            &[
+                "antigravity".into(),
+                "acp".into(),
+                "--process-per-session".into(),
+            ],
             ChildEnvironmentPolicy::ApplySharedProvider,
         );
         for history_only in [false, true] {
@@ -1128,15 +1132,18 @@ mod tests {
     }
 
     #[test]
-    fn antigravity_wsl_managed_launch_preserves_uid_and_cloud_environment_policy() {
-        let parts = vec!["agy_acp_server.par".into(), "--uid=".into()];
+    fn antigravity_wsl_launch_preserves_acp_arguments_and_cloud_environment_policy() {
+        let parts = vec![
+            "antigravity".into(),
+            "acp".into(),
+            "--process-per-session".into(),
+        ];
         for policy in [
             ChildEnvironmentPolicy::ApplySharedProvider,
             ChildEnvironmentPolicy::CleanCloudDiscovery,
         ] {
             let script = antigravity_wsl_launch_script(&parts, policy);
-            assert!(script.contains("--uid="));
-            assert!(script.contains("localharness_external"));
+            assert!(script.contains("--process-per-session"));
             assert!(script.contains("readlink -f"));
             assert!(script.contains(".intelligent-terminal-acp.json"));
             assert!(script.contains("unset CLAUDECODE"));

@@ -6404,7 +6404,7 @@ async fn spawn_one_agent(
         }
     };
     let mut spawn_result = match spawn_agent_process_for_source_with_provider(
-        agent_cmd,
+        prepared.launch_command.as_deref().unwrap_or(agent_cmd),
         None,
         agent_id,
         source,

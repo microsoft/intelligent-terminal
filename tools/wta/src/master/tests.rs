@@ -1119,8 +1119,12 @@ fn known_agent_selection_preserves_wsl_source() {
 #[test]
 fn antigravity_selection_uses_the_native_command_for_each_source() {
     for (source, distro, expected_command) in [
-        (Some("host"), None, "agy_acp_server.exe"),
-        (Some("wsl"), Some("Ubuntu"), "agy_acp_server.par --uid="),
+        (Some("host"), None, "agy.exe acp --process-per-session"),
+        (
+            Some("wsl"),
+            Some("Ubuntu"),
+            "antigravity acp --process-per-session",
+        ),
     ] {
         let selection = resolve_agent_selection(
             DEFAULT_CMD,
@@ -17413,7 +17417,7 @@ fn sidebar_history_discovery_excludes_opt_in_agents_but_allows_explicit_chat() {
 
     for (agent_id, expected_command) in [
         ("gemini", "gemini --acp"),
-        ("antigravity", "agy_acp_server.exe"),
+        ("antigravity", "agy.exe acp --process-per-session"),
     ] {
         let allowed = allow_set(&[agent_id]);
         assert!(host_history_agent_ids(Some(&allowed), |_| {

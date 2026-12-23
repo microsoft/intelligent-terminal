@@ -67,9 +67,6 @@ pub struct AgentProfile {
     pub acp_launch_command: &'static str,
     /// Native WSL command when it differs from the host command.
     pub wsl_acp_launch_command: &'static str,
-    /// Required sibling executable for standalone ACP distributions.
-    pub acp_companion_executable: Option<&'static str>,
-    pub wsl_acp_companion_executable: Option<&'static str>,
     /// Model flags accepted by the ACP server command. This may differ from
     /// `model_flags` when ACP model selection is protocol-only.
     pub acp_model_flags: &'static [&'static str],
@@ -142,8 +139,6 @@ pub const KNOWN_AGENTS: &[AgentProfile] = &[
         acp_flags: &["--acp", "--stdio"],
         acp_launch_command: "",
         wsl_acp_launch_command: "",
-        acp_companion_executable: None,
-        wsl_acp_companion_executable: None,
         acp_model_flags: &["--model", "-m"],
         acp_auth_flow: AcpAuthFlow::External,
         byok_mode: ByokMode::CopilotProviderEnvironment,
@@ -171,8 +166,6 @@ pub const KNOWN_AGENTS: &[AgentProfile] = &[
         // `@zed-industries/claude-code-acp`; see issue #257.)
         acp_launch_command: "npx -y @agentclientprotocol/claude-agent-acp@0.65.0",
         wsl_acp_launch_command: "",
-        acp_companion_executable: None,
-        wsl_acp_companion_executable: None,
         acp_model_flags: &[],
         acp_auth_flow: AcpAuthFlow::External,
         byok_mode: ByokMode::Unsupported,
@@ -197,8 +190,6 @@ pub const KNOWN_AGENTS: &[AgentProfile] = &[
         // adapter, pinned so a future npm release cannot silently break startup.
         acp_launch_command: "npx -y @agentclientprotocol/codex-acp@1.1.13",
         wsl_acp_launch_command: "",
-        acp_companion_executable: None,
-        wsl_acp_companion_executable: None,
         acp_model_flags: &[],
         acp_auth_flow: AcpAuthFlow::External,
         byok_mode: ByokMode::Unsupported,
@@ -224,8 +215,6 @@ pub const KNOWN_AGENTS: &[AgentProfile] = &[
         acp_flags: &["--acp"],
         acp_launch_command: "",
         wsl_acp_launch_command: "",
-        acp_companion_executable: None,
-        wsl_acp_companion_executable: None,
         acp_model_flags: &["--model", "-m"],
         acp_auth_flow: AcpAuthFlow::InProtocol,
         byok_mode: ByokMode::Unsupported,
@@ -248,8 +237,6 @@ pub const KNOWN_AGENTS: &[AgentProfile] = &[
         acp_flags: &["acp"],
         acp_launch_command: "",
         wsl_acp_launch_command: "",
-        acp_companion_executable: None,
-        wsl_acp_companion_executable: None,
         // `opencode acp` accepts model changes through ACP, while the
         // interactive TUI accepts `--model` and an initial `--prompt`.
         acp_model_flags: &[],
@@ -272,18 +259,16 @@ pub const KNOWN_AGENTS: &[AgentProfile] = &[
         cli_executable: "agy",
         exe_search_order: &[".exe"],
         acp_flags: &[],
-        acp_launch_command: "agy_acp_server.exe",
-        wsl_acp_launch_command: "agy_acp_server.par --uid=",
-        acp_companion_executable: Some("localharness_external.exe"),
-        wsl_acp_companion_executable: Some("localharness_external"),
+        acp_launch_command: "agy.exe acp --process-per-session",
+        wsl_acp_launch_command: "antigravity acp --process-per-session",
         acp_model_flags: &[],
         acp_auth_flow: AcpAuthFlow::InProtocol,
         byok_mode: ByokMode::Unsupported,
         delegate_prompt_flag: PromptFlag::Flag("-i"),
         delegate_supported: true,
         model_flags: &["--model"],
-        install_hint: "Install the official Antigravity ACP package, keep its companion executable beside the server, and add that directory to PATH.",
-        install_url: "https://antigravity.google/docs/ide/extensions",
+        install_hint: "Install or update the official Google Antigravity CLI and add it to PATH.",
+        install_url: "https://antigravity.google/docs/cli/install",
         auth_check_command: "",
         auth_hint: "Authentication is handled in-protocol during connection.",
         resume_flag: "--conversation",
@@ -300,8 +285,6 @@ pub const DEFAULT_PROFILE: AgentProfile = AgentProfile {
     acp_flags: &[],
     acp_launch_command: "",
     wsl_acp_launch_command: "",
-    acp_companion_executable: None,
-    wsl_acp_companion_executable: None,
     acp_model_flags: &[],
     acp_auth_flow: AcpAuthFlow::None,
     byok_mode: ByokMode::Unsupported,
@@ -516,17 +499,26 @@ pub fn strip_acp_flags_for_delegate(agent_cmd: &str) -> Option<String> {
     if !profile.delegate_supported {
         return None;
     }
+    let executable = command.rsplit(['\\', '/']).next().unwrap_or(command);
+    if profile.id == ANTIGRAVITY_AGENT_ID {
+        let legacy_server = executable.eq_ignore_ascii_case("agy_acp_server.exe")
+            || executable.eq_ignore_ascii_case("agy_acp_server.par");
+        let native_acp = tokens.get(1).is_some_and(|argument| argument == "acp");
+        if legacy_server || native_acp {
+            return Some(profile.cli_executable.to_string());
+        }
+    }
     if profile.cli_executable != profile.id && command.eq_ignore_ascii_case(profile.id) {
         let mut cli_tokens = tokens.clone();
         cli_tokens[0] = profile.cli_executable.to_string();
         let args: Vec<&str> = cli_tokens.iter().map(String::as_str).collect();
         return Some(crate::coordinator::join_windows_commandline(&args));
     }
-    let executable = command.rsplit(['\\', '/']).next().unwrap_or(command);
-    if [profile.acp_launch_command, profile.wsl_acp_launch_command]
-        .iter()
-        .filter_map(|command| command.split_ascii_whitespace().next())
-        .any(|declared| executable.eq_ignore_ascii_case(declared))
+    if profile.id != ANTIGRAVITY_AGENT_ID
+        && [profile.acp_launch_command, profile.wsl_acp_launch_command]
+            .iter()
+            .filter_map(|command| command.split_ascii_whitespace().next())
+            .any(|declared| executable.eq_ignore_ascii_case(declared))
     {
         return Some(profile.cli_executable.to_string());
     }
@@ -819,15 +811,18 @@ mod tests {
     }
 
     #[test]
-    fn antigravity_uses_standalone_acp_and_protocol_model_selection() {
+    fn antigravity_uses_native_acp_and_protocol_model_selection() {
         let profile = lookup_profile_by_id("antigravity");
         assert_eq!(profile.id, "antigravity");
         assert_eq!(profile.acp_auth_flow, AcpAuthFlow::InProtocol);
         assert_eq!(profile.byok_mode, ByokMode::Unsupported);
-        assert_eq!(build_acp_command("antigravity", None), "agy_acp_server.exe");
+        assert_eq!(
+            build_acp_command("antigravity", None),
+            "agy.exe acp --process-per-session"
+        );
         assert_eq!(
             build_acp_command("antigravity", Some("provider-model")),
-            "agy_acp_server.exe"
+            "agy.exe acp --process-per-session"
         );
         assert!(supports_live_model_switch("antigravity"));
     }
@@ -839,6 +834,8 @@ mod tests {
             .any(|agent| agent.id == "antigravity"));
         for command in [
             "antigravity",
+            "agy.exe acp --process-per-session",
+            "antigravity acp --process-per-session",
             "agy_acp_server.exe",
             "agy_acp_server.par --uid=",
             r#""C:\Agent Tools\agy_acp_server.exe""#,

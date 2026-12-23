@@ -157,22 +157,6 @@ pub fn find_acp_exe(agent_id: &str) -> Option<String> {
     }
 }
 
-pub(crate) fn find_standalone_acp_executable_in_path(
-    profile: &agent_registry::AgentProfile,
-    path: &OsStr,
-    is_file: impl Fn(&Path) -> bool,
-) -> Option<PathBuf> {
-    let executable = profile.acp_executable(&crate::agent_source::AgentSource::Host);
-    std::env::split_paths(path)
-        .map(|directory| directory.join(executable))
-        .find(|candidate| is_file(candidate))
-        .filter(|candidate| {
-            profile
-                .acp_companion_executable
-                .is_none_or(|companion| is_file(&candidate.with_file_name(companion)))
-        })
-}
-
 fn find_claude_executable_in_path(
     path_var: &OsStr,
     configured_executable: Option<&OsStr>,
@@ -251,6 +235,16 @@ fn find_configured_executable(
 pub async fn find_wsl_exe(distro: &str, executable: &str) -> Option<String> {
     if !crate::agent_source::is_safe_wsl_distro_name(distro) || executable.trim().is_empty() {
         return None;
+    }
+
+    if executable == agent_registry::ANTIGRAVITY_AGENT_ID {
+        return match crate::antigravity_acp::find_wsl_acp_cli(distro).await {
+            Ok(path) => path,
+            Err(error) => {
+                tracing::warn!(target: "agent_source", distro, %error, "Antigravity ACP availability is indeterminate");
+                None
+            }
+        };
     }
 
     let mut output = None;
@@ -377,8 +371,7 @@ pub async fn wsl_agent_available(distro: &str, agent_id: &str) -> bool {
         executable
     };
     if find_wsl_exe(distro, executable).await.is_none() {
-        return profile.id == agent_registry::ANTIGRAVITY_AGENT_ID
-            && find_wsl_exe(distro, profile.cli_executable).await.is_some();
+        return false;
     }
 
     if profile.acp_command_override(&source).starts_with("npx ") {
@@ -388,39 +381,6 @@ pub async fn wsl_agent_available(distro: &str, agent_id: &str) -> bool {
 }
 
 pub(crate) fn wsl_agent_probe_script(executable: &str) -> String {
-    let profile = agent_registry::lookup_profile(executable);
-    let basename = executable.rsplit(['/', '\\']).next().unwrap_or(executable);
-    if profile.id == agent_registry::ANTIGRAVITY_AGENT_ID && basename == "agy_acp_server.par" {
-        return format!(
-            "printf '__WTA_PROBE_BEGIN__\\n'; {}; \
-             if [ -n \"$resolved\" ]; then printf '%s\\n' \"$resolved\"; fi; \
-             printf '__WTA_PROBE_END__\\n'",
-            crate::antigravity_acp::wsl_server_resolution_script()
-        );
-    }
-    if profile
-        .wsl_acp_launch_command
-        .split_ascii_whitespace()
-        .next()
-        == Some(basename)
-    {
-        if let Some(companion) = profile.wsl_acp_companion_executable {
-            return format!(
-                "printf '__WTA_PROBE_BEGIN__\\n'; \
-                 resolved=$(command -v {} 2>/dev/null); \
-                 native=$(readlink -f -- \"$resolved\" 2>/dev/null); \
-                 companion=$(readlink -f -- \"${{native%/*}}/\"{} 2>/dev/null); \
-                 case \"$native\" in /mnt/*|'') ;; *) \
-                 case \"$companion\" in /mnt/*|'') ;; *) \
-                 if [ -f \"$native\" ] && [ -x \"$native\" ] && \
-                 [ -f \"$companion\" ] && [ -x \"$companion\" ]; then \
-                 printf '%s\\n' \"$resolved\"; fi ;; esac ;; esac; \
-                 printf '__WTA_PROBE_END__\\n'",
-                crate::coordinator::sh_quote(executable),
-                crate::coordinator::sh_quote(companion)
-            );
-        }
-    }
     format!(
         "printf '__WTA_PROBE_BEGIN__\\n'; command -v {} 2>/dev/null; \
          printf '__WTA_PROBE_END__\\n'",
@@ -697,8 +657,6 @@ fn merge_paths(fresh: &str, current: &str) -> String {
 pub fn check_agent(agent_id: &str) -> AgentStatus {
     let profile = agent_registry::lookup_profile_by_id(agent_id);
     let availability = check_host_agent_availability(agent_id, host_npx_available());
-    let ordinary_cli_found =
-        profile.id == agent_registry::ANTIGRAVITY_AGENT_ID && find_exe(agent_id).is_some();
 
     AgentStatus {
         id: agent_id.to_string(),
@@ -707,18 +665,15 @@ pub fn check_agent(agent_id: &str) -> AgentStatus {
         cli_path: availability.cli_path,
         install_hint: profile.install_hint.to_string(),
         auth_hint: profile.auth_hint.to_string(),
-        auto_installable: can_install_host_agent(
-            agent_id,
-            ordinary_cli_found && availability.acp_bootstrap_available,
-        ),
+        auto_installable: can_install_host_agent(agent_id, availability.acp_bootstrap_available),
     }
 }
 
-fn can_install_host_agent(agent_id: &str, ordinary_cli_found: bool) -> bool {
+fn can_install_host_agent(agent_id: &str, acp_bootstrap_available: bool) -> bool {
     use crate::agent_lifecycle::providers::{lookup, InstallerKind};
     match lookup(agent_id).map(|provider| provider.installer_kind()) {
         Some(InstallerKind::CopilotCli) => true,
-        Some(InstallerKind::StandaloneAcp) => ordinary_cli_found,
+        Some(InstallerKind::StandaloneAcp) => acp_bootstrap_available,
         _ => false,
     }
 }
@@ -811,7 +766,7 @@ pub async fn check_agent_in_source(
             let cli_path = find_wsl_exe(distro, executable).await;
             let acp_bootstrap_available = profile.id == agent_registry::ANTIGRAVITY_AGENT_ID
                 && cli_path.is_none()
-                && find_wsl_exe(distro, profile.cli_executable).await.is_some();
+                && crate::agent_source::is_safe_wsl_distro_name(distro);
             AgentStatus {
                 id: agent_id.to_string(),
                 display_name: format!("{} — {} (WSL)", profile.display_name, distro),
@@ -1181,10 +1136,10 @@ mod tests {
     }
 
     #[test]
-    fn antigravity_cli_present_acp_missing_is_installable() {
+    fn antigravity_install_action_requires_bootstrap_availability() {
         assert!(
             can_install_host_agent(agent_registry::ANTIGRAVITY_AGENT_ID, true),
-            "an installed ordinary Antigravity CLI must allow bootstrapping its missing ACP server"
+            "when the native CLI is missing, offer the managed ACP fallback on supported platforms"
         );
         assert!(!can_install_host_agent(
             agent_registry::ANTIGRAVITY_AGENT_ID,
@@ -1384,51 +1339,6 @@ mod tests {
                 Ok(None)
             );
         }
-    }
-
-    #[test]
-    fn antigravity_host_discovery_requires_the_server_and_its_sibling() {
-        let profile = agent_registry::lookup_profile_by_id("antigravity");
-        let root = Path::new(r"C:\Agent Tools");
-        let server = root.join("agy_acp_server.exe");
-        let companion = root.join("localharness_external.exe");
-        assert_eq!(
-            find_standalone_acp_executable_in_path(profile, root.as_os_str(), |path| path
-                == server),
-            None
-        );
-        assert_eq!(
-            find_standalone_acp_executable_in_path(profile, root.as_os_str(), |path| {
-                path == server || path == companion
-            }),
-            Some(server)
-        );
-    }
-
-    #[test]
-    fn antigravity_host_discovery_rejects_a_shadowing_partial_install() {
-        let profile = agent_registry::lookup_profile_by_id("antigravity");
-        let first = Path::new(r"C:\Partial\agy_acp_server.exe");
-        let later = Path::new(r"C:\Complete\agy_acp_server.exe");
-        let companion = Path::new(r"C:\Complete\localharness_external.exe");
-        assert_eq!(
-            find_standalone_acp_executable_in_path(
-                profile,
-                OsStr::new(r"C:\Partial;C:\Complete"),
-                |path| path == first || path == later || path == companion,
-            ),
-            None,
-            "launch resolves the first PATH match, not a later complete installation"
-        );
-    }
-
-    #[test]
-    fn antigravity_wsl_discovery_requires_a_native_companion() {
-        let script = wsl_agent_probe_script("agy_acp_server.par");
-        assert!(script.contains("localharness_external"));
-        assert!(script.contains("readlink -f"));
-        assert!(!wsl_agent_probe_script("agy").contains("localharness_external"));
-        println!("__ANTIGRAVITY_PROBE_SCRIPT_BEGIN__\n{script}\n__ANTIGRAVITY_PROBE_SCRIPT_END__");
     }
 
     #[test]
