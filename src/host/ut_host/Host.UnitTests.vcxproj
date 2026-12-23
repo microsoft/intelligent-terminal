@@ -12,6 +12,7 @@
   <Import Project="$(SolutionDir)\src\common.nugetversions.props" />
   <ItemGroup>
     <ClCompile Include="AliasTests.cpp" />
+    <ClCompile Include="AtlasGutterTests.cpp" />
     <ClCompile Include="ApiRoutinesTests.cpp" />
     <ClCompile Include="ClipboardTests.cpp" />
     <ClCompile Include="ConsoleArgumentsTests.cpp" />

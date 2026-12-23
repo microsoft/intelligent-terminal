@@ -585,6 +585,8 @@ namespace Microsoft::Console::Render::Atlas
         i32 scrollOffsetX = 0;
         // In pixel.
         i16 scrollDeltaY = 0;
+        bool isAlternateBuffer = false;
+        bool refreshBottomGutter = false;
 
         void MarkAllAsDirty() noexcept
         {

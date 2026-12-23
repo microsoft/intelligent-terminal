@@ -53,6 +53,12 @@ TextBuffer& RenderData::GetTextBuffer() const noexcept
     return gci.GetActiveOutputBuffer().GetTextBuffer();
 }
 
+bool RenderData::IsAlternateBuffer() const noexcept
+{
+    const auto& buffer = ServiceLocator::LocateGlobals().getConsoleInformation().GetActiveOutputBuffer();
+    return &buffer != &buffer.GetMainBuffer();
+}
+
 // Routine Description:
 // - Describes which font should be used for presenting text
 // Return Value:

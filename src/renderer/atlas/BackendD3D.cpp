@@ -14,6 +14,7 @@
 #include <shader_ps.h>
 #include <shader_vs.h>
 
+#include "BottomGutter.h"
 #include "BuiltinGlyphs.h"
 #include "dwrite_helpers.h"
 #include "wic.h"
@@ -1069,7 +1070,7 @@ void BackendD3D::_recreateInstanceBuffers(const RenderingPayload& p)
     _instanceBufferCapacity = newCapacity;
 }
 
-void BackendD3D::_drawBackground(const RenderingPayload& p)
+void BackendD3D::_drawBackground(RenderingPayload& p)
 {
     // Not uploading the bitmap halves (!) the GPU load for any given frame on 2023 hardware.
     if (_backgroundBitmapGeneration != p.colorBitmapGenerations[0])
@@ -1077,9 +1078,16 @@ void BackendD3D::_drawBackground(const RenderingPayload& p)
         _uploadBackgroundBitmap(p);
     }
 
+    const auto cells = p.s->viewportCellCount;
+    const auto hasGutter = cells.x && cells.y && cells.y * p.s->font->cellSize.y < p.s->targetSize.y;
+    const auto extend = hasGutter && ShouldExtendBottom(p.backgroundBitmap, p.colorBitmapRowStride, cells.x, cells.y, u32ColorPremultiply(p.s->misc->backgroundColor), p.isAlternateBuffer);
+    // Refresh even when extension turns off, to clear previously presented colors.
+    p.refreshBottomGutter = hasGutter && (p.scrollDeltaY || (p.invalidatedRows.start < cells.y && p.invalidatedRows.end == cells.y));
+
     _appendQuad() = {
         .shadingType = static_cast<u16>(ShadingType::Background),
         .size = p.s->targetSize,
+        .color = extend ? 0xff000000u : 0u,
     };
 }
 
