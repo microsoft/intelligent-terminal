@@ -22,6 +22,7 @@ Describe 'Feature: Autofix detected action routing' -Tag 'Feature' {
         } -Settings @{
             language = 'en-US'
             tabLayout = 'vertical'
+            showAgentBottomBar = $true
             acpAgent = 'custom:autofix-routing-fixture'
             acpCustomCommand = $command
             acpModel = ''

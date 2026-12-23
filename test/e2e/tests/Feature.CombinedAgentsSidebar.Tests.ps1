@@ -1102,6 +1102,7 @@ Describe 'Feature: combined Agents sidebar' -Tag @('Feature', 'CombinedAgentsSid
             language = 'en-US'; tabLayout = 'vertical'; tabLayoutVerticalWidth = 320
             startupActions = ''; firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'
             agentPanePrewarmEnabled = $true
+            showAgentBottomBar = $true
             sidebarSessionAutoDiscoveryEnabled = $true
             acpAgent = 'custom:combined-sidebar-fixture'; acpCustomCommand = $command; acpModel = ''
             autoFixEnabled = $false; actions = @(); keybindings = @(foreach ($number in 1..9) {

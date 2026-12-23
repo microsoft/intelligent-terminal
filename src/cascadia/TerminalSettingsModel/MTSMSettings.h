@@ -47,7 +47,7 @@ Author(s):
     X(bool, SidebarCollapsed, "sidebarCollapsed", false)                                                                                                                                              \
     X(bool, SidebarShowAgentsOnly, "sidebarShowAgentsOnly", false)                                                                                                                                   \
     X(bool, SidebarSessionAutoDiscoveryEnabled, "sidebarSessionAutoDiscoveryEnabled", false)                                                                                                            \
-    X(bool, SidebarShowRecentAgentSessions, "sidebarShowRecentAgentSessions", true)                                                                                                                   \
+    X(bool, SidebarShowRecentAgentSessions, "sidebarShowRecentAgentSessions", false)                                                                                                                   \
     X(bool, UseAcrylicInTabRow, "useAcrylicInTabRow", true)                                                                                                                                           \
     X(bool, ShowTabsInTitlebar, "showTabsInTitlebar", true)                                                                                                                                           \
     X(bool, InputServiceWarning, "warning.inputService", true)                                                                                                                                        \
@@ -88,6 +88,7 @@ Author(s):
     X(bool, AutoErrorDetectionEnabled, "autoErrorDetectionEnabled", true)                                                                                                                               \
     X(bool, AutoFixEnabled, "autoFixEnabled", false)                                                                                                                                                    \
     X(bool, AgentSessionManagementEnabled, "agentSessionManagementEnabled", true)                                                                                                                       \
+    X(bool, ShowAgentBottomBar, "showAgentBottomBar", false)                                                                                                                                             \
     X(bool, ShowTokenUsageAndCost, "showTokenUsageAndCost", true)                                                                                                                                       \
     X(bool, RenderAgentMarkdown, "renderAgentMarkdown", true)                                                                                                                                           \
     X(hstring, AcpCustomCommand, "acpCustomCommand", L"")                                                                                                                                              \

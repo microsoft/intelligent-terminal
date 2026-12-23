@@ -215,6 +215,7 @@ Describe 'Feature: layout-aware agent history and sidebar hotkeys' -Tag @('Featu
                 actions = @()
                 keybindings = @()
                 'warning.confirmOnClose' = 'never'
+                showAgentBottomBar = $true
                 acpAgent = 'custom:layout-hotkey-fixture'
                 acpCustomCommand = $script:fixtureCommand
                 acpModel = ''

@@ -138,7 +138,10 @@ By default, opening a terminal tab doesn't start an assistant session. Opening t
 | Error detection | **Off**, **Detect errors** (default), or **Detect and fix errors**. Detect errors stays local; Detect and fix errors automatically sends failure context to your agent for suggested fixes. | <kbd>Ctrl+Alt+.</kbd> to analyze an error; `/fix` for manual diagnosis |
 | Sessions | Track running agents and sessions that need your attention. Enabled by default. | <kbd>Ctrl+Shift+/</kbd> or `/sessions` to open agent management |
 | Automatically discover past sessions | Start available agents in the background and periodically update sidebar history. Off by default. Turning it off keeps live sessions and already loaded rows. | `"sidebarSessionAutoDiscoveryEnabled": true` in `settings.json` |
-| Token usage | Show remaining context and session cost when your agent reports them. Enabled by default. | |
+| Preload the AI assistant | Start one hidden assistant per eligible tab. Off by default. | `"agentPanePrewarmEnabled": true` |
+| Show recent agent sessions in the sidebar | Include recent sessions in the vertical sidebar and search. Off by default, independent of automatic discovery. | `"sidebarShowRecentAgentSessions": true` |
+| Show the AI assistant toolbar | Show assistant buttons, error hints and usage below the terminal. Off by default. Assistant, sessions and fix shortcuts still work. | `"showAgentBottomBar": true` |
+| Token usage | Show remaining context and session cost when the toolbar is visible and your agent reports them. Enabled by default. | |
 | Markdown formatting | Format agent replies after streaming stops, including replies loaded from saved history. Enabled by default. | |
 | Automatic approval | Let the agent run with the full permissions its CLI provides. Off by default; availability depends on the agent and organization policy. Terminal action cards still require your confirmation. | |
 | Command palette > Agent CLI | Choose the agent used for command-palette delegation and new interactive delegate tabs. | <kbd>Alt+Shift+/</kbd> to open agent prompt mode; <kbd>Alt+Shift+B</kbd> for a new interactive agent tab |
@@ -177,7 +180,7 @@ to show or hide it. Use the sidebar's display-options menu to filter agent tabs 
 
 - **Tabs** shows your terminal tabs, with display options for details such as working directory, Git branch, and agent status.
 - **Agents only** filters open tabs to agent tabs. Press <kbd>Ctrl+Shift+G</kbd> to toggle this filter.
-- **Search** finds open tabs and recent agent sessions, including items hidden by the current display filters.
+- **Search** finds all open tabs, even when **Agents only** is selected. It includes recent sessions only when **Recent agent sessions** is enabled.
 - **Recent agent sessions** lets you return to supported conversations. Collapse the section to hide its rows without closing agents or deleting sessions.
 
 To return to horizontal tabs, right-click a tab and change the tab layout.
@@ -188,9 +191,9 @@ To return to horizontal tabs, right-click a tab and change the tab layout.
   <img src="./images/intelligent-terminal-status-bar.png" alt="Screenshot of the agent status bar at the bottom of the terminal window">
 </p>
 
-The agent status bar sits at the bottom of the window. On the left are the agent pane toggle (<kbd>Ctrl+Shift+.</kbd>) and the error detection icon (<kbd>Ctrl+Alt+.</kbd>), which lights up when a fixable error is detected.
+Turn on **Settings > Agents > Show the AI assistant toolbar** to display the optional status bar below the terminal. On the left are the agent pane toggle (<kbd>Ctrl+Shift+.</kbd>) and the error detection icon (<kbd>Ctrl+Alt+.</kbd>), which lights up when a fixable error is detected.
 
-In horizontal tab mode, the sessions icon appears at the bottom right and opens agent management (<kbd>Ctrl+Shift+/</kbd>). In sidebar mode, this icon is hidden; use the sidebar's **Recent agent sessions** section instead.
+In horizontal tab mode, the sessions icon appears at the bottom right. Press <kbd>Ctrl+Shift+/</kbd> in either layout to open agent management without changing your sidebar preferences.
 
 The status bar can also display your remaining context and session cost when available; toggle this on or off in **Settings > Agents > Token usage**.
 

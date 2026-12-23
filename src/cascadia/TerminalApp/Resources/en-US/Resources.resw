@@ -306,6 +306,7 @@
   <data name="VerticalTabsHistoryNoMatches" xml:space="preserve">
     <value>No matching agent sessions.</value>
   </data>
+  <data name="VerticalTabsNoMatchingOpenTabs" xml:space="preserve"><value>No matching open tabs.</value></data>
   <data name="VerticalTabsSearchNoMatches.Text" xml:space="preserve">
     <value>No active tabs or agent history matches your search.</value>
     <comment>Empty-state message below the sidebar search box when neither open terminal tabs nor recent AI-agent sessions match the search. Active tabs means currently open tabs, not only the focused tab. Agent history means past AI-agent sessions, not shell command history.</comment>

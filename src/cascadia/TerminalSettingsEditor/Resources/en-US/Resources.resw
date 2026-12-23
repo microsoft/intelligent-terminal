@@ -821,6 +821,10 @@ Alt+Shift+/ enter a prompt; Alt+Shift+B launch without an initial prompt.</value
     <value>Error detection</value>
     <comment>Automation name for the Error detection dropdown in the AI agents settings page.</comment>
   </data>
+  <data name="AIAgents_SidebarShowRecentAgentSessions.Header" xml:space="preserve"><value>Show recent agent sessions in the sidebar</value></data>
+  <data name="AIAgents_SidebarShowRecentAgentSessions.HelpText" xml:space="preserve"><value>Include recent sessions in the vertical tab sidebar and its search results. This does not enable automatic discovery.</value></data>
+  <data name="AIAgents_ShowAgentBottomBar.Header" xml:space="preserve"><value>Show the AI assistant toolbar</value></data>
+  <data name="AIAgents_ShowAgentBottomBar.HelpText" xml:space="preserve"><value>Show assistant controls, error hints and usage below the terminal. Keyboard shortcuts work even when the toolbar is hidden.</value></data>
   <data name="AIAgents_SidebarSessionAutoDiscovery.Header" xml:space="preserve">
     <value>Automatically discover past sessions</value>
     <comment>Toggle for background discovery of AI agent conversations in the sidebar.</comment>

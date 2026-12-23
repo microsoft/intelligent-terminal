@@ -107,6 +107,7 @@ Describe 'Feature: agent pane lifetime ownership' -Tag 'Feature', 'AgentPaneLife
                 acpCustomCommand = $command
                 acpModel = ''
                 agentPanePosition = $panePosition
+                showAgentBottomBar = $true
                 agentPanePrewarmEnabled = $true # Exercise ownership of never-revealed helpers.
                 actions = @(@{ name = 'IT E2E move lifetime tab'; command = @{ action = 'moveTab'; window = 'new' } })
             }

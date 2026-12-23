@@ -97,12 +97,12 @@
             </Grid.Background>
         </Grid>
 
-        <!-- Bottom Bar: window-level AI agent toolbar. Always visible as
-             window chrome, but its state reflects the *active tab*'s agent
+        <!-- Optional window-level AI toolbar. Its state reflects the active tab's agent
              pane (toggle lit when active tab has an AgentPaneContent,
              diagnostics from the active tab's autofix state, etc.).
              The background and top border use the TabViewBackground theme resource. -->
         <Border x:Name="BottomBarRoot"
+                Visibility="Collapsed"
                 Grid.Row="3"
                 Grid.ColumnSpan="2"
                 Background="{ThemeResource TabViewBackground}"

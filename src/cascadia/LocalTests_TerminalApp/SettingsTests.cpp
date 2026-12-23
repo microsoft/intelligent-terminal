@@ -239,13 +239,20 @@ namespace TerminalAppLocalTests
             {
                 const auto reloaded = settings.Copy();
                 reloaded.GlobalSettings().SidebarShowAgentsOnly(agentsOnly);
-                reloaded.GlobalSettings().SidebarShowRecentAgentSessions(!agentsOnly);
                 VERIFY_IS_TRUE(viewModel.TryUpdateSettings(reloaded.GlobalSettings()));
                 VERIFY_ARE_EQUAL(agents, viewModel.AcpAgentList());
                 VERIFY_ARE_EQUAL(models, viewModel.AcpModelList());
                 VERIFY_ARE_EQUAL(model, models.GetAt(0));
                 VERIFY_ARE_EQUAL(0u, preparationChanges);
 
+                viewModel.ShowAgentBottomBar(true);
+                VERIFY_IS_TRUE(reloaded.GlobalSettings().ShowAgentBottomBar());
+                VERIFY_IS_FALSE(settings.GlobalSettings().ShowAgentBottomBar());
+                reloaded.GlobalSettings().ClearShowAgentBottomBar();
+                viewModel.SidebarShowRecentAgentSessions(true);
+                VERIFY_IS_TRUE(reloaded.GlobalSettings().SidebarShowRecentAgentSessions());
+                VERIFY_IS_FALSE(settings.GlobalSettings().SidebarShowRecentAgentSessions());
+                reloaded.GlobalSettings().ClearSidebarShowRecentAgentSessions();
                 viewModel.AgentPanePrewarmEnabled(true);
                 VERIFY_IS_TRUE(reloaded.GlobalSettings().AgentPanePrewarmEnabled());
                 VERIFY_IS_FALSE(settings.GlobalSettings().AgentPanePrewarmEnabled());
@@ -283,6 +290,8 @@ namespace TerminalAppLocalTests
             checkChanged([](const auto& globals) { globals.AcpCustomCommand(L"custom-agent --changed-command"); });
             checkChanged([](const auto& globals) { globals.DelegateAgent(L"claude"); });
             checkChanged([](const auto& globals) { globals.AgentSessionManagementEnabled(false); });
+            checkChanged([](const auto& globals) { globals.ShowAgentBottomBar(true); });
+            checkChanged([](const auto& globals) { globals.SidebarShowRecentAgentSessions(true); });
             checkChanged([](const auto& globals) { globals.AgentPanePrewarmEnabled(true); });
             checkChanged([](const auto& globals) { globals.SidebarSessionAutoDiscoveryEnabled(true); });
             checkChanged([](const auto& globals) {

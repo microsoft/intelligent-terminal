@@ -1886,14 +1886,11 @@ namespace winrt::TerminalApp::implementation
         args.Handled(true);
     }
 
-    void TerminalPage::_HandleOpenAgentSessions(const IInspectable& sender,
+    void TerminalPage::_HandleOpenAgentSessions(const IInspectable& /*sender*/,
                                                 const ActionEventArgs& args)
     {
-        if (_isVerticalLayout)
-        {
-            _HandleToggleSidebarRecentAgentSessions(sender, args);
-            return;
-        }
+        // Opening the session picker must not change a persistent sidebar preference.
+        // ToggleSidebarRecentAgentSessions remains available as a separate action.
 
         OutputDebugStringW(L"[AgentPane] _HandleOpenAgentSessions called\n");
         const auto activeTabPre = _GetFocusedTabImpl();

@@ -9,6 +9,7 @@ Describe 'Feature: session list + view switching + focus/restore' -Tag 'Feature'
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
         $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+            showAgentBottomBar = $true
             acpAgent = 'copilot'
             # This suite tests session management, not permission enforcement.
             # Current Copilot CLI builds cannot submit ACP prompts with Yolo disabled.

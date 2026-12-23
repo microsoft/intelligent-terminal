@@ -26,10 +26,20 @@ function Test-AgentPaneOpen {
     }
 }
 
+function Invoke-ItAgentPaneToggle {
+    param([Parameter(Mandatory)]$App)
+    if (Test-UiElementExists -App $App -Selector AgentToggleButton -TimeoutSec 1) {
+        Invoke-UiElement -App $App -Selector AgentToggleButton -TimeoutSec 8 | Out-Null
+    } else {
+        # Use the owned window's shortcut, never the shell input stream.
+        Send-WtWindowKey -App $App -Vk 0xBE -Ctrl -Shift -RequireForeground | Out-Null
+    }
+}
+
 function Open-AgentPane {
     <#
     .SYNOPSIS
-        Open/restore the agent pane via the bottom-bar AgentToggleButton (UIA), re-invoking
+        Open/restore the agent pane via the toolbar or the window shortcut, retrying
         if it doesn't appear in a slice. Self-verifies the agent pane is shown.
     #>
     [CmdletBinding()] param([Parameter(Mandatory, ValueFromPipeline)]$App, [int]$TimeoutSec = 45)
@@ -41,11 +51,8 @@ function Open-AgentPane {
         $attempt = 0
         do {
             $attempt++
-            # The only reliable open is the UIA toggle button; WT's command-palette
-            # accelerator is not reachable from this harness (send-keys reaches the conpty,
-            # not WT's keybinding handler), so there is no send-keys fallback.
-            try { Invoke-UiElement -App $App -Selector 'AgentToggleButton' -TimeoutSec 8 | Out-Null }
-            catch { Write-ItLog -Level WARN -Message "AgentToggleButton invoke failed (attempt $attempt): $_" }
+            try { Invoke-ItAgentPaneToggle -App $App }
+            catch { Write-ItLog -Level WARN -Message "Assistant toggle failed (attempt $attempt): $_" }
             if (Test-Until -TimeoutSec 12 -IntervalSec 1 -Condition { Test-AgentPaneOpen -App $App }) { return $App }
             # If a stray toggle closed it, the next loop's invoke re-opens it.
         } while ((Get-Date) -lt $deadline)
@@ -58,7 +65,7 @@ function Stop-AgentPane {
     [CmdletBinding()] param([Parameter(Mandatory, ValueFromPipeline)]$App, [int]$TimeoutSec = 15)
     process {
         if (-not (Test-AgentPaneOpen -App $App)) { return $App }
-        Invoke-UiElement -App $App -Selector 'AgentToggleButton' -TimeoutSec 8 | Out-Null
+        Invoke-ItAgentPaneToggle -App $App
         Wait-Until -TimeoutSec $TimeoutSec -Quiet -Because "agent pane to stash" -Condition { -not (Test-AgentPaneOpen -App $App) } | Out-Null
         $App
     }

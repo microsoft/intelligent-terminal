@@ -55,6 +55,8 @@ matching custom command setting.
     "agentPanePosition": "bottom",
     "agentPanePrewarmEnabled": false,
     "sidebarSessionAutoDiscoveryEnabled": false,
+    "sidebarShowRecentAgentSessions": false,
+    "showAgentBottomBar": false,
     "autoErrorDetectionEnabled": true,
     "autoFixEnabled": false,
     "aiIntegration.coordinator.enabled": false,

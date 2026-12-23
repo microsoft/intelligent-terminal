@@ -131,6 +131,7 @@ namespace SettingsModelUnitTests
             "autoFixEnabled",
             "agentSessionManagementEnabled",
             "sidebarSessionAutoDiscoveryEnabled",
+            "showAgentBottomBar",
             "showTokenUsageAndCost",
             "renderAgentMarkdown",
             "agentPanePosition",
@@ -322,7 +323,10 @@ namespace SettingsModelUnitTests
     {
         const auto defaults = implementation::GlobalAppSettings::FromJson(VerifyParseSucceeded(R"({})"));
         VERIFY_IS_FALSE(defaults->SidebarShowAgentsOnly());
-        VERIFY_IS_TRUE(defaults->SidebarShowRecentAgentSessions());
+        VERIFY_IS_FALSE(defaults->SidebarShowRecentAgentSessions());
+        VERIFY_IS_FALSE(defaults->ShowAgentBottomBar());
+        RoundtripTest<implementation::GlobalAppSettings>(R"({"actions": [], "keybindings": [], "showAgentBottomBar": true})");
+        RoundtripTest<implementation::GlobalAppSettings>(R"({"actions": [], "keybindings": [], "showAgentBottomBar": false})");
         VERIFY_IS_FALSE(defaults->ToJson().isMember("sidebarShowAgentsOnly"));
         VERIFY_IS_FALSE(defaults->ToJson().isMember("sidebarShowRecentAgentSessions"));
 
@@ -352,7 +356,7 @@ namespace SettingsModelUnitTests
         const auto settings = implementation::GlobalAppSettings::FromJson(VerifyParseSucceeded("{}"));
         VERIFY_IS_FALSE(settings->SidebarSessionAutoDiscoveryEnabled());
         VERIFY_IS_TRUE(settings->AgentSessionManagementEnabled());
-        VERIFY_IS_TRUE(settings->SidebarShowRecentAgentSessions());
+        VERIFY_IS_FALSE(settings->SidebarShowRecentAgentSessions());
         RoundtripTest<implementation::GlobalAppSettings>(R"({"actions": [], "keybindings": [], "sidebarSessionAutoDiscoveryEnabled": true})");
         RoundtripTest<implementation::GlobalAppSettings>(R"({"actions": [], "keybindings": [], "sidebarSessionAutoDiscoveryEnabled": false})");
     }

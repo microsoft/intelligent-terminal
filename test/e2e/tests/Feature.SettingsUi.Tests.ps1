@@ -24,6 +24,7 @@ Describe 'Feature §1/§6 Settings editor UI (opened via Ctrl+, accelerator)' -T
         $fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpChatAgent.ps1')).Path
         $invocation = "& '$($fixture.Replace("'", "''"))' -LogPath '$((Join-Path $evidence 'fixture.log').Replace("'", "''"))'"
         $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+            showAgentBottomBar = $true
             acpAgent = 'custom:settings-ui-fixture'
             acpCustomCommand = "pwsh -NoProfile -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($invocation)))"
             autoErrorDetectionEnabled = $false
@@ -580,6 +581,7 @@ Describe 'Feature Settings editor language direction' -Tag 'Feature', 'SettingsR
                 firstWindowPreference = 'defaultProfile'
                 minimizeToNotificationArea = $false
                 alwaysShowNotificationIcon = $false
+                showAgentBottomBar = $true
                 showTokenUsageAndCost = $true
                 'aiIntegration.coordinator.enabled' = $false
             } -State @{ featureRolloutId = '{00000000-0000-0000-0000-000000000001}'; sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'; sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true }

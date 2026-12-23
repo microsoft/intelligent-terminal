@@ -23,10 +23,12 @@ Describe 'Feature: optional sidebar session discovery' -Tag 'Feature', 'SidebarS
         $command = 'pwsh -NoProfile -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($invoke))
         $profile = [guid]::NewGuid().ToString('B')
         $script:app = Start-Terminal -Package $package -PassFre $true -State @{
+            featureRolloutId = '{00000000-0000-0000-0000-000000000001}'
+            sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'
             sidebarIntroductionShown = $true; sidebarLayoutMigrationCompleted = $true
         } -Settings @{
             acpAgent = 'custom:pwsh'; acpCustomCommand = $command; acpCustomCommands = @($command)
-            tabLayout = 'vertical'; sidebarShowRecentAgentSessions = $true
+            tabLayout = 'vertical'; sidebarShowRecentAgentSessions = $true; showAgentBottomBar = $true
             agentSessionManagementEnabled = $false; defaultProfile = $profile
             profiles = @{ list = @(@{
                 guid = $profile; name = 'Discovery shell'; commandline = 'pwsh.exe -NoLogo -NoProfile'
@@ -68,9 +70,7 @@ Describe 'Feature: optional sidebar session discovery' -Tag 'Feature', 'SidebarS
 
     It 'Does not launch providers for snapshots; hot toggles preserve the same chat and master' {
         Wait-UiElement -App $script:app -Selector SearchTabsButton -TimeoutSec 15 | Out-Null
-        foreach ($removed in 'HistoryHeaderButton', 'AgentToggleButton', 'SessionToggleButton') {
-            Test-UiElementExists -App $script:app -Selector $removed -TimeoutSec 1 | Should -BeFalse
-        }
+        Wait-UiElement -App $script:app -Selector AgentToggleButton -TimeoutSec 15 | Out-Null
         (Test-Until -TimeoutSec 6 -IntervalSec 0.5 -Condition { Test-Path -LiteralPath $script:log }) |
             Should -BeFalse -Because 'the sidebar alone must not initialize the configured agent'
         Open-AgentPane -App $script:app | Out-Null

@@ -39,6 +39,8 @@
     "agentPanePosition": "bottom",
     "agentPanePrewarmEnabled": false,
     "sidebarSessionAutoDiscoveryEnabled": false,
+    "sidebarShowRecentAgentSessions": false,
+    "showAgentBottomBar": false,
 
     "profiles":
     [

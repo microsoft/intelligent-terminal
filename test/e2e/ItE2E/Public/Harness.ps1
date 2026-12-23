@@ -166,7 +166,7 @@ function Clear-WtConfig {
     $obj = Get-WtSettingsObject -App $App
     if (-not $obj) { Write-ItLog -Level INFO -Message "Clear-WtConfig: no parseable settings.json to clean"; return }
     $agentKeys = @($obj.PSObject.Properties.Name | Where-Object {
-        $_ -in @('renderAgentMarkdown', 'sidebarSessionAutoDiscoveryEnabled') -or $_ -match '^(acp|delegate|agentPane|autoFix|showToken|aiIntegration)'
+        $_ -in @('renderAgentMarkdown', 'sidebarSessionAutoDiscoveryEnabled', 'sidebarShowRecentAgentSessions', 'showAgentBottomBar') -or $_ -match '^(acp|delegate|agentPane|autoFix|showToken|aiIntegration)'
     })
     foreach ($k in $agentKeys) { $obj.PSObject.Properties.Remove($k) }
     ($obj | ConvertTo-Json -Depth 64) | Set-Content -LiteralPath $App.SettingsPath -Encoding utf8

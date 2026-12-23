@@ -18,6 +18,7 @@ Describe 'Feature: Sidebar tab keyboard navigation' -Tag @('Feature', 'SidebarTa
         $startupSettings = @{
             language = 'en-US'
             tabLayout = 'vertical'
+            showAgentBottomBar = $true
             sidebarShowRecentAgentSessions = $false
             actions = @(@{ command = @{ action = 'splitPane'; type = 'snippets'; split = 'right' }; keys = 'ctrl+shift+f11' })
             keybindings = @()

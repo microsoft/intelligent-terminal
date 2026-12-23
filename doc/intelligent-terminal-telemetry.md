@@ -1232,7 +1232,7 @@ AI-specific settings are excluded from inherited `JsonSettingsChanged` and
 | Context | Excluded JSON keys |
 |---|---|
 | `global` agent/model selection | `acpAgent`, `acpModel`, `acpCustomCommand`, `acpCustomCommands`, `delegateAgent`, `delegateModel`, `delegateCustomCommand`, `delegateCustomCommands`, `customModelSelection`, `customModelProviders` |
-| `global` feature configuration | `autoErrorDetectionEnabled`, `autoFixEnabled`, `agentSessionManagementEnabled`, `sidebarSessionAutoDiscoveryEnabled`, `showTokenUsageAndCost`, `renderAgentMarkdown`, `agentPanePosition`, `agentPanePrewarmEnabled`, `agentPane.yoloMode` |
+| `global` feature configuration | `autoErrorDetectionEnabled`, `autoFixEnabled`, `agentSessionManagementEnabled`, `sidebarSessionAutoDiscoveryEnabled`, `showAgentBottomBar`, `showTokenUsageAndCost`, `renderAgentMarkdown`, `agentPanePosition`, `agentPanePrewarmEnabled`, `agentPane.yoloMode` |
 | `global` coordinator | `aiIntegration.coordinator.enabled`, `aiIntegration.coordinator.commandline`, `aiIntegration.coordinator.profile` |
 | `global` legacy confirmation | `aiIntegration.confirmation.readOperations`, `aiIntegration.confirmation.createOperations`, `aiIntegration.confirmation.inputOperations` |
 | `profile` and `profileDefaults` | `agentPaneBackend`, `commandPaletteAgent` |

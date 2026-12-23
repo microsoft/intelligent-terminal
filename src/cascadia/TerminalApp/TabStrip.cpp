@@ -1012,6 +1012,7 @@ namespace winrt::TerminalApp::implementation
         if (recentSessionsChanged)
         {
             _agentFilterTelemetryPending = _sidebarFilters.ShowRecentAgentSessions();
+            _updateSearchVisualState();
         }
         if (queryChanged)
         {
@@ -3853,7 +3854,10 @@ namespace winrt::TerminalApp::implementation
 
     void TabStrip::_updateSearchVisualState()
     {
-        const auto searchLabel = RS_(L"VerticalTabsAgentsSearch/Text");
+        const auto recent = _sidebarFilters.ShowRecentAgentSessions();
+        const auto searchLabel = recent ? RS_(L"VerticalTabsAgentsSearch/Text") :
+                                          RS_(L"VerticalTabsSearchButton/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip");
+        SearchNoResultsText().Text(recent ? RS_(L"VerticalTabsSearchNoMatches/Text") : RS_(L"VerticalTabsNoMatchingOpenTabs"));
         WUX::Automation::AutomationProperties::SetName(
             SearchTextBox(), searchLabel);
         WUX::Automation::AutomationProperties::SetName(
@@ -4184,7 +4188,7 @@ namespace winrt::TerminalApp::implementation
         const std::wstring_view query{ searchQuery.c_str(), searchQuery.size() };
         const auto hasSearchQuery = query.find_first_not_of(L" \t\r\n") != std::wstring_view::npos;
         const auto empty = !_isRailCollapsed && hasSearchQuery &&
-                           _historyItems.Size() == 0 && !HistoryLoading() && HistoryError().empty() &&
+                           (!_sidebarFilters.RecentAgentSessionsVisible() || (_historyItems.Size() == 0 && !HistoryLoading() && HistoryError().empty())) &&
                            std::none_of(_tabItems.begin(), _tabItems.end(), [&](IInspectable const& value) {
                                const auto tab = value.try_as<MUX::Controls::TabViewItem>();
                                if (!tab)

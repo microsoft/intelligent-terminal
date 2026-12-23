@@ -176,6 +176,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         bool HasAgentSessionManagementEnabled() const;
         bool CanConfigureAgentSessionManagement() const;
         PERMANENT_OBSERVABLE_PROJECTED_SETTING(_GlobalSettings, SidebarSessionAutoDiscoveryEnabled);
+        PERMANENT_OBSERVABLE_PROJECTED_SETTING(_GlobalSettings, SidebarShowRecentAgentSessions);
+        PERMANENT_OBSERVABLE_PROJECTED_SETTING(_GlobalSettings, ShowAgentBottomBar);
         PERMANENT_OBSERVABLE_PROJECTED_SETTING(_GlobalSettings, ShowTokenUsageAndCost);
         PERMANENT_OBSERVABLE_PROJECTED_SETTING(_GlobalSettings, RenderAgentMarkdown);
         PERMANENT_OBSERVABLE_PROJECTED_SETTING(_GlobalSettings, AgentPanePrewarmEnabled);

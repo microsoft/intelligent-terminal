@@ -141,6 +141,7 @@ Describe 'Feature Prompt Queue' -Tag 'Feature', 'PromptQueue' -Skip:(-not $scrip
             $command = "pwsh -NoLogo -NoProfile -EncodedCommand $encoded"
             $profileId = "{$([guid]::NewGuid())}"
             $settings = @{
+                showAgentBottomBar = $true
                 acpAgent = 'custom:queue-fixture'
                 acpCustomCommand = $command
                 acpModel = ''

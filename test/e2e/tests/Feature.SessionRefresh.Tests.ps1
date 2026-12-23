@@ -224,6 +224,7 @@ Describe 'Feature: master-owned session refresh' -Tag @('Feature', 'SessionRefre
             acpAgent = $script:provider; acpCustomCommand = $command; acpModel = ''
             customModelSelection = ''; autoFixEnabled = $false
             # History ACP is independent of native CLI hook reconciliation.
+            showAgentBottomBar = $true
             sidebarSessionAutoDiscoveryEnabled = $true
             agentSessionManagementEnabled = $false
         }

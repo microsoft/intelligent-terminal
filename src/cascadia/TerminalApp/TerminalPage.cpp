@@ -542,6 +542,10 @@ namespace winrt::TerminalApp::implementation
         }
 
         _ApplySidebarFilterSettings();
+        if (!firstLoad && _tabRow)
+        {
+            _UpdateBottomBarState();
+        }
 
         // Upon settings update we reload the system settings for scrolling as well.
         // TODO: consider reloading this value periodically.
@@ -679,7 +683,7 @@ namespace winrt::TerminalApp::implementation
         _isVerticalLayout = _tabRow.IsVerticalLayout();
         _isVerticalRailCollapsed = _startupSidebarCollapsed.value_or(_settings.GlobalSettings().SidebarCollapsed());
         // SetSettings captures the runtime baseline before Create applies the layout.
-        _lastAgentRuntimeConfig.sessionsInSidebar = _isVerticalLayout;
+        _lastAgentRuntimeConfig.sessionsInSidebar = _isVerticalLayout && _settings.GlobalSettings().SidebarShowRecentAgentSessions();
 
         _ApplyVerticalLayoutReshape(true);
         if (_isVerticalLayout)
@@ -3157,7 +3161,7 @@ namespace winrt::TerminalApp::implementation
             globals.AgentPaneYoloMode(),
             globals.IsYoloModePolicyLocked(),
             AgentPolicyTelemetry::AutoFixPolicyName(AgentPolicy::GetAutoFixPolicy()),
-            _isVerticalLayout,
+            _isVerticalLayout && globals.SidebarShowRecentAgentSessions(),
             globals.RenderAgentMarkdown(),
             globals.SidebarSessionAutoDiscoveryEnabled(),
         };
@@ -5258,6 +5262,14 @@ namespace winrt::TerminalApp::implementation
     // meaningful target on a non-terminal tab anyway.
     void TerminalPage::_UpdateBottomBarVisibility()
     {
+        if (!_settings || !_settings.GlobalSettings().ShowAgentBottomBar())
+        {
+            if (const auto bar = BottomBarRoot(); bar && bar.Visibility() != Visibility::Collapsed)
+            {
+                bar.Visibility(Visibility::Collapsed);
+            }
+            return;
+        }
         const auto focusedTabImpl = _GetFocusedTabImpl();
         bool isTerminalTab = true;
         if (focusedTabImpl)
@@ -5282,22 +5294,11 @@ namespace winrt::TerminalApp::implementation
         // (Settings, etc.) — the rest of this function only updates
         // agent-state-dependent UI on the bar.
         _UpdateBottomBarVisibility();
-
-        const auto focusedTabImpl = _GetFocusedTabImpl();
-        bool isTerminalTab = true;
-        if (focusedTabImpl)
-        {
-            if (const auto content = focusedTabImpl->GetActiveContent())
-            {
-                const bool isTerm = content.try_as<TerminalApp::TerminalPaneContent>() != nullptr;
-                const bool isAgent = content.try_as<TerminalApp::AgentPaneContent>() != nullptr;
-                isTerminalTab = isTerm || isAgent;
-            }
-        }
-        if (!isTerminalTab)
+        if (!BottomBarRoot() || BottomBarRoot().Visibility() != Visibility::Visible)
         {
             return;
         }
+        const auto focusedTabImpl = _GetFocusedTabImpl();
 
         // Look up the active tab's agent pane state. The pane is
         // window-level chrome, so when there's no AgentPaneContent on the
@@ -7371,15 +7372,11 @@ namespace winrt::TerminalApp::implementation
             searchChord ? KeyChordSerialization::ToString(searchChord) : winrt::hstring{});
         for (const auto& [elementName, action] : {
                  std::pair{ L"AgentsOnlyFilterMenuItem", ShortcutAction::ToggleSidebarAgentsOnly },
-                 std::pair{ L"RecentAgentSessionsFilterMenuItem", ShortcutAction::OpenAgentSessions } })
+                 std::pair{ L"RecentAgentSessionsFilterMenuItem", ShortcutAction::ToggleSidebarRecentAgentSessions } })
         {
             if (const auto item = _tabStrip.FindName(elementName).try_as<WUX::Controls::ToggleMenuFlyoutItem>())
             {
-                auto chord = _GetEffectiveKeyBindingForAction(actionMap, action);
-                if (!chord && action == ShortcutAction::OpenAgentSessions)
-                {
-                    chord = _GetEffectiveKeyBindingForAction(actionMap, ShortcutAction::ToggleSidebarRecentAgentSessions);
-                }
+                const auto chord = _GetEffectiveKeyBindingForAction(actionMap, action);
                 winrt::hstring shortcut;
                 if (chord)
                 {
@@ -7531,6 +7528,10 @@ namespace winrt::TerminalApp::implementation
 
         if (_settings.WriteSettingsToDisk())
         {
+            if (!agentsOnlyChanged)
+            {
+                _EmitAgentRuntimeConfigIfChanged();
+            }
             if (!_applyingSidebarFilters && _isVerticalLayout && _isVerticalRailVisible)
             {
                 const auto oldAgents = agentsOnlyChanged ? previous : globals.SidebarShowAgentsOnly();

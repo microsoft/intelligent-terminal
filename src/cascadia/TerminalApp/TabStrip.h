@@ -42,7 +42,7 @@ namespace winrt::TerminalApp::implementation
         void SearchQuery(winrt::hstring const& value);
         bool HasSearchQuery() const noexcept { return !_searchQuery.empty(); }
         bool AgentsOnlyEffective() const noexcept { return _showAgentsOnly && !HasSearchQuery(); }
-        bool RecentAgentSessionsVisible() const noexcept { return _showRecentAgentSessions || HasSearchQuery(); }
+        bool RecentAgentSessionsVisible() const noexcept { return _showRecentAgentSessions; }
         til::property_changed_event PropertyChanged;
 
     private:

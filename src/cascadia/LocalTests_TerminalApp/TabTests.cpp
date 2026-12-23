@@ -4559,10 +4559,14 @@ namespace TerminalAppLocalTests
     {
         const auto page = _commonSetup();
         TestOnUIThread([&]() {
+            page->_settings.GlobalSettings().ShowAgentBottomBar(true);
+            page->_UpdateBottomBarState();
             page->Width(900);
             page->Height(600);
             page->Measure({ 900, 600 });
             page->Arrange({ 0, 0, 900, 600 });
+            page->UpdateLayout();
+            VERIFY_ARE_EQUAL(Visibility::Visible, page->BottomBarRoot().Visibility());
             VERIFY_IS_TRUE(page->BottomBarRoot().ActualHeight() > 0);
             VERIFY_IS_TRUE(page->_tabContent.ActualHeight() < page->ActualHeight());
             const auto layout = WindowLayout::FromJson(WindowLayout::ToJson(page->GetWindowLayout()));
@@ -7935,10 +7939,10 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(page->_tabSearchActive);
             VERIFY_IS_TRUE(page->_tabStrip.SidebarFilters().ShowAgentsOnly());
             VERIFY_IS_FALSE(page->_tabStrip.SidebarFilters().AgentsOnlyEffective());
-            VERIFY_IS_TRUE(page->_tabStrip.SidebarFilters().RecentAgentSessionsVisible());
-            VERIFY_IS_NOT_NULL(strip->HistorySection());
-            VERIFY_IS_TRUE(page->_historyRefreshTimer.IsEnabled());
-            VERIFY_ARE_EQUAL(generation, page->_historyRequestGeneration);
+            VERIFY_IS_FALSE(page->_tabStrip.SidebarFilters().RecentAgentSessionsVisible());
+            VERIFY_IS_NULL(strip->HistorySection());
+            VERIFY_IS_FALSE(page->_historyRefreshTimer.IsEnabled());
+            VERIFY_IS_TRUE(page->_historyRequestGeneration > generation);
 
             VERIFY_IS_TRUE(terminal.Focus(FocusState::Programmatic));
             page->_tabStrip.HistoryActive(true);
@@ -8031,7 +8035,7 @@ namespace TerminalAppLocalTests
                     const auto verifyValues = [&]() {
                         VERIFY_ARE_EQUAL(!filters.SearchQuery().empty(), filters.HasSearchQuery());
                         VERIFY_ARE_EQUAL(filters.ShowAgentsOnly() && !filters.HasSearchQuery(), filters.AgentsOnlyEffective());
-                        VERIFY_ARE_EQUAL(filters.ShowRecentAgentSessions() || filters.HasSearchQuery(), filters.RecentAgentSessionsVisible());
+                        VERIFY_ARE_EQUAL(filters.ShowRecentAgentSessions(), filters.RecentAgentSessionsVisible());
                     };
                     std::vector<winrt::hstring> notifications;
                     const auto changed = filters.PropertyChanged(winrt::auto_revoke, [&](auto&&, const auto& args) {
@@ -8056,7 +8060,7 @@ namespace TerminalAppLocalTests
                     VERIFY_ARE_EQUAL(agentsOnly, filters.ShowAgentsOnly());
                     VERIFY_ARE_EQUAL(recentSessions, filters.ShowRecentAgentSessions());
                     VERIFY_IS_FALSE(filters.AgentsOnlyEffective());
-                    VERIFY_IS_TRUE(filters.RecentAgentSessionsVisible());
+                    VERIFY_ARE_EQUAL(recentSessions, filters.RecentAgentSessionsVisible());
                     filters.SearchQuery(L"global query");
                     verifyNotifications({});
                     filters.SearchQuery(L"another query");
@@ -8067,7 +8071,7 @@ namespace TerminalAppLocalTests
                     filters.ShowRecentAgentSessions(!recentSessions);
                     verifyNotifications({ L"ShowRecentAgentSessions", L"RecentAgentSessionsVisible" });
                     VERIFY_IS_FALSE(filters.AgentsOnlyEffective());
-                    VERIFY_IS_TRUE(filters.RecentAgentSessionsVisible());
+                    VERIFY_ARE_EQUAL(!recentSessions, filters.RecentAgentSessionsVisible());
                     filters.ShowAgentsOnly(!agentsOnly);
                     filters.ShowRecentAgentSessions(!recentSessions);
                     verifyNotifications({});
@@ -8091,6 +8095,7 @@ namespace TerminalAppLocalTests
             "showTabsInTitlebar": false,
             "tabLayout": "vertical",
             "sidebarShowAgentsOnly": true,
+            "sidebarShowRecentAgentSessions": true,
             "profiles": [{
                 "name": "profile0",
                 "guid": "{6239a42c-1111-49a3-80bd-e8fdd045185c}",
@@ -8098,11 +8103,9 @@ namespace TerminalAppLocalTests
             }]
         })",
                                          {} };
-        const auto connection = winrt::make_self<TestConnection>(
-            winrt::guid{ L"{6239a42c-eeee-49a3-80bd-e8fdd045185c}" },
-            winrt::Microsoft::Terminal::TerminalConnection::ConnectionState::Connected);
+        // x:Bind on the filter flyout is initialized by the loaded page.
         winrt::com_ptr<winrt::TerminalApp::implementation::TerminalPage> page;
-        _initializeTerminalPage(page, settings, *connection);
+        _initializeTerminalPage(page, settings, nullptr);
         const auto uiThreadCleanup = wil::scope_exit([&]() {
             RunOnUIThread([&]() { page = nullptr; });
         });
@@ -8136,7 +8139,7 @@ namespace TerminalAppLocalTests
                     VERIFY_ARE_EQUAL(agentsOnly ? TabStripFilterMode::AgentsOnly : TabStripFilterMode::AllTabs, page->_tabFilterMode);
                     VERIFY_ARE_EQUAL(winrt::hstring{ L"temporary global query" }, filters.SearchQuery());
                     VERIFY_IS_FALSE(filters.AgentsOnlyEffective());
-                    VERIFY_IS_TRUE(filters.RecentAgentSessionsVisible());
+                    VERIFY_ARE_EQUAL(recentSessions, filters.RecentAgentSessionsVisible());
                     VERIFY_ARE_EQUAL(before, til::io::read_file_as_utf8_string_if_exists(settingsPath));
                 }
             }
@@ -8337,14 +8340,17 @@ namespace TerminalAppLocalTests
                 });
                 _waitForContentTransferReviewUI([&]() {
                     page->UpdateLayout();
-                    return strip->HistorySection() != nullptr;
+                    return recentSessions == (strip->HistorySection() != nullptr);
                 });
                 TestOnUIThread([&]() {
                     VERIFY_ARE_EQUAL(agentConnection->SessionId(), agent->GetActivePane()->GetSessionId());
                     VERIFY_IS_TRUE(page->_paneAgentSessions.contains(paneId));
                     VERIFY_IS_TRUE(page->_MatchesTabScope(agent));
-                    VERIFY_IS_NOT_NULL(strip->HistorySection());
-                    VERIFY_IS_TRUE(strip->HistoryHeaderButton().IsExpanded());
+                    VERIFY_ARE_EQUAL(recentSessions, strip->HistorySection() != nullptr);
+                    if (recentSessions)
+                    {
+                        VERIFY_IS_TRUE(strip->HistoryHeaderButton().IsExpanded());
+                    }
                     VERIFY_ARE_EQUAL(Visibility::Visible, page->_tabStrip.ContainerFromIndex(0).as<ListViewItem>().Visibility());
                     VERIFY_ARE_EQUAL(Visibility::Visible, page->_tabStrip.ContainerFromIndex(1).as<ListViewItem>().Visibility());
 
@@ -8507,10 +8513,10 @@ namespace TerminalAppLocalTests
                 VERIFY_ARE_EQUAL(enable, strip->_agentFilterTelemetryPending);
                 VERIFY_ARE_EQUAL(winrt::hstring{ L"retained query" }, filters.SearchQuery());
                 VERIFY_IS_FALSE(filters.AgentsOnlyEffective());
-                VERIFY_IS_TRUE(filters.RecentAgentSessionsVisible());
+                VERIFY_ARE_EQUAL(enable, filters.RecentAgentSessionsVisible());
             }
             ActionEventArgs aliasArgs;
-            page->_HandleOpenAgentSessions(nullptr, aliasArgs);
+            page->_HandleToggleSidebarRecentAgentSessions(nullptr, aliasArgs);
             VERIFY_IS_TRUE(aliasArgs.Handled());
             VERIFY_IS_FALSE(filters.ShowAgentsOnly());
             VERIFY_IS_TRUE(filters.ShowRecentAgentSessions());
@@ -13120,7 +13126,7 @@ namespace TerminalAppLocalTests
             const auto resources = winrt::Windows::ApplicationModel::Resources::Core::ResourceManager::Current()
                                        .MainResourceMap().GetSubtree(L"TerminalApp/Resources");
             VERIFY_ARE_EQUAL(resources.GetValue(L"VerticalTabsSearchBox/PlaceholderText").ValueAsString(), tabsPlaceholder);
-            VERIFY_ARE_EQUAL(resources.GetValue(L"VerticalTabsAgentsSearch/Text").ValueAsString(), tabsSearchName);
+            VERIFY_ARE_EQUAL(resources.GetValue(L"VerticalTabsSearchButton/[using:Windows.UI.Xaml.Controls]ToolTipService/ToolTip").ValueAsString(), tabsSearchName);
             VERIFY_ARE_EQUAL(tabsSearchName, tabsButtonName);
             VERIFY_ARE_EQUAL(tabsSearchName, tabsTooltip);
             const auto header = strip.FindName(L"VerticalTabsHeader").as<TextBlock>();
@@ -13222,9 +13228,10 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(strip.HistoryActive());
             VERIFY_ARE_EQUAL(title, header.Text());
             VERIFY_ARE_EQUAL(tabsPlaceholder, stripImpl->SearchTextBox().PlaceholderText());
-            VERIFY_ARE_EQUAL(tabsSearchName, Automation::AutomationProperties::GetName(stripImpl->SearchTextBox()));
-            VERIFY_ARE_EQUAL(tabsButtonName, Automation::AutomationProperties::GetName(stripImpl->SearchTabsButton()));
-            VERIFY_ARE_EQUAL(tabsTooltip, ToolTipService::GetToolTip(stripImpl->SearchTabsButton()).as<ToolTip>().Content().as<StackPanel>().Children().GetAt(0).as<TextBlock>().Text());
+            const auto combinedLabel = resources.GetValue(L"VerticalTabsAgentsSearch/Text").ValueAsString();
+            VERIFY_ARE_EQUAL(combinedLabel, Automation::AutomationProperties::GetName(stripImpl->SearchTextBox()));
+            VERIFY_ARE_EQUAL(combinedLabel, Automation::AutomationProperties::GetName(stripImpl->SearchTabsButton()));
+            VERIFY_ARE_EQUAL(combinedLabel, ToolTipService::GetToolTip(stripImpl->SearchTabsButton()).as<ToolTip>().Content().as<StackPanel>().Children().GetAt(0).as<TextBlock>().Text());
             VERIFY_ARE_EQUAL(winrt::hstring{ L"power" }, strip.SearchQuery());
             VERIFY_IS_TRUE(stripImpl->SearchTextBox().Focus(FocusState::Programmatic));
             strip.UpdateLayout();
@@ -13433,8 +13440,8 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(winrt::Windows::UI::Xaml::Input::FocusManager::GetFocusedElement(strip.XamlRoot()) == stripImpl->SearchTextBox());
             VERIFY_ARE_EQUAL(Visibility::Collapsed, stripImpl->ItemsList().Visibility());
             VERIFY_ARE_EQUAL(Visibility::Visible, stripImpl->SearchEmptyState().Visibility());
-            VERIFY_IS_TRUE(filters.RecentAgentSessionsVisible());
-            VERIFY_IS_NOT_NULL(stripImpl->HistorySection());
+            VERIFY_IS_FALSE(filters.RecentAgentSessionsVisible());
+            VERIFY_IS_NULL(stripImpl->HistorySection());
             VERIFY_IS_FALSE(recent.IsChecked());
             strip.SearchQuery(L"");
             VERIFY_ARE_EQUAL(Visibility::Visible, stripImpl->ItemsList().Visibility());
@@ -13470,6 +13477,9 @@ namespace TerminalAppLocalTests
             stripImpl->CommitHistorySnapshot({ item });
             for (const auto useAction : { false, true })
             {
+                // Model an outstanding snapshot instead of the unavailable-master
+                // retry interval of an AppContainer with no live WTA.
+                page->_historyRefreshInFlight = true;
                 page->_tabStrip.HistoryActive(true);
                 page->_StartSidebarHistoryRefreshTimer();
                 VERIFY_IS_TRUE(page->_historyRefreshTimer.IsEnabled());
@@ -13479,7 +13489,7 @@ namespace TerminalAppLocalTests
                 if (useAction)
                 {
                     ActionEventArgs args;
-                    page->_HandleOpenAgentSessions(nullptr, args);
+                    page->_HandleToggleSidebarRecentAgentSessions(nullptr, args);
                     VERIFY_IS_TRUE(args.Handled());
                 }
                 else
@@ -13501,9 +13511,15 @@ namespace TerminalAppLocalTests
 
     void TabTests::SessionHistoryFallbackFollowsLayout()
     {
-        const auto page = _commonSetup();
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, false);
+        std::vector<Json::Value> configs;
+        winrt::event_token subscription{};
+        const auto revoke = wil::scope_exit([&]() {
+            RunOnUIThread([&]() { page->ProtocolVtSequenceReceived(subscription); });
+        });
         TestOnUIThread([&]() {
-            std::vector<Json::Value> configs;
+            // _commonSetup assigns _settings directly instead of calling SetSettings.
+            page->_EmitAgentRuntimeConfigIfChanged();
             const auto token = page->ProtocolVtSequenceReceived([&](auto&&, const winrt::hstring& payload) {
                 Json::Value event;
                 Json::CharReaderBuilder reader;
@@ -13516,7 +13532,7 @@ namespace TerminalAppLocalTests
                     configs.push_back(event["params"]);
                 }
             });
-            const auto revoke = wil::scope_exit([&]() { page->ProtocolVtSequenceReceived(token); });
+            subscription = token;
             VERIFY_IS_TRUE(page->_agentRuntimeConfigInitialized);
             VERIFY_IS_FALSE(page->_lastAgentRuntimeConfig.sessionsInSidebar);
 
@@ -13524,13 +13540,19 @@ namespace TerminalAppLocalTests
             page->_tabStrip.HistoryActive(true);
             page->_StartSidebarHistoryRefreshTimer();
             VERIFY_IS_TRUE(!page->_historyRefreshTimer || !page->_historyRefreshTimer.IsEnabled());
-            page->_tabStrip.HistoryActive(false);
+            page->_settings.GlobalSettings().SidebarShowRecentAgentSessions(true);
+            page->_historyRefreshInFlight = true;
+        });
 
-            for (const auto vertical : { true, false, true })
-            {
+        // Let XAML finish reparenting tab items before starting the next change.
+        for (const auto vertical : { true, false, true })
+        {
+            TestOnUIThread([&]() {
                 configs.clear();
                 VERIFY_IS_TRUE(page->_ApplyTabLayout(vertical ? TabLayout::Vertical : TabLayout::Horizontal));
-                page->_CompleteTabLayoutChange(page->_tabLayoutGeneration);
+            });
+            _waitForContentTransferReviewUI([&]() { return !page->_changingTabLayout; });
+            TestOnUIThread([&]() {
                 VERIFY_ARE_EQUAL(vertical, page->_isVerticalLayout);
                 VERIFY_ARE_EQUAL(size_t{ 1 }, configs.size());
                 VERIFY_ARE_EQUAL(vertical, configs[0]["sessions_in_sidebar"].asBool());
@@ -13545,21 +13567,27 @@ namespace TerminalAppLocalTests
                 }
                 else
                 {
-                    VERIFY_IS_FALSE(page->_tabStrip.HistoryActive());
+                    // Changing the layout hides the history, not the saved preference.
+                    VERIFY_IS_TRUE(page->_tabStrip.HistoryActive());
+                    VERIFY_IS_FALSE(page->_AreRecentAgentSessionsVisible());
                     VERIFY_IS_FALSE(page->_historyRefreshTimer.IsEnabled());
                     page->_StartSidebarHistoryRefreshTimer();
                     VERIFY_IS_FALSE(page->_historyRefreshTimer.IsEnabled());
                 }
-            }
-            page->_CloseSidebarHistory(false);
-        });
+            });
+        }
+        TestOnUIThread([&]() { page->_CloseSidebarHistory(false); });
     }
 
     void TabTests::SessionHistoryInitialVerticalLayoutConfig()
     {
         const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
         TestOnUIThread([&]() {
+            page->_EmitAgentRuntimeConfigIfChanged();
             VERIFY_IS_TRUE(page->_agentRuntimeConfigInitialized);
+            VERIFY_IS_FALSE(page->_lastAgentRuntimeConfig.sessionsInSidebar);
+            page->_settings.GlobalSettings().SidebarShowRecentAgentSessions(true);
+            page->_EmitAgentRuntimeConfigIfChanged();
             VERIFY_IS_TRUE(page->_lastAgentRuntimeConfig.sessionsInSidebar);
             bool receivedHorizontalLayout = false;
             const auto token = page->ProtocolVtSequenceReceived([&](auto&&, const winrt::hstring& payload) {
@@ -13790,6 +13818,11 @@ namespace TerminalAppLocalTests
         {
             auto page = _commonSetup(nullptr, nullptr, std::nullopt, vertical);
             TestOnUIThread([&]() {
+                VERIFY_ARE_EQUAL(Visibility::Collapsed, page->BottomBarRoot().Visibility());
+                const auto changed = page->_settings.Copy();
+                changed.GlobalSettings().ShowAgentBottomBar(true);
+                page->SetSettings(changed, false);
+                VERIFY_ARE_EQUAL(Visibility::Visible, page->BottomBarRoot().Visibility());
                 const auto button = page->SessionToggleButton();
                 VERIFY_IS_NOT_NULL(button);
                 VERIFY_ARE_EQUAL(vertical ? Visibility::Collapsed : Visibility::Visible, button.Visibility());
@@ -13817,7 +13850,13 @@ namespace TerminalAppLocalTests
     void TabTests::BottomBarColorsMeetContrastInLightAndDarkThemes()
     {
         ProductionThemeResources productionThemeResources;
-        auto page = _commonSetup();
+        // The sessions icon is only presented in the horizontal layout.
+        auto page = _commonSetup(nullptr, nullptr, std::nullopt, false);
+        TestOnUIThread([&]() {
+            page->_settings.GlobalSettings().ShowAgentBottomBar(true);
+            page->_UpdateBottomBarState();
+            page->UpdateLayout();
+        });
         TestOnUIThread([&]() {
             const auto luminance = [](const winrt::Windows::UI::Color& color) {
                 const auto linearize = [](const uint8_t channel) {
@@ -13858,11 +13897,19 @@ namespace TerminalAppLocalTests
             agentContent.SetSessionsView(false);
             agentContentImpl->ApplyAutofixState(AutofixState::Idle, {}, {}, {}, {}, {});
             page->_UpdateBottomBarState();
+            VERIFY_ARE_EQUAL(Visibility::Collapsed, page->DiagnosticsGroup().Visibility());
 
+            // Collapsed controls do not resolve theme changes until presented.
+            // Measure the actual brushes with both the toolbar and hint visible.
+            agentContentImpl->ApplyAutofixState(AutofixState::Detected, L"test-pane", L"test summary", {}, {}, {});
+            page->_UpdateBottomBarState();
+            page->UpdateLayout();
+            VERIFY_ARE_EQUAL(Visibility::Visible, page->DiagnosticsGroup().Visibility());
             for (const auto theme : { ElementTheme::Light, ElementTheme::Dark })
             {
                 page->RequestedTheme(theme);
                 page->UpdateLayout();
+                page->_UpdateBottomBarState();
                 const auto activeFill = page->AgentToggleButton().Background()
                                             .as<Media::SolidColorBrush>()
                                             .Color();
@@ -13873,8 +13920,6 @@ namespace TerminalAppLocalTests
                 VERIFY_ARE_EQUAL(expectedActiveChannel, activeFill.B);
 
                 agentContent.SetSessionsView(false);
-                agentContentImpl->ApplyAutofixState(AutofixState::Idle, {}, {}, {}, {}, {});
-
                 const auto background = page->BottomBarRoot().Background()
                                             .as<Media::SolidColorBrush>()
                                             .Color();
@@ -13962,6 +14007,7 @@ namespace TerminalAppLocalTests
     {
         auto page = _commonSetup();
         TestOnUIThread([&]() {
+            page->_settings.GlobalSettings().ShowAgentBottomBar(true);
             const auto tab = page->_GetFocusedTabImpl();
             auto agentPane = page->_WrapInAgentPaneContent(page->_MakePane(nullptr, nullptr, nullptr));
             agentPane->IsAgentPane(true);
@@ -18753,11 +18799,11 @@ namespace TerminalAppLocalTests
             VERIFY_ARE_EQUAL(winrt::hstring{ L"history query" }, stripImpl->SearchTextBox().Text());
             page->_CloseSidebarHistory(false);
             VERIFY_IS_FALSE(page->_tabStrip.HistoryActive());
-            VERIFY_ARE_EQUAL(10ULL, page->_historyActivationSerial);
+            VERIFY_IS_TRUE(page->_historyActivationSerial > 10);
             VERIFY_ARE_EQUAL(winrt::hstring{ L"history query" }, page->_tabStrip.SearchQuery());
-            VERIFY_IS_TRUE(page->_tabStrip.SidebarFilters().RecentAgentSessionsVisible());
+            VERIFY_IS_FALSE(page->_tabStrip.SidebarFilters().RecentAgentSessionsVisible());
             VERIFY_IS_FALSE(page->_tabStrip.HistoryActivating());
-            VERIFY_IS_TRUE(page->_CompleteSidebarHistoryActivation(10, true, L""));
+            VERIFY_IS_FALSE(page->_CompleteSidebarHistoryActivation(10, true, L""));
             page->_tabStrip.SearchQuery(L"");
             VERIFY_IS_FALSE(page->_CompleteSidebarHistoryActivation(10, true, L""));
             VERIFY_IS_FALSE(page->_tabStrip.HistoryActive());
@@ -33429,6 +33475,7 @@ namespace TerminalAppLocalTests
                 const auto root = tab->GetRootPane()->GetRootElement();
                 root.Measure({ 800, 600 });
                 root.Arrange({ 0, 0, 800, 600 });
+                root.UpdateLayout();
                 VERIFY_ARE_EQUAL(800.0, root.ActualWidth());
                 VERIFY_ARE_EQUAL(600.0, root.ActualHeight());
 

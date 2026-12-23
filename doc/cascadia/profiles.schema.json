@@ -2730,9 +2730,14 @@
           "description": "Automatically start available agents in the background and refresh their session history for the sidebar. This does not control live session tracking or manual refreshes.",
           "type": "boolean"
         },
+        "showAgentBottomBar": {
+          "default": false,
+          "description": "Show the AI assistant toolbar and diagnostics below terminal tabs. Hiding it does not disable shortcuts or error detection.",
+          "type": "boolean"
+        },
         "sidebarShowRecentAgentSessions": {
-          "default": true,
-          "description": "Whether the sidebar's Recent agent sessions option is checked. Saved automatically when toggled in the sidebar or through an action, and restored when a window opens. A nonempty search temporarily includes recent sessions without changing this preference.",
+          "default": false,
+          "description": "Include recent agent sessions in the vertical sidebar and its search results. This preference is independent of automatic session discovery.",
           "type": "boolean"
         },
         "wordDelimiters": {
