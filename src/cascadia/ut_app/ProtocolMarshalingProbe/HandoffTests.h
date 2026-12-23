@@ -112,13 +112,30 @@ namespace HandoffTests
     }
 }
 
-// Compile the actual listener under API-boundary seams, without linking the
-// WinRT DLL or replacing any listener startup logic with a test implementation.
+// Compile the actual listener under API-boundary seams without linking the
+// WinRT DLL. Registration and rollback still execute production code.
 #define CoRegisterClassObject HandoffTests::RegisterClass
 #define CoRegisterPSClsid HandoffTests::RegisterMapping
 #define CoRevokeClassObject HandoffTests::Revoke
 #include "../../inc/TerminalProtocolProxyRegistration.h"
+
+namespace Microsoft::Terminal::Protocol
+{
+    // Native probes explicitly trust their sibling DLL without changing the
+    // production package/elevation policy for any branding.
+    [[nodiscard]] inline HRESULT LoadHandoffProbeProxyDll(wil::unique_hmodule& module) noexcept
+    try
+    {
+        module.reset();
+        module = details::LoadAndVerifyProxyDll(details::GetExecutableLocalProxyPath());
+        return S_OK;
+    }
+    CATCH_RETURN()
+}
+
+#define LoadAndVerifyLocalProxyDll LoadHandoffProbeProxyDll
 #include "../../TerminalConnection/CTerminalHandoff.cpp"
+#undef LoadAndVerifyLocalProxyDll
 #undef CoRevokeClassObject
 #undef CoRegisterPSClsid
 #undef CoRegisterClassObject
@@ -165,7 +182,7 @@ namespace HandoffTests
     {
         auto initialized = wil::CoInitializeEx(COINIT_MULTITHREADED);
         wil::unique_hmodule module;
-        RETURN_IF_FAILED(Protocol::LoadAndVerifyLocalProxyDll(module));
+        RETURN_IF_FAILED(Protocol::LoadHandoffProbeProxyDll(module));
         RETURN_IF_FAILED(Protocol::RegisterProcessLocalProxyFactory(module));
         const auto cleanup = wil::scope_exit([] { LOG_IF_FAILED(Protocol::UnregisterTerminalProtocolProxy()); });
         result = S_OK;
@@ -227,6 +244,17 @@ namespace HandoffTests
         // A successful listener is process-lifetime; do not uninitialize its
         // STA before this isolated child exits.
         RETURN_IF_FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
+        if constexpr (!Protocol::details::AllowDevelopmentProxy)
+        {
+            UINT32 length = 0;
+            if (GetCurrentPackageFullName(&length, nullptr) == APPMODEL_ERROR_NO_PACKAGE && !Protocol::details::IsProcessElevated())
+            {
+                wil::unique_hmodule module;
+                const auto hr = Protocol::LoadAndVerifyLocalProxyDll(module);
+                RETURN_HR_IF(E_UNEXPECTED, hr != HRESULT_FROM_WIN32(APPMODEL_ERROR_NO_PACKAGE) || module);
+                std::puts("Production trust policy still rejects this unpackaged, non-elevated process");
+            }
+        }
         RETURN_IF_FAILED(CoCreateGuid(&proxyAlias));
         RETURN_IF_FAILED(CoCreateGuid(&listenerAlias));
         enabled = true;
@@ -284,7 +312,7 @@ namespace HandoffTests
         const auto otherCleanup = wil::scope_exit([&] { LOG_IF_FAILED(other.Unregister()); });
         if (rollback || revokeRetry)
         {
-            RETURN_IF_FAILED(Protocol::LoadAndVerifyLocalProxyDll(module));
+            RETURN_IF_FAILED(Protocol::LoadHandoffProbeProxyDll(module));
             RETURN_IF_FAILED(other.Register(module.get()));
             otherCookie = registrations.back().cookie;
             failListener = true;
