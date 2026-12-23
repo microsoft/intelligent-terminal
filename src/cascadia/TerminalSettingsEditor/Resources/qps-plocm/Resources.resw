@@ -2918,6 +2918,10 @@ Alt+Shift+/ enter a prompt; Alt+Shift+B launch without an initial prompt.</value
     <value>API key missing. Remove and add this provider again.</value>
     <comment>Inline error below a cloud BYOK provider when its saved Windows Credential Manager API key is missing. {Locked="API","BYOK"}</comment>
   </data>
+  <data name="AIAgents_CustomAcpConflict" xml:space="preserve">
+    <value>[!! &#x202E;Duplicate agent ID: &#x202C;{0}&#x202E;. Agent IDs are case-insensitive.&#x202C; !!]</value>
+    <comment>Shown when custom agents share an executable name. {0} is the identifier, not the full command. {Locked="{0}"}</comment>
+  </data>
   <data name="AIAgents_CustomProviderCredentialRemovalFailed" xml:space="preserve">
     <value>Couldn't remove the saved API key from Windows Credential Manager. Remove the Generic Credential named "{0}" manually, then try again.</value>
     <comment>Error shown when Windows Credential Manager fails to delete a saved BYOK provider key. {0} is replaced with the exact Generic Credential target so the user can remove it manually. {Locked="API","BYOK","{0}"}</comment>

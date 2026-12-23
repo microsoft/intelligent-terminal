@@ -4664,6 +4664,33 @@ impl App {
         });
     }
 
+    fn show_agent_failure_setup(
+        &mut self,
+        failure: &crate::protocol::acp::failure::AgentFailure,
+        message: String,
+    ) {
+        use crate::protocol::acp::failure::AgentFailure;
+        let message = match failure {
+            AgentFailure::CustomCatalogReadFailed => t!("setup.option.retry_connection").into_owned(),
+            AgentFailure::CustomSelectionStale => {
+                t!("system.agent_unknown", agent = self.current_agent_id.as_str()).into_owned()
+            }
+            _ => return self.show_connection_failure_setup(message),
+        };
+        self.show_connection_failure_setup(message);
+        if let Some(setup) = self.setup.as_mut() {
+            setup.subtitle = t!(
+                "setup.subtitle.connection_failed",
+                agent = self.current_agent_id.as_str()
+            )
+            .into_owned();
+            setup.options = vec![SetupOption::ChooseAgentSource];
+            if matches!(failure, AgentFailure::CustomCatalogReadFailed) {
+                setup.options.insert(0, SetupOption::RetryConnection);
+            }
+        }
+    }
+
     fn show_connection_failure_setup(&mut self, message: String) {
         let agent_id = if self.current_agent_id.is_empty() {
             "copilot".to_string()

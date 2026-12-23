@@ -277,7 +277,7 @@ pub(crate) struct AgentSpawn {
     pub child: super::process::AgentProcess,
     /// Original first token of `agent_cmd`, before path resolution.
     pub raw_program: String,
-    /// Resolved program path (post `resolve_bare_agent_name`).
+    /// Resolved program path after host executable or shim lookup.
     pub resolved_program: String,
     /// For npx launches, the first `@`-prefixed arg (the adapter
     /// package id, e.g. `@zed-industries/claude-code-acp`).
@@ -324,25 +324,33 @@ fn spawn_host_agent_process(
     environment_policy: ChildEnvironmentPolicy,
     provider_selection: SharedProviderSelection<'_>,
 ) -> Result<AgentSpawn> {
-    let parts = crate::coordinator::split_windows_commandline(agent_cmd);
+    let profile = resolve_spawn_profile(agent_cmd, agent_id);
+    let parts = if crate::agent_registry::is_known_id(profile.id) {
+        crate::coordinator::split_windows_commandline(agent_cmd)
+    } else {
+        split_custom_host_command(agent_cmd)?
+    };
     let (raw_program, args) = parts
         .split_first()
+        .filter(|(program, _)| !program.is_empty())
         .ok_or_else(|| anyhow!("empty agent command"))?;
     let base_path = crate::agent_check::spawn_path()
         .map(std::ffi::OsString::from)
         .or_else(|| std::env::var_os("PATH"));
     let resolution_cwd =
         std::env::current_dir().context("failed to capture agent resolution directory")?;
+    let label = agent_id.unwrap_or(raw_program);
     let (mut cmd, resolved_program) = host_agent_command(
         raw_program,
-        resolve_spawn_profile(agent_cmd, agent_id),
+        profile,
         base_path.as_deref().unwrap_or_default(),
         &resolution_cwd,
-    )?;
+    )
+    .with_context(|| format!("failed to resolve agent '{label}'"))?;
 
-    let is_npx = resolved_program.eq_ignore_ascii_case("npx")
-        || resolved_program.eq_ignore_ascii_case("npx.cmd")
-        || resolved_program.eq_ignore_ascii_case("npx.exe");
+    let is_npx = raw_program.eq_ignore_ascii_case("npx")
+        || raw_program.eq_ignore_ascii_case("npx.cmd")
+        || raw_program.eq_ignore_ascii_case("npx.exe");
     let adapter_package = if is_npx {
         args.iter()
             .find(|a| a.starts_with('@'))
@@ -443,7 +451,7 @@ fn spawn_host_agent_process(
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
     let child = super::process::AgentProcess::spawn(&mut cmd, None)
-        .with_context(|| format!("failed to spawn agent '{}'", agent_id.unwrap_or(raw_program)))?;
+        .with_context(|| format!("failed to spawn agent '{label}'"))?;
 
     Ok(AgentSpawn {
         child,
@@ -453,12 +461,88 @@ fn spawn_host_agent_process(
     })
 }
 
+fn split_custom_host_command(command: &str) -> Result<Vec<String>> {
+    use windows_sys::Win32::{
+        Foundation::LocalFree, Globalization::lstrlenW, UI::Shell::CommandLineToArgvW,
+    };
+
+    // An empty string asks CommandLineToArgvW for the current executable.
+    let command = command.trim_start();
+    anyhow::ensure!(!command.is_empty(), "empty agent command");
+    anyhow::ensure!(!command.contains('\0'), "invalid agent command");
+    let wide: Vec<u16> = command.encode_utf16().chain([0]).collect();
+    let mut count = 0;
+    // SAFETY: wide is NUL-terminated and count is writable. The returned block
+    // contains count NUL-terminated strings, copied before freeing it once.
+    unsafe {
+        let argv = CommandLineToArgvW(wide.as_ptr(), &mut count);
+        if argv.is_null() {
+            return Err(std::io::Error::last_os_error()).context("failed to parse agent command");
+        }
+        let args = std::slice::from_raw_parts(argv, count as usize)
+            .iter()
+            .map(|&arg| String::from_utf16(std::slice::from_raw_parts(arg, lstrlenW(arg) as usize)))
+            .collect::<Result<Vec<_>, _>>();
+        LocalFree(argv.cast());
+        args.context("invalid agent command encoding")
+    }
+}
+
+fn resolve_custom_host_program(
+    program: &str,
+    path: &std::ffi::OsStr,
+    cwd: &Path,
+) -> Result<PathBuf> {
+    let program = Path::new(program);
+    let explicit = program.parent().is_some_and(|p| !p.as_os_str().is_empty());
+    let extensions: &[&str] = match program.extension() {
+        None => &["exe", "cmd", "bat"],
+        Some(ext) if ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat") => &[""],
+        Some(_) => return Ok(program.to_owned()),
+    };
+    // Keep the registry's native-before-shim preference, but pin the match on
+    // the effective PATH before switching to the pane's working directory.
+    for ext in extensions {
+        let name = if ext.is_empty() {
+            program.to_owned()
+        } else {
+            program.with_extension(ext)
+        };
+        if explicit {
+            let candidate = std::path::absolute(cwd.join(name))?;
+            if ext.is_empty() || candidate.is_file() {
+                return Ok(candidate);
+            }
+        } else {
+            for dir in std::env::split_paths(path).filter(|dir| !dir.as_os_str().is_empty()) {
+                let candidate = cwd.join(dir).join(&name);
+                if candidate.is_file() {
+                    return Ok(std::path::absolute(candidate)?);
+                }
+            }
+        }
+    }
+    if program.extension().is_some() {
+        return Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+            .context("custom agent shim not found on PATH");
+    }
+    Ok(program.to_owned())
+}
+
 fn host_agent_command(
     raw_program: &str,
     profile: &crate::agent_registry::AgentProfile,
     path: &std::ffi::OsStr,
     cwd: &Path,
 ) -> Result<(tokio::process::Command, String)> {
+    if !crate::agent_registry::is_known_id(profile.id) {
+        let program = resolve_custom_host_program(raw_program, path, cwd)?;
+        // Rust's batch launcher quotes both the shim path and its arguments.
+        return Ok((
+            tokio::process::Command::new(&program),
+            program.to_string_lossy().into_owned(),
+        ));
+    }
     let pinned_opencode = profile.id == crate::agent_registry::OPENCODE_AGENT_ID
         && raw_program.eq_ignore_ascii_case("opencode");
     let resolved_program = if pinned_opencode {
@@ -825,6 +909,91 @@ mod tests {
     use super::*;
 
     #[test]
+    fn custom_host_argv_fixture() {
+        let mut args = std::env::args().skip_while(|arg| arg != "--");
+        if args.next().is_some() {
+            assert_eq!(
+                args.collect::<Vec<_>>(),
+                ["", r#"say "hello world""#, r"C:\two words\", "end"]
+            );
+            println!("CUSTOM_ARGV_OK");
+        }
+    }
+
+    #[tokio::test]
+    async fn custom_host_preserves_windows_argv_in_child() {
+        use tokio::io::AsyncReadExt;
+        let command = format!(
+            r#"  "{}" --exact protocol::acp::spawn::tests::custom_host_argv_fixture --nocapture -- "" "say \"hello world\"" "C:\two words\\" end"#,
+            std::env::current_exe().unwrap().display()
+        );
+        let mut spawned = spawn_history_agent_process(
+            &command,
+            "custom:argv",
+            &crate::agent_source::AgentSource::Host,
+            SharedProviderSelection::Disabled,
+        )
+        .unwrap();
+        let mut stdout = spawned.child.take_stdout().await.unwrap();
+        let mut output = String::new();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            stdout.read_to_string(&mut output).await.unwrap();
+            assert!(spawned.child.wait().await.unwrap().success(), "{output}");
+        })
+        .await
+        .unwrap();
+        assert!(output.contains("CUSTOM_ARGV_OK"), "{output}");
+    }
+
+    #[tokio::test]
+    async fn custom_host_pins_batch_shims_and_preserves_spaced_arguments() {
+        let root = std::env::current_dir().unwrap();
+        let dir = root.join(format!("custom shim {}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let _cleanup = Fixture(dir.clone());
+        let path = std::env::join_paths([&dir]).unwrap();
+        for ext in ["cmd", "bat"] {
+            let name = format!("agent.{ext}");
+            let shim = dir.join(&name);
+            std::fs::write(&shim, "@echo off\r\necho [%~1][%~2]\r\n").unwrap();
+            let relative = shim.strip_prefix(&root).unwrap();
+            for program in [
+                shim.to_str().unwrap(),
+                relative.to_str().unwrap(),
+                &name,
+                "agent",
+            ] {
+                let (mut command, resolved) = host_agent_command(
+                    program,
+                    resolve_spawn_profile(program, Some("custom:shim")),
+                    &path,
+                    &root,
+                )
+                .unwrap();
+                let output = command.args(["two words", "tail"]).output().await.unwrap();
+                assert!(
+                    output.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                assert_eq!(
+                    String::from_utf8_lossy(&output.stdout).trim(),
+                    "[two words][tail]"
+                );
+                assert_eq!(Path::new(&resolved), shim);
+            }
+            std::fs::remove_file(shim).unwrap();
+        }
+    }
+
+    struct Fixture(PathBuf);
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).unwrap();
+        }
+    }
+
+    #[test]
     fn opencode_host_command_fixture() {
         if std::env::var_os("WTA_OPENCODE_SPAWN_FIXTURE_EXE").is_none() {
             return;
@@ -843,12 +1012,6 @@ mod tests {
 
     #[tokio::test]
     async fn opencode_host_command_runs_the_pinned_shim_with_atomic_arguments() {
-        struct Fixture(PathBuf);
-        impl Drop for Fixture {
-            fn drop(&mut self) {
-                std::fs::remove_dir_all(&self.0).unwrap();
-            }
-        }
         let fixture = Fixture(std::env::temp_dir().join(format!(
             "wta-opencode-spawn-\u{65e5}\u{672c}\u{8a9e}-{}",
             uuid::Uuid::new_v4()
@@ -937,10 +1100,7 @@ mod tests {
                 cwd,
             )
             .unwrap();
-            assert_eq!(
-                resolved,
-                crate::agent_registry::resolve_bare_agent_name(program)
-            );
+            assert_eq!(resolved, program);
         }
     }
 

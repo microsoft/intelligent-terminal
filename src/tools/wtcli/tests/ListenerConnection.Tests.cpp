@@ -71,7 +71,7 @@ namespace NativeMock
         Microsoft::Terminal::Settings::Model::AgentPolicy::SetSnapshotForTest(std::move(policy));
     }
 
-    struct ProfileServer : ITerminalProtocol, ITerminalProtocolNativeAgent
+    struct ProfileServer : ITerminalProtocol, ITerminalProtocolNativeAgent, ITerminalProtocolCustomAcp
     {
         const char* capabilities = R"(["list_profiles"])";
         const char* profiles = R"([{"id":"{5784e726-2a17-4932-bd11-18a387ef9c02}","name":"Copilot","is_default":false,"agent_id":"copilot"}])";
@@ -81,6 +81,13 @@ namespace NativeMock
         unsigned nativeResumeCalls = 0;
         const char* settings = "{}";
         unsigned settingsCalls = 0;
+        unsigned appliedCalls = 0;
+        HRESULT STDMETHODCALLTYPE GetCustomAcpCommands(BSTR* json) override
+        {
+            ++appliedCalls;
+            *json = Bstr(R"({"custom:qwen":"qwen --applied"})");
+            return queryResult;
+        }
 
         HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** object) override
         {
@@ -95,6 +102,12 @@ namespace NativeMock
             {
                 ++nativeInterfaceQueries;
                 *object = static_cast<ITerminalProtocolNativeAgent*>(this);
+                AddRef();
+                return S_OK;
+            }
+            if (iid == __uuidof(ITerminalProtocolCustomAcp))
+            {
+                *object = static_cast<ITerminalProtocolCustomAcp*>(this);
                 AddRef();
                 return S_OK;
             }
@@ -429,8 +442,8 @@ namespace NativeMock
             winrt::uninit_apartment();
             return result;
         };
-        server.settings = R"({/* JSONC */"acpCustomCommands":["QWEN.cmd --acp",null,"qwen --duplicate"],"acpCustomCommand":"qwen --legacy","unrelatedInvalidSetting":42,})";
-        Require(query(true) == 0 && server.settingsCalls == 1 && policyReloads == 1, "catalog projection must use existing raw JSONC read and reload policy");
+        server.settings = "invalid JSON";
+        Require(query(true) == 0 && server.settingsCalls == 0 && server.appliedCalls == 1 && policyReloads == 1, "a rejected disk edit must not replace the applied catalog");
         Json::Value settings;
         settings["acpCustomCommands"].append("QWEN.cmd --acp");
         settings["acpCustomCommands"].append(Json::Value{});
@@ -443,26 +456,21 @@ namespace NativeMock
         settings["acpCustomCommands"].append(std::string{ "bad\0argument", 12 });
         const auto plural = Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
         Require(plural.size() == 1 && plural["custom:qwen"] == "qwen --duplicate", "invalid entries must not hide the last valid command");
-        server.settings = R"({"acpCustomCommands":"kimi acp","acpCustomCommand":null})";
-        Require(query(true) == 0, "SettingsModel scalar-vector and null-string conversion must remain supported");
-        for (const auto invalid : { "[]", R"({"acpCustomCommands":[42]})", R"({"acpCustomCommand":{}})", "invalid JSON" })
-        {
-            server.settings = invalid;
-            Require(query(true) == 1, "invalid catalogs must fail explicitly");
-        }
+        settings["acpCustomCommands"] = "kimi acp";
+        Require(Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings)["custom:kimi"] == "kimi acp", "scalar-vector conversion must remain supported");
         server.settings = R"({"acpCustomCommands":42})";
         const auto reloads = policyReloads;
         Require(query(false) == 0 && policyReloads == reloads, "ordinary get-settings must not project, validate the catalog, or reload policy");
         server.queryResult = E_FAIL;
-        Require(query(true) == 1, "raw settings read failure must not become an empty catalog");
+        Require(query(true) == 1, "applied catalog read failure must not become an empty catalog");
         customPolicyAllowed = false;
         server.settings = "invalid JSON";
-        const auto calls = server.settingsCalls;
-        Require(query(true) == 0 && server.settingsCalls == calls, "confirmed policy block must return empty before reading even invalid settings");
+        const auto calls = server.appliedCalls;
+        Require(query(true) == 0 && server.appliedCalls == calls, "confirmed policy block must return empty before reading settings");
         customPolicyAllowed = true;
         server.queryResult = S_OK;
         server.settings = R"({"acpCustomCommands":["\"C:\\Agents\\QWEN.cmd\" --acp"],"acpCustomCommand":"qwen --legacy"})";
-        Require(query(true) == 0 && server.settingsCalls == calls + 1, "policy unblock must immediately resume the authoritative raw read");
+        Require(query(true) == 0 && server.appliedCalls == calls + 1, "policy unblock must immediately resume the applied read");
         puts("Custom ACP settings projection tests passed.");
     }
 }

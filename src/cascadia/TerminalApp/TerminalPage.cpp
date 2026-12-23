@@ -3140,6 +3140,13 @@ namespace winrt::TerminalApp::implementation
         return ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
     }
 
+    Windows::Foundation::IAsyncOperation<winrt::hstring> TerminalPage::GetProtocolCustomAcpCommands()
+    {
+        auto strong = get_strong();
+        co_await wil::resume_foreground(Dispatcher());
+        co_return winrt::to_hstring(Json::writeString(Json::StreamWriterBuilder{}, _CustomAcpCommands(_settings.GlobalSettings())));
+    }
+
     bool TerminalPage::_IsCurrentCustomAgentOverride(const Tab& tab) const
     {
         const auto commands = _CustomAcpCommands(_settings.GlobalSettings());

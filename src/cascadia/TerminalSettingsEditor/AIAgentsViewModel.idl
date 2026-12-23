@@ -60,6 +60,7 @@ namespace Microsoft.Terminal.Settings.Editor
         Boolean IsAddingCustomAcpAgent { get; };
         Boolean IsAddingCustomDelegateAgent { get; };
         String CustomAcpCommand;
+        String CustomAcpConflict { get; };
         String CustomDelegateCommand;
         void SaveCustomAcpAgent();
         void SaveCustomDelegateAgent();

@@ -3017,6 +3017,10 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>API-nøglen mangler. Fjern og tilføj denne udbyder igen.</value>
     <comment>Inline error below a cloud BYOK provider when its saved Windows Credential Manager API key is missing. {Locked="API","BYOK"}</comment>
   </data>
+  <data name="AIAgents_CustomAcpConflict" xml:space="preserve">
+    <value>Agent-ID'et findes allerede: {0}. Der skelnes ikke mellem store og små bogstaver i agent-ID'er.</value>
+    <comment>Shown when custom agents share an executable name. {0} is the identifier, not the full command. {Locked="{0}"}</comment>
+  </data>
   <data name="AIAgents_CustomProviderCredentialRemovalFailed" xml:space="preserve">
     <value>Den gemte API-nøgle kunne ikke fjernes fra Windows Legitimationsstyring. Fjern manuelt den generiske legitimationsoplysning med navnet "{0}", og prøv igen.</value>
     <comment>Error shown when Windows Credential Manager fails to delete a saved BYOK provider key. {0} is replaced with the exact Generic Credential target so the user can remove it manually. {Locked="API","BYOK","{0}"}</comment>

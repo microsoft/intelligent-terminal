@@ -1419,14 +1419,14 @@ async fn model_scoped_agent_retires_only_after_its_final_helper_unbinds() {
             assert!(bind_helper_to_agent(&state, &agent, helper_a).await);
             assert!(bind_helper_to_agent(&state, &agent, helper_b).await);
             agent.bound_helpers.lock().await.remove(&helper_a);
-            retire_unbound_model_agent(&state, &agent).await;
+            retire_unbound_agent(&state, &agent).await;
             assert!(
                 state.agents.lock().await.contains_key(&key),
                 "one remaining helper must keep the model generation alive"
             );
 
             agent.bound_helpers.lock().await.remove(&helper_b);
-            retire_unbound_model_agent(&state, &agent).await;
+            retire_unbound_agent(&state, &agent).await;
             assert!(
                 !state.agents.lock().await.contains_key(&key),
                 "the final helper disconnect must retire the model generation"
@@ -21445,13 +21445,16 @@ async fn custom_agent_selection_requires_current_host_binding() {
     meta.agent_source = Some("wsl".into());
     assert!(resolve_custom_agent_selection(&state, &meta).await.is_err());
     meta.agent_source = Some("host".into());
+    *channel.response.lock().unwrap() = serde_json::Value::Null;
+    let read_failure = resolve_custom_agent_selection(&state, &meta).await.err().unwrap();
+    assert_eq!(read_failure.data.unwrap()["reason"], "custom_catalog_read_failed");
     for catalog in [
         serde_json::json!({"custom:qwen":"qwen --changed"}),
         serde_json::json!({}),
-        serde_json::Value::Null,
     ] {
         *channel.response.lock().unwrap() = catalog;
-        assert!(resolve_custom_agent_selection(&state, &meta).await.is_err());
+        let stale = resolve_custom_agent_selection(&state, &meta).await.err().unwrap();
+        assert_eq!(stale.data.unwrap()["reason"], "custom_selection_stale");
     }
 }
 
@@ -21464,6 +21467,37 @@ fn custom_listing_agent(command: &str, ids: &[&str]) -> Arc<AgentCli> {
 }
 
 #[tokio::test]
+async fn obsolete_custom_process_retires_only_after_its_last_helper_leaves() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let channel = mutable_custom_acp_channel(serde_json::json!({"custom:qwen":"qwen --a"}));
+            let state = make_state_with_wt(channel.clone());
+            assert!(refresh_custom_agent_catalog(&state).await);
+            let old = custom_listing_agent("qwen --a", &[]);
+            let cell = Arc::new(OnceCell::new());
+            assert!(cell.set(old.clone()).is_ok());
+            state.agents.lock().await.insert(old.cmd_key.clone(), cell);
+            retire_unbound_agent(&state, &old).await;
+            assert!(bind_helper_to_agent(&state, &old, HelperId(42)).await);
+            *channel.response.lock().unwrap() = serde_json::json!({"custom:qwen":"qwen --b"});
+            assert!(refresh_custom_agent_catalog(&state).await);
+            assert!(state.agents.lock().await.contains_key(&old.cmd_key));
+            old.bound_helpers.lock().await.remove(&HelperId(42));
+            retire_unbound_agent(&state, &old).await;
+            assert!(!state.agents.lock().await.contains_key(&old.cmd_key));
+
+            let idle = custom_listing_agent("qwen --b", &[]);
+            let cell = Arc::new(OnceCell::new());
+            assert!(cell.set(idle.clone()).is_ok());
+            state.agents.lock().await.insert(idle.cmd_key.clone(), cell);
+            *channel.response.lock().unwrap() = serde_json::json!({});
+            assert!(refresh_custom_agent_catalog(&state).await);
+            assert!(!state.agents.lock().await.contains_key(&idle.cmd_key));
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn custom_catalog_handover_prunes_old_inventory_and_routes_nonlive_rows_to_current_client() {
     tokio::task::LocalSet::new()
         .run_until(async {
@@ -21471,6 +21505,8 @@ async fn custom_catalog_handover_prunes_old_inventory_and_routes_nonlive_rows_to
             let state = make_state_with_wt(channel.clone());
             assert!(refresh_custom_agent_catalog(&state).await);
             let old = custom_listing_agent("qwen --a", &["obsolete", "live", "pane"]);
+            // The live pane keeps A resident across catalog replacement and removal.
+            old.bound_helpers.lock().await.insert(HelperId(42));
             assert_eq!(refresh_agent_history(&state, &old).await, Some(3));
             let old_epoch = state
                 .custom_agent_commands
@@ -21842,6 +21878,7 @@ async fn custom_catalog_empty_preserves_only_startup_history_and_fences_handover
                 .insert(selected.cmd_key.clone(), cell);
             let route = SessionId::new("live-startup-chat");
             let helper = HelperId(42);
+            assert!(bind_helper_to_agent(&state, &selected, helper).await);
             let (notif_tx, _notif_rx) = mpsc::channel(NOTIF_CHANNEL_CAPACITY);
             state.session_to_helper.lock().await.insert(
                 route.clone(),

@@ -1545,6 +1545,16 @@ Beispielsweise entspricht 'wt -p "Ubuntu" -d C:\' 'wt new-tab -p "Ubuntu" -d C:\
 Für alle verfügbaren Optionen führen Sie 'wt new-tab --help' aus.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>Dieser benutzerdefinierte Agent wurde geändert oder ist nicht verfügbar</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Möchten Sie für diese Registerkarte wieder den Standardagenten verwenden und eine neue Sitzung starten? Die vorherige Unterhaltung wird nicht geladen.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Standardagent wiederherstellen</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>KI-Assistent</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

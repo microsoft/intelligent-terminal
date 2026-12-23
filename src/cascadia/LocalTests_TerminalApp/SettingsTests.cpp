@@ -81,6 +81,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(TestAgentSettingsReloadReusesUnchangedViewModel);
         TEST_METHOD(TestAgentSettingsReloadRejectsAgentConfigurationChanges);
         TEST_METHOD(TestAgentSettingsReloadNormalizesLegacyCommands);
+        TEST_METHOD(CustomAcpCaseCollisionIsReported);
         TEST_METHOD(TestAgentSettingsReloadReconcilesStaleModel);
 
         TEST_METHOD(TestElevateArg);
@@ -206,6 +207,22 @@ namespace TerminalAppLocalTests
         VERIFY_ARE_EQUAL(0u, viewModel.AvailableProfiles().Size());
         VERIFY_IS_NULL(viewModel.SelectedProfile());
         VERIFY_IS_NULL(viewModel.RequestAddSelectedProfileEntry());
+    }
+
+    void SettingsTests::CustomAcpCaseCollisionIsReported()
+    {
+        VERIFY_SUCCEEDED(RunOnUIThread([&]() {
+            const CascadiaSettings settings{ LR"({"acpAgent":"custom:QWEN","acpCustomCommands":["QWEN --first","qwen --last"],"profiles":[]})", {} };
+            const auto globals = settings.GlobalSettings();
+            const Editor::AIAgentsViewModel viewModel{ globals };
+            VERIFY_IS_FALSE(viewModel.CustomAcpConflict().empty());
+            VERIFY_ARE_EQUAL(1u, globals.AcpCustomCommands().Size());
+            VERIFY_IS_TRUE(viewModel.CurrentAcpAgent().CustomCommand() == L"qwen --last");
+            viewModel.CustomAcpCommand(L"Qwen --new");
+            viewModel.SaveCustomAcpAgent();
+            VERIFY_IS_FALSE(viewModel.CustomAcpConflict().empty());
+            VERIFY_IS_TRUE(globals.AcpCustomCommands().GetAt(0) == L"qwen --last");
+        }));
     }
 
     void SettingsTests::TestAgentSettingsReloadReusesUnchangedViewModel()

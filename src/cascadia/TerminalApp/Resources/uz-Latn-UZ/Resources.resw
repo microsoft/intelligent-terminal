@@ -465,6 +465,16 @@ Masalan, 'wt -p "Ubuntu" -d C:\' buyrug‘i 'wt new-tab -p "Ubuntu" -d C:\' bila
 Barcha mavjud parametrlarni ko‘rish uchun 'wt new-tab --help' buyrug‘ini bajaring.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>Bu moslashtirilgan agent o‘zgargan yoki mavjud emas</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Bu varaqning standart agentini tiklab, yangi seans boshlaysizmi? Avvalgi suhbat yuklanmaydi.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Standart agentni tiklash</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI yordamchisi</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

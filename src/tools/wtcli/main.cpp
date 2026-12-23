@@ -676,25 +676,20 @@ int wmain(int argc, wchar_t** argv)
         auto server = connect();
         if (!server) return;
         Json::Value settings;
-        const auto hr = CallJson([&](BSTR* j) { return server->GetSettings(j); }, settings);
+        const auto hr = CallJson([&](BSTR* j) -> HRESULT {
+            if (!customAcpCommands)
+            {
+                return server->GetSettings(j);
+            }
+            winrt::com_ptr<ITerminalProtocolCustomAcp> catalog;
+            RETURN_IF_FAILED(server->QueryInterface(__uuidof(ITerminalProtocolCustomAcp), catalog.put_void()));
+            return catalog->GetCustomAcpCommands(j);
+        }, settings);
         if (FAILED(hr))
         {
             fprintf(stderr, "GetSettings failed: 0x%08X\n", static_cast<uint32_t>(hr));
             exitCode = 1;
             return;
-        }
-        if (customAcpCommands)
-        {
-            try
-            {
-                settings = Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
-            }
-            catch (...)
-            {
-                fprintf(stderr, "Custom ACP catalog projection failed: invalid catalog settings\n");
-                exitCode = 1;
-                return;
-            }
         }
         PrintJson(settings);
     });

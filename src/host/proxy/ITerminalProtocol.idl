@@ -17,6 +17,16 @@ import "unknwn.idl";
 // LOAD BEARING (same discipline as ITerminalHandoff): OpenConsoleProxy.dll is a
 // single shared proxy/stub DLL. Never change or reuse the UUIDs below.
 
+// The applied, policy-filtered catalog is independent of the raw settings file.
+[
+    object,
+    uuid(DF4E03F2-E012-43A8-BD2E-728E16BE99BC),
+    pointer_default(unique)
+] interface ITerminalProtocolCustomAcp : IUnknown
+{
+    HRESULT GetCustomAcpCommands([out, retval] BSTR* json);
+};
+
 // Event sink — implemented by the CLIENT (wtcli). The server calls back into
 // this cross-process to push events (each event is a JSON string).
 [

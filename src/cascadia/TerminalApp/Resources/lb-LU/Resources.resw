@@ -373,6 +373,16 @@ Zum Beispill ass 'wt -p "Ubuntu" -d C:\' gläichwäerteg mat 'wt new-tab -p "Ubu
 Fir all disponibel Optiounen ze gesinn, féiert 'wt new-tab --help' aus.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>Dëse personaliséierten Agent huet sech geännert oder ass net disponibel</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Wëllt Dir de Standardagent fir dësen Tab restauréieren an eng nei Sessioun starten? Dat viregt Gespréich gëtt net gelueden.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Standardagent restauréieren</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>KI-Assistent</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

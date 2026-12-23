@@ -2957,6 +2957,10 @@ Alt+Shift+/ 프롬프트 입력; Alt+Shift+B 초기 프롬프트 없이 실행</
     <value>API 키가 없습니다. 이 공급자를 제거한 후 다시 추가하세요.</value>
     <comment>Inline error below a cloud BYOK provider when its saved Windows Credential Manager API key is missing. {Locked="API","BYOK"}</comment>
   </data>
+  <data name="AIAgents_CustomAcpConflict" xml:space="preserve">
+    <value>중복된 에이전트 ID: {0}. 에이전트 ID는 대/소문자를 구분하지 않습니다.</value>
+    <comment>Shown when custom agents share an executable name. {0} is the identifier, not the full command. {Locked="{0}"}</comment>
+  </data>
   <data name="AIAgents_CustomProviderCredentialRemovalFailed" xml:space="preserve">
     <value>Windows 자격 증명 관리자에서 저장된 API 키를 제거할 수 없습니다. "{0}"이라는 일반 자격 증명을 수동으로 제거한 후 다시 시도하세요.</value>
     <comment>Error shown when Windows Credential Manager fails to delete a saved BYOK provider key. {0} is replaced with the exact Generic Credential target so the user can remove it manually. {Locked="API","BYOK","{0}"}</comment>

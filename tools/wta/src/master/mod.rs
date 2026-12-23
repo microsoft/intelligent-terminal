@@ -5807,8 +5807,12 @@ async fn resolve_custom_agent_selection(
     meta: &crate::session_registry::WtaMeta,
 ) -> acp::Result<ResolvedAgentSelection> {
     let unavailable = || {
-        acp::Error::invalid_params()
-            .data("Custom agent unavailable or changed; reload settings and retry")
+        acp::Error::invalid_params().data(serde_json::json!({
+            "reason": "custom_selection_stale", "agent_id": meta.agent_id
+        }))
+    };
+    let read_failed = || {
+        acp::Error::internal_error().data(serde_json::json!({"reason":"custom_catalog_read_failed"}))
     };
     let id = meta
         .agent_id
@@ -5821,16 +5825,16 @@ async fn resolve_custom_agent_selection(
     {
         return Err(unavailable());
     }
-    let wt = state.wt.as_ref().ok_or_else(unavailable)?;
+    let wt = state.wt.as_ref().ok_or_else(read_failed)?;
     let raw = tokio::time::timeout(
         HISTORY_REFRESH_INTERVAL,
         wt.request("get_custom_acp_commands", serde_json::Value::Null),
     )
     .await
-    .map_err(|_| unavailable())?
-    .map_err(|_| unavailable())?;
+    .map_err(|_| read_failed())?
+    .map_err(|_| read_failed())?;
     let command = config::parse_custom_acp_agent_catalog(&raw)
-        .map_err(|_| unavailable())?
+        .map_err(|_| read_failed())?
         .remove(id)
         .ok_or_else(unavailable)?;
     if meta.custom_agent_fingerprint.as_deref()
@@ -7124,7 +7128,7 @@ async fn serve_helper(
 
     let cleanup = cleanup_disconnected_helper(&handler).await;
     if let Some(agent) = handler.agent.get() {
-        retire_unbound_model_agent(&state, agent).await;
+        retire_unbound_agent(&state, agent).await;
     }
 
     tracing::info!(
@@ -7139,9 +7143,20 @@ async fn serve_helper(
     result
 }
 
-async fn retire_unbound_model_agent(state: &MasterStateInner, agent: &Arc<AgentCli>) {
+async fn retire_unbound_agent(state: &MasterStateInner, agent: &Arc<AgentCli>) {
     if !agent.cmd_key.starts_with("model:") {
-        return;
+        if !uses_custom_acp_catalog(agent) {
+            return;
+        }
+        let catalog = state.custom_agent_commands.lock().await;
+        if !catalog.known
+            || catalog
+                .bindings
+                .get(&agent.resolved_agent_id.to_ascii_lowercase())
+                .is_some_and(|binding| matches_history_command(agent, &binding.command))
+        {
+            return;
+        }
     }
 
     let removed = {
@@ -7160,7 +7175,7 @@ async fn retire_unbound_model_agent(state: &MasterStateInner, agent: &Arc<AgentC
         tracing::info!(
             target: "master",
             agent = %agent.cmd_key,
-            "retiring unbound model-specific agent CLI"
+            "retiring unbound model-specific or obsolete custom agent CLI"
         );
         agent.conn.shutdown();
     }
@@ -8783,6 +8798,7 @@ async fn refresh_custom_agent_catalog(state: &MasterStateInner) -> bool {
                 .into_iter()
                 .filter(|agent| uses_custom_acp_catalog(agent))
             {
+                retire_unbound_agent(state, &agent).await;
                 let gate = Arc::clone(&agent.history_refresh.gate);
                 let obsolete_epochs = obsolete_epochs.clone();
                 tokio::spawn(async move {

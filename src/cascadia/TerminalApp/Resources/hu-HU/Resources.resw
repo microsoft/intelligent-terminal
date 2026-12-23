@@ -487,6 +487,16 @@ Például a 'wt -p "Ubuntu" -d C:\' megfelel a következőnek: 'wt new-tab -p "U
 Az összes elérhető kapcsolóhoz futtassa a 'wt new-tab --help' parancsot.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>Ez az egyéni ügynök megváltozott vagy nem érhető el</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Visszaállítja a lap alapértelmezett ügynökét, és új munkamenetet indít? A korábbi beszélgetés nem töltődik be.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Alapértelmezett ügynök visszaállítása</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI-asszisztens</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

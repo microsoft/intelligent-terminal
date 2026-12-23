@@ -372,6 +372,16 @@ Byvoorbeeld, 'wt -p "Ubuntu" -d C:\' is gelykstaande aan 'wt new-tab -p "Ubuntu"
 Vir alle beskikbare opsies, voer 'wt new-tab --help' uit.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>Hierdie pasgemaakte agent het verander of is nie beskikbaar nie</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Wil jy die verstekagent vir hierdie oortjie herstel en ’n nuwe sessie begin? Die vorige gesprek sal nie gelaai word nie.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Herstel verstekagent</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>KI-assistent</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

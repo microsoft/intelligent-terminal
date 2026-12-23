@@ -1575,6 +1575,16 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
 사용 가능한 모든 옵션에 대해 'wt new-tab --help'를 실행합니다.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>이 사용자 지정 에이전트가 변경되었거나 사용할 수 없습니다</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>이 탭의 기본 에이전트로 돌아가 새 세션을 시작하시겠습니까? 이전 대화는 불러오지 않습니다.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>기본 에이전트로 돌아가기</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI 어시스턴트</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

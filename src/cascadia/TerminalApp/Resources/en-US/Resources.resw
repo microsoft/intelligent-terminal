@@ -1683,6 +1683,7 @@ For all available options, run 'wt new-tab --help'.</value>
   </data>
   <data name="AgentPane_ResetCustom" xml:space="preserve">
     <value>Reset this tab</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
   </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI assistant</value>

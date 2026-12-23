@@ -487,6 +487,16 @@ Na primjer, 'wt -p "Ubuntu" -d C:\' isto je što i 'wt new-tab -p "Ubuntu" -d C:
 Za sve dostupne mogućnosti pokrenite 'wt new-tab --help'.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>Ovaj prilagođeni agent je promijenjen ili nije dostupan</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Želite li vratiti zadanog agenta za ovu karticu i pokrenuti novu sesiju? Prethodni razgovor neće se učitati.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Vrati zadanog agenta</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI pomoćnik</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

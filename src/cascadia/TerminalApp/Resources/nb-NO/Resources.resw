@@ -486,6 +486,16 @@ For eksempel tilsvarer 'wt -p "Ubuntu" -d C:\' kommandoen 'wt new-tab -p "Ubuntu
 Kjør 'wt new-tab --help' for å se alle tilgjengelige alternativer.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>Denne egendefinerte agenten er endret eller utilgjengelig</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Vil du gjenopprette standardagenten for denne fanen og starte en ny økt? Den forrige samtalen lastes ikke inn.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Gjenopprett standardagenten</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI-assistent</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

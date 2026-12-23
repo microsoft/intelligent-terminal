@@ -2073,7 +2073,7 @@ impl App {
                             .as_ref()
                             .is_some_and(|setup| setup.phase == SetupPhase::Reconnecting)
                     {
-                        self.show_connection_failure_setup(message);
+                        self.show_agent_failure_setup(&failure, message);
                         return;
                     }
                     if !session_survives {
@@ -2147,7 +2147,7 @@ impl App {
                     );
                     return;
                 }
-                self.show_connection_failure_setup(message);
+                self.show_agent_failure_setup(&failure, message);
             }
             AppEvent::MasterDisconnected => {
                 let agent_rebind_pending = matches!(

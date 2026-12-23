@@ -42,6 +42,8 @@ impl HandshakeStage {
 /// `message` / `detail` payloads are carried only for display and logging.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentFailure {
+    CustomCatalogReadFailed,
+    CustomSelectionStale,
     Startup(crate::agent_lifecycle::StartupFailure),
     /// The agent needs sign-in (`ErrorCode::AuthRequired` / -32000, or the
     /// transitional non-compliant-auth shim). Routes to the sign-in screen.
@@ -78,6 +80,11 @@ pub enum AgentFailure {
 
 impl AgentFailure {
     pub(crate) fn from_initialize_error(error: &acp::Error) -> Self {
+        match error.data.as_ref().and_then(|data| data["reason"].as_str()) {
+            Some("custom_catalog_read_failed") => return Self::CustomCatalogReadFailed,
+            Some("custom_selection_stale") => return Self::CustomSelectionStale,
+            _ => {}
+        }
         if let Some(failure) = error
             .data
             .as_ref()
@@ -148,6 +155,8 @@ impl AgentFailure {
     pub fn class(&self) -> &'static str {
         match self {
             AgentFailure::Startup(_) => "startup_failed",
+            AgentFailure::CustomCatalogReadFailed => "custom_catalog_read_failed",
+            AgentFailure::CustomSelectionStale => "custom_selection_stale",
             AgentFailure::AuthRequired { .. } => "auth_required",
             AgentFailure::HandshakeFailed { .. } => "handshake_failed",
             AgentFailure::ResourceGone { .. } => "resource_gone",
@@ -161,6 +170,8 @@ impl fmt::Display for AgentFailure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             AgentFailure::Startup(failure) => failure.fmt(f),
+            AgentFailure::CustomCatalogReadFailed => f.write_str("custom agent catalog read failed"),
+            AgentFailure::CustomSelectionStale => f.write_str("custom agent selection changed"),
             AgentFailure::AuthRequired { message } => {
                 write!(f, "authentication required: {message}")
             }

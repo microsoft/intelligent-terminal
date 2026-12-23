@@ -3017,6 +3017,10 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Hiányzó API-kulcs. Távolítsa el, majd adja hozzá újra ezt a szolgáltatót.</value>
     <comment>Inline error below a cloud BYOK provider when its saved Windows Credential Manager API key is missing. {Locked="API","BYOK"}</comment>
   </data>
+  <data name="AIAgents_CustomAcpConflict" xml:space="preserve">
+    <value>Ismétlődő ügynökazonosító: {0}. Az ügynökazonosítókban nem számít a kis- és nagybetűk közötti különbség.</value>
+    <comment>Shown when custom agents share an executable name. {0} is the identifier, not the full command. {Locked="{0}"}</comment>
+  </data>
   <data name="AIAgents_CustomProviderCredentialRemovalFailed" xml:space="preserve">
     <value>Nem sikerült eltávolítani a mentett API-kulcsot a Windows Hitelesítőadat-kezelőből. Kézzel távolítsa el a(z) "{0}" nevű általános hitelesítő adatot, majd próbálja újra.</value>
     <comment>Error shown when Windows Credential Manager fails to delete a saved BYOK provider key. {0} is replaced with the exact Generic Credential target so the user can remove it manually. {Locked="API","BYOK","{0}"}</comment>
