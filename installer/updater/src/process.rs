@@ -1006,102 +1006,6 @@ pub fn assert_external_runtime() -> Result<()> {
     Ok(())
 }
 
-fn refresh_copilot_marketplace(expected: Version) -> Result<()> {
-    // Resolve the current user's production registration anew, never the staged
-    // helper directory, the old parent image or a PATH/app execution alias.
-    let (_, full_name, image) = crate::relaunch::registered_target()?;
-    let installed = package::find_installed(full_name.to_str().ok_or("invalid package name")?)?;
-    start_marketplace_refresh(expected, &installed, &image)
-}
-
-fn start_marketplace_refresh(
-    expected: Version,
-    installed: &Installation,
-    image: &Path,
-) -> Result<()> {
-    if installed.version != expected || !policy::eligible(installed) {
-        return Err("updated production package not registered".into());
-    }
-    let wta = LockedArtifact::open(&image.with_file_name("wta.exe"))?;
-    let application = wide(&wta.path);
-    let directory = wide(wta.path.parent().ok_or("missing package root")?);
-    let mut command = wide("wta.exe hooks refresh-copilot-marketplace");
-    let startup = STARTUPINFOW {
-        cb: size_of::<STARTUPINFOW>() as u32,
-        ..Default::default()
-    };
-    let mut child = PROCESS_INFORMATION::default();
-    // SAFETY: keep the image pinned and all buffers live through creation.
-    // Do not inherit transaction handles or wait for the advisory one-shot.
-    unsafe {
-        CreateProcessW(
-            PCWSTR(application.as_ptr()),
-            Some(PWSTR(command.as_mut_ptr())),
-            None,
-            None,
-            false,
-            CREATE_NO_WINDOW,
-            None,
-            PCWSTR(directory.as_ptr()),
-            &startup,
-            &mut child,
-        )
-        .map_err(|e| e.to_string())?;
-    }
-    drop(owned(child.hThread));
-    drop(owned(child.hProcess));
-    Ok(())
-}
-
-#[cfg(test)]
-mod refresh_tests {
-    use super::*;
-    use std::{env, process::Command, thread, time::Instant};
-
-    #[test]
-    fn only_the_new_production_package_starts_a_nonblocking_refresh() {
-        let version = Version([2, 0, 0, 0]);
-        let mut installed = Installation {
-            name: policy::NAME.into(),
-            publisher: policy::PUBLISHER.into(),
-            family: policy::FAMILY.into(),
-            version,
-            origin: Origin::Store,
-            development: false,
-            app_installer: false,
-        };
-        let root = env::current_exe()
-            .unwrap()
-            .with_file_name(format!("refresh probe {}", std::process::id()));
-        fs::create_dir(&root).unwrap();
-        let image = root.join("wtai.exe");
-        assert!(start_marketplace_refresh(version, &installed, &image).is_err());
-        assert!(Command::new("rustc")
-            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/refresh.rs"))
-            .arg("-o")
-            .arg(root.join("wta.exe"))
-            .status()
-            .unwrap()
-            .success());
-        assert!(start_marketplace_refresh(Version([3, 0, 0, 0]), &installed, &image).is_err());
-        installed.development = true;
-        assert!(start_marketplace_refresh(version, &installed, &image).is_err());
-        installed.development = false;
-        start_marketplace_refresh(version, &installed, &image).unwrap();
-        // The probe cannot finish until the launcher has returned.
-        fs::write(root.join("release"), []).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !root.join("finished").exists() {
-            assert!(Instant::now() < deadline, "refresh probe did not finish");
-            thread::sleep(Duration::from_millis(20));
-        }
-        while fs::remove_dir_all(&root).is_err() {
-            assert!(Instant::now() < deadline, "refresh probe did not exit");
-            thread::sleep(Duration::from_millis(20));
-        }
-    }
-}
-
 fn helper_run() -> Result<()> {
     let args: Vec<_> = std::env::args().collect();
     if args.len() != 3 || args[1] != "--handoff" {
@@ -1229,11 +1133,7 @@ fn helper_run() -> Result<()> {
                 &bundle.path,
                 &mut crate::deployment::WindowsDeployment,
             )
-        }?;
-        // Both manual and automatic updates are complete at this point.
-        // Missing WTA or a failed repair must not affect success or replay.
-        let _ = refresh_copilot_marketplace(Version(data.version));
-        Ok(())
+        }
     };
     if let Some(automatic) = &data.automatic {
         let deploy_allowed = settle_bootstrap(

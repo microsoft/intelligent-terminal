@@ -110,10 +110,6 @@ use serde_json::Value;
 
 mod antigravity;
 mod codex_restore;
-mod copilot_package;
-mod copilot_repoint;
-mod copilot_rpc;
-mod copilot_servicing;
 mod gemini_restore;
 mod opencode;
 mod opencode_restore;
@@ -1332,18 +1328,6 @@ fn acquire_hook_mutation_mutex() -> Result<HookMutationMutex, String> {
     )
 }
 
-fn try_hook_mutation_mutex() -> Option<HookMutationMutex> {
-    wait_for_hook_mutex(HOOK_MUTATION_MUTEX, std::time::Duration::ZERO, &|| true).ok()
-}
-
-pub(crate) fn repair_copilot_marketplace() {
-    copilot_servicing::repair(None);
-}
-
-pub(crate) fn repair_copilot_marketplace_on_startup(cancel: tokio::sync::watch::Receiver<()>) {
-    copilot_servicing::repair(Some(cancel));
-}
-
 fn wait_for_hook_mutex(
     name: &str,
     timeout: std::time::Duration,
@@ -1356,17 +1340,6 @@ fn wait_for_hook_mutex(
     let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
     if handle.is_null() {
         return Err("failed to create the agent hook mutation lock".to_string());
-    }
-    if timeout.is_zero() {
-        let wait = unsafe { WaitForSingleObject(handle, 0) };
-        if wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED {
-            let guard = HookMutationMutex(handle);
-            return active()
-                .then_some(guard)
-                .ok_or_else(|| "agent hook update cancelled".into());
-        }
-        unsafe { windows_sys::Win32::Foundation::CloseHandle(handle) };
-        return Err("could not acquire the agent hook update lock".to_string());
     }
 
     let deadline = std::time::Instant::now() + timeout;
@@ -1772,7 +1745,13 @@ fn install_for_copilot(home: &Path) -> InstallOutcome {
         );
         return InstallOutcome::Skipped;
     }
-    let copilot_dir = copilot_profile(home);
+    // `~/.copilot` may not exist yet on a freshly installed Copilot CLI
+    // that the user hasn't launched. `copilot plugin install` creates
+    // it as needed; we only build the path here for the stale-marketplace
+    // cleanup and `_direct` sweep below (both of which no-op when their
+    // targets are missing — see
+    // `cleanup_stale_copilot_marketplace_noop_when_file_missing`).
+    let copilot_dir = home.join(".copilot");
 
     let bundle_dir = match bundle::resolve_cli_dir(CliKind::Copilot) {
         Some(p) => p,
@@ -1786,39 +1765,41 @@ fn install_for_copilot(home: &Path) -> InstallOutcome {
         }
     };
 
-    let MarketplaceInfo { path, valid } = copilot_marketplace_info_in(&copilot_dir);
-    if let Some(path) = path {
-        if !valid || !paths_equivalent(Path::new(&path), &bundle_dir) {
-            return InstallOutcome::Failed(
-                "Copilot marketplace points to a different source".into(),
-            );
-        }
-    } else {
-        if valid {
-            return InstallOutcome::Failed(
-                "Copilot marketplace points to a different source".into(),
-            );
-        }
-        let bundle_path = bundle_dir.to_string_lossy();
-        if let Err(e) = run_plugin_cli(
-            "copilot",
-            &["plugin", "marketplace", "add", &bundle_path],
-            "copilot_hooks",
-            &[],
-        ) {
-            return InstallOutcome::Failed(format!("copilot plugin marketplace add failed: {e}"));
-        }
-        let registration = copilot_marketplace_info_in(&copilot_dir);
-        if !registration.valid
-            || !registration
-                .path
-                .as_deref()
-                .is_some_and(|path| paths_equivalent(Path::new(path), &bundle_dir))
-        {
-            return InstallOutcome::Failed(
-                "Copilot marketplace source could not be verified".into(),
-            );
-        }
+    // Cleanup (issue #21): pre-staging-refactor wta builds, moved/deleted
+    // worktrees, renamed dev clones, or stale `WTA_HOOKS_BUNDLE_DIR` values
+    // can all leave an `extraKnownMarketplaces["wt-local"]` entry whose
+    // `source.path` no longer matches the bundle we resolved this run.
+    // `copilot plugin marketplace add` is silently a no-op when the entry
+    // already exists, so without this cleanup the stale path persists
+    // forever and the new bundle never registers. Rewrite the path field
+    // in place; Copilot's loader uses whatever string lives there.
+    let settings_path = copilot_dir.join("settings.json");
+    if let Err(e) = cleanup_stale_copilot_marketplace(&settings_path, &bundle_dir) {
+        tracing::warn!(
+            target: "copilot_hooks",
+            err = %e,
+            path = %settings_path.display(),
+            "failed to clean up stale wt-local marketplace entry; non-fatal",
+        );
+    }
+
+    let bundle_path = bundle_dir.to_string_lossy().into_owned();
+    // copilot plugin marketplace add exits 1 with stderr "Marketplace
+    // \"wt-local\" already registered" when re-run — match that
+    // substring (per #17's idempotency probe) to keep startup install
+    // idempotent. copilot plugin install is already exit-0 idempotent.
+    if let Err(e) = run_plugin_cli(
+        "copilot",
+        &["plugin", "marketplace", "add", &bundle_path],
+        "copilot_hooks",
+        &["already registered"],
+    ) {
+        tracing::warn!(
+            target: "copilot_hooks",
+            err = %e,
+            "copilot plugin marketplace add failed; aborting plugin install",
+        );
+        return InstallOutcome::Failed(format!("copilot plugin marketplace add failed: {e}"));
     }
 
     let plugin_ref = format!("{}@{}", PLUGIN_NAME, MARKETPLACE_NAME);
@@ -2033,17 +2014,7 @@ fn status_for(cli: CliKind, home: Option<&Path>) -> CliStatus {
     // back to fs heuristics because the CLI wouldn't answer — read it off
     // disk instead of spawning the CLI a second time.
     if out.plugin_installed && out.installed_version.is_none() {
-        let version = if cli == CliKind::Copilot {
-            home.and_then(|home| {
-                read_installed_copilot_any_in(&copilot_profile(home))
-                    .ok()
-                    .flatten()?
-                    .version
-            })
-        } else {
-            installed_version_from_disk(cli, home)
-        };
-        out.installed_version = version.map(|v| v.to_string());
+        out.installed_version = installed_version_from_disk(cli, home).map(|v| v.to_string());
     }
     out
 }
@@ -2061,12 +2032,7 @@ fn status_for(cli: CliKind, home: Option<&Path>) -> CliStatus {
 fn installed_version_from_disk(cli: CliKind, home: Option<&Path>) -> Option<Version> {
     let home = home?;
     match cli {
-        CliKind::Copilot => {
-            read_installed_copilot_any_in(&home.join(".copilot"))
-                .ok()
-                .flatten()?
-                .version
-        }
+        CliKind::Copilot => read_installed_copilot_any(home).ok().flatten()?.version,
         CliKind::Gemini => read_installed_gemini(home).ok().flatten()?.version,
         CliKind::OpenCode => read_installed_opencode(home).ok().flatten()?.version,
         CliKind::Antigravity => antigravity::installed(home).ok().flatten()?.version,
@@ -2089,11 +2055,11 @@ fn installed_version_from_disk(cli: CliKind, home: Option<&Path>) -> Option<Vers
 ///
 /// `None` when the registration doesn't resolve to a readable manifest, so a
 /// pruned directory falls through to the copied record rather than masking it.
-fn read_live_copilot(profile: &Path) -> Option<InstalledInfo> {
-    let (dir, version) = copilot_live_registration(copilot_marketplace_info_in(profile))?;
+fn read_live_copilot(home: &Path) -> Option<InstalledInfo> {
+    let (dir, version) = copilot_live_registration(copilot_marketplace_info(home))?;
     Some(InstalledInfo {
         version: Some(version),
-        enabled: copilot_plugin_enabled(profile),
+        enabled: copilot_plugin_enabled(home),
         loads_live: true,
         registered_source: Some(dir),
         gemini_source: None,
@@ -2120,8 +2086,8 @@ fn copilot_live_registration(info: MarketplaceInfo) -> Option<(PathBuf, Version)
 /// CLI that stops writing it, not a claim that the key is normally absent:
 /// [`read_stale_live_copilot`] relies on the entry to tell an install from a
 /// marketplace that was only ever registered.
-fn copilot_plugin_enabled(profile: &Path) -> bool {
-    let path = profile.join("settings.json");
+fn copilot_plugin_enabled(home: &Path) -> bool {
+    let path = home.join(".copilot").join("settings.json");
     let Ok(text) = fs::read_to_string(&path) else {
         return true;
     };
@@ -2184,7 +2150,6 @@ fn locate_binary(cli: CliKind) -> (bool, Option<String>) {
 }
 
 fn copilot_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) -> CliStatus {
-    let profile = home.map(copilot_profile);
     let mut out = CliStatus {
         name: CliKind::Copilot.name(),
         binary_on_path: on_path,
@@ -2201,7 +2166,7 @@ fn copilot_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) 
     if !on_path {
         // CLI not present — fall back to fs check so we still report
         // install state from a prior run.
-        copilot_fs_fallback(&mut out, profile.as_deref());
+        copilot_fs_fallback(&mut out, home);
         populate_marketplace_path(&mut out, CliKind::Copilot, home);
         return out;
     }
@@ -2236,16 +2201,16 @@ fn copilot_status(on_path: bool, bin_path: Option<String>, home: Option<&Path>) 
     if let (Some(p), Some(m)) = (plugin_presence, mkt_ok) {
         out.apply_presence(p, m);
     } else {
-        copilot_fs_fallback(&mut out, profile.as_deref());
+        copilot_fs_fallback(&mut out, home);
     }
 
     populate_marketplace_path(&mut out, CliKind::Copilot, home);
     out
 }
 
-fn copilot_fs_fallback(out: &mut CliStatus, profile: Option<&Path>) {
+fn copilot_fs_fallback(out: &mut CliStatus, home: Option<&Path>) {
     out.detection_fallback = Some("fs");
-    let Some(profile) = profile else { return };
+    let Some(home) = home else { return };
 
     // Source of truth is `~/.copilot/config.json`. The
     // `installed-plugins/<marketplace>/<plugin>/` directory may exist
@@ -2254,7 +2219,7 @@ fn copilot_fs_fallback(out: &mut CliStatus, profile: Option<&Path>) {
     // JSON (Copilot writes JSONC with leading `//` banner comments —
     // strip those before handing to serde_json) and look for our
     // entry.
-    let config_path = profile.join("config.json");
+    let config_path = home.join(".copilot").join("config.json");
     if let Ok(text) = fs::read_to_string(&config_path) {
         let stripped = strip_jsonc_line_comments(&text);
         if let Ok(v) = serde_json::from_str::<Value>(&stripped) {
@@ -2271,7 +2236,10 @@ fn copilot_fs_fallback(out: &mut CliStatus, profile: Option<&Path>) {
     // marketplace folder exists. Not as accurate as the JSON path,
     // but better than reporting a clean "not installed" when the
     // config file is unreadable.
-    let marketplace_dir = profile.join("installed-plugins").join(MARKETPLACE_NAME);
+    let marketplace_dir = home
+        .join(".copilot")
+        .join("installed-plugins")
+        .join(MARKETPLACE_NAME);
     let any = marketplace_dir.is_dir();
     out.plugin_installed = any;
     out.plugin_enabled = any;
@@ -2565,7 +2533,7 @@ fn populate_marketplace_path(out: &mut CliStatus, cli: CliKind, home: Option<&Pa
     }
     let Some(home) = home else { return };
     let info = match cli {
-        CliKind::Copilot => copilot_marketplace_info_in(&copilot_profile(home)),
+        CliKind::Copilot => copilot_marketplace_info(home),
         CliKind::Claude => claude_marketplace_info(home),
         CliKind::Gemini => gemini_marketplace_info(home),
         CliKind::Codex => codex_marketplace_info(home),
@@ -2585,13 +2553,8 @@ fn populate_marketplace_path(out: &mut CliStatus, cli: CliKind, home: Option<&Pa
 /// Read `~/.copilot/settings.json` and locate the `wt-local` entry under
 /// `extraKnownMarketplaces`. Settings.json is JSONC-tolerant in older
 /// Copilot builds, so strip `//` line comments before parsing.
-#[cfg(test)]
 fn copilot_marketplace_info(home: &Path) -> MarketplaceInfo {
-    copilot_marketplace_info_in(&home.join(".copilot"))
-}
-
-fn copilot_marketplace_info_in(profile: &Path) -> MarketplaceInfo {
-    let settings_path = profile.join("settings.json");
+    let settings_path = home.join(".copilot").join("settings.json");
     let Ok(text) = fs::read_to_string(&settings_path) else {
         return MarketplaceInfo::default();
     };
@@ -2600,12 +2563,6 @@ fn copilot_marketplace_info_in(profile: &Path) -> MarketplaceInfo {
         return MarketplaceInfo::default();
     };
     copilot_marketplace_from_settings(&v)
-}
-
-fn copilot_profile(home: &Path) -> PathBuf {
-    std::env::var_os("COPILOT_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".copilot"))
 }
 
 fn copilot_marketplace_from_settings(settings: &Value) -> MarketplaceInfo {
@@ -4055,6 +4012,129 @@ fn entry_is_wta_tagged(entry: &Value) -> bool {
     false
 }
 
+// ---------------------------------------------------------------------------
+// Copilot stale-marketplace cleanup (issue #21)
+// ---------------------------------------------------------------------------
+
+/// Rewrite a stale `extraKnownMarketplaces["wt-local"].source.path` in
+/// `~/.copilot/settings.json` so it points at the bundle we resolved on
+/// this run. Idempotent and best-effort: no-op when the file is missing,
+/// the entry is absent, the path already matches, or the JSON is
+/// malformed.
+///
+/// Why this exists
+/// ===============
+///
+/// `copilot plugin marketplace add wt-local <path>` is silently a no-op
+/// when an entry named `wt-local` already exists; it does **not**
+/// overwrite the `path` field. So if any earlier wta build (or a
+/// since-deleted worktree, or a stale `WTA_HOOKS_BUNDLE_DIR`) registered
+/// `wt-local` with a now-wrong path, every subsequent `wta install-hooks`
+/// will leave the stale path in place and the new bundle never takes
+/// effect. This function detects the mismatch and rewrites the path in
+/// place. Copilot's loader uses whatever string lives in `source.path`
+/// (per the issue #21 verification), so an in-place rewrite is enough —
+/// no need to spawn `copilot plugin uninstall` + `marketplace remove`.
+///
+/// Scope (issue #21 broadened scope from the verification comment)
+/// ----------------------------------------------------------------
+///
+/// We touch only entries whose `source.source == "directory"` (the local
+/// bundle case). GitHub-source entries and non-`wt-local` user-managed
+/// marketplaces are left alone unconditionally.
+///
+/// Concrete `~/.copilot/settings.json` shape we care about:
+/// ```jsonc
+/// {
+///   "extraKnownMarketplaces": {
+///     "wt-local": {
+///       "source": {
+///         "source": "directory",
+///         "path": "C:\\old\\stale\\path\\copilot"
+///       }
+///     }
+///   }
+/// }
+/// ```
+fn cleanup_stale_copilot_marketplace(
+    settings_path: &Path,
+    expected_source: &Path,
+) -> std::io::Result<()> {
+    let text = match fs::read_to_string(settings_path) {
+        Ok(t) if !t.trim().is_empty() => t,
+        Ok(_) => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+
+    let mut settings: Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::warn!(
+                target: "copilot_hooks",
+                err = %e,
+                path = %settings_path.display(),
+                "settings.json malformed; leaving untouched",
+            );
+            return Ok(());
+        }
+    };
+
+    let expected_str = expected_source.to_string_lossy().into_owned();
+    let old_path: String;
+
+    {
+        let Some(root) = settings.as_object_mut() else {
+            return Ok(());
+        };
+        let Some(extra) = root
+            .get_mut("extraKnownMarketplaces")
+            .and_then(|v| v.as_object_mut())
+        else {
+            return Ok(());
+        };
+        let Some(entry) = extra
+            .get_mut(MARKETPLACE_NAME)
+            .and_then(|v| v.as_object_mut())
+        else {
+            return Ok(());
+        };
+        let Some(source) = entry.get_mut("source").and_then(|v| v.as_object_mut()) else {
+            return Ok(());
+        };
+
+        // Only rewrite local-directory entries; never touch a user-managed
+        // GitHub-sourced wt-local override.
+        if source.get("source").and_then(|v| v.as_str()) != Some("directory") {
+            return Ok(());
+        }
+
+        let current = source
+            .get("path")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        if paths_equivalent(Path::new(&current), expected_source) {
+            return Ok(());
+        }
+
+        source.insert("path".to_string(), Value::String(expected_str.clone()));
+        old_path = current;
+    }
+
+    let serialized = serde_json::to_string_pretty(&settings)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    fs::write(settings_path, serialized)?;
+    tracing::info!(
+        target: "copilot_hooks",
+        path = %settings_path.display(),
+        old = %old_path,
+        new = %expected_str,
+        "rewrote stale wt-local marketplace path",
+    );
+    Ok(())
+}
+
 /// Compare two filesystem paths for equivalence. Trailing path
 /// separators are normalized away, a Windows `\\?\C:` verbatim-disk prefix is
 /// folded to its plain `C:` form, and on Windows the comparison is
@@ -4316,8 +4396,9 @@ fn uninstall_for_codex(home: Option<&Path>) -> CliUninstallResult {
 //   * `gemini extensions update <name>` (verified in google-gemini/gemini-cli
 //     `packages/cli/src/acp/commands/extensions.ts` `UpdateExtensionCommand`)
 //
-// Copilot services packaged live catalogs separately; copied installs may
-// still use `plugin update`. Claude retains its own marketplace handling.
+// Copilot / Claude: re-run the marketplace path cleanup (Copilot already has
+// `cleanup_stale_copilot_marketplace`; Claude needs the analogous
+// `cleanup_stale_claude_marketplace`), then invoke the CLI's `plugin update`.
 //
 // Gemini: peek at `~/.gemini/extensions/wt-agent-hooks/.gemini-extension-install.json`
 // for the recorded `{type, source}`. If `source` is under the current bundle
@@ -4482,20 +4563,15 @@ type InstalledProbe = Result<Option<InstalledInfo>, String>;
 /// version. Preferring the copied record there would report a version the CLI
 /// stopped loading — the same wrong answer as the `v?` this replaced, only
 /// harder to notice because it looks like a real number.
-#[cfg(test)]
 fn read_installed_copilot_any(home: &Path) -> InstalledProbe {
-    read_installed_copilot_any_in(&home.join(".copilot"))
-}
-
-fn read_installed_copilot_any_in(profile: &Path) -> InstalledProbe {
-    if let Some(live) = read_live_copilot(profile) {
+    if let Some(live) = read_live_copilot(home) {
         return Ok(Some(live));
     }
-    let copied = read_installed_copilot_in(profile)?;
+    let copied = read_installed_copilot(home)?;
     if copied.is_some() {
         return Ok(copied);
     }
-    Ok(read_stale_live_copilot(profile))
+    Ok(read_stale_live_copilot(home))
 }
 
 /// A `wt-local` registration that no longer resolves to a readable plugin
@@ -4516,9 +4592,9 @@ fn read_installed_copilot_any_in(profile: &Path) -> InstalledProbe {
 /// The `enabledPlugins` entry is required: a marketplace registered but never
 /// installed from is genuinely not installed, and treating it otherwise would
 /// send `upgrade_copilot` after a plugin that was never there.
-fn read_stale_live_copilot(profile: &Path) -> Option<InstalledInfo> {
-    let enabled = copilot_enabled_plugin_entry(profile)?;
-    let dir = copilot_marketplace_info_in(profile).path?;
+fn read_stale_live_copilot(home: &Path) -> Option<InstalledInfo> {
+    let enabled = copilot_enabled_plugin_entry(home)?;
+    let dir = copilot_marketplace_info(home).path?;
     Some(InstalledInfo {
         // Unreadable, and deliberately not guessed: the decision below turns
         // on the source path, not on the version.
@@ -4533,8 +4609,8 @@ fn read_stale_live_copilot(profile: &Path) -> Option<InstalledInfo> {
 
 /// Our `enabledPlugins` entry, or `None` when Copilot has no record of the
 /// plugin at all. `Some(false)` means installed but switched off.
-fn copilot_enabled_plugin_entry(profile: &Path) -> Option<bool> {
-    let path = profile.join("settings.json");
+fn copilot_enabled_plugin_entry(home: &Path) -> Option<bool> {
+    let path = home.join(".copilot").join("settings.json");
     let text = fs::read_to_string(&path).ok()?;
     let v = serde_json::from_str::<Value>(&strip_jsonc_line_comments(&text)).ok()?;
     Some(
@@ -4547,13 +4623,8 @@ fn copilot_enabled_plugin_entry(profile: &Path) -> Option<bool> {
 
 /// Read Copilot's copied-install entry directly from
 /// `~/.copilot/config.json`. Pure file IO — no spawn.
-#[cfg(test)]
 fn read_installed_copilot(home: &Path) -> InstalledProbe {
-    read_installed_copilot_in(&home.join(".copilot"))
-}
-
-fn read_installed_copilot_in(profile: &Path) -> InstalledProbe {
-    let path = profile.join("config.json");
+    let path = home.join(".copilot").join("config.json");
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -4816,10 +4887,15 @@ fn decide_upgrade(
         (Some(src), Some(expected)) => Some(!path_under_dir(src, expected)),
         _ => None,
     };
-    // Live Copilot plugins have no copy to upgrade. Catalog servicing owns
-    // the packaged source transition and must not run `plugin update`.
+    // A live install runs whatever is in the directory it is registered
+    // against, so there is no copy to push a newer bundle into — but only
+    // while that directory is the bundle this wta ships. A registration left
+    // pointing at another tree keeps loading *that* tree's hooks, and the
+    // repair is the repoint in `upgrade_copilot`, not a version bump. Version
+    // comparison can't stand in for this: the two trees usually carry the
+    // same hook version, so a stale registration reads as up to date.
     if installed.loads_live {
-        return if cli != CliKind::Copilot && registration_moved.unwrap_or(false) {
+        return if registration_moved.unwrap_or(false) {
             UpgradeAction::UpdatePlugin
         } else {
             UpgradeAction::Skip(SkipReason::LiveInstall)
@@ -4933,7 +5009,7 @@ fn path_under_dir(path: &Path, dir: &Path) -> bool {
 
 // ---- Claude marketplace cleanup ------------------------------------------
 
-/// Rewrites
+/// Mirror of `cleanup_stale_copilot_marketplace` for Claude. Rewrites
 /// the `wt-local` entry in `~/.claude/plugins/known_marketplaces.json`
 /// when its registered `source.path` (and the parallel `installLocation`,
 /// if present) no longer points at the current bundle. Idempotent: when
@@ -5051,7 +5127,7 @@ pub fn installed_plugin_version(cli_name: &str) -> Option<String> {
 /// Per-CLI dispatch for reading installed-plugin state.
 fn probe_installed(cli: CliKind, home: &Path) -> InstalledProbe {
     match cli {
-        CliKind::Copilot => read_installed_copilot_any_in(&copilot_profile(home)),
+        CliKind::Copilot => read_installed_copilot_any(home),
         CliKind::Claude => {
             // `claude plugin list --json` requires the CLI on PATH; if
             // it isn't, treat as "not installed" rather than spawning.
@@ -5186,18 +5262,13 @@ fn upgrade_copilot(home: &Path) -> bool {
         tracing::warn!(target: "copilot_hooks", "bundle unresolvable; cannot upgrade");
         return false;
     };
-    let registration = copilot_marketplace_info_in(&copilot_profile(home));
-    if !registration.valid
-        || !registration
-            .path
-            .as_deref()
-            .is_some_and(|path| paths_equivalent(Path::new(path), &bundle_dir))
-    {
-        return false;
-    }
-    if copilot_live_registration(registration).is_some() {
-        // A live plugin already reads the packaged source on the next launch.
-        return true;
+    let settings_path = home.join(".copilot").join("settings.json");
+    if let Err(e) = cleanup_stale_copilot_marketplace(&settings_path, &bundle_dir) {
+        tracing::warn!(
+            target: "copilot_hooks",
+            err = %e,
+            "cleanup_stale_copilot_marketplace failed; continuing",
+        );
     }
     let plugin_ref = format!("{}@{}", PLUGIN_NAME, MARKETPLACE_NAME);
     match run_plugin_cli(
