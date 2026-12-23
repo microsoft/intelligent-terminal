@@ -347,7 +347,6 @@ fn agent_rebind_event_for_window(
 fn passed_preflight(agent_id: &str, display_name: &str) -> PreflightResult {
     PreflightResult {
         agent_id: agent_id.into(),
-        acp_bootstrap_available: false,
         display_name: display_name.into(),
         cli_status: CheckStatus::Passed,
         cli_path: Some(format!(r"C:\Agents\{agent_id}.exe")),
@@ -7075,7 +7074,6 @@ fn settings_agent_rebind_targets_owner_and_resets_only_agent_state() {
 
     app.handle_event(AppEvent::PreflightComplete(PreflightResult {
         agent_id: "copilot".into(),
-        acp_bootstrap_available: false,
         display_name: "GitHub Copilot".into(),
         cli_status: CheckStatus::Failed("stale result".into()),
         cli_path: None,
@@ -7297,7 +7295,6 @@ fn settings_agent_rebind_missing_target_enters_install_setup_after_retirement() 
         generation: 1,
         result: PreflightResult {
             agent_id: "copilot".into(),
-            acp_bootstrap_available: false,
             display_name: "GitHub Copilot".into(),
             cli_status: CheckStatus::Failed("Not found on PATH".into()),
             cli_path: None,
@@ -7409,7 +7406,6 @@ fn settings_agent_rebind_invalidates_completed_older_target_preflight() {
         generation: 2,
         result: PreflightResult {
             agent_id: "codex".into(),
-            acp_bootstrap_available: false,
             display_name: "Codex".into(),
             cli_status: CheckStatus::Failed("Not found on PATH".into()),
             cli_path: None,
@@ -17505,7 +17501,7 @@ fn authentication_setup_missing_cli_recovery_does_not_advertise_sign_in() {
 }
 
 #[test]
-fn authentication_setup_missing_acp_recovery_keeps_source_bootstrap() {
+fn antigravity_missing_cli_requires_manual_install_in_the_selected_source() {
     let _locale = crate::test_support::lock_locale();
     rust_i18n::set_locale("en-US");
     for source in [
@@ -17514,37 +17510,27 @@ fn authentication_setup_missing_acp_recovery_keeps_source_bootstrap() {
             distro: "ExampleDistro".into(),
         },
     ] {
-        for available in [true, false] {
-            let mut app = test_app();
-            app.current_agent_id = "antigravity".into();
-            app.current_agent_source = source.clone();
-            let mut status = agent_status_for_test("antigravity", "Google Antigravity", false);
-            status.auto_installable = available;
+        let mut app = test_app();
+        app.current_agent_id = "antigravity".into();
+        app.current_agent_source = source.clone();
+        app.auto_install_selected_agent = true;
+        let status = agent_status_for_test("antigravity", "Google Antigravity", false);
 
-            app.show_signin_setup_screen_with_status("antigravity", status);
+        app.show_signin_setup_screen_with_status("antigravity", status);
 
-            let setup = app.setup.as_ref().unwrap();
-            assert_eq!(setup.reason, SetupReason::AgentMissing);
-            assert_eq!(setup.preflight.acp_bootstrap_available, available);
-            assert_eq!(
-                setup.options.iter().any(|option| matches!(
-                    option,
-                    SetupOption::Install { agent_id, .. } if agent_id == "antigravity"
-                )),
-                available
-            );
-            assert!(!setup
-                .options
-                .iter()
-                .any(|option| matches!(option, SetupOption::SignIn { .. })));
-            if available {
-                assert_eq!(
-                    setup.subtitle,
-                    t!("setup.subtitle.acp_missing", agent = "Google Antigravity")
-                );
-            }
-            assert_eq!(app.current_agent_source, source);
-        }
+        let setup = app.setup.as_ref().unwrap();
+        assert_eq!(setup.reason, SetupReason::AgentMissing);
+        assert!(setup
+            .options
+            .iter()
+            .any(|option| matches!(option, SetupOption::Recheck)));
+        assert!(!setup.options.iter().any(|option| {
+            matches!(option, SetupOption::SignIn { .. })
+                || matches!(option, SetupOption::Install { agent_id, .. } if agent_id == "antigravity")
+        }));
+        assert!(!app.try_start_automatic_agent_install());
+        assert!(app.pending_agent_install.is_none());
+        assert_eq!(app.current_agent_source, source);
     }
 }
 
@@ -18225,7 +18211,6 @@ fn duplicate_startup_preflight_does_not_replace_active_install() {
 
     app.handle_event(AppEvent::PreflightComplete(PreflightResult {
         agent_id: "copilot".into(),
-        acp_bootstrap_available: false,
         display_name: "GitHub Copilot".into(),
         cli_status: CheckStatus::Failed("Not found on PATH".into()),
         cli_path: None,
@@ -18276,7 +18261,6 @@ fn late_fre_auto_install_event_is_consumed_after_passed_preflight() {
 
     app.handle_event(AppEvent::PreflightComplete(PreflightResult {
         agent_id: "copilot".into(),
-        acp_bootstrap_available: false,
         display_name: "GitHub Copilot".into(),
         cli_status: CheckStatus::Passed,
         cli_path: Some("copilot.exe".into()),
@@ -18366,87 +18350,6 @@ fn install_completion_cannot_reconnect_after_binding_change() {
 }
 
 #[test]
-fn antigravity_install_completion_cannot_cross_execution_sources() {
-    let mut app = test_app();
-    app.current_agent_id = "antigravity".into();
-    app.current_agent_source = crate::agent_source::AgentSource::Wsl {
-        distro: "Ubuntu".into(),
-    };
-    app.pending_agent_install = Some(PendingAgentInstall {
-        request_id: 1,
-        agent_id: "antigravity".into(),
-        binding_generation: app.agent_binding_generation,
-        agent_source: crate::agent_source::AgentSource::Host,
-    });
-    app.handle_event(AppEvent::AgentInstallComplete {
-        request_id: 1,
-        agent_id: "antigravity".into(),
-        outcome: crate::agent_check::AgentInstallOutcome::Installed,
-    });
-    assert!(app.pending_agent_install.is_none());
-    assert!(!app.pending_acp_start);
-    assert_eq!(
-        app.current_agent_source,
-        crate::agent_source::AgentSource::Wsl {
-            distro: "Ubuntu".into()
-        }
-    );
-}
-
-#[test]
-fn antigravity_wsl_install_completion_preserves_an_already_connected_transport() {
-    for was_connected in [true, false] {
-        let mut app = test_app();
-        let source = crate::agent_source::AgentSource::Wsl {
-            distro: "Ubuntu".into(),
-        };
-        app.set_master_pipe_acp_params(
-            "master-pipe".into(),
-            "agy_acp_server.par --uid=".into(),
-            Some("antigravity".into()),
-            None,
-            None,
-            source.clone(),
-            None,
-            Some(DEFAULT_TAB_ID.into()),
-            Arc::clone(&app.shell_mgr),
-            true,
-        );
-        app.current_agent_id = "antigravity".into();
-        app.current_agent_source = source.clone();
-        app.state = if was_connected {
-            ConnectionState::Connected
-        } else {
-            ConnectionState::Disconnected
-        };
-        app.pending_acp_start = false;
-        app.reconnect_after_transport_retired = false;
-        app.pending_agent_install = Some(PendingAgentInstall {
-            request_id: 1,
-            agent_id: "antigravity".into(),
-            binding_generation: app.agent_binding_generation,
-            agent_source: source,
-        });
-
-        app.handle_event(AppEvent::AgentInstallComplete {
-            request_id: 1,
-            agent_id: "antigravity".into(),
-            outcome: crate::agent_check::AgentInstallOutcome::Installed,
-        });
-
-        assert!(app.pending_agent_install.is_none());
-        assert!(!app.pending_acp_start);
-        if was_connected {
-            assert_eq!(app.state, ConnectionState::Connected);
-            assert!(!app.reconnect_after_transport_retired);
-        } else {
-            assert!(matches!(app.state, ConnectionState::Connecting(_)));
-            assert!(app.reconnect_after_transport_retired);
-        }
-    }
-}
-
-#[test]
 fn antigravity_policy_blocks_install_before_any_background_work() {
     let mut app = test_app();
     app.current_agent_id = "antigravity".into();
@@ -18455,39 +18358,6 @@ fn antigravity_policy_blocks_install_before_any_background_work() {
     app.start_agent_install("antigravity".into());
     assert!(app.pending_agent_install.is_none());
     assert!(!app.pending_acp_start);
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn antigravity_cli_only_preflight_starts_one_source_bound_install() {
-    tokio::task::LocalSet::new()
-        .run_until(async {
-            for source in [
-                crate::agent_source::AgentSource::Host,
-                crate::agent_source::AgentSource::Wsl {
-                    distro: "Ubuntu".into(),
-                },
-            ] {
-                let mut app = test_app();
-                let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-                app.set_event_tx(tx);
-                app.current_agent_id = "antigravity".into();
-                app.current_agent_source = source.clone();
-                let mut preflight = passed_preflight("antigravity", "Google Antigravity");
-                preflight.cli_status = CheckStatus::Failed("ACP dependency missing".into());
-                preflight.acp_bootstrap_available = true;
-                app.show_preflight_setup(preflight);
-                assert!(app.try_start_automatic_agent_install());
-                assert!(!app.try_start_automatic_agent_install());
-                let pending = app.pending_agent_install.as_ref().unwrap();
-                assert_eq!(pending.agent_id, "antigravity");
-                assert_eq!(pending.agent_source, source);
-                assert!(matches!(
-                    app.setup.as_ref().unwrap().phase,
-                    SetupPhase::Installing
-                ));
-            }
-        })
-        .await;
 }
 
 #[test]

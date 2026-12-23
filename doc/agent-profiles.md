@@ -20,8 +20,8 @@ availability is independent of the adapters needed by the built-in agent pane.
 Antigravity profiles discover the interactive `agy.exe` installed by the
 [official CLI installer](https://antigravity.google/docs/cli/install), not an
 `antigravity.exe` or the separate `agy_acp_server.exe`. The profile's stable
-provider ID is `antigravity`. A managed ACP fallback does not generate a native
-profile; installing `agy` is sufficient for profile discovery.
+provider ID is `antigravity`. The generated profile launches the interactive
+CLI, not its ACP subcommand.
 
 The generated profile icons use transparent SVG artwork. Copilot, Claude,
 Codex, OpenCode, and Antigravity use dark artwork on light surfaces and their original

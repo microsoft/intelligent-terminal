@@ -229,28 +229,24 @@ and sessions already registered by other paths are not filtered out of the sideb
 Discovery never automatically installs a native agent CLI. The pinned Claude and
 Codex ACP adapters are separate: their cache presence is not checked, and the
 existing `npx -y` launch behavior may download and bootstrap an uncached adapter
-during initial startup or a later refresh that starts a provider. Antigravity's
-ACP runtime is prepared only when requested through an agent-pane connection
-or Settings model discovery, not by background sidebar discovery. Antigravity
-uses the native CLI from the selected source before any managed fallback.
-These dependency preparations may require network access; background startup is
-not an offline-only operation. See
+during initial startup or a later refresh that starts a provider. As a result,
+background startup is not an offline-only operation. See
 [Installing dependencies](../../doc/installing-dependencies.md) for the native CLI
 and ACP wrapper prerequisites.
 
 The read-only `probe-host-agents` and `probe-agent-sources` availability commands
-only report readiness or bootstrap eligibility; they do not install dependencies.
-WSL Antigravity can appear as an ACP source when its supported distro can
-bootstrap the managed runtime. Only a native installation is offered for
-interactive delegation (`delegate_available`); the managed runtime is ACP-only.
+only report readiness; they do not install dependencies. Install the official
+Google Antigravity CLI on Windows or inside the selected WSL distribution and
+add it to that source's PATH for ACP and interactive delegation. WTA checks
+the installed CLI's ACP options when connecting or probing models; it does not
+download an Antigravity runtime.
 
 WSL ACP launches start Bash directly as the selected distribution's default user.
 The login-shell environment is loaded without sending the generated launch script
-through an extra default shell, preserving managed-cache paths and quoted arguments.
+through an extra default shell, preserving executable paths and quoted arguments.
 
 The WSL Session MCP relay also requires native Python 3 in that user's login
-environment. It is separate from Antigravity's bundled ACP runtime; preparing
-the ACP dependency does not install Python.
+environment.
 
 Tab/pane agent metadata and Sidebar Recent share a bounded
 `wta sessions list --master <pipe> --json --include-status` snapshot request. Recent applies
@@ -474,18 +470,15 @@ Provider-specific detection and preparation adapters live in
 and authentication metadata. Shared admission, safe diagnostics and process-tree
 ownership apply to every provider, including custom launch commands.
 
-`install-acp --agent-id antigravity` uses the installed CLI or prepares a managed fallback and
-performs one initialize-only check. Its JSON distinguishes `dependency_present`
-from `startup_verified`; a failed check exits nonzero but does not uninstall the
-dependency or hide the provider. `verify-acp --agent <command> --agent-id <id>`
-performs the same bounded check without a conversation or prompt.
-Both accept `--wsl-distro` and explicit `--retry-startup`.
+`verify-acp --agent <command> --agent-id <id>` performs a bounded initialize-only
+check without a conversation or prompt. It accepts `--wsl-distro` and explicit
+`--retry-startup`. Its JSON distinguishes `dependency_present` from
+`startup_verified`; a failed check exits nonzero.
 
 Settings uses the first initialization of its model probe as the startup check,
 rather than launching a disposable verification process and then another model
-probe. The normal agent-pane connection similarly verifies its prepared
-dependency in the actual shared runtime. An installation-time check is not a
-guarantee of future startup.
+probe. The normal agent-pane connection similarly verifies startup in the
+actual shared runtime.
 
 Failure budgets and cleanup quarantine are held in memory for the lifetime of
 the owning WTA process. Helpers and pool replacements in one master share the

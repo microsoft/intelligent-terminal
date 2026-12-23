@@ -5,7 +5,7 @@
 An installed agent CLI or ACP executable is not proof that ACP can initialize.
 An OS loader failure can occur before the provider sends any protocol response.
 For example, an enterprise Application Control policy can reject DLLs extracted
-by Antigravity's standalone ACP distribution. The native error dialog can hold a
+by Antigravity's former standalone ACP distribution. The native error dialog can hold a
 descendant alive after its launcher is terminated.
 
 Intelligent Terminal must contain such failures regardless of provider or cause.

@@ -21,7 +21,7 @@ The package manifest sets `MinVersion="10.0.19041.0"` (Windows 10, version 2004)
 
 You completed the FRE with one agent (say, Copilot), then later installed Claude or Codex and switched the **agent pane** to it in Settings.
 
-The FRE installs session-tracking hooks only for the selected agent when it has a bundled hook integration. With **Session management** enabled, Intelligent Terminal automatically installs or updates those hooks for newly detected supported Windows CLIs when `wta-master` starts and when you select a different built-in agent. Antigravity shell-session hooks require an installed `agy` CLI; a managed ACP fallback is not used for shell-session hooks.
+The FRE installs session-tracking hooks only for the selected agent when it has a bundled hook integration. With **Session management** enabled, Intelligent Terminal automatically installs or updates those hooks for newly detected supported Windows CLIs when `wta-master` starts and when you select a different built-in agent.
 
 If the new agent is not tracked:
 
@@ -47,9 +47,9 @@ You must install and authenticate the agent CLI yourself first (Intelligent Term
 
 ## Can I use Google Antigravity on Windows or WSL?
 
-Antigravity is a built-in ACP provider on both Windows and WSL. Terminal prefers
-the native CLI already installed in the selected source and uses a verified
-managed fallback only if no native CLI is found. Terminal runs `acp` with
+Antigravity is a built-in ACP provider on both Windows and WSL. Install the
+official CLI in the source you want to use; Terminal does not install it for you.
+Terminal runs `acp` with
 `--process-per-session` when the selected CLI advertises that option.
 See [the setup instructions](./installing-dependencies.md#google-antigravity-acp-windows-and-wsl).
 

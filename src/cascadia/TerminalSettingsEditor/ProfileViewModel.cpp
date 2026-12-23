@@ -393,7 +393,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             std::wstring_view{ CommandPaletteAgent() },
             _availableHostDelegates,
             _availableWslDistro,
-            _availableWslDelegates,
+            _availableWslAgents,
             Registry::FilteredDelegateAgents());
         _NotifyChanges(
             L"AgentPaneBackendList",
@@ -410,7 +410,6 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             _availableWslDistro = L"WSL";
             _availableWslAgents.clear();
-            _availableWslDelegates.clear();
             _RebuildAgentBackendLists();
             _ProbeWslAgentPaneBackendsAsync(commandline, generation);
         }
@@ -418,7 +417,6 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             _availableWslDistro.clear();
             _availableWslAgents.clear();
-            _availableWslDelegates.clear();
             _RebuildAgentBackendLists();
         }
     }
@@ -433,7 +431,6 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         const auto distro = ::Microsoft::Terminal::ShellIntegration::Wsl::ResolveDistroName(commandline);
         std::vector<std::wstring> availableAgents;
-        std::vector<std::wstring> availableDelegates;
         if (!distro.empty())
         {
             const auto wtaPath = ::Microsoft::Terminal::WtaProcess::ResolveWtaExePath();
@@ -465,15 +462,14 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                         {
                             if (agent.isObject() && agent["id"].isString())
                             {
-                                std::wstring id{ std::wstring_view{ winrt::to_hstring(agent["id"].asString()) } };
-                                const auto& delegateAvailable = agent["delegate_available"];
-                                // Older WTA builds only reported already available sources.
-                                if (!agent.isMember("delegate_available") ||
-                                    (delegateAvailable.isBool() && delegateAvailable.asBool()))
+                                // Older WTA builds could report an ACP-only source.
+                                if (agent.isMember("delegate_available") &&
+                                    (!agent["delegate_available"].isBool() || !agent["delegate_available"].asBool()))
                                 {
-                                    availableDelegates.push_back(id);
+                                    continue;
                                 }
-                                availableAgents.push_back(std::move(id));
+                                availableAgents.emplace_back(
+                                    std::wstring_view{ winrt::to_hstring(agent["id"].asString()) });
                             }
                         }
                     }
@@ -486,7 +482,6 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             _availableWslDistro = std::move(distro);
             _availableWslAgents = std::move(availableAgents);
-            _availableWslDelegates = std::move(availableDelegates);
             _RebuildAgentBackendLists();
         }
     }

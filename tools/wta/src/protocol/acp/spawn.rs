@@ -466,11 +466,6 @@ fn host_agent_command(
             .context("OpenCode executable is unavailable on the effective PATH")?
             .to_string_lossy()
             .into_owned()
-    } else if profile.id == crate::agent_registry::ANTIGRAVITY_AGENT_ID
-        && raw_program.eq_ignore_ascii_case("agy.exe")
-    {
-        crate::agent_check::find_acp_exe(crate::agent_registry::ANTIGRAVITY_AGENT_ID)
-            .context("Antigravity ACP is not ready after dependency preparation")?
     } else {
         crate::agent_registry::resolve_bare_agent_name(raw_program)
     };
@@ -618,7 +613,7 @@ pub(crate) fn spawn_agent_process_for_source_with_provider(
             provider_selection,
         ),
         crate::agent_source::AgentSource::Wsl { distro } => {
-            spawn_wsl_agent_process(agent_cmd, distro, agent_id, environment_policy)
+            spawn_wsl_agent_process(agent_cmd, distro, environment_policy)
         }
     }
 }
@@ -642,7 +637,6 @@ pub(crate) fn spawn_history_agent_process(
 fn spawn_wsl_agent_process(
     agent_cmd: &str,
     distro: &str,
-    agent_id: Option<&str>,
     environment_policy: ChildEnvironmentPolicy,
 ) -> Result<AgentSpawn> {
     let parts = crate::coordinator::split_windows_commandline(agent_cmd);
@@ -657,14 +651,11 @@ fn spawn_wsl_agent_process(
     let adapter_package = is_npx
         .then(|| parts.iter().find(|arg| arg.starts_with('@')).cloned())
         .flatten();
-    let mut script = wsl_agent_launch_script(&parts, environment_policy);
-    if resolve_spawn_profile(agent_cmd, agent_id).id == crate::agent_registry::ANTIGRAVITY_AGENT_ID
-        && raw_program == "antigravity"
-    {
-        script = antigravity_wsl_launch_script(&parts, environment_policy);
-    }
     let marker = format!("wta-acp-{}", uuid::Uuid::new_v4());
-    script = super::process::wsl_process_script(&script, &marker);
+    let script = super::process::wsl_process_script(
+        &wsl_agent_launch_script(&parts, environment_policy),
+        &marker,
+    );
 
     let mut command = wsl_agent_command(distro, &script);
     command
@@ -749,24 +740,6 @@ fn wsl_agent_launch_script(parts: &[String], environment_policy: ChildEnvironmen
         .collect::<Vec<_>>()
         .join(" ");
     wsl_login_script(&format!("exec {invocation}"), environment_policy)
-}
-
-fn antigravity_wsl_launch_script(
-    parts: &[String],
-    environment_policy: ChildEnvironmentPolicy,
-) -> String {
-    let args = parts[1..]
-        .iter()
-        .map(|part| crate::coordinator::sh_quote(part))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let invocation = format!(
-        "{}; if [ -z \"$resolved\" ]; then \
-         printf '%s\\n' 'Antigravity ACP installation is incomplete.' >&2; exit 127; fi; \
-         exec \"$resolved\" {args}",
-        crate::antigravity_acp::wsl_server_resolution_script()
-    );
-    wsl_login_script(&invocation, environment_policy)
 }
 
 fn wsl_login_script(invocation: &str, environment_policy: ChildEnvironmentPolicy) -> String {
@@ -1186,9 +1159,9 @@ mod tests {
 
     #[test]
     fn wsl_acp_command_executes_bash_directly_without_default_shell_expansion() {
-        let script = antigravity_wsl_launch_script(
+        let script = wsl_agent_launch_script(
             &[
-                "antigravity".into(),
+                "/opt/agent tools/agy".into(),
                 "acp".into(),
                 "--process-per-session".into(),
             ],
@@ -1218,15 +1191,15 @@ mod tests {
                     "-c",
                     &script,
                 ],
-                "an extra default shell must not expand ACP cache variables or quotes"
+                "an extra default shell must not expand quoted ACP arguments"
             );
         }
     }
 
     #[test]
-    fn antigravity_wsl_launch_preserves_acp_arguments_and_cloud_environment_policy() {
+    fn wsl_launch_preserves_installed_cli_path_and_cloud_environment_policy() {
         let parts = vec![
-            "antigravity".into(),
+            "/opt/agent tools/agy".into(),
             "acp".into(),
             "--process-per-session".into(),
         ];
@@ -1234,10 +1207,9 @@ mod tests {
             ChildEnvironmentPolicy::ApplySharedProvider,
             ChildEnvironmentPolicy::CleanCloudDiscovery,
         ] {
-            let script = antigravity_wsl_launch_script(&parts, policy);
+            let script = wsl_agent_launch_script(&parts, policy);
+            assert!(script.contains("/opt/agent tools/agy"));
             assert!(script.contains("--process-per-session"));
-            assert!(script.contains("wta_select_native_acp"));
-            assert!(script.contains(".intelligent-terminal-acp.json"));
             assert!(script.contains("unset CLAUDECODE"));
             for key in crate::custom_model_provider::cloud_discovery_environment_keys() {
                 assert_eq!(

@@ -15,9 +15,8 @@ use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 pub(crate) const MAX_STARTUP_ATTEMPTS: usize = 3;
 pub(crate) const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(60);
 pub(crate) const ADMISSION_TIMEOUT: Duration = Duration::from_secs(300);
-// Allow the install locks, download and two WSL file transfers before ACP
-// initialization. The helper's outer deadline also bounds stalled preparation.
-const PREPARATION_WAIT_BUDGET: Duration = Duration::from_secs(1200);
+// Bound native CLI resolution and capability probing before ACP initialization.
+const PREPARATION_WAIT_BUDGET: Duration = Duration::from_secs(60);
 const STARTUP_CLEANUP_BUDGET: Duration = Duration::from_secs(60);
 // Explicit retry admission and subsequent startup admission are separate waits.
 pub(crate) const HELPER_STARTUP_TIMEOUT: Duration = Duration::from_secs(
@@ -256,15 +255,15 @@ impl std::fmt::Display for StartupFailure {
 impl std::error::Error for StartupFailure {}
 
 #[derive(Debug)]
-pub(crate) struct InstallationStartupCheckFailed;
+pub(crate) struct PreparedStartupCheckFailed;
 
-impl std::fmt::Display for InstallationStartupCheckFailed {
+impl std::fmt::Display for PreparedStartupCheckFailed {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("ACP preparation succeeded but startup verification failed")
     }
 }
 
-impl std::error::Error for InstallationStartupCheckFailed {}
+impl std::error::Error for PreparedStartupCheckFailed {}
 
 pub(crate) fn provider_binding_key(
     selection: &str,

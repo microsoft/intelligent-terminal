@@ -47,10 +47,6 @@ impl AgentStatus {
     pub fn can_auto_install(&self) -> bool {
         self.auto_installable
     }
-
-    pub fn acp_bootstrap_available(&self) -> bool {
-        self.id == agent_registry::ANTIGRAVITY_AGENT_ID && self.auto_installable && !self.cli_found
-    }
 }
 
 // ─── Basic functions ────────────────────────────────────────────────────────
@@ -146,15 +142,6 @@ pub(crate) fn find_opencode_in_path(
         }
     }
     Ok(None)
-}
-
-/// Find the native executable required by the ACP entry point, independently
-/// of an optional interactive CLI distributed by the same provider.
-pub fn find_acp_exe(agent_id: &str) -> Option<String> {
-    match crate::agent_lifecycle::providers::lookup(agent_id) {
-        Some(provider) => provider.find_host_acp(),
-        None => find_exe(agent_id),
-    }
 }
 
 fn find_claude_executable_in_path(
@@ -348,18 +335,9 @@ fn parse_wsl_agent_probe_output(
     Err("WSL login-shell probe did not complete; availability is indeterminate")
 }
 
-#[derive(Default)]
 pub(crate) struct WslAgentAvailability {
     cli_path: Option<String>,
     pub(crate) launch_ready: bool,
-    pub(crate) acp_bootstrap_available: bool,
-    pub(crate) delegate_available: bool,
-}
-
-impl WslAgentAvailability {
-    pub(crate) fn acp_selectable(&self) -> bool {
-        self.launch_ready || self.acp_bootstrap_available
-    }
 }
 
 /// Read-only ACP selection eligibility for the picker, Settings and preflight.
@@ -367,15 +345,6 @@ pub(crate) async fn check_wsl_agent_availability(
     agent_id: &str,
     distro: &str,
 ) -> WslAgentAvailability {
-    if agent_id == agent_registry::ANTIGRAVITY_AGENT_ID {
-        return match probe_wsl_antigravity(distro).await {
-            Ok(status) => status,
-            Err(error) => {
-                tracing::warn!(target: "agent_source", distro, %error, "Antigravity ACP availability is indeterminate");
-                WslAgentAvailability::default()
-            }
-        };
-    }
     let source = crate::agent_source::AgentSource::Wsl {
         distro: distro.to_string(),
     };
@@ -386,58 +355,24 @@ pub(crate) async fn check_wsl_agent_availability(
     } else {
         executable
     };
-    let cli_path = find_wsl_exe(distro, executable).await;
+    let cli_path = if profile.id == agent_registry::ANTIGRAVITY_AGENT_ID {
+        match crate::antigravity_acp::find_wsl_installed_cli(distro).await {
+            Ok(path) => path,
+            Err(error) => {
+                tracing::warn!(target: "agent_source", distro, %error, "Antigravity CLI availability is indeterminate");
+                None
+            }
+        }
+    } else {
+        find_wsl_exe(distro, executable).await
+    };
     let launch_ready = cli_path.is_some()
         && (!profile.acp_command_override(&source).starts_with("npx ")
             || find_wsl_exe(distro, "npx").await.is_some());
     WslAgentAvailability {
         cli_path,
         launch_ready,
-        delegate_available: launch_ready,
-        acp_bootstrap_available: false,
     }
-}
-
-async fn probe_wsl_antigravity(distro: &str) -> anyhow::Result<WslAgentAvailability> {
-    use crate::antigravity_acp::{
-        run_wsl_script, wsl_cached_server_fallback, wsl_installed_cli_resolution_script,
-    };
-    let script = format!(
-        "{}; if [ -n \"$resolved\" ]; then printf 'native\\n%s\\n' \"$resolved\"; \
-         else {}; \
-         if [ -n \"$resolved\" ]; then printf 'managed\\n%s\\n' \"$resolved\"; \
-         elif [ \"$wta_platform\" = unsupported ]; then printf 'unsupported\\n'; \
-         else printf 'missing\\n'; fi; fi",
-        wsl_installed_cli_resolution_script(),
-        wsl_cached_server_fallback()
-    );
-    parse_wsl_antigravity_availability(&run_wsl_script(distro, &script).await?)
-}
-
-fn parse_wsl_antigravity_availability(output: &str) -> anyhow::Result<WslAgentAvailability> {
-    let mut lines = output.lines();
-    let mut status = WslAgentAvailability::default();
-    match lines.next() {
-        Some(kind @ ("native" | "managed")) => {
-            let path = lines
-                .next()
-                .filter(|path| path.starts_with('/') && !path.contains('\0'));
-            let Some(path) = path else {
-                anyhow::bail!("Antigravity WSL source probe did not report an executable path");
-            };
-            status.cli_path = Some(path.to_string());
-            status.launch_ready = true;
-            status.delegate_available = kind == "native";
-        }
-        Some("missing") => status.acp_bootstrap_available = true,
-        Some("unsupported") => {}
-        _ => anyhow::bail!("Antigravity WSL source probe did not report availability"),
-    }
-    anyhow::ensure!(
-        lines.next().is_none(),
-        "Antigravity WSL source probe returned unexpected output"
-    );
-    Ok(status)
 }
 
 pub(crate) fn wsl_agent_probe_script(executable: &str) -> String {
@@ -642,22 +577,6 @@ pub async fn install_in_source(
         (InstallerKind::CopilotCli, crate::agent_source::AgentSource::Host) => {
             install_copilot(on_line).await
         }
-        (InstallerKind::StandaloneAcp, _) => {
-            let command =
-                agent_registry::build_acp_command_for_source(provider.family_id(), None, source);
-            match provider.prepare(&command, source).await {
-                Ok(_) => AgentInstallOutcome::Installed,
-                Err(error) => AgentInstallOutcome::Failed(
-                    t!(
-                        "agent.install.acp_failed",
-                        agent =
-                            agent_registry::lookup_profile_by_id(provider.family_id()).display_name,
-                        error = error.to_string()
-                    )
-                    .into_owned(),
-                ),
-            }
-        }
         _ => AgentInstallOutcome::Failed(
             t!("agent.install.unsupported", agent = agent_id).into_owned(),
         ),
@@ -725,17 +644,13 @@ pub fn check_agent(agent_id: &str) -> AgentStatus {
         cli_path: availability.cli_path,
         install_hint: profile.install_hint.to_string(),
         auth_hint: profile.auth_hint.to_string(),
-        auto_installable: can_install_host_agent(agent_id, availability.acp_bootstrap_available),
+        auto_installable: can_install_host_agent(agent_id),
     }
 }
 
-fn can_install_host_agent(agent_id: &str, acp_bootstrap_available: bool) -> bool {
+fn can_install_host_agent(agent_id: &str) -> bool {
     use crate::agent_lifecycle::providers::{lookup, InstallerKind};
-    match lookup(agent_id).map(|provider| provider.installer_kind()) {
-        Some(InstallerKind::CopilotCli) => true,
-        Some(InstallerKind::StandaloneAcp) => acp_bootstrap_available,
-        _ => false,
-    }
+    lookup(agent_id).is_some_and(|provider| provider.installer_kind() == InstallerKind::CopilotCli)
 }
 
 pub fn recheck_agent(agent_id: &str) -> AgentStatus {
@@ -773,7 +688,6 @@ pub struct HostAgentAvailability {
     pub native_cli_found: bool,
     pub launch_ready: bool,
     pub requires_npx: bool,
-    pub acp_bootstrap_available: bool,
 }
 
 pub fn host_npx_available() -> bool {
@@ -781,23 +695,19 @@ pub fn host_npx_available() -> bool {
 }
 
 pub fn check_host_agent_availability(agent_id: &str, npx_found: bool) -> HostAgentAvailability {
-    let provider = crate::agent_lifecycle::providers::lookup(agent_id);
-    let profile = agent_registry::lookup_profile_by_id(
-        provider.map_or(agent_id, |provider| provider.family_id()),
-    );
-    let cli_path = find_acp_exe(agent_id);
+    let agent_id = crate::agent_lifecycle::providers::lookup(agent_id)
+        .map_or(agent_id, |provider| provider.family_id());
+    let profile = agent_registry::lookup_profile_by_id(agent_id);
+    let cli_path = find_exe(agent_id);
     let native_cli_found = cli_path.is_some();
     let requires_npx = profile.acp_launch_command.starts_with("npx ");
     let launch_ready = host_requirements_available(profile, native_cli_found, || npx_found);
-    let acp_bootstrap_available =
-        provider.is_some_and(|provider| provider.host_bootstrap_available(launch_ready));
 
     HostAgentAvailability {
         cli_path,
         native_cli_found,
         launch_ready,
         requires_npx,
-        acp_bootstrap_available,
     }
 }
 
@@ -825,7 +735,7 @@ pub async fn check_agent_in_source(
                 cli_path: availability.cli_path,
                 install_hint: profile.install_hint.to_string(),
                 auth_hint: profile.auth_hint.to_string(),
-                auto_installable: availability.acp_bootstrap_available,
+                auto_installable: false,
             }
         }
     }
@@ -1185,52 +1095,14 @@ mod tests {
     }
 
     #[test]
-    fn antigravity_install_action_requires_bootstrap_availability() {
-        assert!(
-            can_install_host_agent(agent_registry::ANTIGRAVITY_AGENT_ID, true),
-            "when the native CLI is missing, offer the managed ACP fallback on supported platforms"
-        );
-        assert!(!can_install_host_agent(
-            agent_registry::ANTIGRAVITY_AGENT_ID,
-            false
-        ));
-        assert!(!can_install_host_agent("custom:antigravity", true));
-        assert!(can_install_host_agent(
-            agent_registry::COPILOT_AGENT_ID,
-            false
-        ));
-        assert!(can_install_host_agent("ANTIGRAVITY", true));
-    }
-
-    #[test]
-    fn wsl_antigravity_only_offers_bootstrap_after_a_successful_missing_probe() {
-        let missing = parse_wsl_antigravity_availability("missing\n").unwrap();
-        assert!(missing.acp_selectable());
-        assert!(missing.acp_bootstrap_available);
-        assert!(!missing.launch_ready);
-        assert!(!missing.delegate_available);
-
-        let unsupported = parse_wsl_antigravity_availability("unsupported\n").unwrap();
-        assert!(!unsupported.acp_selectable());
-        assert!(!unsupported.delegate_available);
-
-        for indeterminate in ["", "native\n", "missing\nunexpected\n"] {
-            assert!(parse_wsl_antigravity_availability(indeterminate).is_err());
+    fn antigravity_requires_an_installed_cli_without_automatic_install() {
+        for id in ["antigravity", "claude", "codex"] {
+            let profile = agent_registry::lookup_profile_by_id(id);
+            assert!(!host_requirements_available(profile, false, || true));
+            assert!(host_requirements_available(profile, true, || true));
+            assert!(!can_install_host_agent(id));
         }
-    }
-
-    #[test]
-    fn wsl_antigravity_cache_is_acp_only() {
-        for (output, expected_delegate) in [
-            ("native\n/home/example/bin/agy\n", true),
-            ("managed\n/home/example/cache/antigravity\n", false),
-        ] {
-            let status = parse_wsl_antigravity_availability(output).unwrap();
-            assert!(status.acp_selectable());
-            assert!(status.launch_ready);
-            assert!(!status.acp_bootstrap_available);
-            assert_eq!(status.delegate_available, expected_delegate);
-        }
+        assert!(can_install_host_agent(agent_registry::COPILOT_AGENT_ID));
     }
 
     #[test]

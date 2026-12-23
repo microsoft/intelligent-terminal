@@ -4552,7 +4552,7 @@ impl App {
                             cli_path: None,
                             install_hint: setup.preflight.install_hint.clone(),
                             auth_hint: setup.preflight.auth_hint.clone(),
-                            auto_installable: setup.preflight.acp_bootstrap_available,
+                            auto_installable: false,
                         })
                     };
                     setup.options = build_setup_options(&setup.reason, current_status.as_ref());

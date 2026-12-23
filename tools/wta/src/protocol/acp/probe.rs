@@ -85,7 +85,7 @@ pub(crate) async fn probe_models_with_intent(
             .await;
             result.map_err(|error| {
                 let error = if startup.dependency_present() && !startup.verified() {
-                    error.context(crate::agent_lifecycle::InstallationStartupCheckFailed)
+                    error.context(crate::agent_lifecycle::PreparedStartupCheckFailed)
                 } else {
                     error
                 };
@@ -119,7 +119,7 @@ where
             Err(error)
                 if attempt == MODEL_PROBE_MAX_ATTEMPTS
                     || error.is::<crate::agent_lifecycle::StartupLimitReached>()
-                    || error.is::<crate::agent_lifecycle::InstallationStartupCheckFailed>()
+                    || error.is::<crate::agent_lifecycle::PreparedStartupCheckFailed>()
                     || error.is::<crate::agent_lifecycle::StartupCleanupUnconfirmed>()
                     || error.downcast_ref::<crate::agent_lifecycle::StartupPhase>()
                         == Some(&crate::agent_lifecycle::StartupPhase::Cleanup)

@@ -14,7 +14,6 @@ use crate::agent_source::AgentSource;
 pub(crate) enum DependencyKind {
     NativeCli,
     NpmAdapter,
-    StandaloneAcp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +44,6 @@ impl From<PreparationOutcome> for PreparedArtifact {
 pub(crate) enum InstallerKind {
     Manual,
     CopilotCli,
-    StandaloneAcp,
 }
 
 pub(crate) trait ProviderLifecycleAdapter: Sync {
@@ -53,12 +51,6 @@ pub(crate) trait ProviderLifecycleAdapter: Sync {
     fn dependency_kind(&self) -> DependencyKind;
     fn installer_kind(&self) -> InstallerKind {
         InstallerKind::Manual
-    }
-    fn find_host_acp(&self) -> Option<String> {
-        crate::agent_check::find_exe(self.family_id())
-    }
-    fn host_bootstrap_available(&self, _launch_ready: bool) -> bool {
-        false
     }
     fn prepare<'a>(
         &'a self,
@@ -69,9 +61,6 @@ pub(crate) trait ProviderLifecycleAdapter: Sync {
             Ok(match self.dependency_kind() {
                 DependencyKind::NativeCli => PreparationOutcome::NotRequired,
                 DependencyKind::NpmAdapter => PreparationOutcome::DeferredToLaunch,
-                DependencyKind::StandaloneAcp => {
-                    anyhow::bail!("standalone ACP provider has no preparation implementation")
-                }
             }
             .into())
         })
@@ -196,6 +185,20 @@ mod tests {
                 artifact.launch_command.is_none(),
                 "an explicit custom command must not be rewritten"
             );
+        }
+        assert_eq!(
+            crate::agent_registry::resolve_agent_id_from_cmd("agy acp"),
+            crate::agent_registry::ANTIGRAVITY_AGENT_ID
+        );
+        for source in [
+            AgentSource::Host,
+            AgentSource::Wsl {
+                distro: "Ubuntu".into(),
+            },
+        ] {
+            let artifact = prepare("agy acp", None, &source).await.unwrap();
+            assert_eq!(artifact.outcome, PreparationOutcome::NotRequired);
+            assert!(artifact.launch_command.is_none(), "bare agy is user-owned");
         }
     }
 }

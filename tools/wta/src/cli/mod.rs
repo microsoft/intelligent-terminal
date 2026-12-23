@@ -200,11 +200,6 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
             HooksAction::Status => hooks::run_status(json_mode),
             HooksAction::Uninstall { cli } => hooks::run_uninstall(cli, json_mode),
         },
-        Command::InstallAcp {
-            agent_id,
-            wsl_distro,
-            retry_startup,
-        } => probes::run_install_acp(&agent_id, wsl_distro.as_deref(), retry_startup).await,
         Command::VerifyAcp {
             agent,
             agent_id,

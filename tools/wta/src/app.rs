@@ -420,7 +420,6 @@ pub async fn preflight_agent_in_source(
     let status = crate::agent_check::check_agent_in_source(agent_id, source).await;
     PreflightResult {
         agent_id: agent_id.to_string(),
-        acp_bootstrap_available: status.acp_bootstrap_available(),
         display_name: status.display_name,
         cli_status: if status.cli_found {
             CheckStatus::Passed
@@ -2635,13 +2634,7 @@ impl App {
             .filter(|profile| {
                 (!self.host_agent_allowlist_present
                     || self.allowed_agent_ids.iter().any(|id| id == profile.id))
-                    && (crate::agent_check::find_acp_exe(profile.id).is_some()
-                        || (profile.id == crate::agent_registry::ANTIGRAVITY_AGENT_ID
-                            && crate::agent_check::check_host_agent_availability(
-                                profile.id,
-                                crate::agent_check::host_npx_available(),
-                            )
-                            .acp_bootstrap_available))
+                    && crate::agent_check::find_exe(profile.id).is_some()
             })
             .map(|profile| {
                 let source = crate::agent_source::AgentSource::Host;
@@ -2689,7 +2682,7 @@ impl App {
                     async move {
                         crate::agent_check::check_wsl_agent_availability(id, &distro)
                             .await
-                            .acp_selectable()
+                            .launch_ready
                             .then(|| {
                                 let source = crate::agent_source::AgentSource::Wsl { distro };
                                 AvailableAgent {
@@ -4317,9 +4310,13 @@ impl App {
     /// Build the resolved ACP command string for an agent (e.g. "C:\...\claude.exe --acp").
     fn build_agent_cmd(&self, agent_id: &str, source: &crate::agent_source::AgentSource) -> String {
         let cmd = crate::agent_registry::build_acp_command_for_source(agent_id, None, source);
-        match source {
-            crate::agent_source::AgentSource::Host => resolve_agent_cmd(&cmd),
-            crate::agent_source::AgentSource::Wsl { .. } => cmd,
+        if matches!(source, crate::agent_source::AgentSource::Host)
+            && agent_id != crate::agent_registry::ANTIGRAVITY_AGENT_ID
+        {
+            resolve_agent_cmd(&cmd)
+        } else {
+            // Antigravity's preparation must probe the installed executable before pinning it.
+            cmd
         }
     }
 
@@ -4593,8 +4590,7 @@ impl App {
         let current_status = if matches!(
             self.current_agent_source,
             crate::agent_source::AgentSource::Wsl { .. }
-        ) && !result.acp_bootstrap_available
-        {
+        ) {
             None
         } else {
             Some(crate::agent_check::AgentStatus {
@@ -4604,34 +4600,31 @@ impl App {
                 cli_path: result.cli_path.clone(),
                 install_hint: result.install_hint.clone(),
                 auth_hint: result.auth_hint.clone(),
-                auto_installable: result.agent_id.eq_ignore_ascii_case("copilot")
-                    || result.acp_bootstrap_available,
+                auto_installable: result.agent_id.eq_ignore_ascii_case("copilot"),
             })
         };
         let options = build_setup_options(&reason, current_status.as_ref());
         let title = reason.title().to_string();
-        let subtitle = if result.acp_bootstrap_available {
-            t!("setup.subtitle.acp_missing", agent = &result.display_name).into_owned()
-        } else if let crate::agent_source::AgentSource::Wsl { distro } = &self.current_agent_source
-        {
-            t!(
-                "setup.subtitle.wsl_agent_missing",
-                agent = &result.display_name,
-                distro = distro
-            )
-            .into_owned()
-        } else if current_status
-            .as_ref()
-            .is_some_and(crate::agent_check::AgentStatus::can_auto_install)
-        {
-            t!(
-                "setup.subtitle.copilot_missing",
-                agent = &result.display_name
-            )
-            .into_owned()
-        } else {
-            t!("setup.subtitle.agent_missing", agent = &result.display_name).into_owned()
-        };
+        let subtitle =
+            if let crate::agent_source::AgentSource::Wsl { distro } = &self.current_agent_source {
+                t!(
+                    "setup.subtitle.wsl_agent_missing",
+                    agent = &result.display_name,
+                    distro = distro
+                )
+                .into_owned()
+            } else if current_status
+                .as_ref()
+                .is_some_and(crate::agent_check::AgentStatus::can_auto_install)
+            {
+                t!(
+                    "setup.subtitle.copilot_missing",
+                    agent = &result.display_name
+                )
+                .into_owned()
+            } else {
+                t!("setup.subtitle.agent_missing", agent = &result.display_name).into_owned()
+            };
         self.mode = AppMode::Setup;
         self.preflight_setup_active = true;
         self.setup = Some(SetupState {
@@ -4671,7 +4664,6 @@ impl App {
             selected_index: 0,
             preflight: PreflightResult {
                 agent_id,
-                acp_bootstrap_available: false,
                 display_name: profile.display_name.to_string(),
                 cli_status: CheckStatus::Passed,
                 cli_path: None,
@@ -5382,12 +5374,7 @@ impl App {
     }
 
     pub(crate) fn try_start_automatic_agent_install(&mut self) -> bool {
-        let bootstrap_acp = self
-            .current_agent_id
-            .eq_ignore_ascii_case(crate::agent_registry::ANTIGRAVITY_AGENT_ID);
-        if (!self.auto_install_selected_agent && !bootstrap_acp)
-            || self.pending_agent_install.is_some()
-        {
+        if !self.auto_install_selected_agent || self.pending_agent_install.is_some() {
             return false;
         }
         let install_agent = self.setup.as_ref().and_then(|setup| {
@@ -5396,12 +5383,7 @@ impl App {
             }
             setup.options.iter().find_map(|option| match option {
                 SetupOption::Install { agent_id, .. }
-                    if (self.auto_install_selected_agent
-                        && agent_id.eq_ignore_ascii_case("copilot"))
-                        || (bootstrap_acp
-                            && agent_id.eq_ignore_ascii_case(
-                                crate::agent_registry::ANTIGRAVITY_AGENT_ID,
-                            )) =>
+                    if agent_id.eq_ignore_ascii_case("copilot") =>
                 {
                     Some(agent_id.clone())
                 }
@@ -6084,7 +6066,6 @@ impl App {
         if !agent_status.cli_found {
             self.show_preflight_setup(PreflightResult {
                 agent_id: agent_id.to_string(),
-                acp_bootstrap_available: agent_status.acp_bootstrap_available(),
                 display_name: agent_status.display_name,
                 cli_status: CheckStatus::Failed(t!("agent.status.not_found").into_owned()),
                 cli_path: agent_status.cli_path,
@@ -6102,7 +6083,6 @@ impl App {
             selected_index: 0,
             preflight: PreflightResult {
                 agent_id: agent_id.to_string(),
-                acp_bootstrap_available: false,
                 display_name: profile.display_name.to_string(),
                 cli_status: CheckStatus::Passed,
                 cli_path: agent_status.cli_path,
@@ -8242,7 +8222,7 @@ fn resolve_agent_cmd(cmd: &str) -> String {
 
     // Use agent_check::find_exe which reads fresh PATH from registry
     let profile = crate::agent_registry::lookup_profile(exe);
-    if let Some(full_path) = crate::agent_check::find_acp_exe(profile.id) {
+    if let Some(full_path) = crate::agent_check::find_exe(profile.id) {
         let full_path = crate::coordinator::join_windows_commandline(&[full_path.as_str()]);
         return if rest.is_empty() {
             full_path

@@ -134,19 +134,16 @@ the others are **bring-your-own** — install the CLI yourself
 
 Intelligent Terminal talks to all six through the
 [**Agent Client Protocol (ACP)**](https://agentclientprotocol.com/get-started/agents).
-**Copilot**, **Gemini**, and **OpenCode** speak ACP natively, so no extra layer is
+**Copilot**, **Gemini**, **OpenCode**, and **Antigravity** speak ACP natively, so no extra layer is
 required. **Claude Code** and **OpenAI Codex** do not speak ACP directly
 — Intelligent Terminal launches them through an `npx` wrapper that is
-fetched on demand at run time, so its only prerequisite is Node.js.
-Antigravity's CLI speaks ACP natively. Intelligent Terminal prefers the installed
-CLI and prepares a managed fallback if it is missing. Neither requires Node.js
-or a user-installed Python runtime.
+fetched on demand at run time. Install their official CLI and Node.js first.
+Antigravity ACP does not require Node.js or a user-installed Python runtime.
 
 For agents running in WSL, Intelligent Terminal's separate terminal-control MCP
 relay requires a native Python 3 interpreter in the selected Linux user's login
 environment. A system or user-local Python installation is supported; Windows
-Python interoperability does not substitute for it. Preparing Antigravity ACP
-does not install Python or change your shell profile.
+Python interoperability does not substitute for it.
 
 > [!NOTE]
 > **Bringing your own ACP agent.** Any CLI that speaks ACP can also be
@@ -324,32 +321,14 @@ Gemini speaks ACP natively, so no wrapper is required.
 
 ### Google Antigravity ACP (Windows and WSL)
 
-Intelligent Terminal uses the installed Google Antigravity CLI in ACP mode when it is
-available in the selected execution source. If no native CLI is installed there,
-Terminal prepares a verified, pinned fallback when ACP is needed. The fallback
-does not replace or take precedence over a user-installed CLI. Background sidebar discovery does
-not automatically prepare or start Antigravity, even if a CLI shim or cached ACP
-installation is detected. Read-only availability checks do not download software.
-Settings displays preparation/check progress and a retry action when setup
-fails; the terminal remains usable. Installation is followed by one startup
-check, reused from the first real connection where possible. If installation
-succeeds but ACP cannot initialize, the error is shown without hiding or
-disabling the agent. You can still select it and retry from the agent pane.
-Automatic startup is limited to three attempts per launch target, and failed
-attempts release their owned process trees before replacement.
+Install the [official Google Antigravity CLI](https://antigravity.google/docs/cli/install)
+in Windows or in the WSL distro where you want to use it. Intelligent Terminal
+runs that installation in ACP mode. It does not download, maintain, or pin a
+private copy. Background sidebar discovery does not start Antigravity.
 
-The managed installation validates the official distribution checksum and Windows
-publisher signature. It does not replace a user-installed CLI, sign in, or change the user's PATH.
-For WSL, installation is confined to the selected distro's default-user source.
-Policy-blocked agents are not automatically prepared.
-
-To install manually, use the [official CLI installer](https://antigravity.google/docs/cli/install)
-for the selected execution source. Terminal adds `--process-per-session` only when
+Terminal adds `--process-per-session` only when
 the installed CLI advertises it in ACP help. Older CLIs that advertise `acp` without
 the flag use plain `acp`; update an installed CLI that does not advertise ACP.
-Terminal will not silently replace an installed CLI that cannot start ACP.
-The [official ACP Registry](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json)
-documents the current distribution.
 
 | Execution source | Native ACP command |
 | --- | --- |

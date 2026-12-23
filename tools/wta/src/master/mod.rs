@@ -8828,7 +8828,7 @@ fn request_host_history_discovery(state: &Arc<MasterStateInner>) {
                 host_history_agent_ids(allowed_ids.as_ref(), |agent_id| {
                     let status =
                         crate::agent_check::check_host_agent_availability(agent_id, npx_available);
-                    status.launch_ready || status.acp_bootstrap_available
+                    status.launch_ready
                 })
             })
             .await;
