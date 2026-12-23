@@ -1822,7 +1822,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void MainPage::_ApplyHostAgentAvailability(const Editor::ProfileViewModel& profile)
     {
-        winrt::get_self<implementation::ProfileViewModel>(profile)->SetAvailableHostAgents(_availableHostAgents);
+        winrt::get_self<implementation::ProfileViewModel>(profile)->SetAvailableHostAgents(_availableHostAcpAgents, _availableHostDelegates);
     }
 
     safe_void_coroutine MainPage::_ProbeHostAgentAvailabilityAsync()
@@ -1831,12 +1831,24 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         auto weakThis = get_weak();
         co_await winrt::resume_background();
 
-        auto availableHostAgents = ::Microsoft::Terminal::AgentAvailability::ProbeHostAgentIds();
+        namespace Availability = ::Microsoft::Terminal::AgentAvailability;
+        namespace Registry = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
+        ::Microsoft::Terminal::WtaProcess::RefreshProcessPath();
+        auto availableHostAcpAgents = Availability::ProbeHostAgentIds();
+        std::unordered_set<std::wstring> availableHostDelegates;
+        for (const auto& agent : Registry::BuiltinDelegateAgents)
+        {
+            if (Availability::IsAgentCliInstalled(agent.id))
+            {
+                availableHostDelegates.emplace(agent.id);
+            }
+        }
 
         co_await wil::resume_foreground(dispatcher);
         if (auto strongThis = weakThis.get())
         {
-            strongThis->_availableHostAgents = std::move(availableHostAgents);
+            strongThis->_availableHostAcpAgents = std::move(availableHostAcpAgents);
+            strongThis->_availableHostDelegates = std::move(availableHostDelegates);
             for (const auto& profile : strongThis->_profileVMs)
             {
                 strongThis->_ApplyHostAgentAvailability(profile);

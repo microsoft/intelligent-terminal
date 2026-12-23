@@ -93,7 +93,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Windows::Foundation::Collections::IObservableVector<Editor::AgentEntry> CommandPaletteAgentList() const noexcept { return _commandPaletteAgentList; }
         Editor::AgentEntry CurrentCommandPaletteAgent();
         void CurrentCommandPaletteAgent(const Editor::AgentEntry& value);
-        void SetAvailableHostAgents(const std::unordered_set<std::wstring>& availableHostAgents);
+        void SetAvailableHostAgents(const std::unordered_set<std::wstring>& availableAcpAgents,
+                                    const std::unordered_set<std::wstring>& availableDelegates);
         bool IsAgentProfile() const { return !_profile.AgentProfileId().empty(); }
         bool IsManagedAgentProfile() const;
         bool IsAgentProfilePolicyBlocked() const;
@@ -185,7 +186,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Windows::UI::Core::CoreDispatcher _dispatcher;
         Windows::Foundation::Collections::IObservableVector<Editor::AgentEntry> _agentPaneBackendList;
         Windows::Foundation::Collections::IObservableVector<Editor::AgentEntry> _commandPaletteAgentList;
-        std::unordered_set<std::wstring> _availableHostAgents;
+        std::unordered_set<std::wstring> _availableHostAcpAgents;
+        std::unordered_set<std::wstring> _availableHostDelegates;
         std::wstring _availableWslDistro;
         std::vector<std::wstring> _availableWslAgents;
         std::vector<std::wstring> _availableWslDelegates;

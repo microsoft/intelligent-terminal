@@ -367,9 +367,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
     }
 
-    void ProfileViewModel::SetAvailableHostAgents(const std::unordered_set<std::wstring>& availableHostAgents)
+    void ProfileViewModel::SetAvailableHostAgents(const std::unordered_set<std::wstring>& availableAcpAgents,
+                                                  const std::unordered_set<std::wstring>& availableDelegates)
     {
-        _availableHostAgents = availableHostAgents;
+        _availableHostAcpAgents = availableAcpAgents;
+        _availableHostDelegates = availableDelegates;
         _RebuildAgentBackendLists();
     }
 
@@ -381,7 +383,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             _agentPaneBackendList,
             std::wstring_view{ globals.EffectiveAcpAgent() },
             std::wstring_view{ AgentPaneBackend() },
-            _availableHostAgents,
+            _availableHostAcpAgents,
             _availableWslDistro,
             _availableWslAgents,
             Registry::FilteredAcpAgents());
@@ -389,7 +391,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             _commandPaletteAgentList,
             std::wstring_view{ globals.EffectiveDelegateAgent() },
             std::wstring_view{ CommandPaletteAgent() },
-            _availableHostAgents,
+            _availableHostDelegates,
             _availableWslDistro,
             _availableWslDelegates,
             Registry::FilteredDelegateAgents());

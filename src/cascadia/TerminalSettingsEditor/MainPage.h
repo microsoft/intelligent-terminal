@@ -145,7 +145,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _ntmViewModelChangedRevoker;
         Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _extensionsViewModelChangedRevoker;
 
-        std::unordered_set<std::wstring> _availableHostAgents;
+        std::unordered_set<std::wstring> _availableHostAcpAgents;
+        std::unordered_set<std::wstring> _availableHostDelegates;
         Windows::UI::Xaml::DispatcherTimer _agentProfilesIntroductionTimer{ nullptr };
         Windows::UI::Xaml::FrameworkElement::LayoutUpdated_revoker _agentProfilesIntroductionLayoutRevoker;
         Windows::UI::Xaml::Media::CompositionTarget::Rendering_revoker _agentProfilesIntroductionRenderingRevoker;
