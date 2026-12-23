@@ -556,18 +556,21 @@ jobs:
             const latest = (await github.rest.pulls.get({ ...context.repo, pull_number })).data;
             if (latest.head.sha !== visibleHead || latest.base?.sha !== base ||
                 (latest.head.repo.id === Number(context.payload.repository.id)) !== sameRepo) throw new Error('Head or base changed before report publication.');
-            const body = [marker, `<!-- reviewed-head: ${head} -->`, `<!-- comparison-base: ${comparisonBase} -->`,
+            let body = [marker, `<!-- reviewed-head: ${head} -->`, `<!-- comparison-base: ${comparisonBase} -->`,
               '<!-- review-state: complete -->', '', '## Security · Review', '', outcome, '',
               `Full source review · [Workflow run](${repoUrl}/actions/runs/${context.runId})`, '',
               summary, '', `Reviewed commit: \`${head}\``].join('\n');
+            if (visibleHead === head) {
+              body = await publishReviewThreads({ github, core, workflow: 'ghaw-pr-security',
+                target: { ...context.repo, pull_number }, head, base, body, findings,
+                actionable: report.findings.some(f => ['HIGH', 'MEDIUM'].includes(f.severity?.toUpperCase())) });
+              if (body === null) throw Error('PR changed before security report publication.');
+            }
             if (existing) {
               if (existing.body !== body) await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
             } else {
               await github.rest.issues.createComment({ ...context.repo, issue_number: pull_number, body });
             }
-            if (visibleHead === head)
-              await publishReviewThreads({ github, core, workflow: 'ghaw-pr-security',
-                target: { ...context.repo, pull_number }, head, base, findings });
 
   review-status:
     name: Publish security review execution status

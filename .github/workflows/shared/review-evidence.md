@@ -56,20 +56,22 @@ with the table directly below, using the review's severity labels.
 
 This applies to Architecture, Security, Performance, deep Accessibility and
 Localization, not the accessibility classifier. Keep **all** findings in the
-existing PR summary. Use a `⚠️ Action needed` verdict or findings heading and
+PR overview. Use a `⚠️ Action needed` verdict or findings heading and
 table for unresolved actionable findings, preserving the workflow's other
 required fields. LOW findings and clean runs are summary-only.
 
-When there are eligible findings, nominate up to five actionable HIGH/MEDIUM
-findings (HIGH first) in this machine-readable block at the end of the existing
-Markdown handoff. Do not request a separate safe output. Omit the block when
-there are no eligible findings. The trusted publisher removes it from the PR
-summary.
+For actionable HIGH/MEDIUM findings, nominate up to five (HIGH first) in
+this machine-readable block at the end of the existing Markdown handoff.
+Do not request a separate safe output. Omit the block when there are no
+actionable HIGH/MEDIUM findings. The trusted publisher removes it from the
+overview. This block does not apply to the separately opted-in Globalization
+review, which has a body-only `COMMENT` safe output.
 
 ````markdown
 ```gh-aw-review-threads
 [
-  {"id":"settings-apply-stale-draft","severity":"MEDIUM","path":"src/SettingsPanel.cpp","side":"RIGHT","line":84,"message":"After Reset, Apply saves the original value. Read the current draft when Apply runs."}
+  {"id":"settings-apply-stale-draft","severity":"MEDIUM","path":"src/SettingsPanel.cpp","side":"RIGHT","line":84,"message":"After Reset, Apply saves the original value. Read the current draft when Apply runs."},
+  {"id":"settings-cross-panel-state","severity":"MEDIUM","message":"Two panels overwrite the same state. Give the preference a single owner."}
 ]
 ```
 ````
@@ -82,9 +84,9 @@ summary.
   comparison base) line, not unchanged context. Security and Accessibility
   can only use `RIGHT` because their validated findings use head-side source
   coordinates. The inline nomination must match that finding's file, line
-  and severity. Never guess an anchor. Keep
-  cross-cutting, uncertain, already repaired, or unanchorable findings in the
-  summary only. If repairs have advanced the reviewed head, the publisher
+  and severity. Never guess an anchor. Omit `path`, `side` and `line` for
+  actionable findings without one. Keep uncertain or already repaired
+  findings in the overview only. If repairs have advanced the reviewed head, the publisher
   cannot reuse old line coordinates and keeps the findings summary-only.
 - Use a stable lowercase kebab-case ID based on the affected symbol or
   behavior and root cause, not the revision, line number or severity. Reuse
@@ -95,10 +97,13 @@ summary.
   bot-authored thread roots across all pages, including resolved threads.
   Security and Accessibility also deduplicate matching canonical findings
   if the model changes its nomination ID. Other reviews depend on ID reuse.
-- The existing trusted publisher posts the summary first, then at most five
-  native inline comments, using its existing PR write permission. No agent
-  write access or admission changes. Invalid metadata, missing patch lines,
-  stale heads or bases, and API failures leave the summary as the fallback.
+- The trusted publisher submits one non-blocking `COMMENT` with the overview
+  and up to five verified anchors on the reviewed commit. It links verified
+  threads after reading back the review, and keeps the cumulative checkpoint
+  in Conversation. GitHub owns live thread state; a link does not assert
+  open, resolved, outdated, or fixed. Invalid or missing anchors stay in the
+  overview. If publication cannot be verified, the uncropped checkpoint
+  remains the fallback. Stale snapshots do not advance it.
 
 Clean review:
 
