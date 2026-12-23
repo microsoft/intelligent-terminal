@@ -1087,8 +1087,11 @@ mod tests {
                     AutofixBarSnapshot::Idle
                 ));
             }
-            app.handle_event_and_capture(event("queue-tab", "window", "helper"))
-                .await;
+            // Duplicate subscription notifications must not accept a second fix.
+            for _ in 0..2 {
+                app.handle_event_and_capture(event("queue-tab", "window", "helper"))
+                    .await;
+            }
             let tab = app.current_tab();
             assert!(tab.autofix.trigger_echo_pane.is_none());
             assert_eq!(

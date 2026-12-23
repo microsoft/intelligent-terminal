@@ -3042,6 +3042,14 @@ Alt+Shift+/ introduzca una consulta; Alt+Shift+B inicie sin una consulta inicial
     <value>Delegación a agentes</value>
     <comment>An option to choose from for the "command palette launch mode". Launches in agent delegation mode (with the literal ASCII "?" prefix). {Locked="?"}</comment>
   </data>
+  <data name="AIAgents_AgentPanePrewarm.Header" xml:space="preserve">
+    <value>Precargar el agente de IA</value>
+    <comment>Toggle for starting the assistant in the background when a terminal tab opens. Does not show the pane.</comment>
+  </data>
+  <data name="AIAgents_AgentPanePrewarm.HelpText" xml:space="preserve">
+    <value>Inicia una sesión en segundo plano en cada pestaña nueva. Si desactivas esta opción, la sesión no se iniciará hasta que abras el agente o solicites una corrección.</value>
+    <comment>Describes the resource trade-off of preparing an AI assistant session in each new terminal tab.</comment>
+  </data>
   <data name="AIAgents_RenderAgentMarkdown.Header" xml:space="preserve">
     <value>Formato Markdown</value>
     <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle, shared by Settings and first-run setup. Markdown is a markup format name.</comment>

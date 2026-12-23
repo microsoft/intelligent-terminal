@@ -831,6 +831,14 @@ Alt+Shift+/ idatzi mezua; Alt+Shift+B abiarazi hasierako mezurik gabe.</value>
   </data>
   <data name="AIAgents_ShowTokenUsageAndCost.Header" xml:space="preserve"><value>Tokenen erabilera</value><comment>Header for a setting that shows available context-window usage and session cost in the terminal bottom bar. Session cost is reported for the active AI session. Keep 'session cost' generic and do not add a specific unit. Either value may be unavailable.</comment></data>
   <data name="AIAgents_ShowTokenUsageAndCost.HelpText" xml:space="preserve"><value>Erakutsi geratzen den testuingurua eta saioaren kostua erabilgarri daudenean</value><comment>Supplementary description for the usage visibility setting. Session cost is reported for the active AI session. Keep 'session cost' generic and do not add a specific unit. Either value may be unavailable.</comment></data>
+  <data name="AIAgents_AgentPanePrewarm.Header" xml:space="preserve">
+    <value>Aurrez kargatu AA laguntzailea</value>
+    <comment>Toggle for starting the assistant in the background when a terminal tab opens. Does not show the pane.</comment>
+  </data>
+  <data name="AIAgents_AgentPanePrewarm.HelpText" xml:space="preserve">
+    <value>Hasi saio bat atzeko planoan fitxa berri bakoitzeko. Aukera hau desaktibatzen baduzu, saioa ez da hasiko laguntzailea ireki edo konponketa bat eskatu arte.</value>
+    <comment>Describes the resource trade-off of preparing an AI assistant session in each new terminal tab.</comment>
+  </data>
   <data name="AIAgents_RenderAgentMarkdown.Header" xml:space="preserve">
     <value>Markdown formatua</value>
     <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle, shared by Settings and first-run setup. Markdown is a markup format name.</comment>

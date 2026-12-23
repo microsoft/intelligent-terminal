@@ -3085,6 +3085,14 @@ Alt+Shift+/ إدخال طلب؛ Alt+Shift+B التشغيل دون طلب أول�
     <value>استخدام تفضيل التقسيم لملف التعريف</value>
     <comment>Split action mode that uses the current profile's configured split target, or duplicates the profile when no target is configured.</comment>
   </data>
+  <data name="AIAgents_AgentPanePrewarm.Header" xml:space="preserve">
+    <value>تحميل مساعد الذكاء الاصطناعي مسبقًا</value>
+    <comment>Toggle for starting the assistant in the background when a terminal tab opens. Does not show the pane.</comment>
+  </data>
+  <data name="AIAgents_AgentPanePrewarm.HelpText" xml:space="preserve">
+    <value>ابدأ جلسة في الخلفية لكل علامة تبويب جديدة. إذا أوقفت هذا الخيار، فلن تبدأ الجلسة إلا عند فتح المساعد أو طلب إصلاح.</value>
+    <comment>Describes the resource trade-off of preparing an AI assistant session in each new terminal tab.</comment>
+  </data>
   <data name="AIAgents_RenderAgentMarkdown.Header" xml:space="preserve">
     <value>تنسيق Markdown</value>
     <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle, shared by Settings and first-run setup. Markdown is a markup format name.</comment>

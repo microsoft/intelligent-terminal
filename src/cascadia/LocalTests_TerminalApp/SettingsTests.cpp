@@ -246,6 +246,10 @@ namespace TerminalAppLocalTests
                 VERIFY_ARE_EQUAL(model, models.GetAt(0));
                 VERIFY_ARE_EQUAL(0u, preparationChanges);
 
+                viewModel.AgentPanePrewarmEnabled(true);
+                VERIFY_IS_TRUE(reloaded.GlobalSettings().AgentPanePrewarmEnabled());
+                VERIFY_IS_FALSE(settings.GlobalSettings().AgentPanePrewarmEnabled());
+                reloaded.GlobalSettings().ClearAgentPanePrewarmEnabled();
                 viewModel.SidebarSessionAutoDiscoveryEnabled(true);
                 VERIFY_IS_TRUE(reloaded.GlobalSettings().SidebarSessionAutoDiscoveryEnabled());
                 VERIFY_IS_FALSE(settings.GlobalSettings().SidebarSessionAutoDiscoveryEnabled());
@@ -279,6 +283,7 @@ namespace TerminalAppLocalTests
             checkChanged([](const auto& globals) { globals.AcpCustomCommand(L"custom-agent --changed-command"); });
             checkChanged([](const auto& globals) { globals.DelegateAgent(L"claude"); });
             checkChanged([](const auto& globals) { globals.AgentSessionManagementEnabled(false); });
+            checkChanged([](const auto& globals) { globals.AgentPanePrewarmEnabled(true); });
             checkChanged([](const auto& globals) { globals.SidebarSessionAutoDiscoveryEnabled(true); });
             checkChanged([](const auto& globals) {
                 globals.AcpCustomCommands(winrt::single_threaded_vector<winrt::hstring>({ L"different-agent --acp" }));

@@ -178,6 +178,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         PERMANENT_OBSERVABLE_PROJECTED_SETTING(_GlobalSettings, SidebarSessionAutoDiscoveryEnabled);
         PERMANENT_OBSERVABLE_PROJECTED_SETTING(_GlobalSettings, ShowTokenUsageAndCost);
         PERMANENT_OBSERVABLE_PROJECTED_SETTING(_GlobalSettings, RenderAgentMarkdown);
+        PERMANENT_OBSERVABLE_PROJECTED_SETTING(_GlobalSettings, AgentPanePrewarmEnabled);
 
         bool AgentPaneYoloMode() const;
         void AgentPaneYoloMode(bool value);

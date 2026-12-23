@@ -3085,6 +3085,14 @@ Alt+Shift+/ הזן הנחיה; Alt+Shift+B הפעל ללא הנחיה התחלת
     <value>השתמש בהעדפת הפיצול של הפרופיל</value>
     <comment>Split action mode that uses the current profile's configured split target, or duplicates the profile when no target is configured.</comment>
   </data>
+  <data name="AIAgents_AgentPanePrewarm.Header" xml:space="preserve">
+    <value>טעינה מראש של עוזר ה-AI</value>
+    <comment>Toggle for starting the assistant in the background when a terminal tab opens. Does not show the pane.</comment>
+  </data>
+  <data name="AIAgents_AgentPanePrewarm.HelpText" xml:space="preserve">
+    <value>התחל הפעלה ברקע עבור כל כרטיסייה חדשה. אם תבטל אפשרות זו, ההפעלה תתחיל רק כשתפתח את העוזר או תבקש תיקון.</value>
+    <comment>Describes the resource trade-off of preparing an AI assistant session in each new terminal tab.</comment>
+  </data>
   <data name="AIAgents_RenderAgentMarkdown.Header" xml:space="preserve">
     <value>עיצוב Markdown</value>
     <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle, shared by Settings and first-run setup. Markdown is a markup format name.</comment>

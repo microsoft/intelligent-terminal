@@ -3027,6 +3027,14 @@ Alt+Shift+/ введіть запит; Alt+Shift+B запустіть без п�
     <value>Цей текст вставлятиметься між шляхами до кількох файлів, перетягнутих у термінал.</value>
     <comment>A description for what the "drag drop delimiter" setting does.</comment>
   </data>
+  <data name="AIAgents_AgentPanePrewarm.Header" xml:space="preserve">
+    <value>Попередньо завантажувати агента ШІ</value>
+    <comment>Toggle for starting the assistant in the background when a terminal tab opens. Does not show the pane.</comment>
+  </data>
+  <data name="AIAgents_AgentPanePrewarm.HelpText" xml:space="preserve">
+    <value>Запускати сеанс у фоновому режимі для кожної нової вкладки. Якщо вимкнути цей параметр, сеанс розпочнеться лише після відкриття агента або запиту на виправлення.</value>
+    <comment>Describes the resource trade-off of preparing an AI assistant session in each new terminal tab.</comment>
+  </data>
   <data name="AIAgents_RenderAgentMarkdown.Header" xml:space="preserve">
     <value>Форматування Markdown</value>
     <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle, shared by Settings and first-run setup. Markdown is a markup format name.</comment>

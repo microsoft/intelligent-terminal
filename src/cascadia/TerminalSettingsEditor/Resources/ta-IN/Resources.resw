@@ -831,6 +831,14 @@ Alt+Shift+/ அறிவுறுத்தலை உள்ளிடு; Alt+Shif
   </data>
   <data name="AIAgents_ShowTokenUsageAndCost.Header" xml:space="preserve"><value>டோக்கன் பயன்பாடு</value><comment>Header for a setting that shows available context-window usage and session cost in the terminal bottom bar. Session cost is reported for the active AI session. Keep 'session cost' generic and do not add a specific unit. Either value may be unavailable.</comment></data>
   <data name="AIAgents_ShowTokenUsageAndCost.HelpText" xml:space="preserve"><value>கிடைக்கும்போது மீதமுள்ள சூழலையும் அமர்வுச் செலவையும் காட்டு</value><comment>Supplementary description for the usage visibility setting. Session cost is reported for the active AI session. Keep 'session cost' generic and do not add a specific unit. Either value may be unavailable.</comment></data>
+  <data name="AIAgents_AgentPanePrewarm.Header" xml:space="preserve">
+    <value>AI உதவியாளரை முன்கூட்டியே ஏற்றவும்</value>
+    <comment>Toggle for starting the assistant in the background when a terminal tab opens. Does not show the pane.</comment>
+  </data>
+  <data name="AIAgents_AgentPanePrewarm.HelpText" xml:space="preserve">
+    <value>ஒவ்வொரு புதிய தாவலுக்கும் பின்னணியில் ஓர் அமர்வைத் தொடங்கவும். இதை முடக்கினால், நீங்கள் உதவியாளரைத் திறக்கும்போது அல்லது பிழையைச் சரிசெய்யக் கோரும்போது மட்டுமே அமர்வு தொடங்கும்.</value>
+    <comment>Describes the resource trade-off of preparing an AI assistant session in each new terminal tab.</comment>
+  </data>
   <data name="AIAgents_RenderAgentMarkdown.Header" xml:space="preserve">
     <value>Markdown வடிவமைப்பு</value>
     <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle, shared by Settings and first-run setup. Markdown is a markup format name.</comment>

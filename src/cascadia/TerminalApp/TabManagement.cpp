@@ -354,8 +354,8 @@ namespace winrt::TerminalApp::implementation
             _tabContent.Children().Append(content);
         }
 
-        // Transfer wiring and CLI tracking run even for shell-only tabs. Only
-        // opt-in prewarming should allocate a helper and a blank ACP session.
+        // Transfer wiring and CLI tracking run even when the user disables
+        // the per-tab helper and ACP session prewarm.
         if (auto dispatcher = winrt::Windows::System::DispatcherQueue::GetForCurrentThread())
         {
             auto weakSelf = get_weak();

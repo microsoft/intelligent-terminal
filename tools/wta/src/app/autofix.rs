@@ -17,6 +17,8 @@ use super::*;
 /// active, and re-emits the active tab's snapshot on tab_changed.
 #[derive(Debug, Clone, Default)]
 pub struct TabAutofixState {
+    /// A helper can inherit at most one failure from its shell-only tab.
+    startup_diagnostic_received: bool,
     /// Identity of the current analysis flow, retained when its card is regenerated.
     pub(super) offer: Option<ErrorFixOffer>,
     pub(super) detected_offer: Option<(String, uuid::Uuid)>,
@@ -182,6 +184,8 @@ impl App {
             return;
         };
         if pane.is_empty()
+            || helper.is_empty()
+            || pane.eq_ignore_ascii_case(helper)
             || code == 0
             || self.owner_tab_id.as_deref() != Some(tab)
             || self.window_id.as_deref() != Some(window)
@@ -197,7 +201,14 @@ impl App {
         if !matches!(mode, Some("detected" | "manual" | "automatic")) {
             return;
         }
+        let diagnostic = &mut self.tab_mut(tab).autofix;
+        if diagnostic.startup_diagnostic_received {
+            return;
+        }
+        diagnostic.startup_diagnostic_received = true;
         let offer_id = uuid::Uuid::new_v4();
+        diagnostic.detected_offer = Some((pane.to_owned(), offer_id));
+        diagnostic.detected_request_id = None;
         crate::telemetry::log_error_detected(
             "Actionable",
             "vt_sequence",
@@ -206,9 +217,6 @@ impl App {
             self.autofix_enabled,
             offer_id,
         );
-        let diagnostic = &mut self.tab_mut(tab).autofix;
-        diagnostic.detected_offer = Some((pane.to_owned(), offer_id));
-        diagnostic.detected_request_id = None;
         let summary = format!("Command failed (exit {code})");
         if mode == Some("automatic") && self.autofix_enabled {
             self.enqueue_autofix(tab, pane, &summary, false);

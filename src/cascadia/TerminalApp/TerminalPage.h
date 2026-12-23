@@ -862,7 +862,7 @@ namespace winrt::TerminalApp::implementation
         void _TryPrewarmAgentPane(const winrt::com_ptr<Tab>& tab);
         void _PrewarmAgentPanesAfterStartup();
         void _TrackColdAutofix(const winrt::com_ptr<Tab>& tab, const std::string& paneId, std::string_view sequence);
-        void _DeliverColdAutofix(const winrt::com_ptr<Tab>& tab);
+        void _DeliverColdAutofix(const winrt::com_ptr<Tab>& tab, std::string_view helperPaneId);
         bool _TriggerAutofix();
         void _CompletePendingFreAgentPaneVisibility();
         // Rebuild an agent pane from a persisted layout entry. `contentArgs`
@@ -1370,6 +1370,7 @@ namespace winrt::TerminalApp::implementation
         void _OnTerminalBackgroundBrushChanged(const Microsoft::Terminal::Control::TermControl& control);
         std::string _FindSessionIdForControl(const Microsoft::Terminal::Control::TermControl& control);
         std::string _FindTabIdForControl(const Microsoft::Terminal::Control::TermControl& control);
+        winrt::com_ptr<Tab> _FindTabForSessionId(std::string_view sessionId);
         std::string _FindTabIdForSessionId(std::string_view sessionId);
         void _RegisterTabEvents(Tab& hostingTab);
         void _RefreshTabStripPaneItems(

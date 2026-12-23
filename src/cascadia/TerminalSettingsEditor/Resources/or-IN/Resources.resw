@@ -831,6 +831,14 @@ Alt+Shift+/ ଏକ ପ୍ରମ୍ପ୍ଟ ଦିଅନ୍ତୁ; Alt+Shift+B �
   </data>
   <data name="AIAgents_ShowTokenUsageAndCost.Header" xml:space="preserve"><value>ଟୋକେନ୍ ବ୍ୟବହାର</value><comment>Header for a setting that shows available context-window usage and session cost in the terminal bottom bar. Session cost is reported for the active AI session. Keep 'session cost' generic and do not add a specific unit. Either value may be unavailable.</comment></data>
   <data name="AIAgents_ShowTokenUsageAndCost.HelpText" xml:space="preserve"><value>ଉପଲବ୍ଧ ଥିଲେ ଅବଶିଷ୍ଟ ପ୍ରସଙ୍ଗ ଓ ସେସନ୍ ଖର୍ଚ୍ଚ ଦେଖାନ୍ତୁ</value><comment>Supplementary description for the usage visibility setting. Session cost is reported for the active AI session. Keep 'session cost' generic and do not add a specific unit. Either value may be unavailable.</comment></data>
+  <data name="AIAgents_AgentPanePrewarm.Header" xml:space="preserve">
+    <value>AI ସହାୟକଙ୍କୁ ଆଗୁଆ ଲୋଡ୍ କରନ୍ତୁ</value>
+    <comment>Toggle for starting the assistant in the background when a terminal tab opens. Does not show the pane.</comment>
+  </data>
+  <data name="AIAgents_AgentPanePrewarm.HelpText" xml:space="preserve">
+    <value>ପ୍ରତ୍ୟେକ ନୂଆ ଟ୍ୟାବ୍ ପାଇଁ ପୃଷ୍ଠଭୂମିରେ ଏକ ସେସନ୍ ଆରମ୍ଭ କରନ୍ତୁ। ଏହାକୁ ବନ୍ଦ କଲେ ଆପଣ ସହାୟକଙ୍କୁ ଖୋଲିଲେ କିମ୍ବା ତ୍ରୁଟି ସୁଧାରିବାକୁ ଅନୁରୋଧ କଲେ ହିଁ ସେସନ୍ ଆରମ୍ଭ ହେବ।</value>
+    <comment>Describes the resource trade-off of preparing an AI assistant session in each new terminal tab.</comment>
+  </data>
   <data name="AIAgents_RenderAgentMarkdown.Header" xml:space="preserve">
     <value>Markdown ଫର୍ମାଟିଂ</value>
     <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle, shared by Settings and first-run setup. Markdown is a markup format name.</comment>

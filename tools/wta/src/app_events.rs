@@ -118,6 +118,7 @@ impl App {
                 "method": "pane_agent_session_changed",
                 "params": {
                     "event": "restore_bindings_requested",
+                    "helper_pane_id": self.pane_id.as_deref(),
                     "tab_id": self.owner_tab_id.as_deref()?,
                     "window_id": self.window_id.as_deref()?
                 }

@@ -1011,7 +1011,8 @@ namespace TerminalAppLocalTests
         TEST_METHOD(ContentTransferReviewSinglePaneKeepsSuppressedDestination);
         TEST_METHOD(DetachLastTerminalPaneClosesAgentOnlyTab);
         TEST_METHOD(DetachTerminalPanePreservesRemainingFocus);
-        TEST_METHOD(AgentPrewarmIsOptInDuringStartup);
+        TEST_METHOD(AgentPrewarmRespectsSettingDuringStartup);
+        TEST_METHOD(ColdAutofixWaitsForTheOwningHelper);
         TEST_METHOD(ClosingAgentPaneSuppressesPrewarm);
         TEST_METHOD(HiddenAgentPrewarmPreservesFullSize);
         TEST_METHOD(StashingAgentPanePreservesTabFocus);
@@ -38942,9 +38943,14 @@ namespace TerminalAppLocalTests
         });
     }
 
-    void TabTests::AgentPrewarmIsOptInDuringStartup()
+    void TabTests::AgentPrewarmRespectsSettingDuringStartup()
     {
-        auto page = _commonSetup();
+        // Use an unrendered page so a real first-layout replay can't race
+        // the simulated startup batch or add its own pending prewarm.
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        const auto initial = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        auto page = _commonSetup(*initial);
+        const auto cleanup = wil::scope_exit([&]() { RunOnUIThread([&]() { page->ShutdownPanes(); page = nullptr; }); });
         TestOnUIThread([&]() {
             const auto globals = page->_settings.GlobalSettings();
             VERIFY_IS_FALSE(globals.AgentPanePrewarmEnabled());
@@ -38981,12 +38987,60 @@ namespace TerminalAppLocalTests
         });
     }
 
+    void TabTests::ColdAutofixWaitsForTheOwningHelper()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        using Diagnostic = ::TerminalApp::Autofix::ColdDiagnostic;
+        const auto shell = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto helper = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        auto page = _commonSetup(*shell);
+        const auto cleanup = wil::scope_exit([&]() { RunOnUIThread([&]() { page->ShutdownPanes(); page = nullptr; }); });
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            const auto source = page->_FindSessionIdForControl(tab->GetActiveTerminalControl());
+            const auto pane = page->_WrapInAgentPaneContent(page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *helper));
+            // The unrendered test page has no measured space for a UI split.
+            tab->SplitPane(SplitDirection::Down, 0.5f, pane);
+            VERIFY_IS_TRUE(tab->FindAgentPane() == pane);
+            const auto helperId = winrt::to_string(Utils::GuidToPlainString(helper->SessionId()));
+            std::vector<Json::Value> handoffs;
+            const auto token = page->ProtocolVtSequenceReceived([&](auto&&, const winrt::hstring& payload) {
+                Json::Value event;
+                Json::CharReaderBuilder reader;
+                std::string errors;
+                std::istringstream stream{ winrt::to_string(payload) };
+                VERIFY_IS_TRUE(Json::parseFromStream(reader, stream, &event, &errors));
+                if (event["method"] == "autofix_startup")
+                {
+                    handoffs.push_back(event["params"]);
+                }
+            });
+            const auto revoke = wil::scope_exit([&]() { page->ProtocolVtSequenceReceived(token); });
+            tab->ColdDiagnostic() = Diagnostic{ source, 7, Diagnostic::Mode::Manual };
+            page->_DeliverColdAutofix(tab, winrt::to_string(Utils::GuidToPlainString(Utils::CreateGuid())));
+            VERIFY_IS_TRUE(handoffs.empty());
+            VERIFY_IS_TRUE(tab->ColdDiagnostic().has_value());
+            page->_DeliverColdAutofix(tab, helperId);
+            page->_DeliverColdAutofix(tab, helperId);
+            VERIFY_ARE_EQUAL(size_t{ 1 }, handoffs.size());
+            VERIFY_ARE_EQUAL(source, handoffs[0]["pane_id"].asString());
+            VERIFY_ARE_EQUAL(helperId, handoffs[0]["helper_pane_id"].asString());
+            VERIFY_ARE_EQUAL(7, handoffs[0]["exit_code"].asInt());
+            VERIFY_IS_TRUE(handoffs[0]["mode"] == "manual");
+
+            tab->ColdDiagnostic() = Diagnostic{ source, 7 };
+            page->_settings.GlobalSettings().AutoErrorDetectionEnabled(false);
+            page->_DeliverColdAutofix(tab, helperId);
+            VERIFY_IS_FALSE(tab->ColdDiagnostic().has_value());
+            VERIFY_ARE_EQUAL(size_t{ 1 }, handoffs.size());
+        });
+    }
+
     void TabTests::ClosingAgentPaneSuppressesPrewarm()
     {
         auto page = _commonSetup();
 
         TestOnUIThread([&]() {
-            page->_settings.GlobalSettings().AgentPanePrewarmEnabled(true);
             const auto focusedTab = page->_GetFocusedTabImpl();
             auto agentPane = page->_WrapInAgentPaneContent(page->_MakePane(nullptr, nullptr, nullptr));
             agentPane->IsAgentPane(true);

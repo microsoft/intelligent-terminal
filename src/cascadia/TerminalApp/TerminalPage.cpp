@@ -5125,17 +5125,19 @@ namespace winrt::TerminalApp::implementation
     // The helper requests restored bindings once its WT listener is subscribed.
     // Hand off once, scoped to this physical helper. Do not rebroadcast a fake
     // vt_sequence (other observers already saw the real command finish).
-    void TerminalPage::_DeliverColdAutofix(const winrt::com_ptr<Tab>& tab)
+    void TerminalPage::_DeliverColdAutofix(const winrt::com_ptr<Tab>& tab, const std::string_view helperPaneId)
     {
+        // A late subscription from a retiring helper must not consume the
+        // new helper's diagnostic, even when both helpers share a tab ID.
         const auto pane = tab->FindAgentPane();
-        if (!pane || !tab->ColdDiagnostic())
+        if (!pane || !tab->ColdDiagnostic() || _TryParsePaneSessionId(helperPaneId) != pane->GetSessionId())
         {
             return;
         }
         const auto pending = std::exchange(tab->ColdDiagnostic(), std::nullopt);
         const auto& globals = _settings.GlobalSettings();
         if (globals.EffectiveAutoErrorDetectionEnabled() && !globals.IsAutoFixPolicyLocked() &&
-            _FindTabIdForSessionId(pending->paneId) == winrt::to_string(tab->StableId()))
+            _FindTabForSessionId(pending->paneId) == tab)
         {
             Json::Value params;
             params["window_id"] = std::to_string(_WindowProperties.WindowId());
@@ -5146,7 +5148,7 @@ namespace winrt::TerminalApp::implementation
             params["awaiting_prompt"] = pending->awaitingPrompt;
             using Mode = ::TerminalApp::Autofix::ColdDiagnostic::Mode;
             const bool automatic = pending->mode == Mode::Automatic && globals.EffectiveAutoFixEnabled();
-            params["mode"] = pending->mode == Mode::Manual ? "manual" : automatic ? "automatic" : "detected";
+            params["mode"] = pending->mode == Mode::Manual ? "manual" : (automatic ? "automatic" : "detected");
             _RaiseProtocolEvent("autofix_startup", params);
         }
         if (_GetFocusedTabImpl() == tab)
@@ -5192,7 +5194,7 @@ namespace winrt::TerminalApp::implementation
         if (auto& pending = activeTab->ColdDiagnostic())
         {
             using Mode = ::TerminalApp::Autofix::ColdDiagnostic::Mode;
-            if (pending->mode != Mode::Detected || _FindTabIdForSessionId(pending->paneId) != winrt::to_string(activeTab->StableId()))
+            if (pending->mode != Mode::Detected || _FindTabForSessionId(pending->paneId) != activeTab)
             {
                 return false;
             }
@@ -12520,7 +12522,10 @@ namespace winrt::TerminalApp::implementation
                 if (const auto tab = _FindTabByStableId(winrt::to_hstring(params.get("tab_id", "").asString())))
                 {
                     _ReplayRestoredSessionBindings(tab);
-                    _DeliverColdAutofix(tab);
+                    if (tab->ColdDiagnostic() && params["helper_pane_id"].isString())
+                    {
+                        _DeliverColdAutofix(tab, params["helper_pane_id"].asString());
+                    }
                 }
             }
             return;
@@ -15576,6 +15581,12 @@ namespace winrt::TerminalApp::implementation
 
     std::string TerminalPage::_FindTabIdForSessionId(const std::string_view sessionId)
     {
+        const auto tab = _FindTabForSessionId(sessionId);
+        return tab ? winrt::to_string(tab->StableId()) : std::string{};
+    }
+
+    winrt::com_ptr<Tab> TerminalPage::_FindTabForSessionId(const std::string_view sessionId)
+    {
         for (const auto& tab : _RuntimeTabs())
         {
             const auto tabImpl = _GetTabImpl(tab);
@@ -15594,7 +15605,7 @@ namespace winrt::TerminalApp::implementation
             });
             if (match)
             {
-                return winrt::to_string(tabImpl->StableId());
+                return tabImpl;
             }
         }
         return {};
@@ -16115,7 +16126,8 @@ namespace winrt::TerminalApp::implementation
                                 return;
                             }
 
-                            const auto tabIdStr = page->_FindTabIdForSessionId(paneIdStr);
+                            const auto ownerTab = page->_FindTabForSessionId(paneIdStr);
+                            const auto tabIdStr = ownerTab ? winrt::to_string(ownerTab->StableId()) : std::string{};
 
                             if (isResumeCommandEvent)
                             {
@@ -16235,9 +16247,9 @@ namespace winrt::TerminalApp::implementation
                                 params["foreground_retirement"] = std::move(promptContext);
                             }
                             page->_RaiseProtocolEvent("vt_sequence", params);
-                            if (const auto tab = page->_FindTabByStableId(winrt::to_hstring(tabIdStr)))
+                            if (ownerTab)
                             {
-                                page->_TrackColdAutofix(tab, paneIdStr, isShellPrompt ? "osc:133;A" : std::string_view{ seqStr });
+                                page->_TrackColdAutofix(ownerTab, paneIdStr, isShellPrompt ? "osc:133;A" : std::string_view{ seqStr });
                             }
                         });
                 });

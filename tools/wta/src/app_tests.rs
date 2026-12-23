@@ -985,12 +985,14 @@ fn restored_session_bindings_request_is_scoped_and_independent_of_acp_readiness(
     app.tab_id = Some("focused-other-tab".into());
     assert!(app.restored_session_bindings_request().is_none());
     app.window_id = Some("owning-window".into());
+    app.pane_id = Some("owning-helper".into());
     app.state = ConnectionState::Disconnected;
     let request: serde_json::Value =
         serde_json::from_str(&app.restored_session_bindings_request().unwrap()).unwrap();
     assert_eq!(request["type"], "event");
     assert_eq!(request["method"], "pane_agent_session_changed");
     assert_eq!(request["params"]["event"], "restore_bindings_requested");
+    assert_eq!(request["params"]["helper_pane_id"], "owning-helper");
     assert_eq!(request["params"]["tab_id"], "owning-tab");
     assert_eq!(request["params"]["window_id"], "owning-window");
 }

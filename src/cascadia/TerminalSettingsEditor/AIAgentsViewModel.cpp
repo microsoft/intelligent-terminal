@@ -705,6 +705,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         CHECK_AGENT_SETTING(ShowTokenUsageAndCost);
         CHECK_AGENT_SETTING(RenderAgentMarkdown);
         CHECK_AGENT_SETTING(AgentPanePosition);
+        CHECK_AGENT_SETTING(AgentPanePrewarmEnabled);
         CHECK_AGENT_SETTING(AgentPaneYoloMode);
 #undef CHECK_AGENT_SETTING
 
