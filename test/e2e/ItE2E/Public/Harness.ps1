@@ -714,7 +714,14 @@ function Start-Terminal {
     Write-ItLog -Level INFO -Message "Snapshotted $($preIds.Count) pre-existing agent-pane id(s) before launch."
 
     Assert-WtPackageInactive -App $app
-    $proc = Start-ItCreatedDevTerminal -App $app -TimeoutSec $TimeoutSec
+    $app | Add-Member LogSalt ([guid]::NewGuid().ToString('N')) -Force
+    $previousSalt = $env:ITE2E_LOG_SALT
+    try {
+        $env:ITE2E_LOG_SALT = $app.LogSalt
+        $proc = Start-ItCreatedDevTerminal -App $app -TimeoutSec $TimeoutSec
+    } finally {
+        $env:ITE2E_LOG_SALT = $previousSalt
+    }
     $app.Pid = $proc.Id
     $null = $proc.Handle
     if ($proc.HasExited -or $proc.Path -cne (Join-Path $app.InstallLocation 'WindowsTerminal.exe')) {

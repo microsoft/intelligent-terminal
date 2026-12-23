@@ -34,7 +34,7 @@ namespace TerminalApp::StartupDiagnostics
     class Timeline
     {
     public:
-        Channel& Begin()
+        Channel& Begin(const GUID* pane = nullptr)
         {
             if (_channels.size() == 16)
             {
@@ -44,9 +44,9 @@ namespace TerminalApp::StartupDiagnostics
             auto& channel = _channels.emplace_back();
             GUID guid{};
             wchar_t text[39]{};
-            if (SUCCEEDED(CoCreateGuid(&guid)) && StringFromGUID2(guid, text, ARRAYSIZE(text)))
+            if ((pane || SUCCEEDED(CoCreateGuid(&guid))) && StringFromGUID2(pane ? *pane : guid, text, ARRAYSIZE(text)))
             {
-                const auto name = std::wstring{ L"Local\\IT.Startup.1." } + text;
+                const auto name = std::wstring{ pane ? L"Local\\IT.Provider.1." : L"Local\\IT.Startup.1." } + text;
                 wil::unique_handle mapping{ CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, Channel::Bytes, name.c_str()) };
                 if (mapping && GetLastError() != ERROR_ALREADY_EXISTS)
                 {
@@ -57,9 +57,19 @@ namespace TerminalApp::StartupDiagnostics
                         channel.mapping = std::move(mapping);
                         channel.id = text;
                     }
+
                 }
             }
             return channel;
+        }
+
+        void ForgetPane(const GUID& pane)
+        {
+            wchar_t text[39]{};
+            if (StringFromGUID2(pane, text, ARRAYSIZE(text)))
+            {
+                _evicted += std::erase_if(_channels, [&](const auto& channel) { return channel.id == text; });
+            }
         }
 
         uint64_t Evicted() const noexcept { return _evicted; }

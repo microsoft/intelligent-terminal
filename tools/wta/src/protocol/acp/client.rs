@@ -669,14 +669,6 @@ pub(crate) fn acp_error_detail(error: &acp::Error) -> String {
         .to_string()
 }
 
-/// Log potentially-sensitive content (user prompt / agent message text,
-/// previews, full ACP payloads) at **trace only**, so it never lands in
-/// shipping (`info`) or default-troubleshooting (`debug`) logs. Enable with
-/// `WTA_LOG=trace` when a human is deliberately deep-debugging.
-fn acp_trace_content(msg: &str) {
-    tracing::trace!(target: "acp.content", "{}", msg);
-}
-
 #[derive(Clone)]
 struct StartupProbe {
     begin: std::time::Instant,
@@ -1520,11 +1512,6 @@ impl WtaClient {
         args: acp::schema::v1::RequestPermissionRequest,
     ) -> acp::Result<acp::schema::v1::RequestPermissionResponse> {
         acp_log("request_permission received");
-        // Tool-call title is agent-generated content — trace only.
-        acp_trace_content(&format!(
-            "request_permission title: {:?}",
-            args.tool_call.fields.title
-        ));
         let session_id = args.session_id.0.to_string();
         let tool_call_id = args.tool_call.tool_call_id.to_string();
         let proposal_candidate = proposal_permission_command_candidate(&args);
@@ -1570,9 +1557,7 @@ impl WtaClient {
             Some((target, _)) => format!("{title} ({target})"),
             None => title.clone(),
         };
-        self.state
-            .prompt_timing
-            .permission_requested(&session_id, &description);
+        self.state.prompt_timing.permission_requested(&session_id);
 
         if let Some(tool) = session_mcp_tool {
             let permission_result = match tool {
@@ -1695,8 +1680,8 @@ impl WtaClient {
         tracing::info!(
             target: "permission_ui",
             request = %serde_json::json!({
-                "session_id": session_id,
-                "tool_call_id": tool_call_id,
+                "session_id": crate::diagnostics::test_alias(&session_id),
+                "tool_call_id": crate::diagnostics::test_alias(&tool_call_id),
                 "kind": if matches!(session_mcp_tool, Some(SessionMcpTool::TerminalAction(_))) {
                     "session_mcp"
                 } else if target_hint.as_ref().is_some_and(|(command, is_command)| {
@@ -1773,12 +1758,6 @@ impl WtaClient {
         // Per-streamed-chunk; trace-only (not via acp_log's debug) so default
         // debug logs aren't flooded with one line per token chunk.
         tracing::trace!(target: "acp", "session_notification: kind={}", kind);
-        // The full update carries agent message/thought text, tool-call
-        // content, plan bodies, and replayed user-message chunks — trace only.
-        // Usage values remain redacted even at trace level.
-        if kind != "usage_update" {
-            acp_trace_content(&format!("session_notification update: {:?}", args.update));
-        }
         self.state.prompt_timing.observe_session_update(&sid, kind);
         match args.update {
             acp::schema::v1::SessionUpdate::UserMessageChunk(chunk) => {
@@ -1849,9 +1828,7 @@ impl WtaClient {
                 ) {
                     return Ok(());
                 }
-                self.state
-                    .prompt_timing
-                    .observe_first_tool_call(&sid, Some(tool_call.title.as_str()));
+                self.state.prompt_timing.observe_first_tool_call(&sid);
                 let (location, location_is_command) = match tool_call_location_hint(
                     &tool_call.title,
                     Some(&tool_call.kind),
@@ -2077,11 +2054,6 @@ impl WtaClient {
         acp_log(&format!(
             "create_terminal called: arg_count={}",
             args.args.len()
-        ));
-        // Agent-requested command line can carry user/file content — trace only.
-        acp_trace_content(&format!(
-            "create_terminal cmd={} args={:?}",
-            args.command, args.args
         ));
         let env: Vec<(String, String)> = args
             .env
@@ -4443,7 +4415,7 @@ fn dispatch_master_ext_request_with_yolo_timeout(
                                 }
                                 tracing::info!(
                                     target: "acp",
-                                    session_id = %session_id.0,
+                                    session_alias = crate::diagnostics::test_alias(&session_id.0).as_deref(),
                                     enabled,
                                     "provider-native Yolo updated for live session"
                                 );
@@ -4458,9 +4430,7 @@ fn dispatch_master_ext_request_with_yolo_timeout(
                                 };
                                 tracing::warn!(
                                     target: "acp",
-                                    session_id = %session_id.0,
                                     enabled,
-                                    error = %error,
                                     "provider-native Yolo runtime reconciliation failed"
                                 );
                                 if fail_closed || error.restart_required() {
@@ -5946,15 +5916,14 @@ async fn dispatch_prompt_body(
     prompt_timing_task.activate(
         &prompt_session_id_str,
         prompt.id,
-        &prompt.text,
         prompt.submitted_at_unix_s,
         prompt.is_byok(),
         prompt.agent_id(),
     );
-    let (text, prompt_source, resolved_target_pane) = if prompt.is_agent_command() {
-        (prompt.text.clone(), "agent_command".to_string(), None)
+    let (text, resolved_target_pane) = if prompt.is_agent_command() {
+        (prompt.text.clone(), None)
     } else {
-        let (text, source, name, target) = build_prompt_text(
+        let (text, _, name, target) = build_prompt_text(
             prompt.id,
             prompt.submitted_at_unix_s,
             &prompt.text,
@@ -5968,7 +5937,7 @@ async fn dispatch_prompt_body(
         )
         .await;
         let _ = event_tx_task.send(AppEvent::PromptTemplateLoaded { name });
-        (text, source, target)
+        (text, target)
     };
     if cancellation.is_cancelled() {
         let _ = prompt_timing_task.complete(&prompt_session_id_str, false, Some("cancelled"));
@@ -6025,20 +5994,9 @@ async fn dispatch_prompt_body(
         });
     }
     prompt_timing_task.mark_context_ready(&prompt_session_id_str, text.len());
-    acp_log_built_prompt(
-        &prompt.text,
-        prompt.pane_context.as_ref(),
-        &prompt_source,
-        &text,
-    );
+    acp_log_built_prompt(prompt.pane_context.as_ref());
     if !prompt.is_agent_command() {
-        log_turn_trace(
-            prompt.id,
-            &prompt_session_id_str,
-            kind,
-            include_base_prompt,
-            &text,
-        );
+        log_turn_trace(prompt.id, kind, include_base_prompt);
     }
     // Build the prompt content: the (templated) text block, followed by any
     // images pasted via Alt+V as ACP `ContentBlock::Image` blocks. Images ride
@@ -6077,6 +6035,7 @@ async fn dispatch_prompt_body(
     let prompt_started = Arc::new(AtomicBool::new(false));
     let cancelled_at_send = Arc::new(AtomicBool::new(false));
     let yolo_state_for_guard = Arc::clone(&yolo_state);
+    use crate::diagnostics::startup::{helper_event, Stage};
     let prompt_fut = conn_task.prompt_if(
         acp::schema::v1::PromptRequest::new(prompt_session_id.clone(), content),
         {
@@ -6112,6 +6071,7 @@ async fn dispatch_prompt_body(
                     *final_yolo_safety_error.lock().unwrap() = Some(error);
                 }
                 if should_send {
+                    helper_event(Stage::HelperPromptSending);
                     prompt_started.store(true, Ordering::Release);
                     if telemetry_is_agent_command {
                         crate::telemetry::log_agent_provided_slash_command_used();
@@ -6155,13 +6115,15 @@ async fn dispatch_prompt_body(
             // prompt has already been sent, notify that exact resolved ACP
             // session and keep its future alive until the producer resolves.
             let started = prompt_started.load(Ordering::Acquire);
-            tracing::info!(target: "acp_cancel", session_id = %prompt_session_id_str, "waiting for cancelled prompt to quiesce");
+            helper_event(Stage::HelperPromptCancelRequested);
+            tracing::info!(target: "acp_cancel", "waiting for cancelled prompt to quiesce");
             if started {
-                if let Err(e) = conn_task
+                if conn_task
                     .cancel(acp::schema::v1::CancelNotification::new(prompt_session_id.clone()))
                     .await
+                    .is_err()
                 {
-                    tracing::warn!(target: "acp_cancel", session_id = %prompt_session_id_str, error = ?e, "session/cancel rpc failed (likely unsupported)");
+                    tracing::warn!(target: "acp_cancel", "session/cancel rpc failed (likely unsupported)");
                 }
                 // ACP updates identify only the session, not the prompt. Do
                 // not synthesize completion on a timeout unless master can
@@ -6254,6 +6216,14 @@ async fn dispatch_prompt_body(
                     let result = result.map(|response| {
                         response.expect("prompt guard returns None only when policy blocks")
                     });
+                    helper_event(match &result {
+                        Ok(ok) => match ok.stop_reason {
+                            acp::schema::v1::StopReason::EndTurn => Stage::HelperPromptEnded,
+                            acp::schema::v1::StopReason::Cancelled => Stage::HelperPromptCancelled,
+                            _ => Stage::HelperPromptStopped,
+                        },
+                        Err(_) => Stage::HelperPromptFailed,
+                    });
                     let accepted_privileged_command = privileged_agent_command.is_some()
                         && result.as_ref().is_ok_and(|response| {
                             response.stop_reason == acp::schema::v1::StopReason::EndTurn
@@ -6322,11 +6292,9 @@ async fn dispatch_prompt_body(
                 });
             }
             Ok(None) => {}
-            Err(error) => {
+            Err(_) => {
                 tracing::warn!(
                     target: "usage",
-                    session_id = %prompt_session_id_str,
-                    error = %error,
                     "optional provider usage probe failed"
                 );
             }

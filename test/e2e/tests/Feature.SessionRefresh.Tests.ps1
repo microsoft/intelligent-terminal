@@ -237,8 +237,8 @@ Describe 'Feature: master-owned session refresh' -Tag @('Feature', 'SessionRefre
         }
         $script:chatPid = [int]$Matches[1]
         $script:helperId = Wait-Until -TimeoutSec 15 -Because 'the fixture session is bound to its helper' -Condition {
-            $pattern = 'session bound to helper.*helper_id=HelperId\((\d+)\).*session_id=SessionId\("' +
-                [regex]::Escape($script:pane.AcpSessionId) + '"\)'
+            $pattern = 'session bound to helper.*helper_id=HelperId\((\d+)\).*session_alias="' +
+                (Get-ItLogAlias -App $script:app -Value $script:pane.AcpSessionId) + '"'
             $match = [regex]::Match((Get-MasterTrace), $pattern)
             if ($match.Success) { [int]$match.Groups[1].Value }
         }

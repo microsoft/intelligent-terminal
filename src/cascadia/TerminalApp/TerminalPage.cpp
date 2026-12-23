@@ -17967,6 +17967,12 @@ namespace winrt::TerminalApp::implementation
         for (const auto& sessionId : transfer.sessionIds)
         {
             _panesWithEmittedTerminalEndState.erase(sessionId);
+            if (const auto pane = _TryParsePaneSessionId(sessionId))
+            {
+                const GUID guid = *pane;
+                source._providerDiagnostics.ForgetPane(guid);
+                _providerDiagnostics.Begin(&guid);
+            }
         }
         for (const auto& [oldAgent, newAgent] : transfer.agents)
         {
@@ -19126,6 +19132,8 @@ namespace winrt::TerminalApp::implementation
         if (const auto paneIdStr = _FindSessionIdForControl(term); !_receivingContentTransfer && !paneIdStr.empty())
         {
             _panesWithEmittedTerminalEndState.erase(paneIdStr);
+            const GUID guid = term.Connection().SessionId();
+            _providerDiagnostics.Begin(&guid);
         }
 
         _RegisterTerminalEvents(term);
@@ -19693,6 +19701,11 @@ namespace winrt::TerminalApp::implementation
         // would corrupt input/output for the new shell process.
         termControl.HardResetWithoutErase();
         termControl.Connection(connection);
+        if (connection.SessionId() != winrt::guid{} && _FindSessionIdForControl(termControl) != oldPaneId)
+        {
+            const GUID guid = connection.SessionId();
+            _providerDiagnostics.Begin(&guid);
+        }
         if (nativeFallback)
         {
             if (resumeBinding && !manager->NativeAgentProviderId(termControl.ContentId()).empty())

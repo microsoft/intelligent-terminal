@@ -24,8 +24,8 @@ BeforeAll {
         # dispatcher handoff and the master's actual receipt of session/prompt instead.
         $dispatchPattern = 'autofix: sending auto-fix prompt\s+pane_id=' +
             [regex]::Escape($PaneId) + '\s+tab_id=' + [regex]::Escape($TabId) + '(?=\s|$)'
-        $promptPattern = 'master: forwarding prompt to agent CLI \(non-blocking\).*op="prompt".*session_id=' +
-            [regex]::Escape(('SessionId("{0}")' -f $AcpSessionId)) + '(?=\s|$)'
+        $promptPattern = 'master: forwarding prompt to agent CLI \(non-blocking\).*op="prompt".*session_alias="' +
+            (Get-ItLogAlias -App $App -Value $AcpSessionId) + '"(?=\s|$)'
         [pscustomobject]@{
             Dispatches = @((Get-ItLogText -App $App -Name 'wta-main_helper-*.log' -SinceStart) -split '\r?\n' |
                     Where-Object { $_ -match $dispatchPattern })

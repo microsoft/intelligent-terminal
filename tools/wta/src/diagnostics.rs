@@ -4,8 +4,23 @@ use std::fs::File;
 use std::io::{Read, Write};
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
+pub(crate) mod provider;
 mod sidebar;
 pub(crate) mod startup;
+
+// Only an isolated E2E run needs to join a known fixture ID to local log
+// records. Ordinary runs log no alias. Neither the salt nor aliases are packed.
+pub(crate) fn test_alias(value: &str) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    static SALT: std::sync::OnceLock<Option<uuid::Uuid>> = std::sync::OnceLock::new();
+    let salt = SALT
+        .get_or_init(|| std::env::var("ITE2E_LOG_SALT").ok()?.parse().ok())
+        .as_ref()?;
+    let mut hash = Sha256::new();
+    hash.update(salt.simple().to_string());
+    hash.update(value.as_bytes());
+    Some(format!("{:x}", hash.finalize()))
+}
 
 // Only the owning helper may reply. The random, single-completion
 // event names never enter the bundle. No extra wtcli process per command.
@@ -154,6 +169,8 @@ struct Snapshot {
     sidebar: sidebar::Snapshot,
     shell: Vec<Record>,
     startup: Vec<startup::Channel>,
+    providers: Vec<startup::Channel>,
+    evicted_panes: u32,
     evicted: u32,
 }
 
@@ -176,22 +193,27 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
     let mut startup = Vec::new();
     let (startup_count, missing, unavailable) = startup::encode(&snapshot.startup, &mut startup)?;
     snapshot.sidebar.validate()?;
-    let count = records.len() + startup_count + snapshot.sidebar.events.len();
+    let provider = provider::encode(&snapshot.providers, snapshot.evicted_panes)?;
+    let count =
+        records.len() + startup_count + snapshot.sidebar.events.len() + provider.events.len();
     let manifest = serde_json::json!({
-        "schemaVersion": 4,
+        "schemaVersion": 5,
+        "provider": provider,
         "sidebar": snapshot.sidebar,
         "firstRun": snapshot.first_run.encode()?,
         "scope": "currentWindowInMemory",
         "status": if count == 0 && snapshot.first_run.phase == 0 && snapshot.sidebar.tabs == 0 { "empty" } else { "partial" },
         "recordCount": count,
-        "droppedRecords": dropped.checked_add(missing).and_then(|n| n.checked_add(snapshot.sidebar.dropped)).ok_or_else(|| anyhow::anyhow!("invalid loss count"))?,
+        "droppedRecords": dropped.checked_add(missing + provider.missing).and_then(|n| n.checked_add(snapshot.sidebar.dropped)).ok_or_else(|| anyhow::anyhow!("invalid loss count"))?,
         "startupMissingRecords": missing,
         "evictedHelpers": snapshot.evicted,
         "helpersWithoutStart": unavailable,
-        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar"],
-        "notCovered": ["accountState", "agentInput", "sessionContents", "otherActivationClients", "notifications",
+        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts"],
+        "notCovered": ["accountState", "agentInput", "sessionContents", "otherActivationClients", "upstreamProviderEvents",
                        "hooks", "wsl", "crashes", "previousRuns", "otherWindows", "analysisResults"],
         "interpretation": {
+            "provider": "First 64 selected hooks per retained pane at Master planning or after reduction. Ignored means no planned transition. Status is the observed row, changed includes metadata. Tool return is not approval. Pane ordinals and clocks are local to this stream, not session identities. Unavailable and evicted count channels.",
+            "prompts": "In startup, masterPrompt operations identify turns within a helper, not connections. Queued is not execution. Responded is a local handoff, not rendering. Failed includes lost connections. Helper stages are independent observations. FirstUpdate is the first session update while timing a turn, not necessarily text. Native hooks and ACP turns are separate paths.",
             "sidebar": "Last 64 page events, included in recordCount. Milliseconds from page creation. Nonzero operations link one Sidebar activation to its receipt, not to a specific tab or session. Receipt queries are recorded on return.",
             "tabs": "Compare page tabs, stripTabs and listTabs only in stable vertical layout. Visible and collapsed count realized containers, not pixels. Search and agent filters can hide tabs.",
             "sessions": "Status totals are from the last committed history response before filtering and grouping. Projected rows can exclude sessions represented by tabs. Ready is history readiness, not agent readiness. Pane closure is a local signal, not Master acknowledgement.",
@@ -218,9 +240,9 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
 pub(crate) fn pack() -> Result<()> {
     let mut input = Vec::new();
     File::open("snapshot.json")?
-        .take(65537)
+        .take(98305)
         .read_to_end(&mut input)?;
-    ensure!(input.len() <= 65536, "oversized diagnostic snapshot");
+    ensure!(input.len() <= 98304, "oversized diagnostic snapshot");
     let entries = encode(&input)?;
     let file = File::options()
         .create_new(true)
@@ -257,7 +279,7 @@ mod tests {
             "elapsedMs":10, "reportedStatus":"zero", "helper":"informational", "published":true});
         let snapshot = |events: serde_json::Value| {
             encode(
-                serde_json::json!({"shell":events,"startup":[],"evicted":0,"sidebar":sidebar::Snapshot::default(),"firstRun":{"phase":1,"lastProblem":0,"lastPolicy":0,"saves":0,"completionHandled":false,"settingsWriteFailed":false}})
+                serde_json::json!({"shell":events,"startup":[],"evicted":0,"providers":[],"evictedPanes":0,"sidebar":sidebar::Snapshot::default(),"firstRun":{"phase":1,"lastProblem":0,"lastPolicy":0,"saves":0,"completionHandled":false,"settingsWriteFailed":false}})
                     .to_string()
                     .as_bytes(),
             )
@@ -276,7 +298,7 @@ mod tests {
 
     #[test]
     fn first_run_retains_policy_failure_across_retry_without_free_text() {
-        let mut snapshot = serde_json::json!({"shell":[],"startup":[],"evicted":0,"sidebar":sidebar::Snapshot::default(),"firstRun":{
+        let mut snapshot = serde_json::json!({"shell":[],"startup":[],"evicted":0,"providers":[],"evictedPanes":0,"sidebar":sidebar::Snapshot::default(),"firstRun":{
             "phase":10,"lastProblem":2,"lastPolicy":3,"saves":2,"completionHandled":true,"settingsWriteFailed":false
         }});
         let entries = encode(snapshot.to_string().as_bytes()).unwrap();

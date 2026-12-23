@@ -49,17 +49,11 @@ impl TemplateMemo {
     }
 }
 
-fn format_pane_context_summary(pane_context: Option<&PaneContext>) -> String {
+fn format_pane_context_summary(pane_context: Option<&PaneContext>) -> &'static str {
     match pane_context {
-        Some(context) => format!(
-            "pane_id={:?} tab_id={:?} window_id={:?} source_pane_id={:?} effective_source_pane_id={:?}",
-            context.pane_id,
-            context.tab_id,
-            context.window_id,
-            context.source_pane_id,
-            context.effective_source_pane_id(),
-        ),
-        None => "none".to_string(),
+        Some(context) if context.source_pane_id.is_some() => "explicit",
+        Some(context) if context.pane_id.is_some() => "fallback",
+        _ => "none",
     }
 }
 
@@ -231,87 +225,22 @@ pub(crate) async fn build_prompt_text(
     )
 }
 
-pub(crate) fn acp_log_built_prompt(
-    user_text: &str,
-    pane_context: Option<&PaneContext>,
-    prompt_source: &str,
-    prompt_text: &str,
-) {
+pub(crate) fn acp_log_built_prompt(pane_context: Option<&PaneContext>) {
     tracing::debug!(
         target: "acp",
-        user_text_len = user_text.len(),
         pane_context = %format_pane_context_summary(pane_context),
-        prompt_source,
-        "planner_prompt_begin"
+        "planner prompt assembled"
     );
-    // Full assembled prompt = user text + captured terminal buffer + cwd.
-    // Sensitive — trace only.
-    acp_trace_content(&format!("planner_prompt_text:\n{}", prompt_text));
-    tracing::debug!(target: "acp", "planner_prompt_end");
 }
 
-/// Per-turn audit log: one structured info-level line per round.
-///
-/// Use this to verify rounds 2+ on a session are "clean" — i.e. the
-/// prompt body no longer carries the terminal template. Look for
-/// `include_base_prompt=false` paired with a `body_head` that does NOT
-/// start with `# Working in Windows Terminal`.
-///
-/// Snippets are short on purpose (newlines escaped) so each turn fits
-/// on one log line and stays greppable.
-pub(crate) fn log_turn_trace(
-    prompt_id: u64,
-    session_id: &str,
-    kind: TemplateKind,
-    include_base_prompt: bool,
-    prompt_text: &str,
-) {
-    const HEAD_LEN: usize = 200;
-    const TAIL_LEN: usize = 150;
-    let head = snippet(prompt_text, HEAD_LEN, true);
-    let tail = if prompt_text.chars().count() > HEAD_LEN + TAIL_LEN {
-        snippet(prompt_text, TAIL_LEN, false)
-    } else {
-        String::new()
-    };
+pub(crate) fn log_turn_trace(prompt_id: u64, kind: TemplateKind, include_base_prompt: bool) {
     tracing::info!(
         target: "acp.turn_trace",
         turn = prompt_id,
-        session = %session_short(session_id),
         kind = %kind,
         include_base_prompt,
-        prompt_len = prompt_text.len(),
-        "turn_sent"
+        "turn_assembled"
     );
-    // The prompt body snippets carry user text / template content — trace only.
-    acp_trace_content(&format!(
-        "turn {turn} body_head={head:?} body_tail={tail:?}",
-        turn = prompt_id
-    ));
-}
-
-/// Take `max_chars` from either end of `text` and inline newlines as
-/// `\n` so the snippet fits on a single log line.
-fn snippet(text: &str, max_chars: usize, from_start: bool) -> String {
-    let slice: String = if from_start {
-        text.chars().take(max_chars).collect()
-    } else {
-        let mut tail: Vec<char> = text.chars().rev().take(max_chars).collect();
-        tail.reverse();
-        tail.into_iter().collect()
-    };
-    slice.replace('\n', "\\n")
-}
-
-/// Last 8 chars of a SessionId for compact logging.
-fn session_short(session_id: &str) -> String {
-    let mut tail: Vec<char> = session_id.chars().rev().take(8).collect();
-    tail.reverse();
-    tail.into_iter().collect()
-}
-
-fn acp_trace_content(msg: &str) {
-    tracing::trace!(target: "acp.content", "{}", msg);
 }
 
 #[cfg(test)]
@@ -323,9 +252,6 @@ mod tests {
         assert_eq!(format_pane_context_summary(None), "none");
     }
 
-    /// The summary must surface `effective_source_pane_id`, which drives autofix
-    /// routing: it prefers `source_pane_id` (the pane that produced the failing
-    /// command) and only falls back to `pane_id` (the agent pane) when absent.
     #[test]
     fn format_pane_context_summary_reflects_effective_source_precedence() {
         let ctx = PaneContext {
@@ -335,24 +261,14 @@ mod tests {
             cwd: Some("C:\\work".to_string()),
             source_pane_id: Some("src-pane".to_string()),
         };
-        let s = format_pane_context_summary(Some(&ctx));
-        assert!(s.contains("pane_id=Some(\"agent-pane\")"), "got: {s}");
-        assert!(s.contains("source_pane_id=Some(\"src-pane\")"), "got: {s}");
-        assert!(
-            s.contains("effective_source_pane_id=Some(\"src-pane\")"),
-            "effective must prefer source_pane_id; got: {s}"
-        );
+        assert_eq!(format_pane_context_summary(Some(&ctx)), "explicit");
 
         let ctx2 = PaneContext {
             pane_id: Some("agent-pane".to_string()),
             source_pane_id: None,
             ..Default::default()
         };
-        let s2 = format_pane_context_summary(Some(&ctx2));
-        assert!(
-            s2.contains("effective_source_pane_id=Some(\"agent-pane\")"),
-            "effective must fall back to pane_id; got: {s2}"
-        );
+        assert_eq!(format_pane_context_summary(Some(&ctx2)), "fallback");
     }
 
     #[test]
@@ -1455,23 +1371,5 @@ mod tests {
             assert!(!built_prompt.contains("### Command Resolver Invocation"));
             assert!(!built_prompt.contains("### Near Matches\n"));
         }
-    }
-
-    #[test]
-    fn snippet_takes_head_or_tail() {
-        assert_eq!(snippet("hello world", 5, true), "hello");
-        assert_eq!(snippet("hello world", 5, false), "world");
-        // Budget larger than the text returns the whole thing either way.
-        assert_eq!(snippet("hi", 5, true), "hi");
-        assert_eq!(snippet("hi", 5, false), "hi");
-        // Newlines are escaped for single-line logging.
-        assert_eq!(snippet("a\nb", 5, true), "a\\nb");
-    }
-
-    #[test]
-    fn session_short_returns_last_eight_chars() {
-        assert_eq!(session_short("0123456789abcdef"), "89abcdef");
-        // Shorter than 8 → whole string.
-        assert_eq!(session_short("abc"), "abc");
     }
 }

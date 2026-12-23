@@ -85,7 +85,10 @@ Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not
             $manifest.firstRun.phase | Should -Be 'notRequired'
             $events = @($files['events/shell.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
             $startup = @($files['events/startup.jsonl'] -split '\r?\n' | Where-Object { $_ } | ConvertFrom-Json)
-            $manifest.schemaVersion | Should -Be 4
+            $manifest.schemaVersion | Should -Be 5
+            $manifest.covered | Should -Contain 'providerHooks'
+            $manifest.provider.unavailable | Should -Be 0
+            $manifest.provider.missing | Should -Be 0
             $manifest.covered | Should -Contain 'sidebar'
             $manifest.sidebar.tabs | Should -Be 1
             $manifest.sidebar.events.event | Should -Contain 'tabAdded'
@@ -96,7 +99,7 @@ Describe 'Feature §10 bug report zip (collect logs)' -Tag 'Feature' -Skip:(-not
             $chain = @($startup | Where-Object { $_.helper -eq $ready[0].helper -and $_.operation -eq $ready[0].operation })
             ($chain.event -join ',') | Should -Match 'pipeConnected,masterReceived,.*poolResolved,handshakeComplete,historyBootstrap(Received|Failed),sessionRequested,sessionCreated,uiReady'
             $manifest.startupMissingRecords | Should -Be 0
-            ($events.Count + $startup.Count + $manifest.sidebar.events.Count) | Should -Be $manifest.recordCount
+            ($events.Count + $startup.Count + $manifest.sidebar.events.Count + $manifest.provider.events.Count) | Should -Be $manifest.recordCount
             $completed = @($events | Where-Object event -eq 'shellCompletion')
             $completed.Count | Should -BeGreaterOrEqual 2
             $completed[-2].reportedStatus | Should -Be 'zero'

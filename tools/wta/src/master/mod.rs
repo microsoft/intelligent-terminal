@@ -4317,22 +4317,15 @@ impl HelperHandler {
             crate::session_registry::build_sessions_changed_notification(),
         )
         .await;
-        // Trace the model the agent actually selected for this session at
-        // INFO. When the WT `acpModel` setting is empty (the "agent default"
-        // case) we forward no setSessionModel, so this current_model_id from
-        // the agent's NewSessionResponse is the only INFO-level record of
-        // which model is really in effect — the acp-client current_model_id
-        // line is debug-only. The explicit case is already covered by the
-        // "forwarding set_session_model" log.
         let agent_model_count = available_models.len();
         tracing::info!(
             target: "master",
             step = "helper→agent",
             op = "new_session",
             helper_id = ?self.helper_id,
-            session_id = ?resp.session_id,
+            session_alias = crate::diagnostics::test_alias(&resp.session_id.0).as_deref(),
             registry_size = registry_size,
-            current_model_id = ?current_model_id,
+            model_selected = current_model_id.is_some(),
             available_models = agent_model_count,
             "session bound to helper"
         );
@@ -4930,14 +4923,20 @@ impl HelperHandler {
         args: acp::schema::v1::PromptRequest,
         responder: acp::Responder<serde_json::Value>,
     ) -> acp::Result<()> {
+        use crate::diagnostics::startup::Stage;
+        let turn = self
+            .diagnostic_trace
+            .get()
+            .copied()
+            .unwrap_or_default()
+            .prompt();
         let helper_id = self.helper_id;
         tracing::info!(
             target: "master",
             step = "helper→agent",
             op = "prompt",
             helper_id = ?helper_id,
-            session_id = ?args.session_id,
-            content_chunks = args.prompt.len(),
+            session_alias = crate::diagnostics::test_alias(&args.session_id.0).as_deref(),
             "forwarding prompt to agent CLI (non-blocking)"
         );
         let started = std::time::Instant::now();
@@ -4948,10 +4947,21 @@ impl HelperHandler {
         // wedges the shared agent CLI. Register a continuation instead so the
         // loop stays free; the response is delivered to `responder` when the
         // agent replies. See ClientLink::prompt_forwarding.
-        self.resolved_agent("prompt")?
+        let agent = self
+            .resolved_agent("prompt")
+            .inspect_err(|_| turn.record(Stage::MasterPromptQueueFailed))?;
+        let result = agent
             .conn
             .prompt_forwarding(args, move |resp| async move {
                 let elapsed_ms = started.elapsed().as_millis() as u64;
+                turn.record(match &resp {
+                    Ok(ok) => match ok.stop_reason {
+                        acp::schema::v1::StopReason::EndTurn => Stage::MasterPromptEnded,
+                        acp::schema::v1::StopReason::Cancelled => Stage::MasterPromptCancelled,
+                        _ => Stage::MasterPromptStopped,
+                    },
+                    Err(_) => Stage::MasterPromptFailed,
+                });
                 match &resp {
                     Ok(ok) => tracing::info!(
                         target: "master",
@@ -4962,12 +4972,11 @@ impl HelperHandler {
                         elapsed_ms,
                         "prompt completed"
                     ),
-                    Err(err) => tracing::warn!(
+                    Err(_) => tracing::warn!(
                         target: "master",
                         step = "helper→agent",
                         op = "prompt",
                         helper_id = ?helper_id,
-                        error = %err,
                         elapsed_ms,
                         "prompt failed"
                     ),
@@ -4979,21 +4988,31 @@ impl HelperHandler {
                 // returning that error would tear the shared CLI connection
                 // down and every other tab with it. Swallow it — the orphan
                 // turn's result just has nowhere to go.
-                if let Err(err) = conn::respond_enum(
+                if conn::respond_enum(
                     responder,
                     resp.map(acp::schema::v1::AgentResponse::PromptResponse),
-                ) {
+                )
+                .is_err()
+                {
+                    turn.record(Stage::MasterPromptOrphaned);
                     tracing::info!(
                         target: "master",
                         op = "prompt",
                         helper_id = ?helper_id,
-                        error = %err,
                         "dropping orphan prompt result (helper gone)"
                     );
+                } else {
+                    turn.record(Stage::MasterPromptResponded);
                 }
                 Ok(())
             })
-            .await
+            .await;
+        turn.record(if result.is_ok() {
+            Stage::MasterPromptQueued
+        } else {
+            Stage::MasterPromptQueueFailed
+        });
+        result
     }
 
     async fn cancel(&self, args: acp::schema::v1::CancelNotification) -> acp::Result<()> {
@@ -12345,9 +12364,6 @@ async fn handle_master_agent_event_with_probe<F, Fut>(
         // duplicate row shadowing the real one.
         tracing::debug!(
             target: "master_wt_event",
-            event,
-            pane_id,
-            cli_source = ?cli_source,
             "agent_event has no resolvable session; not tracked by master"
         );
         return;
@@ -12381,7 +12397,7 @@ async fn handle_master_agent_event_with_probe<F, Fut>(
         }
         let mut matches = rows.iter().filter(|row| row.session_id.0.as_ref() == key);
         let Some(row) = matches.next() else {
-            tracing::debug!(target: "master_wt_event", key, event, "ignored unknown OpenCode server activity");
+            tracing::debug!(target: "master_wt_event", "ignored unknown OpenCode server activity");
             return;
         };
         if matches.next().is_some()
@@ -12444,7 +12460,7 @@ async fn handle_master_agent_event_with_probe<F, Fut>(
             pane_id,
         )
     {
-        tracing::debug!(target: "master_wt_event", key, pane_id, "ignored stale OpenCode end from another pane");
+        tracing::debug!(target: "master_wt_event", "ignored stale OpenCode end from another pane");
         return;
     }
     if cli_source == CliSource::OpenCode
@@ -12510,7 +12526,12 @@ async fn handle_master_agent_event_with_probe<F, Fut>(
         .filter(SessionLocation::is_actionable)
         .unwrap_or(SessionLocation::Host);
     let plan = crate::app::plan_agent_event(event, &payload, &owner_pane, &cli_source, &facts);
+    let observation =
+        crate::diagnostics::provider::Hook::new(&owner_pane, &cli_source, event, &payload);
     if plan.events.is_empty() {
+        if let Some(hook) = observation {
+            hook.ignored();
+        }
         return;
     }
     let mut changed = false;
@@ -12632,6 +12653,9 @@ async fn handle_master_agent_event_with_probe<F, Fut>(
         None => state.registry.lookup(&sid).await,
     };
     let final_status = final_row.as_ref().and_then(|row| row.status.clone());
+    if let Some(hook) = observation {
+        hook.processed(final_status.as_ref(), changed);
+    }
     let hook_event = match event {
         "agent.session.start"
         | "agent.session.started"

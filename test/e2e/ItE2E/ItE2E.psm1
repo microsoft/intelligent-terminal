@@ -14,6 +14,7 @@ foreach ($scope in @('Private', 'Public')) {
 # Export every function defined by the Public files (and the few private ones tests use).
 $publicFns = @(
     # Harness
+    'Get-ItLogAlias',
     'Resolve-ItApp', 'Get-ItDevPackageFamilyName', 'Resolve-WtComClsid', 'Get-ItTestPackage', 'Start-Terminal', 'Start-TerminalClean', 'Stop-Terminal',
     'Reset-TerminalState', 'Backup-WtConfig', 'Restore-WtConfig', 'Clear-WtConfig', 'Get-WtProcessesForApp', 'Assert-WtPackageInactive', 'Stop-AppInstances', 'Stop-StaleItInstances', 'Start-TerminalFre', 'Get-DescendantWtaIds',
     # Core (useful in tests)

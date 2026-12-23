@@ -1994,9 +1994,30 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
+    static Json::Value _DiagnosticChannels(const std::vector<::TerminalApp::StartupDiagnostics::Snapshot>& channels)
+    {
+        Json::Value result{ Json::arrayValue };
+        for (const auto& channel : channels)
+        {
+            Json::Value item;
+            item["acquired"] = channel.acquired;
+            item["available"] = channel.available;
+            item["missing"] = Json::UInt64{ channel.missing };
+            auto& words = item["words"] = Json::Value{ Json::arrayValue };
+            for (const auto word : channel.words)
+            {
+                words.append(Json::Value{ Json::UInt64{ word } });
+            }
+            result.append(std::move(item));
+        }
+        return result;
+    }
+
     static std::string _SerializeDiagnosticSnapshot(const std::vector<::TerminalApp::ShellDiagnostics::Record>& records,
                                                     const std::vector<::TerminalApp::StartupDiagnostics::Snapshot>& channels,
                                                     const uint64_t evicted,
+                                                    const std::vector<::TerminalApp::StartupDiagnostics::Snapshot>& providers,
+                                                    const uint64_t evictedPanes,
                                                     const ::TerminalApp::Diagnostics::FirstRun& firstRun,
                                                     const ::TerminalApp::Diagnostics::Sidebar& sidebar)
     {
@@ -2071,20 +2092,9 @@ namespace winrt::TerminalApp::implementation
         }
         root["shell"] = std::move(snapshot);
         root["evicted"] = Json::UInt64{ evicted };
-        auto& startup = root["startup"] = Json::Value{ Json::arrayValue };
-        for (const auto& channel : channels)
-        {
-            Json::Value item;
-            item["acquired"] = channel.acquired;
-            item["available"] = channel.available;
-            item["missing"] = Json::UInt64{ channel.missing };
-            auto& words = item["words"] = Json::Value{ Json::arrayValue };
-            for (const auto word : channel.words)
-            {
-                words.append(Json::Value{ Json::UInt64{ word } });
-            }
-            startup.append(std::move(item));
-        }
+        root["startup"] = _DiagnosticChannels(channels);
+        root["providers"] = _DiagnosticChannels(providers);
+        root["evictedPanes"] = Json::UInt64{ evictedPanes };
         return Json::writeString(builder, root);
     }
 
@@ -2156,6 +2166,8 @@ namespace winrt::TerminalApp::implementation
         {
             const auto records = _shellDiagnostics.Snapshot();
             const auto channels = _startupDiagnostics.Read();
+            const auto providers = _providerDiagnostics.Read();
+            const auto evictedPanes = _providerDiagnostics.Evicted();
             const auto firstRun = *_firstRun;
             auto sidebar = _sidebarDiagnostics;
             sidebar.tabs = _tabs.Size();
@@ -2172,7 +2184,7 @@ namespace winrt::TerminalApp::implementation
             const auto evicted = _startupDiagnostics.Evicted();
             const auto wta = _DetectWtaPath();
             co_await winrt::resume_background();
-            _PackBugReport(wta, _SerializeDiagnosticSnapshot(records, channels, evicted, firstRun, sidebar));
+            _PackBugReport(wta, _SerializeDiagnosticSnapshot(records, channels, evicted, providers, evictedPanes, firstRun, sidebar));
             co_return;
         }
         CATCH_LOG()

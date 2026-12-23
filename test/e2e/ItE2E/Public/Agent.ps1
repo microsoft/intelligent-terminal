@@ -284,6 +284,7 @@ function Wait-TerminalActionProposal {
                 # already pending at entry. Snapshots replace, rather than accumulate,
                 # queue-front identity and explicitly clear it on every lifecycle exit.
                 $log = Get-ItLogText -App $App -Name "wta-main_helper-$($session.HelperProcessId).log"
+                $sessionAlias = Get-ItLogAlias -App $App -Value $session.AcpSessionId
                 $requests = @{}
                 $current = $null
                 foreach ($line in ($log -split '\r?\n')) {
@@ -292,11 +293,11 @@ function Wait-TerminalActionProposal {
                     $record = $Matches[2] | ConvertFrom-JsonSafe
                     if (-not $record) { continue }
                     if ($kind -eq 'snapshot') { $current = $record }
-                    elseif ($record.session_id -eq $session.AcpSessionId) {
+                    elseif ($record.session_id -eq $sessionAlias) {
                         $requests[[string]$record.tool_call_id] = $record.kind
                     }
                 }
-                if ($current -and $current.session_id -eq $session.AcpSessionId -and
+                if ($current -and $current.session_id -eq $sessionAlias -and
                     $current.tool_call_id -and
                     $requests[[string]$current.tool_call_id] -in @('command_lookup', 'session_mcp')) {
                     return [pscustomobject]@{
@@ -416,6 +417,17 @@ function Get-AgentAcpStatus {
     }
 }
 
+function Get-ItLogAlias {
+    [CmdletBinding()] param(
+        [Parameter(Mandatory)]$App,
+        [Parameter(Mandatory)][string]$Value
+    )
+    # Older recorded fixtures predate per-launch correlation.
+    if (-not $App.PSObject.Properties['LogSalt']) { return $Value }
+    $bytes = [Text.Encoding]::UTF8.GetBytes($App.LogSalt + $Value)
+    [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+}
+
 function Test-AgentNativeYoloUpdate {
     [CmdletBinding()] param(
         [Parameter(Mandatory)]$App,
@@ -423,7 +435,7 @@ function Test-AgentNativeYoloUpdate {
         [Parameter(Mandatory)][bool]$Enabled
     )
 
-    $sessionPattern = [regex]::Escape($AcpSessionId)
+    $sessionPattern = [regex]::Escape((Get-ItLogAlias -App $App -Value $AcpSessionId))
     $enabledPattern = 'enabled=' + $Enabled.ToString().ToLowerInvariant()
     $logApp = $App.PSObject.Copy()
     if ($App.PSObject.Properties.Name -contains 'PreLaunchLogStartOffset') {

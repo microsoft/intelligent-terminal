@@ -3070,11 +3070,6 @@ impl App {
                 tab_id,
                 params,
             } => {
-                // Per-WT-event (every vt_sequence included) — trace-only; the
-                // receipt log in helper/runtime.rs uses DEBUG with the full
-                // envelope in Debug builds, or INFO with method only in Release.
-                tracing::trace!(target: "autofix", method = %method, pane_id = %pane_id, tab_id = ?tab_id, self_pane_id = ?self.pane_id, "WtEvent");
-
                 if method == "shell_command_failed" {
                     // Capture-time policy may precede the helper's config refresh.
                     // This signal is telemetry-only, never an Autofix/UI input.

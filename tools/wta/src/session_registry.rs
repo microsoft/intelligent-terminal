@@ -6127,7 +6127,7 @@ fn apply_event_with_location_at_ms(
                     .attention_cooldown_until_ms
                     .is_some_and(|until| now < until)
             {
-                tracing::debug!(target: "session_registry", session_id = %sid, attention_cooldown_until_ms = entry.attention_cooldown_until_ms, "ignored tool return during attention cooldown");
+                tracing::debug!(target: "session_registry", "ignored tool return during attention cooldown");
                 return false;
             }
             if entry.status == Some(AgentStatus::Attention)
@@ -6135,7 +6135,7 @@ fn apply_event_with_location_at_ms(
                     .zip(entry.attention_timestamp_ms)
                     .is_some_and(|(returned, attention)| returned < attention)
             {
-                tracing::debug!(target: "session_registry", session_id = %sid, timestamp_ms, attention_timestamp_ms = entry.attention_timestamp_ms, "ignored tool return predating waiting notification");
+                tracing::debug!(target: "session_registry", "ignored tool return predating waiting notification");
                 return false;
             }
             entry.status = Some(AgentStatus::Working);

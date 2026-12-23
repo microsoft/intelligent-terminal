@@ -524,6 +524,15 @@ pub const CONSUMED_PAYLOAD_KEYS: &[&str] = &[
 /// from the degraded payload and the notification loses its question text.
 pub const CONSUMED_TOOL_INPUT_KEYS: &[&str] = &["question", "prompt", "message"];
 
+pub(crate) fn notification_type(payload: &serde_json::Value) -> &str {
+    payload
+        .get("notification_type")
+        .and_then(|v| v.as_str())
+        .filter(|value| !value.is_empty())
+        .or_else(|| payload.get("notificationType").and_then(|v| v.as_str()))
+        .unwrap_or("")
+}
+
 fn hook_timestamp_ms(payload: &serde_json::Value) -> Option<u64> {
     let timestamp = payload.get("timestamp")?;
     if timestamp.is_null() {
@@ -775,12 +784,7 @@ pub fn plan_agent_event(
             // Background work and idle reminders do not block the owning session.
             // Drop them rather than resetting activity: a pending approval may
             // still need Attention. Unknown types stay visible as Attention.
-            let notification_type = payload
-                .get("notification_type")
-                .and_then(|v| v.as_str())
-                .filter(|value| !value.is_empty())
-                .or_else(|| payload.get("notificationType").and_then(|v| v.as_str()))
-                .unwrap_or("");
+            let notification_type = notification_type(payload);
             if notification_type == "idle_prompt"
                 || (matches!(cli_source, crate::agent_sessions::CliSource::Claude)
                     && notification_type == "plugin_notification")
@@ -971,7 +975,7 @@ where
 
     let event = params.get("event").and_then(|v| v.as_str()).unwrap_or("");
     if !event.starts_with("agent.") {
-        tracing::debug!(target: "agent_route", event = %event, "skipped: not agent.*");
+        tracing::debug!(target: "agent_route", "skipped: not agent.*");
         return false;
     }
 
@@ -987,10 +991,6 @@ where
     if cli_source == CliSource::Copilot && asid.starts_with("sidekick-") {
         tracing::debug!(
             target: "agent_route",
-            event = %event,
-            asid = %asid,
-            pane_session_id = %pane_session_id,
-            cli_source = ?cli_source,
             "skipped: internal Copilot sidekick session"
         );
         return false;
@@ -1037,11 +1037,6 @@ where
             if let Some(fallback) = reg.most_recent_live_session_for_cli(&cli_source) {
                 tracing::info!(
                     target: "agent_route",
-                    event = %event,
-                    cli_source = ?cli_source,
-                    pane_session_id = %pane_session_id,
-                    from = %key,
-                    to = %fallback,
                     "sessionless hook: falling back to most-recently-active live session for cli",
                 );
                 key = fallback;
@@ -1056,19 +1051,9 @@ where
         reg.get(&key).and_then(|row| row.pane_session_id.as_deref()),
         pane_session_id,
     ) {
-        tracing::debug!(target: "agent_route", key, pane_session_id, "ignored stale OpenCode end from another pane");
+        tracing::debug!(target: "agent_route", "ignored stale OpenCode end from another pane");
         return false;
     }
-    // Per-agent-event — debug, not info.
-    tracing::debug!(
-        target: "agent_route",
-        event = %event,
-        asid = %asid,
-        key = %key,
-        pane_session_id = %pane_session_id,
-        cli_source = ?cli_source,
-        "routing"
-    );
 
     let payload = params
         .get("payload")
@@ -1097,7 +1082,7 @@ where
             .and_then(|row| row.pane_session_id.clone())
             .filter(|pane| !pane.is_empty())
         else {
-            tracing::debug!(target: "agent_route", key, event, "ignored unbound OpenCode server activity");
+            tracing::debug!(target: "agent_route", "ignored unbound OpenCode server activity");
             return false;
         };
         pane
@@ -1188,7 +1173,6 @@ where
     // Per-agent-event (partner of "routing") — debug, not info.
     tracing::debug!(
         target: "agent_route",
-        event = %event,
         dirty = dirty,
         session_count = reg.iter_sorted().len(),
         "applied"
@@ -5982,8 +5966,9 @@ impl App {
             tracing::info!(
                 target: "permission_ui",
                 snapshot = %serde_json::json!({
-                    "session_id": snapshot.0,
-                    "tool_call_id": snapshot.1,
+                    "session_id": crate::diagnostics::test_alias(&snapshot.0),
+                    "tool_call_id": snapshot.1.as_deref().and_then(crate::diagnostics::test_alias),
+                    "pending": snapshot.1.is_some(),
                 }),
                 "current permission"
             );

@@ -1,0 +1,209 @@
+use super::startup::{with_mapping, Channel, CAPACITY};
+use crate::agent_sessions::{AgentStatus, CliSource};
+use anyhow::{ensure, Result};
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::Ordering;
+use uuid::Uuid;
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[repr(u8)]
+enum Provider {
+    Other,
+    Claude,
+    Copilot,
+    OpenCode,
+    Gemini,
+    Codex,
+    Antigravity,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[repr(u8)]
+enum Kind {
+    Prompt,
+    ToolStart,
+    ToolReturn,
+    Stop,
+    Error,
+    IdleReminder,
+    Permission,
+    Elicitation,
+    Plugin,
+    Notification,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[repr(u8)]
+enum Status {
+    Ignored,
+    NoRow,
+    Idle,
+    Working,
+    Attention,
+    Error,
+    Ended,
+    Historical,
+    InUse,
+}
+
+pub(crate) struct Hook {
+    pane: Uuid,
+    provider: Provider,
+    kind: Kind,
+}
+
+impl Hook {
+    pub(crate) fn new(
+        pane: &str,
+        source: &CliSource,
+        event: &str,
+        payload: &serde_json::Value,
+    ) -> Option<Self> {
+        let kind = match event {
+            "agent.prompt.submit" => Kind::Prompt,
+            "agent.tool.starting" => Kind::ToolStart,
+            "agent.tool.completed" | "agent.tool.finished" => Kind::ToolReturn,
+            "agent.stop" | "agent.subagent.stop" => Kind::Stop,
+            "agent.error" => Kind::Error,
+            "agent.notification" => match crate::app::notification_type(payload) {
+                "idle_prompt" => Kind::IdleReminder,
+                "permission_prompt" => Kind::Permission,
+                "elicitation_dialog" => Kind::Elicitation,
+                "plugin_notification" => Kind::Plugin,
+                _ => Kind::Notification,
+            },
+            _ => return None,
+        };
+        let provider = match source {
+            CliSource::Claude => Provider::Claude,
+            CliSource::Copilot => Provider::Copilot,
+            CliSource::OpenCode => Provider::OpenCode,
+            CliSource::Gemini => Provider::Gemini,
+            CliSource::Codex => Provider::Codex,
+            CliSource::Antigravity => Provider::Antigravity,
+            CliSource::Unknown(_) => Provider::Other,
+        };
+        Some(Self {
+            pane: Uuid::parse_str(pane).ok()?,
+            provider,
+            kind,
+        })
+    }
+
+    pub(crate) fn ignored(self) {
+        self.record(Status::Ignored, false);
+    }
+
+    pub(crate) fn processed(self, status: Option<&AgentStatus>, changed: bool) {
+        let status = match status {
+            None => Status::NoRow,
+            Some(AgentStatus::Idle) => Status::Idle,
+            Some(AgentStatus::Working) => Status::Working,
+            Some(AgentStatus::Attention) => Status::Attention,
+            Some(AgentStatus::Error) => Status::Error,
+            Some(AgentStatus::Ended) => Status::Ended,
+            Some(AgentStatus::Historical) => Status::Historical,
+            Some(AgentStatus::InUse) => Status::InUse,
+        };
+        self.record(status, changed);
+    }
+
+    fn record(self, status: Status, changed: bool) {
+        with_mapping("Provider", self.pane, |words, ms| {
+            let slot = words[1].fetch_add(1, Ordering::AcqRel);
+            if slot < CAPACITY as u64 && ms <= u32::MAX as u64 {
+                let word = ms << 32
+                    | u64::from(changed) << 24
+                    | (status as u64) << 16
+                    | (self.provider as u64) << 8
+                    | (self.kind as u64 + 1);
+                words[2 + slot as usize].store(word, Ordering::Release);
+            }
+        });
+    }
+}
+
+fn ordinal<T: serde::de::DeserializeOwned>(tag: u32) -> Result<T> {
+    Ok(T::deserialize(serde::de::value::U32Deserializer::<
+        serde::de::value::Error,
+    >::new(tag))?)
+}
+
+#[derive(Serialize, Default)]
+pub(super) struct Evidence {
+    pub events: Vec<serde_json::Value>,
+    pub missing: u64,
+    unavailable: usize,
+    evicted: u32,
+}
+
+pub(super) fn encode(channels: &[Channel], evicted: u32) -> Result<Evidence> {
+    ensure!(channels.len() <= 16, "too many provider channels");
+    let mut result = Evidence {
+        evicted,
+        ..Default::default()
+    };
+    for (index, channel) in channels.iter().enumerate() {
+        ensure!(
+            !channel.acquired && channel.words.len() <= CAPACITY,
+            "invalid provider channel"
+        );
+        ensure!(
+            channel.available || channel.words.is_empty(),
+            "unavailable provider data"
+        );
+        result.missing += u64::from(channel.missing);
+        result.unavailable += usize::from(!channel.available);
+        for &word in &channel.words {
+            let tag = (word & 255) as u32;
+            ensure!(tag != 0 && word >> 25 & 127 == 0, "invalid provider tag");
+            let kind: Kind = ordinal(tag - 1)?;
+            let provider: Provider = ordinal((word >> 8 & 255) as u32)?;
+            let status: Status = ordinal((word >> 16 & 255) as u32)?;
+            let changed = word >> 24 & 1 != 0;
+            ensure!(
+                !changed || !matches!(status, Status::Ignored),
+                "ignored hook changed state"
+            );
+            result.events.push(serde_json::json!({
+                "source":"master", "pane":index + 1, "elapsedMs":word >> 32,
+                "provider":provider, "kind":kind, "status":status, "changed":changed
+            }));
+        }
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ignores_private_payload_and_rejects_unknown_wire_values() {
+        let payload = serde_json::json!({"notification_type":"","notificationType":"idle_prompt","message":"private"});
+        let hook = Hook::new(
+            &Uuid::new_v4().to_string(),
+            &CliSource::Claude,
+            "agent.notification",
+            &payload,
+        )
+        .unwrap();
+        let mut channel = Channel {
+            acquired: false,
+            available: true,
+            words: vec![(hook.provider as u64) << 8 | (hook.kind as u64 + 1)],
+            missing: 2,
+        };
+        let evidence = encode(std::slice::from_ref(&channel), 0).unwrap();
+        assert_eq!(evidence.events[0]["kind"], "idleReminder");
+        assert_eq!(evidence.events[0]["status"], "ignored");
+        assert_eq!(evidence.missing, 2);
+        for invalid in [0, 255, 0xff01, 0xff0001, 0x1000001, 0x2000001] {
+            channel.words[0] = invalid;
+            assert!(encode(std::slice::from_ref(&channel), 0).is_err());
+        }
+    }
+}

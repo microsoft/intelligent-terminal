@@ -11,7 +11,7 @@ use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 
 // Private v1 layout shared with StartupDiagnostics.h. Append only. The packer
 // decodes the tag back through the same closed set, never as arbitrary text.
-const CAPACITY: usize = 64;
+pub(super) const CAPACITY: usize = 64;
 const WORDS: usize = CAPACITY + 2;
 
 #[derive(Clone, Copy, Deserialize, Serialize, Debug, PartialEq)]
@@ -91,6 +91,22 @@ pub(crate) enum Stage {
     RecoveryConnected,
     HelperClosedBoundPane,
     HelperClosedUnboundPane,
+    HelperPromptSending,
+    MasterPromptReceived,
+    MasterPromptQueued,
+    MasterPromptQueueFailed,
+    MasterPromptEnded,
+    MasterPromptCancelled,
+    MasterPromptStopped,
+    MasterPromptFailed,
+    MasterPromptResponded,
+    MasterPromptOrphaned,
+    HelperPromptEnded,
+    HelperPromptCancelled,
+    HelperPromptStopped,
+    HelperPromptFailed,
+    HelperPromptCancelRequested,
+    HelperPromptFirstUpdate,
 }
 
 static HELPER: OnceLock<Uuid> = OnceLock::new();
@@ -162,28 +178,62 @@ impl Trace {
 
     pub(crate) fn attempt(self, stage: Stage, attempt: u32) {
         let Some(channel) = self.channel else { return };
-        let name: Vec<u16> = format!(
-            "Local\\IT.Startup.1.{}\0",
-            channel.braced().to_string().to_ascii_uppercase()
-        )
-        .encode_utf16()
-        .collect();
-        // SAFETY: only open an existing fixed-prefix UUID mapping. Map exactly
-        // WORDS aligned atomic words, never follow shared pointers or trust
-        // shared lengths. The view stays live until all accesses have ended.
-        unsafe {
-            let handle = OpenFileMappingW(FILE_MAP_WRITE, 0, name.as_ptr());
-            if handle.is_null() {
-                return;
+        with_mapping("Startup", channel, |words, elapsed| {
+            publish(words, stage, self.operation, attempt, elapsed);
+        });
+    }
+
+    pub(crate) fn prompt(self) -> Self {
+        let Some(channel) = self.channel else {
+            return self;
+        };
+        let mut turn = Self::default();
+        with_mapping("Startup", channel, |words, elapsed| {
+            // A reservation is unique even across overlapping turns and reconnects.
+            let index = words[1].fetch_add(1, Ordering::AcqRel);
+            if index < CAPACITY as u64 && elapsed <= u32::MAX as u64 {
+                turn = Self {
+                    channel: Some(channel),
+                    operation: index as u16 + 1,
+                };
+                words[index as usize + 2].store(
+                    elapsed << 32
+                        | u64::from(turn.operation) << 16
+                        | (Stage::MasterPromptReceived as u64 + 1),
+                    Ordering::Release,
+                );
             }
-            let view = MapViewOfFile(handle, FILE_MAP_WRITE, 0, 0, WORDS * 8);
-            CloseHandle(handle);
-            if !view.Value.is_null() {
-                let words = &*view.Value.cast::<[AtomicU64; WORDS]>();
-                let elapsed = GetTickCount64().saturating_sub(words[0].load(Ordering::Acquire));
-                publish(words, stage, self.operation, attempt, elapsed);
-                UnmapViewOfFile(view);
-            }
+        });
+        turn
+    }
+}
+
+pub(super) fn with_mapping(
+    kind: &'static str,
+    channel: Uuid,
+    write: impl FnOnce(&[AtomicU64; WORDS], u64),
+) {
+    let name: Vec<u16> = format!(
+        "Local\\IT.{kind}.1.{}\0",
+        channel.braced().to_string().to_ascii_uppercase()
+    )
+    .encode_utf16()
+    .collect();
+    // SAFETY: only open an existing fixed-prefix UUID mapping. Map exactly
+    // WORDS aligned atomic words, never follow shared pointers or trust
+    // shared lengths. The view stays live until all accesses have ended.
+    unsafe {
+        let handle = OpenFileMappingW(FILE_MAP_WRITE, 0, name.as_ptr());
+        if handle.is_null() {
+            return;
+        }
+        let view = MapViewOfFile(handle, FILE_MAP_WRITE, 0, 0, WORDS * 8);
+        CloseHandle(handle);
+        if !view.Value.is_null() {
+            let words = &*view.Value.cast::<[AtomicU64; WORDS]>();
+            let elapsed = GetTickCount64().saturating_sub(words[0].load(Ordering::Acquire));
+            write(words, elapsed);
+            UnmapViewOfFile(view);
         }
     }
 }
@@ -200,10 +250,10 @@ fn publish(words: &[AtomicU64; WORDS], stage: Stage, operation: u16, attempt: u3
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Channel {
-    acquired: bool,
-    available: bool,
-    missing: u32,
-    words: Vec<u64>,
+    pub(super) acquired: bool,
+    pub(super) available: bool,
+    pub(super) missing: u32,
+    pub(super) words: Vec<u64>,
 }
 
 pub(super) fn encode(channels: &[Channel], out: &mut Vec<u8>) -> Result<(usize, u64, usize)> {
@@ -233,6 +283,30 @@ pub(super) fn encode(channels: &[Channel], out: &mut Vec<u8>) -> Result<(usize, 
             >::new(tag - 1))?;
             let operation = (word >> 16) as u16;
             let attempt = (word >> 8) as u8;
+            match stage {
+                Stage::MasterPromptReceived
+                | Stage::MasterPromptQueued
+                | Stage::MasterPromptQueueFailed
+                | Stage::MasterPromptEnded
+                | Stage::MasterPromptCancelled
+                | Stage::MasterPromptStopped
+                | Stage::MasterPromptFailed
+                | Stage::MasterPromptResponded
+                | Stage::MasterPromptOrphaned => ensure!(
+                    (1..=CAPACITY as u16).contains(&operation),
+                    "invalid prompt operation"
+                ),
+                Stage::HelperPromptSending
+                | Stage::HelperPromptFirstUpdate
+                | Stage::HelperPromptEnded
+                | Stage::HelperPromptCancelled
+                | Stage::HelperPromptStopped
+                | Stage::HelperPromptFailed
+                | Stage::HelperPromptCancelRequested => {
+                    ensure!(operation == 0, "unexpected helper prompt operation")
+                }
+                _ => {}
+            }
             match stage {
                 Stage::PipeConnected | Stage::PipeFailed => {
                     ensure!(attempt > 0, "missing pipe attempt")
@@ -297,6 +371,12 @@ mod tests {
         assert_eq!(rows[2]["operation"], rows[3]["operation"]);
         assert_eq!(rows[3]["event"], "initializeTimedOut");
         channel.words[0] = 255;
+        assert!(encode(std::slice::from_ref(&channel), &mut out).is_err());
+        channel.words[0] = Stage::MasterPromptReceived as u64 + 1;
+        assert!(encode(std::slice::from_ref(&channel), &mut out).is_err());
+        channel.words[0] |= 1 << 16;
+        assert!(encode(std::slice::from_ref(&channel), &mut out).is_ok());
+        channel.words[0] = (1 << 16) | (Stage::HelperPromptSending as u64 + 1);
         assert!(encode(&[channel], &mut out).is_err());
     }
 }

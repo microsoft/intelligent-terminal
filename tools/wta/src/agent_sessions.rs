@@ -1167,7 +1167,7 @@ impl AgentSessionRegistry {
                             .attention_cooldown_until_ms
                             .is_some_and(|until| received_at_ms < until)
                     {
-                        tracing::debug!(target: "agent_session_registry", key, attention_cooldown_until_ms = entry.attention_cooldown_until_ms, "ignored tool return during attention cooldown");
+                        tracing::debug!(target: "agent_session_registry", "ignored tool return during attention cooldown");
                         return;
                     }
                     if entry.status == AgentStatus::Attention
@@ -1175,7 +1175,7 @@ impl AgentSessionRegistry {
                             .zip(entry.attention_timestamp_ms)
                             .is_some_and(|(returned, attention)| returned < attention)
                     {
-                        tracing::debug!(target: "agent_session_registry", key, timestamp_ms, attention_timestamp_ms = entry.attention_timestamp_ms, "ignored tool return predating waiting notification");
+                        tracing::debug!(target: "agent_session_registry", "ignored tool return predating waiting notification");
                         return;
                     }
                     entry.status = AgentStatus::Working;

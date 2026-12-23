@@ -95,7 +95,6 @@ pub(crate) fn prompt_timing_log(
 struct ActivePromptTiming {
     telemetry: crate::telemetry::PromptIdentity,
     id: u64,
-    preview: String,
     submitted_at_unix_s: f64,
     received_at_unix_s: Option<f64>,
     context_ready_at_unix_s: Option<f64>,
@@ -185,13 +184,11 @@ impl PromptTimingState {
         &self,
         session_id: &str,
         prompt_id: u64,
-        prompt_text: &str,
         submitted_at_unix_s: f64,
         is_byok: bool,
         agent_id: &str,
     ) {
         let now = now_unix_s();
-        let preview = prompt_preview(prompt_text);
         let observation_id = self.observation_id(session_id);
         let mut active = self.active.lock().unwrap();
         active.insert(
@@ -203,7 +200,6 @@ impl PromptTimingState {
                     is_autofix: false,
                 },
                 id: prompt_id,
-                preview: preview.clone(),
                 submitted_at_unix_s,
                 received_at_unix_s: Some(now),
                 context_ready_at_unix_s: None,
@@ -236,8 +232,6 @@ impl PromptTimingState {
                 format_elapsed(Some(submitted_at_unix_s), Some(now)),
             ),
         );
-        // User prompt preview — trace only.
-        acp_trace_content(&format!("turn {} preview={:?}", prompt_id, preview));
     }
 
     pub(crate) fn mark_context_ready(&self, session_id: &str, prompt_len: usize) {
@@ -290,6 +284,9 @@ impl PromptTimingState {
                     format_elapsed(active.prompt_sent_at_unix_s, Some(now))
                 );
                 drop(guard);
+                crate::diagnostics::startup::helper_event(
+                    crate::diagnostics::startup::Stage::HelperPromptFirstUpdate,
+                );
                 prompt_timing_log(turn_id, submitted_at_unix_s, "first_event", &details);
             }
         }
@@ -340,7 +337,7 @@ impl PromptTimingState {
         }
     }
 
-    pub(crate) fn observe_first_tool_call(&self, session_id: &str, title: Option<&str>) {
+    pub(crate) fn observe_first_tool_call(&self, session_id: &str) {
         let now = now_unix_s();
         let mut guard = self.active.lock().unwrap();
         if let Some(active) = guard.get_mut(session_id) {
@@ -348,22 +345,17 @@ impl PromptTimingState {
                 active.first_tool_call_at_unix_s = Some(now);
                 let turn_id = active.id;
                 let submitted_at_unix_s = active.submitted_at_unix_s;
-                let title_preview = title.map(prompt_preview).unwrap_or_default();
                 let details = format!(
                     "since_prompt_sent={}",
                     format_elapsed(active.prompt_sent_at_unix_s, Some(now))
                 );
                 drop(guard);
                 prompt_timing_log(turn_id, submitted_at_unix_s, "first_tool_call", &details);
-                // Tool-call title is agent-generated content — trace only.
-                acp_trace_content(&format!(
-                    "turn {turn_id} first_tool_call title={title_preview:?}"
-                ));
             }
         }
     }
 
-    pub(crate) fn permission_requested(&self, session_id: &str, description: &str) {
+    pub(crate) fn permission_requested(&self, session_id: &str) {
         let now = now_unix_s();
         let mut guard = self.active.lock().unwrap();
         if let Some(active) = guard.get_mut(session_id) {
@@ -384,11 +376,6 @@ impl PromptTimingState {
                 "permission_requested",
                 &details,
             );
-            // Permission description is agent-generated content — trace only.
-            acp_trace_content(&format!(
-                "turn {turn_id} permission_requested description={:?}",
-                prompt_preview(description)
-            ));
         }
     }
 
@@ -532,8 +519,8 @@ impl PromptTimingState {
             format!("event_count={}", active_prompt.event_count),
         ];
 
-        if let Some(error) = error {
-            details.push(format!("error={:?}", error));
+        if error.is_some() {
+            details.push("error=true".to_string());
         }
 
         prompt_timing_log(
@@ -542,11 +529,6 @@ impl PromptTimingState {
             "prompt_complete",
             &details.join(" "),
         );
-        // User prompt preview — trace only.
-        acp_trace_content(&format!(
-            "turn {} complete preview={:?}",
-            active_prompt.id, active_prompt.preview
-        ));
 
         // Telemetry: emit the prompt-complete signal with aggregate metrics.
         // Use the monotonic `Instant` (captured alongside `prompt_sent_at_unix_s`
@@ -577,10 +559,6 @@ fn acp_log(msg: &str) {
     tracing::debug!(target: "acp", "{}", msg);
 }
 
-fn acp_trace_content(msg: &str) {
-    tracing::trace!(target: "acp.content", "{}", msg);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -589,7 +567,7 @@ mod tests {
     fn telemetry_identity_is_per_observation_and_turn() {
         let timing = PromptTimingState::default();
         let lifecycle_identity = timing.observation_id("private-agent-session");
-        timing.activate("private-agent-session", 1, "", 0.0, false, "copilot");
+        timing.activate("private-agent-session", 1, 0.0, false, "copilot");
         let first = timing
             .telemetry_identity("private-agent-session", false)
             .unwrap();
@@ -603,7 +581,7 @@ mod tests {
         assert!(timing
             .telemetry_identity("private-agent-session", false)
             .is_none());
-        timing.activate("private-agent-session", 2, "", 0.0, false, "copilot");
+        timing.activate("private-agent-session", 2, 0.0, false, "copilot");
         let second = timing
             .telemetry_identity("private-agent-session", true)
             .unwrap();
@@ -618,7 +596,7 @@ mod tests {
             timing.record_user_prompt_dispatch("private-agent-session", false),
             "Second"
         );
-        timing.activate("other", 3, "", 0.0, false, "claude");
+        timing.activate("other", 3, 0.0, false, "claude");
         assert_ne!(
             first.session_id,
             timing
@@ -627,7 +605,7 @@ mod tests {
                 .session_id
         );
         timing.forget_session("private-agent-session");
-        timing.activate("private-agent-session", 4, "", 0.0, false, "copilot");
+        timing.activate("private-agent-session", 4, 0.0, false, "copilot");
         assert_ne!(
             first.session_id,
             timing

@@ -964,6 +964,7 @@ namespace winrt::TerminalApp::implementation
 
         ::TerminalApp::ShellDiagnostics::Timeline _shellDiagnostics;
         ::TerminalApp::StartupDiagnostics::Timeline _startupDiagnostics;
+        ::TerminalApp::StartupDiagnostics::Timeline _providerDiagnostics;
         using SidebarEvent = ::TerminalApp::Diagnostics::Sidebar::Event;
         ::TerminalApp::Diagnostics::Sidebar _sidebarDiagnostics;
         std::shared_ptr<::TerminalApp::Diagnostics::FirstRun> _firstRun{ std::make_shared<::TerminalApp::Diagnostics::FirstRun>() };

@@ -13025,10 +13025,10 @@ fn permission_diagnostic_tracks_only_live_front_and_clears_lifecycle_exits() {
     assert_eq!(
         snapshots,
         vec![
-            json!({"session_id": DEFAULT_TAB_ID, "tool_call_id": "first"}),
-            json!({"session_id": DEFAULT_TAB_ID, "tool_call_id": "second"}),
-            json!({"session_id": DEFAULT_TAB_ID, "tool_call_id": null}),
-            json!({"session_id": "replacement", "tool_call_id": null}),
+            json!({"session_id": null, "tool_call_id": null, "pending": true}),
+            json!({"session_id": null, "tool_call_id": null, "pending": true}),
+            json!({"session_id": null, "tool_call_id": null, "pending": false}),
+            json!({"session_id": null, "tool_call_id": null, "pending": false}),
         ]
     );
     assert!(!logs.contains("private command body"));

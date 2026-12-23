@@ -95,14 +95,12 @@ fn log_wt_event_received(event_json: &serde_json::Value) -> String {
         .and_then(|value| value.as_str())
         .unwrap_or("")
         .to_string();
-    #[cfg(debug_assertions)]
-    tracing::debug!(
-        method = %method,
-        event = %event_json,
-        "wt_event_rx: received event"
-    );
-    #[cfg(not(debug_assertions))]
-    tracing::info!(method = %method, "wt_event_rx: received event");
+    let category = match method.as_str() {
+        "agent_event" | "agent_prompt" | "connection_state" | "vt_sequence"
+        | "wt_listener_ready" => method.as_str(),
+        _ => "other",
+    };
+    tracing::info!(method = category, "wt_event_rx: received event");
     method
 }
 
@@ -1339,36 +1337,8 @@ mod tests {
         }
     }
 
-    #[cfg(debug_assertions)]
     #[test]
-    fn wt_event_debug_log_includes_event_content_in_debug_builds() {
-        let captured = Arc::new(Mutex::new(Vec::new()));
-        let writer = captured.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .without_time()
-            .with_ansi(false)
-            .with_max_level(tracing::Level::DEBUG)
-            .with_writer(move || SharedLogWriter(writer.clone()))
-            .finish();
-        let event = serde_json::json!({
-            "method": "future_event",
-            "params": { "sequence": "SECRET_EVENT_CONTENT" }
-        });
-
-        let method =
-            tracing::subscriber::with_default(subscriber, || log_wt_event_received(&event));
-        let logs = String::from_utf8(captured.lock().unwrap().clone()).unwrap();
-
-        assert_eq!(method, "future_event");
-        assert!(logs.contains("DEBUG"));
-        assert!(logs.contains("method=future_event"));
-        assert!(logs.contains("SECRET_EVENT_CONTENT"));
-        assert_eq!(logs.matches("wt_event_rx: received event").count(), 1);
-    }
-
-    #[cfg(not(debug_assertions))]
-    #[test]
-    fn wt_event_info_log_excludes_event_content_in_release_builds() {
+    fn wt_event_logs_exclude_unknown_methods_and_payloads_even_at_trace() {
         let captured = Arc::new(Mutex::new(Vec::new()));
         let writer = captured.clone();
         let subscriber = tracing_subscriber::fmt()
@@ -1388,7 +1358,7 @@ mod tests {
 
         assert_eq!(method, "future_event");
         assert!(logs.contains("INFO"));
-        assert!(logs.contains("method=future_event"));
+        assert!(!logs.contains("future_event"));
         assert!(!logs.contains("SECRET_EVENT_CONTENT"));
         assert_eq!(logs.matches("wt_event_rx: received event").count(), 1);
     }
