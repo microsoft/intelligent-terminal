@@ -50,8 +50,9 @@ export function deferred() {
 }
 
 export function createRpcLink(location = { directory: "C:\\ite2e\\opencode", workspaceID: "fixture-workspace" }) {
-  let handlers
   let definition
+  const registrations = new Map()
+  const calls = []
   const listeners = new Set()
   const emitted = []
   let signalDelivery = true
@@ -76,29 +77,33 @@ export function createRpcLink(location = { directory: "C:\\ite2e\\opencode", wor
   const publish = (event) => {
     for (const listener of listeners) listener(event)
   }
-  const server = {
+  const serverFor = (source) => ({
     async register(rpc, methods) {
       definition = rpc
-      handlers = methods
+      const registration = { definition: rpc, handlers: methods }
+      registrations.set(source.directory, registration)
       return {
         events: {
           async emit(name, data) {
-            const event = clone({ type: `rpc.${rpc.id}.${name}`, data, location })
+            const event = clone({ type: `rpc.${rpc.id}.${name}`, data, location: source })
             emitted.push(event)
             if (signalDelivery) publish(event)
           },
         },
         async dispose() {
-          if (handlers === methods) handlers = undefined
+          if (registrations.get(source.directory) === registration) registrations.delete(source.directory)
         },
       }
     },
-  }
+  })
   const client = {
     rpc(rpc) {
       return Object.fromEntries(Object.keys(rpc.methods).map((name) => [
         name,
-        async (input) => {
+        async (input, options) => {
+          const directory = options?.location?.directory ?? location.directory
+          calls.push(clone({ method: name, input, options, directory }))
+          const { handlers, definition } = registrations.get(directory) ?? {}
           if (!handlers) throw { type: "rpc.unavailable", message: `RPC ${name} is not registered` }
           const method = definition.methods[name]
           if (!validate(method.input, input)) {
@@ -151,7 +156,7 @@ export function createRpcLink(location = { directory: "C:\\ite2e\\opencode", wor
     },
   }
   return {
-    server, client, emitted, publish,
+    server: serverFor(location), serverFor, client, emitted, publish, calls,
     setSignalDelivery(enabled) { signalDelivery = enabled },
     get definition() { return definition },
     get listeners() { return listeners.size },
@@ -160,7 +165,7 @@ export function createRpcLink(location = { directory: "C:\\ite2e\\opencode", wor
 
 export function createContext({
   directory = "C:\\ite2e\\opencode",
-  workspaceID = "fixture-workspace",
+  workspaceID,
   getSession,
   version = "2.5.0",
   getPermissions,
@@ -178,7 +183,7 @@ export function createContext({
   const context = {
     app: { version },
     location,
-    rpc: rpc.server,
+    rpc: rpc.serverFor(location),
     session: {
       async get({ sessionID }) {
         lookupCount++

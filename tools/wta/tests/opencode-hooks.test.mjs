@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises"
 import { test } from "node:test"
 import vm from "node:vm"
 import { fileURLToPath } from "node:url"
-import { createContext, deferred, loadPlugin } from "../../../test/e2e/fixtures/OpenCodeHookContext.mjs"
+import { createContext, createRpcLink, deferred, loadPlugin } from "../../../test/e2e/fixtures/OpenCodeHookContext.mjs"
 
 const bundle = new URL("../wt-agent-hooks/opencode/", import.meta.url)
 const paneA = "11111111-1111-1111-1111-111111111111"
@@ -174,6 +174,7 @@ test("V2 heartbeat recovers real-style server-only replacement without reconnect
   try {
     await tick()
     await stopTui.flush()
+    assert.deepEqual(client.failures, [])
     assert.equal(client.calls.at(-1).payload.running, true)
     await stopServer()
     info.time.idle = 3
@@ -202,8 +203,10 @@ async function recoveryFixture(options = {}) {
   }
   const sessions = options.sessions ?? { root: info }
   const input = { permissions: [], forms: [], ...options.input }
-  const sdk = createContext({
-    ...location, version: "2.5.1",
+  const locations = options.locations ?? [location]
+  const link = createRpcLink(options.defaultLocation ?? locations[0])
+  const sdks = locations.map((ref) => createContext({
+    ...ref, version: "2.5.1", rpc: link,
     getSession: (id) => {
       if (!sessions[id]) throw { _tag: "Session.NotFoundError", sessionID: id }
       return sessions[id]
@@ -211,16 +214,21 @@ async function recoveryFixture(options = {}) {
     getPermissions: () => input.permissions,
     getForms: () => input.forms,
     ...options.sdk,
-  })
+  }))
+  const sdk = sdks[0]
   options.configure?.(sdk.context)
-  let stopServer = await server.setup(sdk.context)
+  const servers = await Promise.all(sdks.map((sdk) => server.setup(sdk.context)))
   const clients = []
   async function open(wrap = (rpc) => rpc, sessionID = "root") {
     const client = await load("v2/tui.js", { WT_SESSION: clients.length ? paneB : paneA, WT_COM_CLSID: clsid })
     let route = { type: "session", sessionID }
+    let fixedLocation = Object.hasOwn(options, "tuiLocation")
+    let currentLocation = options.tuiLocation
     const handlers = new Map()
     const stop = client.plugin.default.setup({
-      location: sdk.location,
+      get location() {
+        return fixedLocation ? currentLocation : sessions[route.sessionID]?.location ?? sdk.location
+      },
       client: { ...sdk.client, rpc: (definition) => wrap(sdk.client.rpc(definition)) },
       ui: { router: { current: () => route } },
       data: {
@@ -230,6 +238,11 @@ async function recoveryFixture(options = {}) {
     })
     const result = {
       ...client, stop,
+      setLocation(ref, notify = true) {
+        fixedLocation = true
+        currentLocation = ref
+        if (notify) for (const effect of client.effects) effect()
+      },
       go(id) {
         route = id ? { type: "session", sessionID: id } : { type: "home" }
         handlers.get("session.viewed")({ data: { sessionID: id } })
@@ -254,12 +267,428 @@ async function recoveryFixture(options = {}) {
     return result
   }
   return {
-    sdk, info, sessions, input, open,
-    async replace() { await stopServer(); stopServer = await server.setup(sdk.context) },
-    async close() { for (const client of clients) await client.stop(); await stopServer() },
-    rpc: () => sdk.client.rpc(sdk.rpc.definition),
+    sdk, sdks, info, sessions, input, open,
+    async replace(index = 0) { await servers[index](); servers[index] = await server.setup(sdks[index].context) },
+    async close() { for (const client of clients) await client.stop(); for (const stop of servers) await stop() },
+    rpc: (ref = locations[0]) => Object.fromEntries(Object.entries(sdk.client.rpc(sdk.rpc.definition))
+      .map(([name, call]) => [name, (input) => call(input, { location: { directory: ref.directory } })])),
   }
 }
+
+for (const initial of [undefined, { directory: "C:\\home" }]) {
+  test(`V2 location readiness binds the project after setup in ${initial ? "home" : "undefined"}`, async () => {
+    const fixture = await recoveryFixture({ tuiLocation: initial, defaultLocation: { directory: "C:\\home" } })
+    const client = await fixture.open()
+    try {
+      assert.equal(fixture.sdk.rpc.calls.length, 0)
+      assert.equal(client.calls.length, 0)
+      client.setLocation(location)
+      await tick()
+      await client.stop.flush()
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+      assert.ok(fixture.sdk.rpc.calls.every((call) => call.directory === location.directory))
+      assert.deepEqual(client.failures, [])
+    } finally { await fixture.close() }
+  })
+}
+
+for (const order of ["location first", "session first"]) {
+  test(`V2 location readiness waits for both inputs with ${order}`, async () => {
+    const sessions = {}
+    const fixture = await recoveryFixture({ tuiLocation: undefined, sessions })
+    const client = await fixture.open()
+    const sessionReady = () => {
+      sessions.root = fixture.info
+      for (const effect of client.effects) effect()
+    }
+    try {
+      if (order === "location first") client.setLocation(location)
+      else sessionReady()
+      await tick()
+      await client.stop.flush()
+      assert.equal(fixture.sdk.rpc.calls.length, 0)
+      if (order === "location first") sessionReady()
+      else client.setLocation(location)
+      await tick()
+      await client.stop.flush()
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+      assert.ok(fixture.sdk.rpc.calls.every((call) => call.directory === location.directory))
+    } finally { await fixture.close() }
+  })
+}
+
+for (const phase of ["hello", "bind", "bind error", "bind reply lost"]) {
+  test(`V2 location unready during ${phase} preserves the original claim identity`, async () => {
+    const fixture = await recoveryFixture({ tuiLocation: undefined })
+    const entered = deferred()
+    const gate = deferred()
+    let blocked = true
+    const method = phase === "hello" ? "hello" : "bind"
+    const client = await fixture.open((rpc) => ({
+      ...rpc,
+      async [method](...args) {
+        const result = await rpc[method](...args)
+        if (blocked) {
+          blocked = false
+          entered.resolve()
+          await gate.promise
+          if (phase === "bind error") throw { type: "wt.binding_not_current" }
+          if (phase === "bind reply lost") throw new Error("Reply lost")
+        }
+        return result
+      },
+    }))
+    try {
+      client.setLocation(location)
+      await entered.promise
+      client.setLocation(undefined)
+      gate.resolve()
+      await client.stop.flush()
+      assert.equal(client.calls.length, 0)
+      client.setLocation(location)
+      await tick()
+      await client.stop.flush()
+      const binds = fixture.sdk.rpc.calls.filter((call) => call.method === "bind")
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+      assert.ok(binds.every((call) => call.input.generation === binds[0].input.generation))
+      assert.deepEqual(binds.map((call) => call.input.mode), phase === "hello" ? ["claim"] : ["claim", "retry"])
+    } finally { gate.resolve(); await fixture.close() }
+  })
+}
+
+test("V2 disposing before location readiness cannot start a late binding", async () => {
+  const fixture = await recoveryFixture({ tuiLocation: undefined })
+  const client = await fixture.open()
+  try {
+    await client.stop()
+    client.setLocation(location)
+    await client.refresh()
+    assert.equal(fixture.sdk.rpc.calls.length, 0)
+    assert.equal(client.calls.length, 0)
+    assert.equal(client.effects.size, 0)
+    assert.equal(client.timers.size, 0)
+    assert.equal(fixture.sdk.rpc.listeners, 0)
+  } finally { await fixture.close() }
+})
+
+test("V2 pane signals require the owner's exact optional workspace", async () => {
+  const scoped = { ...location, workspaceID: "workspace-a" }
+  const fixture = await recoveryFixture({ locations: [scoped], info: { location: scoped } })
+  const client = await fixture.open()
+  try {
+    const input = fixture.sdk.rpc.calls.find((call) => call.method === "bind").input
+    const data = {
+      ...input, serverEpoch: input.expectedEpoch,
+      topic: "agent.stop", revision: 99, payload: {},
+    }
+    for (const ref of [location, { ...location, workspaceID: "workspace-b" }]) {
+      fixture.sdk.rpc.publish({ type: "rpc.wt-agent-hooks.signal", location: ref, data })
+    }
+    await tick()
+    await client.stop.flush()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.stop").length, 0)
+    fixture.sdk.rpc.publish({ type: "rpc.wt-agent-hooks.signal", location: scoped, data })
+    await tick()
+    await client.stop.flush()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.stop").length, 1)
+  } finally { await fixture.close() }
+})
+
+test("V2 a location change before the reactive effect runs fences a delayed hello", async () => {
+  const fixture = await recoveryFixture({ tuiLocation: undefined })
+  const entered = deferred()
+  const gate = deferred()
+  let blocked = true
+  const client = await fixture.open((rpc) => ({
+    ...rpc,
+    async hello(...args) {
+      const result = await rpc.hello(...args)
+      if (blocked) { blocked = false; entered.resolve(); await gate.promise }
+      return result
+    },
+  }))
+  try {
+    client.setLocation(location)
+    await entered.promise
+    client.setLocation({ directory: "C:\\other" }, false)
+    gate.resolve()
+    await client.stop.flush()
+    assert.equal(fixture.sdk.rpc.calls.filter((call) => call.method === "bind").length, 0)
+    client.setLocation(location)
+    await tick()
+    await client.stop.flush()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+  } finally { gate.resolve(); await fixture.close() }
+})
+
+test("V2 temporary unreadiness while reporting a snapshot retains the owner", async () => {
+  const fixture = await recoveryFixture()
+  let changed = true
+  const client = await fixture.open((rpc) => ({
+    ...rpc,
+    async snapshot(...args) {
+      const snapshot = await rpc.snapshot(...args)
+      if (!changed) return snapshot
+      changed = false
+      return { ...snapshot, revision: snapshot.revision + 1, status: "idle" }
+    },
+  }))
+  try {
+    client.bridgeResults.push(() => { client.setLocation(undefined); return 0 })
+    await client.refresh()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.unbind").length, 0)
+    assert.equal(fixture.sdk.rpc.calls.filter((call) => call.method === "unbind").length, 0)
+    client.bridgeResults.length = 0
+    client.setLocation(location)
+    await client.refresh()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+  } finally { client.bridgeResults.length = 0; await fixture.close() }
+})
+
+for (const reply of ["success", "typed error", "transport loss"]) {
+  test(`V2 location unready during a snapshot ${reply} retains the original owner`, async () => {
+    const fixture = await recoveryFixture()
+    const entered = deferred()
+    const gate = deferred()
+    let blocked = true
+    const client = await fixture.open((rpc) => ({
+      ...rpc,
+      async snapshot(...args) {
+        const snapshot = await rpc.snapshot(...args)
+        if (blocked) {
+          blocked = false
+          entered.resolve()
+          await gate.promise
+          if (reply === "typed error") throw { type: "wt.binding_not_current" }
+          if (reply === "transport loss") throw new Error("Reply lost")
+        }
+        return snapshot
+      },
+    }))
+    try {
+      const refreshing = client.refresh()
+      await entered.promise
+      client.setLocation(undefined)
+      gate.resolve()
+      await refreshing
+      await client.stop.flush()
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.unbind").length, 0)
+      client.setLocation(location)
+      await client.refresh()
+      assert.equal(fixture.sdk.rpc.calls.filter((call) => call.method === "bind").length, 1)
+      assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+      assert.deepEqual(client.failures, [])
+    } finally { gate.resolve(); await fixture.close() }
+  })
+}
+
+test("V2 a successful new native start supersedes old cleanup even if location becomes unready", async () => {
+  const other = { directory: "C:\\other-project" }
+  const fixture = await recoveryFixture({ locations: [location, other] })
+  const client = await fixture.open()
+  let failCleanup = true
+  let pauseStart = true
+  client.bridgeResults.push((call) => {
+    if (call.topic === "agent.session.unbind" && failCleanup) return 9
+    if (call.topic === "agent.session.start" && pauseStart) {
+      pauseStart = false
+      client.setLocation(undefined)
+    }
+    return 0
+  })
+  try {
+    client.home()
+    await client.refresh()
+    fixture.info.location = other
+    client.go("root")
+    await client.refresh()
+    const released = client.calls.filter((call) => call.topic === "agent.session.unbind").length
+    failCleanup = false
+    await client.refresh()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.unbind").length, released)
+    client.setLocation(other)
+    await client.refresh()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.unbind").length, released)
+  } finally { client.bridgeResults.length = 0; await fixture.close() }
+})
+
+test("V2 location readiness cannot reclaim a binding after another TUI evicts it", async () => {
+  const fixture = await recoveryFixture()
+  const first = await fixture.open()
+  try {
+    await fixture.open()
+    await tick()
+    await first.stop.flush()
+    first.setLocation(undefined)
+    await first.stop.flush()
+    first.setLocation(location)
+    await first.refresh()
+    assert.equal(first.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+    first.home()
+    await first.refresh()
+    first.go("root")
+    await first.refresh()
+    assert.equal(first.calls.filter((call) => call.topic === "agent.session.start").length, 2)
+  } finally { await fixture.close() }
+})
+
+test("V2 independent locations route old release, detached recovery and forget to their owners", async () => {
+  const other = { directory: "C:\\other-project" }
+  const fixture = await recoveryFixture({
+    locations: [location, other],
+    sessions: {
+      a: { id: "a", location, time: { busy: 2 } },
+      b: { id: "b", location: other, time: { busy: 2 } },
+    },
+  })
+  const client = await fixture.open(undefined, "a")
+  try {
+    client.go("b")
+    await client.refresh()
+    assert.deepEqual(client.calls.filter((call) => call.topic === "agent.session.start")
+      .map((call) => call.payload.session_id), ["a", "b"])
+    await fixture.replace()
+    await client.refresh()
+    await fixture.sdks[0].event("session.deleted", { sessionID: "a" })
+    await tick()
+    await client.stop.flush()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.end" &&
+      call.payload.session_id === "a").length, 1)
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.end" &&
+      call.payload.session_id === "b").length, 0)
+    const calls = fixture.sdk.rpc.calls
+    assert.ok(calls.filter((call) => call.input.sessionID === "a")
+      .every((call) => call.directory === location.directory))
+    assert.ok(calls.filter((call) => call.input.sessionID === "b")
+      .every((call) => call.directory === other.directory))
+    await client.stop()
+    assert.deepEqual(new Set(calls.filter((call) => call.method === "forget")
+      .map((call) => call.directory)), new Set([location.directory, other.directory]))
+    assert.equal(fixture.sdk.rpc.listeners, 0)
+  } finally { await fixture.close() }
+})
+
+test("V2 native release success cannot discard failed RPC cleanup in its old location", async () => {
+  const other = { directory: "C:\\other-project" }
+  const fixture = await recoveryFixture({
+    locations: [location, other],
+    sessions: {
+      a: { id: "a", location, time: { busy: 2 } },
+      b: { id: "b", location: other, time: { busy: 2 } },
+    },
+  })
+  let unavailable = true
+  const releases = []
+  const client = await fixture.open((rpc) => ({
+    ...rpc,
+    async unbind(input, options) {
+      releases.push({ input, options })
+      if (input.sessionID === "a" && unavailable) throw { type: "rpc.unavailable" }
+      return rpc.unbind(input, options)
+    },
+  }), "a")
+  try {
+    client.go("b")
+    await client.refresh()
+    client.go("a")
+    await client.refresh()
+    const count = client.calls.filter((call) => call.topic === "agent.session.unbind" &&
+      call.payload.session_id === "a").length
+    unavailable = false
+    await client.refresh()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.unbind" &&
+      call.payload.session_id === "a").length, count)
+    assert.ok(releases.filter((call) => call.input.sessionID === "a").length >= 2)
+    assert.ok(releases.filter((call) => call.input.sessionID === "a")
+      .every((call) => call.options.location.directory === location.directory))
+  } finally { unavailable = false; await fixture.close() }
+})
+
+test("V2 dispose drains scoped recovery and failed old releases without a late native start", async () => {
+  const other = { directory: "C:\\other-project" }
+  const fixture = await recoveryFixture({
+    locations: [location, other],
+    sessions: {
+      a: { id: "a", location, time: { busy: 2 } },
+      b: { id: "b", location: other, time: { busy: 2 } },
+    },
+  })
+  const entered = deferred()
+  const gate = deferred()
+  let blocked = true
+  let unavailable = true
+  const client = await fixture.open((rpc) => ({
+    ...rpc,
+    async unbind(input, options) {
+      if (input.sessionID === "a" && unavailable) throw { type: "rpc.unavailable" }
+      return rpc.unbind(input, options)
+    },
+    async bind(input, options) {
+      const snapshot = await rpc.bind(input, options)
+      if (input.mode === "recover" && blocked) {
+        blocked = false
+        entered.resolve()
+        await gate.promise
+      }
+      return snapshot
+    },
+  }), "a")
+  try {
+    client.go("b")
+    await client.refresh()
+    await fixture.replace(1)
+    const refreshing = client.refresh()
+    await entered.promise
+    const starts = client.calls.filter((call) => call.topic === "agent.session.start").length
+    const stopped = client.stop()
+    gate.resolve()
+    await Promise.all([refreshing, stopped])
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, starts)
+    const forgotten = fixture.sdk.rpc.calls.filter((call) => call.method === "forget")
+    assert.equal(forgotten.filter((call) => call.directory === location.directory).length, 1)
+    const otherEpochs = forgotten.filter((call) => call.directory === other.directory)
+    assert.equal(new Set(otherEpochs.map((call) => call.input.serverEpoch)).size, 2)
+    assert.ok(fixture.sdk.rpc.calls.filter((call) => call.input.sessionID === "a")
+      .every((call) => call.directory === location.directory))
+    assert.ok(fixture.sdk.rpc.calls.filter((call) => call.input.sessionID === "b")
+      .every((call) => call.directory === other.directory))
+    assert.equal(fixture.sdk.rpc.listeners, 0)
+    assert.equal(client.effects.size, 0)
+    assert.equal(client.timers.size, 0)
+  } finally { unavailable = false; gate.resolve(); await fixture.close() }
+})
+
+test("V2 metadata-only location changes require navigation and old deletion cannot end the new owner", async () => {
+  const other = { directory: "C:\\other-project" }
+  const fixture = await recoveryFixture({ locations: [location, other] })
+  let firstOwner
+  const client = await fixture.open((rpc) => ({
+    ...rpc,
+    async bind(input, ...rest) {
+      const result = await rpc.bind(input, ...rest)
+      firstOwner ??= { ...input, serverEpoch: result.serverEpoch }
+      return result
+    },
+  }))
+  try {
+    fixture.info.location = other
+    for (const effect of client.effects) effect()
+    await client.refresh()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 1)
+    client.home()
+    await client.refresh()
+    client.go("root")
+    await client.refresh()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.start").length, 2)
+    fixture.sdk.rpc.publish({
+      type: "rpc.wt-agent-hooks.signal", location,
+      data: { ...firstOwner, topic: "agent.session.end", revision: 99, payload: { reason: "deleted" } },
+    })
+    await tick()
+    await client.stop.flush()
+    assert.equal(client.calls.filter((call) => call.topic === "agent.session.end").length, 0)
+  } finally { await fixture.close() }
+})
 
 for (const failure of [1, new Error("bridge spawn failed")]) {
   test(`V2 returning home retries a bridge unbind after ${failure instanceof Error ? "spawn failure" : "nonzero exit"}`, async () => {
