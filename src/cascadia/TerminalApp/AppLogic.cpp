@@ -164,6 +164,11 @@ namespace winrt::TerminalApp::implementation
         _setupFolderPathEnvVar();
     }
 
+    uint32_t AppLogic::WtaMasterProcessId() noexcept
+    {
+        return SharedWta::Instance().ProcessId();
+    }
+
     void AppLogic::ShutdownBackgroundServices() noexcept
     {
         SharedWta::Instance().Shutdown();

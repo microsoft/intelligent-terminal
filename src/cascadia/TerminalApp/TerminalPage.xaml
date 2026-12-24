@@ -97,6 +97,64 @@
             </Grid.Background>
         </Grid>
 
+        <!-- A sibling of TabContent: switching tabs replaces its children. Overlay
+             the trailing corner without resizing the shell or covering the prompt. -->
+        <Border x:Name="AutofixHint"
+                Grid.Row="2"
+                Grid.ColumnSpan="2"
+                MaxWidth="360"
+                Margin="8,8,22,0"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="AutofixHintButton"
+                        Height="32"
+                        Padding="10,0,6,0"
+                        HorizontalContentAlignment="Stretch"
+                        AutomationProperties.LiveSetting="Polite"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="_DiagnosticsButtonOnClick">
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                  FontSize="14"
+                                  Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                  Glyph="&#xE7BA;" />
+                        <TextBlock x:Name="AutofixHintLabel"
+                                   Grid.Column="1"
+                                   VerticalAlignment="Center"
+                                   FontSize="12"
+                                   TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </Button>
+                <Button x:Name="DismissAutofixHintButton"
+                        Grid.Column="1"
+                        Width="30"
+                        Height="32"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="_DismissAutofixHint">
+                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                              FontSize="10"
+                              Glyph="&#xE711;" />
+                </Button>
+            </Grid>
+        </Border>
+
         <!-- Optional window-level AI toolbar. Its state reflects the active tab's agent
              pane (toggle lit when active tab has an AgentPaneContent,
              diagnostics from the active tab's autofix state, etc.).

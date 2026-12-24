@@ -41,6 +41,7 @@ namespace winrt::TerminalApp::implementation
         void ReloadSettingsThrottled();
         void NotifyRootInitialized();
         void ShutdownBackgroundServices() noexcept;
+        static uint32_t WtaMasterProcessId() noexcept;
 
         bool HasSettingsStartupActions() const noexcept;
 

@@ -69,6 +69,7 @@ Describe 'Feature: native Copilot hook recovery' -Tag @('Feature', 'CopilotHookR
             sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
         } -Settings @{
             language = 'en-US'; tabLayout = 'vertical'; tabLayoutVerticalWidth = 500
+            sidebarShowRecentAgentSessions = $true # Request live rows before sending the first hook.
             agentSessionManagementEnabled = $true; acpAgent = 'copilot'
             autoErrorDetectionEnabled = $false; autoFixEnabled = $false
             startupActions = ''; firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'

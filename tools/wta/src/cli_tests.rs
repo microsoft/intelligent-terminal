@@ -683,6 +683,18 @@ fn sidebar_discovery_is_opt_in_and_independent_of_hooks() {
 }
 
 #[test]
+fn startup_hook_check_is_a_separate_one_shot_not_a_manual_install() {
+    let check = Cli::try_parse_from(["wta", "hooks", "verify-startup"]).unwrap();
+    assert!(matches!(
+        check.command,
+        Some(Command::Hooks {
+            action: HooksAction::VerifyStartup
+        })
+    ));
+    assert!(Cli::try_parse_from(["wta", "hooks", "verify-startup", "--force"]).is_err());
+}
+
+#[test]
 fn master_session_management_reconciliation_defaults_on_and_can_be_disabled() {
     let default = Cli::try_parse_from(["wta", "--master", r"\\.\pipe\m"]).unwrap();
     assert!(!default.no_session_management);

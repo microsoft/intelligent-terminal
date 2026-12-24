@@ -734,6 +734,17 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
+    bool SharedWta::ClaimStartupHookCheck() noexcept
+    {
+        std::lock_guard lock{ _mtx };
+        if (_standaloneHookCheck || _serviceRequested || !_serviceEnabled || _IsShuttingDownLocked() || _spawnSuppressed)
+        {
+            return false;
+        }
+        _standaloneHookCheck = true;
+        return true;
+    }
+
     bool SharedWta::CanStart() const noexcept
     {
         std::lock_guard lock{ _mtx };
@@ -1046,6 +1057,13 @@ namespace winrt::TerminalApp::implementation
             }
             commandline.push_back(L' ');
             QuoteAndEscapeCommandlineArg(arg, commandline);
+        }
+
+        // This flag only gates startup hook maintenance, not live tracking.
+        // A shell-first launch already owns the check, including on a later restart.
+        if (_standaloneHookCheck && std::ranges::find(extraArgs, L"--no-session-management") == extraArgs.end())
+        {
+            commandline.append(L" --no-session-management");
         }
 
         STARTUPINFOW si{};

@@ -177,6 +177,11 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
             }
         },
         Command::Hooks { action } => match action {
+            HooksAction::VerifyStartup => {
+                tokio::task::spawn_blocking(crate::agent_hooks_installer::startup::reconcile)
+                    .await?
+                    .map_err(anyhow::Error::msg)
+            }
             HooksAction::Install { cli, force } => hooks::run_install(cli, force, json_mode),
             HooksAction::RestoreSessions {
                 allow_claude,

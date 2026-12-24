@@ -521,6 +521,9 @@ namespace winrt::TerminalApp::implementation
         // thereof). Called on tab switch and whenever an AgentPaneContent
         // raises `StateChanged` for the active tab.
         void _UpdateBottomBarState();
+        void _UpdateDiagnostics(const winrt::com_ptr<Tab>& tab, const winrt::TerminalApp::AgentPaneContent& agent, bool inBar);
+        void _DismissAutofixHint(const winrt::Windows::Foundation::IInspectable& sender,
+                                 const winrt::Windows::UI::Xaml::RoutedEventArgs& args);
         // Refresh ONLY the bottom-bar visibility (show on terminal/agent
         // tabs, collapse on Settings/etc.). Safe to call synchronously
         // on tab switch because the decision depends solely on the
@@ -561,6 +564,7 @@ namespace winrt::TerminalApp::implementation
         enum class AgentHooksReconciliationScope
         {
             None,
+            Startup,
             All,
             SelectedAgent,
         };

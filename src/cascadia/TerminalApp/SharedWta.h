@@ -277,6 +277,8 @@ namespace winrt::TerminalApp::implementation
 
         /// Check before resolving launch arguments; EnsureStarted rechecks under its lock.
         bool CanStart() const noexcept;
+        // A shell-only launch still needs hooks installed for the first native CLI.
+        bool ClaimStartupHookCheck() noexcept;
 
         /// Policy may stop the service; re-enabling it permits lazy startup.
         void SetEnabled(bool enabled) noexcept;
@@ -432,6 +434,7 @@ namespace winrt::TerminalApp::implementation
         size_t _refCount{ 0 };
         size_t _activeRefCount{ 0 };
         bool _serviceRequested{ false };
+        bool _standaloneHookCheck{ false };
         bool _serviceEnabled{ true };
         bool _shuttingDown{ false };
         decltype(&GetSystemMetrics) _getSystemMetrics{ GetSystemMetrics };

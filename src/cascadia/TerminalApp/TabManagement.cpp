@@ -10,6 +10,7 @@
 
 #include "pch.h"
 #include "TerminalPage.h"
+#include "AppLogic.h"
 #include "ContentManager.h"
 #include "../inc/AgentRegistry.h"
 #include "../inc/AgentPaneRestore.h"
@@ -432,10 +433,10 @@ namespace winrt::TerminalApp::implementation
                     self->_RaiseProtocolEvent("tab_renamed", params);
                 });
 
-                // CLI tracking is a background consumer even if this tab
-                // suppresses assistant pre-warm or restores only shell panes.
+                // Ordinary shells don't own sessions. Agent profiles, restores,
+                // helpers and incoming hooks request the service at their source.
                 const auto globals = self->_settings.GlobalSettings();
-                if (globals.EffectiveAgentSessionManagementEnabled() || globals.SidebarSessionAutoDiscoveryEnabled())
+                if (globals.SidebarSessionAutoDiscoveryEnabled())
                 {
                     self->_EnsureSharedWtaService();
                 }
@@ -449,6 +450,13 @@ namespace winrt::TerminalApp::implementation
                 else if (prewarmHere)
                 {
                     self->_TryPrewarmAgentPane(tabImplCom);
+                }
+
+                // Don't require a first hook in order to install the first hook.
+                if (globals.EffectiveAgentSessionManagementEnabled() && AppLogic::Current() &&
+                    SharedWta::Instance().ClaimStartupHookCheck())
+                {
+                    self->_ReconcileAgentHooksAsync(AgentHooksReconciliationScope::Startup, {});
                 }
             };
             if (_receivingContentTransfer)
@@ -2254,7 +2262,7 @@ namespace winrt::TerminalApp::implementation
             {
                 // A shell-only tab has no helper to send a projection. Clear
                 // the previous tab's highlights, usage and diagnostics now.
-                if (!tabImplForNotify->FindAgentPaneContent())
+                if (!_settings.GlobalSettings().ShowAgentBottomBar() || !tabImplForNotify->FindAgentPaneContent())
                 {
                     _UpdateBottomBarState();
                 }

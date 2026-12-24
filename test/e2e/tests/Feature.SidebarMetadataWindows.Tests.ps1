@@ -140,7 +140,6 @@ Describe 'Feature: sidebar metadata belongs to its window' -Tag @('Feature', 'Si
             $loadedSettings = Invoke-WtCli -App $script:app -Arguments @('get-settings')
             $loadedSettings.defaultProfile | Should -Be $profile
             $loadedSettings.agentSessionManagementEnabled | Should -BeTrue
-            $pipe = Get-WtaMasterPipe -App $script:app
             Set-OnlyMetadataField -Window $script:app -Field RichTabBranchVisibleItem
             $title = 'Native worktree fixture'
             $command = "`"$pwsh`" -NoLogo -NoProfile -NoExit"
@@ -152,6 +151,7 @@ Describe 'Feature: sidebar metadata belongs to its window' -Tag @('Feature', 'Si
                     Where-Object { $_.session_id -eq $created.session_id -and
                         $_.native_agent_provider_id -eq 'copilot' }
             }
+            $pipe = Get-WtaMasterPipe -App $script:app
             $pane.cwd | Should -Be $main -Because 'the terminal launch directory differs from the agent session directory'
             $sendSession = {
                 param([string]$SessionId, [string]$Directory)

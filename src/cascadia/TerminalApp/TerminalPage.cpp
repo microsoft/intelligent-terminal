@@ -668,6 +668,10 @@ namespace winrt::TerminalApp::implementation
         _tabRow.FlowDirection(flowDirection);
         _tabStrip.FlowDirection(flowDirection);
         BottomBarRoot().FlowDirection(flowDirection);
+        AutofixHint().FlowDirection(flowDirection);
+        const auto dismiss = RS_(L"WindowCloseButtonToolTip/Text");
+        Automation::AutomationProperties::SetName(DismissAutofixHintButton(), dismiss);
+        ToolTipService::SetToolTip(DismissAutofixHintButton(), box_value(dismiss));
         if (const auto titlebar = tabRowImpl->VerticalTitleBarContent().try_as<FrameworkElement>())
         {
             titlebar.FlowDirection(flowDirection);
@@ -2402,6 +2406,15 @@ namespace winrt::TerminalApp::implementation
             return;
         }
 
+        // Delegation needs a real pipe before constructing the one-shot CLI's
+        // command line. The user has explicitly requested an agent here.
+        auto& service = SharedWta::Instance();
+        if (!service.IsRunning() && !service.EnsureStarted(wtaPath, _BuildSharedWtaExtraArgs(), _BuildSharedWtaEnvironment()))
+        {
+            _agentPaneLog("ABORT: could not start WTA for delegation");
+            return;
+        }
+
         // The ACP command is retained for backward-compatible WTA context, but
         // it is never used as a delegate fallback because --delegate-agent and
         // --delegate-source are always supplied.
@@ -2742,7 +2755,8 @@ namespace winrt::TerminalApp::implementation
     try
     {
         const auto strong = get_strong();
-        std::wstring args{ L"hooks install" };
+        const bool startup = scope == AgentHooksReconciliationScope::Startup;
+        std::wstring args{ startup ? L"hooks verify-startup" : L"hooks install" };
         if (scope == AgentHooksReconciliationScope::SelectedAgent)
         {
             args.append(L" --cli ");
@@ -2751,7 +2765,7 @@ namespace winrt::TerminalApp::implementation
 
         co_await winrt::resume_background();
 
-        if (scope == AgentHooksReconciliationScope::All)
+        if (startup || scope == AgentHooksReconciliationScope::All)
         {
             namespace HooksRestore = ::Microsoft::Terminal::AgentHooksRestore;
             const auto settingsPath = CascadiaSettings::SettingsPath();
@@ -2776,11 +2790,23 @@ namespace winrt::TerminalApp::implementation
         }
 
         auto envBlock = Wta::BuildExtendedPathEnvBlock();
+        auto* const environment = envBlock.empty() ? nullptr : envBlock.data();
+        if (startup)
+        {
+            // Contain the short-lived check and any plugin CLIs in a kill-on-close
+            // job. A quick Terminal exit must not leave a background service.
+            const auto result = Wta::RunWtaCapture(wtaPath, args, 120'000, environment, false, nullptr, true);
+            if (!result.completed || result.exitCode != 0)
+            {
+                _agentPaneLog("startup hook check unavailable");
+            }
+            co_return;
+        }
         const auto succeeded = Wta::RunWtaAndWait(
             wtaPath,
             args,
             scope == AgentHooksReconciliationScope::All ? 120'000 : 60'000,
-            envBlock.empty() ? nullptr : envBlock.data());
+            environment);
         _agentPaneLog(
             "hook reconciliation " + std::string{ succeeded ? "completed" : "failed" } +
             (scope == AgentHooksReconciliationScope::SelectedAgent && !agentId.empty() ?
@@ -5101,8 +5127,12 @@ namespace winrt::TerminalApp::implementation
         }
         using Diagnostic = ::TerminalApp::Autofix::ColdDiagnostic;
         namespace Registry = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
-        if (const auto code = ::TerminalApp::Autofix::CommandFailure(sequence);
-            code && !tab->AgentPrewarmSuppressed() && !tab->FindAgentPane() && _GetTabIndex(*tab) &&
+        const auto code = ::TerminalApp::Autofix::CommandFailure(sequence);
+        if (code)
+        {
+            tab->AutofixHintDismissed(false);
+        }
+        if (code && !tab->AgentPrewarmSuppressed() && !tab->FindAgentPane() && _GetTabIndex(*tab) &&
             _startupActionReplayDepth == 0 && !_receivingContentTransfer && !_DetectWtaPath().empty() &&
             (!AgentPolicy::IsAllowedAgentsPolicyConfigured() || !Registry::FilteredAcpAgents().empty()))
         {
@@ -5165,6 +5195,17 @@ namespace winrt::TerminalApp::implementation
                                                  const winrt::Windows::UI::Xaml::RoutedEventArgs& /*eventArgs*/)
     {
         _TriggerAutofix();
+    }
+
+    void TerminalPage::_DismissAutofixHint(const winrt::Windows::Foundation::IInspectable&,
+                                           const winrt::Windows::UI::Xaml::RoutedEventArgs&)
+    {
+        if (const auto tab = _GetFocusedTabImpl())
+        {
+            tab->AutofixHintDismissed(true);
+            AutofixHint().Visibility(Visibility::Collapsed);
+            tab->Focus(FocusState::Programmatic);
+        }
     }
 
     bool TerminalPage::_TriggerAutofix()
@@ -5289,16 +5330,9 @@ namespace winrt::TerminalApp::implementation
 
     void TerminalPage::_UpdateBottomBarState()
     {
-        // Reuse the visibility helper so the show/hide decision lives
-        // in exactly one place, then bail out for non-terminal tabs
-        // (Settings, etc.) — the rest of this function only updates
-        // agent-state-dependent UI on the bar.
         _UpdateBottomBarVisibility();
-        if (!BottomBarRoot() || BottomBarRoot().Visibility() != Visibility::Visible)
-        {
-            return;
-        }
         const auto focusedTabImpl = _GetFocusedTabImpl();
+        const bool inBar = BottomBarRoot() && BottomBarRoot().Visibility() == Visibility::Visible;
 
         // Look up the active tab's agent pane state. The pane is
         // window-level chrome, so when there's no AgentPaneContent on the
@@ -5307,6 +5341,12 @@ namespace winrt::TerminalApp::implementation
         if (focusedTabImpl)
         {
             activeAgent = focusedTabImpl->FindAgentPaneContent();
+        }
+
+        _UpdateDiagnostics(focusedTabImpl, activeAgent, inBar);
+        if (!inBar)
+        {
+            return;
         }
 
         // Each toggle is highlighted only while its view is visible. Use a
@@ -5360,27 +5400,6 @@ namespace winrt::TerminalApp::implementation
                 iconRight.Visibility(isVertical ? Visibility::Visible : Visibility::Collapsed);
         }
 
-        // The shell owns the hint until a helper subscribes; after handoff
-        // the helper owns diagnostics, even when its pane is stashed.
-        using AS = winrt::TerminalApp::implementation::AgentPaneContent::AutofixState;
-        AS autofixState = AS::Idle;
-        winrt::hstring hotkeyHint;
-        winrt::hstring detectedSummary;
-        if (focusedTabImpl && focusedTabImpl->ColdDiagnostic())
-        {
-            const auto& pending = *focusedTabImpl->ColdDiagnostic();
-            autofixState = pending.mode == ::TerminalApp::Autofix::ColdDiagnostic::Mode::Detected ? AS::Detected : AS::Pending;
-        }
-        else if (activeAgent)
-        {
-            if (const auto impl = winrt::get_self<winrt::TerminalApp::implementation::AgentPaneContent>(activeAgent))
-            {
-                autofixState = impl->GetAutofixState();
-                hotkeyHint = impl->GetHotkeyHint();
-                detectedSummary = impl->GetDetectedSummary();
-            }
-        }
-
         if (const auto usageGroup = UsageGroup())
         {
             usageGroup.Children().Clear();
@@ -5413,98 +5432,69 @@ namespace winrt::TerminalApp::implementation
             }
             usageGroup.Visibility(usageVisible ? Visibility::Visible : Visibility::Collapsed);
         }
+    }
 
-        if (auto diagBtn = DiagnosticsButton())
+    void TerminalPage::_UpdateDiagnostics(const winrt::com_ptr<Tab>& tab, const winrt::TerminalApp::AgentPaneContent& agent, const bool inBar)
+    {
+        // Detection remains actionable while ACP connects. Both surfaces use
+        // the same tab-local diagnostic and action, never two subscriptions.
+        using AS = winrt::TerminalApp::implementation::AgentPaneContent::AutofixState;
+        AS state = AS::Idle;
+        winrt::hstring hotkeyHint;
+        winrt::hstring summary;
+        if (tab && tab->ColdDiagnostic())
         {
-            // Detection remains actionable while ACP connects. The helper
-            // owns the diagnostic state and queues requests until ready;
-            // connection readiness gates dispatch, not this affordance.
-            const bool detectionEnabled =
-                _settings && _settings.GlobalSettings().EffectiveAutoErrorDetectionEnabled();
-            const bool showGroup = ::TerminalApp::Autofix::ShouldShowDiagnostics(autofixState, detectionEnabled);
-            if (const auto group = DiagnosticsGroup())
-            {
-                group.Visibility(showGroup ? Visibility::Visible : Visibility::Collapsed);
-            }
-            if (!showGroup)
-            {
-                return;
-            }
-
-            auto label = DiagnosticsLabel();
-
-            switch (autofixState)
-            {
-            case AS::Pending:
-            {
-                diagBtn.Opacity(1.0);
-                diagBtn.IsEnabled(false);
-                ToolTipService::SetToolTip(
-                    diagBtn,
-                    box_value(RS_(L"Diagnostics_AnalyzingTooltip")));
-                if (label)
-                {
-                    label.Text(RS_(L"Diagnostics_ErrorPendingLabel"));
-                    label.Visibility(Visibility::Visible);
-                }
-                break;
-            }
-            case AS::Review:
-            {
-                // Analysis finished and a result is waiting in the agent
-                // pane chat, which is currently closed. Invite the user to
-                // open the pane and review. No auto-inject: clicking only
-                // opens the pane (handled in _DiagnosticsButtonOnClick).
-                diagBtn.Opacity(1.0);
-                diagBtn.IsEnabled(true);
-
-                const auto hotkey = hotkeyHint.empty() ? std::wstring{ L"Ctrl+Alt+." } : std::wstring{ hotkeyHint };
-                if (label)
-                {
-                    label.Text(winrt::hstring{ RS_fmt(L"Diagnostics_ReviewLabelFormat", hotkey) });
-                    label.Visibility(Visibility::Visible);
-                }
-                ToolTipService::SetToolTip(
-                    diagBtn,
-                    box_value(RS_(L"Diagnostics_ReviewTooltip")));
-                break;
-            }
-            case AS::Detected:
-            {
-                diagBtn.Opacity(1.0);
-                diagBtn.IsEnabled(true);
-
-                const auto hotkey = hotkeyHint.empty() ? std::wstring{ L"Ctrl+Alt+." } : std::wstring{ hotkeyHint };
-                std::wstring labelText = RS_fmt(L"Diagnostics_ErrorDetectedLabelFormat", hotkey);
-                if (label)
-                {
-                    label.Text(winrt::hstring{ labelText });
-                    label.Visibility(Visibility::Visible);
-                }
-                std::wstring tooltip = RS_fmt(L"Diagnostics_ErrorDetectedTooltipFormat", hotkey);
-                if (!detectedSummary.empty())
-                {
-                    tooltip += L"\n\n";
-                    tooltip += detectedSummary;
-                }
-                ToolTipService::SetToolTip(
-                    diagBtn,
-                    box_value(winrt::hstring{ tooltip }));
-                break;
-            }
-            case AS::Idle:
-            default:
-            {
-                diagBtn.IsEnabled(false);
-                if (label)
-                {
-                    label.Visibility(Visibility::Collapsed);
-                    label.Text(L"");
-                }
-                break;
-            }
-            }
+            state = tab->ColdDiagnostic()->mode == ::TerminalApp::Autofix::ColdDiagnostic::Mode::Detected ? AS::Detected : AS::Pending;
         }
+        else if (agent)
+        {
+            const auto impl = winrt::get_self<winrt::TerminalApp::implementation::AgentPaneContent>(agent);
+            state = impl->GetAutofixState();
+            hotkeyHint = impl->GetHotkeyHint();
+            summary = impl->GetDetectedSummary();
+        }
+
+        const bool show = tab && _settings && ::TerminalApp::Autofix::ShouldShowDiagnostics(state, _settings.GlobalSettings().EffectiveAutoErrorDetectionEnabled());
+        const bool floating = show && !inBar && !_settings.GlobalSettings().ShowAgentBottomBar() && !tab->AutofixHintDismissed();
+        DiagnosticsGroup().Visibility(show && inBar ? Visibility::Visible : Visibility::Collapsed);
+        AutofixHint().Visibility(floating ? Visibility::Visible : Visibility::Collapsed);
+        if (!show || (!inBar && !floating))
+        {
+            return;
+        }
+
+        const auto hotkey = hotkeyHint.empty() ? std::wstring{ L"Ctrl+Alt+." } : std::wstring{ hotkeyHint };
+        winrt::hstring text;
+        winrt::hstring tooltip;
+        switch (state)
+        {
+        case AS::Pending:
+            text = RS_(L"Diagnostics_ErrorPendingLabel");
+            tooltip = RS_(L"Diagnostics_AnalyzingTooltip");
+            break;
+        case AS::Review:
+            text = winrt::hstring{ RS_fmt(L"Diagnostics_ReviewLabelFormat", hotkey) };
+            tooltip = RS_(L"Diagnostics_ReviewTooltip");
+            break;
+        case AS::Detected:
+            text = inBar ? winrt::hstring{ RS_fmt(L"Diagnostics_ErrorDetectedLabelFormat", hotkey) } :
+                           winrt::hstring{ RS_fmt(L"Diagnostics_ErrorArmedLabelFormat", hotkey) };
+            tooltip = winrt::hstring{ RS_fmt(L"Diagnostics_ErrorDetectedTooltipFormat", hotkey) };
+            if (!summary.empty())
+            {
+                tooltip = tooltip + L"\n\n" + summary;
+            }
+            break;
+        default:
+            return;
+        }
+        const auto button = inBar ? DiagnosticsButton() : AutofixHintButton();
+        const auto label = inBar ? DiagnosticsLabel() : AutofixHintLabel();
+        button.IsEnabled(state != AS::Pending);
+        label.Text(text);
+        label.Visibility(Visibility::Visible);
+        Automation::AutomationProperties::SetName(button, text);
+        ToolTipService::SetToolTip(button, box_value(tooltip));
     }
 
     // Called whenever agent-identity settings may have changed. Built-in
@@ -6452,6 +6442,8 @@ namespace winrt::TerminalApp::implementation
 
         Grid::SetColumn(BottomBarRoot(), contentColumn);
         Grid::SetColumnSpan(BottomBarRoot(), 1);
+        Grid::SetColumn(AutofixHint(), contentColumn);
+        Grid::SetColumnSpan(AutofixHint(), 1);
 
         _InstallVerticalRailSplitter();
     }
@@ -6474,6 +6466,8 @@ namespace winrt::TerminalApp::implementation
 
         Grid::SetColumn(BottomBarRoot(), 0);
         Grid::SetColumnSpan(BottomBarRoot(), 2);
+        Grid::SetColumn(AutofixHint(), 0);
+        Grid::SetColumnSpan(AutofixHint(), 2);
 
         if (_verticalRailSplitter)
         {
@@ -12364,6 +12358,9 @@ namespace winrt::TerminalApp::implementation
         _paneAgentSessions.insert_or_assign(*paneSessionId, binding);
         _interactiveResumeSessions.insert_or_assign(*paneSessionId, binding);
         _explicitNativeAgentSessions.insert(*paneSessionId);
+        // The ready-receiver replay below can recover this exact binding if
+        // the first resume marker arrived before the listener subscribed.
+        _EnsureSharedWtaService();
         winrt::get_self<ContentManager>(_manager)->SetExplicitNativeAgentProvider(control.ContentId(), binding.agent);
         const auto nativeFallback = !_settings.GlobalSettings().EffectiveAgentSessionManagementEnabled();
         _PublishNativeAgentObservation(control, "reset", true, std::nullopt, nativeFallback);
@@ -12600,6 +12597,17 @@ namespace winrt::TerminalApp::implementation
                                     eventName == "agent.session.start";
         const bool promptSubmitted = eventName == "agent.prompt.submit";
         const auto agent = params.get("agent", params.get("cli_source", "")).asString();
+        // COM fans out across windows. Only the owner of a live pane can
+        // demand a service, never an empty or foreign WT_SESSION.
+        if (!sessionEnded && !sessionUnbound && !agent.empty() &&
+            (eventName.starts_with("agent.") || !agentSessionId.empty()) &&
+            !SharedWta::Instance().IsRunning() && _FindTabForSessionId(paneId))
+        {
+            if (_EnsureSharedWtaService())
+            {
+                _RequestAgentSnapshotRefresh();
+            }
+        }
         const auto& payload = params["payload"];
         const auto paneOwner = payload.isObject() ? payload.get("pane_owner", Json::Value{}) : Json::Value{};
         if (agent == "opencode" && paneOwner.isBool() && !paneOwner.asBool())
@@ -15063,6 +15071,12 @@ namespace winrt::TerminalApp::implementation
             return;
         }
 
+        // Rich Tab is a passive reader. The shell already owns its CWD;
+        // looking for an agent must not create a service to report none.
+        if (!_historyRefreshInFlight && !SharedWta::Instance().IsRunning())
+        {
+            return;
+        }
         if (!_EnsureSharedWtaService())
         {
             if (_historyRefreshInFlight)
@@ -19568,6 +19582,12 @@ namespace winrt::TerminalApp::implementation
         const auto nativeAgentProvider = newTerminalArgs && !newTerminalArgs.NativeAgentProviderId().empty() ?
                                              newTerminalArgs.NativeAgentProviderId() :
                                              winrt::hstring{ profileProvider };
+        if (!nativeAgentProvider.empty() || !restoredAgent.agent.empty() || !controlSettings.DefaultSettings()->NativeAgentSessionId().empty())
+        {
+            // Start tracking before the native CLI connects. No assistant or
+            // ACP session is needed for profile status or exact restoration.
+            _EnsureSharedWtaService();
+        }
         const auto control = _CreateNewControlAndContent(controlSettings, connection, nativeAgentProvider);
 
         // Two kinds of pane replay their own history and must not also be

@@ -40,7 +40,8 @@ Describe 'Feature: packaged OpenCode hook lifecycle' -Tag 'Feature', 'OpenCodeHo
             acpAgent = 'custom:hook-lifecycle'
             acpCustomCommand = $customCommand
             agentSessionManagementEnabled = $false
-            tabMode = 'horizontal'
+            # Demand the registry without starting an assistant or discovering providers.
+            tabLayout = 'vertical'; sidebarShowRecentAgentSessions = $true
         }
         $script:pane = (Get-ActivePane -App $script:app).session_id
         $script:pipe = Wait-Until -TimeoutSec 45 -Because 'the owned package master pipe' -Condition {

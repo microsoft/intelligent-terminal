@@ -101,6 +101,7 @@ Describe 'Feature: native hook and OSC activity arbitration' -Tag @('Feature', '
             language = 'en-US'; tabLayout = 'vertical'; tabLayoutVerticalWidth = 500
             agentSessionManagementEnabled = $true; autoErrorDetectionEnabled = $false; autoFixEnabled = $false
             startupActions = ''; firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'
+            sidebarShowRecentAgentSessions = $true # The fixture queries the registry before the first hook.
             acpAgent = 'custom:osc-hook-fixture'
             acpCustomCommand = "`"$script:pwsh`" -NoProfile -EncodedCommand " +
                 [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))

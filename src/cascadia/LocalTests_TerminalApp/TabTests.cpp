@@ -1013,6 +1013,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(DetachTerminalPanePreservesRemainingFocus);
         TEST_METHOD(AgentPrewarmRespectsSettingDuringStartup);
         TEST_METHOD(ColdAutofixWaitsForTheOwningHelper);
+        TEST_METHOD(ColdAutofixUsesOneSurfaceAndKeepsDismissedDiagnostic);
         TEST_METHOD(ClosingAgentPaneSuppressesPrewarm);
         TEST_METHOD(HiddenAgentPrewarmPreservesFullSize);
         TEST_METHOD(StashingAgentPanePreservesTabFocus);
@@ -39034,6 +39035,43 @@ namespace TerminalAppLocalTests
         });
     }
 
+    void TabTests::ColdAutofixUsesOneSurfaceAndKeepsDismissedDiagnostic()
+    {
+        using Diagnostic = ::TerminalApp::Autofix::ColdDiagnostic;
+        const auto shell = winrt::make_self<TestConnection>(Utils::CreateGuid(), winrt::Microsoft::Terminal::TerminalConnection::ConnectionState::Connected);
+        auto page = _commonSetup(*shell);
+        const auto cleanup = wil::scope_exit([&]() { RunOnUIThread([&]() { page->ShutdownPanes(); page = nullptr; }); });
+        TestOnUIThread([&]() {
+            const auto tab = page->_GetFocusedTabImpl();
+            const auto source = page->_FindSessionIdForControl(tab->GetActiveTerminalControl());
+            const auto globals = page->_settings.GlobalSettings();
+            globals.AutoErrorDetectionEnabled(true);
+            globals.ShowAgentBottomBar(false);
+            tab->ColdDiagnostic() = Diagnostic{ source, 7 };
+            page->_UpdateBottomBarState();
+            VERIFY_ARE_EQUAL(Visibility::Collapsed, page->BottomBarRoot().Visibility());
+            VERIFY_ARE_EQUAL(Visibility::Visible, page->AutofixHint().Visibility());
+            VERIFY_IS_TRUE(page->AutofixHintButton().IsEnabled());
+            VERIFY_IS_FALSE(page->AutofixHintLabel().Text().empty());
+            page->_DismissAutofixHint(nullptr, nullptr);
+            page->_UpdateBottomBarState();
+            VERIFY_ARE_EQUAL(Visibility::Collapsed, page->AutofixHint().Visibility());
+            VERIFY_IS_TRUE(tab->ColdDiagnostic().has_value());
+            globals.ShowAgentBottomBar(true);
+            page->_UpdateBottomBarState();
+            VERIFY_ARE_EQUAL(Visibility::Visible, page->DiagnosticsGroup().Visibility());
+            VERIFY_ARE_EQUAL(Visibility::Collapsed, page->AutofixHint().Visibility());
+            globals.ShowAgentBottomBar(false);
+            tab->AutofixHintDismissed(false);
+            tab->ColdDiagnostic()->mode = Diagnostic::Mode::Automatic;
+            page->_UpdateBottomBarState();
+            VERIFY_ARE_EQUAL(Visibility::Visible, page->AutofixHint().Visibility());
+            VERIFY_IS_FALSE(page->AutofixHintButton().IsEnabled());
+            page->_TrackColdAutofix(tab, source, "osc:133;C");
+            VERIFY_ARE_EQUAL(Visibility::Collapsed, page->AutofixHint().Visibility());
+        });
+    }
+
     void TabTests::ColdAutofixWaitsForTheOwningHelper()
     {
         using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
@@ -39063,7 +39101,17 @@ namespace TerminalAppLocalTests
                 }
             });
             const auto revoke = wil::scope_exit([&]() { page->ProtocolVtSequenceReceived(token); });
-            tab->ColdDiagnostic() = Diagnostic{ source, 7, Diagnostic::Mode::Manual };
+            tab->ColdDiagnostic() = Diagnostic{ source, 7 };
+            page->_settings.GlobalSettings().ShowAgentBottomBar(false);
+            page->_UpdateBottomBarState();
+            page->_DismissAutofixHint(nullptr, nullptr);
+            // Exercise the real default accelerator and dispatch without
+            // relying on keyboard injection into the foreground desktop.
+            const auto keys = winrt::make_self<winrt::TerminalApp::implementation::AppKeyBindings>();
+            keys->SetActionMap(CascadiaSettings::LoadDefaults().ActionMap());
+            keys->SetDispatch(*page->_actionDispatch);
+            VERIFY_IS_TRUE(keys->TryKeyChord(KeyChordSerialization::FromString(L"ctrl+alt+period")));
+            VERIFY_IS_TRUE(tab->ColdDiagnostic() && tab->ColdDiagnostic()->mode == Diagnostic::Mode::Manual);
             page->_DeliverColdAutofix(tab, winrt::to_string(Utils::GuidToPlainString(Utils::CreateGuid())));
             VERIFY_IS_TRUE(handoffs.empty());
             VERIFY_IS_TRUE(tab->ColdDiagnostic().has_value());

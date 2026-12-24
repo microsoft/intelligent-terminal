@@ -140,13 +140,15 @@ By default, opening a terminal tab doesn't start an assistant session. Opening t
 | Automatically discover past sessions | Start available agents in the background and periodically update sidebar history. Off by default. Turning it off keeps live sessions and already loaded rows. | `"sidebarSessionAutoDiscoveryEnabled": true` in `settings.json` |
 | Preload the AI assistant | Start one hidden assistant per eligible tab. Off by default. | `"agentPanePrewarmEnabled": true` |
 | Show recent agent sessions in the sidebar | Include recent sessions in the vertical sidebar and search. Off by default, independent of automatic discovery. | `"sidebarShowRecentAgentSessions": true` |
-| Show the AI assistant toolbar | Show assistant buttons, error hints and usage below the terminal. Off by default. Assistant, sessions and fix shortcuts still work. | `"showAgentBottomBar": true` |
+| Show the AI assistant toolbar | Show assistant buttons, error hints and usage below the terminal. Off by default. Without the toolbar, a dismissible hint appears in the upper-right corner after a detected failure. Closing it leaves the fix shortcut available. | `"showAgentBottomBar": true` |
 | Token usage | Show remaining context and session cost when the toolbar is visible and your agent reports them. Enabled by default. | |
 | Markdown formatting | Format agent replies after streaming stops, including replies loaded from saved history. Enabled by default. | |
 | Automatic approval | Let the agent run with the full permissions its CLI provides. Off by default; availability depends on the agent and organization policy. Terminal action cards still require your confirmation. | |
 | Command palette > Agent CLI | Choose the agent used for command-palette delegation and new interactive delegate tabs. | <kbd>Alt+Shift+/</kbd> to open agent prompt mode; <kbd>Alt+Shift+B</kbd> for a new interactive agent tab |
 
 These shortcuts open or use the feature; they don't toggle its setting. All key bindings are customizable.
+
+With the default settings, a regular shell doesn't start the shared WTA master just to show the working directory or detect a command failure. Sessions can still run a short-lived hook check so the first native agent can report activity. The service starts when needed, for example for a native agent profile or hook, history, delegation, or a manual or automatic fix. Once started, it stays available across tabs and windows in that Terminal process.
 
 You can also pin a specific agent to a profile. Open a profile in Settings (for example, "PowerShell" or "Ubuntu") and set the agent you want its agent pane to use. For a WSL profile, the picker also lists agents installed inside that distro, so an Ubuntu profile can run a Linux-side agent. Profiles you don't configure keep using the global agent.
 
@@ -256,7 +258,7 @@ Sidebar tab metadata, including **Status**, follows the same terminal source. Fo
   <img src="./images/intelligent-terminal-error-detection.png" alt="Screenshot of automatic error detection with a suggested fix">
 </p>
 
-When a command fails, an indicator appears in the agent status bar. Click it or press <kbd>Ctrl+Alt+.</kbd> to open the agent pane with the error context already loaded. The agent can explain what happened and suggest or run a fix. Configure your settings to auto-detect errors only, or to also auto-suggest fixes. You can also trigger a fix at any time from the agent pane with the `/fix` slash command.
+When a command fails, an indicator appears in the upper-right corner of the terminal, or in the agent toolbar if it is enabled. Click it or press <kbd>Ctrl+Alt+.</kbd> to open the agent pane with the error context already loaded. The agent can explain what happened and suggest or run a fix. Configure your settings to auto-detect errors only, or to also auto-suggest fixes. You can also trigger a fix at any time from the agent pane with the `/fix` slash command.
 
 ### Command Palette
 

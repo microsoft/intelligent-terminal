@@ -11,6 +11,7 @@
 #include <json/json.h>
 #include <til/io.h>
 #include "../inc/TerminalProtocolProxyRegistration.h"
+#include "../inc/PendingAgentEvents.h"
 #include "../TerminalProtocol/ProtocolParsing.h"
 #include "../inc/AgentRegistry.h"
 
@@ -199,6 +200,52 @@ static HRESULT RevokeActiveRegistrationUnderLock() noexcept
     return S_OK;
 }
 
+namespace
+{
+    // Both are protected by s_instancesMutex. The listener is unregistered
+    // before its COM object can be released. No other sink gets a replay.
+    TerminalProtocolComServer* masterListener{};
+    Microsoft::Terminal::Protocol::PendingAgentEvents pendingHooks;
+
+    bool _isMasterListener() noexcept
+    try
+    {
+        const auto masterPid = winrt::TerminalApp::AppLogic::WtaMasterProcessId();
+        if (!masterPid)
+        {
+            return false;
+        }
+        RPC_CALL_ATTRIBUTES_V2_W call{};
+        call.Version = 2;
+        call.Flags = RPC_QUERY_CLIENT_PID;
+        if (RpcServerInqCallAttributesW(nullptr, &call) != RPC_S_OK || !call.ClientPID)
+        {
+            return false;
+        }
+        const auto caller = static_cast<DWORD>(reinterpret_cast<uintptr_t>(call.ClientPID));
+        const wil::unique_handle snapshot{ CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+        PROCESSENTRY32W entry{ sizeof(entry) };
+        if (snapshot && Process32FirstW(snapshot.get(), &entry))
+        {
+            do
+            {
+                if (entry.th32ProcessID == caller)
+                {
+                    return entry.th32ParentProcessID == masterPid &&
+                           CompareStringOrdinal(entry.szExeFile, -1, L"wtcli.exe", -1, TRUE) == CSTR_EQUAL &&
+                           masterPid == winrt::TerminalApp::AppLogic::WtaMasterProcessId();
+                }
+            } while (Process32NextW(snapshot.get(), &entry));
+        }
+        return false;
+    }
+    catch (...)
+    {
+        // A failed identity check must not break ordinary live subscriptions.
+        return false;
+    }
+}
+
 // Static instance tracking for event delivery to COM clients
 std::mutex TerminalProtocolComServer::s_instancesMutex;
 std::vector<TerminalProtocolComServer*> TerminalProtocolComServer::s_instances;
@@ -348,16 +395,28 @@ TerminalProtocolComServer::~TerminalProtocolComServer()
 
 void TerminalProtocolComServer::_addInstance()
 {
+    const auto isMaster = _isMasterListener();
     std::lock_guard lock{ s_instancesMutex };
-    if (_instanceRegistered)
-        return;
-    _instanceRegistered = true;
-    s_instances.push_back(this);
+    if (!_instanceRegistered)
+    {
+        s_instances.push_back(this);
+        _instanceRegistered = true;
+    }
+    if (isMaster)
+    {
+        masterListener = this;
+        pendingHooks.Drain(std::chrono::steady_clock::now(), [this](const auto& event) { _enqueueEvent(event); });
+    }
 }
 
 void TerminalProtocolComServer::_removeInstance()
 {
     std::lock_guard lock{ s_instancesMutex };
+    if (masterListener == this)
+    {
+        masterListener = nullptr;
+    }
+    _instanceRegistered = false;
     std::erase(s_instances, this);
 }
 
@@ -611,6 +670,10 @@ void TerminalProtocolComServer::s_NotifyEventToComClients(const std::string& eve
     // takes the same lock, so an instance cannot be erased mid-iteration. This
     // matches the locking discipline of the previous (synchronous) fan-out.
     std::lock_guard lock{ s_instancesMutex };
+    if (!masterListener)
+    {
+        pendingHooks.Push(eventJson, std::chrono::steady_clock::now());
+    }
     for (auto* instance : s_instances)
     {
         instance->_enqueueEvent(eventJson);
@@ -1451,6 +1514,7 @@ try
     // allocation is caught by CATCH_RETURN (escaping a COM method would crash
     // the process) and never leaves _delivery half-swapped under the lock.
     auto fresh = std::make_shared<_DeliveryState>(s_maxQueuedEvents);
+    _removeInstance();
 
     // Non-blocking teardown: swap in the fresh state for any future Subscribe,
     // then signal the old worker to stop. We never join — a worker blocked in a

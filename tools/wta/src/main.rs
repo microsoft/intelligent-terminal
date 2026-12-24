@@ -264,7 +264,7 @@ fn process_label(cli: &Cli) -> String {
         | Some(Command::ProbeSessions { .. })
         | Some(Command::ProbeHostSessions { .. }) => "probe".to_string(),
         Some(Command::Hooks {
-            action: HooksAction::Install { .. },
+            action: HooksAction::Install { .. } | HooksAction::VerifyStartup,
         }) => "install-hooks".to_string(),
         Some(_) => "cli".to_string(),
     }

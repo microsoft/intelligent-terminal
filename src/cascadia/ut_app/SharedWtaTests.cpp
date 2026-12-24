@@ -4,6 +4,7 @@
 #include "precomp.h"
 
 #include "../TerminalApp/SharedWta.h"
+#include "../inc/PendingAgentEvents.h"
 
 #include <type_traits>
 #include <utility>
@@ -157,6 +158,9 @@ namespace TerminalAppUnitTests
         TEST_METHOD(KeepRunningLeaseOutlivesLastPane);
         TEST_METHOD(LastPaneAndRetirementLeaveMasterRunning);
         TEST_METHOD(HeadlessServiceDoesNotRequirePaneOwnership);
+        TEST_METHOD(StandaloneHookCheckDoesNotDemandMaster);
+        TEST_METHOD(StartupHooksDrainOnceInOrderWithMatchingRetirement);
+        TEST_METHOD(StartupHooksExpireAndStayBounded);
         TEST_METHOD(StatusPollingCannotRestartExhaustedService);
         TEST_METHOD(SidebarDiscoveryRecoveryUsesLatestPreference);
         TEST_METHOD(PolicyDisableSignalsAndStopsService);
@@ -292,6 +296,70 @@ namespace TerminalAppUnitTests
         auto replacement = _AcquireLease(owner);
         replacement.Reset();
         VERIFY_IS_TRUE(owner.IsRunning());
+    }
+
+    void SharedWtaTests::StandaloneHookCheckDoesNotDemandMaster()
+    {
+        SharedWta owner;
+        owner.SetEnabled(false);
+        VERIFY_IS_FALSE(owner.ClaimStartupHookCheck());
+        owner.SetEnabled(true);
+        VERIFY_IS_TRUE(owner.ClaimStartupHookCheck());
+        VERIFY_IS_FALSE(owner.ClaimStartupHookCheck());
+        VERIFY_IS_TRUE(owner.CanStart());
+        VERIFY_IS_FALSE(owner.IsRunning());
+        VERIFY_IS_TRUE(owner.MasterPipeName().empty());
+        SharedWta running;
+        running._serviceRequested = true;
+        VERIFY_IS_FALSE(running.ClaimStartupHookCheck());
+    }
+
+    void SharedWtaTests::StartupHooksDrainOnceInOrderWithMatchingRetirement()
+    {
+        using Queue = ::Microsoft::Terminal::Protocol::PendingAgentEvents;
+        Queue pending;
+        const Queue::Clock::time_point start{};
+        const std::string hook = R"({"method":"agent_event","params":{"event":"agent.session.start","pane_id":"p"}})";
+        const std::string prompt = R"({"method":"vt_sequence","params":{"pane_id":"p","sequence":"osc:133;A"}})";
+        const std::string closed = R"({"method":"connection_state","params":{"pane_id":"p","state":"closed"}})";
+        pending.Push(prompt, start);
+        pending.Push(hook, start);
+        pending.Push(R"({"method":"vt_sequence","params":{"pane_id":"p","sequence":"osc:133;D;1"}})", start);
+        pending.Push(R"({"method":"vt_sequence","params":{"pane_id":"q","sequence":"osc:133;A"}})", start);
+        pending.Push(R"({"method":"agent_event","params":{"event":"agent.session.start","pane_id":""}})", start);
+        pending.Push(prompt, start);
+        pending.Push(closed, start);
+        std::vector<std::string> received;
+        const auto deliver = [&](const auto& event) { received.emplace_back(event); };
+        pending.Drain(start, deliver);
+        pending.Drain(start, deliver);
+        const std::vector<std::string> expected{ hook, prompt, closed };
+        VERIFY_IS_TRUE(received == expected);
+    }
+
+    void SharedWtaTests::StartupHooksExpireAndStayBounded()
+    {
+        using Queue = ::Microsoft::Terminal::Protocol::PendingAgentEvents;
+        Queue pending;
+        const Queue::Clock::time_point start{};
+        const std::string hook = R"({"method":"agent_event","params":{"event":"agent.prompt.submit","pane_id":"p"}})";
+        size_t delivered = 0;
+        const auto deliver = [&](const auto&) { ++delivered; };
+        pending.Push(hook, start);
+        pending.Drain(start + Queue::Lifetime, deliver);
+        VERIFY_ARE_EQUAL(size_t{ 0 }, delivered);
+        for (size_t i = 0; i <= Queue::MaxEvents; ++i)
+        {
+            pending.Push(hook, start);
+        }
+        pending.Drain(start, deliver);
+        VERIFY_ARE_EQUAL(Queue::MaxEvents, delivered);
+        delivered = 0;
+        const std::string large = hook + std::string(Queue::MaxBytes / 2, ' ');
+        pending.Push(large, start);
+        pending.Push(large, start);
+        pending.Drain(start, deliver);
+        VERIFY_ARE_EQUAL(size_t{ 1 }, delivered);
     }
 
     void SharedWtaTests::HeadlessServiceDoesNotRequirePaneOwnership()

@@ -41,8 +41,21 @@ agent CLI. **N panes ⇒ N helpers + 1 master + 1 agent CLI.**
 
 ### Process-owned background service
 
-`SharedWta` starts the master on first assistant, CLI-tracking, or session-list
-demand. Once started, the master belongs to the Terminal process, not to the
+`SharedWta` starts the master on first assistant, delegation, native agent
+profile, resume, live agent hook, or session-list demand. Background discovery
+and prewarming count as demand. Ordinary Rich Tab reads and local error detection
+do not. With Sessions enabled, a shell-only launch claims a single, job-owned
+`wta hooks verify-startup` pass instead of starting a persistent listener just
+to install hooks. A later master skips the duplicate maintenance pass.
+
+The host orders hook delivery and master subscription under the COM fan-out
+lock. Until the listener subscribes, a bounded FIFO retains recent pane hooks
+and matching retirements (at most 64 events, 512 KiB, 15 seconds of replay).
+Only the master child listener receives the backlog; other subscribers still
+see live events once. History discovery is not involved. Hookless file events
+only supplement sessions with existing ownership, not arbitrary shell commands.
+
+Once started, the master belongs to the Terminal process, not to the
 set of assistant panes. Closing the last helper retires its ACP sessions but
 does not stop CLI tracking or global status aggregation. Hiding an assistant
 only stashes its pane: its helper, ACP session, and chat history remain intact.
@@ -403,7 +416,9 @@ CLI isn't a `session/new`. When opted in, only eligible new tabs get a stashed
 helper; disabling prewarm cancels queued work, not existing sessions.
 
 Before first use, a failed command can show the Detected hint without a
-helper. The tab stores only the source pane ID, exit code and prompt/activation
+master or helper. With the toolbar off the same action appears over the
+terminal, not in a new layout row. Dismissing it does not clear the shortcut
+or cancel analysis. The tab stores only the source pane ID, exit code and prompt/activation
 state. A manual fix opens chat; automatic suggestions start a stashed helper.
 The helper's `restore_bindings_requested` signals listener readiness. The host
 hands off the current diagnostic once via `autofix_startup`, scoped to the

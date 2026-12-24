@@ -35,5 +35,8 @@ namespace TerminalApp
         event Windows.Foundation.TypedEventHandler<Object, SettingsLoadEventArgs> SettingsChanged;
 
         void ShutdownBackgroundServices();
+
+        // Used only by the host COM bridge when attaching a new event sink.
+        static UInt32 WtaMasterProcessId { get; };
     }
 }
