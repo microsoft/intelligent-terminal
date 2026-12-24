@@ -239,7 +239,7 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
     outcome = 'success', comments = [], failComment = false, commentSequence, headSequence,
     store = { comments: structuredClone(comments) }, runId = 100, runAttempt = '1',
     workerRunId = '101', afterCommentRead, reviewMode = 'full', currentBase = 'b'.repeat(40), currentBaseRef = 'main',
-    workerConclusion = outcome, createReviewComment } = {}) {
+    workerConclusion = outcome, createReview } = {}) {
     const root = temporaryDirectory('performance-delivery-');
     const checks = [];
     const posted = [];
@@ -280,10 +280,11 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
             },
             listReviewComments: 'threads',
             listFiles: 'files',
-            createReviewComment: createReviewComment && (value => createReviewComment(value, posted)),
+            listReviews: 'reviews',
+            createReview: createReview && (value => createReview(value, posted)),
         },
     }, async paginate(method) {
-        if (method === 'threads') return [];
+        if (method === 'threads' || method === 'reviews') return [];
         if (method === 'files') return [{ filename: 'tools/wta/src/master/mod.rs', patch: '@@ -1,0 +2 @@\n+sample' }];
         const snapshot = structuredClone(commentSequence?.[Math.min(commentRead, commentSequence.length - 1)] ?? store.comments);
         commentRead++;
@@ -307,7 +308,7 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
     let error;
     try {
         await reportScript(github, { repo: { owner: 'owner', repo: 'repo' }, runId }, core, {
-            env: { GITHUB_RUN_ATTEMPT: runAttempt, GITHUB_WORKSPACE: process.cwd(), RUNNER_TEMP: root,
+            env: { GITHUB_RUN_ID: String(runId), GITHUB_RUN_ATTEMPT: runAttempt, GITHUB_WORKSPACE: process.cwd(), RUNNER_TEMP: root,
                 PR_NUMBER: '42', WORKER_RUN_ID: workerRunId, RUN_OUTCOME: outcome, REVIEW_MODE: reviewMode,
                 REVIEW_BASE_SHA: (reviewMode === 'delta' ? 'd' : 'c').repeat(40),
                 REVIEWED_HEAD_SHA: 'a'.repeat(40), COMPARISON_BASE_SHA: 'c'.repeat(40),
@@ -322,13 +323,13 @@ async function reportRun(markdown, { currentHead = 'a'.repeat(40), recordedHead 
     return { check: checks[0], checks, posted, warnings, summaries, initialConclusion, error, headRead, store };
 }
 
-test('inline delivery failure preserves the published finding and successful report check', async () => {
+test('native review rejection preserves the published finding and successful report check', async () => {
     const row = '| MEDIUM | sample-finding | Extra work on each update |';
     const finding = { id: 'sample-finding', severity: 'MEDIUM', path: 'tools/wta/src/master/mod.rs',
         side: 'RIGHT', line: 2, message: 'Reuse the current state instead of rebuilding it.' };
     const attempts = [];
     const result = await reportRun(`⚠️ Action needed\n\n${row}\n\`\`\`gh-aw-review-threads\n${JSON.stringify([finding])}\n\`\`\``, {
-        createReviewComment(comment, posted) {
+        createReview(comment, posted) {
             attempts.push([comment, [...posted]]);
             throw new Error('GitHub rejected the line');
         }
@@ -336,12 +337,14 @@ test('inline delivery failure preserves the published finding and successful rep
     assert.equal(attempts.length, 1);
     const [[comment, posted]] = attempts;
     assert.equal(comment.commit_id, 'a'.repeat(40));
-    assert.equal(posted.length, 1);
-    assert.ok(posted[0].body.includes(row));
-    assert.ok(!posted[0].body.includes('```gh-aw-review-threads'));
+    assert.equal(comment.event, 'COMMENT');
+    assert.equal(comment.comments.length, 1);
+    assert.equal(posted.length, 0);
+    assert.ok(result.posted[0].body.includes(row));
+    assert.ok(!result.posted[0].body.includes('```gh-aw-review-threads'));
     assert.equal(result.error, undefined);
     assert.equal(result.check.conclusion, 'success');
-    assert.match(result.warnings[0], /finding remains in the PR summary/);
+    assert.match(result.warnings[0], /findings remain in the PR summary/);
 });
 
 test('queued publication protects the entire final read/write interval for updates, first creation and reruns', async t => {
@@ -502,7 +505,7 @@ test('a downloaded clean draft cannot override cancellation, failure or incomple
         ['failure', 'success'], ['success', 'cancelled'], ['success', '']]) {
         let threads = 0;
         const result = await reportRun(draft, { outcome, workerConclusion, reviewMode: 'delta',
-            createReviewComment() { threads++; } });
+            createReview() { threads++; } });
         assert.equal(threads, 0);
         assert.equal(result.check.conclusion, outcome === 'failure' ? 'failure' : 'action_required');
         const body = result.posted[0].body;

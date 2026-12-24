@@ -245,7 +245,7 @@ namespace Microsoft::Console::Render::Atlas
         ATLAS_ATTR_COLD void _bumpInstancesSize();
         void _flushQuads(const RenderingPayload& p);
         ATLAS_ATTR_COLD void _recreateInstanceBuffers(const RenderingPayload& p);
-        void _drawBackground(const RenderingPayload& p);
+        void _drawBackground(RenderingPayload& p);
         void _uploadBackgroundBitmap(const RenderingPayload& p);
         void _drawText(RenderingPayload& p);
         ATLAS_ATTR_COLD void _drawTextOverlapSplit(const RenderingPayload& p, u16 y);

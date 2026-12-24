@@ -375,7 +375,7 @@ jobs:
               // Delta Markdown carries earlier findings not counted in this range's final.json.
               const showReport = deep && (mode === 'delta' || reviewed.length > 0);
               const existing = selectReviewComment(comments, workflow, repository);
-              const body = [`<!-- ${workflow} -->`, `<!-- reviewed-head: ${EXPECTED_HEAD_SHA} -->`,
+              let body = [`<!-- ${workflow} -->`, `<!-- reviewed-head: ${EXPECTED_HEAD_SHA} -->`,
                 `<!-- comparison-base: ${COMPARISON_BASE_SHA} -->`, '<!-- review-state: complete -->',
                 ...(deep ? [] : [`<!-- accessibility-route: ${verdict} -->`]),
                 '', `## Accessibility · ${deep ? 'Deep review' : 'Triage'}`, '', `**${outcome}**`, '',
@@ -386,24 +386,22 @@ jobs:
               const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: target.issue_number });
               if (pr.state !== 'open' || pr.draft || pr.head.sha !== liveHead || pr.base.sha !== EXPECTED_BASE_SHA)
                 throw Error('PR changed before accessibility checkpoint publication.');
+              if (deep && liveHead === EXPECTED_HEAD_SHA) {
+                const eligible = findings.flatMap(candidate => {
+                  if (candidate.side !== 'RIGHT') return [];
+                  const matches = reviewed.filter(finding => finding.severity === candidate.severity &&
+                    ['remaining', 'blocked', 'advice'].includes(finding.disposition) &&
+                    finding.file === candidate.path && finding.line === candidate.line);
+                  return matches.length === 1 ? [{ ...candidate, canonicalId: matches[0].stable_id }] : [];
+                });
+                body = await publishReviewThreads({ github, core, workflow, body, findings: eligible, env: process.env,
+                  actionable: reviewed.some(f => ['HIGH', 'MEDIUM'].includes(f.severity) && f.disposition !== 'fixed'),
+                  target: { ...context.repo, pull_number: target.issue_number },
+                  head: EXPECTED_HEAD_SHA, base: EXPECTED_BASE_SHA });
+                if (body === null) throw Error('PR changed before accessibility checkpoint publication.');
+              }
               if (existing) await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
               else await github.rest.issues.createComment({ ...target, body });
-              if (deep && liveHead === EXPECTED_HEAD_SHA && findings.length) {
-                try {
-                  const eligible = findings.flatMap(candidate => {
-                    if (candidate.side !== 'RIGHT') return [];
-                    const matches = reviewed.filter(finding => finding.severity === candidate.severity &&
-                      ['remaining', 'blocked', 'advice'].includes(finding.disposition) &&
-                      finding.file === candidate.path && finding.line === candidate.line);
-                    return matches.length === 1 ? [{ ...candidate, canonicalId: matches[0].stable_id }] : [];
-                  });
-                  await publishReviewThreads({ github, core, workflow, findings: eligible,
-                    target: { ...context.repo, pull_number: target.issue_number },
-                    head: EXPECTED_HEAD_SHA, base: EXPECTED_BASE_SHA });
-                } catch {
-                  core.warning('Could not corroborate inline accessibility findings; see the PR summary.');
-                }
-              }
             };
             if (process.env.PUBLISH_TRIAGE === 'true')
               await publish('ghaw-accessibility-triage', TRIAGE_MODE, 'checkpoint/triage/triage.md', 16384, TRIAGE_ROUTE);
