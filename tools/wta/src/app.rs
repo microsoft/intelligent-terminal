@@ -1426,6 +1426,8 @@ pub struct App {
     host_agent_allowlist_present: bool,
     /// Installed subset of the host-allowed agents, refreshed by `/agent`.
     pub available_agents: Vec<AvailableAgent>,
+    custom_acp_agent_ids: Option<Vec<String>>,
+    pub(crate) custom_agent_fingerprint: Option<String>,
     agent_source_probe_generation: u64,
     /// True when preflight detected an issue and is showing Setup screen.
     /// Prevents AgentError from overriding the preflight Setup.
@@ -1822,6 +1824,8 @@ impl App {
             allowed_agent_ids: Vec::new(),
             host_agent_allowlist_present: false,
             available_agents: Vec::new(),
+            custom_acp_agent_ids: None,
+            custom_agent_fingerprint: None,
             agent_source_probe_generation: 0,
             preflight_setup_active: false,
             agent_name: String::new(),
@@ -2130,6 +2134,7 @@ impl App {
                     let pending_load_sid = pending_load.as_ref().map(|p| p.session_id.clone());
                     let event_tx_for_pipe = event_tx.clone();
                     let proposal_channels = Arc::clone(&self.proposal_channels);
+                    let custom_agent_fingerprint = self.custom_agent_fingerprint.clone();
                     self.agent_transport_retirement_pending = true;
                     tokio::task::spawn_local(async move {
                         match crate::protocol::acp::client::run_acp_client_over_pipe(
@@ -2138,6 +2143,7 @@ impl App {
                             custom_model_selection,
                             cloud_models,
                             agent_id_opt,
+                            custom_agent_fingerprint,
                             agent_source,
                             source_cwd,
                             owner_tab_opt,
@@ -2652,6 +2658,16 @@ impl App {
                 }
             })
             .collect();
+        if let Some(ids) = &self.custom_acp_agent_ids {
+            self.available_agents.extend(ids.iter().map(|id| {
+                let source = crate::agent_source::AgentSource::Host;
+                AvailableAgent {
+                    id: id.clone(),
+                    display_name: format!("{id} — {}", source.display_suffix()),
+                    source,
+                }
+            }));
+        }
     }
 
     fn request_agent_source_picker(&mut self) {
@@ -2723,11 +2739,11 @@ impl App {
     ) -> Option<&'a AvailableAgent> {
         available_agents.iter().find(|agent| {
             agent.source == crate::agent_source::AgentSource::Host
-                && crate::agent_registry::KNOWN_AGENTS.iter().any(|profile| {
-                    profile.id.eq_ignore_ascii_case(&agent.id)
-                        && (profile.id.eq_ignore_ascii_case(arg)
-                            || profile.display_name.eq_ignore_ascii_case(arg))
-                })
+                && (agent.id.eq_ignore_ascii_case(arg)
+                    || crate::agent_registry::KNOWN_AGENTS.iter().any(|profile| {
+                        profile.id.eq_ignore_ascii_case(&agent.id)
+                            && profile.display_name.eq_ignore_ascii_case(arg)
+                    }))
         })
     }
 
@@ -2790,7 +2806,11 @@ impl App {
         if self.queue_blocks_session_change() {
             return;
         }
-        if agent.id == self.current_agent_id && agent.source == self.current_agent_source {
+        // Only the host can tell whether a custom command changed under the same ID.
+        if !agent.id.starts_with("custom:")
+            && agent.id == self.current_agent_id
+            && agent.source == self.current_agent_source
+        {
             return;
         }
         let Some(tab_id) = self.owner_tab_id.as_deref() else {
@@ -4642,6 +4662,33 @@ impl App {
             title,
             subtitle,
         });
+    }
+
+    fn show_agent_failure_setup(
+        &mut self,
+        failure: &crate::protocol::acp::failure::AgentFailure,
+        message: String,
+    ) {
+        use crate::protocol::acp::failure::AgentFailure;
+        let message = match failure {
+            AgentFailure::CustomCatalogReadFailed => t!("setup.option.retry_connection").into_owned(),
+            AgentFailure::CustomSelectionStale => {
+                t!("system.agent_unknown", agent = self.current_agent_id.as_str()).into_owned()
+            }
+            _ => return self.show_connection_failure_setup(message),
+        };
+        self.show_connection_failure_setup(message);
+        if let Some(setup) = self.setup.as_mut() {
+            setup.subtitle = t!(
+                "setup.subtitle.connection_failed",
+                agent = self.current_agent_id.as_str()
+            )
+            .into_owned();
+            setup.options = vec![SetupOption::ChooseAgentSource];
+            if matches!(failure, AgentFailure::CustomCatalogReadFailed) {
+                setup.options.insert(0, SetupOption::RetryConnection);
+            }
+        }
     }
 
     fn show_connection_failure_setup(&mut self, message: String) {

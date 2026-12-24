@@ -554,6 +554,7 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 
 - [ ] `C145` `[E2E]` **Custom agent is Settings-only:** FRE does not expose custom-agent creation.
 - [ ] `C146` `[UT✓]` `[E2E]` **Add custom ACP agent:** In Settings, add an agent-pane custom command such as `qwen.cmd --acp`. _(UT: `DeriveCustomAgentId`.)_
+- [ ] `C511` `[new]` `[E2E]` **Custom ACP picker switches only the selected tab:** Switch Host agents by menu and ID, remove the selected command, then confirm a fresh tab-local reset on reopen without interrupting the sibling session or changing the default. _(E2E: `Feature.CustomAgentPicker.Tests.ps1`.)_
 - [x] `C147` `[UT✓]` **Save custom ACP agent:** Saving persists `custom:<cmd>`/custom command settings. _(UT: CustomAgentAndPolicyTests round-trip.)_
 - [ ] `C148` `[UT✓]` `[E2E]` **Edit custom ACP agent:** Editing updates the command used by new agent panes.
 - [ ] `C149` `[UT~]` `[E2E]` **Delete custom ACP agent:** Deleting returns to a valid built-in/default selection.

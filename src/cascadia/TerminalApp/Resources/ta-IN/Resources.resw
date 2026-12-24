@@ -468,6 +468,16 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
 கிடைக்கும் எல்லா விருப்பங்களுக்கும், 'wt new-tab --help' என்பதை இயக்கவும்.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>இந்தத் தனிப்பயன் எஜென்ட் மாறிவிட்டது அல்லது கிடைக்கவில்லை</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>இந்தத் தாவலின் இயல்புநிலை எஜென்ட்டை மீட்டமைத்துப் புதிய அமர்வைத் தொடங்கவா? முந்தைய உரையாடல் ஏற்றப்படாது.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>இயல்புநிலை எஜென்ட்டை மீட்டமை</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI உதவியாளர்</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

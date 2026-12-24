@@ -373,6 +373,16 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
 Για όλες τις διαθέσιμες επιλογές, εκτελέστε 'wt new-tab --help'.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>Αυτός ο προσαρμοσμένος παράγοντας έχει αλλάξει ή δεν είναι διαθέσιμος</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Θέλετε να επαναφέρετε τον προεπιλεγμένο παράγοντα αυτής της καρτέλας και να ξεκινήσετε μια νέα περίοδο λειτουργίας; Η προηγούμενη συνομιλία δεν θα φορτωθεί.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Επαναφορά προεπιλεγμένου παράγοντα</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Βοηθός AI</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

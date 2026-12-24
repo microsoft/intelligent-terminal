@@ -314,10 +314,12 @@ pub fn match_move_positions(prefix: &str) -> Vec<&'static MovePositionSpec> {
 
 /// Return the canonical agent-id prefix while completing `/agent <id>`.
 ///
-/// The command name must be complete and followed by whitespace. Agent IDs
-/// are single tokens, so a second argument hides completion.
+/// Unlike built-ins, a custom ID may include spaces from the executable name.
 pub fn agent_id_prefix(input: &str) -> Option<&str> {
-    single_argument_prefix(input, "agent")
+    argument_prefix(input, "agent").filter(|arg| {
+        arg.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("custom:"))
+            || !arg.contains(char::is_whitespace)
+    })
 }
 
 /// Return the argument prefix while the input is completing `/move <position>`.
@@ -325,21 +327,17 @@ pub fn agent_id_prefix(input: &str) -> Option<&str> {
 /// The command name must be complete and followed by whitespace. A second
 /// argument hides the popup because `/move` accepts exactly one position.
 pub fn move_position_prefix(input: &str) -> Option<&str> {
-    single_argument_prefix(input, "move")
+    argument_prefix(input, "move").filter(|arg| !arg.contains(char::is_whitespace))
 }
 
-fn single_argument_prefix<'a>(input: &'a str, command: &str) -> Option<&'a str> {
+fn argument_prefix<'a>(input: &'a str, command: &str) -> Option<&'a str> {
     let trimmed = input.trim_start();
     let rest = trimmed.strip_prefix('/')?;
     let command_end = rest.find(char::is_whitespace)?;
     if !rest[..command_end].eq_ignore_ascii_case(command) {
         return None;
     }
-    let argument = rest[command_end..].trim_start();
-    if argument.contains(char::is_whitespace) {
-        return None;
-    }
-    Some(argument)
+    Some(rest[command_end..].trim_start())
 }
 
 /// True if the input *looks like* a slash-command attempt (starts with `/`
@@ -562,6 +560,11 @@ mod tests {
         assert_eq!(agent_id_prefix("  /agent gem"), Some("gem"));
         assert_eq!(agent_id_prefix("/agent"), None);
         assert_eq!(agent_id_prefix("/agent copilot extra"), None);
+        assert_eq!(
+            agent_id_prefix("/agent custom:local a"),
+            Some("custom:local a")
+        );
+        assert_eq!(agent_id_prefix("/agent CUSTOM:A "), Some("CUSTOM:A "));
         assert_eq!(agent_id_prefix("/model co"), None);
     }
 

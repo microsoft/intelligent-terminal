@@ -373,6 +373,16 @@ Pereżempju, 'wt -p "Ubuntu" -d C:\' huwa ekwivalenti għal 'wt new-tab -p "Ubun
 Għall-għażliet kollha disponibbli, ħaddem 'wt new-tab --help'.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>Dan l-aġent personalizzat inbidel jew mhuwiex disponibbli</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Trid tirrestawra l-aġent predefinit ta’ din it-tab u tibda sessjoni ġdida? Il-konverżazzjoni preċedenti mhix se tittella’.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Irrestawra l-aġent predefinit</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Assistent tal-IA</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

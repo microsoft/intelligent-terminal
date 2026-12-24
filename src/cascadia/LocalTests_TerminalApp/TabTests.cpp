@@ -647,6 +647,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(NativeAgentSessionsOnPublishesProgressForHookOwner);
         TEST_METHOD(CustomNativeAgentsUseHooklessStatusInBothModes);
         TEST_METHOD(CustomAgentCatalogEditsPreserveExistingAgentPane);
+        TEST_METHOD(CustomAgentPickerUsesConfiguredHostCommand);
         TEST_METHOD(NativeAgentProgressFollowsConfirmedOwner);
         TEST_METHOD(NativeAgentAcceptedOwnerSurvivesUnreadyReceiver);
         TEST_METHOD(NativeAgentSessionsOffObservesParsedSignals);
@@ -29312,6 +29313,42 @@ namespace TerminalAppLocalTests
                 }
             });
         }
+    }
+
+    void TabTests::CustomAgentPickerUsesConfiguredHostCommand()
+    {
+        auto page = _commonSetup();
+        const auto cleanup = wil::scope_exit([&]() { RunOnUIThread([&]() { page = nullptr; }); });
+        TestOnUIThread([&]() {
+            using Tab = winrt::TerminalApp::implementation::Tab;
+            const auto globals = page->_settings.GlobalSettings();
+            globals.AcpAgent(L"copilot");
+            globals.AcpCustomCommands(winrt::single_threaded_vector<winrt::hstring>({ L"local --duplicate", L"local --acp" }));
+            const auto tab = page->_GetFocusedTabImpl();
+            Json::Value evt;
+            auto& params = evt["params"];
+            params["window_id"] = std::to_string(page->_WindowProperties.WindowId());
+            params["tab_id"] = winrt::to_string(tab->StableId());
+            params["agent_id"] = "custom:local";
+            params["agent_source"] = "host";
+            params["command"] = "ignored --command";
+            tab->SetAgentOverride(L"custom:Local", {}, L"local --acp", L"host", {});
+            page->OnAgentSwitchRequested(winrt::to_hstring(Json::writeString(Json::StreamWriterBuilder{}, evt)));
+            VERIFY_IS_TRUE(tab->AgentIdOverride() == L"custom:Local");
+            tab->SetAgentOverride(L"custom:local", {}, L"local --acp", L"host", {}, Tab::AgentOverrideOrigin::Restore);
+            page->OnAgentSwitchRequested(winrt::to_hstring(Json::writeString(Json::StreamWriterBuilder{}, evt)));
+            VERIFY_IS_TRUE(tab->HasExplicitAgentOverride());
+            VERIFY_IS_TRUE(tab->AgentCustomCommandOverride() == L"local --acp");
+            VERIFY_IS_TRUE(page->_IsCurrentCustomAgentOverride(*tab));
+            globals.AcpCustomCommands(winrt::single_threaded_vector<winrt::hstring>({ L"local --edited" }));
+            VERIFY_IS_FALSE(page->_IsCurrentCustomAgentOverride(*tab));
+            globals.AcpCustomCommands(winrt::single_threaded_vector<winrt::hstring>());
+            VERIFY_IS_FALSE(page->_IsCurrentCustomAgentOverride(*tab));
+            VERIFY_IS_TRUE(globals.AcpAgent() == L"copilot");
+            params["agent_id"] = "custom:missing";
+            page->OnAgentSwitchRequested(winrt::to_hstring(Json::writeString(Json::StreamWriterBuilder{}, evt)));
+            VERIFY_IS_TRUE(tab->AgentIdOverride() == L"custom:local");
+        });
     }
 
     void TabTests::CustomAgentCatalogEditsPreserveExistingAgentPane()

@@ -486,6 +486,16 @@ Näiteks 'wt -p "Ubuntu" -d C:\' on samaväärne käsuga 'wt new-tab -p "Ubuntu"
 Kõigi saadaolevate suvandite kuvamiseks käivitage 'wt new-tab --help'.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>See kohandatud agent on muutunud või pole saadaval</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Kas soovite taastada selle vahekaardi vaikeagendi ja alustada uut seanssi? Eelmist vestlust ei laadita.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Taasta vaikeagent</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Tehisintellekti abimees</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

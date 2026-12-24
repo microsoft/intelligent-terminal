@@ -373,6 +373,16 @@ Hei tauira, he ōrite te 'wt -p "Ubuntu" -d C:\' ki te 'wt new-tab -p "Ubuntu" -
 Mō ngā kōwhiringa katoa e wātea ana, whakahaeretia 'wt new-tab --help'.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>Kua rerekē tēnei agent ritenga, kāore rānei i te wātea</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Me whakahoki te agent taunoa o tēnei ripa ka tīmata i tētahi wātū hōu? E kore te whakawhitinga kōrero o mua e utaina.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Whakahokia te agent taunoa</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Kaitiaki AI</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

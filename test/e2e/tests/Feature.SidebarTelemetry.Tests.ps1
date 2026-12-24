@@ -239,12 +239,10 @@ Describe 'Feature: sidebar telemetry' -Tag 'Feature', 'Telemetry', 'SidebarTelem
                 $reader = [IO.StreamReader]::new($pipe)
                 $writer = [IO.StreamWriter]::new($pipe, [Text.UTF8Encoding]::new($false))
                 $writer.AutoFlush = $true
-                $settings = Get-WtSettingsObject -App $script:app
                 $requests = @(
                     @{ jsonrpc = '2.0'; id = 1; method = 'initialize'; params = @{
                         protocolVersion = 1; clientCapabilities = @{}
                         clientInfo = @{ name = 'sidebar-telemetry-fixture'; version = '1' }
-                        _meta = @{ wta = @{ agent_id = $settings.acpAgent; agent_cmd = $settings.acpCustomCommand } }
                     } }
                     @{ jsonrpc = '2.0'; id = 2; method = '_intellterm.wta/session_hook'; params = @{
                         kind = 'SessionStarted'; key = $script:resumeSid; cli_source = 'Copilot'

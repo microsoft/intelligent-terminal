@@ -3017,6 +3017,10 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>API விசை இல்லை. இந்த வழங்குநரை அகற்றி மீண்டும் சேர்க்கவும்.</value>
     <comment>Inline error below a cloud BYOK provider when its saved Windows Credential Manager API key is missing. {Locked="API","BYOK"}</comment>
   </data>
+  <data name="AIAgents_CustomAcpConflict" xml:space="preserve">
+    <value>இந்த முகவர் ID ஏற்கெனவே பயன்பாட்டில் உள்ளது: {0}. முகவர் ID-களில் பெரிய மற்றும் சிறிய எழுத்துகளுக்கு இடையே வேறுபாடு இல்லை.</value>
+    <comment>Shown when custom agents share an executable name. {0} is the identifier, not the full command. {Locked="{0}"}</comment>
+  </data>
   <data name="AIAgents_CustomProviderCredentialRemovalFailed" xml:space="preserve">
     <value>Windows நற்சான்று நிர்வாகியிலிருந்து சேமித்த API விசையை அகற்ற முடியவில்லை. "{0}" என்ற பொதுவான நற்சான்றை கைமுறையாக அகற்றி, மீண்டும் முயற்சிக்கவும்.</value>
     <comment>Error shown when Windows Credential Manager fails to delete a saved BYOK provider key. {0} is replaced with the exact Generic Credential target so the user can remove it manually. {Locked="API","BYOK","{0}"}</comment>

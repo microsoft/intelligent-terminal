@@ -151,7 +151,7 @@ Describe 'Feature two tabs run different agents through one master' -Tag 'Featur
             Should -Not -BeNullOrEmpty -Because 'tab A pane must survive tab B switching agents'
         Assert-AgentPaneText -App $script:app -PaneSessionId $script:tabAPane -Pattern '\b42\b' -TimeoutSec 10
         Assert-Setting -App $script:app -Key 'acpAgent' -Value 'copilot'
-        Assert-Log -App $script:app -Name 'wta-main_master.log' -Pattern ('agent CLI spawned.*agent_cmd=.*' + [regex]::Escape($script:targetAgent)) -TimeoutSec 60
+        Assert-Log -App $script:app -Name 'wta-main_master.log' -Pattern ('agent CLI spawned.*agent_id=Some\("' + [regex]::Escape($script:targetAgent) + '"\)') -TimeoutSec 60
         $expectedSource = (Get-Culture).TextInfo.ToTitleCase($script:targetAgent)
         Assert-Log -App $script:app -Name 'wta-main_master.log' -Pattern (
             'cli_source resolved.*resolved_agent_id=' + [regex]::Escape($script:targetAgent) +

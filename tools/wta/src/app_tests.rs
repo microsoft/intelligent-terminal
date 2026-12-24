@@ -18655,6 +18655,25 @@ fn initial_startup_native_details_are_rendered_without_changing_recovery() {
 }
 
 #[test]
+fn custom_catalog_failure_only_offers_retry_for_a_transient_read_error() {
+    use crate::protocol::acp::failure::AgentFailure;
+    for (reason, retry) in [("custom_catalog_read_failed", true), ("custom_selection_stale", false)] {
+        let mut app = test_app();
+        app.current_agent_id = "custom:qwen".into();
+        let error = agent_client_protocol::Error::invalid_params()
+            .data(serde_json::json!({"reason": reason}));
+        app.handle_event(AppEvent::InitialAgentStartupFailed {
+            failure: AgentFailure::from_initialize_error(&error),
+            message: "raw protocol error".into(),
+        });
+        let setup = app.setup.as_ref().unwrap();
+        assert_eq!(setup.options.iter().any(|o| matches!(o, SetupOption::RetryConnection)), retry);
+        assert!(setup.options.iter().any(|o| matches!(o, SetupOption::ChooseAgentSource)));
+        assert!(matches!(&setup.phase, SetupPhase::Failed { message, .. } if message != "raw protocol error"));
+    }
+}
+
+#[test]
 fn initial_startup_failure_uses_setup_without_polluting_chat() {
     let mut app = test_app();
     let _capture = crate::wt_protocol_events::capture_test_published_events();

@@ -341,7 +341,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         for (uint32_t i = 0; i < list.Size(); ++i)
         {
-            if (list.GetAt(i).Id() == settingsId)
+            if (isAcpAgent ? ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(list.GetAt(i).Id(), settingsId) :
+                             list.GetAt(i).Id() == settingsId)
             {
                 list.SetAt(i, _CreateCustomAgentEntry(settingsId, displayName, customCommand, isAcpAgent));
                 return;
@@ -392,35 +393,61 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const bool hasLocalCommands = settings.HasAcpCustomCommands();
         const bool hasLocalLegacyCommand = settings.HasAcpCustomCommand();
         const bool hasLocalAgent = settings.HasAcpAgent();
-        auto commands = _NormalizeCustomCommands(settings.AcpCustomCommands());
         const auto effectiveLegacyCommand = settings.AcpCustomCommand();
-        if (!effectiveLegacyCommand.empty())
-        {
-            const auto legacyId = winrt::hstring{
-                L"custom:" + std::wstring_view{ _DeriveId(effectiveLegacyCommand) }
+        namespace Reg = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
+        // Match the picker: last command wins, with the singular command applied last.
+        winrt::hstring conflictingId;
+        const auto normalize = [&](bool includePlural, bool includeLegacy) {
+            std::vector<winrt::hstring> result;
+            const auto add = [&](const winrt::hstring& command) {
+                const auto id = _DeriveId(command);
+                if (id.empty()) return;
+                const auto existing = std::ranges::find_if(result, [&](const auto& other) {
+                    return Reg::AgentIdEquals(_DeriveId(other), id);
+                });
+                if (existing != result.end())
+                {
+                    if (_DeriveId(*existing) != id)
+                    {
+                        conflictingId = id;
+                    }
+                    result.erase(existing);
+                }
+                result.emplace_back(command);
             };
-            commands = _UpdateCustomCommands(commands, legacyId, effectiveLegacyCommand);
-        }
+            if (const auto plural = settings.AcpCustomCommands(); includePlural && plural)
+            {
+                for (const auto& command : plural) add(command);
+            }
+            if (includeLegacy) add(effectiveLegacyCommand);
+            return winrt::single_threaded_vector(std::move(result));
+        };
+        const auto commands = normalize(true, true);
         const bool hasLocalLegacyValue =
             hasLocalLegacyCommand && !effectiveLegacyCommand.empty();
-        if (hasLocalCommands || hasLocalLegacyValue)
+        // A display winner is not consent to discard a different command on Save.
+        if (!conflictingId.empty())
         {
-            auto localCommands = hasLocalCommands ?
-                                     _NormalizeCustomCommands(settings.AcpCustomCommands()) :
-                                     winrt::single_threaded_vector<winrt::hstring>();
-            if (hasLocalLegacyValue)
+            if (list == _acpAgentList)
             {
-                const auto legacyId = winrt::hstring{
-                    L"custom:" + std::wstring_view{ _DeriveId(effectiveLegacyCommand) }
-                };
-                localCommands = _UpdateCustomCommands(
-                    localCommands,
-                    legacyId,
-                    effectiveLegacyCommand);
+                _customAcpConflict = RS_fmt(L"AIAgents_CustomAcpConflict", conflictingId);
             }
-            settings.AcpCustomCommands(localCommands);
         }
-        const auto selectedId = settings.AcpAgent();
+        else if (hasLocalCommands || hasLocalLegacyValue)
+        {
+            settings.AcpCustomCommands(normalize(hasLocalCommands, hasLocalLegacyValue));
+        }
+        auto selectedId = settings.AcpAgent();
+        for (const auto& command : commands)
+        {
+            const auto id = winrt::hstring{ L"custom:" + std::wstring_view{ _DeriveId(command) } };
+            if (selectedId != id && Reg::AgentIdEquals(selectedId, id))
+            {
+                selectedId = id;
+                if (hasLocalAgent) settings.AcpAgent(id);
+                break;
+            }
+        }
         const auto selectedCommand = _FindCustomCommand(commands, selectedId);
         if (!selectedCommand.empty())
         {
@@ -1521,7 +1548,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void AIAgentsViewModel::CustomAcpCommand(const winrt::hstring& value)
     {
         _customAcpCommand = value;
-        _NotifyChanges(L"CustomAcpCommand");
+        _customAcpConflict = {};
+        _NotifyChanges(L"CustomAcpCommand", L"CustomAcpConflict");
     }
 
     void AIAgentsViewModel::CustomDelegateCommand(const winrt::hstring& value)
@@ -1541,7 +1569,6 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // would otherwise be saved as a bare "custom:" entry, leaving the
         // UI with a blank, unusable custom agent. Reject before persisting.
         if (bareId.empty()) return;
-        _GlobalSettings.AcpCustomCommand(_customAcpCommand);
 
         // Custom agents always carry the "custom:" discriminator — every
         // downstream consumer (EffectiveAcpAgent policy gate, command-line
@@ -1551,6 +1578,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto settingsId = winrt::hstring{ L"custom:" + std::wstring_view{ bareId } };
 
         const auto originalId = _editingCustomAcpAgentId;
+        for (const auto& entry : _acpAgentList)
+        {
+            if (entry.Id() != originalId && ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(entry.Id(), settingsId))
+            {
+                _customAcpConflict = RS_fmt(L"AIAgents_CustomAcpConflict", bareId);
+                _NotifyChanges(L"CustomAcpConflict");
+                return;
+            }
+        }
+        _GlobalSettings.AcpCustomCommand(_customAcpCommand);
         const auto commands =
             _UpdateCustomCommands(_GlobalSettings.AcpCustomCommands(), originalId, _customAcpCommand);
         _GlobalSettings.AcpCustomCommands(commands);

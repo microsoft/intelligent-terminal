@@ -373,6 +373,16 @@ Kay hina, 'wt -p "Ubuntu" -d C:\' nisqaqa 'wt new-tab -p "Ubuntu" -d C:\' nisqaw
 Llapan akllanakunata qhawanapaq, 'wt new-tab --help' purichiy.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>Kay sapanchasqa agente tikrakurqan utaq manam hap’iy atikunchu</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Kay pestañap ñawpaqmanta akllasqa agentenman kutirispa musuq sesionta qallariyta munankichu? Ñawpaq rimanakuyqa manam q’ipichikunchu.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Ñawpaqmanta akllasqa agenteman kutiy</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>AI yanapaq</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

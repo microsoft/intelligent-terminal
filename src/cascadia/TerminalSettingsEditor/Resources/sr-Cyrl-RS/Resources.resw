@@ -2961,6 +2961,10 @@ Alt+Shift+/ унесите упит; Alt+Shift+B покрените без по�
     <value>Недостаје API кључ. Уклоните и поново додајте овог добављача.</value>
     <comment>Inline error below a cloud BYOK provider when its saved Windows Credential Manager API key is missing. {Locked="API","BYOK"}</comment>
   </data>
+  <data name="AIAgents_CustomAcpConflict" xml:space="preserve">
+    <value>Дуплирани ID агента: {0}. У ID-овима агената не разликују се велика и мала слова.</value>
+    <comment>Shown when custom agents share an executable name. {0} is the identifier, not the full command. {Locked="{0}"}</comment>
+  </data>
   <data name="AIAgents_CustomProviderCredentialRemovalFailed" xml:space="preserve">
     <value>Није могуће уклонити сачувани API кључ из Windows менаџера акредитива. Ручно уклоните генерички акредитив под називом „{0}“, а затим покушајте поново.</value>
     <comment>Error shown when Windows Credential Manager fails to delete a saved BYOK provider key. {0} is replaced with the exact Generic Credential target so the user can remove it manually. {Locked="API","BYOK","{0}"}</comment>

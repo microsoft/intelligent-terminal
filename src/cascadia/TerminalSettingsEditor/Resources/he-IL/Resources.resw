@@ -2984,6 +2984,10 @@ Alt+Shift+/ הזן הנחיה; Alt+Shift+B הפעל ללא הנחיה התחלת
     <value>מפתח API חסר. הסר ספק זה והוסף אותו מחדש.</value>
     <comment>Inline error below a cloud BYOK provider when its saved Windows Credential Manager API key is missing. {Locked="API","BYOK"}</comment>
   </data>
+  <data name="AIAgents_CustomAcpConflict" xml:space="preserve">
+    <value>מזהה סוכן כפול: {0}. במזהי סוכנים אין הבחנה בין אותיות רישיות לאותיות קטנות.</value>
+    <comment>Shown when custom agents share an executable name. {0} is the identifier, not the full command. {Locked="{0}"}</comment>
+  </data>
   <data name="AIAgents_CustomProviderCredentialRemovalFailed" xml:space="preserve">
     <value>לא ניתן היה להסיר את מפתח ה-API שנשמר במנהל האישורים של Windows. הסר באופן ידני את האישור הכללי בשם &quot;{0}&quot;, ולאחר מכן נסה שוב.</value>
     <comment>Error shown when Windows Credential Manager fails to delete a saved BYOK provider key. {0} is replaced with the exact Generic Credential target so the user can remove it manually. {Locked="API","BYOK","{0}"}</comment>

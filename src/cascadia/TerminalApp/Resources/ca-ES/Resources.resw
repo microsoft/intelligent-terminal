@@ -308,6 +308,16 @@ Per exemple, 'wt -p "Ubuntu" -d C:\' equival a 'wt new-tab -p "Ubuntu" -d C:\'.
 Per veure totes les opcions disponibles, executeu 'wt new-tab --help'.</value>
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
+  <data name="AgentPane_CustomUnavailable" xml:space="preserve">
+    <value>Aquest agent personalitzat ha canviat o no està disponible</value>
+  </data>
+  <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
+    <value>Voleu restaurar l’agent per defecte d’aquesta pestanya i iniciar una sessió nova? No es carregarà la conversa anterior.</value>
+  </data>
+  <data name="AgentPane_ResetCustom" xml:space="preserve">
+    <value>Restaura l’agent per defecte</value>
+    <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
+  </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">
     <value>Assistent d'IA</value>
     <comment>Default title shown in the agent pane title bar before an agent reports its name. "AI assistant" refers to the built-in AI coding assistant, not a human assistant.</comment>

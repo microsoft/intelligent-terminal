@@ -269,6 +269,7 @@ namespace winrt::TerminalApp::implementation
         Windows::Foundation::IReference<uint32_t> FocusedTabIndex() const;
         Windows::Foundation::IAsyncOperation<Microsoft::Terminal::Protocol::PaneInfo> GetProtocolActivePane();
         Windows::Foundation::IAsyncOperation<Windows::Foundation::Collections::IVector<Microsoft::Terminal::Protocol::ProfileInfo>> GetProtocolProfiles();
+        Windows::Foundation::IAsyncOperation<winrt::hstring> GetProtocolCustomAcpCommands();
         Windows::Foundation::IAsyncOperation<Windows::Foundation::Collections::IVector<Microsoft::Terminal::Protocol::TabInfo>> GetProtocolTabs();
         Windows::Foundation::IAsyncOperation<Windows::Foundation::Collections::IVector<Microsoft::Terminal::Protocol::PaneInfo>> GetProtocolPanes(uint32_t tabIdFilter);
         Windows::Foundation::IAsyncOperation<Microsoft::Terminal::Protocol::PaneOutput> ReadProtocolPaneOutput(winrt::guid sessionId, hstring source, int32_t maxLines);
@@ -624,6 +625,7 @@ namespace winrt::TerminalApp::implementation
             std::string autofixPolicyState{ "unknown" };
             bool sessionsInSidebar{ false };
             bool renderAgentMarkdown{ true };
+            Json::Value customAcpCommands{ Json::objectValue };
         };
         AgentRuntimeConfigSnapshot _lastAgentRuntimeConfig{};
         bool _agentRuntimeConfigInitialized{ false };
@@ -873,6 +875,7 @@ namespace winrt::TerminalApp::implementation
         // Focus stays on the original terminal; no telemetry fires (the
         // pane wasn't *opened*, just pre-warmed). This is what makes
         // autofix work without the user ever opening the agent pane.
+        bool _IsCurrentCustomAgentOverride(const Tab& tab) const;
         bool _AutoCreateHiddenAgentPaneShared(winrt::com_ptr<Tab> tab,
                                               bool intoSessionsView = false,
                                               bool autoStash = false,

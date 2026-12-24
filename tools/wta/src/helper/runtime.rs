@@ -392,6 +392,9 @@ async fn run_acp_app(
     connect_master_pipe: String,
 ) -> Result<()> {
     let agent_cmd = config.agent.clone();
+    let custom_agent_fingerprint = config
+        .custom_agent_override
+        .then(|| crate::session_registry::custom_agent_fingerprint(&agent_cmd));
     let agent_source = crate::agent_source::AgentSource::from_wire(
         config.agent_source.as_deref(),
         config.agent_wsl_distro.as_deref(),
@@ -751,6 +754,7 @@ async fn run_acp_app(
                 let cloud_models_for_client = cloud_models.clone();
                 // Pass per-tab agent identity through the initialize handshake.
                 let agent_id = config.agent_id.clone();
+                let fingerprint = custom_agent_fingerprint.clone();
                 let agent_source_for_client = agent_source.clone();
                 let source_cwd = agent_source_cwd.clone();
                 let owner_tab = config.owner_tab_id.clone();
@@ -764,6 +768,7 @@ async fn run_acp_app(
                         custom_model_selection,
                         cloud_models_for_client,
                         agent_id,
+                        fingerprint,
                         agent_source_for_client,
                         source_cwd,
                         owner_tab,
@@ -878,6 +883,7 @@ async fn run_acp_app(
                 config.acp_model.clone(),
                 config.follows_global_acp_model,
             );
+            app_state.custom_agent_fingerprint = custom_agent_fingerprint;
             app_state.set_cloud_models(cloud_models);
             if is_host_agent_source {
                 match config.custom_models.as_deref() {
@@ -947,7 +953,6 @@ async fn run_acp_app(
                 tracing::info!(
                     target: "agents_view_filter",
                     agent_id = %canonical_agent_id,
-                    agent_cmd = %agent_cmd,
                     source = canonical_agent_source,
                     "current_agent_id assigned",
                 );

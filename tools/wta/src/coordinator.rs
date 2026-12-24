@@ -1421,7 +1421,7 @@ fn resolve_delegate_runtime_commandline(
 /// Returns true if the command needs a `cmd /c` wrapper to run via CreateProcess.
 /// .exe files and shells (cmd, powershell, pwsh) don't need wrapping.
 /// Bare names like "codex" need wrapping if they resolve to .cmd/.bat on PATH.
-fn needs_cmd_wrapper(command: &str) -> bool {
+pub(crate) fn needs_cmd_wrapper(command: &str) -> bool {
     let unquoted = command.trim_matches('"');
     let lower = unquoted.to_ascii_lowercase();
 
