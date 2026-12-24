@@ -21,6 +21,7 @@
 namespace TerminalAppLocalTests
 {
     class CommandlineTest;
+    class SettingsTests;
 };
 #endif
 
@@ -32,7 +33,9 @@ namespace winrt::TerminalApp::implementation
         static AppLogic* Current() noexcept;
         static const Microsoft::Terminal::Settings::Model::CascadiaSettings CurrentAppSettings();
 
-        AppLogic();
+        using InitialSettingsOperation = Windows::Foundation::IAsyncOperation<Microsoft::Terminal::Settings::Model::CascadiaSettings>;
+        static InitialSettingsOperation LoadInitialSettingsAsync();
+        explicit AppLogic(InitialSettingsOperation initialSettings = nullptr);
 
         void Create();
         bool IsRunningElevated() const noexcept;
@@ -60,6 +63,7 @@ namespace winrt::TerminalApp::implementation
         bool _canDragDrop{ false };
         std::atomic<bool> _notifyRootInitializedCalled{ false };
 
+        InitialSettingsOperation _initialSettings;
         Microsoft::Terminal::Settings::Model::CascadiaSettings _settings{ nullptr };
 
         winrt::hstring _settingsLoadExceptionText;
@@ -93,10 +97,12 @@ namespace winrt::TerminalApp::implementation
         void _RegisterAgentPolicyChange();
         void _UpdateWtaServicePolicy();
 
-        void _setupFolderPathEnvVar();
+        static void _setupFolderPathEnvVar();
+        Microsoft::Terminal::Settings::Model::CascadiaSettings _LoadSettingsModel();
 
 #ifdef UNIT_TESTING
         friend class TerminalAppLocalTests::CommandlineTest;
+        friend class TerminalAppLocalTests::SettingsTests;
 #endif
     };
 }

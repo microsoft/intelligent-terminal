@@ -26,6 +26,7 @@ namespace winrt::TerminalApp::implementation
         }
 
     private:
+        Windows::Foundation::IAsyncOperation<Microsoft::Terminal::Settings::Model::CascadiaSettings> _initialSettings{ nullptr };
         winrt::Windows::UI::Xaml::Hosting::WindowsXamlManager _windowsXamlManager = nullptr;
         bool _bIsClosed = false;
         bool _preparedForSettingsUI{ false };

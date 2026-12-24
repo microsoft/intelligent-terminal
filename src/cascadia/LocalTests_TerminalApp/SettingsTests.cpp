@@ -3,10 +3,12 @@
 
 #include "pch.h"
 
+#include <msctf.h>
 #include <winrt/Microsoft.Terminal.Settings.Editor.h>
 
 #include "../inc/AgentYoloPolicy.h"
 #include "../inc/AgentHooksRestore.h"
+#include "../TerminalApp/AppLogic.h"
 #include "../TerminalApp/TerminalPage.h"
 #include "../inc/AgentAvailability.h"
 #include "../inc/CustomAcpAgentCommands.h"
@@ -77,6 +79,8 @@ namespace TerminalAppLocalTests
         TEST_METHOD(TestMixedNestedAndIterableCommand);
 
         TEST_METHOD(TestIterableColorSchemeCommands);
+        TEST_METHOD(TestInitialSettingsHandoff);
+        TEST_METHOD(TestInitialSettingsFailureIsConsumed);
         TEST_METHOD(TestNewTabMenuExcludesInternalAgentPaneProfile);
         TEST_METHOD(TestAgentSettingsReloadReusesUnchangedViewModel);
         TEST_METHOD(TestAgentSettingsReloadRejectsAgentConfigurationChanges);
@@ -148,6 +152,48 @@ namespace TerminalAppLocalTests
             }
         }
     };
+
+    static winrt::TerminalApp::implementation::AppLogic::InitialSettingsOperation _InitialTestSettings(HANDLE gate, bool fail)
+    {
+        if (gate)
+        {
+            co_await winrt::resume_on_signal(gate);
+        }
+        if (fail)
+        {
+            throw winrt::hresult_error{ E_ACCESSDENIED };
+        }
+        co_return CascadiaSettings{ LR"({"profiles":[{"name":"Startup fixture"}],"startupActions":"new-tab"})", inboxSettings };
+    }
+
+    void SettingsTests::TestInitialSettingsHandoff()
+    {
+        VERIFY_SUCCEEDED(RunOnUIThread([]() {
+            // Cover both a completed operation and a model created off the UI thread.
+            for (const auto deferred : { false, true })
+            {
+                wil::unique_event gate{ wil::EventOptions::ManualReset };
+                auto operation = _InitialTestSettings(deferred ? gate.get() : nullptr, false);
+                auto logic = winrt::make_self<winrt::TerminalApp::implementation::AppLogic>(std::move(operation));
+                gate.SetEvent();
+                VERIFY_SUCCEEDED(logic->_TryLoadSettings());
+                VERIFY_IS_TRUE(logic->_initialSettings == nullptr);
+                VERIFY_IS_TRUE(logic->HasSettingsStartupActions());
+                VERIFY_ARE_EQUAL(winrt::hstring{ L"Startup fixture" }, logic->Settings().ActiveProfiles().GetAt(0).Name());
+            }
+        }));
+    }
+
+    void SettingsTests::TestInitialSettingsFailureIsConsumed()
+    {
+        VERIFY_SUCCEEDED(RunOnUIThread([]() {
+            auto logic = winrt::make_self<winrt::TerminalApp::implementation::AppLogic>(_InitialTestSettings(nullptr, true));
+            VERIFY_ARE_EQUAL(E_ACCESSDENIED, logic->_TryLoadSettings());
+            VERIFY_IS_TRUE(logic->_initialSettings == nullptr);
+            VERIFY_IS_TRUE(logic->Settings() == nullptr);
+            VERIFY_IS_FALSE(logic->HasSettingsStartupActions());
+        }));
+    }
 
     void SettingsTests::TestNewTabMenuExcludesInternalAgentPaneProfile()
     {

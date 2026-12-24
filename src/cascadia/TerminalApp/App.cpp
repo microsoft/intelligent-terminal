@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "App.h"
+#include "AppLogic.h"
 #include "App.g.cpp"
 
 using namespace winrt;
@@ -18,6 +19,9 @@ namespace winrt::TerminalApp::implementation
 {
     App::App()
     {
+        // The host has won single-instance ownership. Overlap the initial model
+        // load with XAML, but don't construct AppLogic until there's a dispatcher.
+        _initialSettings = AppLogic::LoadInitialSettingsAsync();
         Initialize();
 
         // Disable XAML's automatic backplating of text when in High Contrast
@@ -43,9 +47,9 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    AppLogic App::Logic()
+    TerminalApp::AppLogic App::Logic()
     {
-        static AppLogic logic;
+        static const auto logic = winrt::make<AppLogic>(std::move(_initialSettings));
         return logic;
     }
 

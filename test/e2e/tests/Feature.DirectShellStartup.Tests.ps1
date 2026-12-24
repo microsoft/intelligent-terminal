@@ -17,6 +17,36 @@ Describe 'Feature: direct shell startup' -Tag 'Feature', 'DirectShellStartup' {
         }
     }
 
+    It 'Resolves the settings directory on launch and honors a new default on reload' {
+        Assert-WtPackageInactive -App $script:target
+        $first = [guid]::NewGuid().ToString('B')
+        $second = [guid]::NewGuid().ToString('B')
+        $marker = [guid]::NewGuid().ToString('N')
+        $script:app = Start-Terminal -Package $script:package -Settings @{
+            defaultProfile = $first; firstWindowPreference = 'defaultProfile'; startupActions = ''
+            agentPanePrewarmEnabled = $false; agentSessionManagementEnabled = $false
+            sidebarSessionAutoDiscoveryEnabled = $false; 'warning.confirmOnClose' = 'never'
+            profiles = @{ list = @(
+                @{ name = 'Initial'; guid = $first; startingDirectory = '%WT_SETTINGS_DIR%'; commandline = "cmd.exe /d /q /k if exist settings.json echo INITIAL_$marker" }
+                @{ name = 'Reloaded'; guid = $second; commandline = "cmd.exe /d /q /k echo RELOAD_$marker" }
+            ) }
+        }
+        $original = Get-ActivePane -App $script:app
+        Wait-Until -TimeoutSec 12 -Because 'the first profile ran in the settings directory' -Condition {
+            (Get-WtCapture -App $script:app -SessionId $original.session_id) -match "INITIAL_$marker"
+        } | Out-Null
+
+        Set-WtSetting -App $script:app -Key defaultProfile -Value $second | Out-Null
+        Wait-Until -TimeoutSec 12 -Because 'the live settings model has reloaded' -Condition {
+            (Invoke-WtCli -App $script:app -Arguments @('get-settings')).defaultProfile -eq $second
+        } | Out-Null
+        $next = New-WtTab -App $script:app
+        $next.session_id | Should -Not -Be $original.session_id
+        Wait-Until -TimeoutSec 12 -Because 'the next tab uses the reloaded profile' -Condition {
+            (Get-WtCapture -App $script:app -SessionId $next.session_id) -match "RELOAD_$marker"
+        } | Out-Null
+    }
+
     It 'New windows open directly into a shell (<Layout>)' -ForEach @(
         @{ Layout = 'vertical'; Cohort = 'Sidebar' }, @{ Layout = 'horizontal'; Cohort = 'Horizontal' }
     ) {

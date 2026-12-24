@@ -123,7 +123,29 @@ namespace winrt::TerminalApp::implementation
         return appLogic->Settings();
     }
 
-    AppLogic::AppLogic()
+    // Only the settings model runs off the UI thread. In particular, don't
+    // capture the App or access XAML, the dispatcher, or the settings watchers.
+    AppLogic::InitialSettingsOperation AppLogic::LoadInitialSettingsAsync()
+    {
+        try
+        {
+            co_await winrt::resume_background();
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        }
+        catch (...)
+        {
+            // No load has started. Let the caller use the synchronous path.
+            LOG_CAUGHT_EXCEPTION();
+            co_return nullptr;
+        }
+
+        const auto apartment = wil::scope_exit([]() noexcept { winrt::uninit_apartment(); });
+        _setupFolderPathEnvVar();
+        co_return CascadiaSettings::LoadAll();
+    }
+
+    AppLogic::AppLogic(InitialSettingsOperation initialSettings) :
+        _initialSettings{ std::move(initialSettings) }
     {
         // For your own sanity, it's better to do setup outside the ctor.
         // If you do any setup in the ctor that ends up throwing an exception,
@@ -158,10 +180,11 @@ namespace winrt::TerminalApp::implementation
             ReloadSettingsThrottled();
         });
 
-        // Do this here, rather than at the top of main. This will prevent us from
-        // including this variable in the vars we serialize in the
-        // Remoting::CommandlineArgs up in HandleCommandlineArgs.
-        _setupFolderPathEnvVar();
+        // Standalone AppLogic instances have no startup operation.
+        if (!_initialSettings)
+        {
+            _setupFolderPathEnvVar();
+        }
     }
 
     uint32_t AppLogic::WtaMasterProcessId() noexcept
@@ -255,6 +278,35 @@ namespace winrt::TerminalApp::implementation
     }
     CATCH_LOG()
 
+    CascadiaSettings AppLogic::_LoadSettingsModel()
+    {
+        // Consume the operation even on failure: a load can migrate state and
+        // write settings. Never race it with a timeout retry or reuse it on reload.
+        if (const auto initial = std::exchange(_initialSettings, nullptr))
+        {
+            if (initial.Status() == Windows::Foundation::AsyncStatus::Started)
+            {
+                // The initial command line needs a complete model. If XAML won
+                // the race, allow COM calls into the STA while waiting for profile
+                // generators. Completed also fires if the operation just finished.
+                wil::shared_event ready;
+                ready.create(wil::EventOptions::ManualReset);
+                initial.Completed([ready](auto&&, auto&&) noexcept { ready.SetEvent(); });
+                auto handle = ready.get();
+                DWORD index{};
+                THROW_IF_FAILED(CoWaitForMultipleHandles(COWAIT_DEFAULT, INFINITE, 1, &handle, &index));
+            }
+
+            if (auto model = initial.GetResults())
+            {
+                return model;
+            }
+            // Dispatch failed before the worker could prepare the environment.
+            _setupFolderPathEnvVar();
+        }
+        return CascadiaSettings::LoadAll();
+    }
+
     // Method Description:
     // - Attempt to load the settings. If we fail for any reason, returns an error.
     // Return Value:
@@ -265,7 +317,7 @@ namespace winrt::TerminalApp::implementation
 
         try
         {
-            auto newSettings = CascadiaSettings::LoadAll();
+            auto newSettings = _LoadSettingsModel();
 
             if (newSettings.GetLoadingError())
             {
