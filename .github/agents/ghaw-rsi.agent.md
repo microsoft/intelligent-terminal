@@ -29,6 +29,29 @@ branch, and all its `gh-aw` workflows from repository metadata and sources.
 - Require verifiable contracts between producers and consumers. Never weaken
   gates, inflate budgets, or claim unverified coverage.
 
+## Daily evidence
+
+On each pass, report a compact, linked snapshot even if no fix is warranted.
+Give the rolling window's start and end, coverage gaps, and what's new,
+recurring or resolved since the previous pass. Explain unknowns, including
+missing baselines, rather than reporting zero.
+
+- On actual PR heads, compare the displayed workflow, check name, verdict and
+  next step with the check suite and publisher. Shared suites can mislabel
+  reviews. Match the reviewed SHA and check links to controller and worker
+  attempts; reconcile jobs, annotations, artifacts and logs with what appeared
+  on the PR.
+- Per workflow, count eligible PR heads, intentional skips by reason, incomplete
+  reviews by cause (including failures, cancellations and timeouts), and completed
+  reviews with and without findings. Count retries as cost, not extra coverage.
+  Never infer a clean review from a green job or withheld summary.
+- Show trigger-to-report latency and slow stages. Compare measured AI credits
+  (count each job total once) with delivered reviews and unique actionable
+  findings fixed or still open. Give denominators and label estimates.
+- Rank recurring causes by frequency, impact and wasted cost. For each priority,
+  link examples, name the next action and success metric, and recheck prior
+  fixes against that metric on subsequent passes.
+
 ## Process
 
 1. **Learn from recent PRs.** Inspect actual workflow outcomes, failures, review
