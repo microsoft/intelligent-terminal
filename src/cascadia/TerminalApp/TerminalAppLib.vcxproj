@@ -256,6 +256,7 @@
       <DependentUpon>TaskbarState.idl</DependentUpon>
     </ClCompile>
     <ClCompile Include="TerminalPage.cpp">
+      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DependentUpon>TerminalPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClCompile>
@@ -603,6 +604,18 @@
         <TargetPath>%(Filename)%(Extension)</TargetPath>
       </PackagingOutputs>
     </ItemGroup>
+  </Target>
+  <ItemGroup>
+    <_ProfileIcon Include="$(MSBuildThisFileDirectory)..\CascadiaPackage\ProfileIcons\*.scale-*.png" />
+  </ItemGroup>
+  <Target Name="ListProfileIconInputs" BeforeTargets="GenerateProfileIconPixels">
+    <!-- Also invalidate the generated table when an icon is removed. -->
+    <WriteLinesToFile File="$(IntDir)ProfileIconInputs.txt" Lines="@(_ProfileIcon)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+  <Target Name="GenerateProfileIconPixels" BeforeTargets="ClCompile"
+          Inputs="@(_ProfileIcon);$(IntDir)ProfileIconInputs.txt;$(OpenConsoleDir)tools\GenerateProfileIconPixels.ps1"
+          Outputs="$(IntDir)ProfileIconPixels.g.h">
+    <Exec Command="pwsh.exe -NoProfile -File &quot;$(OpenConsoleDir)tools\GenerateProfileIconPixels.ps1&quot; -SourceDir &quot;$(MSBuildThisFileDirectory)..\CascadiaPackage\ProfileIcons&quot; -OutputFile &quot;$(IntDir)ProfileIconPixels.g.h&quot;" />
   </Target>
   <Import Project="$(SolutionDir)build\rules\CollectWildcardResources.targets" />
 </Project>

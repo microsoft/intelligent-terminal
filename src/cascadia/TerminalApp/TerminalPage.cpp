@@ -10,11 +10,13 @@
 #include "TabHeaderControl.h"
 #include "CommandPalette.h"
 
+#include <cstring>
 #include <filesystem>
 #include <iomanip>
 #include <icu.h>
 #include <Shlwapi.h>
 #include <winrt/Windows.Globalization.NumberFormatting.h>
+#include <winrt/Windows.Storage.Streams.h>
 
 #include <json/json.h>
 #include <TerminalCore/ControlKeyStates.hpp>
@@ -64,6 +66,7 @@
 #include "SnippetsPaneContent.h"
 #include "TabRowControl.h"
 #include "TerminalSettingsCache.h"
+#include "ProfileIconPixels.g.h"
 
 #include "LaunchPositionRequest.g.cpp"
 #include "WindowListEntry.g.cpp"
@@ -9404,6 +9407,42 @@ namespace winrt::TerminalApp::implementation
         return actionMenuItem;
     }
 
+    // The first URI-backed bitmap can stall menu interaction even after the
+    // flyout is visible. Only inbox icons have predecoded pixels; other paths
+    // must retain normal XAML URI, alias, and user override handling.
+    WUX::Media::Imaging::WriteableBitmap TerminalPage::_NewTabProfileBitmap(
+        const std::wstring_view uri, const double scale, const WUX::Media::Imaging::WriteableBitmap& current)
+    {
+        namespace Icons = ::Microsoft::Terminal::ProfileIcons;
+        const auto target = 16.0 * scale;
+        const Icons::Variant* best = nullptr;
+        for (const auto& variant : Icons::variants)
+        {
+            // Prefer the smallest asset that won't need upscaling, otherwise
+            // use the largest available asset. No assumption about file order.
+            if (til::equals_insensitive_ascii(variant.uri, uri) &&
+                (!best || (best->size < target ? variant.size > best->size :
+                                                   variant.size >= target && variant.size < best->size)))
+            {
+                best = &variant;
+            }
+        }
+        if (!best)
+        {
+            return nullptr;
+        }
+        if (current && current.PixelWidth() == best->size)
+        {
+            return current;
+        }
+        WUX::Media::Imaging::WriteableBitmap bitmap{ best->size, best->size };
+        const auto buffer = bitmap.PixelBuffer();
+        THROW_HR_IF(E_UNEXPECTED, buffer.Length() != best->pixels.size_bytes());
+        std::memcpy(buffer.data(), best->pixels.data(), best->pixels.size_bytes());
+        bitmap.Invalidate();
+        return bitmap;
+    }
+
     // Method Description:
     // - Helper method to create an IconElement that can be passed to MenuFlyoutItems and
     //   MenuFlyoutSubItems
@@ -9414,6 +9453,32 @@ namespace winrt::TerminalApp::implementation
             return nullptr;
         }
 
+        if (std::wstring_view{ iconSource }.starts_with(L"ms-appx:///ProfileIcons/"))
+        {
+            const auto root = XamlRoot();
+            if (const auto bitmap = _NewTabProfileBitmap(iconSource, root ? root.RasterizationScale() : 1.0))
+            {
+                MUX::Controls::ImageIcon image;
+                image.Width(16);
+                image.Height(16);
+                image.Source(bitmap);
+                // The menu is cached across openings, including monitor moves.
+                image.Loaded([iconSource](const IInspectable& sender, const auto&) {
+                    const auto icon = sender.as<MUX::Controls::ImageIcon>();
+                    if (const auto xamlRoot = icon.XamlRoot())
+                    {
+                        const auto current = icon.Source().as<WUX::Media::Imaging::WriteableBitmap>();
+                        const auto updated = _NewTabProfileBitmap(iconSource, xamlRoot.RasterizationScale(), current);
+                        if (updated != current)
+                        {
+                            icon.Source(updated);
+                        }
+                    }
+                });
+                Automation::AutomationProperties::SetAccessibilityView(image, Automation::Peers::AccessibilityView::Raw);
+                return image;
+            }
+        }
         auto icon = UI::IconPathConverter::IconWUX(iconSource);
         if (std::wstring_view{ iconSource }.starts_with(L"ms-appx:///AgentIcons/"))
         {

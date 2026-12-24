@@ -567,6 +567,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(NewTabButtonSharesChromeBackdrop);
         TEST_METHOD(NewTabFlyoutPopulatesOncePerSettingsSnapshot);
         TEST_METHOD(NewTabFlyoutAgentIconsAdaptToTheme);
+        TEST_METHOD(NewTabFlyoutInboxBitmapsRespectScaleAndOverrides);
         TEST_METHOD(SettingsProfileAgentIconAdaptsToTheme);
         TEST_METHOD(AgentProfileCommandlineCopies);
         TEST_METHOD(AgentProfileResumeKeepsImmediateLaunchMetadata);
@@ -11003,15 +11004,57 @@ namespace TerminalAppLocalTests
                 }
             }
         }
+    }
 
+    void TabTests::NewTabFlyoutInboxBitmapsRespectScaleAndOverrides()
+    {
+        auto page = _commonSetup();
+        const auto cleanup = wil::scope_exit([&]() {
+            LOG_IF_FAILED(RunOnUIThread([&]() {
+                page->ShutdownPanes();
+                page = nullptr;
+            }));
+        });
         TestOnUIThread([&]() {
-            for (const auto path : { L"ms-appx:///ProfileIcons/pwsh.png" })
+            const winrt::hstring path{ L"ms-appx:///ProfileIcons/pwsh.png" };
+            const auto icon = page->_CreateNewTabFlyoutIcon(path).as<winrt::MUX::Controls::ImageIcon>();
+            VERIFY_IS_TRUE(icon.Source().try_as<Media::Imaging::WriteableBitmap>() != nullptr);
+            VERIFY_ARE_EQUAL(16.0, icon.Width());
+            VERIFY_ARE_EQUAL(16.0, icon.Height());
+
+            const auto original = page->_NewTabProfileBitmap(path, 1.0);
+            VERIFY_ARE_EQUAL(16, original.PixelWidth());
+            VERIFY_ARE_EQUAL(16, original.PixelHeight());
+            VERIFY_IS_TRUE(page->_NewTabProfileBitmap(path, 1.0, original) == original);
+            VERIFY_ARE_EQUAL(20, page->_NewTabProfileBitmap(path, 1.25, original).PixelWidth());
+            VERIFY_ARE_EQUAL(24, page->_NewTabProfileBitmap(path, 1.5, original).PixelWidth());
+            const auto large = page->_NewTabProfileBitmap(path, 1.75, original);
+            VERIFY_ARE_EQUAL(32, large.PixelWidth());
+            VERIFY_IS_TRUE(page->_NewTabProfileBitmap(path, 3.0, large) == large);
+            VERIFY_ARE_EQUAL(16, page->_NewTabProfileBitmap(path, 1.0, large).PixelWidth());
+
+            const auto buffer = original.PixelBuffer();
+            const auto data = buffer.data();
+            bool transparent = false;
+            bool colored = false;
+            bool premultiplied = true;
+            const auto length = buffer.Length();
+            for (size_t i = 0; i + 3 < length; i += 4)
             {
-                const auto icon = page->_CreateNewTabFlyoutIcon(path).as<IconSourceElement>();
-                const auto source = icon.IconSource().as<winrt::Windows::UI::Xaml::Controls::BitmapIconSource>();
-                VERIFY_IS_FALSE(source.ShowAsMonochrome());
-                VERIFY_ARE_EQUAL(winrt::hstring{ path }, source.UriSource().AbsoluteUri());
+                const auto alpha = data[i + 3];
+                transparent |= alpha == 0;
+                colored |= alpha == 255 && data[i] != data[i + 2];
+                premultiplied &= data[i] <= alpha && data[i + 1] <= alpha && data[i + 2] <= alpha;
             }
+            VERIFY_IS_TRUE(transparent && colored && premultiplied);
+
+            // Only embedded assets use the fast path, not similar custom names.
+            const winrt::hstring other{ L"ms-appx:///ProfileIcons/custom.png" };
+            VERIFY_IS_TRUE(page->_NewTabProfileBitmap(other, 1.0) == nullptr);
+            const auto fallback = page->_CreateNewTabFlyoutIcon(other).as<IconSourceElement>();
+            const auto source = fallback.IconSource().as<winrt::Windows::UI::Xaml::Controls::BitmapIconSource>();
+            VERIFY_IS_FALSE(source.ShowAsMonochrome());
+            VERIFY_ARE_EQUAL(other, source.UriSource().AbsoluteUri());
         });
     }
 
