@@ -11923,6 +11923,80 @@ namespace winrt::TerminalApp::implementation
         if (creationReceipt)
         {
             (*creationReceipt)["request_id"] = params.get("request_id", "");
+            if (params.get("resume_target", "").asString() == "wsl_cli_v1")
+            {
+                const auto reject = [&](const char* reason) {
+                    (*creationReceipt)["error"] = reason;
+                };
+                const auto commandline = params["commandline"].isString() ?
+                                             winrt::to_hstring(params["commandline"].asString()) :
+                                             winrt::hstring{};
+                if (params.get("request_id", "").asString().empty() ||
+                    params.get("window_id", "").asString() != std::to_string(_WindowProperties.WindowId()) ||
+                    params.get("agent_source", "").asString() != "wsl" ||
+                    params.get("session_id", "").asString().empty() ||
+                    !std::wstring_view{ commandline }.starts_with(L"wsl.exe -d "))
+                {
+                    reject("Invalid WSL CLI resume request.");
+                    return;
+                }
+                if (_changingTabLayout)
+                {
+                    reject("Terminal is changing its tab layout; try again.");
+                    return;
+                }
+                namespace Registry = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
+                namespace Policy = ::Microsoft::Terminal::Settings::Model::AgentPolicy;
+                const auto provider = winrt::to_hstring(params.get("agent_id", "").asString());
+                Policy::Reload();
+                if (!Registry::AgentIdEquals(std::wstring_view{ provider }, L"antigravity") ||
+                    !Registry::IsNativeAgentProviderAllowed(std::wstring_view{ provider }, *Policy::_GetSnapshot()))
+                {
+                    reject("The native agent provider is invalid or blocked by policy.");
+                    return;
+                }
+
+                Settings::Model::NewTerminalArgs args;
+                auto profileGuid = _settings.GlobalSettings().DefaultProfile();
+                if (const auto sourceProfile = _SourceTerminalProfileForTab(_GetFocusedTabImpl()))
+                {
+                    profileGuid = sourceProfile.Guid();
+                }
+                args.Profile(Utils::GuidToString(profileGuid));
+                args.Commandline(commandline);
+                args.NativeAgentProviderId(provider);
+                args.TabTitle(winrt::to_hstring(params.get("title", "").asString()));
+                const auto settings = Settings::TerminalSettings::CreateWithNewTerminalArgs(_settings, args);
+                if (settings.DefaultSettings()->Elevate() && !IsRunningElevated())
+                {
+                    reject("The target profile requires an elevated Terminal window.");
+                    return;
+                }
+                // This exact-window request must never invoke the elevation shim.
+                args.Elevate(false);
+
+                // Beyond this point a failure cannot prove that no tab was
+                // created. Leave success unset unless we see the actual pane.
+                creationReceipt->removeMember("success");
+                creationReceipt->removeMember("error");
+                const auto previousTab = _GetFocusedTabImpl();
+                if (_OpenNewTab(args, false) == S_OK)
+                {
+                    if (const auto tab = _GetFocusedTabImpl(); tab && tab != previousTab)
+                    {
+                        if (const auto control = tab->GetActiveTerminalControl(); control)
+                        {
+                            (*creationReceipt)["success"] = true;
+                            const auto contentId = control.ContentId();
+                            if (winrt::get_self<ContentManager>(_manager)->TrackResumeDisposal(contentId))
+                            {
+                                (*creationReceipt)["resume_content_id"] = Json::UInt64{ contentId };
+                            }
+                        }
+                    }
+                }
+                return;
+            }
             if (params.get("request_id", "").asString().empty() ||
                 params.get("resume_target", "").asString() != "native" ||
                 params.get("agent_source", "").asString() != "host")

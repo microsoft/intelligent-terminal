@@ -511,6 +511,34 @@ fn process_label_subcommands() {
     assert_eq!(process_label(&sessions), "cli");
 }
 
+#[test]
+fn model_probe_agent_identity_does_not_imply_builtin_command_ownership() {
+    let args = [
+        "wta",
+        "probe-models",
+        "--agent",
+        "agy.exe acp",
+        "--agent-id",
+        "antigravity",
+    ];
+    let literal = Cli::try_parse_from(args).unwrap();
+    assert!(matches!(
+        literal.command,
+        Some(Command::ProbeModels {
+            builtin_command: false,
+            ..
+        })
+    ));
+    let generated = Cli::try_parse_from(args.into_iter().chain(["--builtin-command"])).unwrap();
+    assert!(matches!(
+        generated.command,
+        Some(Command::ProbeModels {
+            builtin_command: true,
+            ..
+        })
+    ));
+}
+
 // ── Command::Delegate: --delegate-source / --delegate-wsl-distro parsing ────
 
 #[test]

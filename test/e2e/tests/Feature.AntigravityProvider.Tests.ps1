@@ -10,7 +10,6 @@ Describe 'Feature Antigravity provider discovery' -Tag 'Feature', 'Antigravity' 
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
         $script:appInfo = Resolve-ItApp -Package (Get-ItTestPackage)
-        # Managed-cache discovery must retain the selected package's identity.
         [xml]$manifest = Get-Content -LiteralPath (Join-Path $script:appInfo.InstallLocation 'AppxManifest.xml') -Raw
         $aliases = @($manifest.SelectNodes(
             "//*[local-name()='Extension' and @Category='windows.appExecutionAlias' and @Executable='wta.exe']/*[local-name()='AppExecutionAlias']/*[local-name()='ExecutionAlias']"
@@ -25,7 +24,7 @@ Describe 'Feature Antigravity provider discovery' -Tag 'Feature', 'Antigravity' 
         }
     }
 
-    It 'Antigravity is registered as a standalone ACP provider' {
+    It 'Antigravity is registered as a native ACP provider' {
         $probe = Invoke-Native -FilePath $script:wta -Arguments @('probe-host-agents') -TimeoutSec 30
         $probe.ExitCode | Should -Be 0 -Because 'the packaged availability probe must complete'
         $snapshot = $probe.StdOut | ConvertFrom-Json -Depth 20
@@ -34,46 +33,41 @@ Describe 'Feature Antigravity provider discovery' -Tag 'Feature', 'Antigravity' 
         $entry[0].display_name | Should -BeExactly 'Google Antigravity'
         $entry[0].requires_npx | Should -BeFalse
         $entry[0].launch_ready | Should -Be $entry[0].native_cli_found
+        ($snapshot.agents.id -ccontains 'antigravity') | Should -Be $entry[0].native_cli_found
         @($snapshot.availability.id) | Should -Contain 'copilot'
     }
 
     It 'Antigravity WSL discovery requires the native Linux ACP executable' {
         $distro = $env:ITE2E_ANTIGRAVITY_WSL_DISTRO
         if ([string]::IsNullOrWhiteSpace($distro)) {
-            Set-ItResult -Skipped -Because 'set ITE2E_ANTIGRAVITY_WSL_DISTRO to an installed native ACP test environment'
+            Set-ItResult -Skipped -Because 'set ITE2E_ANTIGRAVITY_WSL_DISTRO to an installed test distro'
             return
         }
-        $configuredServer = $env:ITE2E_ANTIGRAVITY_WSL_ACP_PATH
-        if ([string]::IsNullOrWhiteSpace($configuredServer)) {
-            $native = Invoke-Native -FilePath 'wsl.exe' -Arguments @(
-                '-d', $distro, '--exec', 'bash', '-lc', 'command -v agy_acp_server.par'
-            ) -TimeoutSec 30
-            if ($native.ExitCode -ne 0 -or -not $native.StdOut.Trim()) {
-                Set-ItResult -Skipped -Because 'the selected distro needs a native ACP server on PATH or ITE2E_ANTIGRAVITY_WSL_ACP_PATH'
-                return
-            }
-        } else {
-            $native = Invoke-Native -FilePath 'wsl.exe' -Arguments @(
-                '-d', $distro, '--exec', 'readlink', '-f', '--', $configuredServer
-            ) -TimeoutSec 30
-            $native.ExitCode | Should -Be 0 -Because 'the explicitly selected managed installation must resolve'
-        }
-        $server = $native.StdOut.Trim()
-        $server | Should -Match '^/' -Because 'the native server must resolve to an absolute Linux path'
-        $companion = $server.Substring(0, $server.LastIndexOf('/')) + '/localharness_external'
-        foreach ($binary in @($server, $companion)) {
+        $native = Invoke-Native -FilePath 'wsl.exe' -Arguments @(
+            '-d', $distro, '--exec', 'bash', '--noprofile', '--norc', '-c',
+            "bash -lc 'exec 1>&3 3>&-; type -aP agy antigravity || true' 3>&1 >/dev/null"
+        ) -TimeoutSec 30
+        $native.ExitCode | Should -Be 0 -Because 'the selected Linux distro must be reachable'
+        $installed = $false
+        foreach ($candidate in ($native.StdOut -split '\r?\n' | Where-Object { $_ -match '^/' })) {
             $resolved = Invoke-Native -FilePath 'wsl.exe' -Arguments @(
-                '-d', $distro, '--exec', 'readlink', '-f', '--', $binary
+                '-d', $distro, '--exec', 'readlink', '-f', '--', $candidate
             ) -TimeoutSec 30
             $resolved.ExitCode | Should -Be 0
             $path = $resolved.StdOut.Trim()
-            $path | Should -Match '^/'
-            $path | Should -Not -Match '^/mnt/' -Because 'Windows interop cannot substitute for either native ACP executable'
-            foreach ($check in @('-f', '-x')) {
-                $file = Invoke-Native -FilePath 'wsl.exe' -Arguments @(
-                    '-d', $distro, '--exec', 'test', $check, $path
-                ) -TimeoutSec 30
-                $file.ExitCode | Should -Be 0 -Because 'both the server and companion must be executable Linux files'
+            $executable = Invoke-Native -FilePath 'wsl.exe' -Arguments @(
+                '-d', $distro, '--exec', 'test', '-f', $path, '-a', '-x', $path
+            ) -TimeoutSec 30
+            if ($executable.ExitCode -ne 0) {
+                continue
+            }
+            $mount = Invoke-Native -FilePath 'wsl.exe' -Arguments @(
+                '-d', $distro, '--exec', 'findmnt', '-n', '-o', 'FSTYPE', '-T', $path
+            ) -TimeoutSec 30
+            $mount.ExitCode | Should -Be 0
+            if ($mount.StdOut.Trim() -notin @('9p', 'drvfs')) {
+                $installed = $true
+                break
             }
         }
         $probe = Invoke-Native -FilePath $script:wta -Arguments @(
@@ -82,7 +76,7 @@ Describe 'Feature Antigravity provider discovery' -Tag 'Feature', 'Antigravity' 
         $probe.ExitCode | Should -Be 0
         $snapshot = $probe.StdOut | ConvertFrom-Json -Depth 20
         $snapshot.wsl_distro | Should -BeExactly $distro
-        @($snapshot.agents | ForEach-Object { $_.id }) |
-            Should -Contain 'antigravity' -Because 'native ACP discovery must not look for a program named after the provider ID'
+        ($snapshot.agents.id -ccontains 'antigravity') |
+            Should -Be $installed -Because 'only an installed native Linux CLI should make Antigravity selectable'
     }
 }

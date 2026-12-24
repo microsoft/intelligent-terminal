@@ -172,6 +172,102 @@ pub(crate) fn resolve_delegate_runtime_with_provider(
     Ok(runtime)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WslDelegateResolution {
+    NotApplicable,
+    Installed,
+    MissingAlias,
+}
+
+/// Resolve an adapter-owned PATH alias without changing the caller's launch policy.
+pub(crate) async fn resolve_delegate_runtime_for_source(
+    runtime: &mut DelegateAgentRuntime,
+    source: &crate::agent_source::AgentSource,
+) -> Result<WslDelegateResolution> {
+    let crate::agent_source::AgentSource::Wsl { distro } = source else {
+        return Ok(WslDelegateResolution::NotApplicable);
+    };
+    let Some(provider) = crate::agent_lifecycle::providers::lookup_exact(&runtime.id) else {
+        return Ok(WslDelegateResolution::NotApplicable);
+    };
+    let mut tokens = split_windows_commandline(&runtime.commandline);
+    if !tokens
+        .first()
+        .is_some_and(|program| provider.is_wsl_delegate_alias(program))
+    {
+        return Ok(WslDelegateResolution::NotApplicable);
+    }
+
+    #[cfg(test)]
+    let mock = TEST_WSL_DELEGATE_EXECUTABLE.with(|mock| mock.borrow().clone());
+    #[cfg(test)]
+    if let Some((started, ready)) = TEST_WSL_DELEGATE_PAUSE.with(|pause| pause.borrow().clone()) {
+        started.notify_one();
+        ready.notified().await;
+    }
+    #[cfg(test)]
+    let executable = if let Some(executable) = mock {
+        executable
+    } else {
+        provider.find_wsl_cli(distro).await?
+    };
+    #[cfg(not(test))]
+    let executable = provider.find_wsl_cli(distro).await?;
+    let Some(executable) = executable else {
+        return Ok(WslDelegateResolution::MissingAlias);
+    };
+    tokens[0] = executable;
+    let args: Vec<&str> = tokens.iter().map(String::as_str).collect();
+    runtime.commandline = join_windows_commandline(&args);
+    Ok(WslDelegateResolution::Installed)
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_WSL_DELEGATE_EXECUTABLE: std::cell::RefCell<Option<Option<String>>> = const { std::cell::RefCell::new(None) };
+    static TEST_WSL_DELEGATE_PAUSE: std::cell::RefCell<Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn pause_wsl_delegate_lookup(
+    started: std::sync::Arc<tokio::sync::Notify>,
+    ready: std::sync::Arc<tokio::sync::Notify>,
+) -> impl Drop + use<> {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TEST_WSL_DELEGATE_PAUSE.with(|pause| pause.replace(None));
+        }
+    }
+    TEST_WSL_DELEGATE_PAUSE.with(|pause| pause.replace(Some((started, ready))));
+    Reset
+}
+
+#[cfg(test)]
+pub(crate) fn mock_wsl_delegate_executable(path: Option<&str>) -> impl Drop + use<> {
+    struct Reset(Option<Option<String>>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TEST_WSL_DELEGATE_EXECUTABLE.with(|mock| mock.replace(self.0.take()));
+        }
+    }
+    Reset(TEST_WSL_DELEGATE_EXECUTABLE.with(|mock| mock.replace(Some(path.map(str::to_owned)))))
+}
+
+fn wsl_delegate_profile(runtime: &DelegateAgentRuntime) -> &'static agent_registry::AgentProfile {
+    let configured = agent_registry::lookup_profile_by_id(&runtime.id);
+    if crate::agent_lifecycle::providers::lookup_exact(configured.id)
+        .is_some_and(|provider| provider.is_wsl_delegate_alias(configured.cli_executable))
+    {
+        // A provider-owned lookup can canonicalize a symlink to a different
+        // basename. Its CLI grammar still belongs to the configured provider.
+        return configured;
+    }
+    agent_registry::lookup_profile_by_id(agent_registry::resolve_agent_id_from_cmd(
+        &runtime.commandline,
+    ))
+}
+
 /// Derive a (id, display_name) pair from a delegate agent commandline.
 fn derive_agent_identity(commandline: &str) -> (String, String) {
     let profile = agent_registry::lookup_profile_by_id(agent_registry::resolve_agent_id_from_cmd(
@@ -932,6 +1028,7 @@ pub(crate) fn with_windows_delegate_cwd(commandline: &str, cwd: &str) -> Result<
     let executable = split_windows_commandline(commandline)
         .into_iter()
         .next()
+        .filter(|program| !program.is_empty())
         .ok_or_else(|| anyhow!("delegate command has no executable"))?;
     let quoted = quote_windows_commandline_arg(&executable);
     let always_quoted = format!("\"{executable}\"");
@@ -961,18 +1058,25 @@ pub(crate) fn with_windows_delegate_cwd(commandline: &str, cwd: &str) -> Result<
     ))
 }
 
+fn delegate_command_tokens(commandline: &str) -> Result<Vec<String>> {
+    let commandline = commandline.trim();
+    if commandline.is_empty() {
+        bail!("delegate agent runtime commandline is empty");
+    }
+    let tokens = split_windows_commandline(commandline);
+    if tokens.first().is_none_or(String::is_empty) {
+        bail!("delegate agent runtime commandline has no executable");
+    }
+    Ok(tokens)
+}
+
 fn build_delegate_launch_commandline(
     runtime: &DelegateAgentRuntime,
     input: Option<&str>,
     session_id: Option<&str>,
 ) -> Result<String> {
     let commandline = runtime.commandline.trim();
-    if commandline.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
-    if split_windows_commandline(commandline).is_empty() {
-        bail!("delegate agent runtime commandline has no executable");
-    }
+    delegate_command_tokens(commandline)?;
     // Resolve bare names (e.g. "claude" → "claude.exe") at launch time so we
     // always see the current PATH, not a stale snapshot from process startup.
     let resolved = resolve_commandline_executable(commandline);
@@ -1313,7 +1417,7 @@ fn resolve_commandline_executable(commandline: &str) -> String {
         return resolved;
     }
     let tokens = split_windows_commandline(commandline);
-    if let Some(first) = tokens.first() {
+    if let Some(first) = tokens.first().filter(|program| !program.is_empty()) {
         let resolved = agent_registry::resolve_bare_agent_name(first);
         if resolved != *first {
             let mut parts = vec![resolved];
@@ -1414,14 +1518,14 @@ fn resolve_delegate_runtime_commandline(
 
     // For non-ACP agents, derive the delegate command from the base executable name.
     let tokens = split_windows_commandline(agent_cmd?);
-    let command = tokens.first()?;
+    let command = tokens.first().filter(|program| !program.is_empty())?;
     Some(command.clone())
 }
 
 /// Returns true if the command needs a `cmd /c` wrapper to run via CreateProcess.
 /// .exe files and shells (cmd, powershell, pwsh) don't need wrapping.
 /// Bare names like "codex" need wrapping if they resolve to .cmd/.bat on PATH.
-fn needs_cmd_wrapper(command: &str) -> bool {
+pub(crate) fn needs_cmd_wrapper(command: &str) -> bool {
     let unquoted = command.trim_matches('"');
     let lower = unquoted.to_ascii_lowercase();
 
@@ -1462,25 +1566,45 @@ fn needs_cmd_wrapper(command: &str) -> bool {
     true
 }
 
+/// Decode the argument format used by `join_windows_commandline`, not shell syntax.
 pub fn split_windows_commandline(commandline: &str) -> Vec<String> {
     let mut args = Vec::new();
-    let mut current = String::new();
-    let mut in_quotes = false;
+    let mut chars = commandline.chars().peekable();
 
-    for ch in commandline.chars() {
-        match ch {
-            '"' => in_quotes = !in_quotes,
-            ch if ch.is_whitespace() && !in_quotes => {
-                if !current.is_empty() {
-                    args.push(std::mem::take(&mut current));
-                }
-            }
-            _ => current.push(ch),
+    while let Some(&next) = chars.peek() {
+        if next.is_whitespace() {
+            chars.next();
+            continue;
         }
-    }
 
-    if !current.is_empty() {
-        args.push(current);
+        // Even the first token uses argument rules: it may be a Linux path
+        // containing literal quotes, rather than a Windows executable name.
+        let mut arg = String::new();
+        let mut in_quotes = false;
+        while let Some(ch) = chars.next() {
+            match ch {
+                ch if ch.is_whitespace() && !in_quotes => break,
+                '\\' => {
+                    let mut count = 1;
+                    while chars.next_if_eq(&'\\').is_some() {
+                        count += 1;
+                    }
+                    if chars.peek() == Some(&'"') {
+                        arg.extend(std::iter::repeat_n('\\', count / 2));
+                        if count % 2 == 1 {
+                            chars.next();
+                            arg.push('"');
+                        }
+                    } else {
+                        arg.extend(std::iter::repeat_n('\\', count));
+                    }
+                }
+                '"' if in_quotes && chars.next_if_eq(&'"').is_some() => arg.push('"'),
+                '"' => in_quotes = !in_quotes,
+                _ => arg.push(ch),
+            }
+        }
+        args.push(arg);
     }
 
     args
@@ -1541,10 +1665,7 @@ fn build_delegate_startup_prompt_commandline(
     input: &str,
     use_cmd: bool,
 ) -> Result<String> {
-    let tokens = split_windows_commandline(commandline);
-    if tokens.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
+    let tokens = delegate_command_tokens(commandline)?;
 
     let mut args = Vec::with_capacity(tokens.len() + 2);
     args.extend(tokens.iter().map(String::as_str));
@@ -1636,22 +1757,13 @@ pub(crate) fn build_wsl_delegate_commandline(
     session_id: Option<&str>,
 ) -> Result<String> {
     let agent_cmd = runtime.commandline.trim();
-    if agent_cmd.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
-    let profile =
-        agent_registry::lookup_profile_by_id(agent_registry::resolve_agent_id_from_cmd(agent_cmd));
+    let tokens = delegate_command_tokens(agent_cmd)?;
+    let profile = wsl_delegate_profile(runtime);
     ensure_delegate_supported(profile)?;
 
     // Agent invocation: the CLI tokens plus model / session-id flags, each
     // single-quoted for the inner bash.
-    let mut parts: Vec<String> = split_windows_commandline(agent_cmd)
-        .into_iter()
-        .map(|token| sh_quote(&token))
-        .collect();
-    if parts.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
+    let mut parts: Vec<String> = tokens.iter().map(|token| sh_quote(token)).collect();
     if let Some(ref model) = runtime.model {
         if let Some(flag) = profile.model_flags.first() {
             parts.push(sh_quote(flag));
@@ -1690,7 +1802,7 @@ pub(crate) fn build_wsl_delegate_commandline(
         None => format!("exec {agent_invocation}"),
     };
 
-    Ok(escape_for_intermediate_shell(&bash_command))
+    Ok(transport_wsl_bash_command(&bash_command))
 }
 
 fn normalize_delegate_resume_alias(
@@ -1718,9 +1830,7 @@ pub(crate) fn build_delegate_resume_commandline(
     session_id: &str,
 ) -> Result<String> {
     let commandline = runtime.commandline.trim();
-    if commandline.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
+    delegate_command_tokens(commandline)?;
     let profile = agent_registry::lookup_profile_by_id(agent_registry::resolve_agent_id_from_cmd(
         commandline,
     ));
@@ -1731,10 +1841,8 @@ pub(crate) fn build_delegate_resume_commandline(
     let resolved =
         resolve_commandline_executable(&normalize_delegate_resume_alias(commandline, profile));
     if needs_shell_launch(&resolved) {
-        let mut tokens = split_windows_commandline(&resolved);
-        let executable = tokens
-            .first()
-            .ok_or_else(|| anyhow!("delegate agent runtime commandline has no executable"))?;
+        let mut tokens = delegate_command_tokens(&resolved)?;
+        let executable = &tokens[0];
         let path = std::path::Path::new(executable);
         let shim = if path.is_file() {
             Some(path.to_path_buf())
@@ -1798,30 +1906,52 @@ pub(crate) fn build_wsl_delegate_resume_commandline(
     session_id: &str,
 ) -> Result<String> {
     let agent_cmd = runtime.commandline.trim();
-    if agent_cmd.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
-    let profile =
-        agent_registry::lookup_profile_by_id(agent_registry::resolve_agent_id_from_cmd(agent_cmd));
+    let profile = wsl_delegate_profile(runtime);
+    let commandline = normalize_delegate_resume_alias(agent_cmd, profile);
+    let tokens = delegate_command_tokens(&commandline)?;
     ensure_delegate_supported(profile)?;
     if profile.resume_flag.is_empty() {
         bail!("delegate agent does not support resume");
     }
 
-    let commandline = normalize_delegate_resume_alias(agent_cmd, profile);
-    let mut parts: Vec<String> = split_windows_commandline(&commandline)
-        .into_iter()
-        .map(|token| sh_quote(&token))
-        .collect();
-    if parts.is_empty() {
-        bail!("delegate agent runtime commandline is empty");
-    }
+    let mut parts: Vec<String> = tokens.iter().map(|token| sh_quote(token)).collect();
     parts.push(sh_quote(profile.resume_flag));
     parts.push(sh_quote(session_id));
-    Ok(escape_for_intermediate_shell(&format!(
+    Ok(transport_wsl_bash_command(&format!(
         "exec {}",
         parts.join(" ")
     )))
+}
+
+fn transport_wsl_bash_command(command: &str) -> String {
+    if command.contains('%') {
+        // ConPTY expands Windows environment strings before WSL receives
+        // the command, even inside quotes. Decode the already-quoted Bash
+        // script only after crossing that boundary.
+        let payload = crate::osc52::base64_encode(command.as_bytes());
+        escape_for_intermediate_shell(&format!(
+            "wta_script=$(base64 -d <<< '{payload}') && eval \"$wta_script\""
+        ))
+    } else {
+        escape_for_intermediate_shell(command)
+    }
+}
+
+pub(crate) fn build_wsl_delegate_resume_launch(
+    runtime: &DelegateAgentRuntime,
+    session_id: &str,
+    distro: &str,
+    cwd: Option<&str>,
+) -> Result<String> {
+    let command = build_wsl_delegate_resume_commandline(runtime, session_id)?;
+    let cwd_arg = cwd
+        .map(|cwd| format!(" --cd {}", quote_windows_commandline_arg(cwd)))
+        .unwrap_or_default();
+    Ok(format!(
+        "wsl.exe -d {}{cwd_arg} -- bash -lc {}",
+        quote_windows_commandline_arg(distro),
+        quote_windows_commandline_arg(&command),
+    ))
 }
 
 /// Escape a bash command so it survives the single round of double-quote-context
@@ -2165,6 +2295,26 @@ mod tests {
     use std::os::windows::process::CommandExt;
     use std::sync::{Arc, Mutex};
     use tokio::sync::mpsc;
+
+    #[test]
+    fn windows_commandline_decodes_quotes_without_interpreting_shell_operators() {
+        assert_eq!(
+            super::split_windows_commandline(
+                r#"  agent "" a\\\"b "C:\Program Files\\" raw\path "two ""quotes""" & | "" "#,
+            ),
+            [
+                "agent",
+                "",
+                r#"a\"b"#,
+                r"C:\Program Files\",
+                r"raw\path",
+                r#"two "quotes""#,
+                "&",
+                "|",
+                "",
+            ]
+        );
+    }
 
     #[test]
     fn shell_command_input_has_stable_typed_reasons_and_precedence() {
@@ -4051,17 +4201,123 @@ mod tests {
         );
     }
 
-    #[test]
-    fn delegate_launch_rejects_commandline_without_executable() {
-        let mut runtime = base64_runtime("opencode");
-        runtime.commandline = "\"\"".to_string();
+    #[tokio::test(flavor = "current_thread")]
+    async fn wsl_delegate_resolution_shares_the_native_executable_with_resume() {
+        use super::{
+            mock_wsl_delegate_executable, resolve_delegate_runtime_for_source,
+            WslDelegateResolution::{Installed, MissingAlias, NotApplicable},
+        };
+        use crate::agent_source::AgentSource;
 
-        let error = build_delegate_launch_commandline(&runtime, Some("hi"), None)
-            .expect_err("quote-only commandline should be rejected");
-        assert!(
-            error.to_string().contains("has no executable"),
-            "unexpected error: {error:#}"
+        let distro = "Ubuntu";
+        let source = AgentSource::Wsl {
+            distro: distro.into(),
+        };
+        let executable = "/home/u/Agent Tools/antigravity-cli";
+        let _lookup = mock_wsl_delegate_executable(Some(executable));
+        let mut runtime =
+            default_delegate_agent_runtimes(Some("antigravity --model cli-model"), None, None)
+                .remove(0);
+        assert_eq!(
+            resolve_delegate_runtime_for_source(&mut runtime, &AgentSource::Host).await.unwrap(),
+            NotApplicable
         );
+        {
+            let _missing = mock_wsl_delegate_executable(None);
+            let original_command = runtime.commandline.clone();
+            assert_eq!(
+                resolve_delegate_runtime_for_source(&mut runtime, &source).await.unwrap(),
+                MissingAlias
+            );
+            assert_eq!(runtime.commandline, original_command);
+        }
+        assert_eq!(
+            resolve_delegate_runtime_for_source(&mut runtime, &source).await.unwrap(),
+            Installed
+        );
+        assert_eq!(
+            build_wsl_delegate_commandline(&runtime, None, None).unwrap(),
+            format!("exec '{executable}' '--model' 'cli-model'")
+        );
+        assert_eq!(
+            build_wsl_delegate_resume_commandline(&runtime, "history-id").unwrap(),
+            format!("exec '{executable}' '--model' 'cli-model' '--conversation' 'history-id'")
+        );
+
+        let mut custom = super::resolve_delegate_runtime_with_provider(
+            Some("agy"),
+            None,
+            None,
+            Some("custom:local-antigravity"),
+        )
+        .unwrap();
+        assert_eq!(resolve_delegate_runtime_for_source(&mut custom, &source).await.unwrap(), NotApplicable);
+        assert_eq!(custom.commandline, "agy");
+        let mut explicit =
+            default_delegate_agent_runtimes(Some("/opt/agy/bin/antigravity acp"), None, None)
+                .remove(0);
+        assert_eq!(resolve_delegate_runtime_for_source(&mut explicit, &source).await.unwrap(), NotApplicable);
+        assert_eq!(explicit.commandline, "/opt/agy/bin/antigravity");
+        let mut other = default_delegate_agent_runtimes(Some("claude"), None, None).remove(0);
+        assert_eq!(resolve_delegate_runtime_for_source(&mut other, &source).await.unwrap(), NotApplicable);
+        assert_eq!(other.commandline, "claude");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn wsl_delegate_and_resume_transport_literal_windows_environment_syntax() {
+        use super::{mock_wsl_delegate_executable, resolve_delegate_runtime_for_source};
+        use crate::agent_source::AgentSource;
+
+        let executable = "/home/u/Agent %USERNAME%'s Tools/antigravity";
+        let _lookup = mock_wsl_delegate_executable(Some(executable));
+        let source = AgentSource::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        let mut runtime =
+            default_delegate_agent_runtimes(Some("antigravity"), None, None).remove(0);
+        assert_eq!(
+            resolve_delegate_runtime_for_source(&mut runtime, &source).await.unwrap(),
+            super::WslDelegateResolution::Installed
+        );
+        let invocation = r"exec '/home/u/Agent %USERNAME%'\''s Tools/antigravity'";
+        let launch = build_wsl_delegate_commandline(&runtime, None, None).unwrap();
+        let resume =
+            super::build_wsl_delegate_resume_launch(&runtime, "history-id", "Ubuntu", None)
+                .unwrap();
+        for (command, script) in [
+            (launch, invocation.to_string()),
+            (
+                resume,
+                format!("{invocation} '--conversation' 'history-id'"),
+            ),
+        ] {
+            assert!(!command.contains('%'), "{command}");
+            let payload = crate::osc52::base64_encode(script.as_bytes());
+            assert!(command.contains(&payload), "{command}");
+        }
+    }
+
+    #[test]
+    fn windows_commandline_delegate_launch_rejects_commandline_without_executable() {
+        let mut runtime = base64_runtime("opencode");
+        for commandline in [r#""""#, r#""" copilot.exe --label """#] {
+            runtime.commandline = commandline.to_string();
+            for result in [
+                build_delegate_launch_commandline(&runtime, Some("hi"), None),
+                build_delegate_launch_commandline(&runtime, None, None),
+                super::with_windows_delegate_cwd(commandline, r"C:\workspace"),
+                build_delegate_resume_commandline(&runtime, "session"),
+                build_wsl_delegate_commandline(&runtime, Some("hi"), None),
+                build_wsl_delegate_resume_commandline(&runtime, "session"),
+            ] {
+                let error = result.expect_err("an empty first token is not an executable");
+                assert!(
+                    error.to_string().contains("has no executable"),
+                    "{commandline:?}: {error:#}"
+                );
+            }
+            assert!(!super::delegate_command_launchable(commandline));
+        }
     }
 
     #[test]
@@ -4208,6 +4464,27 @@ mod tests {
                 super::quote_windows_commandline_arg(sid)
             )
         );
+    }
+
+    #[test]
+    fn wsl_antigravity_resume_quotes_cwd_without_an_outer_command_shell() {
+        let runtime = default_delegate_agent_runtimes(Some("antigravity"), None, None).remove(0);
+        for (cwd, argument) in [
+            ("/home/u/%CD%", "/home/u/%CD%"),
+            (
+                "/home/u/project with spaces",
+                r#""/home/u/project with spaces""#,
+            ),
+            (r#"/home/u/a"b\"#, r#""/home/u/a\"b\\""#),
+        ] {
+            assert_eq!(
+                super::build_wsl_delegate_resume_launch(&runtime, "history-id", "Ubuntu", Some(cwd))
+                    .unwrap(),
+                format!(
+                    "wsl.exe -d Ubuntu --cd {argument} -- bash -lc \"exec 'agy' '--conversation' 'history-id'\""
+                )
+            );
+        }
     }
 
     #[test]

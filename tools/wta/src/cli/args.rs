@@ -444,19 +444,6 @@ pub(crate) enum Command {
         #[command(subcommand)]
         action: SessionsAction,
     },
-    /// Prepare a built-in agent's separately distributed ACP dependency.
-    /// Existing complete user installations are preserved without an update.
-    InstallAcp {
-        /// Built-in agent whose separate ACP dependency should be prepared.
-        #[arg(long)]
-        agent_id: String,
-        /// Install only in this explicitly selected distro's default-user source.
-        #[arg(long)]
-        wsl_distro: Option<String>,
-        /// Explicit user retry after a previous startup check failed.
-        #[arg(long)]
-        retry_startup: bool,
-    },
     /// Prepare the selected ACP dependency and verify one initialize round trip.
     VerifyAcp {
         #[arg(long)]
@@ -485,11 +472,14 @@ pub(crate) enum Command {
         /// Authoritative built-in/custom identity supplied by the Settings caller.
         #[arg(long)]
         agent_id: Option<String>,
+        /// The command line was generated for a built-in selection, not supplied as literal argv.
+        #[arg(long, requires = "agent_id", hide = true)]
+        builtin_command: bool,
         /// Explicitly retry this target after its previous startup attempt finishes.
         #[arg(long)]
         retry_startup: bool,
     },
-    /// List built-in ACP agents installed inside one WSL distro.
+    /// List installed built-in ACP agents inside one WSL distro.
     /// Used by the per-profile Settings picker.
     #[command(hide = true)]
     ProbeAgentSources {

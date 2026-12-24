@@ -134,19 +134,16 @@ the others are **bring-your-own** — install the CLI yourself
 
 Intelligent Terminal talks to all six through the
 [**Agent Client Protocol (ACP)**](https://agentclientprotocol.com/get-started/agents).
-**Copilot**, **Gemini**, and **OpenCode** speak ACP natively, so no extra layer is
+**Copilot**, **Gemini**, **OpenCode**, and **Antigravity** speak ACP natively, so no extra layer is
 required. **Claude Code** and **OpenAI Codex** do not speak ACP directly
 — Intelligent Terminal launches them through an `npx` wrapper that is
-fetched on demand at run time, so its only prerequisite is Node.js.
-Antigravity ships a separate native ACP server. When its ordinary `agy` CLI is
-detected, Intelligent Terminal prepares the ACP dependency before using it.
-Neither executable requires Node.js or a user-installed Python runtime.
+fetched on demand at run time. Install their official CLI and Node.js first.
+Antigravity ACP does not require Node.js or a user-installed Python runtime.
 
 For agents running in WSL, Intelligent Terminal's separate terminal-control MCP
 relay requires a native Python 3 interpreter in the selected Linux user's login
 environment. A system or user-local Python installation is supported; Windows
-Python interoperability does not substitute for it. Preparing Antigravity ACP
-does not install Python or change your shell profile.
+Python interoperability does not substitute for it.
 
 > [!NOTE]
 > **Bringing your own ACP agent.** Any CLI that speaks ACP can also be
@@ -324,42 +321,23 @@ Gemini speaks ACP natively, so no wrapper is required.
 
 ### Google Antigravity ACP (Windows and WSL)
 
-Antigravity's ACP server is distributed separately from the interactive `agy` CLI.
-With `agy` installed, Intelligent Terminal automatically downloads and prepares
-a supported, pinned ACP archive when the server is needed. This includes agent
-pane connections and Settings model discovery. Background sidebar discovery does
-not automatically prepare or start Antigravity, even if a CLI shim or cached ACP
-installation is detected. Read-only availability checks do not download software.
-Settings displays preparation/check progress and a retry action when setup
-fails; the terminal remains usable. Installation is followed by one startup
-check, reused from the first real connection where possible. If installation
-succeeds but ACP cannot initialize, the error is shown without hiding or
-disabling the agent. You can still select it and retry from the agent pane.
-Automatic startup is limited to three attempts per launch target, and failed
-attempts release their owned process trees before replacement.
+Install the [official Google Antigravity CLI](https://antigravity.google/docs/cli/install)
+in Windows or in the WSL distro where you want to use it. Intelligent Terminal
+runs that installation in ACP mode. It does not download, maintain, or pin a
+private copy. Background sidebar discovery does not start Antigravity.
 
-The managed installation validates the archive checksum, expected companion
-files and Windows publisher signatures. It does not replace a complete existing
-ACP installation, install the ordinary CLI, sign in, or change the user's PATH.
-For WSL, installation is confined to the selected distro's default-user source.
-Policy-blocked agents are not automatically prepared.
+Terminal adds `--process-per-session` only when
+the installed CLI advertises it in ACP help. Older CLIs that advertise `acp` without
+the flag use plain `acp`; update an installed CLI that does not advertise ACP.
 
-You can also install ACP manually: download the platform-specific `antigravity-acp` archive from the
-[official ACP Registry](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json).
-The integration uses the standalone server's stdio protocol; do not substitute
-`agy`, `agy -p`, or an invented `agy --acp` invocation.
+| Execution source | Native ACP command |
+| --- | --- |
+| Windows | `agy.exe acp` (plus `--process-per-session` when supported) |
+| WSL Linux | `agy acp` (or `antigravity acp` under the archive's original name), plus `--process-per-session` when supported |
 
-| Execution source | Files to keep together | Native ACP command |
-| --- | --- | --- |
-| Windows | `agy_acp_server.exe`, `localharness_external.exe` | `agy_acp_server.exe` |
-| WSL Linux | `agy_acp_server.par`, `localharness_external` | `agy_acp_server.par --uid=` |
-
-Extract the complete archive and add its directory to the selected source's `PATH`.
-On Linux, make both files executable. Preserve the empty `--uid=` argument.
-Discovery requires the matching companion beside the resolved server. An incomplete
-installation earlier on `PATH` is not bypassed in favor of a later complete one.
-Install the Linux archive inside the intended distro; a Windows executable exposed
-through WSL interop is not a Linux ACP installation.
+Install the Linux CLI inside the intended distro; a Windows executable exposed through
+WSL interop is not a native Linux ACP installation. The distro needs `findmnt` from
+`util-linux` so Terminal can verify the executable is on a native Linux filesystem.
 
 For a Windows agent pane, select **Google Antigravity** in agent settings. For WSL,
 open that distro's profile settings and select its Antigravity backend. Authentication
@@ -388,9 +366,8 @@ find them. Check that user's `bash -lc` PATH and profile syntax rather than
 switching to root or entering an ACP path as a custom agent. After correcting the
 environment, reopen the profile settings so discovery runs again.
 
-Signing in to the independent interactive `agy` CLI does not select an ACP
-authentication method. Do not run an invented `agy --acp` or manually submit
-JSON-RPC to complete normal product onboarding.
+Signing in to interactive `agy` does not select an ACP authentication method.
+Use the agent pane's sign-in flow for normal product onboarding.
 
 Model selection and native permission modes use the options advertised by the
 connected ACP session. Intelligent Terminal's shared BYOK configuration is not
@@ -398,18 +375,15 @@ supported for Antigravity; provider-specific API-key authentication offered by A
 is a separate capability. Usage displays only standard ACP fields when reported,
 not inferred quota or subscription balances.
 
-Install and authenticate the separate [official `agy` CLI](https://antigravity.google/docs/cli/install)
+Install and authenticate the [official `agy` CLI](https://antigravity.google/docs/cli/install)
 for interactive delegation and shell-session tracking. Delegation uses
 `agy -i "<prompt>"` and remains interactive after the initial response. Known CLI
 sessions resume with `agy --conversation "<id>"`; a configured delegate model uses
 the CLI's `--model` option, never an ACP server flag.
 
-The CLI and ACP server have separate default conversation stores. The ACP server's
-`session/list` does not expose CLI history, including when tested in an isolated
-process pointed at the CLI home. Cold-start discovery of earlier CLI history is
-therefore not available; hooks track live CLI sessions, and known-session/saved-layout
-resume remains source-aware. Do not copy credentials or globally change provider
-homes to make the stores appear interchangeable.
+Intelligent Terminal does not treat the ACP session list as interactive CLI history.
+Hooks track live CLI sessions, and known-session/saved-layout resume remains
+source-aware. Do not copy credentials or globally change provider homes.
 Picker resume follows the CLI's model selection behavior rather than reapplying a
 one-off delegate model override. WSL backends currently identify a distro and use
 its default user; an independent per-session Linux user is not part of the source

@@ -194,46 +194,14 @@ pub(crate) async fn run_activate(
         history_key: Some(history_key),
     };
 
-    let local = tokio::task::LocalSet::new();
-    let response = local
-        .run_until(async move {
-            let pipe = connect_master_pipe(&master).await?;
-            let (read_half, write_half) = tokio::io::split(pipe);
-            let outgoing = write_half.compat_write();
-            let incoming = read_half.compat();
-            let (conn, handle_io) = crate::protocol::acp::conn::spawn_client(
-                acp::Client.builder().name("wta-sidebar-history"),
-                crate::protocol::acp::conn::byte_streams(outgoing, incoming),
-            );
-            let io_task = tokio::task::spawn_local(async move {
-                let _ = handle_io.await;
-            });
-            let result = async {
-                conn.initialize(control_initialize_request(
-                    "wta-sidebar-history",
-                    "Windows Terminal Sidebar History",
-                ))
-                .await
-                .context("initialize wta-master activation client")?;
-                let request = crate::session_registry::build_session_activate_request(
-                    identity,
-                    window_id,
-                    activation_id,
-                    status_only,
-                );
-                let raw = conn
-                    .ext_method(request)
-                    .await
-                    .map_err(|error| anyhow::anyhow!("session activation failed: {error}"))?;
-                crate::session_registry::parse_session_activate_response(&raw.0)
-                    .context("parse session activation response")
-            }
-            .await;
-            drop(conn);
-            io_task.abort();
-            let _ = io_task.await;
-            result
-        })
+    let response = tokio::task::LocalSet::new()
+        .run_until(request_activation(
+            &master,
+            identity,
+            window_id,
+            activation_id,
+            status_only,
+        ))
         .await?;
 
     if json_mode {
@@ -249,6 +217,49 @@ pub(crate) async fn run_activate(
         );
     }
     Ok(())
+}
+
+pub(crate) async fn request_activation(
+    master: &str,
+    identity: crate::session_registry::SessionIdentity,
+    window_id: u64,
+    activation_id: String,
+    status_only: bool,
+) -> Result<crate::session_registry::SessionActivateResponse> {
+    let pipe = connect_master_pipe(master).await?;
+    let (read_half, write_half) = tokio::io::split(pipe);
+    let (conn, handle_io) = crate::protocol::acp::conn::spawn_client(
+        acp::Client.builder().name("wta-sidebar-history"),
+        crate::protocol::acp::conn::byte_streams(write_half.compat_write(), read_half.compat()),
+    );
+    let io_task = tokio::task::spawn_local(async move {
+        let _ = handle_io.await;
+    });
+    let result = async {
+        conn.initialize(control_initialize_request(
+            "wta-sidebar-history",
+            "Windows Terminal Sidebar History",
+        ))
+        .await
+        .context("initialize wta-master activation client")?;
+        let request = crate::session_registry::build_session_activate_request(
+            identity,
+            window_id,
+            activation_id,
+            status_only,
+        );
+        let raw = conn
+            .ext_method(request)
+            .await
+            .map_err(|error| anyhow::anyhow!("session activation failed: {error}"))?;
+        crate::session_registry::parse_session_activate_response(&raw.0)
+            .context("parse session activation response")
+    }
+    .await;
+    drop(conn);
+    io_task.abort();
+    let _ = io_task.await;
+    result
 }
 
 /// Best-effort: register a WTA-launched CLI session with `wta-master` as a

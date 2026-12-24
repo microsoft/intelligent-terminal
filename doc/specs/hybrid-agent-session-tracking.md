@@ -245,6 +245,19 @@ The external native profile request still receives the provider's unchanged raw 
 Qualified hook binding wins over a late receipt or failure; legacy resume events
 without qualification are rejected when the raw ID names multiple registry rows.
 
+For Antigravity WSL CLI history, the helper and sidebar send the same qualified
+activation to the master. The master validates the distro and cwd, reserves the
+selected row before checking compatibility and resolving the installed CLI,
+and rechecks the row before
+asking Terminal to create a tab in the exact window. The launch receipt never
+binds a pane; only a matching session hook establishes liveness and settles the
+reservation while the pane stays open. Definite rejections allow retry without
+changing the row. The acknowledged Terminal content ID is used only to settle
+the reservation after that Terminal instance reports disposal of the same content,
+including after a window move or connection restart. Missing acknowledgements,
+connection state changes, or disposal of different content do not permit retry.
+The installed-only lookup runs on explicit resume, not background discovery.
+
 The watcher design below describes registry tracking, not an authority to
 infer native pane identity when Sessions is OFF.
 
