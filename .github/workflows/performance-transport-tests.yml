@@ -1,0 +1,72 @@
+name: Performance review transport contracts
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/ghaw-pr-performance.md'
+      - '.github/workflows/ghaw-pr-performance.lock.yml'
+      - '.github/workflows/ghaw-pr-performance-controller.yml'
+      - '.github/workflows/ghaw-pr-performance/**'
+      - '.github/workflows/performance-transport-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  collect-summary:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.id == github.repository_id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Execute production summary collection
+        env:
+          PERFORMANCE_HOSTED_PHASE: collect
+          PERFORMANCE_HOSTED_OUTPUT: ${{ github.workspace }}/Generated Files/performance-hosted-handoff
+        run: node --test .github/workflows/ghaw-pr-performance/tests/hosted-handoff.test.mjs
+      - name: Upload unchanged fixture summary using the production artifact contract
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: performance-summary-1367-${{ github.sha }}
+          overwrite: true
+          path: |
+            Generated Files/performance-hosted-handoff/summary/.performance-summary.md
+            Generated Files/performance-hosted-handoff/summary/review-head.txt
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-report:
+    needs: collect-summary
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [success, failure]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Execute actual report download and publisher with local API sinks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PERFORMANCE_HOSTED_PHASE: publish
+          PERFORMANCE_HOSTED_SCENARIO: ${{ matrix.scenario }}
+          PERFORMANCE_HOSTED_OUTPUT: ${{ github.workspace }}/Generated Files/performance-hosted-report
+        run: node --test .github/workflows/ghaw-pr-performance/tests/hosted-handoff.test.mjs
+      - name: Retain report transport proof
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: performance-report-${{ github.run_id }}-${{ matrix.scenario }}
+          overwrite: true
+          path: Generated Files/performance-hosted-report/*-proof.json
+          if-no-files-found: error
+          retention-days: 7

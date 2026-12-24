@@ -16,7 +16,7 @@ jobs:
   performance-review:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.event.repository.id
     runs-on: ubuntu-latest
-    timeout-minutes: 220
+    timeout-minutes: 175
     concurrency:
       group: ghaw-pr-performance-review-${{ github.repository }}-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
       cancel-in-progress: true
@@ -84,7 +84,6 @@ jobs:
           applicable="$(node -e "const s=require(process.argv[1]);process.stdout.write(String(s.applicable))" "$RUNNER_TEMP/performance-scope/performance-scope.json")"
           echo "applicable=$applicable" >> "$GITHUB_OUTPUT"
           echo "comparison_base_sha=$comparison_base" >> "$GITHUB_OUTPUT"
-          node -e "const s=require(process.argv[1]);console.log('native_analysis='+s.nativeAnalysis.enabled)" "$RUNNER_TEMP/performance-scope/performance-scope.json" >> "$GITHUB_OUTPUT"
 
       - name: Plan incremental AI review
         id: plan
@@ -137,7 +136,6 @@ jobs:
           REVIEW_MODE: ${{ steps.plan.outputs.mode }}
           REVIEW_BASE_SHA: ${{ steps.plan.outputs.review_base_sha }}
           PRIOR_COMMENT_ID: ${{ steps.plan.outputs.prior_comment_id }}
-          NATIVE_ANALYSIS: ${{ steps.gate.outputs.native_analysis }}
         with:
           script: |
             const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: Number(process.env.PR_NUMBER) });
@@ -224,7 +222,7 @@ jobs:
             core.setOutput("run_id", String(run.id));
             core.setOutput("run_url", run.html_url ||
               `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${context.repo.owner}/${context.repo.repo}/actions/runs/${run.id}`);
-            const deadline = Date.now() + 195 * 60 * 1000;
+            const deadline = Date.now() + 150 * 60 * 1000;
             const phaseTimeoutMinutes = { activation: 5, conclusion: 3 };
             let completedReads = 0;
             const cancelWorker = async () => {
@@ -284,10 +282,9 @@ jobs:
                 }
                 const agentJob = jobs.find(job => job.name === "agent");
                 const skipping = process.env.REVIEW_MODE === "skip";
-                const nativeComplete = jobs.find(job => job.name === "native_analysis")?.conclusion ===
-                  (process.env.NATIVE_ANALYSIS === "true" ? "success" : "skipped");
-                const completed = nativeComplete && (skipping
-                  ? agentJob?.conclusion === "skipped" && jobs.find(job => job.name === "prepare")?.conclusion === "success"
+                const prepared = jobs.find(job => job.name === "prepare")?.conclusion === "success";
+                const completed = prepared && (skipping
+                  ? agentJob?.conclusion === "skipped"
                   : agentJob?.conclusion === "success" && agentJob.steps?.some(step =>
                     step.name === "Execute GitHub Copilot CLI" && step.conclusion === "success"));
                 if (!completed) {
@@ -296,17 +293,17 @@ jobs:
                     await new Promise(resolve => setTimeout(resolve, 2000));
                     continue;
                   }
-                  throw new Error(`Worker ${run.id} did not complete ${skipping ? "native checks for the planned AI skip" : "the agent execution step or required native checks"}.`);
+                  throw new Error(`Worker ${run.id} did not complete ${skipping ? "the planned AI skip" : "the agent execution step"} with successful preparation.`);
                 }
                 if (skipping) await core.summary.addRaw(
-                  '## Performance · Review\n\n**AI review skipped — no in-scope changes; prior verdict retained.**\n\nWorker preparation and applicable native checks completed.\n\n- AI Credits: **0**'
+                  '## Performance · Review\n\n**AI review skipped — no in-scope changes; prior verdict retained.**\n\nWorker preparation completed. No new analysis, build or tests.\n\n- AI Credits: **0**'
                 ).write();
                 return;
               }
               await new Promise(resolve => setTimeout(resolve, 15000));
             }
             await cancelWorker();
-            throw new Error(`${worker} run ${run.id} exceeded 195 minutes.`);
+            throw new Error(`${worker} run ${run.id} exceeded 150 minutes.`);
 
   publish-report:
     needs: performance-review
@@ -360,13 +357,13 @@ jobs:
                 return;
               }
               const conclusion = executed ? "success" : "failure";
-              const native = executed ? "AI review skipped — applicable native checks completed." :
-                "Checks incomplete — inspect the controller run and retry.";
+              const status = executed ? "AI review skipped — no in-scope changes. No new analysis, build or tests." :
+                "Skip incomplete — inspect the controller run and retry.";
               await github.rest.checks.create({
                 ...context.repo, name: "Performance review", head_sha: pr.head.sha,
                 status: "completed", conclusion, details_url: process.env.CONTROLLER_RUN_URL,
                 external_id: `${context.runId}-${runAttempt}`,
-                output: { title: "AI review skipped", summary: `${title}\n\n**${native}**\n\nPrior AI verdict retained. No new AI review.` }
+                output: { title: executed ? "AI review skipped" : "Skip incomplete", summary: `${title}\n\n**${status}**\n\nPrior AI verdict retained.` }
               });
               return;
             }
