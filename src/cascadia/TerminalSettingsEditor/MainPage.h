@@ -4,6 +4,7 @@
 #pragma once
 
 #include "MainPage.g.h"
+#include "ShellIntegrationSaveState.h"
 #include "Breadcrumb.g.h"
 #include "NavigateToPageArgs.g.h"
 #include "Utils.h"
@@ -92,6 +93,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         Model::CascadiaSettings _settingsSource;
         Model::CascadiaSettings _settingsClone;
+        ::Microsoft::Terminal::Settings::Editor::ShellIntegrationSaveState _shellIntegrationSaveState;
         bool _sessionsToggleEdited = false;
         bool _saveRetryPending = false;
 
