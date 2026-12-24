@@ -8979,30 +8979,19 @@ namespace winrt::TerminalApp::implementation
         return _ShowDialogHelper(L"LargePasteDialog");
     }
 
-    // Method Description:
-    // - Builds the flyout (dropdown) attached to the new tab button, and
-    //   attaches it to the button. Populates the flyout with one entry per
-    //   Profile, displaying the profile's name. Clicking each flyout item will
-    //   open a new tab with that profile.
-    //   Below the profiles are the static menu items: settings, command palette
-    void TerminalPage::_CreateNewTabFlyout()
+    // Both layouts share one flyout. Settings reload replaces it, so menu
+    // items and profile icons need only be created on its first opening.
+    void TerminalPage::_PopulateNewTabFlyout(const WUX::Controls::MenuFlyout& flyout)
     {
-        auto newTabFlyout = WUX::Controls::MenuFlyout{};
-        newTabFlyout.Placement(WUX::Controls::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);
-
-        // Create profile entries from the NewTabMenu configuration using a
-        // recursive helper function. This returns a std::vector of FlyoutItemBases,
-        // that we then add to our Flyout.
-        auto entries = ::Microsoft::Terminal::NewTabMenu::GroupDefaultProfiles(_settings.GlobalSettings().NewTabMenu());
-        auto items = _CreateNewTabFlyoutItems(entries);
-        for (const auto& item : items)
+        const auto menu = flyout.Items();
+        if (menu.Size() != 0)
         {
-            newTabFlyout.Items().Append(item);
+            return;
         }
 
-        // add menu separator
-        auto separatorItem = WUX::Controls::MenuFlyoutSeparator{};
-        newTabFlyout.Items().Append(separatorItem);
+        const auto entries = ::Microsoft::Terminal::NewTabMenu::GroupDefaultProfiles(_settings.GlobalSettings().NewTabMenu());
+        auto items = _CreateNewTabFlyoutItems(entries);
+        items.emplace_back(WUX::Controls::MenuFlyoutSeparator{});
 
         // add static items
         {
@@ -9019,7 +9008,7 @@ namespace winrt::TerminalApp::implementation
             settingsItem.Icon(ico);
 
             settingsItem.Click({ this, &TerminalPage::_SettingsButtonOnClick });
-            newTabFlyout.Items().Append(settingsItem);
+            items.emplace_back(settingsItem);
 
             auto actionMap = _settings.ActionMap();
             const auto settingsKeyChord{ actionMap.GetKeyBindingForAction(L"Terminal.OpenSettingsUI") };
@@ -9042,7 +9031,7 @@ namespace winrt::TerminalApp::implementation
             commandPaletteFlyout.Icon(commandPaletteIcon);
 
             commandPaletteFlyout.Click({ this, &TerminalPage::_CommandPaletteButtonOnClick });
-            newTabFlyout.Items().Append(commandPaletteFlyout);
+            items.emplace_back(commandPaletteFlyout);
 
             const auto commandPaletteKeyChord{ actionMap.GetKeyBindingForAction(L"Terminal.ToggleCommandPalette") };
             if (commandPaletteKeyChord)
@@ -9063,8 +9052,19 @@ namespace winrt::TerminalApp::implementation
             aboutFlyout.Icon(aboutIcon);
 
             aboutFlyout.Click({ this, &TerminalPage::_AboutButtonOnClick });
-            newTabFlyout.Items().Append(aboutFlyout);
+            items.emplace_back(aboutFlyout);
         }
+
+        for (const auto& item : items)
+        {
+            menu.Append(item);
+        }
+    }
+
+    void TerminalPage::_CreateNewTabFlyout()
+    {
+        auto newTabFlyout = WUX::Controls::MenuFlyout{};
+        newTabFlyout.Placement(WUX::Controls::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);
 
         // Before opening the fly-out set focus on the current tab
         // so no matter how fly-out is closed later on the focus will return to some tab.
@@ -9074,9 +9074,10 @@ namespace winrt::TerminalApp::implementation
         // Since the previous focus location might be discarded in the background,
         // e.g., the command palette will be dismissed by the menu,
         // and then closing the fly-out will move the focus to wrong location.
-        newTabFlyout.Opening([weakThis{ get_weak() }](auto&&, auto&&) {
+        newTabFlyout.Opening([weakThis{ get_weak() }](const IInspectable& sender, auto&&) {
             if (auto page{ weakThis.get() })
             {
+                page->_PopulateNewTabFlyout(sender.as<WUX::Controls::MenuFlyout>());
                 page->_FocusCurrentTab(true);
 
                 TraceLoggingWrite(

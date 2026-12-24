@@ -565,6 +565,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(SidebarRailHintsTrackBindings);
         TEST_METHOD(VerticalTabChromeBackgroundTracksTheme);
         TEST_METHOD(NewTabButtonSharesChromeBackdrop);
+        TEST_METHOD(NewTabFlyoutPopulatesOncePerSettingsSnapshot);
         TEST_METHOD(NewTabFlyoutAgentIconsAdaptToTheme);
         TEST_METHOD(SettingsProfileAgentIconAdaptsToTheme);
         TEST_METHOD(AgentProfileCommandlineCopies);
@@ -10851,6 +10852,35 @@ namespace TerminalAppLocalTests
             VERIFY_ARE_EQUAL(uint64_t{ 0 }, connection.RootProcessHandle());
             VERIFY_IS_TRUE(output.find(L"0x80070005") != std::wstring::npos);
             VERIFY_IS_TRUE(output.find(L"Managed native agent launch blocked by policy") != std::wstring::npos);
+        });
+    }
+
+    void TabTests::NewTabFlyoutPopulatesOncePerSettingsSnapshot()
+    {
+        auto page = _commonSetup();
+        const auto cleanup = wil::scope_exit([&]() { RunOnUIThread([&]() { page->ShutdownPanes(); page = nullptr; }); });
+        TestOnUIThread([&]() {
+            const auto menu = page->_horizontalNewTabButton.Flyout().as<MenuFlyout>();
+            VERIFY_IS_TRUE(menu == page->_verticalNewTabButton.Flyout().as<MenuFlyout>());
+            VERIFY_ARE_EQUAL(0u, menu.Items().Size());
+
+            page->_PopulateNewTabFlyout(menu);
+            const auto size = menu.Items().Size();
+            VERIFY_IS_TRUE(size >= 4u);
+            const auto settings = menu.Items().GetAt(size - 3).as<MenuFlyoutItem>();
+            VERIFY_ARE_EQUAL(RS_(L"SettingsMenuItem"), settings.Text());
+            page->_PopulateNewTabFlyout(menu);
+            VERIFY_ARE_EQUAL(size, menu.Items().Size());
+            VERIFY_IS_TRUE(settings == menu.Items().GetAt(size - 3).as<MenuFlyoutItem>());
+
+            // A reload must not reuse an already populated menu with stale profiles.
+            page->_CreateNewTabFlyout();
+            const auto replacement = page->_verticalNewTabButton.Flyout().as<MenuFlyout>();
+            VERIFY_IS_TRUE(replacement != menu);
+            VERIFY_IS_TRUE(replacement == page->_horizontalNewTabButton.Flyout().as<MenuFlyout>());
+            VERIFY_ARE_EQUAL(0u, replacement.Items().Size());
+            page->_PopulateNewTabFlyout(replacement);
+            VERIFY_ARE_EQUAL(size, replacement.Items().Size());
         });
     }
 
