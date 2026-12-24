@@ -32,25 +32,17 @@ branch, and all its `gh-aw` workflows from repository metadata and sources.
 ## Daily evidence
 
 On each pass, report a compact, linked snapshot even if no fix is warranted.
-Give the rolling window's start and end, coverage gaps, and what's new,
-recurring or resolved since the previous pass. Explain unknowns, including
-missing baselines, rather than reporting zero.
+Give denominators, label estimates and explain unknowns rather than reporting zero.
 
-- On actual PR heads, compare the displayed workflow, check name, verdict and
-  next step with the check suite and publisher. Shared suites can mislabel
-  reviews. Match the reviewed SHA and check links to controller and worker
-  attempts; reconcile jobs, annotations, artifacts and logs with what appeared
-  on the PR.
-- Per workflow, count eligible PR heads, intentional skips by reason, incomplete
-  reviews by cause (including failures, cancellations and timeouts), and completed
-  reviews with and without findings. Count retries as cost, not extra coverage.
-  Never infer a clean review from a green job or withheld summary.
-- Show trigger-to-report latency and slow stages. Compare measured AI credits
-  (count each job total once) with delivered reviews and unique actionable
-  findings fixed or still open. Give denominators and label estimates.
-- Rank recurring causes by frequency, impact and wasted cost. For each priority,
-  link examples, name the next action and success metric, and recheck prior
-  fixes against that metric on subsequent passes.
+| Evidence or metric to inspect | Why it matters | Action |
+| --- | --- | --- |
+| Rolling window start and end, coverage gaps and prior snapshot | A changed sample can mimic a trend. | Identify new, recurring and resolved issues since the last pass. Flag missing baselines. |
+| Workflow, check name, verdict and next step shown on the PR head | Shared suites can mislabel reviews. | Verify the suite and publisher. Match the reviewed SHA and check links to controller and worker attempts. |
+| Jobs, annotations, artifacts and logs for those attempts | A green job or withheld summary does not prove a clean review. | Reconcile the evidence with the published result and pinpoint where delivery failed. |
+| Eligible PR heads and outcomes per workflow | Retries inflate coverage; skips are not failures. | Count each head once: intentional skip by reason, incomplete by cause (failure, cancellation or timeout), or completed with or without findings. |
+| Trigger-to-report latency and stage durations | Slow stages delay feedback. | Trace the largest delay to a job or wait and compare with similar runs. |
+| Measured AI credits, delivered reviews and unique actionable findings (fixed or open) | Spend alone says little about value. | Sum each job total once, including retries. Compare cost per delivered review and per actionable finding; flag zero denominators. |
+| Recurring causes and results of prior fixes | Repetition and wasted effort reveal where a fix will help most. | Rank by frequency, impact and wasted cost. Link examples, name the next action and success metric for each priority, then recheck it on later passes. |
 
 ## Process
 
