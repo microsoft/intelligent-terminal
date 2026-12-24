@@ -540,6 +540,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(FreWelcomeMinimumLayoutScrollsWithStickyFooter);
         TEST_METHOD(FreWelcomeLayoutSupportsEnlargedText);
         TEST_METHOD(FreWelcomeCardRadiusUsesInitialWindowScale);
+        TEST_METHOD(TabRowDoesNotCreateASecondSidebar);
         TEST_METHOD(EmptyTabLayoutChangeCompletesBeforeStartup);
         TEST_METHOD(VerticalLayoutMirrorsForRtl);
         TEST_METHOD(VerticalLayoutUsesFirstPreferredResourceLanguage);
@@ -9842,6 +9843,28 @@ namespace TerminalAppLocalTests
             VERIFY_ARE_EQUAL(initialRadius, autofixCard.CornerRadius().TopLeft);
             VERIFY_ARE_EQUAL(initialRadius, sidebarImageFrame.CornerRadius().TopLeft);
             VERIFY_ARE_EQUAL(initialRadius, autofixImageFrame.CornerRadius().TopLeft);
+        });
+    }
+
+    void TabTests::TabRowDoesNotCreateASecondSidebar()
+    {
+        TestOnUIThread([]() {
+            const winrt::TerminalApp::TabRowControl row;
+            const auto tabView = row.TabView();
+            for (const auto vertical : { false, true, false })
+            {
+                row.IsVerticalLayout(vertical);
+                VERIFY_IS_TRUE(row.TabView() == tabView);
+                VERIFY_ARE_EQUAL(vertical ? Visibility::Collapsed : Visibility::Visible, tabView.Visibility());
+
+                // A collapsed sidebar still constructs its tree, templates and event handlers.
+                // Inspect the actual children, not just the visible automation tree.
+                for (const auto& child : row.Content().as<Panel>().Children())
+                {
+                    VERIFY_IS_NULL(child.try_as<winrt::TerminalApp::TabStrip>());
+                }
+                VERIFY_IS_NULL(row.TabStrip());
+            }
         });
     }
 
