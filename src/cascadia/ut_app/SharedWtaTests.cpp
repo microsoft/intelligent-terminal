@@ -84,8 +84,29 @@ namespace TerminalAppUnitTests
         {
             VERIFY_ARE_EQUAL(std::wstring{ L"C:\\Test Package\\wta.exe" }, std::wstring{ application });
             VERIFY_IS_FALSE(inheritHandles);
-            VERIFY_ARE_EQUAL(static_cast<DWORD>(CREATE_NO_WINDOW), flags);
-            VERIFY_IS_NULL(environment);
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT), flags);
+            VERIFY_IS_NOT_NULL(environment);
+            std::wstring_view path;
+            std::wstring_view profile;
+            for (auto current = static_cast<const wchar_t*>(environment); *current;)
+            {
+                const std::wstring_view entry{ current };
+                if (_wcsnicmp(current, L"PATH=", 5) == 0)
+                {
+                    path = entry.substr(5);
+                }
+                else if (_wcsnicmp(current, L"CODEX_HOME=", 11) == 0)
+                {
+                    profile = entry.substr(11);
+                }
+                current += entry.size() + 1;
+            }
+            const auto refreshed = wil::TryGetEnvironmentVariableW<std::wstring>(L"PATH");
+            VERIFY_IS_TRUE(refreshed.starts_with(L"C:\\SessionOnly;"));
+            const auto expected = refreshed + L";" + wil::TryGetEnvironmentVariableW<std::wstring>(L"LOCALAPPDATA") +
+                                  L"\\Microsoft\\WinGet\\Links;" + wil::TryGetEnvironmentVariableW<std::wstring>(L"APPDATA") + L"\\npm";
+            VERIFY_IS_TRUE(path == expected);
+            VERIFY_ARE_EQUAL(std::wstring_view{ L"C:\\Test Profile\\Codex" }, profile);
             VERIFY_ARE_EQUAL(static_cast<DWORD>(STARTF_USESHOWWINDOW), startup->dwFlags);
             VERIFY_ARE_EQUAL(static_cast<WORD>(SW_HIDE), startup->wShowWindow);
             processCreationAttempts.emplace_back(commandline);
@@ -381,6 +402,15 @@ namespace TerminalAppUnitTests
 
     void SharedWtaTests::HookWorkersAreProcessScopedAcrossMasterRestarts()
     {
+        const auto originalPath = wil::TryGetEnvironmentVariableW<std::wstring>(L"PATH");
+        const auto originalProfile = wil::TryGetEnvironmentVariableW<std::wstring>(L"CODEX_HOME");
+        const auto restore = wil::scope_exit([&]() {
+            LOG_IF_WIN32_BOOL_FALSE(SetEnvironmentVariableW(L"PATH", originalPath.empty() ? nullptr : originalPath.c_str()));
+            LOG_IF_WIN32_BOOL_FALSE(SetEnvironmentVariableW(L"CODEX_HOME", originalProfile.empty() ? nullptr : originalProfile.c_str()));
+        });
+        VERIFY_WIN32_BOOL_SUCCEEDED(SetEnvironmentVariableW(L"PATH", L"C:\\SessionOnly"));
+        VERIFY_WIN32_BOOL_SUCCEEDED(SetEnvironmentVariableW(L"CODEX_HOME", L"C:\\Test Profile\\Codex"));
+
         SharedWta owner;
         owner._createProcess = RecordProcessCreationFailure;
         owner._getSystemMetrics = ReadSystemShutdownMetric;
@@ -411,6 +441,7 @@ namespace TerminalAppUnitTests
 
         // Confirmed WM_ENDSESSION, then ordinary process teardown, with
         // a changed policy. Neither a late start nor a second exit may run.
+        VERIFY_WIN32_BOOL_SUCCEEDED(SetEnvironmentVariableW(L"PATH", L"C:\\SessionOnly"));
         owner.HookLifecycle.Dispatch(false, path, L"", false, RecordHookWorker);
         owner.HookLifecycle.Dispatch(false, path, L"", false, RecordHookWorker);
         owner.HookLifecycle.Dispatch(true, path, L"", false, RecordHookWorker);

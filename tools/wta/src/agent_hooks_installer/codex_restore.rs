@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -14,13 +14,6 @@ use super::{
 
 const ID: &str = "wt-agent-hooks@wt-local";
 const LIST: &[&str] = &["plugin", "list", "--marketplace", "wt-local", "--json"];
-
-pub(super) fn config_path(home: &Path) -> PathBuf {
-    std::env::var_os("CODEX_HOME")
-        .filter(|path| !path.is_empty())
-        .map_or_else(|| home.join(".codex"), PathBuf::from)
-        .join("config.toml")
-}
 
 pub(super) fn user_enabled(path: &Path) -> Result<Option<bool>, ()> {
     match fs::symlink_metadata(path) {

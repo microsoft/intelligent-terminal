@@ -512,7 +512,7 @@ mod tests {
     }
 
     #[test]
-    fn dev_takeback_prepares_only_the_catalog_path_and_is_inert_after_repair() {
+    fn dev_recovery_prepares_only_the_catalog_path_and_is_inert_after_repair() {
         let package = CopilotPackage {
             root: r"Q:\WindowsApps\Microsoft.IntelligentTerminal_2.0.0.0_x64__8wekyb3d8bbwe".into(),
             version: [2, 0, 0, 0],

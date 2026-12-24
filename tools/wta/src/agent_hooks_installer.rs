@@ -1141,6 +1141,16 @@ fn restore_user_hook(
     }
 }
 
+fn restore_with_profile(
+    kind: CliKind,
+    home: &Path,
+    restore: impl FnOnce(&Path) -> HookRestoreOutcome,
+) -> HookRestoreOutcome {
+    provider_marketplaces::profile_for(kind, Some(home))
+        .as_deref()
+        .map_or(HookRestoreOutcome::Unverified, restore)
+}
+
 pub(crate) fn restore_session_hooks(
     allow_claude: bool,
     allow_copilot: bool,
@@ -1201,10 +1211,9 @@ pub(crate) fn restore_session_hooks(
             let run = |args: &[&str]| provider.run(args, &[], None).map(|result| result.stdout);
             let outcome = match kind {
                 CliKind::Claude if allow_claude && guard.is_ok() => {
-                    let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
-                        .filter(|path| !path.is_empty())
-                        .map_or_else(|| home.join(".claude"), PathBuf::from);
-                    restore_claude_user_hook(&config_dir, run)
+                    restore_with_profile(kind, &home, |profile| {
+                        restore_claude_user_hook(profile, run)
+                    })
                 }
                 CliKind::Copilot if allow_copilot && guard.is_ok() => copilot_profile(&home)
                     .map_or(Unverified, |config_dir| {
@@ -1217,7 +1226,9 @@ pub(crate) fn restore_session_hooks(
                     gemini_restore::restore(&gemini_restore::config_home(&home), &provider)
                 }
                 CliKind::Codex if allow_codex && guard.is_ok() => {
-                    codex_restore::restore(&codex_restore::config_path(&home), &provider)
+                    restore_with_profile(kind, &home, |profile| {
+                        codex_restore::restore(&profile.join("config.toml"), &provider)
+                    })
                 }
                 CliKind::Claude if allow_claude => Unverified,
                 CliKind::Copilot if allow_copilot => Unverified,

@@ -3278,6 +3278,37 @@ fn use_fixture_profiles() -> impl Drop {
 }
 
 #[test]
+fn explicit_restore_never_falls_back_from_invalid_provider_overrides() {
+    let _profiles = use_fixture_profiles();
+    let home = std::env::current_dir().unwrap();
+    for (kind, key, default) in [
+        (CliKind::Claude, "CLAUDE_CONFIG_DIR", ".claude"),
+        (CliKind::Codex, "CODEX_HOME", ".codex"),
+    ] {
+        let check = |expected: &Path| {
+            assert_eq!(
+                restore_with_profile(kind, &home, |profile| {
+                    assert_eq!(profile, expected);
+                    HookRestoreOutcome::Unchanged
+                }),
+                HookRestoreOutcome::Unchanged
+            );
+        };
+        check(&home.join(default));
+        let alternate = home.join("alternate");
+        std::env::set_var(key, &alternate);
+        check(&alternate);
+        for invalid in ["", "relative"] {
+            std::env::set_var(key, invalid);
+            assert_eq!(
+                restore_with_profile(kind, &home, |_| panic!("unexpected restore for {key}")),
+                HookRestoreOutcome::Unverified
+            );
+        }
+    }
+}
+
+#[test]
 fn reconciliation_plan_installs_missing_and_upgrades_stale_hooks() {
     let missing = CliStatus {
         marketplace_registered: false,
