@@ -191,19 +191,30 @@ run(github, context, { warning: () => {} }).then(() => {
             Should -Not -Match '\[regex\]|ReadAllText'
     }
 
-    It 'executes the documented preflight and fails on unavailable PowerShell cmdlets' {
+    It 'stages the sandbox initializer from the trusted workflow revision' {
+        foreach ($file in @($script:repairPath, (Join-Path $script:workflowRoot 'ensure-localization.lock.yml'))) {
+            $workflow = Get-Content -LiteralPath $file -Raw
+            $workflow | Should -Match '(?s)Check out CI admission policy.*?ref: \$\{\{ github\.workflow_sha \}\}.*?\.github/workflows/ensure-localization/scripts'
+            $workflow | Should -Match '(?s)copyFileSync\(`\$\{policy\}/\.github/workflows/ensure-localization/scripts/Initialize-LocalizationPowerShell\.ps1`,(?:\\n|\s)+''/tmp/gh-aw/Initialize-LocalizationPowerShell\.ps1'', constants\.COPYFILE_EXCL\)'
+        }
+    }
+
+    It 'executes the documented preflight with the staged initializer and fails if it is missing' {
         $repair = Get-Content -LiteralPath $script:repairPath -Raw
         $match = [regex]::Match($repair, '(?m)^pwsh -NoProfile -NonInteractive -Command ''(?<command>.*)''$')
         $match.Success | Should -BeTrue
+        $initializer = Join-Path $script:workflowRoot 'ensure-localization/scripts/Initialize-LocalizationPowerShell.ps1'
+        $command = $match.Groups['command'].Value.Replace('/tmp/gh-aw/Initialize-LocalizationPowerShell.ps1', "'$initializer'")
         $repoRoot = (Resolve-Path (Join-Path $script:workflowRoot '../..')).Path
         Push-Location $repoRoot
         try {
-            $output = & pwsh -NoProfile -NonInteractive -Command $match.Groups['command'].Value 2>&1
+            $output = & pwsh -NoProfile -NonInteractive -Command $command 2>&1
             $LASTEXITCODE | Should -Be 0
             ($output | Out-String) | Should -Match '"check":"Test-ResourceSyntax".*"status":"PASS"'
-            $output = & pwsh -NoProfile -NonInteractive -Command ('$PSModuleAutoLoadingPreference = "None"; ' + $match.Groups['command'].Value) 2>&1
+            $missing = Join-Path $TestDrive 'missing-initializer.ps1'
+            $output = & pwsh -NoProfile -NonInteractive -Command $command.Replace($initializer, $missing) 2>&1
             $LASTEXITCODE | Should -Not -Be 0
-            ($output | Out-String) | Should -Match 'Get-ChildItem'
+            ($output | Out-String) | Should -Not -Match '"status":"PASS"'
         } finally { Pop-Location }
     }
 
