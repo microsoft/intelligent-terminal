@@ -23,7 +23,7 @@ pub(crate) enum WtcliOneShotError {
     Wait(std::io::Error),
     ReadStdout(std::io::Error),
     ReadStderr(std::io::Error),
-    UncorrelatedNativeResumeExit {
+    UncorrelatedResumeExit {
         status: std::process::ExitStatus,
         stderr: String,
     },
@@ -42,9 +42,9 @@ impl std::fmt::Display for WtcliOneShotError {
             Self::Wait(error) => write!(f, "failed to wait for wtcli: {error}"),
             Self::ReadStdout(error) => write!(f, "failed to read wtcli stdout: {error}"),
             Self::ReadStderr(error) => write!(f, "failed to read wtcli stderr: {error}"),
-            Self::UncorrelatedNativeResumeExit { status, stderr } => write!(
+            Self::UncorrelatedResumeExit { status, stderr } => write!(
                 f,
-                "native profile resume outcome unknown after wtcli exited with {status}: {stderr}"
+                "resume outcome unknown after wtcli exited with {status}: {stderr}"
             ),
             Self::TimedOut {
                 timeout,
@@ -75,7 +75,7 @@ impl std::error::Error for WtcliOneShotError {
             | Self::Wait(error)
             | Self::ReadStdout(error)
             | Self::ReadStderr(error) => Some(error),
-            Self::TimedOut { .. } | Self::UncorrelatedNativeResumeExit { .. } => None,
+            Self::TimedOut { .. } | Self::UncorrelatedResumeExit { .. } => None,
         }
     }
 }
@@ -101,12 +101,12 @@ pub(crate) fn request_outcome_unknown(error: &anyhow::Error) -> bool {
 
 pub(crate) fn classify_wtcli_output(
     output: std::process::Output,
-    native_resume_request_id: Option<&str>,
+    resume_request_id: Option<&str>,
 ) -> anyhow::Result<serde_json::Value> {
     let stdout = String::from_utf8_lossy(&output.stdout);
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        if let Some(request_id) = native_resume_request_id {
+        if let Some(request_id) = resume_request_id {
             // COM may have created the pane before receipt allocation,
             // marshalling, or CLI parsing failed. Only a correlated receipt
             // can distinguish rejection from an unacknowledged creation.
@@ -116,7 +116,7 @@ pub(crate) fn classify_wtcli_output(
                     return Ok(reply);
                 }
             }
-            return Err(WtcliOneShotError::UncorrelatedNativeResumeExit {
+            return Err(WtcliOneShotError::UncorrelatedResumeExit {
                 status: output.status,
                 stderr: stderr.trim().to_owned(),
             }
@@ -306,26 +306,46 @@ pub(crate) fn native_profile_resume_result(
     request_id: &str,
     reply: serde_json::Value,
 ) -> anyhow::Result<serde_json::Value> {
+    let result = correlated_resume_result(request_id, reply)?;
+    if !result["tab_id"]
+        .as_str()
+        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok_and(|id| !id.is_nil()))
+    {
+        return Err(InvalidNativeResumeReceipt("missing exact created tab identity").into());
+    }
+    Ok(result)
+}
+
+fn correlated_resume_result(
+    request_id: &str,
+    mut reply: serde_json::Value,
+) -> anyhow::Result<serde_json::Value> {
+    correlated_resume_ack(request_id, &reply)?;
+    if !reply["result"]["session_id"]
+        .as_str()
+        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok_and(|id| !id.is_nil()))
+    {
+        return Err(InvalidNativeResumeReceipt("missing exact created pane identity").into());
+    }
+    Ok(reply["result"].take())
+}
+
+fn correlated_resume_ack(request_id: &str, reply: &serde_json::Value) -> anyhow::Result<()> {
     if reply["request_id"].as_str() != Some(request_id) {
         return Err(InvalidNativeResumeReceipt("request ID mismatch or missing receipt").into());
     }
     match reply["success"].as_bool() {
-        Some(false) => bail!("Native profile resume failed: {}", reply["error"]),
+        Some(false) => {
+            let Some(reason) = reply["error"].as_str().filter(|reason| !reason.trim().is_empty())
+            else {
+                return Err(InvalidNativeResumeReceipt("missing rejection reason").into());
+            };
+            bail!("Terminal resume failed: {reason}");
+        }
         Some(true) => {}
         None => return Err(InvalidNativeResumeReceipt("missing success status").into()),
     }
-    if !reply["result"]["session_id"]
-        .as_str()
-        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok_and(|id| !id.is_nil()))
-        || !reply["result"]["tab_id"]
-            .as_str()
-            .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok_and(|id| !id.is_nil()))
-    {
-        return Err(
-            InvalidNativeResumeReceipt("missing exact created pane or tab identity").into(),
-        );
-    }
-    Ok(reply["result"].clone())
+    Ok(())
 }
 
 fn managed_listener_args<'a>(parent_pid: &'a str, ready_token: &'a str) -> [&'a str; 7] {
@@ -1056,13 +1076,13 @@ impl CliChannel {
     /// Run a wtcli subcommand and return the parsed JSON output.
     /// wtcli inherits WT_COM_CLSID from this process's env.
     async fn run_wtcli(&self, args: &[&str]) -> anyhow::Result<serde_json::Value> {
-        self.run_wtcli_with_native_resume_id(args, None).await
+        self.run_wtcli_with_resume_id(args, None).await
     }
 
-    async fn run_wtcli_with_native_resume_id(
+    async fn run_wtcli_with_resume_id(
         &self,
         args: &[&str],
-        native_resume_request_id: Option<&str>,
+        resume_request_id: Option<&str>,
     ) -> anyhow::Result<serde_json::Value> {
         let args: Vec<String> = std::iter::once("--json".to_string())
             .chain(args.iter().map(|arg| (*arg).to_string()))
@@ -1072,7 +1092,7 @@ impl CliChannel {
                 .await
                 .context("Failed to run wtcli")?;
 
-        classify_wtcli_output(output, native_resume_request_id)
+        classify_wtcli_output(output, resume_request_id)
     }
 }
 
@@ -1085,6 +1105,17 @@ impl WtChannel for CliChannel {
     ) -> anyhow::Result<serde_json::Value> {
         // Map protocol method names to wtcli subcommands + args.
         match method {
+            "wsl_cli_resume_capability" => {
+                let capability = self
+                    .run_wtcli(&["wsl-cli-resume-capability"])
+                    .await
+                    .map_err(|error| anyhow::anyhow!("Could not check WSL resume capability: {error}"))?;
+                anyhow::ensure!(
+                    capability["wsl_cli_resume_v1"].as_bool() == Some(true),
+                    "Terminal does not support WSL CLI resume"
+                );
+                Ok(serde_json::Value::Null)
+            }
             "publish" => {
                 let payload = params.to_string();
                 self.run_wtcli(&["publish", "--existing-only", &payload])
@@ -1208,12 +1239,32 @@ impl WtChannel for CliChannel {
                 self.run_wtcli(&args).await
             }
             "create_tab" => {
+                if params["wsl_cli_resume"].is_object() {
+                    let request_id = uuid::Uuid::new_v4().to_string();
+                    let window_id = params["window_id"].to_string();
+                    let event = native_profile_resume_event(serde_json::json!({
+                        "request_id": request_id,
+                        "resume_target": "wsl_cli_v1",
+                        "agent_source": "wsl",
+                        "agent_id": params["native_agent_provider_id"],
+                        "session_id": params["wsl_cli_resume"]["session_id"],
+                        "commandline": params["commandline"],
+                        "title": params["title"].as_str().unwrap_or_default(),
+                        "window_id": window_id,
+                    }));
+                    let reply = self.run_wtcli_with_resume_id(
+                        &["native-profile-resume", "--window-id", &window_id, &event.to_string()],
+                        Some(&request_id),
+                    ).await?;
+                    correlated_resume_ack(&request_id, &reply)?;
+                    return Ok(serde_json::json!({ "resume_content_id": reply["resume_content_id"] }));
+                }
                 if params["native_profile_resume"].is_object() {
                     return native_profile_resume_request(params, |event| async move {
                         let window_id = event["params"]["window_id"]
                             .as_str()
                             .context("Native profile resume requires a window ID")?;
-                        self.run_wtcli_with_native_resume_id(
+                        self.run_wtcli_with_resume_id(
                             &[
                                 "native-profile-resume",
                                 "--window-id",
@@ -1689,6 +1740,25 @@ mod tests {
             }
             other => panic!("expected timeout, got {other}"),
         }
+    }
+
+    #[test]
+    fn correlated_wsl_resume_ack_distinguishes_rejection_from_uncertainty_without_using_pane_ids() {
+        let rejection = correlated_resume_ack("owned", &serde_json::json!({
+            "request_id": "owned", "success": false, "error": "target window closed",
+        })).unwrap_err();
+        assert!(!request_outcome_unknown(&rejection));
+        for reply in [
+            serde_json::json!({"request_id": "other", "success": false}),
+            serde_json::json!({"request_id": "owned", "success": false}),
+            serde_json::json!({"request_id": "owned"}),
+        ] {
+            let error = correlated_resume_ack("owned", &reply).unwrap_err();
+            assert!(request_outcome_unknown(&error));
+        }
+        correlated_resume_ack("owned", &serde_json::json!({
+            "request_id": "owned", "success": true,
+        })).unwrap();
     }
 
     #[test]

@@ -1,12 +1,12 @@
 //! Ownership and confirmed cleanup of ACP launchers and their descendants.
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::process::{ExitStatus, Output, Stdio};
+use std::process::{ExitStatus, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
@@ -22,6 +22,41 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use crate::agent_lifecycle::{StartupCleanupUnconfirmed, StartupDetails, StartupPhase};
+
+const CAPTURE_STREAM_LIMIT: usize = 64 * 1024;
+const WSL_RECEIPT_LIMIT: usize = 256;
+
+#[cfg_attr(test, derive(Debug))]
+pub(crate) struct CapturedOutput {
+    pub status: ExitStatus,
+    pub stdout: CapturedStream,
+    pub stderr: CapturedStream,
+}
+
+#[cfg_attr(test, derive(Debug))]
+pub(crate) struct CapturedStream {
+    pub bytes: Vec<u8>,
+    pub truncated: bool,
+}
+
+pub(crate) async fn drain_capture(
+    mut reader: impl AsyncRead + Unpin,
+) -> std::io::Result<CapturedStream> {
+    let mut capture = CapturedStream {
+        bytes: Vec::new(),
+        truncated: false,
+    };
+    let mut buffer = [0; 8192];
+    loop {
+        let count = reader.read(&mut buffer).await?;
+        if count == 0 {
+            return Ok(capture);
+        }
+        let retained = count.min(CAPTURE_STREAM_LIMIT - capture.bytes.len());
+        capture.bytes.extend_from_slice(&buffer[..retained]);
+        capture.truncated |= retained < count;
+    }
+}
 
 pub(crate) fn configure_child_error_reporting() {
     #[link(name = "kernel32")]
@@ -136,12 +171,9 @@ pub(crate) struct AgentProcess {
 #[derive(Clone, Default)]
 pub(crate) struct ProbeAdmission(Arc<tokio::sync::Mutex<bool>>);
 
-fn unconfirmed_probe_cleanup(error: anyhow::Error, stderr: &[u8]) -> anyhow::Error {
-    let details = format!(
-        "{StartupCleanupUnconfirmed}\n{}",
-        String::from_utf8_lossy(stderr)
-    );
-    StartupDetails::attach(error, &[details]).context(StartupCleanupUnconfirmed)
+fn unconfirmed_probe_cleanup(error: anyhow::Error) -> anyhow::Error {
+    StartupDetails::attach(error, &[StartupCleanupUnconfirmed.to_string()])
+        .context(StartupCleanupUnconfirmed)
 }
 
 impl AgentProcess {
@@ -169,15 +201,12 @@ impl AgentProcess {
         wsl_bootstrap: Option<(String, String)>,
         timeout: Duration,
         admission: ProbeAdmission,
-    ) -> Result<Output> {
+    ) -> Result<CapturedOutput> {
         let mut cleanup_unconfirmed = tokio::time::timeout(timeout, admission.0.lock_owned())
             .await
             .context("another ACP capability probe is still running or cleaning up")?;
         if *cleanup_unconfirmed {
-            return Err(unconfirmed_probe_cleanup(
-                anyhow!(StartupPhase::Cleanup),
-                &[],
-            ));
+            return Err(unconfirmed_probe_cleanup(anyhow!(StartupPhase::Cleanup)));
         }
         let (mut send, receive) = tokio::sync::oneshot::channel();
         // Keep the owner alive until cleanup is confirmed even when the caller
@@ -196,11 +225,9 @@ impl AgentProcess {
                 // Do not admit a replacement unless this owner proves cleanup.
                 *cleanup_unconfirmed = true;
                 let capture = tokio::time::timeout(timeout, async {
-                    let mut stdout = process.take_stdout().await?;
-                    let mut stderr = process.stderr.take().context("missing ACP stderr pipe")?;
-                    let mut out = Vec::new();
-                    let mut err = Vec::new();
-                    let (status, _, _) = tokio::try_join!(
+                    let stdout = process.take_stdout().await?;
+                    let stderr = process.stderr.take().context("missing ACP stderr pipe")?;
+                    let (status, stdout, stderr) = tokio::try_join!(
                         async {
                             let status = process.child.wait().await?;
                             if !wsl {
@@ -209,13 +236,13 @@ impl AgentProcess {
                             }
                             Ok::<_, anyhow::Error>(status)
                         },
-                        async { Ok(stdout.read_to_end(&mut out).await?) },
-                        async { Ok(stderr.read_to_end(&mut err).await?) },
+                        async { drain_capture(stdout).await.context("read ACP capability stdout") },
+                        async { drain_capture(stderr).await.context("read ACP capability stderr") },
                     )?;
-                    Ok(Output {
+                    Ok(CapturedOutput {
                         status,
-                        stdout: out,
-                        stderr: err,
+                        stdout,
+                        stderr,
                     })
                 });
                 let result = tokio::select! {
@@ -242,10 +269,7 @@ impl AgentProcess {
                             Ok(())
                         });
                     if let Err(error) = cleanup {
-                        let stderr = result
-                            .as_ref()
-                            .map_or(&[][..], |output| output.stderr.as_slice());
-                        let error = unconfirmed_probe_cleanup(error, stderr);
+                        let error = unconfirmed_probe_cleanup(error);
                         if send.is_closed() {
                             tracing::warn!(target: "acp_process", error = %format_args!("{error:#}"),
                                 "could not confirm canceled ACP probe cleanup");
@@ -283,11 +307,30 @@ impl AgentProcess {
                 .stdout
                 .as_mut()
                 .ok_or_else(|| anyhow!("WSL ACP bootstrap pipe missing"))?;
-            let count =
-                tokio::time::timeout(timeout, incoming.read_until(b'\n', &mut self.receipt))
-                    .await
-                    .context("WSL ACP ownership receipt timed out")??;
-            if count != 0 || !self.receipt.is_empty() {
+            let receipt = &mut self.receipt;
+            tokio::time::timeout(timeout, async {
+                loop {
+                    let buf = incoming.fill_buf().await?;
+                    if buf.is_empty() {
+                        break;
+                    }
+                    let line_end = buf.iter().position(|&byte| byte == b'\n');
+                    let count = line_end.map_or(buf.len(), |index| index + 1);
+                    anyhow::ensure!(
+                        count <= WSL_RECEIPT_LIMIT - receipt.len(),
+                        "WSL ACP ownership receipt exceeded its size limit"
+                    );
+                    receipt.extend_from_slice(&buf[..count]);
+                    incoming.consume(count);
+                    if line_end.is_some() {
+                        break;
+                    }
+                }
+                Ok::<_, anyhow::Error>(())
+            })
+            .await
+            .context("WSL ACP ownership receipt timed out")??;
+            if !self.receipt.is_empty() {
                 let receipt = std::str::from_utf8(&self.receipt)?;
                 if receipt.strip_prefix(marker) == Some(" not-started\n") {
                     self.wsl_never_started = true;
@@ -490,18 +533,21 @@ impl WslProcessGroup {
                     "-c",
                 ]);
                 command.arg(self.cleanup_script());
+                super::spawn::scrub_wsl_provider_environment(&mut command);
                 command
-                    .stdin(std::process::Stdio::null())
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
                     .kill_on_drop(true);
                 command.creation_flags(CREATE_NO_WINDOW);
-                let output = command.output().await.context("launch WSL ACP cleanup")?;
-                if output.status.success() {
+                let status = command.status().await.context("launch WSL ACP cleanup")?;
+                if status.success() {
                     return Ok(());
                 }
-                if output.status.code() != Some(6) {
+                if status.code() != Some(6) {
                     return Err(anyhow!(
                         "WSL ACP group exit could not be confirmed (status {})",
-                        output.status
+                        status
                     ));
                 }
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -534,8 +580,32 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(output.status.code(), Some(17));
-        assert_eq!(output.stdout, b"help");
-        assert_eq!(output.stderr, b"warning");
+        assert_eq!(output.stdout.bytes, b"help");
+        assert_eq!(output.stderr.bytes, b"warning");
+        assert!(!output.stdout.truncated && !output.stderr.truncated);
+    }
+
+    #[tokio::test]
+    async fn capability_probe_drains_both_streams_past_the_retention_limit() {
+        let mut command = tokio::process::Command::new("pwsh.exe");
+        command.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "[Console]::Out.Write('o' * 200000); [Console]::Error.Write('e' * 200000); exit 17",
+        ]);
+        let output = AgentProcess::capture_command(
+            command,
+            None,
+            Duration::from_secs(10),
+            ProbeAdmission::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(output.status.code(), Some(17));
+        assert!(output.stdout.truncated && output.stderr.truncated);
+        assert_eq!(output.stdout.bytes, vec![b'o'; CAPTURE_STREAM_LIMIT]);
+        assert_eq!(output.stderr.bytes, vec![b'e'; CAPTURE_STREAM_LIMIT]);
     }
 
     #[tokio::test]
@@ -644,7 +714,7 @@ mod tests {
         .context(StartupPhase::Preparation)
         .unwrap_err();
         assert!(first.is::<StartupCleanupUnconfirmed>());
-        assert!(format!("{first:#}").contains("bootstrap diagnostic"));
+        assert!(!format!("{first:#}").contains("bootstrap diagnostic"));
 
         let retry = AgentProcess::capture_command(
             tokio::process::Command::new("must-not-spawn"),
@@ -682,8 +752,11 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(output.status.code(), Some(127));
-            assert!(output.stdout.is_empty(), "receipt is not probe output");
-            assert_eq!(output.stderr, b"setsid not found");
+            assert!(
+                output.stdout.bytes.is_empty(),
+                "receipt is not probe output"
+            );
+            assert_eq!(output.stderr.bytes, b"setsid not found");
         }
     }
 
@@ -716,8 +789,8 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(output.status.code(), Some(17));
-        assert_eq!(output.stdout, b"help");
-        assert_eq!(output.stderr, b"warning");
+        assert_eq!(output.stdout.bytes, b"help");
+        assert_eq!(output.stderr.bytes, b"warning");
     }
 
     #[test]

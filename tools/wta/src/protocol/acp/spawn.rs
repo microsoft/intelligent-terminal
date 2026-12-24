@@ -668,8 +668,7 @@ fn spawn_wsl_agent_process(
     // leaving the distro's own environment untouched for normal launches.
     // Clean probes additionally unset provider keys inside the Linux shell via
     // `wsl_agent_launch_script`.
-    crate::custom_model_provider::scrub_child_for_cloud_discovery(&mut command);
-    scrub_provider_environment_from_wslenv(&mut command);
+    scrub_wsl_provider_environment(&mut command);
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
 
@@ -701,7 +700,8 @@ fn wsl_agent_command(distro: &str, script: &str) -> tokio::process::Command {
     command
 }
 
-fn scrub_provider_environment_from_wslenv(command: &mut tokio::process::Command) {
+pub(crate) fn scrub_wsl_provider_environment(command: &mut tokio::process::Command) {
+    crate::custom_model_provider::scrub_child_for_cloud_discovery(command);
     let wslenv = remove_wslenv_names(
         &std::env::var("WSLENV").unwrap_or_default(),
         crate::custom_model_provider::cloud_discovery_environment_keys(),
@@ -742,7 +742,10 @@ fn wsl_agent_launch_script(parts: &[String], environment_policy: ChildEnvironmen
     wsl_login_script(&format!("exec {invocation}"), environment_policy)
 }
 
-fn wsl_login_script(invocation: &str, environment_policy: ChildEnvironmentPolicy) -> String {
+pub(crate) fn wsl_login_script(
+    invocation: &str,
+    environment_policy: ChildEnvironmentPolicy,
+) -> String {
     let mut unset_names = vec!["CLAUDECODE"];
     if environment_policy == ChildEnvironmentPolicy::CleanCloudDiscovery {
         unset_names

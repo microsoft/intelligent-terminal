@@ -19,6 +19,7 @@ pub(super) struct HistoryTarget {
     pub agent_id: String,
     pub source: crate::agent_source::AgentSource,
     pub provider: ProviderBinding,
+    pub command_intent: CommandIntent,
 }
 
 async fn await_history_startup(
@@ -563,6 +564,7 @@ mod tests {
             agent_id: "custom:history-ownership".into(),
             source: crate::agent_source::AgentSource::Host,
             provider: ProviderBinding::Native,
+            command_intent: CommandIntent::Literal,
         }
     }
 
@@ -774,6 +776,7 @@ impl HistoryProcess {
             &target.command,
             Some(&target.agent_id),
             &target.source,
+            target.command_intent,
         )
         .await
         .context(crate::agent_lifecycle::StartupPhase::Preparation)?;

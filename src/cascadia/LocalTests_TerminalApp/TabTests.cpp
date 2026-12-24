@@ -3402,9 +3402,29 @@ namespace TerminalAppLocalTests
         const auto connection = winrt::make_self<TestConnection>(id, State::Connected);
         const auto page = _commonSetup(*connection);
         TestOnUIThread([&]() {
+            using Manager = winrt::TerminalApp::implementation::ContentManager;
+            const auto manager = winrt::get_self<Manager>(page->_manager);
+            const auto control = page->_GetFocusedTabImpl()->GetActiveTerminalControl();
+            const auto contentId = control.ContentId();
+            VERIFY_IS_TRUE(manager->TrackResumeDisposal(contentId));
+            std::vector<uint64_t> disposals;
+            const auto token = manager->DetachedSessionEvent([&](auto&&, const auto& text) {
+                Json::Value event;
+                Json::CharReaderBuilder reader;
+                std::istringstream input{ winrt::to_string(text) };
+                std::string errors;
+                if (Json::parseFromStream(reader, input, &event, &errors) && event["method"] == "pane_disposed")
+                {
+                    disposals.push_back(event["params"]["resume_content_id"].asUInt64());
+                }
+            });
+            const auto revoke = wil::scope_exit([&]() noexcept { manager->DetachedSessionEvent(token); });
             page->OnPaneAgentSessionChanged(_keepRunningHook(id, "agent.session.start"));
             page->SetTabKeepRunning(winrt::guid{ page->_GetFocusedTabImpl()->StableId() }, true);
             page->_HandleClosePaneRequested(page->_GetFocusedTabImpl()->GetRootPane());
+            control.Close();
+            VERIFY_ARE_EQUAL(size_t{ 1 }, disposals.size());
+            VERIFY_ARE_EQUAL(contentId, disposals.empty() ? uint64_t{} : disposals.front());
         });
         VERIFY_IS_TRUE(connection->WaitForClose());
         TestOnUIThread([&]() { VERIFY_IS_FALSE(page->_manager.HasKeptSessions()); });
@@ -30642,6 +30662,7 @@ namespace TerminalAppLocalTests
             winrt::com_ptr<TestConnection> connection;
             winrt::Microsoft::Terminal::Control::TermControl control{ nullptr };
             std::vector<Json::Value> removals;
+            std::vector<uint64_t> resumeDisposals;
             winrt::event_token pageToken{}, managerToken{};
             const auto cleanup = wil::scope_exit([&]() {
                 RunOnUIThread([&]() {
@@ -30662,11 +30683,17 @@ namespace TerminalAppLocalTests
                     Json::CharReaderBuilder reader;
                     std::istringstream input{ winrt::to_string(text) };
                     std::string errors;
-                    if (Json::parseFromStream(reader, input, &event, &errors) &&
-                        event["method"] == "native_agent_observation" &&
-                        event["params"]["kind"] == "removed")
+                    if (!Json::parseFromStream(reader, input, &event, &errors))
+                    {
+                        return;
+                    }
+                    if (event["method"] == "native_agent_observation" && event["params"]["kind"] == "removed")
                     {
                         removals.push_back(event["params"]);
+                    }
+                    else if (event["method"] == "pane_disposed")
+                    {
+                        resumeDisposals.push_back(event["params"]["resume_content_id"].asUInt64());
                     }
                 };
                 pageToken = page->ProtocolVtSequenceReceived(capture);
@@ -30679,6 +30706,7 @@ namespace TerminalAppLocalTests
                 page->_settings.GetProfileForArgs(args).CloseOnExit(CloseOnExitMode::Graceful);
                 const auto pane = page->_MakePane(args, nullptr, *connection);
                 control = pane->GetTerminalControl();
+                VERIFY_IS_TRUE(winrt::get_self<Manager>(page->_manager)->TrackResumeDisposal(control.ContentId()));
                 control.Initialized([initialized](auto&&, auto&&) { initialized->Set(); });
                 if (split)
                 {
@@ -30702,6 +30730,8 @@ namespace TerminalAppLocalTests
             });
             TestOnUIThread([&]() {
                 VERIFY_ARE_EQUAL(size_t{ 1 }, removals.size());
+                VERIFY_ARE_EQUAL(size_t{ 1 }, resumeDisposals.size());
+                VERIFY_ARE_EQUAL(control.ContentId(), resumeDisposals.empty() ? uint64_t{} : resumeDisposals.front());
                 VERIFY_ARE_EQUAL(connection->SessionId(), winrt::guid{ winrt::to_hstring(removals[0]["pane_id"].asString()) });
                 VERIFY_ARE_EQUAL(std::string{ "copilot" }, removals[0]["provider_id"].asString());
                 VERIFY_IS_TRUE(removals[0]["mode_epoch"].isUInt64());

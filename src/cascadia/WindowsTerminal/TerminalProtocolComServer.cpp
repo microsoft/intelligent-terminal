@@ -750,6 +750,7 @@ try
         "split_pane",
         "create_agent_cli_tab",
         "create_native_profile_resume_tab",
+        "create_wsl_cli_resume_tab_v1",
         "split_agent_cli_pane",
         "close_pane",
         "send_input",
@@ -1149,6 +1150,23 @@ try
 {
     RETURN_HR_IF_NULL(E_POINTER, json);
     *json = nullptr;
+    const auto requestText = _hstr(eventJson);
+    Json::Value request;
+    const auto isWslResume = ProtocolParsing::ParseJson(winrt::to_string(requestText), request) &&
+                             request.isObject() && request["params"].isObject() &&
+                             request["params"]["resume_target"] == "wsl_cli_v1";
+    const auto rejectBeforeDispatch = [&]() {
+        Json::Value receipt;
+        receipt["request_id"] = request["params"]["request_id"];
+        receipt["success"] = false;
+        receipt["error"] = "The target Terminal window no longer exists.";
+        *json = _bstrFromJson(receipt);
+        return *json ? S_OK : E_OUTOFMEMORY;
+    };
+    if (isWslResume && !s_emperor)
+    {
+        return rejectBeforeDispatch();
+    }
     RETURN_HR_IF(E_NOT_VALID_STATE, !s_emperor);
     RETURN_HR_IF(E_INVALIDARG, windowId == 0);
     for (const auto& host : s_emperor->GetWindows())
@@ -1157,12 +1175,20 @@ try
         if (logic && logic.WindowProperties().WindowId() == windowId)
         {
             const auto page = _getPage(host.get());
+            if (isWslResume && !page)
+            {
+                return rejectBeforeDispatch();
+            }
             RETURN_HR_IF(E_FAIL, !page);
-            const auto receipt = page.CreateNativeProfileResumeTab(_hstr(eventJson)).get();
+            const auto receipt = page.CreateNativeProfileResumeTab(requestText).get();
             *json = SysAllocStringLen(receipt.c_str(), receipt.size());
             RETURN_HR_IF_NULL(E_OUTOFMEMORY, *json);
             return S_OK;
         }
+    }
+    if (isWslResume)
+    {
+        return rejectBeforeDispatch();
     }
     return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 }

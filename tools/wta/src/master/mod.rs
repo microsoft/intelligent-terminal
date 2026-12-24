@@ -60,6 +60,7 @@ use tokio::sync::{mpsc, watch, Mutex, OnceCell};
 use tokio::task::LocalSet;
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
+use crate::agent_lifecycle::providers::CommandIntent;
 use crate::protocol::acp::authentication::{
     authentication_result_for_helper, browser_notification, take_auth_attempt_id, AUTH_TIMEOUT,
 };
@@ -699,8 +700,7 @@ struct MasterStateInner {
     /// Raw session identities currently being resumed from the sidebar. This
     /// reservation spans the terminal request without holding a lifecycle
     /// gate, so hook events can bind the session while tab creation is pending.
-    pending_sidebar_resumes:
-        std::sync::Mutex<HashMap<crate::session_registry::SessionIdentity, String>>,
+    pending_sidebar_resumes: std::sync::Mutex<SidebarResumeReservations>,
     /// Routes inbound traffic from the agent CLI back to the helper
     /// that owns the session. Inserted by the helper's `new_session`
     /// / `load_session` handlers atomically (before responding to
@@ -3833,12 +3833,18 @@ impl HelperHandler {
             helper_initialize_error(HelperInitializeFailure::ProviderResolution, &error)
         })?;
 
+        let command_intent = CommandIntent::for_builtin_selection(
+            explicit_selection == ExplicitAgentSelection::Accepted,
+        );
         if wta_meta.startup_intent.as_deref() == Some("retry") {
-            let key = agent_admission_key_with_provider(
-                &agent_cmd,
+            let key = command_intent.scope_key(
+                agent_admission_key_with_provider(
+                    &agent_cmd,
+                    agent_id.as_deref(),
+                    &agent_source,
+                    &provider_binding,
+                ),
                 agent_id.as_deref(),
-                &agent_source,
-                &provider_binding,
             );
             self.state
                 .startup_registry
@@ -3855,6 +3861,7 @@ impl HelperHandler {
                     &agent_cmd,
                     agent_id.as_deref(),
                     &agent_source,
+                    command_intent,
                     provider_binding.clone(),
                     supplied_cloud_models.clone(),
                 )
@@ -6176,12 +6183,18 @@ async fn get_or_spawn_agent(
     agent_cmd: &str,
     agent_id: Option<&str>,
     source: &crate::agent_source::AgentSource,
+    command_intent: CommandIntent,
     provider_binding: ProviderBinding,
     supplied_cloud_models: Vec<crate::app::AcpModelInfo>,
 ) -> Result<Arc<AgentCli>> {
-    let key = agent_cmd_key_with_provider(agent_cmd, agent_id, source, &provider_binding);
-    let admission_key =
-        agent_admission_key_with_provider(agent_cmd, agent_id, source, &provider_binding);
+    let key = command_intent.scope_key(
+        agent_cmd_key_with_provider(agent_cmd, agent_id, source, &provider_binding),
+        agent_id,
+    );
+    let admission_key = command_intent.scope_key(
+        agent_admission_key_with_provider(agent_cmd, agent_id, source, &provider_binding),
+        agent_id,
+    );
     let initialization_key = key.clone();
     let agent = acquire_agent_from_pool_with_admission(state, &key, &admission_key, move |cell| {
         let key = initialization_key.clone();
@@ -6195,6 +6208,7 @@ async fn get_or_spawn_agent(
                 agent_cmd,
                 agent_id,
                 source,
+                command_intent,
                 &provider_binding,
                 supplied_cloud_models,
             )
@@ -6368,6 +6382,7 @@ async fn spawn_one_agent(
     agent_cmd: &str,
     agent_id: Option<&str>,
     source: &crate::agent_source::AgentSource,
+    command_intent: CommandIntent,
     provider_binding: &ProviderBinding,
     supplied_cloud_models: Vec<crate::app::AcpModelInfo>,
 ) -> Result<Arc<AgentCli>> {
@@ -6387,14 +6402,20 @@ async fn spawn_one_agent(
     };
     let telemetry_model_source =
         provider_binding.telemetry_model_source(&resolved_agent_id, source);
-    let prepared =
-        match crate::agent_lifecycle::providers::prepare(agent_cmd, agent_id, source).await {
-            Ok(prepared) => prepared,
-            Err(error) => {
-                cold_start.complete(Some(ColdStartFailureKind::DependencyInstallFailed));
-                return Err(error).context(crate::agent_lifecycle::StartupPhase::Preparation);
-            }
-        };
+    let prepared = match crate::agent_lifecycle::providers::prepare(
+        agent_cmd,
+        agent_id,
+        source,
+        command_intent,
+    )
+    .await
+    {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            cold_start.complete(Some(ColdStartFailureKind::DependencyInstallFailed));
+            return Err(error).context(crate::agent_lifecycle::StartupPhase::Preparation);
+        }
+    };
     let startup_error = |error: anyhow::Error, phase| {
         let error = error.context(phase);
         if prepared.outcome == crate::agent_lifecycle::providers::PreparationOutcome::Ready {
@@ -6635,8 +6656,10 @@ async fn spawn_one_agent(
         let state = Arc::clone(state);
         let cell = Arc::clone(cell);
         let key = key.clone();
-        let admission_key =
-            agent_admission_key_with_provider(agent_cmd, agent_id, source, provider_binding);
+        let admission_key = command_intent.scope_key(
+            agent_admission_key_with_provider(agent_cmd, agent_id, source, provider_binding),
+            agent_id,
+        );
         tokio::task::spawn_local(async move {
             let status = wait_for_agent_exit(&state, &key, &admission_key, &mut child).await;
             tracing::error!(
@@ -6707,6 +6730,7 @@ async fn spawn_one_agent(
             agent_id: resolved_agent_id.clone(),
             source: source.clone(),
             provider: provider_binding.clone(),
+            command_intent,
         })
         .map_err(|_| anyhow!("history target already configured"))?;
     state.agent_authentication.lock().await.insert(
@@ -8392,6 +8416,7 @@ async fn refresh_host_history_agents(state: &Arc<MasterStateInner>, agent_ids: &
                 &command,
                 Some(&agent_id),
                 &crate::agent_source::AgentSource::Host,
+                CommandIntent::Literal,
                 ProviderBinding::Native,
                 Vec::new(),
             )
@@ -9233,23 +9258,158 @@ struct SessionActivationReceipt {
     response: crate::session_registry::SessionActivateResponse,
 }
 
+type SidebarResumeReservations =
+    HashMap<crate::session_registry::SessionIdentity, SidebarResumeReservation>;
+
+struct SidebarResumeReservation {
+    token: uuid::Uuid,
+    close: Option<SidebarResumeClose>,
+}
+
+struct SidebarResumeClose {
+    acknowledged_content: Option<u64>,
+    // COM events and stdout are independent; disposal can win the race.
+    early_disposals: std::collections::VecDeque<u64>,
+}
+
 struct PendingSidebarResume<'a> {
-    reservations: &'a std::sync::Mutex<HashMap<crate::session_registry::SessionIdentity, String>>,
+    reservations: &'a std::sync::Mutex<SidebarResumeReservations>,
     identity: crate::session_registry::SessionIdentity,
     // A delayed completion must not release a newer activation's reservation.
-    token: String,
+    token: uuid::Uuid,
+    dispatched: bool,
 }
 
 impl PendingSidebarResume<'_> {
-    fn release(&mut self) {
+    fn is_current(&self) -> bool {
+        self.is_current_under_lock(
+            &self
+                .reservations
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+    }
+
+    fn track_close(&self) {
+        if let Some(entry) = self.reservations
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_mut(&self.identity)
+            .filter(|entry| entry.token == self.token)
+        {
+            entry.close = Some(SidebarResumeClose {
+                acknowledged_content: None,
+                early_disposals: Default::default(),
+            });
+        }
+    }
+
+    fn acknowledge_resume_content(&self, content: Option<u64>) {
+        let content = content.filter(|id| *id != 0);
+        let mut reservations = self.reservations
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(entry) = reservations
+            .get_mut(&self.identity)
+            .filter(|entry| entry.token == self.token)
+        {
+            let Some(close) = entry.close.as_mut() else {
+                return;
+            };
+            if let Some(content) = content {
+                if close.early_disposals.contains(&content) {
+                    reservations.remove(&self.identity);
+                } else {
+                    close.early_disposals.clear();
+                    close.acknowledged_content = Some(content);
+                }
+            } else {
+                // Missing identity cannot be correlated or retried.
+                entry.close = None;
+            }
+        }
+    }
+
+    fn release(&self) {
         let mut reservations = self
             .reservations
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if reservations.get(&self.identity) == Some(&self.token) {
+        if self.is_current_under_lock(&reservations) {
             reservations.remove(&self.identity);
         }
     }
+
+    fn is_current_under_lock(&self, reservations: &SidebarResumeReservations) -> bool {
+        reservations
+            .get(&self.identity)
+            .is_some_and(|entry| entry.token == self.token)
+    }
+}
+
+impl Drop for PendingSidebarResume<'_> {
+    fn drop(&mut self) {
+        if !self.dispatched {
+            self.release();
+        }
+    }
+}
+
+fn reserve_sidebar_resume<'a>(
+    state: &'a MasterStateInner,
+    parsed: &crate::session_registry::SessionActivateParams,
+) -> Option<PendingSidebarResume<'a>> {
+    let reservations = &state.pending_sidebar_resumes;
+    let mut pending = reservations
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if pending.contains_key(&parsed.identity) {
+        return None;
+    }
+    let token = uuid::Uuid::new_v4();
+    pending.insert(
+        parsed.identity.clone(),
+        SidebarResumeReservation { token, close: None },
+    );
+    Some(PendingSidebarResume {
+        reservations,
+        identity: parsed.identity.clone(),
+        token,
+        dispatched: false,
+    })
+}
+
+fn observe_sidebar_resume_disposal(state: &MasterStateInner, params: &serde_json::Value) {
+    let Some(content_id) = params["resume_content_id"].as_u64().filter(|id| *id != 0) else {
+        return;
+    };
+    state
+        .pending_sidebar_resumes
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .retain(|_, entry| {
+            let Some(close) = entry.close.as_mut() else {
+                return true;
+            };
+            if let Some(acknowledged) = close.acknowledged_content {
+                return acknowledged != content_id;
+            }
+            const EARLY_DISPOSAL_CAPACITY: usize = 16;
+            if !close.early_disposals.contains(&content_id) {
+                if close.early_disposals.len() == EARLY_DISPOSAL_CAPACITY {
+                    close.early_disposals.pop_front();
+                }
+                close.early_disposals.push_back(content_id);
+            }
+            true
+        });
+}
+
+fn valid_wsl_sidebar_resume_context(distro: &str, cwd: &std::path::Path) -> bool {
+    !distro.trim().is_empty()
+        && cwd
+            .to_str()
+            .is_some_and(|cwd| cwd.starts_with('/') && !cwd.contains('\0'))
 }
 
 async fn release_pending_sidebar_resume_for_binding(
@@ -9264,10 +9424,16 @@ async fn release_pending_sidebar_resume_for_binding(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .iter()
         .filter(|(identity, _)| identity.session_id == session_id)
-        .map(|(identity, token)| (identity.clone(), token.clone()))
+        .map(|(identity, entry)| (identity.clone(), entry.token))
         .collect::<Vec<_>>();
     let pane_key = crate::agent_sessions::pane_key(pane_session_id);
     for (identity, token) in identities {
+        if identity.history_key.as_ref().is_some_and(|key| {
+            key.provider_id == crate::agent_registry::ANTIGRAVITY_AGENT_ID && key.location.is_wsl()
+        }) && !state.hook_owned.lock().await.contains(&identity)
+        {
+            continue;
+        }
         let binding_matches = state
             .registry
             .lookup_identity(&identity)
@@ -9282,7 +9448,7 @@ async fn release_pending_sidebar_resume_for_binding(
                 .pending_sidebar_resumes
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if reservations.get(&identity) == Some(&token) {
+            if reservations.get(&identity).is_some_and(|entry| entry.token == token) {
                 reservations.remove(&identity);
             }
         }
@@ -9606,7 +9772,6 @@ async fn execute_session_activation(
                     Some("The selected session provider is blocked by policy.".to_string())
                 );
             }
-            let mut wsl_runtime = None;
             if let crate::agent_sessions::SessionLocation::Wsl { distro } = &row.location {
                 if provider_id == crate::agent_registry::ANTIGRAVITY_AGENT_ID
                     && !crate::agent_source::is_safe_wsl_distro_name(distro)
@@ -9617,6 +9782,33 @@ async fn execute_session_activation(
                         Some("The selected session has an invalid WSL source.".to_string())
                     );
                 }
+                if !valid_wsl_sidebar_resume_context(distro, &row.cwd) {
+                    return respond!(
+                        "resume_cli",
+                        false,
+                        Some("The selected WSL session has no valid distro or working directory.".to_string())
+                    );
+                }
+            }
+            let Some(mut reservation) = reserve_sidebar_resume(state, parsed) else {
+                return respond!(
+                    "resume_cli",
+                    false,
+                    Some("The selected session is already being resumed.".to_string())
+                );
+            };
+            let hook_owned_wsl_resume =
+                row.location.is_wsl() && provider_id == crate::agent_registry::ANTIGRAVITY_AGENT_ID;
+            if hook_owned_wsl_resume {
+                if let Err(error) = wt
+                    .request("wsl_cli_resume_capability", serde_json::Value::Null)
+                    .await
+                {
+                    return respond!("resume_cli", false, Some(error.to_string()));
+                }
+            }
+            let mut wsl_runtime = None;
+            if let crate::agent_sessions::SessionLocation::Wsl { distro } = &row.location {
                 let mut runtime = crate::coordinator::default_delegate_agent_runtimes(
                     Some(&provider_id),
                     None,
@@ -9626,17 +9818,25 @@ async fn execute_session_activation(
                 let source = crate::agent_source::AgentSource::Wsl {
                     distro: distro.clone(),
                 };
-                // WSL startup may take time. Resolve before acquiring the
-                // lifecycle gate, then re-read the row before reserving it.
-                if let Err(error) =
-                    crate::coordinator::resolve_delegate_runtime_for_source(&mut runtime, &source)
-                        .await
+                // Reserve the identity, not its lifecycle gate, during lookup.
+                match crate::coordinator::resolve_delegate_runtime_for_source(&mut runtime, &source)
+                    .await
                 {
-                    return failed("resume_cli", error);
+                    Ok(crate::coordinator::WslDelegateResolution::MissingAlias) => {
+                        return failed(
+                            "resume_cli",
+                            anyhow::anyhow!(
+                                "the native {} CLI is not installed in WSL distro '{distro}'",
+                                crate::agent_registry::lookup_profile_by_id(&provider_id).display_name
+                            ),
+                        );
+                    }
+                    Ok(_) => {}
+                    Err(error) => return failed("resume_cli", error),
                 }
                 wsl_runtime = Some(runtime);
             }
-            // Serialize the reservation with hooks, but do not hold the
+            // Serialize commit admission with hooks, but do not hold the
             // lifecycle gate over create_tab: a session-start hook can arrive
             // while the terminal is creating the pane and must be able to bind.
             let lifecycle_gate = session_lifecycle_gate(state, &row.session_id).await;
@@ -9697,7 +9897,10 @@ async fn execute_session_activation(
                         .unwrap_or_else(|| cli_source.clone()),
                 };
             }
-            if !matches!(current_action, EnterAction::ResumeCliFlag { .. }) {
+            if !reservation.is_current()
+                || current.location != row.location
+                || !matches!(current_action, EnterAction::ResumeCliFlag { .. })
+            {
                 return respond!(
                     "not_resumable",
                     false,
@@ -9714,7 +9917,7 @@ async fn execute_session_activation(
             let commandline = match &row.location {
                 crate::agent_sessions::SessionLocation::Host => Ok(String::new()),
                 crate::agent_sessions::SessionLocation::Wsl { distro } => {
-                    if distro.trim().is_empty() || !row.cwd.to_string_lossy().starts_with('/') {
+                    if !valid_wsl_sidebar_resume_context(distro, &row.cwd) {
                         return respond!(
                             "resume_cli",
                             false,
@@ -9762,6 +9965,11 @@ async fn execute_session_activation(
                     "session_id": row.session_id.to_string(),
                 });
             }
+            if hook_owned_wsl_resume {
+                params["wsl_cli_resume"] = serde_json::json!({
+                    "session_id": row.session_id.to_string(),
+                });
+            }
             if matches!(row.location, crate::agent_sessions::SessionLocation::Host)
                 && !row.cwd.as_os_str().is_empty()
             {
@@ -9770,29 +9978,20 @@ async fn execute_session_activation(
             if let Some(title) = row.title.as_ref().filter(|title| !title.trim().is_empty()) {
                 params["title"] = serde_json::Value::String(title.clone());
             }
-            let mut reservation = {
-                let mut pending = state
-                    .pending_sidebar_resumes
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if pending.contains_key(&parsed.identity) {
-                    drop(lifecycle_guard);
-                    return respond!(
-                        "resume_cli",
-                        false,
-                        Some("The selected session is already being resumed.".to_string())
-                    );
-                }
-                let token = uuid::Uuid::new_v4().to_string();
-                pending.insert(parsed.identity.clone(), token.clone());
-                PendingSidebarResume {
-                    reservations: &state.pending_sidebar_resumes,
-                    identity: parsed.identity.clone(),
-                    token,
-                }
-            };
+            reservation.dispatched = true;
+            if hook_owned_wsl_resume {
+                reservation.track_close();
+            }
             drop(lifecycle_guard);
             match wt.request("create_tab", params).await {
+                Ok(result) if hook_owned_wsl_resume => {
+                    // Terminal already selects the new tab. Its reply reports
+                    // the launch only; the session hook owns pane binding.
+                    reservation.acknowledge_resume_content(result["resume_content_id"].as_u64());
+                    let mut response = respond!("resume_cli", true, None);
+                    response.launched = true;
+                    response
+                }
                 Ok(result) => {
                     let lifecycle_guard = lifecycle_gate.lock().await;
                     let Some(pane_session_id) = result
@@ -9816,6 +10015,29 @@ async fn execute_session_activation(
                             Unknown
                         );
                     };
+                    let same_binding = || async {
+                        state
+                            .registry
+                            .lookup_identity(&parsed.identity)
+                            .await
+                            .is_some_and(|current| {
+                                current.pane_session_id.as_deref().is_some_and(|pane| {
+                                    crate::agent_sessions::pane_key(pane)
+                                        == crate::agent_sessions::pane_key(&pane_session_id)
+                                })
+                            })
+                    };
+                    // A hook can settle this reservation before the command
+                    // returns. Never rebind an old receipt after that pane
+                    // has closed or a newer activation has taken ownership.
+                    if !reservation.is_current() && !same_binding().await {
+                        return respond!(
+                            "resume_cli",
+                            false,
+                            Some("The resume pane changed before creation was confirmed.".to_string()),
+                            Unknown
+                        );
+                    }
                     let binding_changed = state
                         .registry
                         .assign_resume_pane_identity(&parsed.identity, pane_session_id.clone())
@@ -9850,18 +10072,7 @@ async fn execute_session_activation(
                         );
                     }
                     // No change can mean a real hook already established the exact binding.
-                    if !binding_changed
-                        && !state
-                            .registry
-                            .lookup_identity(&parsed.identity)
-                            .await
-                            .is_some_and(|current| {
-                                current.pane_session_id.as_deref().is_some_and(|pane| {
-                                    crate::agent_sessions::pane_key(pane)
-                                        == crate::agent_sessions::pane_key(&pane_session_id)
-                                })
-                            })
-                    {
+                    if !binding_changed && !same_binding().await {
                         drop(lifecycle_guard);
                         return respond!(
                             "resume_cli",
@@ -9924,6 +10135,8 @@ async fn execute_session_activation(
                 Err(error) => {
                     if !crate::shell::wt_channel::request_outcome_unknown(&error) {
                         reservation.release();
+                    } else if hook_owned_wsl_resume {
+                        reservation.acknowledge_resume_content(None);
                     }
                     failed("resume_cli", error)
                 }
@@ -10041,7 +10254,7 @@ async fn handle_session_event(
 /// path) or schedule it after returning to the COM event loop.
 async fn apply_master_session_event(
     state: &MasterStateInner,
-    mut event: crate::agent_sessions::SessionEvent,
+    event: crate::agent_sessions::SessionEvent,
     is_born_bound: bool,
     birth_location: crate::agent_sessions::SessionLocation,
 ) -> (bool, Option<String>) {
@@ -12795,6 +13008,19 @@ async fn handle_master_wt_event(state: &Arc<MasterStateInner>, event_json: serde
         .get("params")
         .cloned()
         .unwrap_or_else(|| serde_json::json!({}));
+    if method == "pane_disposed" {
+        // Terminal's shared COM event stream covers every window in this
+        // instance. Control content retains its ID across moves and connection
+        // restarts. SendEvent cannot emit this envelope (caller-supplied
+        // broadcasts become agent_event).
+        if native_observation_matches_receiver(
+            state,
+            params["receiver_generation"].as_u64(),
+        ) {
+            observe_sidebar_resume_disposal(state, &params);
+        }
+        return;
+    }
 
     if method == "wt_listener_ready" {
         state

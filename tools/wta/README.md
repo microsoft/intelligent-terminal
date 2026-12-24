@@ -235,7 +235,9 @@ background startup is not an offline-only operation. See
 and ACP wrapper prerequisites.
 
 The read-only `probe-host-agents` and `probe-agent-sources` availability commands
-only report readiness; they do not install dependencies. Install the official
+report installed CLIs separately from ACP launch prerequisites; they do not
+install dependencies. Settings discovers a WSL profile's agents when you open
+one of its agent dropdowns, not when you open Settings. Install the official
 Google Antigravity CLI on Windows or inside the selected WSL distribution and
 add it to that source's PATH for ACP and interactive delegation. WTA checks
 the installed CLI's ACP options when connecting or probing models; it does not
@@ -483,7 +485,10 @@ check without a conversation or prompt. It accepts `--wsl-distro` and explicit
 Settings uses the first initialization of its model probe as the startup check,
 rather than launching a disposable verification process and then another model
 probe. The normal agent-pane connection similarly verifies startup in the
-actual shared runtime.
+actual shared runtime. Built-in Antigravity selections negotiate ACP arguments
+without inheriting shared-provider configuration. Direct `--agent` commands
+retain their arguments, except for the retired Antigravity server aliases.
+Internal model-probe retries reuse preparation within that request only.
 
 Failure budgets and cleanup quarantine are held in memory for the lifetime of
 the owning WTA process. Helpers and pool replacements in one master share the

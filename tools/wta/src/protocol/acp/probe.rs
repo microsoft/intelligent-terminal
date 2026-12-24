@@ -21,11 +21,13 @@
 use agent_client_protocol as acp;
 use anyhow::{Context, Result};
 use serde::Serialize;
+use std::cell::RefCell;
 use std::future::Future;
 use std::time::Duration;
 
+use crate::agent_lifecycle::{providers, providers::CommandIntent, StartupPhase};
 use crate::app_contracts::AcpModelInfo;
-use crate::protocol::acp::spawn::ChildEnvironmentPolicy;
+use crate::protocol::acp::spawn::{ChildEnvironmentPolicy, SharedProviderSelection};
 
 const MODEL_PROBE_ENVIRONMENT_POLICY: ChildEnvironmentPolicy =
     ChildEnvironmentPolicy::CleanCloudDiscovery;
@@ -49,12 +51,13 @@ pub async fn probe_models_for_agent(
     agent_cmd: &str,
     agent_id: Option<&str>,
 ) -> Result<ProbeResult> {
-    probe_models_with_intent(agent_cmd, agent_id, false).await
+    probe_models_with_intent(agent_cmd, agent_id, CommandIntent::Literal, false).await
 }
 
 pub(crate) async fn probe_models_with_intent(
     agent_cmd: &str,
     agent_id: Option<&str>,
+    command_intent: CommandIntent,
     retry_startup: bool,
 ) -> Result<ProbeResult> {
     let agent_id = agent_id.or_else(|| {
@@ -62,26 +65,28 @@ pub(crate) async fn probe_models_with_intent(
         crate::agent_registry::is_known_id(inferred).then_some(inferred)
     });
     let registry = crate::agent_lifecycle::StartupRegistry::runtime();
-    let key = crate::agent_lifecycle::agent_key(
-        agent_cmd,
+    let source = crate::agent_source::AgentSource::Host;
+    let key = command_intent.scope_key(
+        crate::agent_lifecycle::agent_key(agent_cmd, agent_id, &source, "native", false),
         agent_id,
-        &crate::agent_source::AgentSource::Host,
-        "native",
-        false,
     );
     if retry_startup {
         registry.retry(&key).await?;
     }
+    let preparation = RequestPreparation::default();
     retry_model_probe(
         || async {
             let mut startup = registry.lock(&key).await?;
             startup.begin()?;
-            let result = probe_models_impl(
-                agent_cmd,
-                agent_id,
-                MODEL_PROBE_ENVIRONMENT_POLICY,
-                &mut startup,
-            )
+            let result = async {
+                let prepared = preparation
+                    .get_or_prepare(startup.retry_epoch(), || {
+                        providers::prepare(agent_cmd, agent_id, &source, command_intent)
+                    })
+                    .await
+                    .context(StartupPhase::Preparation)?;
+                probe_models_impl(agent_cmd, agent_id, &prepared, &mut startup).await
+            }
             .await;
             result.map_err(|error| {
                 let error = if startup.dependency_present() && !startup.verified() {
@@ -95,6 +100,30 @@ pub(crate) async fn probe_models_with_intent(
         MODEL_PROBE_RETRY_DELAY,
     )
     .await
+}
+
+#[derive(Default)]
+struct RequestPreparation(RefCell<Option<(u64, providers::PreparedArtifact)>>);
+
+impl RequestPreparation {
+    async fn get_or_prepare<Fut>(
+        &self,
+        retry_epoch: u64,
+        prepare: impl FnOnce() -> Fut,
+    ) -> Result<providers::PreparedArtifact>
+    where
+        Fut: Future<Output = Result<providers::PreparedArtifact>>,
+    {
+        if let Some((epoch, artifact)) = &*self.0.borrow() {
+            if *epoch == retry_epoch {
+                return Ok(artifact.clone());
+            }
+        }
+        // A separate explicit retry can advance the lease epoch between attempts.
+        let artifact = prepare().await?;
+        self.0.replace(Some((retry_epoch, artifact.clone())));
+        Ok(artifact)
+    }
 }
 
 async fn retry_model_probe<F, Fut>(mut probe: F, retry_delay: Duration) -> Result<ProbeResult>
@@ -145,14 +174,16 @@ where
 async fn probe_models_impl(
     agent_cmd: &str,
     agent_id: Option<&str>,
-    environment_policy: ChildEnvironmentPolicy,
+    preparation: &providers::PreparedArtifact,
     startup: &mut crate::agent_lifecycle::StartupLease,
 ) -> Result<ProbeResult> {
-    let mut probe = super::startup::start_probe(
+    let mut probe = super::startup::start_prepared_probe(
         agent_cmd,
         agent_id,
         &crate::agent_source::AgentSource::Host,
-        environment_policy,
+        MODEL_PROBE_ENVIRONMENT_POLICY,
+        SharedProviderSelection::Inherit,
+        preparation,
         startup,
     )
     .await?;
@@ -328,5 +359,44 @@ mod tests {
 
         assert_eq!(attempts.get(), MODEL_PROBE_MAX_ATTEMPTS);
         assert!(result.available_models.is_empty());
+    }
+
+    #[tokio::test]
+    async fn model_probe_reuses_preparation_only_within_the_same_request_and_retry_epoch() {
+        let preparations = Cell::new(0);
+        let prepare = || async {
+            preparations.set(preparations.get() + 1);
+            Ok(providers::PreparedArtifact {
+                outcome: providers::PreparationOutcome::Ready,
+                executable: Some("prepared executable".to_string()),
+                launch_command: Some("negotiated argv".to_string()),
+            })
+        };
+        let request = RequestPreparation::default();
+        let attempts = Cell::new(0);
+        retry_model_probe(
+            || async {
+                let artifact = request.get_or_prepare(1, prepare).await?;
+                assert_eq!(artifact.launch_command.as_deref(), Some("negotiated argv"));
+                attempts.set(attempts.get() + 1);
+                Ok(ProbeResult {
+                    available_models: Vec::new(),
+                    current_model_id: None,
+                })
+            },
+            Duration::ZERO,
+        )
+        .await
+        .unwrap();
+        assert_eq!(attempts.get(), MODEL_PROBE_MAX_ATTEMPTS);
+        assert_eq!(preparations.get(), 1);
+
+        request.get_or_prepare(2, prepare).await.unwrap();
+        assert_eq!(preparations.get(), 2);
+        RequestPreparation::default()
+            .get_or_prepare(2, prepare)
+            .await
+            .unwrap();
+        assert_eq!(preparations.get(), 3);
     }
 }

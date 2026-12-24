@@ -209,8 +209,19 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
         Command::ProbeModels {
             agent,
             agent_id,
+            builtin_command,
             retry_startup,
-        } => probes::run_models(&agent, agent_id.as_deref(), retry_startup).await,
+        } => {
+            probes::run_models(
+                &agent,
+                agent_id.as_deref(),
+                crate::agent_lifecycle::providers::CommandIntent::for_builtin_selection(
+                    builtin_command,
+                ),
+                retry_startup,
+            )
+            .await
+        }
         Command::ProbeAgentSources { wsl_distro } => probes::run_agent_sources(&wsl_distro).await,
         Command::ProbeHostAgents => probes::run_host_agents(),
         Command::ProbeProfileAgents => native_agent::probe(),

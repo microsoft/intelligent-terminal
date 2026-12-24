@@ -901,27 +901,70 @@ int wmain(int argc, wchar_t** argv)
     auto* nativeResumeCmd = app.add_subcommand("native-profile-resume", "Create a native profile resume tab and return its receipt");
     nativeResumeCmd->add_option("json", nativeResumeJson, "Native resume request JSON")->required();
     nativeResumeCmd->add_option("-w,--window-id", nativeResumeWindowId, "Exact target window ID")->required();
-    nativeResumeCmd->callback([&]() {
+    auto* nativeResumeProbe = app.add_subcommand("wsl-cli-resume-capability", "Check WSL resume capability without opening a tab");
+    nativeResumeProbe->callback([&]() {
         auto server = ConnectToTerminal(nullptr, nullptr, false, false, false, TerminalConnectionMode::ExistingOnly);
         if (!server)
         {
+            exitCode = 1;
+            return;
+        }
+        const auto support = SupportsCapability(server.get(), "create_wsl_cli_resume_tab_v1");
+        if (FAILED(support))
+        {
+            fprintf(stderr, "Could not read WSL resume capability: 0x%08X\n", static_cast<uint32_t>(support));
+            exitCode = 1;
+            return;
+        }
+        Json::Value result;
+        result["wsl_cli_resume_v1"] = support == S_OK;
+        PrintJson(result);
+    });
+    nativeResumeCmd->callback([&]() {
+        Json::Value request;
+        const bool wslResume = Microsoft::Terminal::Protocol::Parsing::ParseJson(nativeResumeJson, request) &&
+                               request.isObject() && request["params"].isObject() &&
+                               request["params"]["resume_target"] == "wsl_cli_v1";
+        const auto rejectWslResume = [&](const char* reason) {
+            Json::Value receipt;
+            receipt["request_id"] = request["params"]["request_id"];
+            receipt["success"] = false;
+            receipt["error"] = reason;
+            PrintJson(receipt);
+            exitCode = 1;
+        };
+        auto server = ConnectToTerminal(nullptr, nullptr, false, false, false, TerminalConnectionMode::ExistingOnly);
+        if (!server)
+        {
+            if (wslResume)
+            {
+                rejectWslResume("WSL resume requires a running Terminal.");
+                return;
+            }
             fprintf(stderr, "Native profile resume requires a running Terminal.\n");
             exitCode = 1;
             return;
         }
         Json::Value result;
+        bool createCalled = false;
         auto hr = CallJson([&](BSTR* j) {
-            const auto support = SupportsCapability(server.get(), "create_native_profile_resume_tab");
+            const auto support = SupportsCapability(server.get(), wslResume ? "create_wsl_cli_resume_tab_v1" : "create_native_profile_resume_tab");
             RETURN_IF_FAILED(support);
             RETURN_HR_IF(E_NOINTERFACE, support != S_OK);
             winrt::com_ptr<ITerminalProtocolNativeAgent> nativeAgent;
             RETURN_IF_FAILED(server->QueryInterface(__uuidof(ITerminalProtocolNativeAgent), nativeAgent.put_void()));
             wil::unique_bstr request{ Bstr(nativeResumeJson) };
+            createCalled = true;
             return nativeAgent->CreateNativeProfileResumeTab(nativeResumeWindowId, request.get(), j);
         },
                            result);
         if (FAILED(hr))
         {
+            if (wslResume && !createCalled)
+            {
+                rejectWslResume("Terminal does not support WSL resume or the target window no longer exists.");
+                return;
+            }
             fprintf(stderr, "Native profile resume failed: 0x%08X\n", static_cast<uint32_t>(hr));
             exitCode = 1;
             return;

@@ -1426,6 +1426,7 @@ pub struct App {
     /// Selectable ACP sources for policy-allowed agents, refreshed by `/agent`.
     pub available_agents: Vec<AvailableAgent>,
     agent_source_probe_generation: u64,
+    agent_source_probe: Option<tokio_util::task::AbortOnDropHandle<()>>,
     /// True when preflight detected an issue and is showing Setup screen.
     /// Prevents AgentError from overriding the preflight Setup.
     preflight_setup_active: bool,
@@ -1822,6 +1823,7 @@ impl App {
             host_agent_allowlist_present: false,
             available_agents: Vec::new(),
             agent_source_probe_generation: 0,
+            agent_source_probe: None,
             preflight_setup_active: false,
             agent_name: String::new(),
             agent_model: None,
@@ -2617,6 +2619,7 @@ impl App {
     /// Seed the helper-side policy snapshot. An absent flag permits all known
     /// agents for manual/legacy launches; a present-but-empty flag permits none.
     pub fn set_allowed_agent_ids(&mut self, raw_ids: Vec<String>) {
+        self.close_agent_picker();
         self.host_agent_allowlist_present = !raw_ids.is_empty();
         self.allowed_agent_ids = raw_ids
             .into_iter()
@@ -2629,12 +2632,14 @@ impl App {
     }
 
     fn refresh_available_agents(&mut self) {
+        let npx_found = std::cell::LazyCell::new(crate::agent_check::host_npx_available);
         self.available_agents = crate::agent_registry::KNOWN_AGENTS
             .iter()
             .filter(|profile| {
                 (!self.host_agent_allowlist_present
                     || self.allowed_agent_ids.iter().any(|id| id == profile.id))
-                    && crate::agent_check::find_exe(profile.id).is_some()
+                    && crate::agent_check::check_host_agent_availability(profile.id, *npx_found)
+                        .launch_ready
             })
             .map(|profile| {
                 let source = crate::agent_source::AgentSource::Host;
@@ -2648,16 +2653,24 @@ impl App {
     }
 
     fn request_agent_source_picker(&mut self) {
-        self.refresh_available_agents();
         self.agent_source_probe_generation = self.agent_source_probe_generation.wrapping_add(1);
         let generation = self.agent_source_probe_generation;
+        let previous_probe = self.agent_source_probe.take();
+        if let Some(task) = &previous_probe {
+            task.abort();
+        }
         let Some(event_tx) = self.event_tx.clone() else {
             return;
         };
         let shell_mgr = Arc::clone(&self.shell_mgr);
         let allowed_agent_ids = self.allowed_agent_ids.clone();
         let allowlist_present = self.host_agent_allowlist_present;
-        tokio::task::spawn_local(async move {
+        let probe = tokio::task::spawn_local(async move {
+            // The active-pane and distro lookup futures own kill-on-drop
+            // children. Retire the superseded future before probing again.
+            if let Some(task) = previous_probe {
+                let _ = task.await;
+            }
             let active_pane = shell_mgr.wt_get_active_pane().await.ok();
             let Some(distro) = crate::agent_source::active_pane_wsl_distro(active_pane.as_ref())
                 .map(str::to_string)
@@ -2696,7 +2709,7 @@ impl App {
                             })
                     }
                 })
-                .buffer_unordered(crate::agent_registry::KNOWN_AGENTS.len())
+                .buffered(crate::agent_registry::KNOWN_AGENTS.len())
                 .filter_map(async move |source| source)
                 .collect()
                 .await;
@@ -2705,6 +2718,7 @@ impl App {
                 wsl_sources,
             });
         });
+        self.agent_source_probe = Some(tokio_util::task::AbortOnDropHandle::new(probe));
     }
 
     fn agent_picker_visible(&self) -> bool {
@@ -2732,6 +2746,7 @@ impl App {
             return;
         }
 
+        self.close_agent_picker();
         self.refresh_available_agents();
         let selected = Self::find_host_agent_for_command(&self.available_agents, arg).cloned();
         match selected {
@@ -2747,6 +2762,8 @@ impl App {
     }
 
     fn close_agent_picker(&mut self) {
+        self.agent_source_probe_generation = self.agent_source_probe_generation.wrapping_add(1);
+        self.agent_source_probe = None;
         self.current_tab_mut().agent_picker_open = false;
     }
 
@@ -2842,8 +2859,8 @@ impl App {
         if self.current_session_config_options().is_empty() {
             return;
         }
+        self.close_agent_picker();
         let tab = self.current_tab_mut();
-        tab.agent_picker_open = false;
         tab.model_picker_open = false;
         tab.config_picker = ConfigPickerState::Options { selected: 0 };
     }
@@ -2861,8 +2878,8 @@ impl App {
             .iter()
             .position(|value| value.id == option.current_value)
             .unwrap_or(0);
+        self.close_agent_picker();
         let tab = self.current_tab_mut();
-        tab.agent_picker_open = false;
         tab.model_picker_open = false;
         tab.config_picker = ConfigPickerState::Values {
             option_id: config_id,
@@ -3085,8 +3102,8 @@ impl App {
                     .position(|model| self.model_pick_enabled(&model.id))
             })
             .unwrap_or(0);
+        self.close_agent_picker();
         let tab = self.current_tab_mut();
-        tab.agent_picker_open = false;
         tab.config_picker = ConfigPickerState::Closed;
         tab.model_picker_open = true;
         tab.model_picker_selected = selected;
@@ -3370,8 +3387,6 @@ impl App {
                 self.dispatch_resume_in_agent_pane(s);
             }
             EnterAction::ResumeCliFlag { .. } => {
-                // dispatch_resume owns the resume-flag check,
-                // optimistic ResumeDispatched, and new-tab spawn.
                 self.dispatch_resume(s);
             }
             EnterAction::NotResumable { reason } => {
@@ -3432,11 +3447,7 @@ impl App {
         }
     }
 
-    /// Resume in a new tab without blocking helper input/rendering. Host
-    /// sessions use the correlated profile-resume request; WSL retains its
-    /// distro-aware command route. Publish the pending transition immediately,
-    /// then bind the receipt's pane or roll back a confirmed failed attempt.
-    /// Unknown creation outcomes stay pending to prevent duplicate tabs.
+    /// Resume in a new tab without blocking helper input/rendering.
     fn dispatch_resume(&mut self, s: &crate::agent_sessions::AgentSession) {
         if matches!(s.location, crate::agent_sessions::SessionLocation::Host) {
             let Some(window_id) = self
@@ -3609,17 +3620,12 @@ impl App {
                 return;
             }
         }
+        if cli_id == crate::agent_registry::ANTIGRAVITY_AGENT_ID && s.location.is_wsl() {
+            self.dispatch_master_cli_resume(s.identity(), window_id);
+            return;
+        }
         let resume_invocation =
             format!("{} {} {}", profile.cli_executable, profile.resume_flag, key);
-        let direct_wsl_resume =
-            cli_id == crate::agent_registry::ANTIGRAVITY_AGENT_ID && s.location.is_wsl();
-        let direct_wsl_cwd = s.cwd.to_string_lossy();
-        let direct_wsl_cwd = direct_wsl_cwd
-            .starts_with('/')
-            .then_some(direct_wsl_cwd.as_ref());
-        let direct_wsl_runtime = direct_wsl_resume.then(|| {
-            crate::coordinator::default_delegate_agent_runtimes(Some(cli_id), None, None).remove(0)
-        });
         // WSL rows run the distro's own CLI *inside* the distro. Two
         // WSL/cmd quirks shape this command line:
         //   * The distro name is **not** quoted. `wsl -d "Ubuntu"` fails with
@@ -3645,26 +3651,11 @@ impl App {
                     );
                     return;
                 }
-                if let Some(runtime) = &direct_wsl_runtime {
-                    match crate::coordinator::build_wsl_delegate_resume_launch(
-                        runtime,
-                        &key,
-                        distro,
-                        direct_wsl_cwd,
-                    ) {
-                        Ok(command) => command,
-                        Err(error) => {
-                            tracing::warn!(target: "agents_view", %error, "could not build WSL CLI resume");
-                            return;
-                        }
+                match linux_cwd_arg(&s.cwd) {
+                    Some(cwd) => {
+                        format!("wsl -d {distro} --cd \"{cwd}\" -- {login_invocation}")
                     }
-                } else {
-                    match linux_cwd_arg(&s.cwd) {
-                        Some(cwd) => {
-                            format!("wsl -d {distro} --cd \"{cwd}\" -- {login_invocation}")
-                        }
-                        None => format!("wsl -d {distro} -- {login_invocation}"),
-                    }
+                    None => format!("wsl -d {distro} -- {login_invocation}"),
                 }
             }
             crate::agent_sessions::SessionLocation::Host => resume_invocation,
@@ -3744,12 +3735,7 @@ impl App {
             }
             crate::agent_sessions::SessionLocation::Unknown => return,
         };
-        // Keep Linux cwd metadata out of cmd.exe expansion for Antigravity.
-        let launch_commandline = if direct_wsl_resume {
-            commandline.clone()
-        } else {
-            format!("cmd /c echo \x1b[2;37m{banner}\x1b[0m && {commandline}")
-        };
+        let launch_commandline = format!("cmd /c echo \x1b[2;37m{banner}\x1b[0m && {commandline}");
         let mut argv = vec![
             "new-tab".to_string(),
             "--agent-provider".to_string(),
@@ -3759,7 +3745,6 @@ impl App {
             "-c".to_string(),
             launch_commandline.clone(),
         ];
-        let commandline_index = argv.len() - 1;
         if !s.title.is_empty() {
             argv.push("--title".to_string());
             argv.push(s.title.clone());
@@ -3772,26 +3757,7 @@ impl App {
         // second Enter on the same row sees a non-terminal status and
         // skips this branch (idempotent: ResumeDispatched no-ops on live
         // rows). See `agent_sessions::SessionEvent::ResumeDispatched`.
-        let direct_wsl_identity = direct_wsl_resume.then(|| s.identity());
-        let resume_event = if let Some(identity) = &direct_wsl_identity {
-            if self
-                .agent_sessions
-                .get_identity(identity)
-                .is_some_and(|row| {
-                    row.status == crate::agent_sessions::AgentStatus::Idle
-                        && row.pane_session_id.is_none()
-                })
-            {
-                return;
-            }
-            self.agent_sessions.retain_resume_candidate(s);
-            crate::agent_sessions::SessionEvent::QualifiedResume {
-                identity: identity.clone(),
-                event: crate::agent_sessions::QualifiedResumeEvent::Dispatched,
-            }
-        } else {
-            crate::agent_sessions::SessionEvent::ResumeDispatched { key: key.clone() }
-        };
+        let resume_event = crate::agent_sessions::SessionEvent::ResumeDispatched { key: key.clone() };
         self.agent_sessions.apply(resume_event.clone());
         self.publish_session_hook(resume_event);
         // for hook-less CLIs (Gemini) so a future `PaneClosed` can
@@ -3804,7 +3770,6 @@ impl App {
         let cb_location = s.location.clone();
         let cb_cwd = s.cwd.to_string_lossy().into_owned();
         let event_tx = self.agent_event_tx.clone();
-        let cb_identity = direct_wsl_identity.clone();
         let on_pane_id: Option<Box<dyn FnOnce(String) + Send + 'static>> =
             Some(Box::new(move |pane_session_id| {
                 if let Some(binding) = crate::wt_protocol_events::resumed_pane_binding_event(
@@ -3817,18 +3782,9 @@ impl App {
                     send_wt_protocol_event(binding);
                 }
                 if let Some(tx) = event_tx {
-                    let event = if let Some(identity) = cb_identity {
-                        crate::agent_sessions::SessionEvent::QualifiedResume {
-                            identity,
-                            event: crate::agent_sessions::QualifiedResumeEvent::PaneAssigned {
-                                pane_session_id,
-                            },
-                        }
-                    } else {
-                        crate::agent_sessions::SessionEvent::ResumePaneAssigned {
-                            key: cb_key,
-                            pane_session_id,
-                        }
+                    let event = crate::agent_sessions::SessionEvent::ResumePaneAssigned {
+                        key: cb_key,
+                        pane_session_id,
                     };
                     if tx.send(AppEvent::AgentSessionEvent(event)).is_err() {
                         tracing::warn!(
@@ -3838,66 +3794,7 @@ impl App {
                     }
                 }
             }));
-        if let (
-            Some(identity),
-            Some(mut runtime),
-            crate::agent_sessions::SessionLocation::Wsl { distro },
-        ) = (direct_wsl_identity, direct_wsl_runtime, &s.location)
-        {
-            if let Some(tx) = self.agent_event_tx.clone() {
-                let mut argv = argv.clone();
-                let key = key.clone();
-                let distro = distro.trim().to_owned();
-                let cwd = direct_wsl_cwd.map(str::to_owned);
-                tokio::spawn(async move {
-                    let source = crate::agent_source::AgentSource::Wsl {
-                        distro: distro.clone(),
-                    };
-                    let launch = crate::coordinator::resolve_delegate_runtime_for_source(
-                        &mut runtime,
-                        &source,
-                    )
-                    .await
-                    .and_then(|_| {
-                        crate::coordinator::build_wsl_delegate_resume_launch(
-                            &runtime,
-                            &key,
-                            &distro,
-                            cwd.as_deref(),
-                        )
-                    });
-                    let on_failure = move |reason: String| {
-                        let event = crate::agent_sessions::SessionEvent::QualifiedResume {
-                            identity,
-                            event: crate::agent_sessions::QualifiedResumeEvent::Failed { reason },
-                        };
-                        if tx.send(AppEvent::AgentSessionEvent(event)).is_err() {
-                            tracing::warn!(target: "agents_view", "WSL resume failure receiver closed");
-                        }
-                    };
-                    match launch {
-                        Ok(launch) => {
-                            argv[commandline_index] = launch;
-                            crate::shell::wt_channel::spawn_wtcli_split_then_focus_with_callback(
-                                &argv,
-                                on_pane_id,
-                                Some(Box::new(move |error| {
-                                    on_failure(format!("failed to spawn wtcli: {error}"));
-                                })),
-                            );
-                        }
-                        Err(error) => {
-                            tracing::warn!(target: "agents_view", %error, "could not resolve WSL CLI resume");
-                            on_failure(error.to_string());
-                        }
-                    }
-                });
-            }
-        } else {
-            crate::shell::wt_channel::spawn_wtcli_split_then_focus_with_callback(
-                &argv, on_pane_id, None,
-            );
-        }
+        crate::shell::wt_channel::spawn_wtcli_split_then_focus_with_callback(&argv, on_pane_id, None);
 
         tracing::info!(
             target: "agents_view",
@@ -3916,6 +3813,66 @@ impl App {
                 argv,
             });
         }
+    }
+
+    fn dispatch_master_cli_resume(
+        &mut self,
+        identity: crate::session_registry::SessionIdentity,
+        window_id: u64,
+    ) {
+        let activation_id = uuid::Uuid::new_v4().to_string();
+        #[cfg(test)]
+        {
+            self.last_dispatched_command = Some(DispatchedCommand {
+                kind: DispatchedCommandKind::NewTabResume,
+                session_id: Some(identity.session_id.to_string()),
+                argv: vec![
+                    serde_json::json!({
+                        "identity": identity,
+                        "window_id": window_id,
+                        "activation_id": activation_id,
+                    })
+                    .to_string(),
+                ],
+            });
+        }
+        let Some(master) = self
+            .deferred_acp
+            .as_ref()
+            .and_then(|params| params.master_pipe_name.clone())
+        else {
+            tracing::warn!(target: "agents_view", "cannot resume WSL CLI without the session master");
+            return;
+        };
+        let event_tx = self.agent_event_tx.clone();
+        tokio::task::spawn_local(async move {
+            use crate::cli::sessions::request_activation;
+            let result = request_activation(
+                &master,
+                identity.clone(),
+                window_id,
+                activation_id.clone(),
+                false,
+            )
+            .await;
+            let result = match result {
+                Ok(receipt) => Ok(receipt),
+                Err(error) => {
+                    tracing::warn!(target: "agents_view", %error, "could not read WSL resume receipt; querying its status");
+                    request_activation(&master, identity, window_id, activation_id, true).await
+                }
+            };
+            match result {
+                Ok(receipt) if receipt.accepted => {}
+                Ok(receipt) => {
+                    tracing::warn!(target: "agents_view", state = ?receipt.state, detail = ?receipt.detail, "WSL resume not confirmed");
+                    if let (Some(tx), Some(detail)) = (event_tx, receipt.detail) {
+                        let _ = tx.send(AppEvent::SystemMessage(detail));
+                    }
+                }
+                Err(error) => tracing::warn!(target: "agents_view", %error, "could not query WSL resume receipt"),
+            }
+        });
     }
 
     /// Enter handler for agent-pane-origin terminal-state rows
@@ -4502,6 +4459,7 @@ impl App {
     }
 
     fn reset_agent_scoped_state(&mut self) {
+        self.close_agent_picker();
         self.cancel_acp_authentication();
         self.acp_auth_methods.clear();
         self.pending_acp_start = false;
@@ -5414,7 +5372,6 @@ impl App {
             setup.phase = SetupPhase::Installing;
         }
         self.close_agent_picker();
-        self.agent_source_probe_generation = self.agent_source_probe_generation.wrapping_add(1);
         self.next_agent_install_request_id = self.next_agent_install_request_id.wrapping_add(1);
         let request_id = self.next_agent_install_request_id;
         self.pending_agent_install = Some(PendingAgentInstall {
@@ -7579,6 +7536,7 @@ impl App {
 
         let switching = self.active_tab_key() != new_tab_id.as_str();
         if switching {
+            self.close_agent_picker();
             self.current_tab_mut().break_input_undo_group();
         }
         let old_tab = self.tab_id.clone();

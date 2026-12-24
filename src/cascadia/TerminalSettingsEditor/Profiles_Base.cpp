@@ -79,6 +79,11 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         _ViewModelChangedRevoker.revoke();
     }
 
+    void Profiles_Base::AgentSource_DropDownOpened(const IInspectable&, const IInspectable&)
+    {
+        winrt::get_self<ProfileViewModel>(_Profile)->RequestWslAgentSourceDiscovery();
+    }
+
     void Profiles_Base::Appearance_Click(const IInspectable& /*sender*/, const RoutedEventArgs& /*args*/)
     {
         _Profile.CurrentPage(ProfileSubPage::Appearance);

@@ -172,28 +172,39 @@ pub(crate) fn resolve_delegate_runtime_with_provider(
     Ok(runtime)
 }
 
-/// Resolve an adapter-owned PATH alias in the requested source. Other commands
-/// (including custom providers and paths) remain under the caller's launch policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WslDelegateResolution {
+    NotApplicable,
+    Installed,
+    MissingAlias,
+}
+
+/// Resolve an adapter-owned PATH alias without changing the caller's launch policy.
 pub(crate) async fn resolve_delegate_runtime_for_source(
     runtime: &mut DelegateAgentRuntime,
     source: &crate::agent_source::AgentSource,
-) -> Result<bool> {
+) -> Result<WslDelegateResolution> {
     let crate::agent_source::AgentSource::Wsl { distro } = source else {
-        return Ok(false);
+        return Ok(WslDelegateResolution::NotApplicable);
     };
     let Some(provider) = crate::agent_lifecycle::providers::lookup_exact(&runtime.id) else {
-        return Ok(false);
+        return Ok(WslDelegateResolution::NotApplicable);
     };
     let mut tokens = split_windows_commandline(&runtime.commandline);
     if !tokens
         .first()
         .is_some_and(|program| provider.is_wsl_delegate_alias(program))
     {
-        return Ok(false);
+        return Ok(WslDelegateResolution::NotApplicable);
     }
 
     #[cfg(test)]
     let mock = TEST_WSL_DELEGATE_EXECUTABLE.with(|mock| mock.borrow().clone());
+    #[cfg(test)]
+    if let Some((started, ready)) = TEST_WSL_DELEGATE_PAUSE.with(|pause| pause.borrow().clone()) {
+        started.notify_one();
+        ready.notified().await;
+    }
     #[cfg(test)]
     let executable = if let Some(executable) = mock {
         executable
@@ -202,18 +213,34 @@ pub(crate) async fn resolve_delegate_runtime_for_source(
     };
     #[cfg(not(test))]
     let executable = provider.find_wsl_cli(distro).await?;
-    tokens[0] = executable.with_context(|| {
-        let name = agent_registry::lookup_profile_by_id(&runtime.id).display_name;
-        format!("the native {name} CLI is not installed in WSL distro '{distro}'")
-    })?;
+    let Some(executable) = executable else {
+        return Ok(WslDelegateResolution::MissingAlias);
+    };
+    tokens[0] = executable;
     let args: Vec<&str> = tokens.iter().map(String::as_str).collect();
     runtime.commandline = join_windows_commandline(&args);
-    Ok(true)
+    Ok(WslDelegateResolution::Installed)
 }
 
 #[cfg(test)]
 thread_local! {
     static TEST_WSL_DELEGATE_EXECUTABLE: std::cell::RefCell<Option<Option<String>>> = const { std::cell::RefCell::new(None) };
+    static TEST_WSL_DELEGATE_PAUSE: std::cell::RefCell<Option<(std::sync::Arc<tokio::sync::Notify>, std::sync::Arc<tokio::sync::Notify>)>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn pause_wsl_delegate_lookup(
+    started: std::sync::Arc<tokio::sync::Notify>,
+    ready: std::sync::Arc<tokio::sync::Notify>,
+) -> impl Drop + use<> {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TEST_WSL_DELEGATE_PAUSE.with(|pause| pause.replace(None));
+        }
+    }
+    TEST_WSL_DELEGATE_PAUSE.with(|pause| pause.replace(Some((started, ready))));
+    Reset
 }
 
 #[cfg(test)]
@@ -4176,7 +4203,10 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn wsl_delegate_resolution_shares_the_native_executable_with_resume() {
-        use super::{mock_wsl_delegate_executable, resolve_delegate_runtime_for_source};
+        use super::{
+            mock_wsl_delegate_executable, resolve_delegate_runtime_for_source,
+            WslDelegateResolution::{Installed, MissingAlias, NotApplicable},
+        };
         use crate::agent_source::AgentSource;
 
         let distro = "Ubuntu";
@@ -4188,14 +4218,23 @@ mod tests {
         let mut runtime =
             default_delegate_agent_runtimes(Some("antigravity --model cli-model"), None, None)
                 .remove(0);
-        assert!(
-            !resolve_delegate_runtime_for_source(&mut runtime, &AgentSource::Host)
-                .await
-                .unwrap()
+        assert_eq!(
+            resolve_delegate_runtime_for_source(&mut runtime, &AgentSource::Host).await.unwrap(),
+            NotApplicable
         );
-        assert!(resolve_delegate_runtime_for_source(&mut runtime, &source)
-            .await
-            .unwrap());
+        {
+            let _missing = mock_wsl_delegate_executable(None);
+            let original_command = runtime.commandline.clone();
+            assert_eq!(
+                resolve_delegate_runtime_for_source(&mut runtime, &source).await.unwrap(),
+                MissingAlias
+            );
+            assert_eq!(runtime.commandline, original_command);
+        }
+        assert_eq!(
+            resolve_delegate_runtime_for_source(&mut runtime, &source).await.unwrap(),
+            Installed
+        );
         assert_eq!(
             build_wsl_delegate_commandline(&runtime, None, None).unwrap(),
             format!("exec '{executable}' '--model' 'cli-model'")
@@ -4212,21 +4251,15 @@ mod tests {
             Some("custom:local-antigravity"),
         )
         .unwrap();
-        assert!(!resolve_delegate_runtime_for_source(&mut custom, &source)
-            .await
-            .unwrap());
+        assert_eq!(resolve_delegate_runtime_for_source(&mut custom, &source).await.unwrap(), NotApplicable);
         assert_eq!(custom.commandline, "agy");
         let mut explicit =
             default_delegate_agent_runtimes(Some("/opt/agy/bin/antigravity acp"), None, None)
                 .remove(0);
-        assert!(!resolve_delegate_runtime_for_source(&mut explicit, &source)
-            .await
-            .unwrap());
+        assert_eq!(resolve_delegate_runtime_for_source(&mut explicit, &source).await.unwrap(), NotApplicable);
         assert_eq!(explicit.commandline, "/opt/agy/bin/antigravity");
         let mut other = default_delegate_agent_runtimes(Some("claude"), None, None).remove(0);
-        assert!(!resolve_delegate_runtime_for_source(&mut other, &source)
-            .await
-            .unwrap());
+        assert_eq!(resolve_delegate_runtime_for_source(&mut other, &source).await.unwrap(), NotApplicable);
         assert_eq!(other.commandline, "claude");
     }
 
@@ -4242,9 +4275,10 @@ mod tests {
         };
         let mut runtime =
             default_delegate_agent_runtimes(Some("antigravity"), None, None).remove(0);
-        assert!(resolve_delegate_runtime_for_source(&mut runtime, &source)
-            .await
-            .unwrap());
+        assert_eq!(
+            resolve_delegate_runtime_for_source(&mut runtime, &source).await.unwrap(),
+            super::WslDelegateResolution::Installed
+        );
         let invocation = r"exec '/home/u/Agent %USERNAME%'\''s Tools/antigravity'";
         let launch = build_wsl_delegate_commandline(&runtime, None, None).unwrap();
         let resume =
@@ -4430,6 +4464,27 @@ mod tests {
                 super::quote_windows_commandline_arg(sid)
             )
         );
+    }
+
+    #[test]
+    fn wsl_antigravity_resume_quotes_cwd_without_an_outer_command_shell() {
+        let runtime = default_delegate_agent_runtimes(Some("antigravity"), None, None).remove(0);
+        for (cwd, argument) in [
+            ("/home/u/%CD%", "/home/u/%CD%"),
+            (
+                "/home/u/project with spaces",
+                r#""/home/u/project with spaces""#,
+            ),
+            (r#"/home/u/a"b\"#, r#""/home/u/a\"b\\""#),
+        ] {
+            assert_eq!(
+                super::build_wsl_delegate_resume_launch(&runtime, "history-id", "Ubuntu", Some(cwd))
+                    .unwrap(),
+                format!(
+                    "wsl.exe -d Ubuntu --cd {argument} -- bash -lc \"exec 'agy' '--conversation' 'history-id'\""
+                )
+            );
+        }
     }
 
     #[test]

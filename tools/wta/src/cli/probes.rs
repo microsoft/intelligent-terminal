@@ -57,6 +57,7 @@ pub(crate) async fn run_verify_acp(
 pub(crate) async fn run_models(
     agent: &str,
     agent_id: Option<&str>,
+    command_intent: crate::agent_lifecycle::providers::CommandIntent,
     retry_startup: bool,
 ) -> Result<()> {
     // Logging is initialized in `main()` (file, not stderr — the Settings UI
@@ -68,6 +69,7 @@ pub(crate) async fn run_models(
         .run_until(crate::protocol::acp::probe::probe_models_with_intent(
             agent,
             agent_id,
+            command_intent,
             retry_startup,
         ))
         .await
@@ -118,17 +120,18 @@ struct AgentSourceProbeEntry {
 struct AgentSourceProbeResult {
     wsl_distro: String,
     agents: Vec<AgentSourceProbeEntry>,
+    availability: Vec<AgentAvailabilityEntry>,
 }
 
 #[derive(serde::Serialize)]
 struct HostAgentProbeResult {
     agents: Vec<AgentSourceProbeEntry>,
-    availability: Vec<HostAgentAvailabilityEntry>,
+    availability: Vec<AgentAvailabilityEntry>,
     npx_found: bool,
 }
 
 #[derive(serde::Serialize)]
-struct HostAgentAvailabilityEntry {
+struct AgentAvailabilityEntry {
     id: &'static str,
     display_name: &'static str,
     native_cli_found: bool,
@@ -142,7 +145,7 @@ pub(crate) fn run_host_agents() -> Result<()> {
         .iter()
         .map(|profile| {
             let status = crate::agent_check::check_host_agent_availability(profile.id, npx_found);
-            HostAgentAvailabilityEntry {
+            AgentAvailabilityEntry {
                 id: profile.id,
                 display_name: profile.display_name,
                 native_cli_found: status.native_cli_found,
@@ -151,14 +154,7 @@ pub(crate) fn run_host_agents() -> Result<()> {
             }
         })
         .collect();
-    let agents = availability
-        .iter()
-        .filter(|status| status.launch_ready)
-        .map(|status| AgentSourceProbeEntry {
-            id: status.id,
-            display_name: status.display_name,
-        })
-        .collect();
+    let agents = acp_ready_agents(&availability);
 
     println!(
         "{}",
@@ -172,21 +168,34 @@ pub(crate) fn run_host_agents() -> Result<()> {
     Ok(())
 }
 
+fn acp_ready_agents(availability: &[AgentAvailabilityEntry]) -> Vec<AgentSourceProbeEntry> {
+    availability
+        .iter()
+        .filter(|status| status.launch_ready)
+        .map(|status| AgentSourceProbeEntry {
+            id: status.id,
+            display_name: status.display_name,
+        })
+        .collect()
+}
+
 pub(crate) async fn run_agent_sources(wsl_distro: &str) -> Result<()> {
     let distro = wsl_distro.trim();
     anyhow::ensure!(!distro.is_empty(), "--wsl-distro must not be empty");
 
     use futures::StreamExt as _;
-    let agents = futures::stream::iter(crate::agent_registry::KNOWN_AGENTS)
+    let availability: Vec<_> = futures::stream::iter(crate::agent_registry::KNOWN_AGENTS)
         .map(|profile| async move {
             let status = crate::agent_check::check_wsl_agent_availability(profile.id, distro).await;
-            status.launch_ready.then_some(AgentSourceProbeEntry {
+            AgentAvailabilityEntry {
                 id: profile.id,
                 display_name: profile.display_name,
-            })
+                native_cli_found: status.native_cli_found,
+                launch_ready: status.launch_ready,
+                requires_npx: status.requires_npx,
+            }
         })
-        .buffer_unordered(crate::agent_registry::KNOWN_AGENTS.len())
-        .filter_map(async move |entry| entry)
+        .buffered(crate::agent_registry::KNOWN_AGENTS.len())
         .collect()
         .await;
 
@@ -194,7 +203,8 @@ pub(crate) async fn run_agent_sources(wsl_distro: &str) -> Result<()> {
         "{}",
         serde_json::to_string(&AgentSourceProbeResult {
             wsl_distro: distro.to_string(),
-            agents,
+            agents: acp_ready_agents(&availability),
+            availability,
         })
         .context("serialize agent source probe")?
     );
@@ -318,6 +328,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn wsl_agent_probe_distinguishes_installed_cli_from_acp_readiness() {
+        let availability = vec![
+            AgentAvailabilityEntry {
+                id: "copilot",
+                display_name: "GitHub Copilot",
+                native_cli_found: true,
+                launch_ready: true,
+                requires_npx: false,
+            },
+            AgentAvailabilityEntry {
+                id: "claude",
+                display_name: "Claude",
+                native_cli_found: true,
+                launch_ready: false,
+                requires_npx: true,
+            },
+        ];
+        let payload = serde_json::to_value(AgentSourceProbeResult {
+            wsl_distro: "Ubuntu".into(),
+            agents: acp_ready_agents(&availability),
+            availability,
+        })
+        .expect("serialize WSL availability");
+
+        assert_eq!(
+            payload["agents"],
+            serde_json::json!([{"id": "copilot", "display_name": "GitHub Copilot"}])
+        );
+        assert_eq!(payload["availability"][1]["id"], "claude");
+        assert_eq!(payload["availability"][1]["native_cli_found"], true);
+        assert_eq!(payload["availability"][1]["launch_ready"], false);
+    }
+
+    #[test]
     fn host_agent_probe_keeps_strict_agents_and_adds_fre_availability() {
         let payload = serde_json::to_value(HostAgentProbeResult {
             agents: vec![AgentSourceProbeEntry {
@@ -325,14 +369,14 @@ mod tests {
                 display_name: "GitHub Copilot",
             }],
             availability: vec![
-                HostAgentAvailabilityEntry {
+                AgentAvailabilityEntry {
                     id: "copilot",
                     display_name: "GitHub Copilot",
                     native_cli_found: true,
                     launch_ready: true,
                     requires_npx: false,
                 },
-                HostAgentAvailabilityEntry {
+                AgentAvailabilityEntry {
                     id: "claude",
                     display_name: "Claude",
                     native_cli_found: true,

@@ -462,9 +462,9 @@ impl StartupLease {
         self.state.last_failure = None;
     }
 
-    pub(crate) fn prepared(&mut self, artifact: providers::PreparedArtifact) {
+    pub(crate) fn prepared(&mut self, artifact: &providers::PreparedArtifact) {
         self.dependency_present = artifact.outcome == providers::PreparationOutcome::Ready;
-        self.executable = artifact.executable;
+        self.executable.clone_from(&artifact.executable);
     }
 
     pub(crate) fn dependency_present(&self) -> bool {

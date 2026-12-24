@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::process::Stdio;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -7,7 +8,12 @@ use anyhow::{ensure, Context, Result};
 use crate::agent_lifecycle::StartupDetails;
 use crate::agent_source::AgentSource;
 use crate::coordinator::{join_windows_commandline, sh_quote, split_windows_commandline};
-use crate::protocol::acp::process::{wsl_capture_script, AgentProcess, ProbeAdmission};
+use crate::protocol::acp::process::{
+    drain_capture, wsl_capture_script, AgentProcess, CapturedOutput, ProbeAdmission,
+};
+use crate::protocol::acp::spawn::{
+    scrub_wsl_provider_environment, wsl_login_script, ChildEnvironmentPolicy,
+};
 
 // Reject Windows-mounted executables even when a Linux PATH entry is a symlink.
 const WSL_INSTALLED_CLI_LOOKUP: &str = "\
@@ -31,13 +37,6 @@ const WSL_INSTALLED_CLI_LOOKUP: &str = "\
     done < <(type -aP \"$candidate\" 2>/dev/null || true); done; \
     printf '%s\\n' \"$resolved\"";
 
-fn wsl_login_script(script: &str) -> String {
-    format!(
-        "bash -lc {} 3>&1 >/dev/null",
-        sh_quote(&format!("exec 1>&3 3>&-; {script}"))
-    )
-}
-
 fn wsl_command(distro: &str, script: &str) -> Result<tokio::process::Command> {
     ensure!(
         crate::agent_source::is_safe_wsl_distro_name(distro),
@@ -55,26 +54,55 @@ fn wsl_command(distro: &str, script: &str) -> Result<tokio::process::Command> {
             "-c",
         ])
         .arg(script);
+    scrub_wsl_provider_environment(&mut command);
     Ok(command)
 }
 
 pub(crate) async fn find_wsl_installed_cli(distro: &str) -> Result<Option<String>> {
-    let mut command = wsl_command(distro, &wsl_login_script(WSL_INSTALLED_CLI_LOOKUP))?;
+    let mut command = wsl_command(
+        distro,
+        &wsl_login_script(
+            WSL_INSTALLED_CLI_LOOKUP,
+            ChildEnvironmentPolicy::CleanCloudDiscovery,
+        ),
+    )?;
     command
-        .stdin(std::process::Stdio::null())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
         .kill_on_drop(true);
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
-    let output = tokio::time::timeout(Duration::from_secs(30), command.output())
-        .await
-        .context("Antigravity CLI lookup timed out")?
-        .context("start Antigravity CLI lookup in WSL")?;
+    let (status, output) = tokio::time::timeout(Duration::from_secs(30), async {
+        let mut child = command
+            .spawn()
+            .context("start Antigravity CLI lookup in WSL")?;
+        let stdout = child.stdout.take().context("missing WSL lookup stdout")?;
+        tokio::try_join!(
+            async {
+                child
+                    .wait()
+                    .await
+                    .context("wait for Antigravity CLI lookup in WSL")
+            },
+            async {
+                drain_capture(stdout)
+                    .await
+                    .context("read Antigravity CLI lookup in WSL")
+            },
+        )
+    })
+    .await
+    .context("Antigravity CLI lookup timed out")??;
     ensure!(
-        output.status.success(),
-        "Antigravity CLI lookup failed: {}",
-        String::from_utf8_lossy(&output.stderr).trim()
+        status.success(),
+        "Antigravity CLI lookup failed (status {status})"
     );
-    let text = String::from_utf8(output.stdout).context("WSL lookup returned invalid UTF-8")?;
+    ensure!(
+        !output.truncated,
+        "Antigravity CLI lookup output exceeded its size limit"
+    );
+    let text = String::from_utf8(output.bytes).context("WSL lookup returned invalid UTF-8")?;
     let path = text.trim_end_matches(['\n', '\r']);
     ensure!(
         path.is_empty() || (path.starts_with('/') && !path.contains(['\n', '\r', '\0'])),
@@ -110,6 +138,11 @@ fn launch_args_from_help(help: &str) -> Result<&'static [&'static str]> {
     })
 }
 
+fn configure_host_help_command(command: &mut tokio::process::Command) {
+    command.args(["acp", "--help"]);
+    crate::custom_model_provider::scrub_child_for_cloud_discovery(command);
+}
+
 async fn probe_cli_help(executable: &str, source: &AgentSource) -> Result<String> {
     // This gate covers capability probes only, regardless of which startup path invokes them.
     static ADMISSION: OnceLock<Mutex<HashMap<Option<String>, ProbeAdmission>>> = OnceLock::new();
@@ -123,12 +156,15 @@ async fn probe_cli_help(executable: &str, source: &AgentSource) -> Result<String
     let (command, wsl_bootstrap) = match source {
         AgentSource::Host => {
             let mut command = tokio::process::Command::new(executable);
-            command.args(["acp", "--help"]);
+            configure_host_help_command(&mut command);
             (command, None)
         }
         AgentSource::Wsl { distro } => {
             let marker = format!("wta-probe-{}", uuid::Uuid::new_v4());
-            let login = wsl_login_script(&format!("exec {} acp --help", sh_quote(executable)));
+            let login = wsl_login_script(
+                &format!("exec {} acp --help", sh_quote(executable)),
+                ChildEnvironmentPolicy::CleanCloudDiscovery,
+            );
             (
                 wsl_command(distro, &wsl_capture_script(&login, &marker))?,
                 Some((distro.clone(), marker)),
@@ -139,39 +175,44 @@ async fn probe_cli_help(executable: &str, source: &AgentSource) -> Result<String
         AgentProcess::capture_command(command, wsl_bootstrap, Duration::from_secs(10), admission)
             .await
             .context("query ACP options from the installed Antigravity CLI")?;
+    decode_help(output)
+}
+
+fn decode_help(output: CapturedOutput) -> Result<String> {
     if !output.status.success() {
+        let detail = match output.status.code() {
+            Some(code) => format!("Antigravity capability query failed (exit status {code})"),
+            None => "Antigravity capability query ended without an exit code".to_string(),
+        };
         return Err(StartupDetails::attach(
             anyhow::anyhow!(
                 "the installed Antigravity CLI could not report ACP options; update it and try again"
             ),
-            &[String::from_utf8_lossy(&output.stderr).into_owned()],
+            &[detail],
         ));
     }
+    ensure!(
+        !output.stdout.truncated && !output.stderr.truncated,
+        "Antigravity ACP options output exceeded its size limit"
+    );
     Ok(format!(
         "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        String::from_utf8_lossy(&output.stdout.bytes),
+        String::from_utf8_lossy(&output.stderr.bytes)
     ))
 }
 
-pub(crate) fn is_builtin_command(command: &str, source: &AgentSource) -> bool {
+pub(crate) fn is_legacy_server_alias(command: &str, source: &AgentSource) -> bool {
     let parts = split_windows_commandline(command);
     let Some((program, args)) = parts.split_first() else {
         return false;
     };
-    let builtin = match source {
-        AgentSource::Host => ["agy.exe", "agy_acp_server.exe"]
-            .iter()
-            .any(|alias| program.eq_ignore_ascii_case(alias)),
+    match source {
+        AgentSource::Host => program.eq_ignore_ascii_case("agy_acp_server.exe") && args.is_empty(),
         AgentSource::Wsl { .. } => {
-            matches!(program.as_str(), "antigravity" | "agy_acp_server.par")
+            program == "agy_acp_server.par" && (args.is_empty() || args == ["--uid="])
         }
-    };
-    builtin
-        && (args.is_empty()
-            || args == ["acp"]
-            || args == ["acp", "--process-per-session"]
-            || (program == "agy_acp_server.par" && args == ["--uid="]))
+    }
 }
 
 pub(crate) async fn build_launch_command(executable: &str, source: &AgentSource) -> Result<String> {
@@ -190,6 +231,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn host_capability_preparation_removes_fake_provider_values() {
+        let mut command = tokio::process::Command::new("agy.exe");
+        command.env_clear().env("KEEP_ME", "fake-unrelated");
+        let provider_keys = crate::custom_model_provider::cloud_discovery_environment_keys();
+        for key in provider_keys {
+            command.env(key, "fake-provider-value");
+        }
+        configure_host_help_command(&mut command);
+        let environment: HashMap<_, _> = command.as_std().get_envs().collect();
+        for key in provider_keys {
+            assert!(environment
+                .get(std::ffi::OsStr::new(key))
+                .copied()
+                .flatten()
+                .is_none());
+        }
+        assert_eq!(
+            environment[std::ffi::OsStr::new("KEEP_ME")],
+            Some(std::ffi::OsStr::new("fake-unrelated"))
+        );
+    }
+
+    #[test]
+    fn failed_capability_query_reports_status_without_echoing_child_output() {
+        use crate::protocol::acp::process::CapturedStream;
+        use std::os::windows::process::ExitStatusExt;
+
+        let error = decode_help(CapturedOutput {
+            status: std::process::ExitStatus::from_raw(17),
+            stdout: CapturedStream {
+                bytes: b"fake-private-output".to_vec(),
+                truncated: true,
+            },
+            stderr: CapturedStream {
+                bytes: b"fake-private-diagnostic".to_vec(),
+                truncated: false,
+            },
+        })
+        .unwrap_err();
+        let message = format!("{error:#}");
+        assert!(message.contains("exit status 17"), "{message}");
+        assert!(!message.contains("fake-private"));
+    }
+
+    #[test]
     fn acp_arguments_follow_the_installed_clis_advertised_options() {
         assert_eq!(
             launch_args_from_help(
@@ -206,28 +292,27 @@ mod tests {
     }
 
     #[test]
-    fn only_builtin_commandlines_are_eligible_for_resolution() {
-        assert!(is_builtin_command(
-            "agy.exe acp --process-per-session",
+    fn only_retired_server_aliases_negotiate_without_a_builtin_selection() {
+        assert!(is_legacy_server_alias(
+            "agy_acp_server.exe",
             &AgentSource::Host
         ));
-        assert!(is_builtin_command("agy_acp_server.exe", &AgentSource::Host));
-        assert!(is_builtin_command(
+        assert!(is_legacy_server_alias(
             "agy_acp_server.par --uid=",
             &AgentSource::Wsl {
                 distro: "Ubuntu".into()
             }
         ));
-        assert!(!is_builtin_command(
-            "agy.exe acp --user-setting",
+        assert!(!is_legacy_server_alias(
+            "agy.exe acp --process-per-session",
             &AgentSource::Host
         ));
-        assert!(!is_builtin_command(
-            r#""C:\My Tools\agy.exe" acp"#,
+        assert!(!is_legacy_server_alias(
+            r#""C:\My Tools\agy_acp_server.exe""#,
             &AgentSource::Host
         ));
-        assert!(!is_builtin_command(
-            "wrapper.exe agy.exe acp",
+        assert!(!is_legacy_server_alias(
+            "agy_acp_server.exe --user-setting",
             &AgentSource::Host
         ));
     }

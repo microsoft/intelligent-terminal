@@ -472,6 +472,9 @@ pub(crate) enum Command {
         /// Authoritative built-in/custom identity supplied by the Settings caller.
         #[arg(long)]
         agent_id: Option<String>,
+        /// The command line was generated for a built-in selection, not supplied as literal argv.
+        #[arg(long, requires = "agent_id", hide = true)]
+        builtin_command: bool,
         /// Explicitly retry this target after its previous startup attempt finishes.
         #[arg(long)]
         retry_startup: bool,

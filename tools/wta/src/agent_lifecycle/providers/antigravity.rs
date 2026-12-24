@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use futures::future::BoxFuture;
 
-use super::{PreparationOutcome, PreparedArtifact, ProviderLifecycleAdapter};
+use super::{CommandIntent, PreparationOutcome, PreparedArtifact, ProviderLifecycleAdapter};
 use crate::{agent_check, agent_source::AgentSource, antigravity_acp};
 
 pub(super) struct AntigravityProvider;
@@ -45,9 +45,12 @@ impl ProviderLifecycleAdapter for AntigravityProvider {
         &'a self,
         command: &'a str,
         source: &'a AgentSource,
+        intent: CommandIntent,
     ) -> BoxFuture<'a, Result<PreparedArtifact>> {
         Box::pin(async move {
-            if !antigravity_acp::is_builtin_command(command, source) {
+            if intent != CommandIntent::BuiltinSelection
+                && !antigravity_acp::is_legacy_server_alias(command, source)
+            {
                 return Ok(PreparationOutcome::NotRequired.into());
             }
             let executable = match source {

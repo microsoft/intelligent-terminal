@@ -16000,7 +16000,8 @@ async fn sidebar_antigravity_resume_preserves_interface_and_source() {
     ] {
         for origin in [SessionOrigin::AgentPane, SessionOrigin::Unknown] {
             let mock = Arc::new(MockWtChannel::responding(serde_json::json!({
-                "session_id": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+                "session_id": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+                "resume_content_id": 77,
             })));
             let state = make_state_with_wt(mock.clone());
             let _capture = crate::wt_protocol_events::capture_test_published_events();
@@ -16054,9 +16055,29 @@ async fn sidebar_antigravity_resume_preserves_interface_and_source() {
             } else {
                 assert_eq!(response.action, "resume_cli");
                 let calls = mock.calls();
+                let calls = if location.is_wsl() {
+                    assert_eq!(calls[0].0, "wsl_cli_resume_capability");
+                    &calls[1..]
+                } else {
+                    &calls[..]
+                };
                 assert_eq!(calls[0].0, "create_tab");
                 let command = calls[0].1["commandline"].as_str().unwrap();
                 if location.is_wsl() {
+                    assert!(response.launched);
+                    assert_eq!(calls.len(), 1);
+                    assert_eq!(calls[0].1["wsl_cli_resume"]["session_id"], "antigravity-history");
+                    let row = state.registry.lookup_identity(&params.identity).await.unwrap();
+                    assert_eq!(row.status, Some(AgentStatus::Historical));
+                    assert!(row.pane_session_id.is_none(), "the receipt cannot bind this row");
+                    handle_master_wt_event(&state, serde_json::json!({
+                        "method": "pane_disposed",
+                        "params": {
+                            "window_id": "42",
+                            "resume_content_id": 77,
+                        },
+                    })).await;
+                    assert!(state.pending_sidebar_resumes.lock().unwrap().is_empty());
                     assert!(
                         command.contains("exec '/home/u/.local/bin/antigravity' '--conversation' 'antigravity-history'"),
                         "{command}"
@@ -16067,6 +16088,7 @@ async fn sidebar_antigravity_resume_preserves_interface_and_source() {
                         "{command}"
                     );
                 } else {
+                    assert_eq!(calls[1].0, "focus_pane");
                     assert!(command.is_empty(), "{command}");
                     assert_eq!(
                         calls[0].1["native_profile_resume"]["agent_id"],
@@ -16079,10 +16101,234 @@ async fn sidebar_antigravity_resume_preserves_interface_and_source() {
                 }
                 assert_eq!(calls[0].1["native_agent_provider_id"], "antigravity");
                 assert_eq!(calls[0].1["background"], true);
-                assert_eq!(calls[1].0, "focus_pane");
             }
         }
     }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn sidebar_antigravity_wsl_resume_reserves_before_lookup_and_rechecks_afterward() {
+    use crate::agent_sessions::{AgentStatus, CliSource, SessionLocation, SessionOrigin};
+    use crate::session_registry::{SessionActivateParams, SessionIdentity, SessionInfo};
+
+    let wt = Arc::new(MockWtChannel::ok());
+    let state = make_state_with_wt(wt.clone());
+    let mut row = SessionInfo::new(SessionId::new("wsl-slow-lookup"), "C:\\invalid".into());
+    row.cli_source = Some(CliSource::Antigravity);
+    row.provider_id = Some("antigravity".into());
+    row.origin = Some(SessionOrigin::Unknown);
+    row.location = SessionLocation::Wsl { distro: "Ubuntu".into() };
+    row.status = Some(AgentStatus::Historical);
+    let identity = SessionIdentity::from_info(&row);
+    let params = SessionActivateParams {
+        identity: identity.clone(),
+        window_id: 42,
+        activation_id: "lookup-first".into(),
+    };
+    state.registry.upsert(row.clone()).await;
+
+    let started = Arc::new(tokio::sync::Notify::new());
+    let ready = Arc::new(tokio::sync::Notify::new());
+    let _pause = crate::coordinator::pause_wsl_delegate_lookup(started.clone(), ready.clone());
+    let _executable = crate::coordinator::mock_wsl_delegate_executable(Some("/home/u/bin/antigravity"));
+    let early = tokio::select! {
+        biased;
+        _ = started.notified() => panic!("invalid cwd started WSL lookup"),
+        response = execute_session_activation(&state, &params) => response,
+    };
+    assert!(early.detail.unwrap().contains("working directory"));
+
+    row.cwd = "/home/u/project".into();
+    state.registry.upsert(row).await;
+    let interrupt = async {
+        started.notified().await;
+        let duplicate = execute_session_activation(&state, &SessionActivateParams {
+            activation_id: "lookup-duplicate".into(),
+            window_id: 43,
+            ..params.clone()
+        }).await;
+        assert!(duplicate.detail.unwrap().contains("already being resumed"));
+        let gate = session_lifecycle_gate(&state, &identity.session_id).await;
+        let _guard = gate.lock().await;
+        assert!(state.registry.assign_resume_pane_identity(&identity, "hook-won".into()).await);
+        ready.notify_one();
+    };
+    let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        tokio::join!(execute_session_activation(&state, &params), interrupt)
+    }).await.expect("duplicate must not start a second WSL lookup");
+
+    assert!(result.accepted);
+    assert_eq!(result.action, "focus");
+    let calls = wt.calls();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0].0, "wsl_cli_resume_capability");
+    assert_eq!(calls[1].0, "focus_pane");
+    assert_eq!(calls[1].1["session_id"], "hook-won");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn sidebar_antigravity_wsl_resume_does_not_promote_missing_or_unacknowledged_launches() {
+    use crate::agent_sessions::{AgentStatus, CliSource, SessionEvent, SessionLocation, SessionOrigin};
+    use crate::session_registry::{SessionActivateParams, SessionActivationState, SessionIdentity, SessionInfo};
+
+    struct WslResumeTransport(std::sync::Mutex<Vec<String>>);
+    #[async_trait::async_trait]
+    impl crate::shell::wt_channel::WtChannel for WslResumeTransport {
+        async fn request(&self, method: &str, params: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+            let mut calls = self.0.lock().unwrap();
+            calls.push(method.into());
+            if method == "focus_pane" {
+                return Ok(serde_json::Value::Null);
+            }
+            if method == "wsl_cli_resume_capability" {
+                if calls.len() == 1 {
+                    anyhow::bail!("Terminal does not support WSL CLI resume");
+                }
+                return Ok(serde_json::Value::Null);
+            }
+            assert_eq!(params["wsl_cli_resume"]["session_id"], "missing-resume-pane");
+            Err(crate::shell::wt_channel::WtcliOneShotError::Wait(std::io::Error::other("receipt lost")).into())
+        }
+        fn is_available(&self) -> bool {
+            true
+        }
+    }
+    let wt = Arc::new(WslResumeTransport(Default::default()));
+    let state = make_state_with_wt(wt.clone());
+    let mut row = SessionInfo::new(SessionId::new("missing-resume-pane"), "/home/u/project".into());
+    row.cli_source = Some(CliSource::Antigravity);
+    row.provider_id = Some("antigravity".into());
+    row.origin = Some(SessionOrigin::Unknown);
+    row.location = SessionLocation::Wsl { distro: "Ubuntu".into() };
+    row.status = Some(AgentStatus::Historical);
+    let identity = SessionIdentity::from_info(&row);
+    let mut params = SessionActivateParams {
+        identity: identity.clone(),
+        window_id: 42,
+        activation_id: "missing-cli".into(),
+    };
+    state.registry.upsert(row).await;
+    {
+        let started = Arc::new(tokio::sync::Notify::new());
+        let _pause = crate::coordinator::pause_wsl_delegate_lookup(
+            started.clone(), Arc::new(tokio::sync::Notify::new()),
+        );
+        let result = tokio::select! {
+            biased;
+            _ = started.notified() => panic!("incompatible transport must not start WSL lookup"),
+            response = execute_session_activation(&state, &params) => response,
+        };
+        assert_eq!(result.state, SessionActivationState::Complete);
+        assert!(result.detail.unwrap().contains("does not support"));
+        assert!(state.pending_sidebar_resumes.lock().unwrap().is_empty());
+    }
+    params.activation_id = "missing-cli-after-capability".into();
+    {
+        let _missing = crate::coordinator::mock_wsl_delegate_executable(None);
+        let result = execute_session_activation(&state, &params).await;
+        assert_eq!(result.state, SessionActivationState::Complete);
+        assert!(result.detail.unwrap().contains("not installed"));
+        assert_eq!(wt.0.lock().unwrap().len(), 2);
+    }
+
+    let _executable = crate::coordinator::mock_wsl_delegate_executable(Some("/home/u/bin/antigravity"));
+    params.activation_id = "missing-pane-receipt".into();
+    let result = execute_session_activation(&state, &params).await;
+    assert_eq!(result.state, SessionActivationState::Unknown);
+    let row = state.registry.lookup_identity(&identity).await.unwrap();
+    assert_eq!(row.status, Some(AgentStatus::Historical));
+    assert!(row.pane_session_id.is_none());
+
+    params.activation_id = "duplicate-after-unknown".into();
+    let duplicate = execute_session_activation(&state, &params).await;
+    assert!(duplicate.detail.unwrap().contains("already being resumed"));
+    assert_eq!(wt.0.lock().unwrap().len(), 4);
+
+    let (applied, _) = apply_master_session_event(&state, SessionEvent::SessionStarted {
+        key: identity.session_id.to_string(),
+        cli_source: CliSource::Antigravity,
+        pane_session_id: "hook-confirmed".into(),
+        cwd: row.cwd.clone(),
+        title: "resumed".into(),
+    }, false, row.location).await;
+    assert!(applied);
+    assert!(state.pending_sidebar_resumes.lock().unwrap().is_empty());
+    params.activation_id = "focus-after-hook".into();
+    let focused = execute_session_activation(&state, &params).await;
+    assert_eq!(focused.action, "focus");
+    assert_eq!(wt.0.lock().unwrap().last().map(String::as_str), Some("focus_pane"));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn sidebar_wsl_resume_tracks_disposal_across_transfer_and_connection_restart() {
+    use crate::agent_sessions::{AgentStatus, CliSource, SessionLocation};
+    use crate::session_registry::{SessionActivateParams, SessionIdentity, SessionInfo};
+
+    let mut state = make_state();
+    let inner = Arc::get_mut(&mut state).unwrap();
+    inner.native_observation_receiver_generation = Some(7);
+    inner.native_observation_listener_ready.store(true, std::sync::atomic::Ordering::Release);
+    let mut row = SessionInfo::new(SessionId::new("read-and-close"), "/home/u/project".into());
+    row.cli_source = Some(CliSource::Antigravity);
+    row.provider_id = Some("antigravity".into());
+    row.location = SessionLocation::Wsl { distro: "Ubuntu".into() };
+    row.status = Some(AgentStatus::Historical);
+    let params = SessionActivateParams {
+        identity: SessionIdentity::from_info(&row),
+        window_id: 42,
+        activation_id: "read-and-close".into(),
+    };
+    state.registry.upsert(row).await;
+
+    let pane = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    let other_pane = "11111111-2222-3333-4444-555555555555";
+    let replacement = "99999999-8888-7777-6666-555555555555";
+    let event = |method, state, window: Option<&str>, pane, content| serde_json::json!({
+        "method": method, "params": {
+            "state": state, "window_id": window, "pane_id": pane, "receiver_generation": 7,
+            "resume_content_id": content,
+        },
+    });
+    let reservation = reserve_sidebar_resume(&state, &params).unwrap();
+    reservation.track_close();
+    reservation.acknowledge_resume_content(Some(77));
+    let mut wrong_receiver = event("pane_disposed", "", Some("43"), replacement, Some(77));
+    wrong_receiver["params"]["receiver_generation"] = 6.into();
+    for event in [
+        wrong_receiver,
+        event("connection_state", "failed", Some("42"), pane, Some(77)),
+        event("connection_state", "closed", Some("43"), pane, Some(77)),
+        event("connection_state", "connected", Some("43"), replacement, Some(77)),
+        event("pane_disposed", "", Some("43"), other_pane, Some(78)),
+        event("pane_disposed", "", Some("43"), pane, None),
+        event("agent_event", "pane_disposed", Some("43"), replacement, Some(77)),
+    ] {
+        handle_master_wt_event(&state, event).await;
+        assert!(reservation.is_current());
+    }
+    // The replacement connection is disposed under the original content ID.
+    handle_master_wt_event(
+        &state,
+        event("pane_disposed", "", Some("43"), replacement, Some(77)),
+    ).await;
+    assert!(!reservation.is_current());
+
+    // The close can be delivered before the acknowledgement.
+    let reservation = reserve_sidebar_resume(&state, &params).unwrap();
+    reservation.track_close();
+    handle_master_wt_event(&state, event("pane_disposed", "", Some("42"), pane, Some(77))).await;
+    assert!(reservation.is_current());
+    reservation.acknowledge_resume_content(Some(77));
+    assert!(!reservation.is_current());
+
+    let reservation = reserve_sidebar_resume(&state, &params).unwrap();
+    reservation.track_close();
+    handle_master_wt_event(&state, event("pane_disposed", "", Some("42"), pane, Some(77))).await;
+    reservation.acknowledge_resume_content(None);
+    assert!(reservation.is_current(), "disposal without an acknowledgement cannot allow retry");
+    let row = state.registry.lookup_identity(&params.identity).await.unwrap();
+    assert_eq!(row.status, Some(AgentStatus::Historical));
+    assert!(row.pane_session_id.is_none());
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -17787,6 +18033,7 @@ async fn dedicated_history_startup_does_not_consume_the_chat_budget() {
         agent_id: "custom:history-failure".to_string(),
         source: crate::agent_source::AgentSource::Host,
         provider: ProviderBinding::Native,
+        command_intent: CommandIntent::Literal,
     };
     let key = agent_cmd_key_with_provider(
         &target.command,
@@ -19563,6 +19810,7 @@ while ($null -ne ($line=[Console]::In.ReadLine())) {{
                     agent_id: "custom:history-fixture".into(),
                     source: crate::agent_source::AgentSource::Host,
                     provider: ProviderBinding::Native,
+                    command_intent: CommandIntent::Literal,
                 })
                 .ok()
                 .unwrap();
@@ -19702,6 +19950,7 @@ while ($null -ne ($line=[Console]::In.ReadLine())) {{
                     agent_id: "custom:history-fixture".into(),
                     source: crate::agent_source::AgentSource::Host,
                     provider: ProviderBinding::Native,
+                    command_intent: CommandIntent::Literal,
                 })
                 .ok()
                 .unwrap();
@@ -19823,6 +20072,7 @@ async fn history_retry_reopens_retained_gate_after_chat_retirement_without_bypas
                     agent_id: "custom:retained-history".into(),
                     source: crate::agent_source::AgentSource::Host,
                     provider: ProviderBinding::Native,
+                    command_intent: CommandIntent::Literal,
                 };
                 let cancelled = tokio_util::sync::CancellationToken::new();
                 {
@@ -19936,6 +20186,7 @@ async fn history_retry_wakes_paused_worker_without_waiting_for_other_agents() {
                     agent_id: "custom:paused-history".into(),
                     source: crate::agent_source::AgentSource::Host,
                     provider: ProviderBinding::Native,
+                    command_intent: CommandIntent::Literal,
                 };
                 let cancelled = tokio_util::sync::CancellationToken::new();
                 for _ in 0..3 {
@@ -20179,6 +20430,7 @@ async fn history_refresh_live_copilot_readonly_connection_can_be_recycled() {
                     agent_id: "copilot".into(),
                     source: crate::agent_source::AgentSource::Host,
                     provider: ProviderBinding::Native,
+                    command_intent: CommandIntent::Literal,
                 })
                 .ok()
                 .unwrap();
@@ -21418,6 +21670,7 @@ async fn custom_catalog_refresh_preserves_clients_routes_and_last_valid_commands
                     "copilot --acp --stdio",
                     Some("copilot"),
                     &crate::agent_source::AgentSource::Host,
+                    CommandIntent::Literal,
                     ProviderBinding::Native,
                     Vec::new(),
                 )

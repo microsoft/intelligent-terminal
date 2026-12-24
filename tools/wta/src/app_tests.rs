@@ -16771,6 +16771,56 @@ fn slash_agent_accepts_base_display_name_with_source_suffix() {
     assert_eq!(selected.id, "copilot");
 }
 
+#[tokio::test]
+async fn reopening_agent_source_picker_retires_superseded_probe() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let mut app = test_app();
+            let (events, mut event_rx) = tokio::sync::mpsc::unbounded_channel();
+            app.event_tx = Some(events);
+            let (started, ready) = tokio::sync::oneshot::channel();
+            let (probe_lifetime, mut retired) = tokio::sync::oneshot::channel::<()>();
+            let task = tokio::task::spawn_local(async move {
+                let _probe_lifetime = probe_lifetime;
+                let _ = started.send(());
+                std::future::pending::<()>().await;
+            });
+            app.agent_source_probe = Some(tokio_util::task::AbortOnDropHandle::new(task));
+            ready.await.expect("original lookup started");
+            let superseded = app.agent_source_probe_generation;
+
+            app.request_agent_source_picker();
+            let event = tokio::time::timeout(std::time::Duration::from_secs(2), event_rx.recv())
+                .await
+                .expect("replacement lookup completes")
+                .expect("replacement publishes its result");
+            assert!(
+                matches!(
+                    retired.try_recv(),
+                    Err(tokio::sync::oneshot::error::TryRecvError::Closed)
+                ),
+                "superseded lookup was dropped before its replacement completed"
+            );
+
+            app.handle_event(AppEvent::AgentSourcesDiscovered {
+                generation: superseded,
+                wsl_sources: vec![AvailableAgent {
+                    id: "copilot".into(),
+                    display_name: "Copilot — Ubuntu".into(),
+                    source: crate::agent_source::AgentSource::Wsl {
+                        distro: "Ubuntu".into(),
+                    },
+                }],
+            });
+            assert!(!app.agent_picker_visible());
+
+            app.close_agent_picker();
+            app.handle_event(event);
+            assert!(!app.agent_picker_visible());
+        })
+        .await;
+}
+
 /// Render: the setup diagnostic screen must paint its title and subtitle.
 /// Lifts `ui/setup.rs` (reached only via `AppMode::Setup`).
 #[test]
@@ -30944,101 +30994,17 @@ fn antigravity_resume_keeps_acp_and_cli_sessions_in_their_own_stores() {
             assert_eq!(event["params"]["window_id"], "41");
         } else {
             assert_eq!(command.kind, DispatchedCommandKind::NewTabResume);
-            assert!(command.argv.join(" ").contains(
-                "wsl.exe -d Ubuntu --cd \"/home/u/project with spaces\" -- bash -lc \"exec 'agy' '--conversation' 'antigravity-history'\""
-            ));
-            assert!(!events
-                .iter()
-                .any(|event| event.contains("resume_in_new_agent_tab")));
+            let request: crate::session_registry::SessionActivateParams =
+                serde_json::from_str(&command.argv[0]).unwrap();
+            assert_eq!(request.identity, row.identity());
+            assert_eq!(request.window_id, 41);
+            assert!(!request.activation_id.is_empty());
+            assert!(events.is_empty());
+            assert_eq!(
+                app.agent_sessions.get_identity(&row.identity()).unwrap().status,
+                AgentStatus::Historical,
+            );
         }
-    }
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn antigravity_wsl_cli_resume_preserves_literal_cwd_and_reports_missing_cli() {
-    use crate::agent_sessions::{
-        AgentSession, AgentStatus, CliSource, QualifiedResumeEvent, SessionEvent, SessionLocation,
-        SessionOrigin,
-    };
-
-    let _resolver = crate::coordinator::mock_wsl_delegate_executable(None);
-    for (cwd, argument) in [
-        ("/home/u/%CD%", "/home/u/%CD%"),
-        (
-            "/home/u/project with spaces",
-            r#""/home/u/project with spaces""#,
-        ),
-        (r#"/home/u/a"b\"#, r#""/home/u/a\"b\\""#),
-    ] {
-        let row = AgentSession {
-            key: "antigravity-history".into(),
-            cli_source: CliSource::Antigravity,
-            pane_session_id: None,
-            window_id: None,
-            tab_id: None,
-            title: "Antigravity CLI conversation".into(),
-            cwd: std::path::PathBuf::from(cwd),
-            started_at: std::time::SystemTime::UNIX_EPOCH,
-            last_activity_at: std::time::SystemTime::UNIX_EPOCH,
-            status: AgentStatus::Historical,
-            last_error: None,
-            current_tool: None,
-            attention_reason: None,
-            attention_timestamp_ms: None,
-            attention_cooldown_until_ms: None,
-            log_path: None,
-            origin: SessionOrigin::Unknown,
-            location: SessionLocation::Wsl {
-                distro: "Ubuntu".into(),
-            },
-        };
-        let mut app = test_app();
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        app.agent_event_tx = Some(tx);
-        app.window_id = Some("41".into());
-        app.agent_sessions.merge_historical(vec![row.clone()]);
-        app.activate_agent_session_routed(&row);
-        let dispatched = app.last_dispatched_command_for_test().unwrap();
-        assert_eq!(dispatched.kind, DispatchedCommandKind::NewTabResume);
-        let command = dispatched
-            .argv
-            .windows(2)
-            .find(|args| args[0] == "-c")
-            .unwrap();
-        assert_eq!(
-            command[1],
-            format!(
-                "wsl.exe -d Ubuntu --cd {argument} -- bash -lc \"exec 'agy' '--conversation' 'antigravity-history'\""
-            ),
-            "WSL cwd must remain literal without an outer command shell: {cwd:?}"
-        );
-        assert!(!dispatched.argv.iter().any(|arg| arg == "-d"));
-        assert!(dispatched
-            .argv
-            .windows(2)
-            .any(|args| { args[0] == "--title" && args[1] == "Antigravity CLI conversation" }));
-
-        let event = tokio::time::timeout(std::time::Duration::from_secs(2), rx.recv())
-            .await
-            .expect("resume must probe the selected distro before launch")
-            .unwrap();
-        let AppEvent::AgentSessionEvent(SessionEvent::QualifiedResume {
-            identity,
-            event: QualifiedResumeEvent::Failed { reason },
-        }) = &event
-        else {
-            panic!("a missing WSL CLI must reject the pending resume");
-        };
-        assert_eq!(identity, &row.identity());
-        assert!(reason.contains("not installed in WSL distro 'Ubuntu'"));
-        app.handle_event(event);
-        assert_eq!(
-            app.agent_sessions
-                .get_identity(&row.identity())
-                .unwrap()
-                .status,
-            AgentStatus::Historical
-        );
     }
 }
 
