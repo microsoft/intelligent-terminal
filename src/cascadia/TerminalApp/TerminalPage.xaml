@@ -220,19 +220,15 @@
                             Spacing="12" />
                 <Button x:Name="UsageDetailsButton"
                         x:Uid="UsageGroup"
-                        Padding="6,2"
-                        IsTabStop="False">
+                        Padding="6,2">
                     <FontIcon Glyph="&#xE946;" FontSize="12" />
                     <Button.Flyout>
                         <Flyout>
-                            <TextBlock x:Name="UsageDetailsText"
-                                       MaxWidth="320"
-                                       TextWrapping="Wrap"
-                                       IsTextSelectionEnabled="True">
-                                <TextBlock.ContextFlyout>
-                                    <mtu:TextMenuFlyout />
-                                </TextBlock.ContextFlyout>
-                            </TextBlock>
+                            <TextBox x:Name="UsageDetailsText"
+                                     MaxWidth="320"
+                                     TextWrapping="Wrap"
+                                     AcceptsReturn="True"
+                                     IsReadOnly="True" />
                         </Flyout>
                     </Button.Flyout>
                 </Button>

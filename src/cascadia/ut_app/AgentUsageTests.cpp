@@ -49,6 +49,8 @@ namespace TerminalAppUnitTests
         TEST_METHOD(BuildPrimaryDisplayTextsFormatsContextPercentageAndCost);
         TEST_METHOD(BuildDetailsTextPreservesExactMetrics);
         TEST_METHOD(BuildDetailsTextRespectsUsagePreference);
+        TEST_METHOD(BuildDetailsTextShowsCostOnlySession);
+        TEST_METHOD(BuildDetailsTextPreservesProviderUnit);
         TEST_METHOD(BuildPrimaryDisplayTextsIgnoresInputOutput);
         TEST_METHOD(BuildPrimaryDisplayTextsCapsMainBarItems);
         TEST_METHOD(BuildPrimaryDisplayShowsCostWithoutTokens);
@@ -248,9 +250,10 @@ namespace TerminalAppUnitTests
         usage["items"].append(makeUsageItem("acp.billing.cost", "0.004", "USD", "billing"));
 
         const auto items = TerminalApp::AgentUsage::Parse(usage);
-        const auto details = TerminalApp::AgentUsage::BuildDetailsText(items, L"tokens", true);
+        const auto display = TerminalApp::AgentUsage::BuildPrimaryDisplay(items, L"units", true, L"Context usage");
+        const auto details = TerminalApp::AgentUsage::BuildDetailsText(display);
 
-        VERIFY_ARE_EQUAL(std::wstring{ L"Context Window:\n1024 / 8192 tokens (13%)\n\n0.004 USD" }, details);
+        VERIFY_ARE_EQUAL(std::wstring{ L"Context usage:\n1024 / 8192 units (13%)\n\n0.004 USD" }, details);
     }
 
     void AgentUsageTests::BuildDetailsTextRespectsUsagePreference()
@@ -261,9 +264,32 @@ namespace TerminalAppUnitTests
         usage["items"].append(makeUsageItem("acp.billing.cost", "0.004", "USD", "billing"));
 
         const auto items = TerminalApp::AgentUsage::Parse(usage);
-        const auto details = TerminalApp::AgentUsage::BuildDetailsText(items, L"tokens", false);
+        const auto display = TerminalApp::AgentUsage::BuildPrimaryDisplay(items, L"tokens", false);
+        const auto details = TerminalApp::AgentUsage::BuildDetailsText(display);
 
         VERIFY_IS_TRUE(details.empty());
+    }
+
+    void AgentUsageTests::BuildDetailsTextShowsCostOnlySession()
+    {
+        Json::Value usage{ Json::objectValue };
+        usage["items"] = Json::Value{ Json::arrayValue };
+        usage["items"].append(makeUsageItem("acp.billing.cost", "0.004", "USD", "billing"));
+
+        const auto display = TerminalApp::AgentUsage::BuildPrimaryDisplay(TerminalApp::AgentUsage::Parse(usage), L"tokens");
+        VERIFY_ARE_EQUAL(std::wstring{ L"0.004 USD" }, TerminalApp::AgentUsage::BuildDetailsText(display));
+    }
+
+    void AgentUsageTests::BuildDetailsTextPreservesProviderUnit()
+    {
+        Json::Value usage{ Json::objectValue };
+        auto cost = makeUsageItem("acp.billing.cost", "1.25", "credits", "billing");
+        cost["source"] = "provider";
+        cost["unit_display_text"] = "cr\xc3\xa9" "dits";
+        usage["items"].append(cost);
+
+        const auto display = TerminalApp::AgentUsage::BuildPrimaryDisplay(TerminalApp::AgentUsage::Parse(usage), L"tokens");
+        VERIFY_ARE_EQUAL(std::wstring{ L"1.25 cr\u00e9dits" }, TerminalApp::AgentUsage::BuildDetailsText(display));
     }
 
     void AgentUsageTests::BuildPrimaryDisplayTextsCapsMainBarItems()
