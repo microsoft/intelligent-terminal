@@ -66,6 +66,9 @@ pub(crate) struct Cli {
     #[arg(long, hide = true, value_name = "IDS", value_delimiter = ',')]
     pub(crate) allowed_agent_ids: Vec<String>,
 
+    #[arg(long, hide = true)]
+    pub(crate) detached_hook_lifecycle: bool,
+
     /// Boot-time hint from Windows Terminal: start directly on the auth screen
     /// for the given agent instead of attempting the initial ACP session.
     /// Retained for explicit host-driven auth entry; normal deferred installs
@@ -642,6 +645,19 @@ impl SessionsOriginArg {
 #[derive(Subcommand, Debug)]
 pub(crate) enum HooksAction {
     #[command(hide = true)]
+    Lifecycle {
+        #[arg(long, value_enum)]
+        action: HookLifecycleAction,
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        owner_pid: u32,
+        #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
+        owner_start: u64,
+        #[arg(long, value_delimiter = ',')]
+        allowed_agent_ids: Vec<String>,
+        #[arg(long)]
+        no_session_management: bool,
+    },
+    #[command(hide = true)]
     RefreshMarketplaces,
     /// Ensure the wt-agent-hooks bridge is installed and current. Reconciles
     /// all supported CLIs by default, or a single CLI with `--cli`. Use
@@ -687,6 +703,12 @@ pub(crate) enum HooksAction {
         #[arg(long, value_enum, default_value_t = HooksCliFilter::All)]
         cli: HooksCliFilter,
     },
+}
+
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+pub(crate) enum HookLifecycleAction {
+    Startup,
+    Shutdown,
 }
 
 /// `--cli` filter for `wta hooks uninstall`.

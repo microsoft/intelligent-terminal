@@ -46,12 +46,23 @@ pub(super) fn refresh(kind: CliKind, cancel: Option<watch::Receiver<()>>) {
 }
 
 fn refresh_registered(kind: CliKind, cancel: Option<watch::Receiver<()>>) -> io::Result<bool> {
+    let Some(_guard) = try_hook_mutation_mutex() else {
+        return Ok(false);
+    };
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(until_cancelled(cancel, refresh_locked(kind, |_| true)))
+}
+
+/// Caller owns the WTA mutation mutex. Keep receipt-specific constraints
+/// in addition to the ordinary update-only ownership and policy checks.
+pub(super) async fn refresh_locked(
+    kind: CliKind,
+    receipt_allows: impl Fn(&Path) -> bool,
+) -> io::Result<bool> {
     let permitted = || crate::cli::native_agent::hooks_allowed(kind.name());
-    if cancel
-        .as_ref()
-        .is_some_and(|stop| stop.has_changed().unwrap_or(true))
-        || !permitted()
-    {
+    if !permitted() {
         return Ok(false);
     }
     let Some(package) = CopilotPackage::registered() else {
@@ -72,23 +83,19 @@ fn refresh_registered(kind: CliKind, cancel: Option<watch::Receiver<()>>) -> io:
     let staged = legacy_staging_dirs(kind);
     let eligible = || {
         is_stale(&source, &destination, |source| {
-            package.owns_older_provider_catalog(kind, source)
-                || retired_source(kind, source, &staged, &destination)
+            receipt_allows(source)
+                && (package.owns_recoverable_catalog(kind, source)
+                    || retired_source(kind, source, &staged, &destination))
         })
     };
     if !eligible() {
         return Ok(false);
     }
-    let Some(_guard) = try_hook_mutation_mutex() else {
-        return Ok(false);
-    };
     let Ok(exe) = which::which(kind.name()) else {
         return Ok(false);
     };
-    let current = || CopilotPackage::registered().as_ref() == Some(&package) && permitted();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
+    let current =
+        || CopilotPackage::registered().as_ref() == Some(&package) && permitted() && eligible();
     let endpoint = Endpoint {
         exe: &exe,
         cwd: &destination,
@@ -97,20 +104,18 @@ fn refresh_registered(kind: CliKind, cancel: Option<watch::Receiver<()>>) -> io:
         #[cfg(test)]
         fixture: None,
     };
-    runtime.block_on(until_cancelled(cancel, async {
-        let deadline = Instant::now() + DEADLINE;
-        timeout_at(deadline, async {
-            match kind {
-                CliKind::Claude => {
-                    refresh_claude(&endpoint, &destination, &source, current, eligible).await
-                }
-                CliKind::Codex => refresh_codex(&endpoint, &destination, &source, current).await,
-                _ => Ok(false),
+    let deadline = Instant::now() + DEADLINE;
+    timeout_at(deadline, async {
+        match kind {
+            CliKind::Claude => {
+                refresh_claude(&endpoint, &destination, &source, current, eligible).await
             }
-        })
-        .await
-        .map_err(|_| io::ErrorKind::TimedOut)?
-    }))
+            CliKind::Codex => refresh_codex(&endpoint, &destination, &source, current).await,
+            _ => Ok(false),
+        }
+    })
+    .await
+    .map_err(|_| io::ErrorKind::TimedOut)?
 }
 
 fn profile(kind: CliKind) -> Option<PathBuf> {

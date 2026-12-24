@@ -166,8 +166,34 @@ namespace winrt::TerminalApp::implementation
 
     void AppLogic::ShutdownBackgroundServices() noexcept
     {
+        DispatchHookLifecycle(false);
         SharedWta::Instance().Shutdown();
     }
+
+    void AppLogic::DispatchHookLifecycle(const bool startup) noexcept
+    try
+    {
+        if (!IsPackaged())
+        {
+            return;
+        }
+        // Match WTA's supported package families. A worktree/TestHost must
+        // neither service the user's hooks nor suppress master-side setup.
+        const auto family = Package::Current().Id().FamilyName();
+        if (_wcsicmp(family.c_str(), L"Microsoft.IntelligentTerminal_8wekyb3d8bbwe") != 0 &&
+            _wcsicmp(family.c_str(), L"IntelligentTerminal_rd9vj3e6a2mbr") != 0)
+        {
+            return;
+        }
+
+        // Never fall back to a dev build or PATH for profile maintenance.
+        const auto module = std::filesystem::path{ wil::GetModuleFileNameW<std::wstring>(nullptr) };
+        SharedWta::Instance().HookLifecycle.Dispatch(startup,
+                                                     (module.parent_path() / L"wta.exe").native(),
+                                                     ::Microsoft::Terminal::Settings::Model::AgentRegistry::AllowedAcpAgentIds(),
+                                                     _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled());
+    }
+    CATCH_LOG()
 
     void AppLogic::_UpdateWtaServicePolicy()
     {

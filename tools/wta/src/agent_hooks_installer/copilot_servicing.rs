@@ -9,7 +9,7 @@ use super::{
     copilot_package::{read_value, CopilotPackage},
     copilot_repoint::{plan_repoint, Repoint},
     copilot_rpc::CopilotRpc,
-    paths_equivalent, try_hook_mutation_mutex, MARKETPLACE_NAME, PLUGIN_NAME,
+    paths_equivalent, try_hook_mutation_mutex, CliKind, MARKETPLACE_NAME, PLUGIN_NAME,
 };
 
 const MAP: &str = "extraKnownMarketplaces";
@@ -29,11 +29,19 @@ pub(super) fn repair(cancel: Option<tokio::sync::watch::Receiver<()>>) {
 }
 
 fn repair_for_current_user(cancel: Option<tokio::sync::watch::Receiver<()>>) -> io::Result<bool> {
-    if cancel
-        .as_ref()
-        .is_some_and(|stop| stop.has_changed().unwrap_or(true))
-        || !crate::cli::native_agent::hooks_allowed("copilot")
-    {
+    let Some(_guard) = try_hook_mutation_mutex() else {
+        return Ok(false);
+    };
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(until_cancelled(cancel, repair_locked(|_| true)))
+}
+
+/// Caller owns the WTA mutation mutex. A lifecycle caller can further narrow
+/// the old source; normal update repair relies on package ownership alone.
+pub(super) async fn repair_locked(receipt_allows: impl Fn(&Path) -> bool) -> io::Result<bool> {
+    if !crate::cli::native_agent::hooks_allowed("copilot") {
         return Ok(false);
     }
     let Some(package) = CopilotPackage::registered() else {
@@ -53,42 +61,24 @@ fn repair_for_current_user(cancel: Option<tokio::sync::watch::Receiver<()>>) -> 
     let Some(initial) = read_user_map(&settings) else {
         return Ok(false);
     };
+    let owns =
+        |old: &Path| package.owns_recoverable_catalog(CliKind::Copilot, old) && receipt_allows(old);
     if !matches!(
-        plan_repoint(&initial, &initial, &destination, |old| package
-            .owns_older_catalog(old)),
+        plan_repoint(&initial, &initial, &destination, owns),
         Repoint::Replace { .. }
     ) {
         return Ok(false);
     }
-    // The guard covers WTA callers only; Copilot owns the actual conditional
-    // write against other provider processes. Never wait for another writer.
-    let Some(_guard) = try_hook_mutation_mutex() else {
-        return Ok(false);
-    };
     let Ok(exe) = which::which("copilot") else {
         return Ok(false);
     };
-    // The updater and master both run this on a blocking thread without
-    // holding locks across a scheduler hop. One short deadline covers RPC.
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
     let mut command = tokio::process::Command::new(exe);
     command.current_dir(&destination);
-    runtime.block_on(until_cancelled(
-        cancel,
-        repair_with_provider(
-            command,
-            &settings,
-            &destination,
-            &initial,
-            |old| package.owns_older_catalog(old),
-            || {
-                CopilotPackage::registered().as_ref() == Some(&package)
-                    && crate::cli::native_agent::hooks_allowed("copilot")
-            },
-        ),
-    ))
+    repair_with_provider(command, &settings, &destination, &initial, owns, || {
+        CopilotPackage::registered().as_ref() == Some(&package)
+            && crate::cli::native_agent::hooks_allowed("copilot")
+    })
+    .await
 }
 
 pub(super) async fn until_cancelled(
@@ -106,7 +96,7 @@ pub(super) async fn until_cancelled(
     }
 }
 
-async fn repair_with_provider(
+pub(super) async fn repair_with_provider(
     command: tokio::process::Command,
     settings: &Path,
     destination: &Path,

@@ -162,7 +162,7 @@ pub(super) fn capture<G>(
     capture_with_timeout(command, active, authorize, CALL_TIMEOUT, true)
 }
 
-fn capture_with_timeout<G>(
+pub(super) fn capture_with_timeout<G>(
     mut command: Command,
     active: &impl Fn() -> bool,
     authorize: &impl Fn() -> Option<G>,

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <string>
 #include <string_view>
 #include <vector>
 #include "AgentPolicy.h"
@@ -271,6 +272,23 @@ namespace Microsoft::Terminal::Settings::Model::AgentRegistry
     inline std::vector<BuiltinAgent> FilteredAcpAgents()
     {
         return _FilterAgents(BuiltinAcpAgents);
+    }
+
+    inline std::wstring AllowedAcpAgentIds()
+    {
+        std::wstring ids;
+        for (const auto& agent : FilteredAcpAgents())
+        {
+            if (!agent.id.empty())
+            {
+                if (!ids.empty())
+                {
+                    ids.push_back(L',');
+                }
+                ids.append(agent.id);
+            }
+        }
+        return ids;
     }
 
     inline std::vector<BuiltinAgent> FilteredDelegateAgents()

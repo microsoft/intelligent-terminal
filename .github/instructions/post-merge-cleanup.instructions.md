@@ -17,7 +17,15 @@ Inspect local changes, untracked and ignored files, and any submodule work. Clas
 
 Use `Get-AppxPackage` to match `InstallLocation` to the exact checkout or a child directory using a full directory boundary. Leave unrelated packages untouched. If the user's regular installation depends on the checkout, or removing a package could lose personal settings or sessions, stop and report the dependency.
 
-For each verified disposable test package, close its matching apps and run `Remove-AppxPackage` with its exact `PackageFullName`. Confirm removal before deleting the backing checkout. If package discovery or removal fails, leave the worktree intact.
+Before removal, record which enabled agent hooks and `wt-local` sources belong to the disposable packages. For each verified disposable test package, close its matching apps and run `Remove-AppxPackage` with its exact `PackageFullName`. Confirm removal before deleting the backing checkout. If package discovery or removal fails, leave the worktree intact.
+
+## Restore official agent hooks
+
+After all targeted Dev/test packages are gone, restore affected hooks once, before deleting the checkout. Skip hook-neutral tests. Resolve `wta.exe` from the `InstallLocation` of the current user's `Microsoft.IntelligentTerminal_8wekyb3d8bbwe` package via `Get-AppxPackage`, never from `PATH` or the checkout.
+
+With official Sessions enabled, silently run `& $wta hooks install --cli <agent> --json` for each previously enabled, policy-allowed agent affected by removal. Capture the output and exit code. Never use `--force`, edit agent settings, enable disabled hooks or replace a custom or surviving package's registration.
+
+Check `& $wta hooks status --json` for the restored hooks and verify each affected marketplace points to the official bundle or its managed cache. A valid path inside the still-present checkout is not success. If a registration still depends on the checkout or restoration cannot be verified, keep the checkout and report the blocker.
 
 ## Remove the worktree and local branch
 

@@ -41,6 +41,7 @@ namespace winrt::TerminalApp::implementation
         void ReloadSettingsThrottled();
         void NotifyRootInitialized();
         void ShutdownBackgroundServices() noexcept;
+        void DispatchHookLifecycle(bool startup) noexcept;
 
         bool HasSettingsStartupActions() const noexcept;
 

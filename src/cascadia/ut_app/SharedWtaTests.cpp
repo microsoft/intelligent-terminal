@@ -78,6 +78,20 @@ namespace TerminalAppUnitTests
             return FALSE;
         }
 
+        BOOL WINAPI RecordHookWorker(
+            LPCWSTR application, LPWSTR commandline, SECURITY_ATTRIBUTES*, SECURITY_ATTRIBUTES*,
+            BOOL inheritHandles, DWORD flags, LPVOID environment, LPCWSTR, STARTUPINFOW* startup, PROCESS_INFORMATION*)
+        {
+            VERIFY_ARE_EQUAL(std::wstring{ L"C:\\Test Package\\wta.exe" }, std::wstring{ application });
+            VERIFY_IS_FALSE(inheritHandles);
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(CREATE_NO_WINDOW), flags);
+            VERIFY_IS_NULL(environment);
+            VERIFY_ARE_EQUAL(static_cast<DWORD>(STARTF_USESHOWWINDOW), startup->dwFlags);
+            VERIFY_ARE_EQUAL(static_cast<WORD>(SW_HIDE), startup->wShowWindow);
+            processCreationAttempts.emplace_back(commandline);
+            return TRUE;
+        }
+
         DWORD WINAPI ResumeThreadFailure(const HANDLE thread)
         {
             suspendedProcessCallState->resumedThread = thread;
@@ -160,6 +174,8 @@ namespace TerminalAppUnitTests
         TEST_METHOD(StatusPollingCannotRestartExhaustedService);
         TEST_METHOD(PolicyDisableSignalsAndStopsService);
         TEST_METHOD(ProcessShutdownCannotBeReenabled);
+        TEST_METHOD(HookWorkersAreProcessScopedAcrossMasterRestarts);
+        TEST_METHOD(HookWorkerFailurePreservesMasterFallback);
         TEST_METHOD(SystemShutdownBlocksServiceLaunches);
         TEST_METHOD(SystemShutdownDuringLaunchPreparationDoesNotCreateProcess);
         TEST_METHOD(CanceledSystemShutdownAllowsServiceReuse);
@@ -361,6 +377,64 @@ namespace TerminalAppUnitTests
         VERIFY_IS_FALSE(owner.Restart(L"unused-wta.exe", {}));
         pane.Reset();
         VERIFY_ARE_EQUAL(size_t{ 0 }, owner._refCount);
+    }
+
+    void SharedWtaTests::HookWorkersAreProcessScopedAcrossMasterRestarts()
+    {
+        SharedWta owner;
+        owner._createProcess = RecordProcessCreationFailure;
+        owner._getSystemMetrics = ReadSystemShutdownMetric;
+        systemShutdownMetric = 0;
+        processCreationAttempts.clear();
+        const std::wstring path{ L"C:\\Test Package\\wta.exe" };
+        FILETIME creation{}, exit{}, kernel{}, user{};
+        VERIFY_IS_TRUE(GetProcessTimes(GetCurrentProcess(), &creation, &exit, &kernel, &user));
+        ULARGE_INTEGER start{};
+        start.LowPart = creation.dwLowDateTime;
+        start.HighPart = creation.dwHighDateTime;
+        const auto identity = L" --owner-pid " + std::to_wstring(GetCurrentProcessId()) +
+                              L" --owner-start " + std::to_wstring(start.QuadPart);
+        owner.HookLifecycle.Dispatch(true, path, L"copilot,codex", true, RecordHookWorker);
+        owner.HookLifecycle.Dispatch(true, path, L"copilot,codex", true, RecordHookWorker);
+        VERIFY_IS_FALSE(owner.EnsureStarted(path));
+        owner._cachedWtaPath = path;
+        VERIFY_IS_FALSE(owner.Restart());
+        owner.SetEnabled(false);
+        VERIFY_ARE_EQUAL(size_t{ 3 }, processCreationAttempts.size());
+        VERIFY_ARE_EQUAL(L"\"" + path + L"\" hooks lifecycle --action startup" + identity + L" --allowed-agent-ids=copilot,codex",
+                         processCreationAttempts[0]);
+        for (size_t i = 1; i < 3; ++i)
+        {
+            VERIFY_IS_TRUE(processCreationAttempts[i].find(L"--master") != std::wstring::npos);
+            VERIFY_IS_TRUE(processCreationAttempts[i].find(L"--detached-hook-lifecycle") != std::wstring::npos);
+        }
+
+        // Confirmed WM_ENDSESSION, then ordinary process teardown, with
+        // a changed policy. Neither a late start nor a second exit may run.
+        owner.HookLifecycle.Dispatch(false, path, L"", false, RecordHookWorker);
+        owner.HookLifecycle.Dispatch(false, path, L"", false, RecordHookWorker);
+        owner.HookLifecycle.Dispatch(true, path, L"", false, RecordHookWorker);
+        owner.Shutdown();
+        VERIFY_ARE_EQUAL(size_t{ 4 }, processCreationAttempts.size());
+        VERIFY_ARE_EQUAL(L"\"" + path + L"\" hooks lifecycle --action shutdown" + identity + L" --allowed-agent-ids= --no-session-management",
+                         processCreationAttempts[3]);
+    }
+
+    void SharedWtaTests::HookWorkerFailurePreservesMasterFallback()
+    {
+        SharedWta owner;
+        owner._createProcess = RecordProcessCreationFailure;
+        owner._getSystemMetrics = ReadSystemShutdownMetric;
+        systemShutdownMetric = 0;
+        processCreationAttempts.clear();
+        owner.HookLifecycle.Dispatch(true, L"missing.exe", L"", false, RecordProcessCreationFailure);
+        VERIFY_IS_FALSE(owner.EnsureStarted(L"missing.exe"));
+        owner.HookLifecycle.Dispatch(false, L"missing.exe", L"", false, RecordProcessCreationFailure);
+        owner.HookLifecycle.Dispatch(false, L"missing.exe", L"", false, RecordProcessCreationFailure);
+        VERIFY_ARE_EQUAL(size_t{ 3 }, processCreationAttempts.size());
+        VERIFY_IS_TRUE(processCreationAttempts[1].find(L"--master") != std::wstring::npos);
+        VERIFY_IS_TRUE(processCreationAttempts[1].find(L"--detached-hook-lifecycle") == std::wstring::npos);
+        VERIFY_IS_TRUE(processCreationAttempts[2].find(L"--action shutdown") != std::wstring::npos);
     }
 
     void SharedWtaTests::SystemShutdownBlocksServiceLaunches()

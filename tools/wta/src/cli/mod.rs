@@ -177,6 +177,25 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
             }
         },
         Command::Hooks { action } => match action {
+            HooksAction::Lifecycle {
+                action,
+                owner_pid,
+                owner_start,
+                allowed_agent_ids,
+                no_session_management,
+            } => {
+                let _ = tokio::task::spawn_blocking(move || {
+                    crate::agent_hooks_installer::marketplace_lifecycle::run(
+                        action,
+                        owner_pid,
+                        owner_start,
+                        &allowed_agent_ids,
+                        no_session_management,
+                    );
+                })
+                .await;
+                Ok(())
+            }
             HooksAction::RefreshMarketplaces => {
                 let _ = tokio::task::spawn_blocking(|| {
                     use crate::agent_hooks_installer::{refresh_marketplaces_in_scope, CliScope};
