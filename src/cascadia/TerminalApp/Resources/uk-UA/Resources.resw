@@ -1784,4 +1784,39 @@
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Панель {0} із {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Доступне оновлення</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Нагадати через місяць</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Не вдалося зберегти нагадування про оновлення. Спробуйте ще раз пізніше.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Підготовка оновлення...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Інсталювати оновлення?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Термінал закриється. Виконання запущених команд буде припинено.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Що Термінал має зберегти під час оновлення?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Застосовується також під час наступних запусків)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Ваш вибір зберігається в налаштуваннях розділу «Запуск». Відновлення макета або вмісту не поновлює виконання команд, які були запущені.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Не вдалося підготувати оновлення. Ваші сеанси не було закрито. Спробуйте ще раз пізніше.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

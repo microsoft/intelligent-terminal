@@ -1749,4 +1749,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>پنل {0} از {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>به‌روزرسانی در دسترس است</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>یک ماه دیگر یادآوری کن</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>ذخیرهٔ یادآور به‌روزرسانی ممکن نشد. بعداً دوباره امتحان کنید.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>در حال آماده‌سازی به‌روزرسانی...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>به‌روزرسانی نصب شود؟</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>پایانه بسته می‌شود. فرمان‌های در حال اجرا متوقف می‌شوند.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>پایانه در طول به‌روزرسانی چه چیزی را حفظ کند؟</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(در اجراهای بعدی پایانه نیز اعمال می‌شود)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>انتخاب شما در تنظیمات «راه‌اندازی» ذخیره می‌شود. بازیابی چیدمان یا محتوا باعث ازسرگیری فرمان‌های در حال اجرا نمی‌شود.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>آماده‌سازی به‌روزرسانی ممکن نشد. نشست‌های شما بسته نشده‌اند. بعداً دوباره امتحان کنید.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

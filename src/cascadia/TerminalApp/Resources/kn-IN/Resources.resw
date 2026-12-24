@@ -1752,4 +1752,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>ಒಟ್ಟು {1}ರಲ್ಲಿ ಪೇನ್ {0}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>ನವೀಕರಣ ಲಭ್ಯವಿದೆ</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>ಒಂದು ತಿಂಗಳ ನಂತರ ನನಗೆ ನೆನಪಿಸಿ</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>ನವೀಕರಣದ ಜ್ಞಾಪನೆಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>ನವೀಕರಣವನ್ನು ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>ನವೀಕರಣವನ್ನು ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಬೇಕೇ?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>ಟರ್ಮಿನಲ್ ಮುಚ್ಚುತ್ತದೆ. ಚಾಲನೆಯಲ್ಲಿರುವ ಕಮಾಂಡ್‌ಗಳು ನಿಲ್ಲುತ್ತವೆ.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>ನವೀಕರಣದ ಸಮಯದಲ್ಲಿ ಟರ್ಮಿನಲ್ ಏನನ್ನು ಉಳಿಸಿಕೊಳ್ಳಬೇಕು?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(ಮುಂದೆ ಟರ್ಮಿನಲ್ ಪ್ರಾರಂಭಿಸಿದಾಗಲೂ ಅನ್ವಯಿಸುತ್ತದೆ)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>ನಿಮ್ಮ ಆಯ್ಕೆಯನ್ನು ‘ಪ್ರಾರಂಭ’ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಉಳಿಸಲಾಗುತ್ತದೆ. ವಿನ್ಯಾಸ ಅಥವಾ ವಿಷಯವನ್ನು ಮರುಸ್ಥಾಪಿಸಿದರೂ ಚಾಲನೆಯಲ್ಲಿದ್ದ ಆಜ್ಞೆಗಳು ಮುಂದುವರಿಯುವುದಿಲ್ಲ.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>ನವೀಕರಣವನ್ನು ಸಿದ್ಧಪಡಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಸೆಷನ್‌ಗಳನ್ನು ಮುಚ್ಚಲಾಗಿಲ್ಲ. ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

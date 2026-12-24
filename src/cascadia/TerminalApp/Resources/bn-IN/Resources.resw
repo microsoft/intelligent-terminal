@@ -1751,4 +1751,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>পেন {0}, মোট {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>আপডেট উপলব্ধ</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>এক মাস পরে আমাকে মনে করিয়ে দিন</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>আপডেটের অনুস্মারক সংরক্ষণ করা যায়নি। পরে আবার চেষ্টা করুন।</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>আপডেট প্রস্তুত করা হচ্ছে...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>আপডেট ইনস্টল করবেন?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>টার্মিনাল বন্ধ হবে। চলমান কমান্ডগুলি থেমে যাবে।</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>আপডেটের সময় টার্মিনাল কী সংরক্ষণ করবে?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(পরবর্তীতেও টার্মিনাল চালু করলে প্রযোজ্য হবে)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>আপনার পছন্দ ‘সূচনা’ সেটিংসে সংরক্ষিত হয়। বিন্যাস বা বিষয়বস্তু পুনরুদ্ধার করলে চলমান কমান্ডগুলি আবার চলতে শুরু করে না।</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>আপডেট প্রস্তুত করা যায়নি। আপনার সেশনগুলি বন্ধ করা হয়নি। পরে আবার চেষ্টা করুন।</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

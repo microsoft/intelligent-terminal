@@ -1133,6 +1133,45 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="AboutDialog_InstallUpdateButton.Content" xml:space="preserve">
     <value>Install now</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Update available</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Remind me in a month</value>
+    <comment>Button on a manual update notice. It hides the offer for this version for 30 days, even if Terminal restarts. It does not schedule an installation.</comment>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Couldn't save the update reminder. Try again later.</value>
+    <comment>Error shown if Terminal could not save the requested 30-day reminder. The update offer stays visible.</comment>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Preparing update...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Install update?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Terminal will close. Any running commands will stop.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>What should Terminal keep through the update?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Also applies to future launches)</value>
+    <comment>Short parenthetical under the update confirmation question. The startup choice applies every time the user launches Terminal after the update. It does not restart Terminal automatically.</comment>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Your choice is saved in Startup settings. Restoring the layout or content does not resume running commands.</value>
+    <comment>Tooltip and accessible help for the startup preference dropdown in the update confirmation. Use the existing localized name of the Startup settings page. A restore choice saves the startup preference, not the state of running commands.</comment>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>The update could not be prepared. Your sessions have not been closed. Try again later.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
   <data name="DuplicateRemainingProfilesEntry" xml:space="preserve">
     <value>The "newTabMenu" field contains more than one entry of type "remainingProfiles". Only the first one will be considered.</value>
     <comment>{Locked="newTabMenu"} {Locked="remainingProfiles"}</comment>

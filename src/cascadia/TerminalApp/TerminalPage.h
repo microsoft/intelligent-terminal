@@ -368,6 +368,16 @@ namespace winrt::TerminalApp::implementation
         bool _tabLayoutTransitionPreviousVertical{ false };
         bool _isVerticalRailVisible{ true };
         bool _isVerticalRailCollapsed{ false };
+        bool _selfUpdateInitialized{ false };
+        winrt::event_token _selfUpdateNoticeChangedToken{};
+        void _InitializeSelfUpdate();
+        void _TearDownSelfUpdate() noexcept;
+        void _RefreshSelfUpdateNotice();
+        bool _FocusSelfUpdateNotice(bool last);
+        safe_void_coroutine _CheckForSelfUpdate();
+        safe_void_coroutine _SnoozeSelfUpdate();
+        bool _CanInstallSnoozedSelfUpdate() const;
+        safe_void_coroutine _InstallSelfUpdate(bool fromReminderMenu = false);
         std::optional<bool> _startupSidebarCollapsed;
         Windows::UI::Xaml::Controls::Button _sidebarPaneFocusStop{ nullptr };
         winrt::weak_ref<Microsoft::Terminal::Control::TermControl> _sidebarPaneFocusShell;

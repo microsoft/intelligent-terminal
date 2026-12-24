@@ -1752,4 +1752,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>{1} पैकी पेन {0}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>अद्यतन उपलब्ध आहे</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>मला एका महिन्यानंतर आठवण करून द्या</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>अद्यतनाची स्मरणसूचना जतन करता आली नाही. नंतर पुन्हा प्रयत्न करा.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>अद्यतन तयार होत आहे...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>अद्यतन इंस्टॉल करायचे?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>टर्मिनल बंद होईल. चालू असलेल्या कमांड थांबतील.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>अद्यतनादरम्यान टर्मिनलने काय जतन करावे?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(पुढे टर्मिनल सुरू केल्यावरही लागू होईल)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>तुमचा पर्याय ‘प्रारंभ’ सेटिंग्जमध्ये जतन केला जातो. मांडणी किंवा सामग्री पुनर्संचयित केल्याने चालू असलेल्या आदेशांची अंमलबजावणी पुन्हा सुरू होत नाही.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>अद्यतन तयार करता आले नाही. तुमची सत्रे बंद केलेली नाहीत. नंतर पुन्हा प्रयत्न करा.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

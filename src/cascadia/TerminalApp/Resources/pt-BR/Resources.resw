@@ -1783,4 +1783,39 @@ Para todas as opções disponíveis, execute 'wt new-tab --help'.</value>
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Painel {0} de {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Atualização disponível</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Lembrar em um mês</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Não foi possível salvar o lembrete da atualização. Tente novamente mais tarde.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Preparando atualização...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Instalar atualização?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>O Terminal será fechado. Os comandos em execução serão interrompidos.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>O que o Terminal deve manter durante a atualização?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Também se aplica a inicializações futuras)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Sua escolha é salva nas configurações de Inicialização. Restaurar o layout ou o conteúdo não retoma os comandos em execução.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Não foi possível preparar a atualização. Suas sessões não foram fechadas. Tente novamente mais tarde.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

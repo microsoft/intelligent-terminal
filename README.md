@@ -301,7 +301,7 @@ The software may collect information about you and your use of the software and 
 
 ## Building the Code
 
-Building Intelligent Terminal is the same as building Windows Terminal. See the [Developer Guidance](https://github.com/microsoft/terminal#developer-guidance) section of the Windows Terminal README for prerequisites, build instructions, and debugging steps.
+See the Windows Terminal [Developer Guidance](https://github.com/microsoft/terminal#developer-guidance) for the base build and debugging setup. To build Intelligent Terminal's package, also follow the [Terminal package prerequisites](doc/building.md#terminal-package-prerequisites).
 
 ---
 

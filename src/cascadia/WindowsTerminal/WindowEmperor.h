@@ -65,6 +65,7 @@ public:
     std::vector<winrt::TerminalApp::TerminalPage> GetProtocolPages() const;
     AppHost* GetMostRecentWindow() const noexcept { return _mostRecentWindow(); }
     void TrackPaneAgentSession(const winrt::hstring& eventJson);
+    void UseStartupLayoutPreferenceForQuit(winrt::Microsoft::Terminal::Settings::Model::FirstWindowPreference preference) noexcept;
 
 private:
     enum class ActivationIntent
@@ -109,12 +110,13 @@ private:
     bool _restorePersistedWindows(wil::zwstring_view currentDirectory, wil::zwstring_view envString, uint32_t showWindowCommand);
     bool _restoreDeferredPersistedLayouts(wil::zwstring_view currentDirectory, wil::zwstring_view envString, uint32_t showWindowCommand);
     void _setupSessionPersistence(bool enabled);
-    void _persistState(const winrt::Microsoft::Terminal::Settings::Model::ApplicationState& state) const;
+    void _persistState(const winrt::Microsoft::Terminal::Settings::Model::ApplicationState& state, std::optional<bool> persistLayout = std::nullopt) const;
     void _finalizeSessionPersistence() const;
     void _checkWindowsForNotificationIcon();
     void _setupAumid(const std::wstring& aumid);
 
     wil::unique_hwnd _window;
+    std::optional<winrt::Microsoft::Terminal::Settings::Model::FirstWindowPreference> _startupLayoutPreferenceForQuit;
     winrt::TerminalApp::App _app{ nullptr };
     mutable std::mutex _windowsMutex;
     std::vector<std::shared_ptr<::AppHost>> _windows;

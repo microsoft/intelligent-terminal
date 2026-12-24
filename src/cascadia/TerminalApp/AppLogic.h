@@ -64,6 +64,7 @@ namespace winrt::TerminalApp::implementation
         winrt::hstring _settingsLoadExceptionText;
         HRESULT _settingsLoadedResult = S_OK;
         bool _loadedInitialSettings = false;
+        std::optional<bool> _automaticUpdateOptIn;
         bool _usingDefaultSettings = false;
         ::TerminalApp::AgentProviderTelemetryBaseline _agentProviderTelemetryBaseline;
 

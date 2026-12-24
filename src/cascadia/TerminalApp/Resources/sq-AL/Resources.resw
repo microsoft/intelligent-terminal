@@ -1729,4 +1729,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Paneli {0} nga {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Përditësim i disponueshëm</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Më kujto pas një muaji</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Kujtesa për përditësimin nuk mund të ruhej. Provoni përsëri më vonë.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Po përgatitet përditësimi...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Të instalohet përditësimi?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Terminali do të mbyllet. Komandat që po ekzekutohen do të ndalojnë.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Çfarë duhet të ruajë Terminali gjatë përditësimit?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Zbatohet edhe në nisjet e ardhshme)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Zgjedhja juaj ruhet te cilësimet «Nisja». Rikthimi i strukturës ose i përmbajtjes nuk rifillon ekzekutimin e komandave që ishin në proces.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Përditësimi nuk mund të përgatitej. Sesionet tuaja nuk janë mbyllur. Provoni përsëri më vonë.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

@@ -1752,4 +1752,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>ആകെ {1} പെയിനുകളിൽ {0}-ാം പെയിൻ</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>അപ്‌ഡേറ്റ് ലഭ്യമാണ്</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>ഒരു മാസം കഴിഞ്ഞ് എന്നെ ഓർമ്മിപ്പിക്കുക</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>അപ്‌ഡേറ്റിനുള്ള ഓർമ്മപ്പെടുത്തൽ സംരക്ഷിക്കാനായില്ല. പിന്നീട് വീണ്ടും ശ്രമിക്കുക.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>അപ്‌ഡേറ്റ് തയ്യാറാക്കുന്നു...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>അപ്‌ഡേറ്റ് ഇൻസ്റ്റാൾ ചെയ്യണോ?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>ടെർമിനൽ അടയ്ക്കും. പ്രവർത്തിക്കുന്ന കമാൻഡുകൾ നിർത്തും.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>അപ്‌ഡേറ്റിനിടെ ടെർമിനൽ എന്താണ് സൂക്ഷിക്കേണ്ടത്?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(ഇനി ടെർമിനൽ ആരംഭിക്കുമ്പോഴും ബാധകമാണ്)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>നിങ്ങളുടെ തിരഞ്ഞെടുപ്പ് ‘ആരംഭം’ ക്രമീകരണങ്ങളിൽ സംരക്ഷിക്കും. ലേഔട്ടോ ഉള്ളടക്കമോ പുനഃസ്ഥാപിച്ചാലും പ്രവർത്തിച്ചുകൊണ്ടിരുന്ന കമാൻഡുകൾ തുടരില്ല.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>അപ്‌ഡേറ്റ് തയ്യാറാക്കാനായില്ല. നിങ്ങളുടെ സെഷനുകൾ അടച്ചിട്ടില്ല. പിന്നീട് വീണ്ടും ശ്രമിക്കുക.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

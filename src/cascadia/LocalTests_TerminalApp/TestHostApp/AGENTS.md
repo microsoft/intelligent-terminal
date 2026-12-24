@@ -73,6 +73,12 @@ dictionary and instantiates production controls through `TerminalApp.LocalTests.
 Its TAEF runtime dependencies are packaged explicitly because this route runs
 without TAEF provisioning. It does not start Terminal, WTA, shells, or agents.
 Fixture labels and paths are synthetic; do not substitute real session data.
+`FixtureOfferUpdate` supplies controlled update-available metadata to the real
+production sidebar InfoBar. Its close button uses the process-lifetime notice
+policy; offering again after dismissal does not reopen it in that fixture.
+This surface never loads the updater, downloads, closes terminal sessions, or
+installs anything. Captures prove notice layout/interaction only, not the
+production discovery, confirmation, shutdown, signature or deployment path.
 The sidebar hosts the production TabRowControl vertical chrome, retaining its
 controller and synchronizing width, direction, and rail collapse with TabStrip.
 Use it to compare the native new-tab cells, toolbar, row dismiss slots, recent

@@ -1636,4 +1636,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Τμήμα παραθύρου {0} από {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Διαθέσιμη ενημέρωση</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Υπενθύμιση σε έναν μήνα</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Δεν ήταν δυνατή η αποθήκευση της υπενθύμισης για την ενημέρωση. Δοκιμάστε ξανά αργότερα.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Προετοιμασία ενημέρωσης...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Εγκατάσταση ενημέρωσης;</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Το Τερματικό θα κλείσει. Οι εντολές που εκτελούνται θα τερματιστούν.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Τι θέλετε να διατηρήσει το Τερματικό κατά την ενημέρωση;</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Ισχύει και για μελλοντικές εκκινήσεις)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Η επιλογή σας αποθηκεύεται στις ρυθμίσεις «Εκκίνηση». Η επαναφορά της διάταξης ή του περιεχομένου δεν συνεχίζει την εκτέλεση εντολών που εκτελούνταν.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Δεν ήταν δυνατή η προετοιμασία της ενημέρωσης. Οι συνεδρίες σας δεν έχουν κλείσει. Δοκιμάστε ξανά αργότερα.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

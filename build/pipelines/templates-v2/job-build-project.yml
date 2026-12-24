@@ -272,7 +272,10 @@ jobs:
 
   # Separate fetch step: some 1ES pools disable network during the build
   # phase. Fetching upfront keeps `cargo build --frozen` fully offline.
-  - script: cargo fetch --manifest-path tools/wta/Cargo.toml --locked
+  - script: |
+      cargo fetch --manifest-path tools/wta/Cargo.toml --locked
+      if errorlevel 1 exit /b %errorlevel%
+      cargo fetch --manifest-path installer/updater/Cargo.toml --locked
     displayName: Fetch crates (offline-friendly)
 
   - pwsh: |-
@@ -306,6 +309,19 @@ jobs:
       if ($LASTEXITCODE -ne 0) { throw "cargo test failed with exit code $LASTEXITCODE" }
     displayName: Test wta (Cargo)
     condition: ne(variables['BuildPlatform'], 'arm64')
+
+  # Leave the two signed-image controls to hosts with trusted SDK SignTool
+  # and a trusted, differently signed Git fixture (see installer/updater/README.md).
+  # Cargo leaves the official bundle, untrusted image, external ABI DLL and
+  # restricted low-token tests ignored; this job does not supply their prerequisites.
+  - pwsh: |-
+      $ErrorActionPreference = 'Stop'
+      cargo test --manifest-path installer/updater/Cargo.toml --target x86_64-pc-windows-msvc --frozen --lib --tests -- `
+        --skip actual_signed_matching_mismatched_and_tampered_images `
+        --skip u5_real_trusted_signature_wrong_product_unsigned_and_tamper_controls
+      if ($LASTEXITCODE -ne 0) { throw "updater cargo test failed with exit code $LASTEXITCODE" }
+    displayName: Test updater (Cargo)
+    condition: and(succeeded(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['BuildPlatform'], 'x64'), eq(variables['BuildConfiguration'], 'Release'))
 
   - template: .\steps-install-vcpkg.yml
 

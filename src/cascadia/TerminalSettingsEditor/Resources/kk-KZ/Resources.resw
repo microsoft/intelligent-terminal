@@ -438,6 +438,14 @@
     <value>Терминал іске қосылғанда</value>
     <comment>Header for a control to select how the terminal should load its first window.</comment>
   </data>
+  <data name="Globals_AutomaticallyInstallUpdates.Header" xml:space="preserve">
+    <value>Жаңартуларды автоматты түрде орнату</value>
+    <comment>Label for an off-by-default toggle in Startup settings that opts in to automatic Terminal updates.</comment>
+  </data>
+  <data name="Globals_AutomaticallyInstallUpdates.HelpText" xml:space="preserve">
+    <value>Жаңартуларды фондық режимде жүктеп алады және Терминалды келесі рет ашқанда, оның басқа даналары жұмыс істеп тұрмаса, оларды орнатады.</value>
+    <comment>The update is applied only on a fresh launch when no other Terminal processes (including those without visible windows) are running. It never closes running work. Terminal is the app name; follow existing terminology for this locale.</comment>
+  </data>
   <data name="Globals_FirstWindowPreference.HelpText" xml:space="preserve">
     <value>Бірінші терминал жасалғанда не көрсетілуі керектігі.</value>
   </data>

@@ -22,6 +22,8 @@
             "PackageContents/wtai.exe",
             "PackageContents/wtcli.exe",
             "PackageContents/WindowsTerminal.exe",
+            "PackageContents/terminal_update.dll",
+            "PackageContents/TerminalUpdater.exe",
             "PackageContents/elevate-shim.exe"
         ],
         "SigningInfo": {

@@ -1750,4 +1750,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Rūts {0} no {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Pieejams atjauninājums</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Atgādināt pēc mēneša</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Neizdevās saglabāt atgādinājumu par atjauninājumu. Vēlāk mēģiniet vēlreiz.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Notiek atjauninājuma sagatavošana...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>Vai instalēt atjauninājumu?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Terminālis tiks aizvērts. Darbojošos komandu izpilde tiks pārtraukta.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Kas terminālim jāsaglabā atjaunināšanas laikā?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Attiecas arī uz turpmākajām startēšanas reizēm)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Jūsu izvēle tiek saglabāta iestatījumu sadaļā “Startēšana”. Izkārtojuma vai satura atjaunošana neatsāk iesākto komandu izpildi.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Atjauninājumu neizdevās sagatavot. Jūsu sesijas nav aizvērtas. Vēlāk mēģiniet vēlreiz.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

@@ -1745,4 +1745,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>[!!_Ｐａｎｅ {0} ｏｆ {1}_!!]</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>[!!_更新が利用可能です_!!]</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>[!!_１か月後に通知する_!!]</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>[!!_更新のリマインダーを保存できませんでした。後でもう一度お試しください。_!!]</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>[!!_更新を準備しています..._!!]</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>[!!_更新をインストールしますか?_!!]</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>[!!_Ｔｅｒｍｉｎａｌ ｗｉｌｌ ｃｌｏｓｅ． Ａｎｙ ｒｕｎｎｉｎｇ ｃｏｍｍａｎｄｓ ｗｉｌｌ ｓｔｏｐ．_!!]</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>[!!_Ｗｈａｔ ｓｈｏｕｌｄ Ｔｅｒｍｉｎａｌ ｋｅｅｐ ｔｈｒｏｕｇｈ ｔｈｅ ｕｐｄａｔｅ？_!!]</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>[!!_（Ａｌｓｏ ａｐｐｌｉｅｓ ｔｏ ｆｕｔｕｒｅ ｌａｕｎｃｈｅｓ）_!!]</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>[!!_Ｙｏｕｒ ｃｈｏｉｃｅ ｉｓ ｓａｖｅｄ ｉｎ Ｓｔａｒｔｕｐ ｓｅｔｔｉｎｇｓ． Ｒｅｓｔｏｒｉｎｇ ｔｈｅ ｌａｙｏｕｔ ｏｒ ｃｏｎｔｅｎｔ ｄｏｅｓ ｎｏｔ ｒｅｓｕｍｅ ｒｕｎｎｉｎｇ ｃｏｍｍａｎｄｓ．_!!]</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>[!!_更新を準備できませんでした。セッションは終了していません。後でもう一度お試しください。_!!]</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

@@ -1749,4 +1749,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Pane {0} sa {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>May available na update</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Paalalahanan ako pagkalipas ng isang buwan</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Hindi na-save ang paalala tungkol sa update. Subukan ulit sa ibang pagkakataon.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>Inihahanda ang update...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>I-install ang update?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Magsasara ang Terminal. Hihinto ang mga tumatakbong command.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Ano ang dapat panatilihin ng Terminal sa pag-update?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Ilalapat din sa mga susunod na pagbukas ng Terminal)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Sine-save ang pinili mo sa mga setting ng Pagsisimula. Kapag ibinalik ang layout o nilalaman, hindi itutuloy ang mga command na kasalukuyang tumatakbo.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Hindi maihanda ang update. Hindi isinara ang iyong mga session. Subukan ulit sa ibang pagkakataon.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

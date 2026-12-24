@@ -172,6 +172,8 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         void ResetApplicationState() const;
         void ResetToDefaultSettings();
         bool WriteSettingsToDisk();
+        static bool TryEnableStartupLayoutRestore(Model::FirstWindowPreference preference) noexcept;
+        static bool TryEnableStartupLayoutRestoreForFile(const std::filesystem::path& path, Model::FirstWindowPreference preference) noexcept;
         // Called under ApplicationState::LockSidebarState, after a valid load.
         bool MigrateSidebarLayout(ApplicationState& state, const std::function<bool()>& save);
         void WarnSidebarPersistenceFailure();
@@ -212,7 +214,8 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         winrt::com_ptr<implementation::Profile> _createNewProfile(const std::wstring_view& name) const;
         Model::Profile _getProfileForCommandLine(const winrt::hstring& commandLine) const;
         void _refreshDefaultTerminals();
-        void _writeSettingsToDisk(std::string_view contents);
+        bool _saveSettings(bool createOnly);
+        void _writeSettingsToDisk(std::string_view contents, bool createOnly = false);
 
         void _resolveDefaultProfile() const;
         void _resolveNewTabMenuProfiles() const;

@@ -1636,4 +1636,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>Pána {0} as {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>Nuashonrú ar fáil</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>Cuir i gcuimhne dom i gceann míosa</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>Níorbh fhéidir meabhrúchán an nuashonraithe a shábháil. Bain triail eile as ar ball.</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>An nuashonrú á ullmhú...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>An nuashonrú a shuiteáil?</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>Dúnfar an Teirminéal. Stopfar aon orduithe atá á rith.</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>Cad ba cheart don Teirminéal a choinneáil le linn an nuashonraithe?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(Beidh feidhm leis seo freisin nuair a thosóidh tú an Teirminéal amach anseo)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>Sábháiltear do rogha sna socruithe Tosú. Ní leanfar d'orduithe a bhí ar siúl má athchóirítear an leagan amach nó an t-inneachar.</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>Níorbh fhéidir an nuashonrú a ullmhú. Níor dúnadh do sheisiúin. Bain triail eile as ar ball.</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>

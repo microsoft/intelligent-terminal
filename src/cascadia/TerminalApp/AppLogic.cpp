@@ -8,6 +8,7 @@
 #include "SettingsLoadEventArgs.h"
 #include "SharedWta.h"
 #include "../inc/AgentRegistry.h"
+#include "../inc/TerminalUpdateClient.h"
 #include "../TerminalSettingsModel/SettingsTelemetry.h"
 
 #include <WtExeUtils.h>
@@ -25,6 +26,16 @@ using namespace winrt::Microsoft::Terminal;
 using namespace winrt::Microsoft::Terminal::Control;
 using namespace winrt::Microsoft::Terminal::Settings::Model;
 using namespace ::TerminalApp;
+
+static safe_void_coroutine RefreshAutomaticUpdates()
+{
+    co_await winrt::resume_background();
+    try
+    {
+        ::TerminalApp::SelfUpdate::Client::RefreshAutomatic();
+    }
+    CATCH_LOG();
+}
 
 namespace winrt
 {
@@ -504,6 +515,15 @@ namespace winrt::TerminalApp::implementation
         // Seed from the settings actually applied, including initial-load defaults.
         // Failed later reloads returned above and must not replace this baseline.
         const auto globalsForTelemetry = _settings.GlobalSettings();
+        const auto automaticUpdateOptIn = globalsForTelemetry.AutomaticallyInstallUpdates();
+        if (IsPackaged() && _automaticUpdateOptIn != automaticUpdateOptIn)
+        {
+            _automaticUpdateOptIn = automaticUpdateOptIn;
+            // This process-wide trigger covers headless starts; the updater
+            // independently reads persisted consent. Do not couple it to the
+            // manual notice or allow dismissal to cancel background staging.
+            RefreshAutomaticUpdates();
+        }
         if (const auto previous = _agentProviderTelemetryBaseline.ObserveAppliedSettings(
                 { globalsForTelemetry.AcpAgent(), globalsForTelemetry.DelegateAgent() }))
         {

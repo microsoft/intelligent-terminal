@@ -1728,4 +1728,39 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="SidebarPanePosition" xml:space="preserve">
     <value>แผงที่ {0} จาก {1}</value>
   </data>
+  <data name="SelfUpdateAvailable" xml:space="preserve">
+    <value>มีการอัปเดตพร้อมใช้งาน</value>
+    <comment>Short sidebar notification that a newer version of the application can be installed.</comment>
+  </data>
+  <data name="SelfUpdateRemindInMonth.Content" xml:space="preserve">
+    <value>เตือนฉันอีกหนึ่งเดือนข้างหน้า</value>
+  </data>
+  <data name="SelfUpdateReminderSaveFailed" xml:space="preserve">
+    <value>ไม่สามารถบันทึกการแจ้งเตือนให้อัปเดตได้ โปรดลองอีกครั้งในภายหลัง</value>
+  </data>
+  <data name="SelfUpdatePreparing" xml:space="preserve">
+    <value>กำลังเตรียมการอัปเดต...</value>
+    <comment>Sidebar status while downloading and validating an application update. Running terminal sessions are still open.</comment>
+  </data>
+  <data name="SelfUpdateConfirmTitle" xml:space="preserve">
+    <value>ติดตั้งการอัปเดตหรือไม่</value>
+  </data>
+  <data name="SelfUpdateConfirmMessage" xml:space="preserve">
+    <value>เทอร์มินัลจะปิด คำสั่งที่กำลังทำงานจะหยุดลง</value>
+    <comment>Warning in the install confirmation. Terminal is the application. The second sentence applies only if commands are running.</comment>
+  </data>
+  <data name="SelfUpdateRestoreLayoutReminder" xml:space="preserve">
+    <value>คุณต้องการให้เทอร์มินัลเก็บอะไรไว้เมื่ออัปเดต?</value>
+    <comment>Question above the startup preference dropdown in the update confirmation. A restore choice applies whenever the user launches Terminal after updating, not just once. Do not imply that the update launches Terminal automatically or resumes running commands.</comment>
+  </data>
+  <data name="SelfUpdateStartupPersistenceHint" xml:space="preserve">
+    <value>(ใช้กับการเปิดเทอร์มินัลครั้งต่อ ๆ ไปด้วย)</value>
+  </data>
+  <data name="SelfUpdateStartupChoiceHelp" xml:space="preserve">
+    <value>ตัวเลือกของคุณจะถูกบันทึกไว้ในการตั้งค่าการเริ่มต้น การคืนค่าเค้าโครงหรือเนื้อหาจะไม่ทำให้คำสั่งที่กำลังทำงานทำงานต่อ</value>
+  </data>
+  <data name="SelfUpdateFailed" xml:space="preserve">
+    <value>ไม่สามารถเตรียมการอัปเดตได้ เซสชันของคุณยังไม่ถูกปิด โปรดลองอีกครั้งในภายหลัง</value>
+    <comment>Shown when downloading, validating, or starting the updater fails before application shutdown.</comment>
+  </data>
 </root>
