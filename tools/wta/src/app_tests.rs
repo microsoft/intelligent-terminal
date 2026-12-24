@@ -30954,12 +30954,14 @@ fn antigravity_resume_keeps_acp_and_cli_sessions_in_their_own_stores() {
     }
 }
 
-#[test]
-fn antigravity_wsl_cli_resume_preserves_literal_cwd_arguments() {
+#[tokio::test(flavor = "current_thread")]
+async fn antigravity_wsl_cli_resume_preserves_literal_cwd_and_reports_missing_cli() {
     use crate::agent_sessions::{
-        AgentSession, AgentStatus, CliSource, SessionLocation, SessionOrigin,
+        AgentSession, AgentStatus, CliSource, QualifiedResumeEvent, SessionEvent, SessionLocation,
+        SessionOrigin,
     };
 
+    let _resolver = crate::coordinator::mock_wsl_delegate_executable(None);
     for (cwd, argument) in [
         ("/home/u/%CD%", "/home/u/%CD%"),
         (
@@ -30991,6 +30993,8 @@ fn antigravity_wsl_cli_resume_preserves_literal_cwd_arguments() {
             },
         };
         let mut app = test_app();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        app.agent_event_tx = Some(tx);
         app.window_id = Some("41".into());
         app.agent_sessions.merge_historical(vec![row.clone()]);
         app.activate_agent_session_routed(&row);
@@ -31013,6 +31017,28 @@ fn antigravity_wsl_cli_resume_preserves_literal_cwd_arguments() {
             .argv
             .windows(2)
             .any(|args| { args[0] == "--title" && args[1] == "Antigravity CLI conversation" }));
+
+        let event = tokio::time::timeout(std::time::Duration::from_secs(2), rx.recv())
+            .await
+            .expect("resume must probe the selected distro before launch")
+            .unwrap();
+        let AppEvent::AgentSessionEvent(SessionEvent::QualifiedResume {
+            identity,
+            event: QualifiedResumeEvent::Failed { reason },
+        }) = &event
+        else {
+            panic!("a missing WSL CLI must reject the pending resume");
+        };
+        assert_eq!(identity, &row.identity());
+        assert!(reason.contains("not installed in WSL distro 'Ubuntu'"));
+        app.handle_event(event);
+        assert_eq!(
+            app.agent_sessions
+                .get_identity(&row.identity())
+                .unwrap()
+                .status,
+            AgentStatus::Historical
+        );
     }
 }
 

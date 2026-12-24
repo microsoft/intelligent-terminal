@@ -1,11 +1,12 @@
 //! Ownership and confirmed cleanup of ACP launchers and their descendants.
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::process::ExitStatus;
+use std::process::{ExitStatus, Output, Stdio};
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
@@ -19,6 +20,8 @@ use windows_sys::Win32::System::JobObjects::{
 use windows_sys::Win32::System::Threading::{
     OpenThread, ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
 };
+
+use crate::agent_lifecycle::{StartupCleanupUnconfirmed, StartupDetails, StartupPhase};
 
 pub(crate) fn configure_child_error_reporting() {
     #[link(name = "kernel32")]
@@ -125,8 +128,20 @@ pub(crate) struct AgentProcess {
     stdout: Option<BufReader<tokio::process::ChildStdout>>,
     wsl_bootstrap: Option<(String, String)>,
     wsl_group: Option<WslProcessGroup>,
+    wsl_never_started: bool,
     receipt: Vec<u8>,
     stop_requested: tokio_util::sync::CancellationToken,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct ProbeAdmission(Arc<tokio::sync::Mutex<bool>>);
+
+fn unconfirmed_probe_cleanup(error: anyhow::Error, stderr: &[u8]) -> anyhow::Error {
+    let details = format!(
+        "{StartupCleanupUnconfirmed}\n{}",
+        String::from_utf8_lossy(stderr)
+    );
+    StartupDetails::attach(error, &[details]).context(StartupCleanupUnconfirmed)
 }
 
 impl AgentProcess {
@@ -143,9 +158,110 @@ impl AgentProcess {
             job,
             wsl_bootstrap,
             wsl_group: None,
+            wsl_never_started: false,
             receipt: Vec::new(),
             stop_requested: tokio_util::sync::CancellationToken::new(),
         })
+    }
+
+    pub(crate) async fn capture_command(
+        mut command: tokio::process::Command,
+        wsl_bootstrap: Option<(String, String)>,
+        timeout: Duration,
+        admission: ProbeAdmission,
+    ) -> Result<Output> {
+        let mut cleanup_unconfirmed = tokio::time::timeout(timeout, admission.0.lock_owned())
+            .await
+            .context("another ACP capability probe is still running or cleaning up")?;
+        if *cleanup_unconfirmed {
+            return Err(unconfirmed_probe_cleanup(
+                anyhow!(StartupPhase::Cleanup),
+                &[],
+            ));
+        }
+        let (mut send, receive) = tokio::sync::oneshot::channel();
+        // Keep the owner alive until cleanup is confirmed even when the caller
+        // drops its future, as when a provider selection is superseded.
+        tokio::spawn(async move {
+            if send.is_closed() {
+                return;
+            }
+            let result = async {
+                let wsl = wsl_bootstrap.is_some();
+                command
+                    .stdin(if wsl { Stdio::piped() } else { Stdio::null() })
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped());
+                let mut process = AgentProcess::spawn(&mut command, wsl_bootstrap)?;
+                // Do not admit a replacement unless this owner proves cleanup.
+                *cleanup_unconfirmed = true;
+                let capture = tokio::time::timeout(timeout, async {
+                    let mut stdout = process.take_stdout().await?;
+                    let mut stderr = process.stderr.take().context("missing ACP stderr pipe")?;
+                    let mut out = Vec::new();
+                    let mut err = Vec::new();
+                    let (status, _, _) = tokio::try_join!(
+                        async {
+                            let status = process.child.wait().await?;
+                            if !wsl {
+                                // Descendants may still hold the output pipes after the launcher exits.
+                                process.job.terminate().await?;
+                            }
+                            Ok::<_, anyhow::Error>(status)
+                        },
+                        async { Ok(stdout.read_to_end(&mut out).await?) },
+                        async { Ok(stderr.read_to_end(&mut err).await?) },
+                    )?;
+                    Ok(Output {
+                        status,
+                        stdout: out,
+                        stderr: err,
+                    })
+                });
+                let result = tokio::select! {
+                    result = capture => match result {
+                        Ok(result) => result,
+                        Err(elapsed) => Err(elapsed).context("ACP capability probe timed out"),
+                    },
+                    _ = send.closed() => Err(anyhow!("ACP capability probe canceled")),
+                };
+                // Closing the WSL ownership pipe also triggers Linux-side cleanup,
+                // even if the caller canceled before the ownership receipt arrived.
+                drop(process.stdin.take());
+                if wsl || result.is_err() {
+                    let cleanup = process
+                        .terminate_with_receipt_budget(Duration::from_secs(5))
+                        .await
+                        .and_then(|()| {
+                            if wsl && process.wsl_group.is_none() && !process.wsl_never_started {
+                                return Err(anyhow!(
+                                    "WSL ACP group exit could not be confirmed without an ownership receipt"
+                                ))
+                                .context(StartupPhase::Cleanup);
+                            }
+                            Ok(())
+                        });
+                    if let Err(error) = cleanup {
+                        let stderr = result
+                            .as_ref()
+                            .map_or(&[][..], |output| output.stderr.as_slice());
+                        let error = unconfirmed_probe_cleanup(error, stderr);
+                        if send.is_closed() {
+                            tracing::warn!(target: "acp_process", error = %format_args!("{error:#}"),
+                                "could not confirm canceled ACP probe cleanup");
+                        }
+                        return Err(error);
+                    }
+                }
+                *cleanup_unconfirmed = false;
+                result
+            }
+            .await;
+            let _ = send.send(result);
+        });
+        receive
+            .await
+            .context("ACP capability probe owner stopped")?
     }
 
     pub(crate) fn id(&self) -> Option<u32> {
@@ -161,24 +277,23 @@ impl AgentProcess {
         self.stop_requested.clone()
     }
 
-    async fn read_wsl_receipt(&mut self) -> Result<()> {
+    async fn read_wsl_receipt(&mut self, timeout: Duration) -> Result<()> {
         if let Some((distro, marker)) = &self.wsl_bootstrap {
             let incoming = self
                 .stdout
                 .as_mut()
                 .ok_or_else(|| anyhow!("WSL ACP bootstrap pipe missing"))?;
-            let count = tokio::time::timeout(
-                Duration::from_secs(15),
-                incoming.read_until(b'\n', &mut self.receipt),
-            )
-            .await
-            .context("WSL ACP ownership receipt timed out")??;
+            let count =
+                tokio::time::timeout(timeout, incoming.read_until(b'\n', &mut self.receipt))
+                    .await
+                    .context("WSL ACP ownership receipt timed out")??;
             if count != 0 || !self.receipt.is_empty() {
-                self.wsl_group = Some(WslProcessGroup::parse(
-                    distro,
-                    marker,
-                    std::str::from_utf8(&self.receipt)?,
-                )?);
+                let receipt = std::str::from_utf8(&self.receipt)?;
+                if receipt.strip_prefix(marker) == Some(" not-started\n") {
+                    self.wsl_never_started = true;
+                } else {
+                    self.wsl_group = Some(WslProcessGroup::parse(distro, marker, receipt)?);
+                }
             }
             self.wsl_bootstrap = None;
         }
@@ -186,17 +301,27 @@ impl AgentProcess {
     }
 
     pub(crate) async fn take_stdout(&mut self) -> Result<BufReader<tokio::process::ChildStdout>> {
-        self.read_wsl_receipt().await?;
+        self.read_wsl_receipt(Duration::from_secs(15)).await?;
         self.stdout.take().context("ACP stdout is not available")
     }
 
     pub(crate) async fn terminate(&mut self) -> Result<()> {
-        let result: Result<()> = async {
-            self.stop_requested.cancel();
-            self.read_wsl_receipt().await?;
+        self.terminate_with_receipt_budget(Duration::from_secs(15))
+            .await
+    }
+
+    async fn terminate_with_receipt_budget(&mut self, receipt_budget: Duration) -> Result<()> {
+        self.stop_requested.cancel();
+        let wsl_result: Result<()> = async {
+            self.read_wsl_receipt(receipt_budget).await?;
             if let Some(group) = &self.wsl_group {
                 group.terminate().await?;
             }
+            Ok(())
+        }
+        .await;
+        // A missing receipt must not skip cleanup of the Windows launcher.
+        let host_result: Result<()> = async {
             self.job.terminate().await?;
             tokio::time::timeout(Duration::from_secs(5), self.child.wait())
                 .await
@@ -205,7 +330,7 @@ impl AgentProcess {
             Ok(())
         }
         .await;
-        result.context(crate::agent_lifecycle::StartupPhase::Cleanup)
+        wsl_result.and(host_result).context(StartupPhase::Cleanup)
     }
 
     pub(crate) async fn wait_for_exit_or_stop(&mut self) -> Result<Option<ExitStatus>> {
@@ -270,11 +395,41 @@ fn resume_suspended_child(pid: u32) -> Result<()> {
 pub(crate) fn wsl_process_script(script: &str, marker: &str) -> String {
     // Stderr closure observes host lifetime independently of a blocked stdin
     // relay. Ignore SIGPIPE in the guardian so a failed write reaches cleanup.
+    wsl_group_script(
+        &format!(
+            "(trap '' PIPE; while sleep 1; do printf '\\n' >&2 || kill -KILL -- -$$; done) & \
+             {script} < <(cat; kill -KILL -- -$$); kill -KILL -- -$$"
+        ),
+        marker,
+    )
+}
+
+pub(crate) fn wsl_capture_script(script: &str, marker: &str) -> String {
+    // Keep supervision off stdout/stderr and give the probe null stdin. The
+    // guardian stays in the owned group so it can also kill inherited-pipe
+    // holders after the group leader has exited with the probe's status.
+    let launch = wsl_group_script(
+        &format!(
+            "exec 3<&0; (while IFS= read -r -t 0.1 line || [ \"$?\" -gt 128 ]; do \
+             IFS= read -r stat < /proc/$$/stat || break; \
+             case \"${{stat##*) }}\" in Z\\ *|X\\ *) break ;; esac; \
+             done; kill -KILL -- -$$) <&3 >/dev/null 2>&1 & \
+             exec 3<&-; {script} </dev/null"
+        ),
+        marker,
+    );
+    // Only the original shell can report this: a successful exec never comes
+    // back, even if setsid subsequently fails before writing the group receipt.
+    format!(
+        "shopt -s execfail; {launch}; status=$?; \
+         printf '{marker} not-started\\n'; exit \"$status\""
+    )
+}
+
+fn wsl_group_script(script: &str, marker: &str) -> String {
     let inner = format!(
-        "IFS= read -r stat < /proc/$$/stat; set -- ${{stat##*) }}; \
-         printf '{marker} %s %s\\n' \"$$\" \"${{20}}\"; \
-         (trap '' PIPE; while sleep 1; do printf '\\n' >&2 || kill -KILL -- -$$; done) & \
-         {script} < <(cat; kill -KILL -- -$$); kill -KILL -- -$$"
+        "IFS= read -r stat < /proc/$$/stat || exit; set -- ${{stat##*) }}; \
+         printf '{marker} %s %s\\n' \"$$\" \"${{20}}\" || exit; {script}"
     );
     format!(
         "exec setsid --wait bash --noprofile --norc -c {}",
@@ -312,10 +467,10 @@ impl WslProcessGroup {
         let pid = self.pid;
         let start = self.start_ticks;
         format!(
-            "if [ -e /proc/{pid}/stat ]; then \
-             IFS= read -r stat < /proc/{pid}/stat || exit 2; \
+            "if {{ IFS= read -r stat < /proc/{pid}/stat; }} 2>/dev/null; then \
              set -- ${{stat##*) }}; [ \"${{20}}\" = '{start}' ] || exit 3; \
-             kill -KILL -- -{pid} || exit 4; fi; \
+             kill -KILL -- -{pid} 2>/dev/null || [ ! -e /proc/{pid}/stat ] || exit 4; \
+             elif [ -e /proc/{pid}/stat ]; then exit 2; fi; \
              groups=$(ps -eo pgid=) || exit 5; \
              if printf '%s\\n' \"$groups\" | grep -Eq '^[[:space:]]*{pid}[[:space:]]*$'; then exit 6; fi"
         )
@@ -360,6 +515,210 @@ impl WslProcessGroup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn capability_probe_preserves_native_output_and_exit_status() {
+        let mut command = tokio::process::Command::new("pwsh.exe");
+        command.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "[Console]::Out.Write('help'); [Console]::Error.Write('warning'); exit 17",
+        ]);
+        let output = AgentProcess::capture_command(
+            command,
+            None,
+            Duration::from_secs(10),
+            ProbeAdmission::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(output.status.code(), Some(17));
+        assert_eq!(output.stdout, b"help");
+        assert_eq!(output.stderr, b"warning");
+    }
+
+    #[tokio::test]
+    async fn canceled_capability_probe_reclaims_its_native_descendant() {
+        assert_native_probe_cleaned_up(true).await;
+    }
+
+    #[tokio::test]
+    async fn timed_out_capability_probe_confirms_its_native_descendant_exited() {
+        assert_native_probe_cleaned_up(false).await;
+    }
+
+    async fn assert_native_probe_cleaned_up(cancel: bool) {
+        use windows_sys::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+        };
+
+        struct FixtureFile(std::path::PathBuf);
+        impl Drop for FixtureFile {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(&self.0);
+            }
+        }
+
+        let pid_file = FixtureFile(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!(".wta-probe-pid-{}", uuid::Uuid::new_v4())),
+        );
+        let mut command = tokio::process::Command::new("pwsh.exe");
+        command.env("WTA_PROBE_PID_FILE", &pid_file.0).args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$child = Start-Process pwsh.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 30' -WindowStyle Hidden -PassThru; [IO.File]::WriteAllText($env:WTA_PROBE_PID_FILE, \"$($child.Id)`n\"); Start-Sleep -Seconds 30",
+        ]);
+        let admission = ProbeAdmission::default();
+        let capture = tokio::spawn(AgentProcess::capture_command(
+            command,
+            None,
+            Duration::from_secs(20),
+            admission.clone(),
+        ));
+        let descendant = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if let Ok(path) = tokio::fs::read_to_string(&pid_file.0).await {
+                    if let Some(pid) = path.strip_suffix('\n').and_then(|pid| pid.parse().ok()) {
+                        // SAFETY: this is a wait-only handle to the fixture's descendant.
+                        let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+                        assert!(!handle.is_null());
+                        break unsafe { OwnedHandle::from_raw_handle(handle) };
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .expect("fixture must start its descendant");
+        assert_eq!(
+            unsafe { WaitForSingleObject(descendant.as_raw_handle(), 0) },
+            WAIT_TIMEOUT
+        );
+        if !cancel {
+            tokio::time::pause();
+            tokio::time::advance(Duration::from_secs(21)).await;
+            tokio::time::resume();
+            let error = capture.await.unwrap().unwrap_err();
+            assert!(error.to_string().contains("probe timed out"), "{error:#}");
+            assert_eq!(
+                crate::agent_lifecycle::StartupFailure::from_error(&error, 1, None, false).reason,
+                crate::agent_lifecycle::StartupReason::TimedOut,
+            );
+        } else {
+            capture.abort();
+            assert!(capture.await.unwrap_err().is_cancelled());
+        }
+
+        let retry = tokio::time::timeout(Duration::from_secs(5), admission.0.lock())
+            .await
+            .expect("retry must not be permanently blocked after confirmed cleanup");
+        assert!(!*retry, "confirmed cleanup must not quarantine the source");
+        // SAFETY: the live OwnedHandle keeps the exact process identity.
+        assert_eq!(
+            unsafe { WaitForSingleObject(descendant.as_raw_handle(), 0) },
+            WAIT_OBJECT_0,
+            "retry must not be admitted before the owned descendant exits"
+        );
+    }
+
+    #[tokio::test]
+    async fn capability_probe_blocks_retry_if_cleanup_is_unconfirmed() {
+        let admission = ProbeAdmission::default();
+        let mut command = tokio::process::Command::new("pwsh.exe");
+        command.args([
+            "-NoProfile",
+            "-Command",
+            "[Console]::Error.Write('bootstrap diagnostic'); exit 1",
+        ]);
+        let first = AgentProcess::capture_command(
+            command,
+            Some(("unused".into(), "fixture-marker".into())),
+            Duration::from_secs(10),
+            admission.clone(),
+        )
+        .await
+        .context(StartupPhase::Preparation)
+        .unwrap_err();
+        assert!(first.is::<StartupCleanupUnconfirmed>());
+        assert!(format!("{first:#}").contains("bootstrap diagnostic"));
+
+        let retry = AgentProcess::capture_command(
+            tokio::process::Command::new("must-not-spawn"),
+            None,
+            Duration::from_secs(10),
+            admission,
+        )
+        .await
+        .context(StartupPhase::Preparation)
+        .unwrap_err();
+        assert!(retry.is::<StartupCleanupUnconfirmed>());
+        let reported = crate::agent_lifecycle::StartupFailure::from_error(&retry, 2, None, false);
+        assert!(reported
+            .details
+            .unwrap()
+            .contains("cleanup was not confirmed"));
+    }
+
+    #[tokio::test]
+    async fn capability_probe_permits_retry_when_bootstrap_proves_no_launch() {
+        let admission = ProbeAdmission::default();
+        for _ in 0..2 {
+            let mut command = tokio::process::Command::new("pwsh.exe");
+            command.args([
+                "-NoProfile",
+                "-Command",
+                "[Console]::Out.Write(\"fixture-marker not-started`n\"); [Console]::Error.Write('setsid not found'); exit 127",
+            ]);
+            let output = AgentProcess::capture_command(
+                command,
+                Some(("unused".into(), "fixture-marker".into())),
+                Duration::from_secs(10),
+                admission.clone(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(output.status.code(), Some(127));
+            assert!(output.stdout.is_empty(), "receipt is not probe output");
+            assert_eq!(output.stderr, b"setsid not found");
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires an explicitly selected WSL distro with bash, setsid, ps and grep"]
+    async fn capability_probe_preserves_wsl_output_and_confirms_group_cleanup() {
+        let distro = std::env::var("WTA_TEST_WSL_DISTRO").expect("select WTA_TEST_WSL_DISTRO");
+        let marker = format!("wta-probe-test-{}", uuid::Uuid::new_v4());
+        let mut command = tokio::process::Command::new("wsl.exe");
+        command
+            .args([
+                "-d",
+                &distro,
+                "--exec",
+                "bash",
+                "--noprofile",
+                "--norc",
+                "-c",
+            ])
+            .arg(wsl_capture_script(
+                "bash -c 'sleep 30 & printf help; printf warning >&2; exit 17'",
+                &marker,
+            ));
+        let output = AgentProcess::capture_command(
+            command,
+            Some((distro, marker)),
+            Duration::from_secs(10),
+            ProbeAdmission::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(output.status.code(), Some(17));
+        assert_eq!(output.stdout, b"help");
+        assert_eq!(output.stderr, b"warning");
+    }
 
     #[test]
     fn wsl_ownership_receipt_and_cleanup_reject_unrelated_processes() {

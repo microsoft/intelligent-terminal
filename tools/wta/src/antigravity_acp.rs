@@ -1,9 +1,13 @@
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 
+use crate::agent_lifecycle::StartupDetails;
 use crate::agent_source::AgentSource;
 use crate::coordinator::{join_windows_commandline, sh_quote, split_windows_commandline};
+use crate::protocol::acp::process::{wsl_capture_script, AgentProcess, ProbeAdmission};
 
 // Reject Windows-mounted executables even when a Linux PATH entry is a symlink.
 const WSL_INSTALLED_CLI_LOOKUP: &str = "\
@@ -27,6 +31,13 @@ const WSL_INSTALLED_CLI_LOOKUP: &str = "\
     done < <(type -aP \"$candidate\" 2>/dev/null || true); done; \
     printf '%s\\n' \"$resolved\"";
 
+fn wsl_login_script(script: &str) -> String {
+    format!(
+        "bash -lc {} 3>&1 >/dev/null",
+        sh_quote(&format!("exec 1>&3 3>&-; {script}"))
+    )
+}
+
 fn wsl_command(distro: &str, script: &str) -> Result<tokio::process::Command> {
     ensure!(
         crate::agent_source::is_safe_wsl_distro_name(distro),
@@ -43,25 +54,21 @@ fn wsl_command(distro: &str, script: &str) -> Result<tokio::process::Command> {
             "--norc",
             "-c",
         ])
-        .arg(format!(
-            "bash -lc {} 3>&1 >/dev/null",
-            sh_quote(&format!("exec 1>&3 3>&-; {script}"))
-        ))
-        .stdin(std::process::Stdio::null())
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    command.creation_flags(0x0800_0000);
+        .arg(script);
     Ok(command)
 }
 
 pub(crate) async fn find_wsl_installed_cli(distro: &str) -> Result<Option<String>> {
-    let output = tokio::time::timeout(
-        Duration::from_secs(30),
-        wsl_command(distro, WSL_INSTALLED_CLI_LOOKUP)?.output(),
-    )
-    .await
-    .context("Antigravity CLI lookup timed out")?
-    .context("start Antigravity CLI lookup in WSL")?;
+    let mut command = wsl_command(distro, &wsl_login_script(WSL_INSTALLED_CLI_LOOKUP))?;
+    command
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000);
+    let output = tokio::time::timeout(Duration::from_secs(30), command.output())
+        .await
+        .context("Antigravity CLI lookup timed out")?
+        .context("start Antigravity CLI lookup in WSL")?;
     ensure!(
         output.status.success(),
         "Antigravity CLI lookup failed: {}",
@@ -104,30 +111,42 @@ fn launch_args_from_help(help: &str) -> Result<&'static [&'static str]> {
 }
 
 async fn probe_cli_help(executable: &str, source: &AgentSource) -> Result<String> {
-    let mut command = match source {
+    // This gate covers capability probes only, regardless of which startup path invokes them.
+    static ADMISSION: OnceLock<Mutex<HashMap<Option<String>, ProbeAdmission>>> = OnceLock::new();
+    let admission = ADMISSION
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .entry(source.distro().map(str::to_ascii_lowercase))
+        .or_default()
+        .clone();
+    let (command, wsl_bootstrap) = match source {
         AgentSource::Host => {
             let mut command = tokio::process::Command::new(executable);
             command.args(["acp", "--help"]);
-            #[cfg(windows)]
-            command.creation_flags(0x0800_0000);
-            command
+            (command, None)
         }
-        AgentSource::Wsl { distro } => wsl_command(
-            distro,
-            &format!("exec timeout 8s {} acp --help", sh_quote(executable)),
-        )?,
+        AgentSource::Wsl { distro } => {
+            let marker = format!("wta-probe-{}", uuid::Uuid::new_v4());
+            let login = wsl_login_script(&format!("exec {} acp --help", sh_quote(executable)));
+            (
+                wsl_command(distro, &wsl_capture_script(&login, &marker))?,
+                Some((distro.clone(), marker)),
+            )
+        }
     };
-    command
-        .stdin(std::process::Stdio::null())
-        .kill_on_drop(true);
-    let output = tokio::time::timeout(Duration::from_secs(10), command.output())
-        .await
-        .context("the installed Antigravity CLI did not report ACP options in time")?
-        .context("query ACP options from the installed Antigravity CLI")?;
-    ensure!(
-        output.status.success(),
-        "the installed Antigravity CLI could not report ACP options; update it and try again"
-    );
+    let output =
+        AgentProcess::capture_command(command, wsl_bootstrap, Duration::from_secs(10), admission)
+            .await
+            .context("query ACP options from the installed Antigravity CLI")?;
+    if !output.status.success() {
+        return Err(StartupDetails::attach(
+            anyhow::anyhow!(
+                "the installed Antigravity CLI could not report ACP options; update it and try again"
+            ),
+            &[String::from_utf8_lossy(&output.stderr).into_owned()],
+        ));
+    }
     Ok(format!(
         "{}\n{}",
         String::from_utf8_lossy(&output.stdout),

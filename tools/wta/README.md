@@ -241,6 +241,11 @@ add it to that source's PATH for ACP and interactive delegation. WTA checks
 the installed CLI's ACP options when connecting or probing models; it does not
 download an Antigravity runtime.
 
+For built-in WSL Antigravity, both interactive delegation and CLI session resume
+look for `agy` or the archive executable `antigravity` in the selected distro.
+An explicit path to the native CLI is preserved when adapting its ACP command
+for delegation.
+
 WSL ACP launches start Bash directly as the selected distribution's default user.
 The login-shell environment is loaded without sending the generated launch script
 through an extra default shell, preserving executable paths and quoted arguments.

@@ -172,6 +172,75 @@ pub(crate) fn resolve_delegate_runtime_with_provider(
     Ok(runtime)
 }
 
+/// Resolve an adapter-owned PATH alias in the requested source. Other commands
+/// (including custom providers and paths) remain under the caller's launch policy.
+pub(crate) async fn resolve_delegate_runtime_for_source(
+    runtime: &mut DelegateAgentRuntime,
+    source: &crate::agent_source::AgentSource,
+) -> Result<bool> {
+    let crate::agent_source::AgentSource::Wsl { distro } = source else {
+        return Ok(false);
+    };
+    let Some(provider) = crate::agent_lifecycle::providers::lookup_exact(&runtime.id) else {
+        return Ok(false);
+    };
+    let mut tokens = split_windows_commandline(&runtime.commandline);
+    if !tokens
+        .first()
+        .is_some_and(|program| provider.is_wsl_delegate_alias(program))
+    {
+        return Ok(false);
+    }
+
+    #[cfg(test)]
+    let mock = TEST_WSL_DELEGATE_EXECUTABLE.with(|mock| mock.borrow().clone());
+    #[cfg(test)]
+    let executable = if let Some(executable) = mock {
+        executable
+    } else {
+        provider.find_wsl_cli(distro).await?
+    };
+    #[cfg(not(test))]
+    let executable = provider.find_wsl_cli(distro).await?;
+    tokens[0] = executable.with_context(|| {
+        let name = agent_registry::lookup_profile_by_id(&runtime.id).display_name;
+        format!("the native {name} CLI is not installed in WSL distro '{distro}'")
+    })?;
+    let args: Vec<&str> = tokens.iter().map(String::as_str).collect();
+    runtime.commandline = join_windows_commandline(&args);
+    Ok(true)
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_WSL_DELEGATE_EXECUTABLE: std::cell::RefCell<Option<Option<String>>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn mock_wsl_delegate_executable(path: Option<&str>) -> impl Drop + use<> {
+    struct Reset(Option<Option<String>>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TEST_WSL_DELEGATE_EXECUTABLE.with(|mock| mock.replace(self.0.take()));
+        }
+    }
+    Reset(TEST_WSL_DELEGATE_EXECUTABLE.with(|mock| mock.replace(Some(path.map(str::to_owned)))))
+}
+
+fn wsl_delegate_profile(runtime: &DelegateAgentRuntime) -> &'static agent_registry::AgentProfile {
+    let configured = agent_registry::lookup_profile_by_id(&runtime.id);
+    if crate::agent_lifecycle::providers::lookup_exact(configured.id)
+        .is_some_and(|provider| provider.is_wsl_delegate_alias(configured.cli_executable))
+    {
+        // A provider-owned lookup can canonicalize a symlink to a different
+        // basename. Its CLI grammar still belongs to the configured provider.
+        return configured;
+    }
+    agent_registry::lookup_profile_by_id(agent_registry::resolve_agent_id_from_cmd(
+        &runtime.commandline,
+    ))
+}
+
 /// Derive a (id, display_name) pair from a delegate agent commandline.
 fn derive_agent_identity(commandline: &str) -> (String, String) {
     let profile = agent_registry::lookup_profile_by_id(agent_registry::resolve_agent_id_from_cmd(
@@ -1662,8 +1731,7 @@ pub(crate) fn build_wsl_delegate_commandline(
 ) -> Result<String> {
     let agent_cmd = runtime.commandline.trim();
     let tokens = delegate_command_tokens(agent_cmd)?;
-    let profile =
-        agent_registry::lookup_profile_by_id(agent_registry::resolve_agent_id_from_cmd(agent_cmd));
+    let profile = wsl_delegate_profile(runtime);
     ensure_delegate_supported(profile)?;
 
     // Agent invocation: the CLI tokens plus model / session-id flags, each
@@ -1707,7 +1775,7 @@ pub(crate) fn build_wsl_delegate_commandline(
         None => format!("exec {agent_invocation}"),
     };
 
-    Ok(escape_for_intermediate_shell(&bash_command))
+    Ok(transport_wsl_bash_command(&bash_command))
 }
 
 fn normalize_delegate_resume_alias(
@@ -1811,8 +1879,7 @@ pub(crate) fn build_wsl_delegate_resume_commandline(
     session_id: &str,
 ) -> Result<String> {
     let agent_cmd = runtime.commandline.trim();
-    let profile =
-        agent_registry::lookup_profile_by_id(agent_registry::resolve_agent_id_from_cmd(agent_cmd));
+    let profile = wsl_delegate_profile(runtime);
     let commandline = normalize_delegate_resume_alias(agent_cmd, profile);
     let tokens = delegate_command_tokens(&commandline)?;
     ensure_delegate_supported(profile)?;
@@ -1823,10 +1890,41 @@ pub(crate) fn build_wsl_delegate_resume_commandline(
     let mut parts: Vec<String> = tokens.iter().map(|token| sh_quote(token)).collect();
     parts.push(sh_quote(profile.resume_flag));
     parts.push(sh_quote(session_id));
-    Ok(escape_for_intermediate_shell(&format!(
+    Ok(transport_wsl_bash_command(&format!(
         "exec {}",
         parts.join(" ")
     )))
+}
+
+fn transport_wsl_bash_command(command: &str) -> String {
+    if command.contains('%') {
+        // ConPTY expands Windows environment strings before WSL receives
+        // the command, even inside quotes. Decode the already-quoted Bash
+        // script only after crossing that boundary.
+        let payload = crate::osc52::base64_encode(command.as_bytes());
+        escape_for_intermediate_shell(&format!(
+            "wta_script=$(base64 -d <<< '{payload}') && eval \"$wta_script\""
+        ))
+    } else {
+        escape_for_intermediate_shell(command)
+    }
+}
+
+pub(crate) fn build_wsl_delegate_resume_launch(
+    runtime: &DelegateAgentRuntime,
+    session_id: &str,
+    distro: &str,
+    cwd: Option<&str>,
+) -> Result<String> {
+    let command = build_wsl_delegate_resume_commandline(runtime, session_id)?;
+    let cwd_arg = cwd
+        .map(|cwd| format!(" --cd {}", quote_windows_commandline_arg(cwd)))
+        .unwrap_or_default();
+    Ok(format!(
+        "wsl.exe -d {}{cwd_arg} -- bash -lc {}",
+        quote_windows_commandline_arg(distro),
+        quote_windows_commandline_arg(&command),
+    ))
 }
 
 /// Escape a bash command so it survives the single round of double-quote-context
@@ -4074,6 +4172,95 @@ mod tests {
             build_delegate_launch_commandline(&runtime, Some("hi there"), None).unwrap(),
             r#""C:\Agent Tools\agy.exe" --model gemini-3.7-flash-high -i "hi there""#
         );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn wsl_delegate_resolution_shares_the_native_executable_with_resume() {
+        use super::{mock_wsl_delegate_executable, resolve_delegate_runtime_for_source};
+        use crate::agent_source::AgentSource;
+
+        let distro = "Ubuntu";
+        let source = AgentSource::Wsl {
+            distro: distro.into(),
+        };
+        let executable = "/home/u/Agent Tools/antigravity-cli";
+        let _lookup = mock_wsl_delegate_executable(Some(executable));
+        let mut runtime =
+            default_delegate_agent_runtimes(Some("antigravity --model cli-model"), None, None)
+                .remove(0);
+        assert!(
+            !resolve_delegate_runtime_for_source(&mut runtime, &AgentSource::Host)
+                .await
+                .unwrap()
+        );
+        assert!(resolve_delegate_runtime_for_source(&mut runtime, &source)
+            .await
+            .unwrap());
+        assert_eq!(
+            build_wsl_delegate_commandline(&runtime, None, None).unwrap(),
+            format!("exec '{executable}' '--model' 'cli-model'")
+        );
+        assert_eq!(
+            build_wsl_delegate_resume_commandline(&runtime, "history-id").unwrap(),
+            format!("exec '{executable}' '--model' 'cli-model' '--conversation' 'history-id'")
+        );
+
+        let mut custom = super::resolve_delegate_runtime_with_provider(
+            Some("agy"),
+            None,
+            None,
+            Some("custom:local-antigravity"),
+        )
+        .unwrap();
+        assert!(!resolve_delegate_runtime_for_source(&mut custom, &source)
+            .await
+            .unwrap());
+        assert_eq!(custom.commandline, "agy");
+        let mut explicit =
+            default_delegate_agent_runtimes(Some("/opt/agy/bin/antigravity acp"), None, None)
+                .remove(0);
+        assert!(!resolve_delegate_runtime_for_source(&mut explicit, &source)
+            .await
+            .unwrap());
+        assert_eq!(explicit.commandline, "/opt/agy/bin/antigravity");
+        let mut other = default_delegate_agent_runtimes(Some("claude"), None, None).remove(0);
+        assert!(!resolve_delegate_runtime_for_source(&mut other, &source)
+            .await
+            .unwrap());
+        assert_eq!(other.commandline, "claude");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn wsl_delegate_and_resume_transport_literal_windows_environment_syntax() {
+        use super::{mock_wsl_delegate_executable, resolve_delegate_runtime_for_source};
+        use crate::agent_source::AgentSource;
+
+        let executable = "/home/u/Agent %USERNAME%'s Tools/antigravity";
+        let _lookup = mock_wsl_delegate_executable(Some(executable));
+        let source = AgentSource::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        let mut runtime =
+            default_delegate_agent_runtimes(Some("antigravity"), None, None).remove(0);
+        assert!(resolve_delegate_runtime_for_source(&mut runtime, &source)
+            .await
+            .unwrap());
+        let invocation = r"exec '/home/u/Agent %USERNAME%'\''s Tools/antigravity'";
+        let launch = build_wsl_delegate_commandline(&runtime, None, None).unwrap();
+        let resume =
+            super::build_wsl_delegate_resume_launch(&runtime, "history-id", "Ubuntu", None)
+                .unwrap();
+        for (command, script) in [
+            (launch, invocation.to_string()),
+            (
+                resume,
+                format!("{invocation} '--conversation' 'history-id'"),
+            ),
+        ] {
+            assert!(!command.contains('%'), "{command}");
+            let payload = crate::osc52::base64_encode(script.as_bytes());
+            assert!(command.contains(&payload), "{command}");
+        }
     }
 
     #[test]

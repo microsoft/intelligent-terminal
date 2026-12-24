@@ -202,10 +202,14 @@ impl StartupFailure {
             });
         Self {
             retry_epoch: 0,
-            phase: error
-                .downcast_ref::<StartupPhase>()
-                .copied()
-                .unwrap_or(StartupPhase::Initialize),
+            phase: if error.is::<StartupCleanupUnconfirmed>() {
+                StartupPhase::Cleanup
+            } else {
+                error
+                    .downcast_ref::<StartupPhase>()
+                    .copied()
+                    .unwrap_or(StartupPhase::Initialize)
+            },
             reason,
             attempts: error
                 .downcast_ref::<StartupLimitReached>()

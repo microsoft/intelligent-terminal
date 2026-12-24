@@ -15990,6 +15990,8 @@ async fn sidebar_antigravity_resume_preserves_interface_and_source() {
     use crate::session_registry::{SessionActivateParams, SessionIdentity, SessionInfo};
 
     let _resolver = mock_native_delegate_executables();
+    let _wsl_resolver =
+        crate::coordinator::mock_wsl_delegate_executable(Some("/home/u/.local/bin/antigravity"));
     for location in [
         SessionLocation::Host,
         SessionLocation::Wsl {
@@ -16056,7 +16058,7 @@ async fn sidebar_antigravity_resume_preserves_interface_and_source() {
                 let command = calls[0].1["commandline"].as_str().unwrap();
                 if location.is_wsl() {
                     assert!(
-                        command.contains("exec 'agy' '--conversation' 'antigravity-history'"),
+                        command.contains("exec '/home/u/.local/bin/antigravity' '--conversation' 'antigravity-history'"),
                         "{command}"
                     );
                     assert!(command.starts_with("wsl.exe -d Ubuntu --cd "), "{command}");

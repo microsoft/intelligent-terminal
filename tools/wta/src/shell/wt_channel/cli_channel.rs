@@ -557,7 +557,7 @@ pub fn spawn_wtcli_async(args: &[String]) {
 /// The args slice is the subcommand + its options (e.g. `["split-pane", "-c",
 /// "<commandline>"]`). `--json` is prepended automatically.
 pub fn spawn_wtcli_split_then_focus(args: &[String]) {
-    spawn_wtcli_split_then_focus_with_callback(args, None);
+    spawn_wtcli_split_then_focus_with_callback(args, None, None);
 }
 
 /// Variant of [`spawn_wtcli_split_then_focus`] that also delivers the new
@@ -571,16 +571,27 @@ pub fn spawn_wtcli_split_then_focus(args: &[String]) {
 /// The callback runs on the same background task that issued the split,
 /// after a successful JSON parse. It is NOT invoked when the split fails
 /// (process spawn error, non-zero exit, malformed JSON, missing
-/// `session_id`).
+/// `session_id`). The optional failure callback runs only if wtcli never
+/// spawned; other create failures may have already created a pane.
 pub fn spawn_wtcli_split_then_focus_with_callback(
     args: &[String],
     on_pane_id: Option<Box<dyn FnOnce(String) + Send + 'static>>,
+    on_spawn_failure: Option<Box<dyn FnOnce(std::io::Error) + Send + 'static>>,
 ) {
     let path = resolve_wtcli_path();
     let owned_args: Vec<String> = std::iter::once("--json".to_string())
         .chain(args.iter().cloned())
         .collect();
 
+    spawn_wtcli_create_then_focus(path, owned_args, on_pane_id, on_spawn_failure);
+}
+
+fn spawn_wtcli_create_then_focus(
+    path: String,
+    owned_args: Vec<String>,
+    on_pane_id: Option<Box<dyn FnOnce(String) + Send + 'static>>,
+    on_spawn_failure: Option<Box<dyn FnOnce(std::io::Error) + Send + 'static>>,
+) {
     spawn_wtcli_task(async move {
         let output =
             match run_wtcli_one_shot(&path, &owned_args, true, false, WTCLI_ONE_SHOT_TIMEOUT).await
@@ -594,6 +605,9 @@ pub fn spawn_wtcli_split_then_focus_with_callback(
                         %err,
                         "split-pane spawn failed",
                     );
+                    if let Some(cb) = on_spawn_failure {
+                        cb(err);
+                    }
                     return;
                 }
                 Err(err) => {
@@ -1618,6 +1632,29 @@ mod tests {
             String::from_utf8_lossy(&output.stdout).trim(),
             "bounded-output"
         );
+    }
+
+    #[tokio::test]
+    async fn create_then_focus_reports_only_confirmed_spawn_failure() {
+        for (path, args, expect_spawn_failure) in [
+            ("invalid\0path", vec![], true),
+            ("cmd.exe", vec!["/D", "/C", "exit 7"], false),
+            ("cmd.exe", vec!["/D", "/C", "echo invalid-receipt"], false),
+        ] {
+            let (send, receive) = oneshot::channel();
+            spawn_wtcli_create_then_focus(
+                path.to_string(),
+                args.into_iter().map(str::to_string).collect(),
+                Some(Box::new(|_| panic!("no pane should be reported"))),
+                Some(Box::new(move |error| {
+                    let _ = send.send(error);
+                })),
+            );
+            let receipt = tokio::time::timeout(Duration::from_secs(5), receive)
+                .await
+                .expect("create attempt did not settle");
+            assert_eq!(receipt.is_ok(), expect_spawn_failure, "{path:?}");
+        }
     }
 
     #[tokio::test]

@@ -9606,6 +9606,36 @@ async fn execute_session_activation(
                     Some("The selected session provider is blocked by policy.".to_string())
                 );
             }
+            let mut wsl_runtime = None;
+            if let crate::agent_sessions::SessionLocation::Wsl { distro } = &row.location {
+                if provider_id == crate::agent_registry::ANTIGRAVITY_AGENT_ID
+                    && !crate::agent_source::is_safe_wsl_distro_name(distro)
+                {
+                    return respond!(
+                        "resume_cli",
+                        false,
+                        Some("The selected session has an invalid WSL source.".to_string())
+                    );
+                }
+                let mut runtime = crate::coordinator::default_delegate_agent_runtimes(
+                    Some(&provider_id),
+                    None,
+                    None,
+                )
+                .remove(0);
+                let source = crate::agent_source::AgentSource::Wsl {
+                    distro: distro.clone(),
+                };
+                // WSL startup may take time. Resolve before acquiring the
+                // lifecycle gate, then re-read the row before reserving it.
+                if let Err(error) =
+                    crate::coordinator::resolve_delegate_runtime_for_source(&mut runtime, &source)
+                        .await
+                {
+                    return failed("resume_cli", error);
+                }
+                wsl_runtime = Some(runtime);
+            }
             // Serialize the reservation with hooks, but do not hold the
             // lifecycle gate over create_tab: a session-start hook can arrive
             // while the terminal is creating the pane and must be able to bind.
@@ -9628,21 +9658,21 @@ async fn execute_session_activation(
                     return focus(pane_session_id).await;
                 }
             }
-            let current_origin = current
-                .origin
-                .clone()
-                .unwrap_or(SessionOrigin::Unknown);
+            let current_origin = current.origin.clone().unwrap_or(SessionOrigin::Unknown);
             let mut current_action = decide_enter_action(&RowSnapshot {
                 origin: current_origin.clone(),
-                liveness: liveness_from_status(
-                    &current_status,
-                    current.pane_session_id.clone(),
-                ),
+                liveness: liveness_from_status(&current_status, current.pane_session_id.clone()),
                 key: current.session_id.to_string(),
-                cli_source: current.cli_source.clone().unwrap_or_else(|| cli_source.clone()),
+                cli_source: current
+                    .cli_source
+                    .clone()
+                    .unwrap_or_else(|| cli_source.clone()),
                 load_session_capability: crate::session_mgmt::LoadSessionCapability::Unknown,
                 cli_supports_resume_flag: host_custom_profile
-                    || matches!(current.location, crate::agent_sessions::SessionLocation::Host)
+                    || matches!(
+                        current.location,
+                        crate::agent_sessions::SessionLocation::Host
+                    )
                     || profile.is_some_and(|profile| !profile.resume_flag.is_empty()),
                 cli_can_resume_acp_sessions: profile
                     .is_some_and(|profile| profile.cli_can_resume_acp_sessions),
@@ -9654,12 +9684,17 @@ async fn execute_session_activation(
                     reason: crate::session_mgmt::NotResumableReason::LiveWithoutPane
                 }
             ) && current_origin == SessionOrigin::Unknown
-                && (matches!(current.location, crate::agent_sessions::SessionLocation::Host)
-                    || profile.is_some_and(|profile| !profile.resume_flag.is_empty()))
+                && (matches!(
+                    current.location,
+                    crate::agent_sessions::SessionLocation::Host
+                ) || profile.is_some_and(|profile| !profile.resume_flag.is_empty()))
             {
                 current_action = EnterAction::ResumeCliFlag {
                     key: current.session_id.to_string(),
-                    cli: current.cli_source.clone().unwrap_or_else(|| cli_source.clone()),
+                    cli: current
+                        .cli_source
+                        .clone()
+                        .unwrap_or_else(|| cli_source.clone()),
                 };
             }
             if !matches!(current_action, EnterAction::ResumeCliFlag { .. }) {
@@ -9679,21 +9714,6 @@ async fn execute_session_activation(
             let commandline = match &row.location {
                 crate::agent_sessions::SessionLocation::Host => Ok(String::new()),
                 crate::agent_sessions::SessionLocation::Wsl { distro } => {
-                    let runtimes = crate::coordinator::default_delegate_agent_runtimes(
-                        Some(&provider_id),
-                        None,
-                        None,
-                    );
-                    let runtime = &runtimes[0];
-                    if provider_id == crate::agent_registry::ANTIGRAVITY_AGENT_ID
-                        && !crate::agent_source::is_safe_wsl_distro_name(distro)
-                    {
-                        return respond!(
-                            "resume_cli",
-                            false,
-                            Some("The selected session has an invalid WSL source.".to_string())
-                        );
-                    }
                     if distro.trim().is_empty() || !row.cwd.to_string_lossy().starts_with('/') {
                         return respond!(
                             "resume_cli",
@@ -9701,20 +9721,22 @@ async fn execute_session_activation(
                             Some("The selected WSL session has no valid distro or working directory.".to_string())
                         );
                     }
-                    crate::coordinator::build_wsl_delegate_resume_commandline(
+                    let Some(runtime) = wsl_runtime.as_ref() else {
+                        return respond!(
+                            "resume_cli",
+                            false,
+                            Some(
+                                "The selected session source changed before it could be resumed."
+                                    .to_string()
+                            )
+                        );
+                    };
+                    crate::coordinator::build_wsl_delegate_resume_launch(
                         runtime,
                         &row.session_id.to_string(),
+                        distro,
+                        Some(&row.cwd.to_string_lossy()),
                     )
-                    .map(|command| {
-                        format!(
-                            "wsl.exe -d {} --cd {} -- bash -lc {}",
-                            crate::coordinator::quote_windows_commandline_arg(distro),
-                            crate::coordinator::quote_windows_commandline_arg(
-                                &row.cwd.to_string_lossy()
-                            ),
-                            crate::coordinator::quote_windows_commandline_arg(&command)
-                        )
-                    })
                 }
                 crate::agent_sessions::SessionLocation::Unknown => {
                     return respond!(

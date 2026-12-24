@@ -85,6 +85,14 @@ pub(crate) enum InstallerKind {
 pub(crate) trait ProviderLifecycleAdapter: Sync {
     fn family_id(&self) -> &'static str;
 
+    fn normalize_delegate_command(&self, _tokens: &[String]) -> Option<String> {
+        None
+    }
+
+    fn is_wsl_delegate_alias(&self, _executable: &str) -> bool {
+        false
+    }
+
     fn find_host_cli(&self, path: &OsStr) -> Option<String> {
         agent_check::find_host_path_cli(self.family_id(), path)
     }

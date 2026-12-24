@@ -3613,6 +3613,13 @@ impl App {
             format!("{} {} {}", profile.cli_executable, profile.resume_flag, key);
         let direct_wsl_resume =
             cli_id == crate::agent_registry::ANTIGRAVITY_AGENT_ID && s.location.is_wsl();
+        let direct_wsl_cwd = s.cwd.to_string_lossy();
+        let direct_wsl_cwd = direct_wsl_cwd
+            .starts_with('/')
+            .then_some(direct_wsl_cwd.as_ref());
+        let direct_wsl_runtime = direct_wsl_resume.then(|| {
+            crate::coordinator::default_delegate_agent_runtimes(Some(cli_id), None, None).remove(0)
+        });
         // WSL rows run the distro's own CLI *inside* the distro. Two
         // WSL/cmd quirks shape this command line:
         //   * The distro name is **not** quoted. `wsl -d "Ubuntu"` fails with
@@ -3638,36 +3645,19 @@ impl App {
                     );
                     return;
                 }
-                if direct_wsl_resume {
-                    let runtimes = crate::coordinator::default_delegate_agent_runtimes(
-                        Some(cli_id),
-                        None,
-                        None,
-                    );
-                    let command = match crate::coordinator::build_wsl_delegate_resume_commandline(
-                        &runtimes[0],
+                if let Some(runtime) = &direct_wsl_runtime {
+                    match crate::coordinator::build_wsl_delegate_resume_launch(
+                        runtime,
                         &key,
+                        distro,
+                        direct_wsl_cwd,
                     ) {
                         Ok(command) => command,
                         Err(error) => {
                             tracing::warn!(target: "agents_view", %error, "could not build WSL CLI resume");
                             return;
                         }
-                    };
-                    let cwd = s.cwd.to_string_lossy();
-                    let cwd_arg = if cwd.starts_with('/') {
-                        format!(
-                            " --cd {}",
-                            crate::coordinator::quote_windows_commandline_arg(&cwd)
-                        )
-                    } else {
-                        String::new()
-                    };
-                    format!(
-                        "wsl.exe -d {}{cwd_arg} -- bash -lc {}",
-                        crate::coordinator::quote_windows_commandline_arg(distro),
-                        crate::coordinator::quote_windows_commandline_arg(&command)
-                    )
+                    }
                 } else {
                     match linux_cwd_arg(&s.cwd) {
                         Some(cwd) => {
@@ -3769,6 +3759,7 @@ impl App {
             "-c".to_string(),
             launch_commandline.clone(),
         ];
+        let commandline_index = argv.len() - 1;
         if !s.title.is_empty() {
             argv.push("--title".to_string());
             argv.push(s.title.clone());
@@ -3781,8 +3772,26 @@ impl App {
         // second Enter on the same row sees a non-terminal status and
         // skips this branch (idempotent: ResumeDispatched no-ops on live
         // rows). See `agent_sessions::SessionEvent::ResumeDispatched`.
-        let resume_event =
-            crate::agent_sessions::SessionEvent::ResumeDispatched { key: key.clone() };
+        let direct_wsl_identity = direct_wsl_resume.then(|| s.identity());
+        let resume_event = if let Some(identity) = &direct_wsl_identity {
+            if self
+                .agent_sessions
+                .get_identity(identity)
+                .is_some_and(|row| {
+                    row.status == crate::agent_sessions::AgentStatus::Idle
+                        && row.pane_session_id.is_none()
+                })
+            {
+                return;
+            }
+            self.agent_sessions.retain_resume_candidate(s);
+            crate::agent_sessions::SessionEvent::QualifiedResume {
+                identity: identity.clone(),
+                event: crate::agent_sessions::QualifiedResumeEvent::Dispatched,
+            }
+        } else {
+            crate::agent_sessions::SessionEvent::ResumeDispatched { key: key.clone() }
+        };
         self.agent_sessions.apply(resume_event.clone());
         self.publish_session_hook(resume_event);
         // for hook-less CLIs (Gemini) so a future `PaneClosed` can
@@ -3795,6 +3804,7 @@ impl App {
         let cb_location = s.location.clone();
         let cb_cwd = s.cwd.to_string_lossy().into_owned();
         let event_tx = self.agent_event_tx.clone();
+        let cb_identity = direct_wsl_identity.clone();
         let on_pane_id: Option<Box<dyn FnOnce(String) + Send + 'static>> =
             Some(Box::new(move |pane_session_id| {
                 if let Some(binding) = crate::wt_protocol_events::resumed_pane_binding_event(
@@ -3807,15 +3817,20 @@ impl App {
                     send_wt_protocol_event(binding);
                 }
                 if let Some(tx) = event_tx {
-                    if tx
-                        .send(AppEvent::AgentSessionEvent(
-                            crate::agent_sessions::SessionEvent::ResumePaneAssigned {
-                                key: cb_key,
+                    let event = if let Some(identity) = cb_identity {
+                        crate::agent_sessions::SessionEvent::QualifiedResume {
+                            identity,
+                            event: crate::agent_sessions::QualifiedResumeEvent::PaneAssigned {
                                 pane_session_id,
                             },
-                        ))
-                        .is_err()
-                    {
+                        }
+                    } else {
+                        crate::agent_sessions::SessionEvent::ResumePaneAssigned {
+                            key: cb_key,
+                            pane_session_id,
+                        }
+                    };
+                    if tx.send(AppEvent::AgentSessionEvent(event)).is_err() {
                         tracing::warn!(
                             target: "agents_view",
                             "resumed pane could not be reported to the helper event loop"
@@ -3823,7 +3838,66 @@ impl App {
                     }
                 }
             }));
-        crate::shell::wt_channel::spawn_wtcli_split_then_focus_with_callback(&argv, on_pane_id);
+        if let (
+            Some(identity),
+            Some(mut runtime),
+            crate::agent_sessions::SessionLocation::Wsl { distro },
+        ) = (direct_wsl_identity, direct_wsl_runtime, &s.location)
+        {
+            if let Some(tx) = self.agent_event_tx.clone() {
+                let mut argv = argv.clone();
+                let key = key.clone();
+                let distro = distro.trim().to_owned();
+                let cwd = direct_wsl_cwd.map(str::to_owned);
+                tokio::spawn(async move {
+                    let source = crate::agent_source::AgentSource::Wsl {
+                        distro: distro.clone(),
+                    };
+                    let launch = crate::coordinator::resolve_delegate_runtime_for_source(
+                        &mut runtime,
+                        &source,
+                    )
+                    .await
+                    .and_then(|_| {
+                        crate::coordinator::build_wsl_delegate_resume_launch(
+                            &runtime,
+                            &key,
+                            &distro,
+                            cwd.as_deref(),
+                        )
+                    });
+                    let on_failure = move |reason: String| {
+                        let event = crate::agent_sessions::SessionEvent::QualifiedResume {
+                            identity,
+                            event: crate::agent_sessions::QualifiedResumeEvent::Failed { reason },
+                        };
+                        if tx.send(AppEvent::AgentSessionEvent(event)).is_err() {
+                            tracing::warn!(target: "agents_view", "WSL resume failure receiver closed");
+                        }
+                    };
+                    match launch {
+                        Ok(launch) => {
+                            argv[commandline_index] = launch;
+                            crate::shell::wt_channel::spawn_wtcli_split_then_focus_with_callback(
+                                &argv,
+                                on_pane_id,
+                                Some(Box::new(move |error| {
+                                    on_failure(format!("failed to spawn wtcli: {error}"));
+                                })),
+                            );
+                        }
+                        Err(error) => {
+                            tracing::warn!(target: "agents_view", %error, "could not resolve WSL CLI resume");
+                            on_failure(error.to_string());
+                        }
+                    }
+                });
+            }
+        } else {
+            crate::shell::wt_channel::spawn_wtcli_split_then_focus_with_callback(
+                &argv, on_pane_id, None,
+            );
+        }
 
         tracing::info!(
             target: "agents_view",

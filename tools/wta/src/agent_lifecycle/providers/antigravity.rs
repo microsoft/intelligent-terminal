@@ -12,6 +12,31 @@ impl ProviderLifecycleAdapter for AntigravityProvider {
         crate::agent_registry::ANTIGRAVITY_AGENT_ID
     }
 
+    fn normalize_delegate_command(&self, tokens: &[String]) -> Option<String> {
+        let (program, args) = tokens.split_first()?;
+        let executable = program.rsplit(['\\', '/']).next().unwrap_or(program);
+        let cli = crate::agent_registry::lookup_profile_by_id(self.family_id()).cli_executable;
+        if ["agy_acp_server", "agy_acp_server.exe", "agy_acp_server.par"]
+            .iter()
+            .any(|alias| executable.eq_ignore_ascii_case(alias))
+        {
+            return Some(cli.to_string());
+        }
+        if args.first().is_some_and(|argument| argument == "acp") {
+            // Native ACP and the interactive CLI now share a binary.
+            if program.eq_ignore_ascii_case(self.family_id()) {
+                return Some(cli.to_string());
+            }
+            return Some(crate::coordinator::quote_windows_commandline_arg(program));
+        }
+        None
+    }
+
+    fn is_wsl_delegate_alias(&self, executable: &str) -> bool {
+        executable == crate::agent_registry::lookup_profile_by_id(self.family_id()).cli_executable
+            || executable == self.family_id()
+    }
+
     fn find_wsl_cli<'a>(&'a self, distro: &'a str) -> BoxFuture<'a, Result<Option<String>>> {
         Box::pin(antigravity_acp::find_wsl_installed_cli(distro))
     }

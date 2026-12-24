@@ -473,6 +473,12 @@ pub fn build_acp_command_for_source(
 pub fn strip_acp_flags_for_delegate(agent_cmd: &str) -> Option<String> {
     let tokens = crate::coordinator::split_windows_commandline(agent_cmd);
     let command = tokens.first()?;
+    let profile = lookup_profile(command);
+    if let Some(normalized) = crate::agent_lifecycle::providers::lookup_exact(profile.id)
+        .and_then(|provider| provider.normalize_delegate_command(&tokens))
+    {
+        return Some(normalized);
+    }
 
     // Adapter-style: input is something like
     // "npx -y @agentclientprotocol/claude-agent-acp".
@@ -483,19 +489,10 @@ pub fn strip_acp_flags_for_delegate(agent_cmd: &str) -> Option<String> {
             .then(|| profile.cli_executable.to_string());
     }
 
-    let profile = lookup_profile(command);
     if !profile.delegate_supported {
         return None;
     }
     let executable = command.rsplit(['\\', '/']).next().unwrap_or(command);
-    if profile.id == ANTIGRAVITY_AGENT_ID {
-        let legacy_server = executable.eq_ignore_ascii_case("agy_acp_server.exe")
-            || executable.eq_ignore_ascii_case("agy_acp_server.par");
-        let native_acp = tokens.get(1).is_some_and(|argument| argument == "acp");
-        if legacy_server || native_acp {
-            return Some(profile.cli_executable.to_string());
-        }
-    }
     if profile.cli_executable != profile.id && command.eq_ignore_ascii_case(profile.id) {
         let mut cli_tokens = tokens.clone();
         cli_tokens[0] = profile.cli_executable.to_string();
@@ -822,8 +819,6 @@ mod tests {
             .any(|agent| agent.id == "antigravity"));
         for command in [
             "antigravity",
-            "agy.exe acp --process-per-session",
-            "antigravity acp --process-per-session",
             "agy_acp_server.exe",
             "agy_acp_server.par --uid=",
             r#""C:\Agent Tools\agy_acp_server.exe""#,
@@ -846,6 +841,41 @@ mod tests {
         assert_eq!(
             strip_acp_flags_for_delegate(r#""C:\Agent Tools\agy.exe" --model cli-model"#),
             None
+        );
+        for (command, expected) in [
+            ("agy.exe acp --process-per-session", "agy.exe"),
+            ("antigravity acp --process-per-session", "agy"),
+            (
+                r#""C:\Agent Tools\agy.exe" acp"#,
+                r#""C:\Agent Tools\agy.exe""#,
+            ),
+            ("/opt/agy/bin/antigravity acp", "/opt/agy/bin/antigravity"),
+        ] {
+            assert_eq!(
+                strip_acp_flags_for_delegate(command).as_deref(),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn custom_antigravity_delegate_keeps_configured_native_executable() {
+        let runtime = crate::coordinator::resolve_delegate_runtime_with_provider(
+            Some(r#""C:\Agent Tools\agy.exe" acp --process-per-session"#),
+            None,
+            None,
+            Some("custom:local-antigravity"),
+        )
+        .unwrap();
+        assert_eq!(runtime.id, "custom:local-antigravity");
+        assert_eq!(
+            crate::coordinator::build_delegate_launch_commandline_with_session(
+                &runtime,
+                Some("fix it"),
+                None,
+            )
+            .unwrap(),
+            r#""C:\Agent Tools\agy.exe" -i "fix it""#
         );
     }
 

@@ -334,25 +334,11 @@ async fn delegate_with_context(
         delegate_model,
         delegate_agent_id,
     )?;
-    let mut resolved_native_antigravity = false;
-    if let AgentSource::Wsl { distro } = requested_source {
-        let mut tokens =
-            crate::coordinator::split_windows_commandline(&resolved_runtime.commandline);
-        if let Some(provider) = crate::agent_lifecycle::providers::lookup_exact(
-            &resolved_runtime.id,
-        )
-        .filter(|provider| {
-            provider.family_id() == crate::agent_registry::ANTIGRAVITY_AGENT_ID
-                && tokens.first().is_some_and(|program| program == "agy")
-        }) {
-            tokens[0] = provider.find_wsl_cli(distro).await?.with_context(|| {
-                format!("the native Antigravity CLI is not installed in WSL distro '{distro}'")
-            })?;
-            let args: Vec<&str> = tokens.iter().map(String::as_str).collect();
-            resolved_runtime.commandline = crate::coordinator::join_windows_commandline(&args);
-            resolved_native_antigravity = true;
-        }
-    }
+    let resolved_wsl_alias = crate::coordinator::resolve_delegate_runtime_for_source(
+        &mut resolved_runtime,
+        requested_source,
+    )
+    .await?;
     let runtime = &resolved_runtime;
 
     // A non-launchable command still gets a tab with the bare command so the
@@ -380,7 +366,7 @@ async fn delegate_with_context(
         AgentSource::Wsl { distro } => Some(distro.as_str()),
     };
     let wsl_agent_available = match candidate_wsl_distro {
-        Some(_) if resolved_native_antigravity => true,
+        Some(_) if resolved_wsl_alias => true,
         Some(distro) => {
             let agent_exe =
                 crate::coordinator::split_windows_commandline(runtime.commandline.trim())
