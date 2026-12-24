@@ -5328,7 +5328,11 @@ namespace winrt::TerminalApp::implementation
             {
                 detailsButton.Flyout().Hide();
             }
-            UsageDetailsText().Text(winrt::hstring{ details });
+            const auto detailsText = UsageDetailsText();
+            if (std::wstring_view{ detailsText.Text() } != details)
+            {
+                detailsText.Text(winrt::hstring{ details });
+            }
             detailsButton.Visibility(details.empty() ? Visibility::Collapsed : Visibility::Visible);
             usageGroup.Visibility(usageVisible ? Visibility::Visible : Visibility::Collapsed);
         }
@@ -7105,9 +7109,9 @@ namespace winrt::TerminalApp::implementation
         };
         if (shift && toggle.FocusState() != FocusState::Unfocused)
         {
-            e.Handled((diagnosticsVisible && diagnostics.Focus(FocusState::Keyboard)) ||
+            e.Handled(focusUsageDetails() ||
+                      (diagnosticsVisible && diagnostics.Focus(FocusState::Keyboard)) ||
                       (agentVisible && agentToggle.Focus(FocusState::Keyboard)) ||
-                      focusUsageDetails() ||
                       _FocusSidebarShellPaneStop() ||
                       focusLastSidebarStop());
         }
