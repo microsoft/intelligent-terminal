@@ -233,17 +233,18 @@ safe-outputs:
           if (!['full', 'delta'].includes(mode)) throw Error('Missing admitted review mode.');
           // Pinned gh-aw strips HTML markers from add-comment bodies. Stamp
           // the already-sanitized, detector-approved report at this boundary.
-          const body = [`<!-- ${workflow} -->`, `<!-- reviewed-head: ${expected.head.sha} -->`,
+          let body = [`<!-- ${workflow} -->`, `<!-- reviewed-head: ${expected.head.sha} -->`,
             `<!-- comparison-base: ${base} -->`, '<!-- review-state: complete -->', '',
             `## Architecture and design · Review (${mode === 'delta' ? 'Delta' : 'Full'})`, '',
             summary.replaceAll('@', '@\u200b'), '',
             `Workflow: ${context.serverUrl}/${context.payload.repository.full_name}/actions/runs/${context.runId}`].join('\n');
+          body = await publishReviewThreads({ github, core, workflow, body, findings,
+            target: { ...context.repo, pull_number: expected.number },
+            head: expected.head.sha, base: expected.base.sha });
+          if (body === null) throw Error('PR changed before architecture checkpoint publication.');
           if (existing) await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
           else await github.rest.issues.createComment({ ...target, body });
           writeFileSync(output, JSON.stringify({ items: [] }));
-          await publishReviewThreads({ github, core, workflow, findings,
-            target: { ...context.repo, pull_number: expected.number },
-            head: expected.head.sha, base: expected.base.sha });
   add-comment:
     target: ${{ needs.prepare.outputs.pr_number }}
     max: 1

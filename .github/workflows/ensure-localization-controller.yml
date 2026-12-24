@@ -669,7 +669,7 @@ jobs:
             if (pull.data.head.sha !== head || pull.data.base.sha !== expected.base.sha) {
               throw new Error('Localization checkpoint rejected because the PR revisions changed.');
             }
-            const body = [
+            let body = [
               '<!-- ensure-localization -->',
               `<!-- reviewed-head: ${head} -->`,
               `<!-- comparison-base: ${base} -->`,
@@ -678,15 +678,16 @@ jobs:
               summary
             ].join('\n');
             if (body.length > 65536) throw new Error('Localization checkpoint exceeds the PR comment limit.');
+            if (threads && head === expected.head.sha) {
+              body = await threads.publishReviewThreads({ github, core, workflow: 'ensure-localization', body, findings,
+                target: { ...context.repo, pull_number: issue.issue_number }, head, base: expected.base.sha });
+              if (body === null) throw new Error('Localization checkpoint rejected because the PR revisions changed.');
+            }
             if (prior) {
               await github.rest.issues.updateComment({ ...context.repo, comment_id: prior.id, body });
             } else {
               await github.rest.issues.createComment({ ...issue, body });
             }
-            if (threads && head === expected.head.sha)
-              await threads.publishReviewThreads({ github, core, workflow: 'ensure-localization', findings,
-                target: { ...context.repo, pull_number: issue.issue_number }, head,
-                base: expected.base.sha });
 
       - name: Publish localization check on the PR head
         # workflow_run jobs are associated with the default branch, not the PR.

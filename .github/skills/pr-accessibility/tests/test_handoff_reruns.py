@@ -41,15 +41,26 @@ const assert = require('node:assert/strict');
 const publish = new (Object.getPrototypeOf(async function () {}).constructor)(
   'github', 'context', 'process', 'core', 'require', require('node:fs').readFileSync(0, 'utf8'));
 const head = 'a'.repeat(40), base = 'b'.repeat(40);
-const env = { GITHUB_WORKSPACE: process.cwd(), EXPECTED_HEAD_SHA: head, EXPECTED_BASE_SHA: base,
+const env = { GITHUB_WORKSPACE: process.cwd(), GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1',
+  EXPECTED_HEAD_SHA: head, EXPECTED_BASE_SHA: base,
   COMPARISON_BASE_SHA: base, PR_NUMBER: '17', PUBLISH_TRIAGE: 'true', PUBLISH_DEEP: 'true',
   TRIAGE_ROUTE: 'Related', TRIAGE_MODE: 'delta', DEEP_MODE: 'full' };
 const context = { repo: { owner: 'org', repo: 'repo' }, serverUrl: 'https://example.org', runId: 123 };
-const writes = [], threads = [];
-const github = { paginate: async method => method === 'files' ? [{ filename: 'Tab.cpp', patch: '@@ -1 +1 @@\n+text' }] : [],
+const writes = [], reviews = [], updates = [];
+const github = { paginate: async method => {
+    if (method === 'files') return [{ filename: 'Tab.cpp', patch: '@@ -1 +1 @@\n+text' }];
+    if (method === 'associated') return [{ ...reviews[0].comments[0], id: 11,
+      pull_request_review_id: 10, user: { login: 'github-actions[bot]' } }];
+    return [];
+  },
   rest: { issues: { createComment: async request => writes.push(request.body) },
     pulls: { get: async () => ({ data: { state: 'open', head: { sha: head }, base: { sha: base } } }),
-      listFiles: 'files', createReviewComment: async request => threads.push(request.body) } } };
+      listFiles: 'files', listCommentsForReview: 'associated',
+      createReview: async request => {
+        reviews.push(request);
+        return { data: { id: 10, state: 'COMMENTED', commit_id: head } };
+      },
+      updateReview: async request => updates.push(request) } } };
 const files = { 'checkpoint/triage/triage.md': '# None\n\nNo relevant delta.',
   'checkpoint/deep/deep-summary.md': 'No findings. @example', 'checkpoint/deep/final.json': '{"findings":[]}' };
 const run = () => publish(github, context, { env }, {}, name => name === 'node:fs'
@@ -74,13 +85,19 @@ const run = () => publish(github, context, { env }, {}, name => name === 'node:f
     { id: 'focus', path: 'Tab.cpp', line: 1, side: 'RIGHT', severity: 'HIGH', message: 'Restore focus.' }]) + '\n```';
   await run();
   assert.match(writes[3], /\*\*Review findings and next steps: 1 HIGH in this delta\.\*\*[^]*Focus lost/);
-  assert.doesNotMatch(writes[3], /<details>/);
+  assert.ok(writes[3].startsWith(`<!-- ghaw-pr-accessibility -->\n${header}\n`));
+  assert.match(writes[3], /#pullrequestreview-10/);
   assert.doesNotMatch(writes[3], /gh-aw-review-threads/);
-  assert.equal(threads.length, 1);
+  assert.equal(reviews.length, 1);
+  assert.equal(reviews[0].event, 'COMMENT');
+  assert.equal(reviews[0].commit_id, head);
+  assert.equal(reviews[0].comments.length, 1);
+  assert.match(updates[0].body, /focus.*#discussion_r11/);
   files['checkpoint/deep/final.json'] = JSON.stringify({ findings: [{ severity: 'HIGH', disposition: 'fixed' }] });
   files['checkpoint/deep/deep-summary.md'] = 'Review proposed repair.';
   await run();
   assert.match(writes[4], /\*\*Review and test the repairs: 1 HIGH in this delta\.\*\*/);
+  assert.equal(reviews.length, 1);
   env.EXPECTED_HEAD_SHA = 'c'.repeat(40);
   await assert.rejects(run, /PR changed/);
   env.EXPECTED_HEAD_SHA = head;

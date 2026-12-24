@@ -498,14 +498,21 @@ jobs:
               if (conclusion === "success") conclusion = "action_required";
             } else {
               const state = conclusion === "success" ? "complete" : "incomplete";
-              const body = [
+              let body = [
                 marker, `<!-- reviewed-head: ${process.env.REVIEWED_HEAD_SHA} -->`,
                 `<!-- comparison-base: ${process.env.COMPARISON_BASE_SHA} -->`,
                 `<!-- review-state: ${state} -->`, runMarker,
                 summary.replaceAll("@", "@\u200b")
               ].join("\n");
               if (body.length > 65536) throw new Error("Performance Conversation report exceeds GitHub's comment limit.");
-              if (existing) {
+              if (state === "complete" && head === process.env.REVIEWED_HEAD_SHA)
+                body = await publishReviewThreads({ github, core, workflow: "ghaw-pr-performance", body, findings, env: process.env,
+                  target: { ...context.repo, pull_number: Number(process.env.PR_NUMBER) },
+                  head, base: process.env.EXPECTED_BASE_SHA });
+              if (body === null) {
+                delivered = reportFor("Review not published — PR changed; retry on the current revision.");
+                conclusion = "action_required";
+              } else if (existing) {
                 await github.rest.issues.updateComment({
                   ...context.repo, comment_id: existing.id, body
                 });
@@ -514,10 +521,6 @@ jobs:
                   ...context.repo, issue_number: Number(process.env.PR_NUMBER), body
                 });
               }
-              if (state === "complete" && head === process.env.REVIEWED_HEAD_SHA)
-                await publishReviewThreads({ github, core, workflow: "ghaw-pr-performance", findings,
-                  target: { ...context.repo, pull_number: Number(process.env.PR_NUMBER) },
-                  head, base: process.env.EXPECTED_BASE_SHA });
             }
             await core.summary.addRaw(delivered).write();
             await github.rest.checks.update({
