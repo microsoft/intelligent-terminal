@@ -12,6 +12,9 @@
 #include <shellapi.h>
 #include <span>
 #include <til/env.h>
+#include <til/string.h>
+#include <unordered_set>
+#include <vector>
 
 namespace Microsoft::Terminal::AgentProfiles
 {
@@ -80,49 +83,81 @@ namespace Microsoft::Terminal::AgentProfiles
         return path;
     }
 
-    inline std::filesystem::path ResolveExecutable(const std::wstring_view id, const std::wstring_view path)
+    // The registry and inherited PATH usually overlap. Keep the first occurrence
+    // and compare exact spellings: Windows directories can be case-sensitive.
+    inline std::vector<std::filesystem::path> SearchDirectories(const std::wstring_view path)
+    {
+        std::vector<std::filesystem::path> directories;
+        std::unordered_set<std::wstring_view> seen;
+        for (auto directory : til::split_iterator{ path, L';' })
+        {
+            if (directory.size() >= 2 && directory.front() == L'"' && directory.back() == L'"')
+            {
+                directory = directory.substr(1, directory.size() - 2);
+            }
+            if (!directory.empty() && seen.emplace(directory).second)
+            {
+                directories.emplace_back(directory);
+            }
+        }
+        return directories;
+    }
+
+    inline bool IsLaunchableFile(const std::filesystem::path& candidate)
+    {
+        // Most candidates don't exist. A direct attribute query avoids opening
+        // and enumerating the parent directory for every name and extension.
+        const auto attributes = GetFileAttributesW(candidate.c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES)
+        {
+            const auto error = GetLastError();
+            if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
+            {
+                return false;
+            }
+        }
+        else if (WI_IsFlagClear(attributes, FILE_ATTRIBUTE_REPARSE_POINT))
+        {
+            return WI_IsFlagClear(attributes, FILE_ATTRIBUTE_DIRECTORY);
+        }
+
+        // Preserve the tag check for app execution aliases (status may not
+        // follow them) and the existing fallback for inconclusive queries.
+        WIN32_FIND_DATAW data{};
+        const wil::unique_hfind handle{ FindFirstFileW(candidate.c_str(), &data) };
+        if (handle)
+        {
+            if (WI_IsFlagClear(data.dwFileAttributes, FILE_ATTRIBUTE_REPARSE_POINT) || data.dwReserved0 == IO_REPARSE_TAG_APPEXECLINK)
+            {
+                return WI_IsFlagClear(data.dwFileAttributes, FILE_ATTRIBUTE_DIRECTORY);
+            }
+        }
+        else
+        {
+            const auto error = GetLastError();
+            if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
+            {
+                return false;
+            }
+        }
+        return std::filesystem::is_regular_file(candidate);
+    }
+
+    inline std::filesystem::path ResolveInDirectories(const std::wstring_view id, const std::span<const std::filesystem::path> directories)
     {
         const auto executable = Settings::Model::AgentRegistry::CliExecutable(id);
         const auto resolutionCwd = id == L"opencode" ? std::filesystem::current_path() : std::filesystem::path{};
         const auto searchPath = [&](const std::initializer_list<std::wstring_view> extensions) -> std::filesystem::path {
-            size_t start = 0;
-            while (start < path.size())
+            for (const auto& directory : directories)
             {
-                const auto end = path.find(L';', start);
-                auto directory = path.substr(start, end == std::wstring_view::npos ? path.size() - start : end - start);
-                if (directory.size() >= 2 && directory.front() == L'"' && directory.back() == L'"')
+                for (const auto extension : extensions)
                 {
-                    directory = directory.substr(1, directory.size() - 2);
-                }
-                if (!directory.empty())
-                {
-                    for (const auto extension : extensions)
+                    const auto candidate = resolutionCwd / directory / (std::wstring{ executable } + std::wstring{ extension });
+                    if (IsLaunchableFile(candidate))
                     {
-                        const auto candidate = resolutionCwd / std::filesystem::path{ directory } / (std::wstring{ executable } + std::wstring{ extension });
-                        WIN32_FIND_DATAW findData{};
-                        const wil::unique_hfind findHandle{ FindFirstFileW(candidate.c_str(), &findData) };
-                        const auto findError = findHandle ? ERROR_SUCCESS : GetLastError();
-                        // App execution aliases are launchable, but filesystem::status can fail to follow them.
-                        const auto appExecutionAlias = findHandle &&
-                                                       WI_IsFlagSet(findData.dwFileAttributes, FILE_ATTRIBUTE_REPARSE_POINT) &&
-                                                       WI_IsFlagClear(findData.dwFileAttributes, FILE_ATTRIBUTE_DIRECTORY) &&
-                                                       findData.dwReserved0 == IO_REPARSE_TAG_APPEXECLINK;
-                        const auto missing = findError == ERROR_FILE_NOT_FOUND || findError == ERROR_PATH_NOT_FOUND;
-                        const auto launchable = !missing &&
-                                                (findHandle && WI_IsFlagClear(findData.dwFileAttributes, FILE_ATTRIBUTE_REPARSE_POINT) ?
-                                                     WI_IsFlagClear(findData.dwFileAttributes, FILE_ATTRIBUTE_DIRECTORY) :
-                                                     appExecutionAlias || std::filesystem::is_regular_file(candidate));
-                        if (launchable)
-                        {
-                            return std::filesystem::absolute(candidate);
-                        }
+                        return std::filesystem::absolute(candidate);
                     }
                 }
-                if (end == std::wstring_view::npos)
-                {
-                    break;
-                }
-                start = end + 1;
             }
             return {};
         };
@@ -144,12 +179,18 @@ namespace Microsoft::Terminal::AgentProfiles
         return {};
     }
 
+    inline std::filesystem::path ResolveExecutable(const std::wstring_view id, const std::wstring_view path)
+    {
+        return ResolveInDirectories(id, SearchDirectories(path));
+    }
+
     inline std::map<std::wstring, std::filesystem::path> Discover(const std::wstring_view path)
     {
+        const auto directories = SearchDirectories(path);
         std::map<std::wstring, std::filesystem::path> agents;
         for (const auto& agent : Settings::Model::AgentRegistry::BuiltinNativeProfileAgents)
         {
-            if (auto executable = ResolveExecutable(agent.id, path); !executable.empty())
+            if (auto executable = ResolveInDirectories(agent.id, directories); !executable.empty())
             {
                 agents.emplace(agent.id, std::move(executable));
             }

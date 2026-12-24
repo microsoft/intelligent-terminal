@@ -86,6 +86,7 @@ namespace SettingsModelUnitTests
         TEST_METHOD(AgentProfileStartingDirectoryMigrationPreservesDefaults);
         TEST_METHOD(AgentProfileArgumentValidation);
         TEST_METHOD(AgentProfileUserArguments);
+        TEST_METHOD(AgentProfileSearchDirectoriesPreservePathOrder);
         TEST_METHOD(AgentProfileDiscoveryLifecycle);
         TEST_METHOD(AgentProfileDiscoveryExecutionAliases);
         TEST_METHOD(AgentProfileDiscoveryCacheLifecycle);
@@ -882,6 +883,18 @@ namespace SettingsModelUnitTests
         }
     }
 
+    void CustomAgentAndPolicyTests::AgentProfileSearchDirectoriesPreservePathOrder()
+    {
+        namespace Agents = ::Microsoft::Terminal::AgentProfiles;
+        const auto dirs = Agents::SearchDirectories(LR"(;"C:\Program Files\Agent";;D:\bin;C:\Program Files\Agent;"D:\bin";"";D:\Bin;tools;)");
+        VERIFY_ARE_EQUAL(size_t{ 4 }, dirs.size());
+        VERIFY_ARE_EQUAL(std::wstring{ LR"(C:\Program Files\Agent)" }, dirs[0].native());
+        VERIFY_ARE_EQUAL(std::wstring{ LR"(D:\bin)" }, dirs[1].native());
+        VERIFY_ARE_EQUAL(std::wstring{ LR"(D:\Bin)" }, dirs[2].native());
+        VERIFY_ARE_EQUAL(std::wstring{ L"tools" }, dirs[3].native());
+        VERIFY_IS_TRUE(Agents::SearchDirectories(L";;").empty());
+    }
+
     void CustomAgentAndPolicyTests::AgentProfileDiscoveryLifecycle()
     {
         namespace Agents = ::Microsoft::Terminal::AgentProfiles;
@@ -901,6 +914,8 @@ namespace SettingsModelUnitTests
         std::ofstream{ early / L"antigravity.exe" }.put('\n');
         std::ofstream{ early / L"agy.exe" }.put('\n');
         const auto path = early.native() + L";" + late.native();
+        const auto repeated = L";\"" + early.native() + L"\";;" + path + L";" + late.native();
+        VERIFY_IS_TRUE(Agents::Discover(path) == Agents::Discover(repeated));
         VERIFY_ARE_EQUAL((early / L"agy.exe").native(), Agents::Discover(path).at(L"antigravity").native());
         std::filesystem::remove(early / L"agy.exe");
         std::ofstream{ early / L"agy.cmd" }.put('\n');
