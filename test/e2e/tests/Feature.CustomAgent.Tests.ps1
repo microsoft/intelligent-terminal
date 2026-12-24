@@ -1,6 +1,5 @@
 #Requires -Modules @{ ModuleName='Pester'; ModuleVersion='5.0.0' }
 # Release checklist §6 Custom agents — the parts automatable end-to-end:
-#   * custom agents are a Settings-only concept (the FRE agent picker does NOT offer custom creation);
 #   * a configured custom ACP agent drives the standard agent-pane behaviour (connects + chats).
 # A custom agent is just a command string launched as an ACP stdio agent, so we point it at the real
 # Copilot ACP command (`copilot --acp --stdio`) to exercise the custom path without a bespoke binary.
@@ -21,21 +20,9 @@ Describe 'Feature §6 custom agents' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll { Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force }
     AfterAll { if ($script:app) { Stop-Terminal -App $script:app } }
 
-    It 'Custom agent is Settings-only (the FRE agent picker offers no custom-agent creation)' {
-        $script:app = Start-TerminalFre -Package (Get-ItTestPackage)
-        Invoke-UiElement -App $script:app -Selector 'NextButton' -TimeoutSec 10 | Out-Null
-        Start-Sleep -Seconds 1
-        # The FRE agent dropdown lists built-in agents only; "custom" is configured later in Settings.
-        $tree = Get-UiTree -App $script:app -Depth 18
-        $tree | Should -Match 'AgentComboBox' -Because 'the FRE must show the built-in agent picker'
-        $tree | Should -Not -Match '(?i)custom:|Add custom|custom agent' -Because 'the FRE must NOT expose custom-agent creation (Settings-only)'
-        Stop-Terminal -App $script:app
-        $script:app = $null
-    }
-
     It 'A configured custom ACP agent connects and chats in the agent pane' {
         # custom:<id> + a real ACP command exercises the custom-agent launch path end-to-end.
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent         = 'custom:copilot-acp'
             acpCustomCommand = 'copilot --acp --stdio'
         }
@@ -53,7 +40,7 @@ Describe 'Feature §6 custom agents' -Tag 'Feature' -Skip:(-not $script:Ready) {
     It 'Custom failure is safe (a bad custom command does not crash the terminal)' {
         # A custom agent pointing at a non-existent executable must fail to launch WITHOUT taking
         # down the terminal — the protocol surface stays alive and a shell pane keeps responding.
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent         = 'custom:broken'
             acpCustomCommand = 'wt-nonexistent-agent-xyz --acp --stdio'
         }
@@ -71,7 +58,7 @@ Describe 'Feature §6 custom agents' -Tag 'Feature' -Skip:(-not $script:Ready) {
         # effective contract is which command launches for the agent stack. We exercise that same
         # path by editing the setting on a running instance (WT rebuilds the agent stack on a
         # settings change — see Feature.AgentRestart), using Copilot as the arbitrary ACP agent.
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent         = 'custom:edit-target'
             acpCustomCommand = 'copilot --acp --stdio'
         }
@@ -98,7 +85,7 @@ Describe 'Feature §6 custom agents' -Tag 'Feature' -Skip:(-not $script:Ready) {
         # working custom agent (Copilot as the arbitrary ACP agent), then switch acpAgent back to a
         # built-in and clear the custom command — the agent stack must fall back to a valid,
         # connectable agent (not a dangling custom: id).
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent         = 'custom:delete-target'
             acpCustomCommand = 'copilot --acp --stdio'
         }

@@ -190,7 +190,7 @@ have no scan to redo. No runtime "switch" message is added.
 - **`wta sessions list --origin all`** narrowing to the current CLI's history
   is accepted; it reads master's (now filtered) registry. Live rows are
   unaffected.
-- **Setup / FRE mode** (`current_agent_id` empty before an agent is picked):
+- **Setup mode** (`current_agent_id` empty before an agent is picked):
   not applicable to the helper scan anymore (the helper no longer scans);
   master is launched with a concrete `--agent` so its filter is always
   resolved.

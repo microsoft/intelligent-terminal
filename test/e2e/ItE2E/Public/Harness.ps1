@@ -631,26 +631,19 @@ function Start-Terminal {
     .PARAMETER Package   Store|Dev|<PackageFamilyName>. Auto is rejected for live tests.
     .PARAMETER Settings  Hashtable of top-level settings.json keys to apply.
     .PARAMETER State     Opt-in state fixture applied and verified after owned backup.
-                         Defaults remain unchanged, including fresh FRE behavior.
-    .PARAMETER PassFre   Mark the agent FRE complete before launch (default $true).
     .PARAMETER Backup    Back up settings/state for restore on Stop-Terminal (default $true).
     .PARAMETER CleanSettings  Strip agent/AI keys from settings.json after backup so the user's
                          real config (e.g. a Foundry acpModel/acpBaseUrl set for acpAgent=native)
                          cannot leak into a test that only patches a subset of keys (default
                          $true; ignored when Backup is $false).
-    .PARAMETER ShowFre   Leave the agent FRE overlay SHOWING (writes agentFreCompleted=false).
-                         COM resolution is best-effort in this mode. A cold start is required:
-                         verified Dev processes close automatically; active non-Dev packages are refused.
     #>
     [CmdletBinding()]
     param(
         [string]$Package = (Get-ItTestPackage),
         [hashtable]$Settings,
         [hashtable]$State,
-        [bool]$PassFre = $true,
         [bool]$Backup = $true,
         [bool]$CleanSettings = $true,
-        [switch]$ShowFre,
         [int]$TimeoutSec = 60
     )
     if ($Package -eq 'Auto') {
@@ -691,8 +684,6 @@ function Start-Terminal {
     # subset of keys. Requires a backup so Stop-Terminal can restore the real settings.
     if ($CleanSettings -and $Backup) { Clear-WtConfig -App $app }
     elseif ($CleanSettings) { Write-ItLog -Level WARN -Message "CleanSettings requested but Backup is off; skipping clean to avoid destroying user settings." }
-    if ($ShowFre) { Reset-Fre -App $app | Out-Null }
-    elseif ($PassFre) { Invoke-FrePass -App $app | Out-Null }
     if ($Settings) { Set-WtSettings -App $app -Settings $Settings | Out-Null }
 
     # Snapshot the agent-pane-sessions.jsonl BEFORE launching WT so Get-AgentPaneSession can tell
@@ -747,15 +738,7 @@ function Start-Terminal {
     if ($hwnd) { $app.Hwnd = $hwnd; Write-ItLog -Level INFO -Message "WT window hwnd=$hwnd" }
     else { throw 'The created process owns no native window; resident handoff/target fallback is refused.' }
 
-    # Bring COM online and resolve the brand CLSID. Best-effort while the FRE overlay is up
-    # (the overlay replaces the window content, so the COM tab/pane surface may not be ready).
-    if ($ShowFre) {
-        try { Resolve-WtComClsid -App $app -TimeoutSec ([Math]::Min($TimeoutSec, 15)) | Out-Null }
-        catch { Write-ItLog -Level WARN -Message "COM not resolved during FRE (expected): $_" }
-    }
-    else {
-        Resolve-WtComClsid -App $app -TimeoutSec $TimeoutSec | Out-Null
-    }
+    Resolve-WtComClsid -App $app -TimeoutSec $TimeoutSec | Out-Null
 
     # Capture the WT logical window id (informational; agent panes are XAML chrome and never
     # appear in list-panes, so window scoping of the agent pane itself relies on the
@@ -906,30 +889,16 @@ function Stop-Terminal {
     }
 }
 
-function Start-TerminalFre {
-    <#
-    .SYNOPSIS
-        Launch with the agent FRE overlay SHOWING so the FRE flow can be driven via UIA.
-        Requires a COLD start: exact Dev processes may be closed automatically, while
-        an already-running protected package is refused before changing settings.
-        Backs up config for restore on Stop-Terminal.
-    #>
-    [CmdletBinding()]
-    param([string]$Package = (Get-ItTestPackage), [int]$TimeoutSec = 60)
-    return (Start-Terminal -Package $Package -ShowFre -Backup $true -TimeoutSec $TimeoutSec)
-}
-
 function Reset-TerminalState {
     <#
     .SYNOPSIS
-        Apply a clean baseline to a (running or not) app: optional minimal settings.json,
-        FRE state. Use -Replace to overwrite settings.json with a minimal schema-only file.
+        Apply a clean baseline to a running or inactive app.
+        Use -Replace to overwrite settings.json with a minimal schema-only file.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory, ValueFromPipeline)]$App,
         [hashtable]$Settings,
-        [bool]$PassFre = $true,
         [switch]$Replace
     )
     process {
@@ -937,7 +906,6 @@ function Reset-TerminalState {
             $minimal = [pscustomobject]@{ '$schema' = 'https://aka.ms/terminal-profiles-schema' }
             Set-Content -LiteralPath $App.SettingsPath -Value ($minimal | ConvertTo-Json) -Encoding utf8
         }
-        if ($PassFre) { Invoke-FrePass -App $App | Out-Null } else { Reset-Fre -App $App | Out-Null }
         if ($Settings) { Set-WtSettings -App $App -Settings $Settings | Out-Null }
         $App
     }

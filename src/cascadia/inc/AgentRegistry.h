@@ -13,7 +13,6 @@
 //     the ACP/Delegate dropdowns in the AI Agents settings page
 //   - Bottom-bar selector (TerminalApp/TerminalPage.cpp
 //     _PopulateAgentSelectorFlyout) — populates the quick-switch flyout
-//   - FRE (TerminalApp/FreOverlay.cpp) — populates the first-run wizard
 //
 // Keep the two lists here so all consumers stay in sync. Custom agents
 // configured by the user are appended separately by each consumer.

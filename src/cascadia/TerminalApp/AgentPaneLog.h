@@ -89,7 +89,7 @@ namespace winrt::TerminalApp::implementation
         // FILE_APPEND_DATA WriteFile. Appends < 4 KB are atomic, so concurrent
         // writers (multiple WT threads, and the per-version log is shared) never
         // interleave a half-written line — which matters precisely for the
-        // concurrent FRE activity this log is used to debug. (A buffered
+        // concurrent setup activity this log is used to debug. (A buffered
         // std::ofstream `<<` chain can emit several writes per line and tear.)
         std::string line(72 + msg.size(), '\0');
         const int n = _snprintf_s(line.data(), line.size(), _TRUNCATE,

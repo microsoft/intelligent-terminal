@@ -104,8 +104,8 @@ Describe 'Feature: Agents mode actions' -Tag @('Feature', 'AgentsModeActions') {
         $otherCommand = "`"$pwsh`" -NoLogo -NoProfile -NoExit -EncodedCommand " +
             [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($otherBootstrap))
         $script:ownsConfig = $true
-        $script:app = Start-Terminal -Package Dev -PassFre $true -State @{
-            featureRolloutId = '{00000000-0000-0000-0000-000000000001}'; sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'; sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
+        $script:app = Start-Terminal -Package Dev -State @{
+            featureRolloutId = '{00000000-0000-0000-0000-000000000001}'; sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'; sidebarLayoutMigrationCompleted = $true
         } -Settings @{
             language = 'en-US'; tabLayout = 'vertical'; startupActions = ''
             firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'

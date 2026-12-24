@@ -12,7 +12,7 @@ BeforeDiscovery {
 Describe 'Feature: agent pane mouse interactions' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'copilot' }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = 'copilot' }
         Open-AgentPane -App $script:app | Out-Null
         Wait-AgentReady -App $script:app -TimeoutSec 60 |
             Should -BeTrue -Because 'the agent pane must be connected before exercising its TUI'
@@ -155,7 +155,7 @@ Describe 'Feature: agent pane physical wheel routing' -Tag 'Feature' -Skip:(-not
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($invocation))
         $command = "pwsh -NoProfile -EncodedCommand $encoded"
 
-        $script:wheelApp = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:wheelApp = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:wheel-fixture'
             acpCustomCommand = $command
             'experimental.scrollToZoom' = $true
@@ -290,7 +290,7 @@ Describe 'Feature: completed-turn triangle mouse click' -Tag 'CompletedTurnMouse
             ConvertTo-Json | Set-Content (Join-Path $script:evidenceDir 'package.json') -Encoding utf8
 
         $script:launchStarted = Get-Date
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:chat-fixture'
             acpCustomCommand = $command
             rightClickContextMenu = $false

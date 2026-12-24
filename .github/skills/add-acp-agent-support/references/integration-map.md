@@ -237,12 +237,11 @@ Add the agent to the ACP built-in list. Add it to the delegate list only when
 interactive delegation is supported. Update fixed array sizes and preserve GPO
 filtering through `FilteredAcpAgents()` and `FilteredDelegateAgents()`.
 
-Treat delegate and hook support as separate capabilities. First-run setup must
-not assign an ACP-only provider as the default delegate or attempt a hook
+Treat delegate and hook support as separate capabilities. Do not assign an ACP-only provider as the default delegate or attempt a hook
 installation the provider does not support.
 
 If canonical ID, ACP executable and interactive CLI differ, use role-specific
-discovery in Settings and FRE. Finding only the ACP server must not select an
+discovery in Settings. Finding only the ACP server must not select an
 uninstalled delegate CLI, and CLI hook reconciliation must resolve the actual CLI.
 
 ### ACP command resolution
@@ -274,7 +273,7 @@ Search these areas for explicit current-agent lists:
   and the generic AI-setting suppression boundary; do not restore retired
   per-setting telemetry;
 - Settings Editor and TerminalApp resources for localized/fallback names;
-- first-run experience and quick selector consumers of `AgentRegistry.h`;
+- quick selector consumers of `AgentRegistry.h`;
 - CLI help text and settings schema/default descriptions.
 
 `TerminalApp/AgentIconResources.xaml` supplies shared foreground-bound vector
@@ -285,7 +284,7 @@ the artwork.
 Keep custom commands classified as `custom`; never emit a path or arbitrary
 command as a telemetry provider ID.
 
-When hooks are supported, also update the first-run scoped hook install and the
+When hooks are supported, also update startup hook reconciliation and the
 Settings hook status/remove surface. Keep the WTA JSON status schema and the C++
 parser synchronized. A detected CLI with no hooks should have an intentional
 UI state, and an install left on disk after the CLI is removed must remain

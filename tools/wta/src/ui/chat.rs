@@ -592,19 +592,6 @@ fn restyle_tool_detail_lines(lines: &mut [ToolDetailLine], has_prior_child: bool
     }
 }
 
-fn welcome_line() -> Line<'static> {
-    Line::from(vec![
-        Span::styled(
-            "● ",
-            Style::new().fg(Color::Reset).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(
-            t!("chat.welcome_title").into_owned(),
-            Style::new().fg(Color::Reset).add_modifier(Modifier::BOLD),
-        ),
-    ])
-}
-
 /// Estimate the chat block's natural height (in visual rows), saturated at
 /// `max_height`. Layout only needs an exact height while the content fits;
 /// once the chat fills the available rows, measuring older history cannot
@@ -623,18 +610,6 @@ pub fn estimated_block_height(app: &App, area_width: u16, max_height: u16) -> u1
     } else {
         0
     };
-    // Welcome overlay sits above all chat content when `show_welcome_hint`
-    // is on; must be counted here or else any pushed message will scroll
-    // it off the top of the visible chat block. Always a single row —
-    // terminal min-width guarantees the localized title fits without
-    // wrapping.
-    let welcome = if app.show_welcome_hint && app.state == crate::app::ConnectionState::Connected {
-        1
-    } else {
-        0
-    };
-
-    height = height.saturating_add(welcome);
     if height >= max_height {
         return max_height as u16;
     }
@@ -1403,11 +1378,6 @@ pub fn render(frame: &mut Frame, app: &mut App, area: Rect, scrollbar_area: Rect
         effective_offset = plan.effective_offset;
         requested_rows = plan.requested_rows;
         truncated = plan.truncated;
-    }
-
-    // First-run welcome: shown once until user sends first message
-    if app.show_welcome_hint && app.state == crate::app::ConnectionState::Connected {
-        reversed_lines.push(welcome_line());
     }
 
     let lines: Vec<Line> = reversed_lines.into_iter().rev().collect();

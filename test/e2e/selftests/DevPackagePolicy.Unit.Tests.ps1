@@ -266,7 +266,6 @@ Describe 'Dev-only automatic cold start' -Tag 'Unit' {
                 if (-not $script:process.HasExited) { throw 'Configuration changed before Dev closed.' }
             }
             Mock Clear-WtConfig {}
-            Mock Invoke-FrePass {}
             Mock Start-ItCreatedDevTerminal { throw 'owned launch sentinel' }
             Mock Restore-WtConfig {}
             $previous = $env:ITE2E_ARTIFACT_ROOT
@@ -803,7 +802,6 @@ Describe 'Feature suites honor Dev-only cold start policy' -Tag Unit {
         @{ Suite = 'Feature.AgentPaneLifetime.Tests.ps1' }
         @{ Suite = 'Feature.AgentsModeActions.Tests.ps1' }
         @{ Suite = 'Feature.CombinedAgentsSidebar.Tests.ps1' }
-        @{ Suite = 'Feature.FreFlow.Tests.ps1' }
         @{ Suite = 'Feature.McpDelegatedAgentIdentity.Tests.ps1' }
         @{ Suite = 'Feature.PaneProgress.Tests.ps1' }
         @{ Suite = 'Feature.Paste.Tests.ps1' }
@@ -846,7 +844,7 @@ Describe 'Feature suites honor Dev-only cold start policy' -Tag Unit {
             param($node)
             $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -in @(
                 'Backup-WtConfig', 'Clear-WtConfig', 'Set-WtSettings', 'Set-WtSetting',
-                'Set-WtState', 'Invoke-FrePass', 'Start-Terminal', 'Start-TerminalFre',
+                'Set-WtState', 'Start-Terminal',
                 'Initialize-TelemetryPolicyTransaction')
         }, $true))
         foreach ($cleanup in $startupCalls) {

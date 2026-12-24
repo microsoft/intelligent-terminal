@@ -4,37 +4,6 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <!-- ═══ FRE Welcome Page ═══ -->
-  <data name="FreOverlay_WelcomeTitle.Text" xml:space="preserve">
-    <value>Fàilte gu Tèirmineal Glic</value>
-    <comment>{Locked=qps-ploc,qps-ploca,qps-plocm} "Intelligent Terminal" is the product name.</comment>
-  </data>
-  <data name="FreOverlay_WelcomeSubtitlePrefix" xml:space="preserve">
-    <value>Suidhich an neach-cuideachaidh bunaiteach agad gus do chuideachadh le mearachdan a mhìneachadh, àitheantan a dhrèachdadh, agus gnìomhan a dhì-ghlasadh dìreach far a bheil thu ag obair. </value>
-    <comment>Text shown immediately before the FreOverlay_WelcomeSubtitleLink hyperlink. Include any spacing needed to separate the prefix from the link in the target language.</comment>
-  </data>
-  <data name="FreOverlay_WelcomeSubtitleLink" xml:space="preserve">
-    <value>Faigh a-mach barrachd mu Tèirmineal Glic</value>
-    <comment>{Locked=qps-ploc,qps-ploca,qps-plocm} "Intelligent Terminal" is the product name.</comment>
-  </data>
-  <data name="FreOverlay_Card1Title.Text" xml:space="preserve">
-    <value>Fuirich san t-sruth le do neach-gnìomha AI bunaiteach</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_Card1Description.Text" xml:space="preserve">
-    <value>Tha an neach-gnìomha agad a' cumail sùil air na tha a' tachairt nad theirminal agus 's urrainn dha do chuideachadh le mearachdan a thuigsinn agus a cheartú mar a nochdas iad.</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_Card2Title.Text" xml:space="preserve">
-    <value>Lean air adhart bhon àite san do sguir thu</value>
-  </data>
-  <data name="FreOverlay_Card2Description.Text" xml:space="preserve">
-    <value>Cùm sùil air na seiseanan neach-gnìomha beòthail agus seann fheadhainn agad agus till gu do chuid obrach ann an diogan. Ath-sgrùd na tha a' dol air adhart no till gu obair nas tràithe gun an t-àite agad a chall.</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_NextButton.Content" xml:space="preserve">
-    <value>Air adhart</value>
-  </data>
   <data name="AgentNotConfiguredTitle" xml:space="preserve">
     <value>Chan eil an neach-cuideachaidh AI ri fhaighinn</value>
   <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
@@ -50,197 +19,9 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Chan eil poileasaidh na buidhne agad a’ ceadachadh neach-gnìomha AI sam bith. Cuir fios chun an rianaire IT agad airson taic.</value>
     <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
   </data>
-  <data name="FreOverlay_PolicyLocked" xml:space="preserve">
-    <value>Tha an roghainn seo ga stiùireadh leis a’ bhuidheann agad.</value>
-    <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
-  </data>
-  <!-- ═══ FRE Settings Page ═══ -->
-  <data name="FreOverlay_SettingsTitle.Text" xml:space="preserve">
-    <value>Suidhich an terminal agad</value>
-  </data>
-  <data name="FreOverlay_SettingsSubtitlePrefix" xml:space="preserve">
-    <value>Tagh dè a tha thu airson a shuidheachadh an-dràsta. 'S urrainn dhut na roghainnean seo atharrachadh aig àm sam bith. </value>
-    <comment>Text shown immediately before the FreOverlay_SettingsSubtitleLink hyperlink. Include any spacing needed to separate the prefix from the link in the target language.</comment>
-  </data>
-  <data name="FreOverlay_SettingsSubtitleLink" xml:space="preserve">
-    <value>Ionnsaich mu mar a thèid dàta a chleachdadh</value>
-  </data>
-  <data name="FreOverlay_TabModeLabel.Text" xml:space="preserve">
-    <value>Modh nan tabaichean</value>
-    <comment>Label for the first-run dropdown that chooses the layout of terminal tabs, not indentation or the keyboard Tab key.</comment>
-  </data>
-  <data name="FreOverlay_TabModeDescription.Text" xml:space="preserve">
-    <value>Gluais eadar am bàr-taoibh ùr agus sealladh clasaigeach nan tabaichean air a’ chòmhnard</value>
-    <comment>Help text for the first-run tab layout dropdown. The sidebar shows tabs vertically in a side panel; the classic layout shows tabs horizontally across the top. This is a choice between layouts, not an on/off switch.</comment>
-  </data>
-  <data name="FreOverlay_TabModeSidebar" xml:space="preserve">
-    <value>Bàr-taoibh</value>
-    <comment>Dropdown option for displaying terminal tabs vertically in a side panel. This is the same layout called Vertical in Settings.</comment>
-  </data>
-  <data name="FreOverlay_TabModeHorizontal" xml:space="preserve">
-    <value>Air a’ chòmhnard</value>
-    <comment>Dropdown option for displaying terminal tabs across the top of the window. Use the same terminology as the Horizontal tab layout option in Settings.</comment>
-  </data>
-  <data name="FreOverlay_AgentLabel.Text" xml:space="preserve">
+  <data name="AgentPaneChip.Text" xml:space="preserve">
     <value>Neach-gnìomha</value>
     <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_AgentDescription.Text" xml:space="preserve">
-    <value>Tagh an neach-gnìomha a thèid a chleachdadh sa phanail neach-gnìomha agus a bheir taic do ACP.</value>
-    <comment>{Locked="ACP"} Description for choosing an AI agent for the agent pane. The selected agent must support ACP. "ACP" is rendered as a hyperlink at runtime and must appear exactly once. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionLabel.Text" xml:space="preserve">
-    <value>Lorg mhearachdan</value>
-    <comment>Header for the dropdown that configures how the terminal handles failed commands.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionDescription.Text" xml:space="preserve">
-    <value>Lorg òrdughan a dh'fhàillig san t-slige gu fèin-obrachail, agus cuir chun an neach-gnìomha agad iad ma thogras tu airson an càradh gu fèin-obrachail.</value>
-    <comment>Description for the error-detection dropdown in the first-run wizard. The dropdown includes detect-only, detect-and-fix, and off modes; the selected mode controls whether shell errors are detected and whether failed commands are automatically sent to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionDetectOption.Content" xml:space="preserve">
-    <value>Lorg mearachdan</value>
-    <comment>Dropdown option that detects shell errors without automatically sending failed commands to the selected AI agent.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionAutoFixOption.Content" xml:space="preserve">
-    <value>Lorg agus càraich mearachdan</value>
-    <comment>Dropdown option that detects shell errors and automatically sends failed commands to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionOffOption.Content" xml:space="preserve">
-    <value>Dheth</value>
-    <comment>Dropdown option that disables automatic shell error detection.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionAutoFixPolicyLocked" xml:space="preserve">
-    <value>Tha an roghainn càraidh fèin-obrachail ga stiùireadh leis a' bhuidheann agad.</value>
-    <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
-  </data>
-  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Lean air adhart leis an luchd-gnìomha agad an dèidh dhut Terminal ath-thòiseachadh</value><comment>{Locked="Terminal"}</comment></data>
-  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Aisig co-dhealbhachd nan uinneagan agus seiseanan an luchd-gnìomha a bh’ agad roimhe nuair a thòisicheas Terminal.</value><comment>{Locked="Terminal"}</comment></data>
-  <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
-    <value>Seiseanan</value>
-  </data>
-  <data name="FreOverlay_SessionDescription.Text" xml:space="preserve">
-    <value>Cum sùil air dè na luchd-gnìomha a tha a’ ruith agus dè an fheadhainn a dh’fheumas d’ aire.</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ShowTokenUsageAndCostLabel.Text" xml:space="preserve"><value>Cleachdadh thòcan</value><comment>Header for a first-run toggle that shows remaining context and session cost in the terminal bottom bar.</comment></data>
-  <data name="FreOverlay_ShowTokenUsageAndCostDescription.Text" xml:space="preserve"><value>Seall an co-theacsa a tha air fhàgail agus cosgais an t-seisein nuair a bhios iad rim faighinn.</value><comment>Description for the token-usage visibility toggle in the first-run wizard. Either value may be unavailable.</comment></data>
-  <data name="FreOverlay_PanePositionLabel.Text" xml:space="preserve">
-    <value>Suidheachadh an neach-gnìomha</value>
-  </data>
-  <data name="FreOverlay_PanePositionDescription.Text" xml:space="preserve">
-    <value>Far a bheil an neach-gnìomha agad.</value>
-    <comment>Description for choosing where the AI agent pane appears within the terminal window. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_SaveButton.Content" xml:space="preserve">
-    <value>Tòisich</value>
-  </data>
-  <!-- ═══ FRE Dynamic strings (used from C++ code-behind) ═══ -->
-  <data name="FreOverlay_AgentStatusSetupRequired" xml:space="preserve">
-    <value> (feumar a chur air dòigh)</value>
-    <comment>Status suffix appended directly to the GitHub Copilot display name when Copilot is confirmed missing and will be set up later in the Agent pane. Include any spacing and punctuation needed to separate the suffix from the agent name.</comment>
-  </data>
-  <data name="FreOverlay_AgentStatusInstalled" xml:space="preserve">
-    <value> (air a stàladh)</value>
-    <comment>Status suffix appended directly to an AI agent display name when that agent is already installed. Include any spacing and punctuation needed to separate the suffix from the agent name.</comment>
-  </data>
-  <data name="FreOverlay_AgentProbeUnavailable" xml:space="preserve">
-    <value>Cha b' urrainn dhuinn dearbhadh dè na luchd-gnìomha a tha air an stàladh. Thèid dearbhadh a-rithist a bheil iad rim faighinn nuair a dh'fhosglas am panail neach-gnìomha.</value>
-    <comment>Non-blocking warning shown in the first-run settings page when installed AI agents could not be detected. In this context, "Agent pane" is the product UI that hosts an AI agent.</comment>
-  </data>
-  <data name="FreOverlay_PanePositionBottom" xml:space="preserve">
-    <value>Bonn</value>
-  </data>
-  <data name="FreOverlay_PanePositionRight" xml:space="preserve">
-    <value>Deas</value>
-  </data>
-  <data name="FreOverlay_PanePositionLeft" xml:space="preserve">
-    <value>Clì</value>
-  </data>
-  <data name="FreOverlay_PanePositionTop" xml:space="preserve">
-    <value>Mullach</value>
-  </data>
-  <data name="FreOverlay_SettingUp" xml:space="preserve">
-    <value>Ga shuidheachadh...</value>
-  </data>
-  <data name="FreOverlay_HookingUpAgent" xml:space="preserve">
-    <value>A' ceangal {0} ris a' phanail neach-gnìomha agad...</value>
-    <comment>Progress text shown while preparing the selected AI agent. {0} is the localized agent display name, for example "GitHub Copilot". In this context, "agent" refers to an AI agent, not a human representative.</comment>
-  </data>
-  <data name="FreOverlay_HookingUpAgentFallback" xml:space="preserve">
-    <value>A' ceangal a' phanail neach-gnìomha agad...</value>
-    <comment>Progress text shown while preparing an AI agent when its display name is unavailable. In this context, "agent" refers to an AI agent, not a human representative.</comment>
-  </data>
-  <data name="FreOverlay_TurningOnErrorDetection" xml:space="preserve">
-    <value>A' cur lorg mhearachdan an comas...</value>
-  </data>
-  <data name="FreOverlay_TurningOnSessions" xml:space="preserve">
-    <value>A' cur sheiseanan an comas...</value>
-  </data>
-  <data name="FreOverlay_ProgressCompleted" xml:space="preserve">
-    <value>Deiseil</value>
-    <comment>Accessible status for a completed step in the FRE setup progress checklist.</comment>
-  </data>
-  <data name="FreOverlay_ProgressWarning" xml:space="preserve">
-    <value>Deiseil le rabhadh</value>
-    <comment>Accessible status for a non-blocking warning in the FRE setup progress checklist.</comment>
-  </data>
-  <data name="FreOverlay_ProgressFailed" xml:space="preserve">
-    <value>Dh'fhàillig</value>
-    <comment>Accessible status for a failed step in the FRE setup progress checklist.</comment>
-  </data>
-  <data name="FreOverlay_ProgressAccessibleStatus" xml:space="preserve">
-    <value>{0}, {1}</value>
-    <comment>Accessible name for a completed FRE setup step. {0} is the step label and {1} is its result, such as "Completed" or "Failed".</comment>
-  </data>
-  <data name="FreOverlay_InstallError_BlockedByPolicy" xml:space="preserve">
-    <value>Chaidh stàladh {0} a bhacadh le poileasaidh Manaidsear Pacaidean Windows. Ma tha thu air uidheam air a stiùireadh, cuir fios chun rianaire IT agad.</value>
-    <comment>FRE setup error. {0} is the package display name. Shown when winget reports BlockedByPolicy or an equivalent policy-related HRESULT.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_Generic" xml:space="preserve">
-    <value>Cha b' urrainn dhuinn {0} a stàladh (còd mearachd {1}). Faic an loga airson mion-fhiosrachadh, no stàlaich {0} le làimh.</value>
-    <comment>FRE setup error fallback. {0} is the package display name (appears twice). {1} is a pre-formatted HRESULT string like "0x80190194". Shown for failure causes we don't have a more specific message for.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_GenericNoCode" xml:space="preserve">
-    <value>Cha b' urrainn dhuinn {0} a stàladh. Faic an loga airson mion-fhiosrachadh, no stàlaich {0} le làimh.</value>
-    <comment>FRE setup error fallback used when no actionable error code is available (e.g. the catalog connect/search failed before an installer ever ran). {0} is the package display name (appears twice).</comment>
-  </data>
-  <data name="FreOverlay_InstallError_InstallerFailed" xml:space="preserve">
-    <value>Dh'aithris stàlaichear {0} mearachd (còd {1}). Thoir sùil air an loga airson mion-fhiosrachadh, no stàlaich {0} le làimh.</value>
-    <comment>FRE setup error. {0} is the package display name (appears twice). {1} is the installer-reported error code as a decimal number (e.g. MSI 1603). Shown when winget reached the install phase but the installer itself failed.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_Network" xml:space="preserve">
-    <value>Cha b' urrainn dhuinn Manaidsear Pacaidean Windows a ruigsinn fhad 's a bha {0} ga stàladh. Thoir sùil air do cheangal eadar-lìn (dh'fhaodadh VPN, progsaidh no balla-teine a bhith ga bhacadh) agus feuch a-rithist.</value>
-    <comment>{Locked="VPN"} FRE setup error. {0} is the package display name (FreOverlay_PackageDisplayName_Copilot or _Node). Shown when winget couldn't reach its catalog or the package download failed with a network-class HRESULT.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_NoCompatibleInstaller" xml:space="preserve">
-    <value>Chan eil stàlaichear co-chòrdail airson {0} ri fhaighinn air an t-siostam seo (dh'fhaodadh nach eil taic ann do dhreach an OS no dhan ailtireachd). Stàlaich {0} le làimh.</value>
-    <comment>FRE setup error. {0} is the package display name (appears twice). Shown when winget returned NoApplicableInstallers — the manifest exists but no installer entry matches this OS/arch/scope.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_PackageNotFound" xml:space="preserve">
-    <value>Cha deach {0} a lorg ann an catalog Manaidsear Pacaidean Windows. Feuch ri tùsan winget ùrachadh, no stàlaich {0} le làimh.</value>
-    <comment>{Locked="winget"} FRE setup error. {0} is the package display name (appears twice). Shown when no manifest with the requested package ID was returned from the catalog search.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_Timeout" xml:space="preserve">
-    <value>Thug stàladh {0} nas fhaide na 20 mionaid. Sguir Intelligent Terminal a bhith a' feitheamh, ach dh'fhaodadh an stàlaichear a bhith fhathast a' ruith sa chùlaibh. Thoir sùil air Task Manager, no feuch a-rithist nas fhaide air adhart.</value>
-    <comment>{Locked="Intelligent Terminal","Task Manager"} FRE setup error. {0} is the package display name. Shown when our 20-minute hard timeout expired before the install completed.</comment>
-  </data>
-  <data name="FreOverlay_InstallErrorWingetMissing" xml:space="preserve">
-    <value>Chan eil Manaidsear Pacaidean Windows (winget) air a stàladh no ri fhaighinn. Stàlaich e an toiseach, agus feuch a-rithist.</value>
-    <comment>{Locked="winget"} Error shown in the FRE setup overlay when a prerequisite install was attempted but winget itself is not available on this system.</comment>
-  </data>
-  <data name="FreOverlay_PackageDisplayName_Copilot" xml:space="preserve">
-    <value>GitHub Copilot</value>
-    <comment>{Locked="GitHub Copilot"} Product display name substituted into the FreOverlay_InstallError_* templates when reporting a winget install failure for the Copilot CLI prerequisite.</comment>
-  </data>
-  <data name="FreOverlay_PackageDisplayName_Node" xml:space="preserve">
-    <value>Node.js (LTS)</value>
-    <comment>{Locked="Node.js","LTS"} Product display name substituted into the FreOverlay_InstallError_* templates when reporting a winget install failure for the Node.js prerequisite.</comment>
-  </data>
-  <data name="FreOverlay_ToggleOn" xml:space="preserve">
-    <value>Air</value>
-  </data>
-  <data name="FreOverlay_ToggleOff" xml:space="preserve">
-    <value>Dheth</value>
   </data>
   <data name="Diagnostics_AnalyzingTooltip" xml:space="preserve">
     <value>A' sgrùdadh mearachd…</value>
@@ -314,15 +95,9 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Terminal Protocol</value>
     <comment>Title for the teaching tip that displays Terminal Protocol connection information. {Locked="Terminal Protocol"}</comment>
   </data>
-<data name="FreOverlay_InstallErrorShellIntegration" xml:space="preserve">
-    <value>Dh'fhàillig stàladh amalachadh na slige. Chaidh lorg mhearachdan a chur dheth. 'S urrainn dhut a chur air a-rithist agus feuchainn a-rithist, no sàbhail gus leantainn às aonais.</value>
-    <comment>FRE setup error shown when shell integration cannot be installed. Error detection is turned off so setup can continue, and the user may re-enable it to retry.</comment>
-  </data><data name="FreOverlay_InstallErrorHooks" xml:space="preserve">
-    <value>Dh'fhàillig stàladh nan session hooks. Chaidh rianachd nan seisean a chur dheth. 'S urrainn dhut a chur air a-rithist agus feuchainn a-rithist, no sàbhail gus leantainn às aonais.</value>
-    <comment>{Locked="hooks"} FRE setup error shown when session hooks cannot be installed. Session management is turned off so setup can continue, and the user may re-enable it to retry.</comment>
-  </data><data name="FreOverlay_ErrorHelpLink" xml:space="preserve">
+<data name="ShellIntegration_ErrorHelpLink" xml:space="preserve">
     <value>Ionnsaich mar a chàraicheas tu seo a làimh</value>
-    <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
+    <comment>Hyperlink shown below a shell integration error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
   <data name="InvalidRegex" xml:space="preserve">
     <value>Chaidh eas-preisean riaghailteach mì-dhligheach a lorg.</value>
@@ -350,11 +125,7 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>Tha poileasaidh ruith PowerShell a' bacadh sgriobtaichean.</value>
-    <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
-  </data>
-  <data name="FreOverlay_InstallErrorShellIntegrationExecutionPolicy" xml:space="preserve">
-    <value>Tha poileasaidh ruith PowerShell a' bacadh sgriobtaichean. Tha lorg mhearachdan dheth.</value>
-    <comment>{Locked="PowerShell"} FRE setup error shown when PowerShell execution policy prevents shell-integration scripts from running. Error detection is turned off so setup can continue.</comment>
+    <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (ShellIntegration_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
   </data>
   <data name="ShellPaneFocusStopName" xml:space="preserve">
     <value>Pannal na slige</value>
@@ -1596,26 +1367,6 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="VerticalTabsCollapseRecentSessions" xml:space="preserve">
     <value>Co-theannaich seiseanan o chionn ghoirid nan àidseantan</value>
     <comment>Tooltip for collapsing the Recent agent sessions section in the sidebar. This hides rows without closing agents or deleting sessions.</comment>
-  </data>
-  <data name="SidebarIntroductionTitle" xml:space="preserve">
-    <value>Dòigh nas glice air tabaichean a stiùireadh</value>
-    <comment>Title of the once-only sidebar introduction teaching tip: a smarter way to manage tabs.</comment>
-  </data>
-  <data name="SidebarIntroductionDescription" xml:space="preserve">
-    <value>Faigh eòlas air a’ bhàr-taoibh ùr le barrachd fheartan airson tabaichean agus àidseantan. Gluais eadar seallaidhean nan tabaichean agus nan àidseantan. Dèan briogadh deas air taba gus tilleadh gu tabaichean còmhnard.</value>
-    <comment>Body of the once-only sidebar introduction teaching tip. Agents means AI agents, not people. Tab and agent views refer to the sidebar filters; right-click a tab to return to the horizontal layout.</comment>
-  </data>
-  <data name="SidebarIntroductionNewBadge" xml:space="preserve">
-    <value>Ùr</value>
-    <comment>Short badge shown beside the sidebar introduction title to indicate the new sidebar.</comment>
-  </data>
-  <data name="HorizontalTabsIntroductionTitle" xml:space="preserve">
-    <value>Feuch dòighean nas glice air tabaichean a stiùireadh</value>
-    <comment>Title of the introduction tooltip shown in the horizontal tab layout. Invites the user to try the vertical tab layout for managing terminal tabs.</comment>
-  </data>
-  <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
-    <value>Gluais gu tabaichean inghearach gus gnìomhachd nan àidseantan agad fhaicinn le aon sùil. Dèan briogadh deas air taba agus tagh {0}.</value>
-    <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
   </data>
   <data name="ProgramStatusCompleted" xml:space="preserve">
     <value>Deiseil</value>

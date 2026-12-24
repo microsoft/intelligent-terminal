@@ -315,7 +315,7 @@ None of these helper categories grants a new authorization boundary. Direct shel
 
 ### 2.7 Agent hook bridge
 
-`wt-agent-hooks` is a persistent event bridge for interactive Claude / Copilot / Gemini CLI sessions running in terminal panes. FRE explicitly installs hooks for its selected agent. When session management is enabled, automatic reconciliation installs missing hooks or upgrades stale hooks at `wta-master` startup, when the setting changes from off to on, and when the selected built-in agent changes. Manual repair remains available through `wta hooks install`. The installer resolves the static bundle from `WTA_HOOKS_BUNDLE_DIR`, the `wta.exe` sibling `wt-agent-hooks\` directory, or a development-tree fallback, then asks each CLI's own plugin / extension manager to install it.
+`wt-agent-hooks` is a persistent event bridge for interactive Claude / Copilot / Gemini CLI sessions running in terminal panes. When session management is enabled, automatic reconciliation installs missing hooks or upgrades stale hooks at Terminal startup, when the setting changes from off to on, and when the selected built-in agent changes. Manual repair remains available through `wta hooks install`. The installer resolves the static bundle from `WTA_HOOKS_BUNDLE_DIR`, the `wta.exe` sibling `wt-agent-hooks\` directory, or a development-tree fallback, then asks each CLI's own plugin / extension manager to install it.
 
 For supported CLI sessions where hooks are installed, manifest-driven hook systems launch `wtcli agent-hook` for lifecycle, prompt, tool, notification, and error events. The launcher requires both `WT_COM_CLSID` and `WT_SESSION`, so shared ACP processes without a pane identity return before starting `wtcli.exe`; it also forces exit code 0 if the native binary is unavailable. OpenCode performs the same environment checks in its managed JavaScript plugin and spawns the native command directly. `wtcli agent-hook` reads hook JSON from stdin, wraps it with `cli_source`, `agent_session_id`, and `payload`, and publishes directly through COM `SendEvent`. WT normalizes accepted messages to legacy `agent_event` and broadcasts them to all subscribers. WTA consumes the broadcast through `wtcli --json listen` and updates its `AgentSessionRegistry` / agent session view. This path is useful telemetry and state synchronization; it is not an authorization path for shell input.
 
@@ -403,7 +403,7 @@ The mutation path is a direct filesystem write. This is not a new OS privilege â
 Install path:
 
 ```text
-FRE / automatic reconciliation / wta hooks install
+Automatic reconciliation / wta hooks install
   -> agent_hooks_installer::reconcile_agent_hooks() or apply_install_plan()
   -> resolve wt-agent-hooks bundle
   -> Claude / Copilot plugin manager or Gemini extension manager

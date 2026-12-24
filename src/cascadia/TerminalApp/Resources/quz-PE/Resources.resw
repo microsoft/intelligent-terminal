@@ -4,95 +4,9 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <!-- ═══ FRE Welcome Page ═══ -->
-  <data name="FreOverlay_WelcomeTitle.Text" xml:space="preserve">
-    <value>Allillanchu Yuyaysapa Terminal</value>
-    <comment>{Locked=qps-ploc,qps-ploca,qps-plocm} "Intelligent Terminal" is the product name.</comment>
-  </data>
-  <data name="FreOverlay_WelcomeSubtitlePrefix" xml:space="preserve">
-    <value>Churay yanapaqniykita llamk'anaykipaq huchhakunata sut'inchinapaq, kamachikunata ruwanapaq, chaymanta llamk'aykunata kicharinapaq llamk'achkasqayki ukhupi. </value>
-    <comment>Text shown immediately before the FreOverlay_WelcomeSubtitleLink hyperlink. Include any spacing needed to separate the prefix from the link in the target language.</comment>
-  </data>
-  <data name="FreOverlay_WelcomeSubtitleLink" xml:space="preserve">
-    <value>Yuyaysapa Terminal nisqamanta aswan yachay</value>
-    <comment>{Locked=qps-ploc,qps-ploca,qps-plocm} "Intelligent Terminal" is the product name.</comment>
-  </data>
-  <data name="FreOverlay_Card1Title.Text" xml:space="preserve">
-    <value>Puriypi qhipay AI agentiykiwan</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_Card1Description.Text" xml:space="preserve">
-    <value>Agentiyki terminal nisqaykipi imakunata rikuspa yanapasunki huchhakunata hamut'anapaq chaymanta allinchanapaq rikhurimuptin.</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_Card2Title.Text" xml:space="preserve">
-    <value>Hinallata qhipay sayanki chaymanta</value>
-  </data>
-  <data name="FreOverlay_Card2Description.Text" xml:space="preserve">
-    <value>Kawsaq chaymanta ñawpaq agente hunt'akunata qhaway, chaymanta llamk'anaykiman kutiripuy waranqa kama. Qhaway imakunata rurachkan chaymanta ñawpaq llamk'aykunaman kutiy mana chinkachispa.</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_NextButton.Content" xml:space="preserve">
-    <value>Qatiy</value>
-  </data>
-  <!-- ═══ FRE Settings Page ═══ -->
-  <data name="FreOverlay_SettingsTitle.Text" xml:space="preserve">
-    <value>Terminalniykita wakichiy</value>
-  </data>
-  <data name="FreOverlay_SettingsSubtitlePrefix" xml:space="preserve">
-    <value>Kunan imata churanata akllay. Kay churanakunata mayk'aqpipas tikrayta atinki. </value>
-    <comment>Text shown immediately before the FreOverlay_SettingsSubtitleLink hyperlink. Include any spacing needed to separate the prefix from the link in the target language.</comment>
-  </data>
-  <data name="FreOverlay_SettingsSubtitleLink" xml:space="preserve">
-    <value>Yachay imaynatas datokunata llamk'achinku</value>
-  </data>
-  <data name="FreOverlay_TabModeLabel.Text" xml:space="preserve">
-    <value>Pestaña rikch’aynin</value>
-    <comment>Label for the first-run dropdown that chooses the layout of terminal tabs, not indentation or the keyboard Tab key.</comment>
-  </data>
-  <data name="FreOverlay_TabModeDescription.Text" xml:space="preserve">
-    <value>Musuq waqta siqita utaq ñawpa siriq pestañakuna qhawayta akllay</value>
-    <comment>Help text for the first-run tab layout dropdown. The sidebar shows tabs vertically in a side panel; the classic layout shows tabs horizontally across the top. This is a choice between layouts, not an on/off switch.</comment>
-  </data>
-  <data name="FreOverlay_TabModeSidebar" xml:space="preserve">
-    <value>Waqta siqi</value>
-    <comment>Dropdown option for displaying terminal tabs vertically in a side panel. This is the same layout called Vertical in Settings.</comment>
-  </data>
-  <data name="FreOverlay_TabModeHorizontal" xml:space="preserve">
-    <value>Siriq</value>
-    <comment>Dropdown option for displaying terminal tabs across the top of the window. Use the same terminology as the Horizontal tab layout option in Settings.</comment>
-  </data>
-  <data name="FreOverlay_AgentLabel.Text" xml:space="preserve">
+  <data name="AgentPaneChip.Text" xml:space="preserve">
     <value>Agente</value>
     <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_AgentDescription.Text" xml:space="preserve">
-    <value>Akllay agente nisqata agente k'itipi llamk'achisqa, ACP nisqata yanapaq.</value>
-    <comment>{Locked="ACP"} Description for choosing an AI agent for the agent pane. The selected agent must support ACP. "ACP" is rendered as a hyperlink at runtime and must appear exactly once. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionLabel.Text" xml:space="preserve">
-    <value>Pantaykunata tariy</value>
-    <comment>Header for the dropdown that configures how the terminal handles failed commands.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionDescription.Text" xml:space="preserve">
-    <value>Shellpi mana allin lluqsisqa kamachikunata kikinmanta tariy, munaspaqa kikinmanta allichananpaq agenteykiman kachay.</value>
-    <comment>Description for the error-detection dropdown in the first-run wizard. The dropdown includes detect-only, detect-and-fix, and off modes; the selected mode controls whether shell errors are detected and whether failed commands are automatically sent to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionDetectOption.Content" xml:space="preserve">
-    <value>Pantaykunata tariy</value>
-    <comment>Dropdown option that detects shell errors without automatically sending failed commands to the selected AI agent.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionAutoFixOption.Content" xml:space="preserve">
-    <value>Pantaykunata tariy hinaspa allichay</value>
-    <comment>Dropdown option that detects shell errors and automatically sends failed commands to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionOffOption.Content" xml:space="preserve">
-    <value>Wañuchisqa</value>
-    <comment>Dropdown option that disables automatic shell error detection.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionAutoFixPolicyLocked" xml:space="preserve">
-    <value>Kikinmanta allichana akllanaqa huñuykiwan kamachisqam.</value>
-    <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
   </data>
   <data name="AgentNotConfiguredTitle" xml:space="preserve">
     <value>AI yanapaq mana llamk'achiy atikuqchu</value>
@@ -108,139 +22,6 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
     <value>Huñunaykiq kamachiyninqa mana mayqin AI agentetapas saqinchu. Yanapanapaq IT kamachiqniykiman rimay.</value>
     <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
-  </data>
-  <data name="FreOverlay_PolicyLocked" xml:space="preserve">
-    <value>Kay churanataqa huñuyki kamachin.</value>
-    <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
-  </data>
-  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Terminal kaqmanta qallarisqayki qhipaman agenteykikunawan llamk'ayta qatipay</value><comment>{Locked="Terminal"}</comment></data>
-  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Terminal qallariqtin ñawpaq ventanakuna churasqaykita hinaspa agentekunapa sesionesninkunata kutichiy.</value><comment>{Locked="Terminal"}</comment></data>
-  <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
-    <value>Sesiones</value>
-  </data>
-  <data name="FreOverlay_SessionDescription.Text" xml:space="preserve">
-    <value>Mayqin agentekunachus purichkan, mayqinkunachus qhawayniykita munan, chayta qatiy.</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ShowTokenUsageAndCostLabel.Text" xml:space="preserve"><value>Tokenkunapa llamk'achaynin</value><comment>Header for a first-run toggle that shows remaining context and session cost in the terminal bottom bar.</comment></data>
-  <data name="FreOverlay_ShowTokenUsageAndCostDescription.Text" xml:space="preserve"><value>Kaptinqa, puchuq contexto-ta chaymanta sesiónpa chaninta rikuchiy.</value><comment>Description for the token-usage visibility toggle in the first-run wizard. Either value may be unavailable.</comment></data>
-  <data name="FreOverlay_PanePositionLabel.Text" xml:space="preserve">
-    <value>Agentepa maypi kasqan</value>
-  </data>
-  <data name="FreOverlay_PanePositionDescription.Text" xml:space="preserve">
-    <value>Maypichus agenteyki kachkan.</value>
-    <comment>Description for choosing where the AI agent pane appears within the terminal window. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_SaveButton.Content" xml:space="preserve">
-    <value>Qallariy</value>
-  </data>
-  <!-- ═══ FRE Dynamic strings (used from C++ code-behind) ═══ -->
-  <data name="FreOverlay_AgentStatusSetupRequired" xml:space="preserve">
-    <value> (wakichiyta munan)</value>
-    <comment>Status suffix appended directly to the GitHub Copilot display name when Copilot is confirmed missing and will be set up later in the Agent pane. Include any spacing and punctuation needed to separate the suffix from the agent name.</comment>
-  </data>
-  <data name="FreOverlay_AgentStatusInstalled" xml:space="preserve">
-    <value> (churasqa)</value>
-    <comment>Status suffix appended directly to an AI agent display name when that agent is already installed. Include any spacing and punctuation needed to separate the suffix from the agent name.</comment>
-  </data>
-  <data name="FreOverlay_AgentProbeUnavailable" xml:space="preserve">
-    <value>Mana qhawariyta atirqaykuchu mayqin agentekunas churasqa kanku. Agentepa panelnin kicharikusqanpi, kanmanchu manachu watiqmanta qhawakunqa.</value>
-    <comment>Non-blocking warning shown in the first-run settings page when installed AI agents could not be detected. In this context, "Agent pane" is the product UI that hosts an AI agent.</comment>
-  </data>
-  <data name="FreOverlay_PanePositionBottom" xml:space="preserve">
-    <value>Uray</value>
-  </data>
-  <data name="FreOverlay_PanePositionRight" xml:space="preserve">
-    <value>Pañaq</value>
-  </data>
-  <data name="FreOverlay_PanePositionLeft" xml:space="preserve">
-    <value>Lluq'iq</value>
-  </data>
-  <data name="FreOverlay_PanePositionTop" xml:space="preserve">
-    <value>Hanaq</value>
-  </data>
-  <data name="FreOverlay_SettingUp" xml:space="preserve">
-    <value>Churachkan...</value>
-  </data>
-  <data name="FreOverlay_HookingUpAgent" xml:space="preserve">
-    <value>{0} nisqata agente k'itiykiman t'inkichkan...</value>
-    <comment>Progress text shown while preparing the selected AI agent. {0} is the localized agent display name, for example "GitHub Copilot". In this context, "agent" refers to an AI agent, not a human representative.</comment>
-  </data>
-  <data name="FreOverlay_HookingUpAgentFallback" xml:space="preserve">
-    <value>Agente k'itiykita t'inkichkan...</value>
-    <comment>Progress text shown while preparing an AI agent when its display name is unavailable. In this context, "agent" refers to an AI agent, not a human representative.</comment>
-  </data>
-  <data name="FreOverlay_TurningOnErrorDetection" xml:space="preserve">
-    <value>Pantaykunata tariyta llamk'achichkan...</value>
-  </data>
-  <data name="FreOverlay_TurningOnSessions" xml:space="preserve">
-    <value>Sesiones nisqata llamk'achichkan...</value>
-  </data>
-  <data name="FreOverlay_ProgressCompleted" xml:space="preserve">
-    <value>Tukusqa</value>
-    <comment>Accessible status for a completed step in the FRE setup progress checklist.</comment>
-  </data>
-  <data name="FreOverlay_ProgressWarning" xml:space="preserve">
-    <value>Paqtataq willakuywan tukusqa</value>
-    <comment>Accessible status for a non-blocking warning in the FRE setup progress checklist.</comment>
-  </data>
-  <data name="FreOverlay_ProgressFailed" xml:space="preserve">
-    <value>Mana atikurqanchu</value>
-    <comment>Accessible status for a failed step in the FRE setup progress checklist.</comment>
-  </data>
-  <data name="FreOverlay_ProgressAccessibleStatus" xml:space="preserve">
-    <value>{0}, {1}</value>
-    <comment>Accessible name for a completed FRE setup step. {0} is the step label and {1} is its result, such as "Completed" or "Failed".</comment>
-  </data>
-  <data name="FreOverlay_InstallError_BlockedByPolicy" xml:space="preserve">
-    <value>{0} churay Windows Package Manager kamachiywan hark'asqa karqa. Kamachisqa dispositivopi kaspa, IT admin-niykiman rimay.</value>
-    <comment>FRE setup error. {0} is the package display name. Shown when winget reports BlockedByPolicy or an equivalent policy-related HRESULT.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_Generic" xml:space="preserve">
-    <value>{0} mana churayta atirqanchu (pantay código {1}). Aswan sut'inkunapaq log nisqata qhaway, utaq {0} makillawan churay.</value>
-    <comment>FRE setup error fallback. {0} is the package display name (appears twice). {1} is a pre-formatted HRESULT string like "0x80190194". Shown for failure causes we don't have a more specific message for.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_GenericNoCode" xml:space="preserve">
-    <value>{0} mana churayta atirqanchu. Aswan sut'inkunapaq log nisqata qhaway, utaq {0} makillawan churay.</value>
-    <comment>FRE setup error fallback used when no actionable error code is available (e.g. the catalog connect/search failed before an installer ever ran). {0} is the package display name (appears twice).</comment>
-  </data>
-  <data name="FreOverlay_InstallError_InstallerFailed" xml:space="preserve">
-    <value>{0} installer pantayta willarqa (código {1}). Aswan sut'inkunapaq log nisqata qhaway, utaq {0} makillawan churay.</value>
-    <comment>FRE setup error. {0} is the package display name (appears twice). {1} is the installer-reported error code as a decimal number (e.g. MSI 1603). Shown when winget reached the install phase but the installer itself failed.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_Network" xml:space="preserve">
-    <value>{0} churachkaspa Windows Package Manager-man mana chayakuyta atirqanchu. Internet tinkisqaykita qhaway (VPN, proxy utaq firewall hark'achkanman), chaymanta watiqmanta ruwarinapaq.</value>
-    <comment>{Locked="VPN"} FRE setup error. {0} is the package display name (FreOverlay_PackageDisplayName_Copilot or _Node). Shown when winget couldn't reach its catalog or the package download failed with a network-class HRESULT.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_NoCompatibleInstaller" xml:space="preserve">
-    <value>Kay sistemapi {0}paq tinkuq installer mana kachkanchu (OS version utaq architecture yanapasqa mana kanmanchu). {0} makillawan churay.</value>
-    <comment>FRE setup error. {0} is the package display name (appears twice). Shown when winget returned NoApplicableInstallers — the manifest exists but no installer entry matches this OS/arch/scope.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_PackageNotFound" xml:space="preserve">
-    <value>{0} Windows Package Manager catalog nisqapi mana tarikusqachu. Ñawpaqta winget sources nisqakunata musuqyachiy, utaq {0} makillawan churay.</value>
-    <comment>{Locked="winget"} FRE setup error. {0} is the package display name (appears twice). Shown when no manifest with the requested package ID was returned from the catalog search.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_Timeout" xml:space="preserve">
-    <value>{0} churay 20 minutomanta aswan unayta apakurqa. Intelligent Terminal suyayta saqirqa, ichaqa installerqa qhipa llamk'aypi hina purichkanman. Task Manager qhaway, utaq qhipaman watiqmanta ruwariy.</value>
-    <comment>{Locked="Intelligent Terminal","Task Manager"} FRE setup error. {0} is the package display name. Shown when our 20-minute hard timeout expired before the install completed.</comment>
-  </data>
-  <data name="FreOverlay_InstallErrorWingetMissing" xml:space="preserve">
-    <value>Windows Package Manager (winget) mana churasqachu icha mana tarikuqchu. Ñawpaqta churaruy, chaymanta watiqmanta ruwarinapaq.</value>
-    <comment>{Locked="winget"} Error shown in the FRE setup overlay when a prerequisite install was attempted but winget itself is not available on this system.</comment>
-  </data>
-  <data name="FreOverlay_PackageDisplayName_Copilot" xml:space="preserve">
-    <value>GitHub Copilot</value>
-    <comment>{Locked="GitHub Copilot"} Product display name substituted into the FreOverlay_InstallError_* templates when reporting a winget install failure for the Copilot CLI prerequisite.</comment>
-  </data>
-  <data name="FreOverlay_PackageDisplayName_Node" xml:space="preserve">
-    <value>Node.js (LTS)</value>
-    <comment>{Locked="Node.js","LTS"} Product display name substituted into the FreOverlay_InstallError_* templates when reporting a winget install failure for the Node.js prerequisite.</comment>
-  </data>
-  <data name="FreOverlay_ToggleOn" xml:space="preserve">
-    <value>Kachkan</value>
-  </data>
-  <data name="FreOverlay_ToggleOff" xml:space="preserve">
-    <value>Wañusqa</value>
   </data>
   <data name="Diagnostics_AnalyzingTooltip" xml:space="preserve">
     <value>Pantayta t’aqwirispa…</value>
@@ -314,15 +95,9 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Terminal Protocol</value>
     <comment>Title for the teaching tip that displays Terminal Protocol connection information. {Locked="Terminal Protocol"}</comment>
   </data>
-<data name="FreOverlay_InstallErrorShellIntegration" xml:space="preserve">
-    <value>Shell tinkiynin churay mana allinchu karqa. Pantay taripay wichqasqa karqa. Watiqmanta atichiy ruwarinapaq, utaq waqaychay mana paywan hina siginapaq.</value>
-    <comment>FRE setup error shown when shell integration cannot be installed. Error detection is turned off so setup can continue, and the user may re-enable it to retry.</comment>
-  </data><data name="FreOverlay_InstallErrorHooks" xml:space="preserve">
-    <value>Session hooks churay mana allinchu karqa. Sesión kamachiykuna wichqasqa karqa. Watiqmanta atichiy ruwarinapaq, utaq waqaychay mana paywan hina siginapaq.</value>
-    <comment>{Locked="hooks"} FRE setup error shown when session hooks cannot be installed. Session management is turned off so setup can continue, and the user may re-enable it to retry.</comment>
-  </data><data name="FreOverlay_ErrorHelpLink" xml:space="preserve">
+<data name="ShellIntegration_ErrorHelpLink" xml:space="preserve">
     <value>Kayta makillawan imayna allichanaykita yachay</value>
-    <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
+    <comment>Hyperlink shown below a shell integration error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
   <data name="InvalidRegex" xml:space="preserve">
     <value>Mana allin sapa kuti rikch'ay tarikusqa.</value>
@@ -350,11 +125,7 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell ruwana kamachiy script-kunata hark'achkan.</value>
-    <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
-  </data>
-  <data name="FreOverlay_InstallErrorShellIntegrationExecutionPolicy" xml:space="preserve">
-    <value>PowerShell ruwana kamachiy script-kunata hark'achkan. Pantay taripay wichqasqa.</value>
-    <comment>{Locked="PowerShell"} FRE setup error shown when PowerShell execution policy prevents shell-integration scripts from running. Error detection is turned off so setup can continue.</comment>
+    <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (ShellIntegration_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
   </data>
   <data name="ShellPaneFocusStopName" xml:space="preserve">
     <value>Shell k&apos;iti</value>
@@ -1596,26 +1367,6 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="VerticalTabsCollapseRecentSessions" xml:space="preserve">
     <value>Kunanllaraq agentekunaq sesionkunata huch'uyachiy</value>
     <comment>Tooltip for collapsing the Recent agent sessions section in the sidebar. This hides rows without closing agents or deleting sessions.</comment>
-  </data>
-  <data name="SidebarIntroductionTitle" xml:space="preserve">
-    <value>Pestañakunata aswan yachaysapa kamachiy ñan</value>
-    <comment>Title of the once-only sidebar introduction teaching tip: a smarter way to manage tabs.</comment>
-  </data>
-  <data name="SidebarIntroductionDescription" xml:space="preserve">
-    <value>Musuq waqta siqita riqsiy, pestañakunapaq hinaspa agentekunapaq aswan achka ruwanayuqta. Pestañakunaq hinaspa agentekunaq rikchayninkunapura tikray. Pestañapi paña clicta ruway sirisqa pestañakunaman kutinapaq.</value>
-    <comment>Body of the once-only sidebar introduction teaching tip. Agents means AI agents, not people. Tab and agent views refer to the sidebar filters; right-click a tab to return to the horizontal layout.</comment>
-  </data>
-  <data name="SidebarIntroductionNewBadge" xml:space="preserve">
-    <value>Musuq</value>
-    <comment>Short badge shown beside the sidebar introduction title to indicate the new sidebar.</comment>
-  </data>
-  <data name="HorizontalTabsIntroductionTitle" xml:space="preserve">
-    <value>Pestañakunata aswan yachaysapa kamachiy ñankunata pruebay</value>
-    <comment>Title of the introduction tooltip shown in the horizontal tab layout. Invites the user to try the vertical tab layout for managing terminal tabs.</comment>
-  </data>
-  <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
-    <value>Sayasqa pestañakunaman tikray agenteykikunaq ruwayninta huk qhawariyllapi rikunapaq. Pestañapi paña clicta ruway hinaspa {0} nisqata akllay.</value>
-    <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
   </data>
   <data name="ProgramStatusCompleted" xml:space="preserve">
     <value>Tukusqa</value>

@@ -117,37 +117,6 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <!-- ═══ FRE Welcome Page ═══ -->
-  <data name="FreOverlay_WelcomeTitle.Text" xml:space="preserve">
-    <value>ಇಂಟೆಲಿಜೆಂಟ್ ಟರ್ಮಿನಲ್-ಗೆ ಸ್ವಾಗತ</value>
-    <comment>{Locked=qps-ploc,qps-ploca,qps-plocm} "Intelligent Terminal" is the product name.</comment>
-  </data>
-  <data name="FreOverlay_WelcomeSubtitlePrefix" xml:space="preserve">
-    <value>ದೋಷಗಳನ್ನು ವಿವರಿಸಲು, ಆಜ್ಞೆಗಳನ್ನು ಡ್ರಾಫ್ಟ್ ಮಾಡಲು ಮತ್ತು ಕಾರ್ಯಗಳನ್ನು ಅನ್‌ಬ್ಲಾಕ್ ಮಾಡಲು ಸಹಾಯ ಮಾಡಲು ನಿಮ್ಮ ಅಂತರ್ನಿರ್ಮಿತ ಸಹಾಯಕವನ್ನು ಹೊಂದಿಸಿ, ನೀವು ಕೆಲಸ ಮಾಡುವ ಸ್ಥಳದಲ್ಲಿಯೇ. </value>
-    <comment>Text shown immediately before the FreOverlay_WelcomeSubtitleLink hyperlink. Include any spacing needed to separate the prefix from the link in the target language.</comment>
-  </data>
-  <data name="FreOverlay_WelcomeSubtitleLink" xml:space="preserve">
-    <value>ಇಂಟೆಲಿಜೆಂಟ್ ಟರ್ಮಿನಲ್ ಕುರಿತು ಇನ್ನಷ್ಟು ತಿಳಿಯಿರಿ</value>
-    <comment>{Locked=qps-ploc,qps-ploca,qps-plocm} "Intelligent Terminal" is the product name.</comment>
-  </data>
-  <data name="FreOverlay_Card1Title.Text" xml:space="preserve">
-    <value>ನಿಮ್ಮ ಅಂತರ್ನಿರ್ಮಿತ AI ಏಜೆಂಟ್‌ನೊಂದಿಗೆ ಪ್ರವಾಹದಲ್ಲಿ ಇರಿ</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_Card1Description.Text" xml:space="preserve">
-    <value>ನಿಮ್ಮ ಏಜೆಂಟ್ ನಿಮ್ಮ ಟರ್ಮಿನಲ್‌ನಲ್ಲಿ ಏನು ನಡೆಯುತ್ತಿದೆ ಎಂಬುದರ ಬಗ್ಗೆ ಅರಿವು ಹೊಂದಿರುತ್ತದೆ ಮತ್ತು ದೋಷಗಳನ್ನು ಅರ್ಥಮಾಡಿಕೊಳ್ಳಲು ಮತ್ತು ಸರಿಪಡಿಸಲು ನಿಮಗೆ ಸಹಾಯ ಮಾಡಬಲ್ಲದು.</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_Card2Title.Text" xml:space="preserve">
-    <value>ನೀವು ಬಿಟ್ಟ ಸ್ಥಳದಿಂದಲೇ ಮುಂದುವರಿಸಿ</value>
-  </data>
-  <data name="FreOverlay_Card2Description.Text" xml:space="preserve">
-    <value>ನಿಮ್ಮ ಸಕ್ರಿಯ ಮತ್ತು ಹಿಂದಿನ ಏಜೆಂಟ್ ಸೆಶನ್‌ಗಳನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ ಮತ್ತು ಸೆಕೆಂಡುಗಳಲ್ಲಿ ನಿಮ್ಮ ಕೆಲಸಕ್ಕೆ ಮರಳಿ. ಪ್ರಗತಿಯಲ್ಲಿ ಏನಿದೆ ಎಂಬುದನ್ನು ಪರಿಶೀಲಿಸಿ ಅಥವಾ ನಿಮ್ಮ ಸ್ಥಾನ ಕಳೆದುಕೊಳ್ಳದೆ ಹಿಂದಿನ ಕೆಲಸವನ್ನು ಮರುಭೇಟಿ ಮಾಡಿ.</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_NextButton.Content" xml:space="preserve">
-    <value>ಮುಂದೆ</value>
-  </data>
   <data name="AgentNotConfiguredTitle" xml:space="preserve">
     <value>AI ಸಹಾಯಕ ಲಭ್ಯವಿಲ್ಲ</value>
   <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data>
@@ -163,211 +132,11 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>ನಿಮ್ಮ ಸಂಸ್ಥೆಯ ನೀತಿಯು ಯಾವುದೇ AI ಏಜೆಂಟ್‌ಗಳಿಗೆ ಅನುಮತಿಸುವುದಿಲ್ಲ. ನೆರವಿಗಾಗಿ ನಿಮ್ಮ ಐಟಿ ನಿರ್ವಾಹಕರನ್ನು ಸಂಪರ್ಕಿಸಿ.</value>
     <comment>Subtitle shown when Group Policy blocks all AI agents from running.</comment>
   </data>
-  <data name="FreOverlay_PolicyLocked" xml:space="preserve">
-    <value>ಈ ಸೆಟ್ಟಿಂಗ್ ಅನ್ನು ನಿಮ್ಮ ಸಂಸ್ಥೆ ನಿರ್ವಹಿಸುತ್ತದೆ.</value>
-    <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
-  </data>
-  <!-- ═══ FRE Settings Page ═══ -->
-  <data name="FreOverlay_SettingsTitle.Text" xml:space="preserve">
-    <value>ನಿಮ್ಮ ಟರ್ಮಿನಲ್ ಅನ್ನು ಹೊಂದಿಸಿ</value>
-  </data>
-  <data name="FreOverlay_SettingsSubtitlePrefix" xml:space="preserve">
-    <value>ಈಗ ಏನನ್ನು ಹೊಂದಿಸಬೇಕೆಂದು ಆಯ್ಕೆಮಾಡಿ. ನೀವು ಇವುಗಳನ್ನು ಯಾವುದೇ ಸಮಯದಲ್ಲಿ ಬದಲಾಯಿಸಬಹುಡು. </value>
-    <comment>Text shown immediately before the FreOverlay_SettingsSubtitleLink hyperlink. Include any spacing needed to separate the prefix from the link in the target language.</comment>
-  </data>
-  <data name="FreOverlay_SettingsSubtitleLink" xml:space="preserve">
-    <value>ಡೇಟಾವನ್ನು ಹೇಗೆ ಬಳಸಲಾಗುತ್ತದೆ ಎಂಬುದನ್ನು ತಿಳಿಯಿರಿ</value>
-  </data>
-  <data name="FreOverlay_TabModeLabel.Text" xml:space="preserve">
-    <value>ಟ್ಯಾಬ್ ಮೋಡ್</value>
-    <comment>Label for the first-run dropdown that chooses the layout of terminal tabs, not indentation or the keyboard Tab key.</comment>
-  </data>
-  <data name="FreOverlay_TabModeDescription.Text" xml:space="preserve">
-    <value>ಹೊಸ ಸೈಡ್‌ಬಾರ್ ಮತ್ತು ಸಾಂಪ್ರದಾಯಿಕ ಅಡ್ಡ ಟ್ಯಾಬ್ ವೀಕ್ಷಣೆಯ ನಡುವೆ ಬದಲಿಸಿ</value>
-    <comment>Help text for the first-run tab layout dropdown. The sidebar shows tabs vertically in a side panel; the classic layout shows tabs horizontally across the top. This is a choice between layouts, not an on/off switch.</comment>
-  </data>
-  <data name="FreOverlay_TabModeSidebar" xml:space="preserve">
-    <value>ಸೈಡ್‌ಬಾರ್</value>
-    <comment>Dropdown option for displaying terminal tabs vertically in a side panel. This is the same layout called Vertical in Settings.</comment>
-  </data>
-  <data name="FreOverlay_TabModeHorizontal" xml:space="preserve">
-    <value>ಅಡ್ಡಲಾಗಿ</value>
-    <comment>Dropdown option for displaying terminal tabs across the top of the window. Use the same terminology as the Horizontal tab layout option in Settings.</comment>
-  </data>
-  <data name="FreOverlay_AgentLabel.Text" xml:space="preserve">
+  <data name="AgentPaneChip.Text" xml:space="preserve">
     <value>ಏಜೆಂಟ್</value>
     <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
   </data>
-  <data name="FreOverlay_AgentDescription.Text" xml:space="preserve">
-    <value>ಏಜೆಂಟ್ ಪೇನ್‌ನಲ್ಲಿ ಬಳಸುವ ಮತ್ತು ACP ಬೆಂಬಲಿಸುವ ಏಜೆಂಟ್ ಅನ್ನು ಆಯ್ಕೆಮಾಡಿ.</value>
-    <comment>{Locked="ACP"} Description for choosing an AI agent for the agent pane. The selected agent must support ACP. "ACP" is rendered as a hyperlink at runtime and must appear exactly once. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionLabel.Text" xml:space="preserve">
-    <value>ದೋಷ ಪತ್ತೆ</value>
-    <comment>Header for the dropdown that configures how the terminal handles failed commands.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionDescription.Text" xml:space="preserve">
-    <value>ಶೆಲ್‌ನಲ್ಲಿ ವಿಫಲವಾದ ಕಮಾಂಡ್‌ಗಳನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಪತ್ತೆಹಚ್ಚಿ ಮತ್ತು ಸ್ವಯಂಚಾಲಿತ ಸರಿಪಡಿಸುವಿಕೆಗಾಗಿ ಅವುಗಳನ್ನು ಐಚ್ಛಿಕವಾಗಿ ನಿಮ್ಮ ಏಜೆಂಟ್‌ಗೆ ಕಳುಹಿಸಿ.</value>
-    <comment>Description for the error-detection dropdown in the first-run wizard. The dropdown includes detect-only, detect-and-fix, and off modes; the selected mode controls whether shell errors are detected and whether failed commands are automatically sent to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionDetectOption.Content" xml:space="preserve">
-    <value>ದೋಷಗಳನ್ನು ಪತ್ತೆಹಚ್ಚಿ</value>
-    <comment>Dropdown option that detects shell errors without automatically sending failed commands to the selected AI agent.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionAutoFixOption.Content" xml:space="preserve">
-    <value>ದೋಷಗಳನ್ನು ಪತ್ತೆಹಚ್ಚಿ ಮತ್ತು ಸರಿಪಡಿಸಿ</value>
-    <comment>Dropdown option that detects shell errors and automatically sends failed commands to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionOffOption.Content" xml:space="preserve">
-    <value>ಆಫ್</value>
-    <comment>Dropdown option that disables automatic shell error detection.</comment>
-  </data>
-  <data name="FreOverlay_ErrorDetectionAutoFixPolicyLocked" xml:space="preserve">
-    <value>ಸ್ವಯಂಚಾಲಿತ ಸರಿಪಡಿಸುವಿಕೆ ಆಯ್ಕೆಯನ್ನು ನಿಮ್ಮ ಸಂಸ್ಥೆ ನಿರ್ವಹಿಸುತ್ತದೆ.</value>
-    <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
-  </data>
-  <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>Terminal ಮರುಪ್ರಾರಂಭಿಸಿದ ನಂತರ ನಿಮ್ಮ ಏಜೆಂಟ್‌ಗಳ ಕೆಲಸವನ್ನು ಮುಂದುವರಿಸಿ</value><comment>{Locked="Terminal"}</comment></data>
-  <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>Terminal ಪ್ರಾರಂಭವಾದಾಗ ನಿಮ್ಮ ಹಿಂದಿನ ವಿಂಡೋ ವಿನ್ಯಾಸ ಮತ್ತು ಏಜೆಂಟ್ ಸೆಶನ್‌ಗಳನ್ನು ಮರುಸ್ಥಾಪಿಸಿ.</value><comment>{Locked="Terminal"}</comment></data>
-  <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
-    <value>ಸೆಶನ್‌ಗಳು</value>
-  </data>
-  <data name="FreOverlay_SessionDescription.Text" xml:space="preserve">
-    <value>ಯಾವ ಏಜೆಂಟ್‌ಗಳು ಚಾಲನೆಯಲ್ಲಿವೆ ಮತ್ತು ಯಾವುದಕ್ಕೆ ನಿಮ್ಮ ಗಮನ ಬೇಕಿದೆ ಎಂಬುದನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ.</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ShowTokenUsageAndCostLabel.Text" xml:space="preserve"><value>ಟೋಕನ್ ಬಳಕೆ</value><comment>Header for a first-run toggle that shows remaining context and session cost in the terminal bottom bar.</comment></data>
-  <data name="FreOverlay_ShowTokenUsageAndCostDescription.Text" xml:space="preserve"><value>ಲಭ್ಯವಿದ್ದಾಗ ಉಳಿದ ಸಂದರ್ಭ ಮತ್ತು ಸೆಶನ್ ವೆಚ್ಚವನ್ನು ತೋರಿಸಿ.</value><comment>Description for the token-usage visibility toggle in the first-run wizard. Either value may be unavailable.</comment></data>
-  <data name="FreOverlay_PanePositionLabel.Text" xml:space="preserve">
-    <value>ಏಜೆಂಟ್ ಸ್ಥಾನ</value>
-  </data>
-  <data name="FreOverlay_PanePositionDescription.Text" xml:space="preserve">
-    <value>ನಿಮ್ಮ ಏಜೆಂಟ್ ಇರುವ ಸ್ಥಳ.</value>
-    <comment>Description for choosing where the AI agent pane appears within the terminal window. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_SaveButton.Content" xml:space="preserve">
-    <value>ಪ್ರಾರಂಭಿಸಿ</value>
-  </data>
-  <!-- ═══ FRE Dynamic strings (used from C++ code-behind) ═══ -->
-  <data name="FreOverlay_AgentStatusSetupRequired" xml:space="preserve">
-    <value> (ಸೆಟಪ್ ಅಗತ್ಯವಿದೆ)</value>
-    <comment>Status suffix appended directly to the GitHub Copilot display name when Copilot is confirmed missing and will be set up later in the Agent pane. Include any spacing and punctuation needed to separate the suffix from the agent name.</comment>
-  </data>
-  <data name="FreOverlay_AgentStatusInstalled" xml:space="preserve">
-    <value> (ಇನ್‌ಸ್ಟಾಲ್ ಆಗಿದೆ)</value>
-    <comment>Status suffix appended directly to an AI agent display name when that agent is already installed. Include any spacing and punctuation needed to separate the suffix from the agent name.</comment>
-  </data>
-  <data name="FreOverlay_AgentProbeUnavailable" xml:space="preserve">
-    <value>ಯಾವ AI ಏಜೆಂಟ್‌ಗಳು ಇನ್‌ಸ್ಟಾಲ್ ಆಗಿವೆ ಎಂಬುದನ್ನು ಪರಿಶೀಲಿಸಲು ನಮಗೆ ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಏಜೆಂಟ್ ಫಲಕವನ್ನು ತೆರೆದಾಗ ಲಭ್ಯತೆಯನ್ನು ಮತ್ತೆ ಪರಿಶೀಲಿಸಲಾಗುತ್ತದೆ.</value>
-    <comment>Non-blocking warning shown in the first-run settings page when installed AI agents could not be detected. In this context, "Agent pane" is the product UI that hosts an AI agent.</comment>
-  </data>
-  <data name="FreOverlay_PanePositionBottom" xml:space="preserve">
-    <value>ಕೆಳಭಾಗ</value>
-  </data>
-  <data name="FreOverlay_PanePositionRight" xml:space="preserve">
-    <value>ಬಲ</value>
-  </data>
-  <data name="FreOverlay_PanePositionLeft" xml:space="preserve">
-    <value>ಎಡ</value>
-  </data>
-  <data name="FreOverlay_PanePositionTop" xml:space="preserve">
-    <value>ಮೇಲ್ಭಾಗ</value>
-  </data>
-  <data name="FreOverlay_SettingUp" xml:space="preserve">
-    <value>ಹೊಂದಿಸಲಾಗುತ್ತಿದೆ...</value>
-  </data>
-  <data name="FreOverlay_HookingUpAgent" xml:space="preserve">
-    <value>{0} ಅನ್ನು ನಿಮ್ಮ ಏಜೆಂಟ್ ಪೇನ್‌ಗೆ ಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...</value>
-    <comment>Progress text shown while preparing the selected AI agent. {0} is the localized agent display name, for example "GitHub Copilot". In this context, "agent" refers to an AI agent, not a human representative.</comment>
-  </data>
-  <data name="FreOverlay_HookingUpAgentFallback" xml:space="preserve">
-    <value>ನಿಮ್ಮ ಏಜೆಂಟ್ ಪೇನ್ ಅನ್ನು ಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...</value>
-    <comment>Progress text shown while preparing an AI agent when its display name is unavailable. In this context, "agent" refers to an AI agent, not a human representative.</comment>
-  </data>
-  <data name="FreOverlay_TurningOnErrorDetection" xml:space="preserve">
-    <value>ದೋಷ ಪತ್ತೆಯನ್ನು ಆನ್ ಮಾಡಲಾಗುತ್ತಿದೆ...</value>
-  </data>
-  <data name="FreOverlay_TurningOnSessions" xml:space="preserve">
-    <value>ಸೆಶನ್‌ಗಳನ್ನು ಆನ್ ಮಾಡಲಾಗುತ್ತಿದೆ...</value>
-  </data>
-  <data name="FreOverlay_ProgressCompleted" xml:space="preserve">
-    <value>ಪೂರ್ಣಗೊಂಡಿದೆ</value>
-    <comment>Accessible status for a completed step in the FRE setup progress checklist.</comment>
-  </data>
-  <data name="FreOverlay_ProgressWarning" xml:space="preserve">
-    <value>ಎಚ್ಚರಿಕೆಯೊಂದಿಗೆ ಪೂರ್ಣಗೊಂಡಿದೆ</value>
-    <comment>Accessible status for a non-blocking warning in the FRE setup progress checklist.</comment>
-  </data>
-  <data name="FreOverlay_ProgressFailed" xml:space="preserve">
-    <value>ವಿಫಲವಾಗಿದೆ</value>
-    <comment>Accessible status for a failed step in the FRE setup progress checklist.</comment>
-  </data>
-  <data name="FreOverlay_ProgressAccessibleStatus" xml:space="preserve">
-    <value>{0}, {1}</value>
-    <comment>Accessible name for a completed FRE setup step. {0} is the step label and {1} is its result, such as "Completed" or "Failed".</comment>
-  </data>
-  <data name="FreOverlay_InstallError_BlockedByPolicy" xml:space="preserve">
-    <value>Windows Package Manager ನೀತಿಯಿಂದ {0} ಇನ್‌ಸ್ಟಾಲೇಶನ್ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ನೀವು ನಿರ್ವಹಿತ ಸಾಧನದಲ್ಲಿದ್ದರೆ, ನಿಮ್ಮ IT ನಿರ್ವಾಹಕರನ್ನು ಸಂಪರ್ಕಿಸಿ.</value>
-    <comment>FRE setup error. {0} is the package display name. Shown when winget reports BlockedByPolicy or an equivalent policy-related HRESULT.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_Generic" xml:space="preserve">
-    <value>{0} ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಲಾಗಲಿಲ್ಲ (ದೋಷ ಕೋಡ್ {1}). ವಿವರಗಳಿಗಾಗಿ ಲಾಗ್ ನೋಡಿ, ಅಥವಾ {0} ಅನ್ನು ಕೈಯಾರೆ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ.</value>
-    <comment>FRE setup error fallback. {0} is the package display name (appears twice). {1} is a pre-formatted HRESULT string like "0x80190194". Shown for failure causes we don't have a more specific message for.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_GenericNoCode" xml:space="preserve">
-    <value>{0} ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಲಾಗಲಿಲ್ಲ. ವಿವರಗಳಿಗಾಗಿ ಲಾಗ್ ನೋಡಿ, ಅಥವಾ {0} ಅನ್ನು ಕೈಯಾರೆ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ.</value>
-    <comment>FRE setup error fallback used when no actionable error code is available (e.g. the catalog connect/search failed before an installer ever ran). {0} is the package display name (appears twice).</comment>
-  </data>
-  <data name="FreOverlay_InstallError_InstallerFailed" xml:space="preserve">
-    <value>{0} ಇನ್‌ಸ್ಟಾಲರ್ ದೋಷವನ್ನು ವರದಿ ಮಾಡಿದೆ (ಕೋಡ್ {1}). ವಿವರಗಳಿಗಾಗಿ ಲಾಗ್ ಪರಿಶೀಲಿಸಿ, ಅಥವಾ {0} ಅನ್ನು ಕೈಯಾರೆ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ.</value>
-    <comment>FRE setup error. {0} is the package display name (appears twice). {1} is the installer-reported error code as a decimal number (e.g. MSI 1603). Shown when winget reached the install phase but the installer itself failed.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_Network" xml:space="preserve">
-    <value>{0} ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡುವಾಗ Windows Package Manager ಅನ್ನು ತಲುಪಲಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ (VPN, proxy, ಅಥವಾ firewall ಅದನ್ನು ನಿರ್ಬಂಧಿಸುತ್ತಿರಬಹುದು) ಮತ್ತು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</value>
-    <comment>{Locked="VPN"} FRE setup error. {0} is the package display name (FreOverlay_PackageDisplayName_Copilot or _Node). Shown when winget couldn't reach its catalog or the package download failed with a network-class HRESULT.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_NoCompatibleInstaller" xml:space="preserve">
-    <value>ಈ ಸಿಸ್ಟಮ್‌ನಲ್ಲಿ {0} ಗಾಗಿ ಹೊಂದಾಣಿಕೆಯ ಇನ್‌ಸ್ಟಾಲರ್ ಲಭ್ಯವಿಲ್ಲ (OS ಆವೃತ್ತಿ ಅಥವಾ ಆರ್ಕಿಟೆಕ್ಚರ್ ಬೆಂಬಲಿತವಾಗಿರದಿರಬಹುದು). {0} ಅನ್ನು ಕೈಯಾರೆ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ.</value>
-    <comment>FRE setup error. {0} is the package display name (appears twice). Shown when winget returned NoApplicableInstallers — the manifest exists but no installer entry matches this OS/arch/scope.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_PackageNotFound" xml:space="preserve">
-    <value>Windows Package Manager ಕ್ಯಾಟಲಾಗ್‌ನಲ್ಲಿ {0} ಕಂಡುಬಂದಿಲ್ಲ. winget ಮೂಲಗಳನ್ನು ರಿಫ್ರೆಶ್ ಮಾಡಲು ಪ್ರಯತ್ನಿಸಿ, ಅಥವಾ {0} ಅನ್ನು ಕೈಯಾರೆ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ.</value>
-    <comment>{Locked="winget"} FRE setup error. {0} is the package display name (appears twice). Shown when no manifest with the requested package ID was returned from the catalog search.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_Timeout" xml:space="preserve">
-    <value>{0} ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಲು 20 ನಿಮಿಷಗಳಿಗಿಂತ ಹೆಚ್ಚು ಸಮಯ ತೆಗೆದುಕೊಂಡಿತು. Intelligent Terminal ಕಾಯುವುದನ್ನು ನಿಲ್ಲಿಸಿದೆ, ಆದರೆ ಇನ್‌ಸ್ಟಾಲರ್ ಇನ್ನೂ ಹಿನ್ನೆಲೆಯಲ್ಲಿರಬಹುದು. Task Manager ಪರಿಶೀಲಿಸಿ, ಅಥವಾ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</value>
-    <comment>{Locked="Intelligent Terminal","Task Manager"} FRE setup error. {0} is the package display name. Shown when our 20-minute hard timeout expired before the install completed.</comment>
-  </data>
-  <data name="FreOverlay_InstallErrorHooks" xml:space="preserve">
-    <value>session hooks ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಲು ವಿಫಲವಾಗಿದೆ. ಸೆಶನ್ ನಿರ್ವಹಣೆಯನ್ನು ಆಫ್ ಮಾಡಲಾಗಿದೆ. ನೀವು ಅದನ್ನು ಮರು-ಸಕ್ರಿಯಗೊಳಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಬಹುದು, ಅಥವಾ ಅದಿಲ್ಲದೆ ಮುಂದುವರಿಸಲು ಉಳಿಸಿ.</value>
-    <comment>{Locked="hooks"} FRE setup error shown when session hooks cannot be installed. Session management is turned off so setup can continue, and the user may re-enable it to retry.</comment>
-  </data>
-  <data name="FreOverlay_InstallErrorShellIntegration" xml:space="preserve">
-    <value>ಶೆಲ್ ಏಕೀಕರಣವನ್ನು ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಲು ವಿಫಲವಾಗಿದೆ. ದೋಷ ಪತ್ತೆಯನ್ನು ಆಫ್ ಮಾಡಲಾಗಿದೆ. ನೀವು ಅದನ್ನು ಮರು-ಸಕ್ರಿಯಗೊಳಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಬಹುದು, ಅಥವಾ ಅದಿಲ್ಲದೆ ಮುಂದುವರಿಸಲು ಉಳಿಸಿ.</value>
-    <comment>FRE setup error shown when shell integration cannot be installed. Error detection is turned off so setup can continue, and the user may re-enable it to retry.</comment>
-  </data>
-  <data name="FreOverlay_InstallErrorShellIntegrationExecutionPolicy" xml:space="preserve">
-    <value>PowerShell ಎಕ್ಸಿಕ್ಯೂಷನ್ ನೀತಿಯು ಸ್ಕ್ರಿಪ್ಟ್‌ಗಳನ್ನು ನಿರ್ಬಂಧಿಸುತ್ತಿದೆ. ದೋಷ ಪತ್ತೆ ಆಫ್ ಮಾಡಲಾಗಿದೆ.</value>
-    <comment>{Locked="PowerShell"} FRE setup error shown when PowerShell execution policy prevents shell-integration scripts from running. Error detection is turned off so setup can continue.</comment>
-  </data>
-  <data name="FreOverlay_InstallErrorWingetMissing" xml:space="preserve">
-    <value>Windows Package Manager (winget) ಇನ್‌ಸ್ಟಾಲ್ ಆಗಿಲ್ಲ ಅಥವಾ ಲಭ್ಯವಿಲ್ಲ. ಮೊದಲು ಅದನ್ನು ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ, ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</value>
-    <comment>{Locked="winget"} Error shown in the FRE setup overlay when a prerequisite install was attempted but winget itself is not available on this system.</comment>
-  </data>
-  <data name="FreOverlay_PackageDisplayName_Copilot" xml:space="preserve">
-    <value>GitHub Copilot</value>
-    <comment>{Locked="GitHub Copilot"} Product display name substituted into the FreOverlay_InstallError_* templates when reporting a winget install failure for the Copilot CLI prerequisite.</comment>
-  </data>
-  <data name="FreOverlay_PackageDisplayName_Node" xml:space="preserve">
-    <value>Node.js (LTS)</value>
-    <comment>{Locked="Node.js","LTS"} Product display name substituted into the FreOverlay_InstallError_* templates when reporting a winget install failure for the Node.js prerequisite.</comment>
-  </data>
 
-  <data name="FreOverlay_ToggleOn" xml:space="preserve">
-    <value>ಆನ್</value>
-  </data>
-  <data name="FreOverlay_ToggleOff" xml:space="preserve">
-    <value>ಆಫ್</value>
-  </data>
   <data name="Diagnostics_AnalyzingTooltip" xml:space="preserve">
     <value>ದೋಷವನ್ನು ವಿಶ್ಲೇಷಿಸಲಾಗುತ್ತಿದೆ…</value>
     <comment>Tooltip for the diagnostics button while an automatic error analysis is in progress.</comment>
@@ -440,9 +209,9 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <value>Terminal Protocol</value>
     <comment>Title for the teaching tip that displays Terminal Protocol connection information. {Locked="Terminal Protocol"}</comment>
   </data>
-  <data name="FreOverlay_ErrorHelpLink" xml:space="preserve">
+  <data name="ShellIntegration_ErrorHelpLink" xml:space="preserve">
     <value>ಇದನ್ನು ಹಸ್ತಚಾಲಿತವಾಗಿ ಸರಿಪಡಿಸುವುದು ಹೇಗೆ ಎಂದು ತಿಳಿಯಿರಿ</value>
-    <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
+    <comment>Hyperlink shown below a shell integration error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
   <data name="InvalidRegex" xml:space="preserve">
     <value>ಅಮಾನ್ಯ ನಿಯಮಿತ ಅಭಿವ್ಯಕ್ತಿ ಕಂಡುಬಂದಿದೆ.</value>
@@ -470,7 +239,7 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell ಎಕ್ಸಿಕ್ಯೂಷನ್ ನೀತಿಯು ಸ್ಕ್ರಿಪ್ಟ್‌ಗಳನ್ನು ನಿರ್ಬಂಧಿಸುತ್ತಿದೆ.</value>
-    <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
+    <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (ShellIntegration_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
   </data>
   <data name="ShellPaneFocusStopName" xml:space="preserve">
     <value>ಶೆಲ್ ಪೇನ್</value>
@@ -1712,26 +1481,6 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="VerticalTabsCollapseRecentSessions" xml:space="preserve">
     <value>ಇತ್ತೀಚಿನ ಏಜೆಂಟ್ ಸೆಷನ್‌ಗಳನ್ನು ಕುಗ್ಗಿಸಿ</value>
     <comment>Tooltip for collapsing the Recent agent sessions section in the sidebar. This hides rows without closing agents or deleting sessions.</comment>
-  </data>
-  <data name="SidebarIntroductionTitle" xml:space="preserve">
-    <value>ಟ್ಯಾಬ್‌ಗಳನ್ನು ನಿರ್ವಹಿಸಲು ಚುರುಕಾದ ವಿಧಾನ</value>
-    <comment>Title of the once-only sidebar introduction teaching tip: a smarter way to manage tabs.</comment>
-  </data>
-  <data name="SidebarIntroductionDescription" xml:space="preserve">
-    <value>ಟ್ಯಾಬ್‌ಗಳು ಮತ್ತು ಏಜೆಂಟ್‌ಗಳಿಗೆ ಹೆಚ್ಚಿನ ಸೌಲಭ್ಯಗಳಿರುವ ಹೊಸ ಪಕ್ಕಪಟ್ಟಿಯನ್ನು ಪರಿಚಯಿಸಿಕೊಳ್ಳಿ. ಟ್ಯಾಬ್ ಮತ್ತು ಏಜೆಂಟ್ ವೀಕ್ಷಣೆಗಳ ನಡುವೆ ಬದಲಾಯಿಸಿ. ಅಡ್ಡ ಟ್ಯಾಬ್‌ಗಳಿಗೆ ಮರಳಲು ಟ್ಯಾಬ್ ಮೇಲೆ ಬಲ-ಕ್ಲಿಕ್ ಮಾಡಿ.</value>
-    <comment>Body of the once-only sidebar introduction teaching tip. Agents means AI agents, not people. Tab and agent views refer to the sidebar filters; right-click a tab to return to the horizontal layout.</comment>
-  </data>
-  <data name="SidebarIntroductionNewBadge" xml:space="preserve">
-    <value>ಹೊಸದು</value>
-    <comment>Short badge shown beside the sidebar introduction title to indicate the new sidebar.</comment>
-  </data>
-  <data name="HorizontalTabsIntroductionTitle" xml:space="preserve">
-    <value>ಟ್ಯಾಬ್‌ಗಳನ್ನು ನಿರ್ವಹಿಸಲು ಹೆಚ್ಚು ಚುರುಕಾದ ವಿಧಾನಗಳನ್ನು ಪ್ರಯತ್ನಿಸಿ</value>
-    <comment>Title of the introduction tooltip shown in the horizontal tab layout. Invites the user to try the vertical tab layout for managing terminal tabs.</comment>
-  </data>
-  <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
-    <value>ನಿಮ್ಮ ಏಜೆಂಟ್‌ಗಳ ಚಟುವಟಿಕೆಯನ್ನು ಒಂದೇ ನೋಟದಲ್ಲಿ ನೋಡಲು ಲಂಬ ಟ್ಯಾಬ್‌ಗಳಿಗೆ ಬದಲಾಯಿಸಿ. ಟ್ಯಾಬ್ ಮೇಲೆ ಬಲ-ಕ್ಲಿಕ್ ಮಾಡಿ ಮತ್ತು {0} ಆಯ್ಕೆಮಾಡಿ.</value>
-    <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
   </data>
   <data name="ProgramStatusCompleted" xml:space="preserve">
     <value>ಪೂರ್ಣಗೊಂಡಿದೆ</value>

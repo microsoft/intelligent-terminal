@@ -25,7 +25,7 @@ Describe 'Feature: completed-turn keyboard selection' -Tag 'Feature' -Skip:(-not
         $script:evidenceDir = Join-Path $PSScriptRoot '..\artifacts\completed-turn-selection-scroll'
         New-Item -ItemType Directory -Force -Path $script:evidenceDir | Out-Null
 
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:chat-fixture'
             acpCustomCommand = $command
         }

@@ -1096,7 +1096,7 @@ Describe 'Feature: combined Agents sidebar' -Tag @('Feature', 'CombinedAgentsSid
             }
         }
         $startupState = @{
-            featureRolloutId = '{00000000-0000-0000-0000-000000000001}'; sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'; sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
+            featureRolloutId = '{00000000-0000-0000-0000-000000000001}'; sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'; sidebarLayoutMigrationCompleted = $true
         }
         $startupSettings = @{
             language = 'en-US'; tabLayout = 'vertical'; tabLayoutVerticalWidth = 320
@@ -1122,7 +1122,7 @@ Describe 'Feature: combined Agents sidebar' -Tag @('Feature', 'CombinedAgentsSid
         foreach ($key in $startupState.Keys) {
             Set-WtState -App $script:target -Key $key -Value $startupState[$key] | Out-Null
         }
-        $script:app = Start-Terminal -Package $script:package -PassFre $true -TimeoutSec 60 `
+        $script:app = Start-Terminal -Package $script:package -TimeoutSec 60 `
             -Backup $false -CleanSettings $false -Settings $startupSettings
         $script:app.Launched | Should -BeTrue -Because 'only a test-owned Dev window may be driven'
         $script:app | Add-Member -NotePropertyName RequireOwnedForeground -NotePropertyValue $true

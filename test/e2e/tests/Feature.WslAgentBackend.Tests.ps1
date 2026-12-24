@@ -82,7 +82,7 @@ Describe 'Feature profile-scoped WSL agent backend' -Tag 'Feature' -Skip:(-not $
             list     = @($unconfiguredProfile)
         }
         $script:backend = "wsl:$($script:distro):$($script:agent)"
-        $script:app = Start-Terminal -Package Dev -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package Dev -Settings @{
             acpAgent       = $script:agent
             defaultProfile = $script:profileGuid
             profiles       = $unconfiguredProfiles

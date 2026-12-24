@@ -59,7 +59,6 @@ auth.failure_wait_timeout: "Մուտքը ժամանակին չավարտվեց։
 
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────────────────────────────
 chat.activity_thinking: "Մտածում եմ…"
-chat.welcome_title: "Բարի գալուստ Խելացի տերմինալ!"
 chat.welcome_disclaimer: "Խելացի տերմինալ-ը օգտագործում է AI."
 # Header label for the AI agent's step-by-step plan section
 chat.plan_header: "Պլան՝"
@@ -166,9 +165,6 @@ agents.status.idle: "Անգործ"
 agents.status.completed: "Ավարտված է"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "Օգտագործվում է"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. ագենտի վահանակը ցույց տալ/թաքցնել • Ctrl+Shift+/ ագենտի նիստը ցույց տալ/թաքցնել)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

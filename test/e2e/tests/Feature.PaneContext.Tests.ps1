@@ -9,7 +9,7 @@ BeforeDiscovery {
 Describe 'Feature: consolidated pane context' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             autoErrorDetectionEnabled = $true
             autoFixEnabled = $false
         }

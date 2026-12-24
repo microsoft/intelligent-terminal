@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Hyrja nuk përfundoi në kohë. Provoni përsëri ku
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Po mendoj..."
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Mirë se vini në Terminali inteligjent!"
 chat.welcome_disclaimer: "Terminali inteligjent përdor AI."
 chat.plan_header: "Plani:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -141,9 +140,6 @@ agents.status.idle: "Joaktiv"
 agents.status.completed: "Përfundoi"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "Në përdorim"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. shfaq/fshih panelin e agjentit • Ctrl+Shift+/ shfaq/fshih seancën e agjentit)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

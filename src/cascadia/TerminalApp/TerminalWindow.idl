@@ -160,9 +160,5 @@ namespace TerminalApp
         Boolean HasStartupKeptPosition { get; };
 
         Microsoft.Terminal.Settings.Model.WindowLayout GetStartupRestoreLayout();
-        void WindowMoved();
-
-        Boolean ShouldConstrainFreLaunchToWorkArea();
-        Boolean IsFreRequired();
     }
 }

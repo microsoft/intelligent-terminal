@@ -185,7 +185,6 @@ namespace winrt::TerminalApp::implementation
 
         void TitlebarClicked();
         void WindowVisibilityChanged(const bool showOrHide);
-        void WindowMoved();
 
         float CalcSnappedDimension(const bool widthOrHeight, const float dimension) const;
 
@@ -464,35 +463,12 @@ namespace winrt::TerminalApp::implementation
         winrt::Windows::UI::Xaml::Controls::Grid::LayoutUpdated_revoker _layoutUpdatedRevoker;
         winrt::Windows::UI::ViewManagement::AccessibilitySettings::HighContrastChanged_revoker _highContrastChangedRevoker;
         StartupState _startupState{ StartupState::NotInitialized };
-        Windows::UI::Xaml::DispatcherTimer _sidebarIntroductionTimer{ nullptr };
-        uint64_t _sidebarIntroductionClaim{ 0 };
-        uint32_t _sidebarIntroductionPresentationAttempts{ 0 };
-        Windows::UI::Xaml::FrameworkElement::LayoutUpdated_revoker _sidebarIntroductionLayoutRevoker;
-        Windows::UI::Xaml::Controls::Primitives::Popup _sidebarIntroductionPopup{ nullptr };
-        void _TryShowSidebarIntroduction();
-        bool _CanShowAgentProfilesIntroduction();
-        Microsoft::UI::Xaml::Controls::TeachingTip _PrepareSidebarIntroduction();
-        void _OnSidebarIntroductionPresented();
-        void _OnSidebarIntroductionClosed(const Microsoft::UI::Xaml::Controls::TeachingTip& sender, const Windows::Foundation::IInspectable& args);
-        void _OnSidebarIntroductionCloseButtonClick(const Microsoft::UI::Xaml::Controls::TeachingTip& sender, const Windows::Foundation::IInspectable& args);
-        bool _ReleaseSidebarIntroduction(bool shown);
-        void _NotifySidebarPersistenceFailure();
-        bool _sidebarIntroductionPresented{ false };
-        bool _sidebarIntroductionDismissed{ false };
-        bool _sidebarIntroductionWarningShown{ false };
-        bool _sidebarIntroductionShuttingDown{ false };
         uint64_t _startupTransferId{ 0 };
         bool _transferReceiverReady{ false };
         void _TryCompleteStartupTransfer();
 
         std::vector<Microsoft::Terminal::Settings::Model::ActionAndArgs> _startupActions;
         winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection _startupConnection{ nullptr };
-
-        // Deferred startup state — when FRE is active, tab creation is
-        // postponed until FRE completes so ConptyConnection picks up
-        // PATH changes from winget installs.
-        std::vector<Microsoft::Terminal::Settings::Model::ActionAndArgs> _deferredStartupActions;
-        winrt::Microsoft::Terminal::TerminalConnection::ITerminalConnection _deferredStartupConnection{ nullptr };
 
         std::shared_ptr<Toast> _windowIdToast{ nullptr };
         std::shared_ptr<Toast> _actionSavedToast{ nullptr };
@@ -679,10 +655,6 @@ namespace winrt::TerminalApp::implementation
         // suppression out from under the outer one.
         uint32_t _startupActionReplayDepth{ 0 };
         bool _startupStructureSettleQueued{ false };
-        bool _pendingFreEnsureAgentPaneVisible{ false };
-        bool _pendingFreAutoInstallCopilot{ false };
-        bool _freChromeVisible{ true };
-        winrt::hstring _freAutoInstallTargetTabId;
         // Tabs that skipped their own pre-warm because a replay was in flight.
         // Drained when the outermost replay finishes. Recording the tabs —
         // rather than re-scanning every tab in the window — is what keeps an
@@ -868,7 +840,6 @@ namespace winrt::TerminalApp::implementation
         void _TrackColdAutofix(const winrt::com_ptr<Tab>& tab, const std::string& paneId, std::string_view sequence);
         void _DeliverColdAutofix(const winrt::com_ptr<Tab>& tab, std::string_view helperPaneId);
         bool _TriggerAutofix();
-        void _CompletePendingFreAgentPaneVisibility();
         // Rebuild an agent pane from a persisted layout entry. `contentArgs`
         // carries only the stable resume command line; everything runtime-bound
         // (the master pipe, the owner ids, the resolved CLI path) is
@@ -1564,12 +1535,6 @@ namespace winrt::TerminalApp::implementation
         static winrt::Microsoft::Terminal::Settings::Model::SplitDirection _AgentPanePositionToSplitDirection(const winrt::hstring& position);
         static winrt::hstring _SplitDirectionToAgentPanePosition(winrt::Microsoft::Terminal::Settings::Model::SplitDirection direction);
         static winrt::hstring _AgentPanePositionToContentPosition(const winrt::hstring& position);
-
-        // First-run experience
-        bool _IsFreRequired() const;
-        void _SetFreChromeVisible(bool visible);
-        void _ShowFreOverlay();
-        void _OnFreCompleted(const winrt::TerminalApp::FreOverlay& sender, const winrt::Windows::Foundation::IInspectable& args);
 
         void _Find(const Tab& tab);
 

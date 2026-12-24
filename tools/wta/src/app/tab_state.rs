@@ -624,7 +624,6 @@ pub struct TabSession {
         std::collections::HashMap<crate::transcript_entities::EntityId, ActiveSelectionBlock>,
     >,
     pub(crate) recommendation_entity: crate::transcript_entities::EntityId,
-    pub(crate) welcome_entity: crate::transcript_entities::EntityId,
     pub(super) promoted_prompt: Option<crate::transcript_entities::EntityId>,
     pub(crate) agent_markdown: std::cell::RefCell<super::agent_markdown::AgentMarkdownCache>,
     pub(super) last_raw_active_presentation: Option<RawActivePresentation>,

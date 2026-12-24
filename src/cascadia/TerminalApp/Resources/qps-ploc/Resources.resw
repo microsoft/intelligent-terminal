@@ -1192,236 +1192,13 @@
   </data>
 <data name="InitShellIntegrationSuccessMessage" xml:space="preserve"><value>Shell integration has been configured. Please restart your PowerShell session or open a new tab for the changes to take effect.</value></data><data name="CommandPaletteModeAnnouncement_AgentBackgroundMode" xml:space="preserve"><value>Agent background task mode</value><comment>This text will be read aloud using assistive technologies when the command palette switches into the agent background task mode.</comment></data><data name="InitShellIntegrationSuccessTitle" xml:space="preserve"><value>Shell Integration Initialized</value></data><data name="CmdPalAgentBackgroundPrompt" xml:space="preserve"><value>Run agent task in background...</value><comment>Placeholder text shown in the command palette search box when in agent background task mode.</comment></data><data name="CommandPaletteModeAnnouncement_AgentForegroundMode" xml:space="preserve"><value>Agent prompt mode</value><comment>This text will be read aloud using assistive technologies when the command palette switches into the agent foreground prompt mode.</comment></data><data name="AgentNotConfiguredSubtitle" xml:space="preserve"><value>No AI agent could be found. Install an agent (e.g. copilot, gemini) and make sure it is on your PATH, or configure one in Settings &gt; AI Agents.</value><comment>{Locked="PATH","copilot","gemini"}
 In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment></data><data name="InitShellIntegrationErrorMessage" xml:space="preserve"><value>Failed to initialize shell integration. Could not determine your PowerShell profile path. Make sure the target shell is installed.</value></data><data name="InitShellIntegrationErrorTitle" xml:space="preserve"><value>Shell Integration Error</value></data><data name="InitShellIntegrationAlreadyConfiguredTitle" xml:space="preserve"><value>Shell Integration Already Configured</value></data><data name="CmdPalAgentForegroundPrompt" xml:space="preserve"><value>Ask agent...</value><comment>Placeholder text shown in the command palette search box when in agent foreground prompt mode.</comment></data><data name="InitShellIntegrationAlreadyConfiguredMessage" xml:space="preserve"><value>Shell integration is already configured in your PowerShell profile.</value></data><data name="AgentNotConfiguredTitle" xml:space="preserve"><value>AI Assistant is not available</value></data>
-  <!-- ═══ FRE Welcome Page ═══ -->
-  <data name="FreOverlay_WelcomeTitle.Text" xml:space="preserve">
-    <value>Welcome to Intelligent Terminal</value>
-    <comment>{Locked=qps-ploc,qps-ploca,qps-plocm} "Intelligent Terminal" is the product name.</comment>
-  </data>
-  <data name="FreOverlay_WelcomeSubtitlePrefix" xml:space="preserve">
-    <value>Set up your built-in assistant to help you explain errors, draft commands, and unblock tasks right where you work. </value>
-    <comment>Text shown immediately before the FreOverlay_WelcomeSubtitleLink hyperlink. Include any spacing needed to separate the prefix from the link in the target language.</comment>
-  </data>
-  <data name="FreOverlay_WelcomeSubtitleLink" xml:space="preserve">
-    <value>Learn more about Intelligent Terminal</value>
-    <comment>{Locked=qps-ploc,qps-ploca,qps-plocm} "Intelligent Terminal" is the product name.</comment>
-  </data>
-  <data name="FreOverlay_Card1Title.Text" xml:space="preserve">
-    <value>Stay in flow with your built-in AI agent</value>
+  <data name="AgentPaneChip.Text" xml:space="preserve">
+    <value>[Åĝëñţ]</value>
     <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
   </data>
-  <data name="FreOverlay_Card1Description.Text" xml:space="preserve">
-    <value>Your agent stays aware of what's happening in your terminal and can help you understand and fix errors as they appear.</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_Card2Title.Text" xml:space="preserve">
-    <value>Pick up right where you left off</value>
-  </data>
-  <data name="FreOverlay_Card2Description.Text" xml:space="preserve">
-    <value>Keep track of your active and past agent sessions and jump back into your work in seconds. Review what's in progress or revisit earlier work without losing your place.</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_NextButton.Content" xml:space="preserve">
-    <value>Next</value>
-  </data>
-  <!-- ═══ FRE Settings Page ═══ -->
-  <data name="FreOverlay_SettingsTitle.Text" xml:space="preserve">
-    <value>Set up your terminal</value>
-  </data>
-  <data name="FreOverlay_SettingsSubtitlePrefix" xml:space="preserve">
-    <value>Choose what to set up now. You can change these anytime. </value>
-    <comment>Text shown immediately before the FreOverlay_SettingsSubtitleLink hyperlink. Include any spacing needed to separate the prefix from the link in the target language.</comment>
-  </data>
-  <data name="FreOverlay_SettingsSubtitleLink" xml:space="preserve">
-    <value>Learn about how data is used</value>
-  </data>
-  <data name="FreOverlay_TabModeLabel.Text" xml:space="preserve">
-    <value>[Ťåƀ Môđê !!!]</value>
-    <comment>Label for the first-run dropdown that chooses the layout of terminal tabs, not indentation or the keyboard Tab key.</comment>
-  </data>
-  <data name="FreOverlay_TabModeDescription.Text" xml:space="preserve">
-    <value>[Ťôğğļê ƀêţŵêêñ ţĥê ñêŵ šîđêƀåŕ ôŕ çļåššîç ĥôŕîžôñţåļ ţåƀš vîêŵ !!! !!! !!!]</value>
-    <comment>Help text for the first-run tab layout dropdown. The sidebar shows tabs vertically in a side panel; the classic layout shows tabs horizontally across the top. This is a choice between layouts, not an on/off switch.</comment>
-  </data>
-  <data name="FreOverlay_TabModeSidebar" xml:space="preserve">
-    <value>[Šîđêƀåŕ !!!]</value>
-    <comment>Dropdown option for displaying terminal tabs vertically in a side panel. This is the same layout called Vertical in Settings.</comment>
-  </data>
-  <data name="FreOverlay_TabModeHorizontal" xml:space="preserve">
-    <value>[Ĥôŕîžôñţåļ !!!]</value>
-    <comment>Dropdown option for displaying terminal tabs across the top of the window. Use the same terminology as the Horizontal tab layout option in Settings.</comment>
-  </data>
-  <data name="FreOverlay_AgentLabel.Text" xml:space="preserve">
-    <value>Agent</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_AgentDescription.Text" xml:space="preserve">
-    <value>Choose the agent used in the agent pane that supports ACP.</value>
-    <comment>{Locked="ACP"} Description for choosing an AI agent for the agent pane. The selected agent must support ACP. "ACP" is rendered as a hyperlink at runtime and must appear exactly once. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
- <data name="FreOverlay_ErrorDetectionLabel.Text" xml:space="preserve">
-   <value>Error detection</value>
-    <comment>Header for the dropdown that configures how the terminal handles failed commands.</comment>
- </data>
- <data name="FreOverlay_ErrorDetectionDescription.Text" xml:space="preserve">
-   <value>Automatically detect failed commands in the shell, and optionally send them to your agent for automatic fixes.</value>
-    <comment>Description for the error-detection dropdown in the first-run wizard. The dropdown includes detect-only, detect-and-fix, and off modes; the selected mode controls whether shell errors are detected and whether failed commands are automatically sent to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
- <data name="FreOverlay_ErrorDetectionDetectOption.Content" xml:space="preserve">
-   <value>Detect errors</value>
-    <comment>Dropdown option that detects shell errors without automatically sending failed commands to the selected AI agent.</comment>
-  </data>
- <data name="FreOverlay_ErrorDetectionAutoFixOption.Content" xml:space="preserve">
-   <value>Detect and fix errors</value>
-    <comment>Dropdown option that detects shell errors and automatically sends failed commands to the selected AI agent. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
- </data>
- <data name="FreOverlay_ErrorDetectionOffOption.Content" xml:space="preserve">
-   <value>Off</value>
-    <comment>Dropdown option that disables automatic shell error detection.</comment>
- </data>
- <data name="FreOverlay_ErrorDetectionAutoFixPolicyLocked" xml:space="preserve">
-   <value>The automatic fix option is managed by your organization.</value>
-    <comment>Text shown below the error-detection dropdown when Group Policy disables its automatic-fix option.</comment>
- </data>
- <data name="FreOverlay_StartupLabel.Text" xml:space="preserve"><value>[Ŕéśúḿé ýöúŕ åğéñţś åƒţéŕ ŕéśţåŕţîñğ Terminal]</value><comment>{Locked="Terminal"}</comment></data>
- <data name="FreOverlay_StartupDescription.Text" xml:space="preserve"><value>[Ŕéśţöŕé ýöúŕ þŕéṽîöúś ŵîñðöŵ ļåýöúţ åñð åğéñţ śéśśîöñś ŵĥéñ Terminal śţåŕţś.]</value><comment>{Locked="Terminal"}</comment></data>
- <data name="FreOverlay_SessionLabel.Text" xml:space="preserve">
-   <value>Sessions</value>
- </data>
- <data name="FreOverlay_SessionDescription.Text" xml:space="preserve">
-   <value>Track which agents are running and which need your attention.</value>
-    <comment>In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_ShowTokenUsageAndCostLabel.Text" xml:space="preserve"><value>Token usage</value><comment>Header for a first-run toggle that shows remaining context and session cost in the terminal bottom bar.</comment></data>
-  <data name="FreOverlay_ShowTokenUsageAndCostDescription.Text" xml:space="preserve"><value>Show remaining context and session cost when available.</value><comment>Description for the token-usage visibility toggle in the first-run wizard. Either value may be unavailable.</comment></data>
-  <data name="FreOverlay_PanePositionLabel.Text" xml:space="preserve">
-    <value>Agent position</value>
-  </data>
-  <data name="FreOverlay_PanePositionDescription.Text" xml:space="preserve">
-    <value>Where your agent lives.</value>
-    <comment>Description for choosing where the AI agent pane appears within the terminal window. In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), not a human agent or representative.</comment>
-  </data>
-  <data name="FreOverlay_SaveButton.Content" xml:space="preserve">
-    <value>Get Started</value>
-  </data>
-  <!-- ═══ FRE Dynamic strings (used from C++ code-behind) ═══ -->
-  <data name="FreOverlay_AgentStatusSetupRequired" xml:space="preserve">
-    <value> [!! (setup required) !!]</value>
-    <comment>Status suffix appended directly to the GitHub Copilot display name when Copilot is confirmed missing and will be set up later in the Agent pane. Include any spacing and punctuation needed to separate the suffix from the agent name.</comment>
-  </data>
-  <data name="FreOverlay_AgentStatusInstalled" xml:space="preserve">
-    <value> (installed)</value>
-    <comment>Status suffix appended directly to an AI agent display name when that agent is already installed. Include any spacing and punctuation needed to separate the suffix from the agent name.</comment>
-  </data>
-  <data name="FreOverlay_AgentProbeUnavailable" xml:space="preserve">
-    <value>[!! We couldn't check which agents are installed. Availability will be checked again when the Agent pane opens. !!]</value>
-    <comment>Non-blocking warning shown in the first-run settings page when installed AI agents could not be detected. In this context, "Agent pane" is the product UI that hosts an AI agent.</comment>
-  </data>
-  <data name="FreOverlay_PanePositionBottom" xml:space="preserve">
-    <value>Bottom</value>
-  </data>
-  <data name="FreOverlay_PanePositionRight" xml:space="preserve">
-    <value>Right</value>
-  </data>
-  <data name="FreOverlay_PanePositionLeft" xml:space="preserve">
-    <value>Left</value>
-  </data>
-  <data name="FreOverlay_PanePositionTop" xml:space="preserve">
-    <value>Top</value>
-  </data>
-  <data name="FreOverlay_SettingUp" xml:space="preserve">
-    <value>Setting up...</value>
-  </data>
-  <data name="FreOverlay_HookingUpAgent" xml:space="preserve">
-    <value>Hooking up {0} to your agent pane...</value>
-    <comment>Progress text shown while preparing the selected AI agent. {0} is the localized agent display name, for example "GitHub Copilot". In this context, "agent" refers to an AI agent, not a human representative.</comment>
-  </data>
-  <data name="FreOverlay_HookingUpAgentFallback" xml:space="preserve">
-    <value>Hooking up your agent pane...</value>
-    <comment>Progress text shown while preparing an AI agent when its display name is unavailable. In this context, "agent" refers to an AI agent, not a human representative.</comment>
-  </data>
-  <data name="FreOverlay_TurningOnErrorDetection" xml:space="preserve">
-    <value>Turning on error detection...</value>
-  </data>
-  <data name="FreOverlay_TurningOnSessions" xml:space="preserve">
-    <value>Turning on sessions...</value>
-  </data>
-  <data name="FreOverlay_ProgressCompleted" xml:space="preserve">
-    <value>Completed</value>
-    <comment>Accessible status for a completed step in the FRE setup progress checklist.</comment>
-  </data>
-  <data name="FreOverlay_ProgressWarning" xml:space="preserve">
-    <value>Completed with a warning</value>
-    <comment>Accessible status for a non-blocking warning in the FRE setup progress checklist.</comment>
-  </data>
-  <data name="FreOverlay_ProgressFailed" xml:space="preserve">
-    <value>Failed</value>
-    <comment>Accessible status for a failed step in the FRE setup progress checklist.</comment>
-  </data>
-  <data name="FreOverlay_ProgressAccessibleStatus" xml:space="preserve">
-    <value>{0}, {1}</value>
-    <comment>Accessible name for a completed FRE setup step. {0} is the step label and {1} is its result, such as "Completed" or "Failed".</comment>
-  </data>
-  <data name="FreOverlay_InstallError_BlockedByPolicy" xml:space="preserve">
-    <value>Installation of {0} was blocked by a Windows Package Manager policy. If you're on a managed device, contact your IT admin.</value>
-    <comment>FRE setup error. {0} is the package display name. Shown when winget reports BlockedByPolicy or an equivalent policy-related HRESULT.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_Generic" xml:space="preserve">
-    <value>Couldn't install {0} (error code {1}). See the log for details, or install {0} manually.</value>
-    <comment>FRE setup error fallback. {0} is the package display name (appears twice). {1} is a pre-formatted HRESULT string like "0x80190194". Shown for failure causes we don't have a more specific message for.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_GenericNoCode" xml:space="preserve">
-    <value>Couldn't install {0}. See the log for details, or install {0} manually.</value>
-    <comment>FRE setup error fallback used when no actionable error code is available (e.g. the catalog connect/search failed before an installer ever ran). {0} is the package display name (appears twice).</comment>
-  </data>
-  <data name="FreOverlay_InstallError_InstallerFailed" xml:space="preserve">
-    <value>The {0} installer reported an error (code {1}). Check the log for details, or install {0} manually.</value>
-    <comment>FRE setup error. {0} is the package display name (appears twice). {1} is the installer-reported error code as a decimal number (e.g. MSI 1603). Shown when winget reached the install phase but the installer itself failed.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_Network" xml:space="preserve">
-    <value>Couldn't reach the Windows Package Manager while installing {0}. Check your internet connection (VPN, proxy, or firewall may be blocking it) and try again.</value>
-    <comment>{Locked="VPN"} FRE setup error. {0} is the package display name (FreOverlay_PackageDisplayName_Copilot or _Node). Shown when winget couldn't reach its catalog or the package download failed with a network-class HRESULT.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_NoCompatibleInstaller" xml:space="preserve">
-    <value>No compatible installer for {0} is available on this system (OS version or architecture may not be supported). Install {0} manually.</value>
-    <comment>FRE setup error. {0} is the package display name (appears twice). Shown when winget returned NoApplicableInstallers — the manifest exists but no installer entry matches this OS/arch/scope.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_PackageNotFound" xml:space="preserve">
-    <value>{0} wasn't found in the Windows Package Manager catalog. Try refreshing winget sources, or install {0} manually.</value>
-    <comment>{Locked="winget"} FRE setup error. {0} is the package display name (appears twice). Shown when no manifest with the requested package ID was returned from the catalog search.</comment>
-  </data>
-  <data name="FreOverlay_InstallError_Timeout" xml:space="preserve">
-    <value>Installing {0} took longer than 20 minutes. Intelligent Terminal stopped waiting, but the installer may still be running in the background. Check Task Manager, or try again later.</value>
-    <comment>{Locked="Intelligent Terminal","Task Manager"} FRE setup error. {0} is the package display name. Shown when our 20-minute hard timeout expired before the install completed.</comment>
-  </data>
-  <data name="FreOverlay_InstallErrorWingetMissing" xml:space="preserve">
-    <value>Windows Package Manager (winget) is not installed or not available. Install it first, then try again.</value>
-    <comment>{Locked="winget"} Error shown in the FRE setup overlay when a prerequisite install was attempted but winget itself is not available on this system.</comment>
-  </data>
-  <data name="FreOverlay_PackageDisplayName_Copilot" xml:space="preserve">
-    <value>GitHub Copilot</value>
-    <comment>{Locked="GitHub Copilot"} Product display name substituted into the FreOverlay_InstallError_* templates when reporting a winget install failure for the Copilot CLI prerequisite.</comment>
-  </data>
-  <data name="FreOverlay_PackageDisplayName_Node" xml:space="preserve">
-    <value>Node.js (LTS)</value>
-    <comment>{Locked="Node.js","LTS"} Product display name substituted into the FreOverlay_InstallError_* templates when reporting a winget install failure for the Node.js prerequisite.</comment>
-  </data>
-  <data name="FreOverlay_InstallErrorHooks" xml:space="preserve">
-    <value>Failed to install session hooks. Session management has been turned off. You can re-enable it and try again, or save to continue without it.</value>
-    <comment>{Locked="hooks"} FRE setup error shown when session hooks cannot be installed. Session management is turned off so setup can continue, and the user may re-enable it to retry.</comment>
-  </data>
-  <data name="FreOverlay_InstallErrorShellIntegration" xml:space="preserve">
-    <value>Failed to install shell integration. Error detection has been turned off. You can re-enable it and try again, or save to continue without it.</value>
-    <comment>FRE setup error shown when shell integration cannot be installed. Error detection is turned off so setup can continue, and the user may re-enable it to retry.</comment>
-  </data>
-  <data name="FreOverlay_ErrorHelpLink" xml:space="preserve">
-    <value>Learn how to fix this manually</value>
-    <comment>Hyperlink shown below an FRE setup error message. Opens step-by-step manual setup instructions in the browser.</comment>
-  </data>
-  <data name="FreOverlay_ToggleOn" xml:space="preserve">
-    <value>On</value>
-  </data>
-  <data name="FreOverlay_ToggleOff" xml:space="preserve">
-    <value>Off</value>
+  <data name="ShellIntegration_ErrorHelpLink" xml:space="preserve">
+    <value>[Ŀëåŕñ ħöŵ ţö ƒïẋ ţħïš måñüåļļÿ]</value>
+    <comment>Hyperlink shown below a shell integration error message. Opens step-by-step manual setup instructions in the browser.</comment>
   </data>
   <data name="AgentBlockedByPolicyTitle" xml:space="preserve">
     <value>AI agents are restricted</value>
@@ -1430,10 +1207,6 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="AgentBlockedByPolicySubtitle" xml:space="preserve">
     <value>Your organization's policy does not allow any AI agents. Contact your IT administrator for assistance.</value>
     <comment>{Locked=qps-ploc,qps-ploca,qps-plocm} Subtitle shown when Group Policy blocks all AI agents from running.</comment>
-  </data>
-  <data name="FreOverlay_PolicyLocked" xml:space="preserve">
-    <value>This setting is managed by your organization.</value>
-    <comment>Text shown below a first-run setting when Group Policy manages or restricts the feature. The associated control may be disabled or filtered to allowed choices. Standard Windows policy notice wording.</comment>
   </data>
   <data name="Diagnostics_AnalyzingTooltip" xml:space="preserve">
     <value>Analyzing error…</value>
@@ -1509,11 +1282,7 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   </data>
   <data name="InitShellIntegrationExecutionPolicyErrorMessage" xml:space="preserve">
     <value>PowerShell execution policy is blocking scripts.</value>
-    <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (FreOverlay_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
-  </data>
-  <data name="FreOverlay_InstallErrorShellIntegrationExecutionPolicy" xml:space="preserve">
-    <value>PowerShell execution policy is blocking scripts. Error detection turned off.</value>
-    <comment>{Locked="PowerShell"} FRE setup error shown when PowerShell execution policy prevents shell-integration scripts from running. Error detection is turned off so setup can continue.</comment>
+    <comment>Body of an error dialog shown after the user tries to install PowerShell shell integration but their PowerShell execution policy (Restricted or AllSigned) is blocking scripts. A separate "Learn how to fix this manually" hyperlink (ShellIntegration_ErrorHelpLink) is rendered on its own line below this sentence. {Locked="PowerShell"}</comment>
   </data>
   <data name="ShellPaneFocusStopName" xml:space="preserve">
     <value>[Šĥéļļ ṗåñé!!!]</value>
@@ -1705,26 +1474,6 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="VerticalTabsCollapseRecentSessions" xml:space="preserve">
     <value>[Çöļļåƥšé ŕéçéñţ åĝéñţ šéššïöñš !!!!!!!!!!]</value>
     <comment>Tooltip for collapsing the Recent agent sessions section in the sidebar. This hides rows without closing agents or deleting sessions.</comment>
-  </data>
-  <data name="SidebarIntroductionTitle" xml:space="preserve">
-    <value>[Šṁåŕţéŕ ŵåý ţö ṁåñåĝé ţåƀš !!!!!!!!]</value>
-    <comment>Title of the once-only sidebar introduction teaching tip: a smarter way to manage tabs.</comment>
-  </data>
-  <data name="SidebarIntroductionDescription" xml:space="preserve">
-    <value>[Ṁééţ ţĥé ñéŵ šïďéƀåŕ föŕ ŕïçĥéŕ ţåƀš åñď åĝéñţš. Šŵïţçĥ ƀéţŵééñ ţåƀ åñď åĝéñţ vïéŵš, öŕ ŕïĝĥţ-çŀïçķ å ţåƀ ţö ŕéţûŕñ ţö ĥöŕïžöñţåŀ ţåƀš. !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!]</value>
-    <comment>Body of the once-only sidebar introduction teaching tip. Agents means AI agents, not people. Tab and agent views refer to the sidebar filters; right-click a tab to return to the horizontal layout.</comment>
-  </data>
-  <data name="SidebarIntroductionNewBadge" xml:space="preserve">
-    <value>[Ńéŵ !!!!]</value>
-    <comment>Short badge shown beside the sidebar introduction title to indicate the new sidebar.</comment>
-  </data>
-  <data name="HorizontalTabsIntroductionTitle" xml:space="preserve">
-    <value>[Ţŕý šṁåŕţéŕ ŵåýš ţö ṁåñåĝé ţåƀš !!!!!!!!!!]</value>
-    <comment>Title of the introduction tooltip shown in the horizontal tab layout. Invites the user to try the vertical tab layout for managing terminal tabs.</comment>
-  </data>
-  <data name="HorizontalTabsIntroductionDescription" xml:space="preserve">
-    <value>[Šŵïţçĥ ţö véŕţïçåŀ ţåƀš ţö šéé ýöûŕ åĝéñţ åçţïvïţý åţ å ĝŀåñçé. Ŕïĝĥţ-çŀïçķ å ţåƀ åñď çĥööšé {0}. !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!]</value>
-    <comment>Description of the introduction tooltip shown in the horizontal tab layout. Agent activity means the activity of AI agents, not people. Vertical tabs means the tab layout in the sidebar. {0} is the already-localized "Switch to sidebar" command label from the tab's right-click context menu (SwitchToVerticalTabsText); insert it unchanged and do not translate it here.</comment>
   </data>
   <data name="ProgramStatusCompleted" xml:space="preserve">
     <value>Ćőмρĺéťéđ !!!</value>

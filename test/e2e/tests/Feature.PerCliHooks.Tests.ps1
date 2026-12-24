@@ -1,6 +1,6 @@
 #Requires -Modules @{ ModuleName='Pester'; ModuleVersion='5.0.0' }
 # Release checklist §8 (C171) — per-CLI hook install. `wta hooks status --json` is the engine behind
-# the Settings/FRE hook UI; it enumerates every supported agent CLI (copilot/claude/gemini/codex)
+# the Settings hook UI; it enumerates every supported agent CLI (copilot/claude/gemini/codex)
 # and reports, per CLI, whether its wt-agent-hooks plugin is installed/enabled or WHY it can't be
 # (binary not on PATH, marketplace not registered, etc.). This asserts that per-CLI enumeration is
 # present and self-consistent, so the install UI can show each CLI's state or a clear reason.
@@ -13,7 +13,7 @@ BeforeDiscovery { $script:Ready = [bool]((Get-AppxPackage | Where-Object { $_.Na
 Describe 'Feature §8 per-CLI hook install/status' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'copilot'
             agentSessionManagementEnabled = $false
         }

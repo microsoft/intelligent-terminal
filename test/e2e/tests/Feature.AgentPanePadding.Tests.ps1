@@ -26,7 +26,7 @@ Describe 'Feature: agent pane padding' -Tag 'Feature' -Skip:(-not $script:Ready)
         $script:evidenceDir = Join-Path $artifactRoot 'agent-pane-padding'
         New-Item -ItemType Directory -Force -Path $script:evidenceDir | Out-Null
 
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:proposal-fixture'
             acpCustomCommand = $command
         }

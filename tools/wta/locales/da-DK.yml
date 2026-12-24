@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Logon blev ikke fuldført i tide. Prøv igen, når d
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Tænker..."
 # {Locked="Intelligent Terminal"} - product name, do not translate
-chat.welcome_title: "Velkommen til Intelligent Terminal!"
 chat.welcome_disclaimer: "Intelligent Terminal bruger AI."
 chat.plan_header: "Plan:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -142,9 +141,6 @@ agents.status.idle: "Inaktiv"
 agents.status.completed: "Fuldført"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "I brug"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. for at vise/skjule agentpanelet • Ctrl+Shift+/ for at vise/skjule agentsessionen)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

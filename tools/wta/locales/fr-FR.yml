@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "La connexion ne s'est pas terminée à temps. Réess
 # ── Vue de conversation (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Réflexion en cours…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Bienvenue dans Terminal Intelligent !"
 chat.welcome_disclaimer: "Terminal Intelligent utilise l'IA."
 chat.plan_header: "Plan :"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -143,7 +142,6 @@ agents.status.completed: "Terminé"
 agents.status.in_use: "En cours d’utilisation"
 
 # ── Indication de bienvenue de disposition (src/ui/layout.rs) ──────────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. pour afficher/masquer le volet de l'agent • Ctrl+Shift+/ pour afficher/masquer la session de l'agent)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

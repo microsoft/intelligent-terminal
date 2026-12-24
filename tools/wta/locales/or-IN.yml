@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "ସାଇନ୍ ଇନ୍ ସମୟରେ ସମ୍�
 # ── ଚାଟ୍ ଦୃଶ୍ୟ (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "ଚିନ୍ତା କରୁଛି…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "ଇଣ୍ଟେଲିଜେଣ୍ଟ ଟର୍ମିନାଲ କୁ ସ୍ୱାଗତ!"
 chat.welcome_disclaimer: "ଇଣ୍ଟେଲିଜେଣ୍ଟ ଟର୍ମିନାଲ AI ବ୍ୟବହାର କରେ।"
 chat.plan_header: "ଯୋଜନା:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -156,7 +155,6 @@ agents.status.completed: "ସମ୍ପୂର୍ଣ୍ଣ ହେଲା"
 agents.status.in_use: "ବ୍ୟବହାରରେ"
 
 # ── ଲେଆଉଟ୍ ସ୍ୱାଗତ ସଂକେତ (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. ଏଜେଣ୍ଟ ପେନ୍ ଦେଖାନ୍ତୁ/ଲୁଚାନ୍ତୁ • Ctrl+Shift+/ ଏଜେଣ୍ଟ ସେସନ୍ ଦେଖାନ୍ତୁ/ଲୁଚାନ୍ତୁ)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

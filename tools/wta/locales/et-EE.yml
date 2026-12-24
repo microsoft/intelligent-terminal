@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Sisselogimist ei lõpetatud õigel ajal. Proovige uu
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Mõtleb..."
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Tere tulemast Nutikas Terminali!"
 chat.welcome_disclaimer: "Nutikas Terminal kasutab AI-d."
 chat.plan_header: "Plaan:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -141,9 +140,6 @@ agents.status.idle: "Jõude"
 agents.status.completed: "Lõpetatud"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "Kasutusel"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. agendipaneeli kuvamiseks/peitmiseks • Ctrl+Shift+/ agendiseansi kuvamiseks/peitmiseks)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

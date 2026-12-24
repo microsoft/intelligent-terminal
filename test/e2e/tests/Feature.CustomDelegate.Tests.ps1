@@ -14,7 +14,7 @@ Describe 'Feature §6 custom delegate via accelerators (Alt+Shift+B / Alt+Shift+
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
         $script:marker = "CUSTOMDELEG$(Get-Random -Maximum 999999)"
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent              = 'copilot'
             delegateAgent         = 'custom:markerdelegate'
             delegateCustomCommand = "cmd /k echo $($script:marker)"
@@ -83,7 +83,7 @@ Describe 'Feature §6 custom delegate via accelerators (Alt+Shift+B / Alt+Shift+
 Describe 'Feature §6 custom delegate engine (wta delegate custom command)' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'copilot'; delegateAgent = 'copilot' }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = 'copilot'; delegateAgent = 'copilot' }
         # Launch a delegate with an explicit CUSTOM command line and return the NEW tab + its panes.
         $script:RunCustomDelegate = {
             param($Prompt, $CustomCmd, $Cwd)

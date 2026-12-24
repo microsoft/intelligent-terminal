@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "സൈൻ ഇൻ സമയത്തിനുള്�
 # ── ചാറ്റ് വ്യൂ (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "ചിന്തിക്കുന്നു…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "ഇന്റലിജന്റ് ടെർമിനൽ-ലേക്ക് സ്വാഗതം!"
 chat.welcome_disclaimer: "ഇന്റലിജന്റ് ടെർമിനൽ AI ഉപയോഗിക്കുന്നു."
 chat.plan_header: "പദ്ധതി:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -156,7 +155,6 @@ agents.status.completed: "പൂർത്തിയായി"
 agents.status.in_use: "ഉപയോഗത്തിലാണ്"
 
 # ── ലേഔട്ട് സ്വാഗത സൂചന (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. ഏജന്റ് പേന്‍ കാണിക്കുക/മറയ്ക്കുക • Ctrl+Shift+/ ഏജന്റ് സെഷന്‍ കാണിക്കുക/മറയ്ക്കുക)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

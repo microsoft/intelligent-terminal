@@ -1876,7 +1876,7 @@ fn install_for_gemini(_home: &Path) -> InstallOutcome {
     // `--consent --skip-settings`: defuse Gemini 0.41.2's interactive
     // security-consent and config-on-install prompts. Without them,
     // `gemini extensions install` blocks on stdin and a background
-    // install (e.g. from FRE or automatic reconciliation)
+    // install (e.g. from automatic reconciliation)
     // hangs the timeout. Verified by manual probe in #17.
     //
     // `GEMINI_CLI_TRUST_WORKSPACE=true`: Gemini 0.41.2 also gates

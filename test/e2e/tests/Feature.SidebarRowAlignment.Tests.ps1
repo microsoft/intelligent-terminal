@@ -51,7 +51,6 @@ Describe 'Feature: Sidebar row alignment' -Tag @('Feature', 'SidebarRowAlignment
             (Get-FileHash -LiteralPath $pair[0]).Hash | Should -Be $pair[1]
         }
         Get-WtSetting -App $script:target -Key tabLayout | Should -Be 'vertical'
-        Get-FreCompleted -App $script:target | Should -BeTrue
         $script:settingsHash = (Get-FileHash -LiteralPath $script:target.SettingsPath).Hash
         $script:stateHash = (Get-FileHash -LiteralPath $script:target.StatePath).Hash
         foreach ($path in @($script:target.SettingsPath, $script:target.StatePath)) {

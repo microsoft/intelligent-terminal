@@ -5,7 +5,6 @@
 #include "TerminalWindow.h"
 
 #include "AppLogic.h"
-#include "FreLayoutMetrics.h"
 
 #include <til/env.h>
 
@@ -441,14 +440,6 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
-    void TerminalWindow::WindowMoved()
-    {
-        if (_root)
-        {
-            _root->WindowMoved();
-        }
-    }
-
     // Method Description:
     // - Displays a dialog for errors found while loading or validating the
     //   settings. Uses the resources under the provided  title and content keys
@@ -632,9 +623,7 @@ namespace winrt::TerminalApp::implementation
     // - a point containing the requested dimensions in pixels.
     winrt::Windows::Foundation::Size TerminalWindow::GetLaunchDimensions(uint32_t dpi)
     {
-        _shouldConstrainFreLaunchToWorkArea = false;
         winrt::Windows::Foundation::Size proposedSize{};
-        bool hasPersistedSize{ false };
 
         // In focus mode, we don't want to include our own tab row in the size
         // of the window that we hand back. So we account for passing
@@ -659,7 +648,6 @@ namespace winrt::TerminalApp::implementation
 
             if (layout.InitialSize())
             {
-                hasPersistedSize = true;
                 proposedSize = layout.InitialSize().Value();
                 // The size is saved as a non-scaled real pixel size,
                 // so we need to scale it appropriately.
@@ -709,24 +697,6 @@ namespace winrt::TerminalApp::implementation
                                                               commandlineSize.height);
         }
 
-        const bool freRequired = IsFreRequired();
-        const bool isDefaultLaunchMode = GetLaunchMode() == LaunchMode::DefaultMode;
-        if (ShouldUseFreDefaultWindowSize(freRequired,
-                                          hasExplicitSize,
-                                          hasPersistedSize,
-                                          hasStartupKeptSize,
-                                          hasContentBounds,
-                                          isDefaultLaunchMode))
-        {
-            _shouldConstrainFreLaunchToWorkArea = true;
-            const auto includeHostedTitlebar = _settings.GlobalSettings().ShowTabsInTitlebar() && !focusMode;
-            const auto freSize = ResolveFreDefaultWindowSize(scale, includeHostedTitlebar);
-            return {
-                static_cast<float>(freSize.width),
-                static_cast<float>(freSize.height),
-            };
-        }
-
         // GH#2061 - If the global setting "Always show tab bar" is
         // set or if "Show tabs in title bar" is set, then we'll need to add
         // the height of the tab bar here.
@@ -761,11 +731,6 @@ namespace winrt::TerminalApp::implementation
         }
 
         return proposedSize;
-    }
-
-    bool TerminalWindow::IsFreRequired() const noexcept
-    {
-        return !ApplicationState::SharedInstance().AgentFreCompleted();
     }
 
     // Method Description:

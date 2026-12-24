@@ -42,7 +42,7 @@ Describe 'Feature: on-demand Autofix command resolution' -Tag 'Feature' `
         $fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpInteractionAgent.ps1')).Path
         $invocation = "& '$($fixture.Replace("'", "''"))' -LogPath '$($requestLog.Replace("'", "''"))' -ResolverFixturePath '$($config.Replace("'", "''"))'"
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($invocation))
-        $script:app = Start-Terminal -Package $package -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package $package -Settings @{
             acpAgent = 'custom:autofix-command-resolution-fixture'
             acpCustomCommand = "pwsh -NoProfile -EncodedCommand $encoded"
             acpModel = ''

@@ -134,7 +134,6 @@ mod tests {
     fn queued_app(paused: bool) -> (App, mpsc::UnboundedReceiver<PromptSubmission>) {
         let mut app = crate::app::tests::test_app();
         app.state = ConnectionState::Connected;
-        app.show_welcome_hint = false;
         let rx = app.test_prompt_rx.take().unwrap();
         app.current_tab_mut().config_pending_id = Some("hold".into());
         for text in ["first waiting", "last waiting"] {
@@ -213,7 +212,6 @@ mod tests {
         rust_i18n::set_locale("en-US");
         let mut app = crate::app::tests::test_app();
         app.state = ConnectionState::Connected;
-        app.show_welcome_hint = false;
         app.current_tab_mut().session_id = Some(DEFAULT_TAB_ID.into());
         app.session_to_tab
             .insert(DEFAULT_TAB_ID.into(), DEFAULT_TAB_ID.into());

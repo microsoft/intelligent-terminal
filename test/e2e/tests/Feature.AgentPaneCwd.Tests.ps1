@@ -29,7 +29,7 @@ Describe 'Feature: agent pane working directory' -Tag 'Feature' -Skip:(-not $scr
         $command = "pwsh -NoProfile -File $script:fixture -LogPath $script:requestLog"
         $package = Get-ItTestPackage
         $script:app = $null
-        $script:app = Start-Terminal -Package $package -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package $package -Settings @{
             acpAgent = 'custom:cwd-fixture'
             acpCustomCommand = $command
             acpModel = ''

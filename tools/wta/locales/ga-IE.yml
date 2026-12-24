@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Níor críochnaíodh an síniú isteach in am. Bain 
 # ── Amharc comhrá (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Ag smaoineamh…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Fáilte go Teirminéal Cliste!"
 chat.welcome_disclaimer: "Úsáideann Teirminéal Cliste AI."
 chat.plan_header: "Plean:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -143,7 +142,6 @@ agents.status.completed: "Críochnaithe"
 agents.status.in_use: "In úsáid"
 
 # ── Leid fáilte leagan amach (src/ui/layout.rs) ──────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. chun pána gníomhaire a thaispeáint/a cheilt • Ctrl+Shift+/ chun seisiún gníomhaire a thaispeáint/a cheilt)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

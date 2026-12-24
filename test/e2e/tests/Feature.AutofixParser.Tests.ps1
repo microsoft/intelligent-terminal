@@ -38,7 +38,7 @@ BeforeAll {
 Describe 'Feature: PowerShell parser errors trigger Autofix end-to-end' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent      = 'copilot'
             autoFixEnabled = $true
         }
@@ -107,7 +107,7 @@ Describe 'Feature: PowerShell parser errors trigger Autofix end-to-end' -Tag 'Fe
 Describe 'Feature: successful PowerShell completion does not trigger Autofix' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent      = 'copilot'
             autoFixEnabled = $true
         }

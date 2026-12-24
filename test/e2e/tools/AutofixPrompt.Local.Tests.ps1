@@ -24,7 +24,7 @@ Describe 'Local: Autofix prompt decisions' -Tag 'LocalModel' {
         @{
             package = $target.Package; sha256 = $env:ITE2E_EXPECTED_WTA_SHA256
         } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $script:root 'package.json')
-        $script:app = Start-Terminal -Package Dev -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package Dev -Settings @{
             acpAgent = 'copilot'
             acpModel = $(if ($env:ITE2E_AUTOFIX_MODEL) { $env:ITE2E_AUTOFIX_MODEL } else { '' })
             autoErrorDetectionEnabled = $true

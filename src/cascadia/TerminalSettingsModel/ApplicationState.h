@@ -46,14 +46,10 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
     X(FileSource::Local, std::unordered_set<hstring>, DismissedBadges, "dismissedBadges")                                                                                 \
     X(FileSource::Local, Windows::Foundation::Collections::IMap<hstring COMMA Model::WindowLayout>, PersistedWorkspaces, "persistedWorkspaces")                           \
     X(FileSource::Shared, bool, SSHFolderGenerated, "sshFolderGenerated", false)                                                                                          \
-    X(FileSource::Shared, bool, AgentFreCompleted, "agentFreCompleted", false)                                                                                            \
-    X(FileSource::Shared, bool, AgentWelcomeShown, "agentWelcomeShown", false)                                                                                            \
     X(FileSource::Shared, bool, SidebarLayoutMigrationCompleted, "sidebarLayoutMigrationCompleted", false)                                                                \
-    X(FileSource::Shared, bool, SidebarIntroductionShown, "sidebarIntroductionShown", false)                                                                              \
     X(FileSource::Shared, winrt::guid, FeatureRolloutId, "featureRolloutId")                                                                                              \
     X(FileSource::Shared, uint32_t, SidebarRolloutVersion, "sidebarRolloutVersion", 0)                                                                                    \
     X(FileSource::Shared, winrt::hstring, SidebarRolloutAssignment, "sidebarRolloutAssignment")                                                                           \
-    X(FileSource::Shared, bool, AgentProfilesIntroductionShown, "agentProfilesIntroductionShown", false)                                                                  \
     X(FileSource::Shared, bool, SidebarRecentSessionsExpanded, "sidebarRecentSessionsExpanded", false)
 
     struct WindowLayout : WindowLayoutT<WindowLayout>
@@ -97,11 +93,6 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         Model::WindowLayout TakeWorkspace(const hstring& name);
         Windows::Foundation::Collections::IMapView<hstring, Model::WindowLayout> AllPersistedWorkspaces();
 
-        uint64_t TryBeginSidebarIntroduction();
-        void EndSidebarIntroduction(uint64_t claim, bool shown);
-        uint64_t TryBeginAgentProfilesIntroduction();
-        void EndAgentProfilesIntroduction(uint64_t claim, bool dismissed);
-
         // Hold this lock across reading settings, migration, and recording completion.
         wil::unique_handle LockSidebarState(bool wait = true) const;
         void RefreshSidebarState() const;
@@ -133,20 +124,11 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         std::filesystem::path _sharedPath;
         std::filesystem::path _elevatedPath;
         til::throttled_func<> _throttler;
-        mutable std::mutex _sidebarIntroductionMutex;
-        wil::unique_handle _sidebarIntroductionLock;
-        uint64_t _sidebarIntroductionClaim{ 0 };
-        bool _sidebarIntroductionPresented{ false };
-        wil::unique_handle _agentProfilesIntroductionLock;
-        uint64_t _agentProfilesIntroductionClaim{ 0 };
-        bool _agentProfilesIntroductionDismissed{ false };
 
         void _write() noexcept;
         void _read() const noexcept;
         Json::Value _readSharedJson() const;
         bool _hasValidSidebarRollout() const noexcept;
-        wil::unique_handle _lockSidebarFile(std::wstring_view suffix, bool wait) const;
-        void _persistSidebarFlag(std::string_view key) const;
         static void _preserveSidebarFlags(Json::Value& root, const Json::Value& previous, std::optional<bool> expanded);
 
         Json::Value _toJsonWithBlob(Json::Value& root, FileSource parseSource) const noexcept;

@@ -21,7 +21,7 @@ Describe 'Feature: agent model switching lifecycle' -Tag 'Feature' -Skip:(-not $
     BeforeEach {
         $script:requestLog = Join-Path $env:TEMP "ite2e-model-switch-$([guid]::NewGuid().ToString('N')).log"
         $command = "pwsh -NoProfile -File $script:fixture -LogPath $script:requestLog"
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:model-switch-fixture'
             acpCustomCommand = $command
             acpModel = ''

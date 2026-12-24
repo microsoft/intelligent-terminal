@@ -35,7 +35,7 @@ BeforeDiscovery {
 Describe 'Feature §4 non-ASCII session working directories' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true
+        $script:app = Start-Terminal -Package (Get-ItTestPackage)
 
         # One disposable root per run so a failed case never leaks into the next one.
         $script:root = Join-Path ([System.IO.Path]::GetTempPath()) ("ite2e-cwd-{0}" -f [guid]::NewGuid().ToString('N'))

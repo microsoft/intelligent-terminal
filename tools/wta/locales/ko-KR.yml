@@ -53,7 +53,6 @@ auth.failure_wait_timeout: "로그인이 시간 내에 완료되지 않았습니
 
 # ── 채팅 보기 (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "생각 중…"
-chat.welcome_title: "지능형 터미널에 오신 것을 환영합니다!"
 chat.welcome_disclaimer: "지능형 터미널은 AI를 사용합니다."
 chat.plan_header: "계획:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -139,7 +138,6 @@ agents.status.completed: "완료"
 agents.status.in_use: "사용 중"
 
 # ── 레이아웃 환영 힌트 (src/ui/layout.rs) ──────────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. 에이전트 창 표시/숨기기 • Ctrl+Shift+/ 에이전트 세션 표시/숨기기)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

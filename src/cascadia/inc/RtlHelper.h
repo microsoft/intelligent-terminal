@@ -13,10 +13,10 @@
 //      code changes.
 //   2. Tests don't have to hardcode "what counts as RTL" — there is
 //      no list to drift out of sync.
-//   3. The FRE and the `wta` TUI agree on classification because both
+//   3. Terminal and the `wta` TUI agree on classification because both
 //      stacks call the same Win32 API.
 //
-// Small pure helper shared between FRE wiring (`FreOverlay`) and the
+// Small pure helper shared between TerminalPage and the
 // unit tests in `ut_app`. Header-only so neither has to take a
 // dependency on a separate translation unit. No WinRT activation
 // required — we go straight to the Win32 layer.

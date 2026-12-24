@@ -423,17 +423,6 @@
                                   PreviewKeyDown="_KeyDownHandler"
                                   Visibility="Collapsed" />
 
-        <!--  First-run experience overlay. Covers the terminal content area
-              until the user clicks Next. Lazy-loaded to avoid startup cost.  -->
-        <local:FreOverlay x:Name="FreOverlayElement"
-                          Grid.Row="0"
-                          Grid.RowSpan="4"
-                          Grid.ColumnSpan="2"
-                          HorizontalAlignment="Stretch"
-                          VerticalAlignment="Stretch"
-                          x:Load="False"
-                          Visibility="Collapsed" />
-
         <!--
             A TeachingTip with IsLightDismissEnabled="True" will immediately
             dismiss itself if the window is unfocused (In Xaml Islands). This is
@@ -444,45 +433,6 @@
                          x:Load="False"
                          IsLightDismissEnabled="True"
                          Subtitle="{x:Bind WindowProperties.WindowNameForDisplay, Mode=OneWay}" />
-
-        <mux:TeachingTip x:Name="SidebarIntroductionTip"
-                         AutomationProperties.AutomationId="SidebarIntroductionTip"
-                         Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}"
-                         x:Load="False"
-                         CloseButtonClick="_OnSidebarIntroductionCloseButtonClick"
-                         Closed="_OnSidebarIntroductionClosed"
-                         IsLightDismissEnabled="False"
-                         PreferredPlacement="Right">
-            <mux:TeachingTip.Content>
-                <StackPanel Width="290"
-                            Margin="0,-6,0,0">
-                    <StackPanel Orientation="Horizontal"
-                                Spacing="8">
-                        <TextBlock x:Name="SidebarIntroductionTitleText"
-                                   FontSize="14"
-                                   FontWeight="SemiBold"
-                                   MaxWidth="185"
-                                   TextWrapping="Wrap" />
-                        <Border x:Name="SidebarIntroductionNewBadgeContainer"
-                                MinHeight="18"
-                                MaxWidth="56"
-                                Padding="6,0"
-                                Background="#60CDFF"
-                                CornerRadius="9"
-                                VerticalAlignment="Center">
-                            <TextBlock x:Name="SidebarIntroductionNewBadge"
-                                       FontSize="12"
-                                       Foreground="#000000"
-                                       TextWrapping="Wrap"
-                                       VerticalAlignment="Center" />
-                        </Border>
-                    </StackPanel>
-                    <TextBlock x:Name="SidebarIntroductionDescriptionText"
-                               FontSize="14"
-                               TextWrapping="Wrap" />
-                </StackPanel>
-            </mux:TeachingTip.Content>
-        </mux:TeachingTip>
 
         <mux:TeachingTip x:Name="WindowRenamer"
                          x:Uid="WindowRenamer"

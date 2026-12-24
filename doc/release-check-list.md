@@ -49,35 +49,42 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 - [ ] `C504` `[new]` `[E2E]` **Agent profiles default to home and migrate empty startup folders only once:** A generated custom profile starts in `%USERPROFILE%`; upgrade migrates empty startup folders and persists completion together, while a later deliberate empty value survives reload. _(E2E: `Feature.AgentProfileResume`.)_
 - [ ] `C505` `[new]` `[E2E]` **Agent profile icon edits update live tabs and recent sessions without changing identity:** Built-in and custom profiles retain their provider/GUID relationship through renaming, and both rendered rows follow profile artwork changes. _(E2E: `Feature.AgentProfileResume`; owned-window pixel assertions.)_
 
-## 0. First-run experience (FRE)
+## 0. Direct startup and tab layout
 
-**Feature definition:** FRE guides first-time users through agent selection, automatic approval, pane position, automatic error detection, automatic error suggestion, startup restoration, and session-management hook setup. Display preferences remain available in normal Settings.
+### Clean installation and upgrades
 
-- [ ] `C007` `[E2E]` **FRE opens correctly:** A clean user profile launches the FRE instead of skipping directly to the terminal. The Sidebar/session illustration and its caption precede the Autofix/error-detection illustration; RTL mirrors their positions and images retain their aspect ratios.
-- [ ] `C347` `[new]` `[UT~]` `[MANUAL]` **FRE screenshot theme follows the application:** Light, Dark and Use Windows theme select the corresponding illustrations, including while FRE is open. The wizard's existing background, text and control colors stay unchanged. _(UT: `FreIllustrationsFollowThemeWithoutChangingChrome`; inspect original rendered images.)_
-- [ ] `C008` `[E2E]` **FRE can be completed:** The user can go through every page, save settings, and enter the main terminal window.
-- [ ] `C009` `[E2E]` **FRE can be skipped or closed safely:** Skipping/closing does not crash and leaves settings in a valid state.
-- [ ] `C010` `[E2E]` **FRE privacy / help links work:** Links open the browser and do not block completion.
-- [ ] `C011` `[E2E]` **FRE save progress works:** The progress UI appears while setup/install work is running and returns to a usable state.
-- [x] `C012` `[UT✓]` `[E2E]` **FRE error messages are actionable:** Install/auth/setup failures show a useful message instead of a silent failure or raw OS error. _(UT: `classify_connection_closed_is_actionable` + `classify_connection_failed_is_critical` classify agent connection failures into actionable/critical categories that drive the user-facing message rather than a raw error; `auth_error_routes_to_signin_not_connection_lost` routes auth failures to a sign-in prompt.)_
-- [ ] `C214` `[new]` `[UT~]` `[E2E]` **FRE execution-policy remediation is correct:** FRE automatically changes a genuinely blocking CurrentUser PowerShell execution policy to `RemoteSigned`, verifies the result, and continues setup; an unknown/unreadable policy without a confirmed block remains non-blocking. _(#336/#338/#309; UT: execution-policy gate and remediation helpers.)_
-- [ ] `C013` `[UT~]` `[E2E]` **FRE respects policy locks:** If agent, autofix, or session-management policy is locked, affected controls are disabled and explain why. _(UT: `IsAgentPolicyLocked`, Effective* gates.)_
-- [ ] `C014` `[UT~]` `[MANUAL]` **FRE RTL/localized layout is usable:** Layout mirrors correctly for RTL locales and text is not clipped in localized builds. _(UT: `IsRtlLocale`.)_
-- [ ] `C307` `[new]` `[UT✓]` `[E2E]` **FRE configures automatic approval:** The first-run settings page reuses the Settings title, description, setting key, provider/policy availability, and Off default. Unsupported or policy-blocked states are hidden and persist Off. _(UT: shared SettingsModel availability and source reuse checks; E2E: `Feature.FreAgentSetup` / `Feature.AgentPolicy`.)_
-- [ ] `C308` `[new]` `[UT✓]` `[E2E]` **FRE hides unsupported automatic approval:** Selecting OpenCode in first-run setup hides the disabled control and persists `agentPane.yoloMode=false`. _(UT: shared provider availability; E2E: `Feature.FreAgentSetup`.)_
-- [ ] `C309` `[new]` `[UT✓]` `[E2E]` **FRE hides policy-blocked automatic approval:** `AllowAutomaticApproval=0` hides the disabled first-run control and startup normalization clears the stored preference. _(UT: policy availability/normalization; E2E: `Feature.AgentPolicy`.)_
+- [ ] `C007` `[MANUAL]` **Clean launch:** With no settings or state file the default shell accepts input without clicking through setup.
+- [ ] `C347` `[MANUAL]` **Initial theme:** The first window uses the configured theme without showing promotional artwork.
+- [ ] `C008` `[MANUAL]` **Initial command:** An explicit launch command starts exactly once, with its requested working directory.
+- [ ] `C009` `[MANUAL]` **Close during startup:** Immediate close does not leave a setup process or corrupt configuration.
+- [ ] `C010` `[MANUAL]` **Manual help:** Shell integration error guidance is still available from Settings.
+- [ ] `C011` `[MANUAL]` **Interactive shell during maintenance:** An enabled hook check never gates the first command.
+- [ ] `C012` `[MANUAL]` **Missing dependencies:** The shell works without an agent CLI. An explicit agent request shows actionable setup errors.
+- [ ] `C214` `[MANUAL]` **Execution policy stays unchanged:** Starting Terminal does not modify PowerShell execution policy.
+- [ ] `C013` `[MANUAL]` **Policy on clean launch:** Organization policy applies before the first agent request.
+- [ ] `C014` `[MANUAL]` **First window in RTL locales:** Tab chrome and the terminal appear in the expected orientation without an intervening screen.
+- [ ] `C307` `[MANUAL]` **Automatic approval stays opt-in:** Initial launch does not enable automatic approval.
+- [ ] `C308` `[MANUAL]` **Unsupported approval preference:** An unsupported provider cannot acquire automatic approval at startup.
+- [ ] `C309` `[MANUAL]` **Policy-blocked approval preference:** A policy-blocked saved preference is not silently re-enabled.
+- [ ] `C507` `[MANUAL]` **Default startup preference:** A clean launch uses the settings model's default startup behavior.
+- [ ] `C508` `[MANUAL]` **Explicit startup preference:** A saved launch preference is honored on upgrade.
+- [ ] `C509` `[MANUAL]` **Changed startup preference:** Changing the startup option in Settings takes effect after restart.
+- [ ] `C510` `[MANUAL]` **Existing installs:** Old setup state does not cause another preference write or change the startup action.
+- [ ] `C345` `[MANUAL]` **Display configuration:** Tab layout, Markdown and token usage remain configurable in Settings.
+- [ ] `C346` `[MANUAL]` **Display preferences:** A restart preserves the user's display choices following any one-time layout migration.
+- [ ] `C348` `[MANUAL]` **Agent retry isolation:** Retrying a failed agent setup does not change saved display preferences.
+- [ ] `C399` `[MANUAL]` **Sidebar startup:** After migration the sidebar never covers the first shell with a tip.
+- [ ] `C402` `[MANUAL]` **Rail visibility:** Expanding a collapsed rail does not present a delayed introductory popup.
+- [ ] `C403` `[MANUAL]` **Multiple windows:** Each window goes directly to its requested shell without a shared welcome step.
+- [ ] `C028` `[MANUAL]` **Session management controls:** Session configuration is available in Settings without requiring any first-launch action.
+- [ ] `C145` `[MANUAL]` **Custom agent configuration:** Opening the first shell does not rewrite or replace a custom agent selection.
+- [ ] `C169` `[MANUAL]` **First hook check:** Hook maintenance follows the effective Sessions setting and respects disabled plugins.
+- [ ] `C196` `[MANUAL]` **Keyboard-only launch:** Typing immediately after the shell starts goes to the terminal, not an overlay.
+- [ ] `C199` `[MANUAL]` **Initial accessibility focus:** Narrator reaches the active terminal without a welcome announcement.
 
-### FRE display preferences
+### Layout and navigation
 
-- [ ] `C507` `[new]` `[E2E]` **Fresh FRE defaults to restoring window layout and content:** With no saved startup preference, the accessible first-run selector is the final setup choice, inline beside its copy (mirrored in RTL), and selects Restore window layout and content; Save persists the choice through restart. _(E2E: `Feature.FreFlow`, `FreStartup` / `FreStartupLayout`; custom mock agent, hook settings disabled and saved layouts cleared.)_
-- [ ] `C508` `[new]` `[E2E]` **FRE preserves every saved startup choice:** Each explicit startup preference is selected unchanged and survives Save and restart. _(E2E: `Feature.FreFlow`, `FreStartup`.)_
-- [ ] `C509` `[new]` `[E2E]` **FRE saves a changed startup choice and reopens it:** Selecting another native dropdown option changes the offered default; Save persists it and reopening first-run setup restores the chosen selection. _(E2E: `Feature.FreFlow`, `FreStartup`.)_
-- [ ] `C510` `[new]` `[E2E]` **Completed FRE never introduces or rewrites startup preferences:** Existing completed installations retain absent or explicit startup preferences across launches without showing FRE. _(E2E: `Feature.FreFlow`, `FreStartup`.)_
-
-- [ ] `C345` `[new]` `[E2E]` **FRE omits advanced display choices:** Tab Mode, Markdown formatting, and token usage/cost rows are absent, including accessibility stops. Retained controls remain named, visible, and keyboard-reachable in LTR and RTL. Closing without Save leaves settings unchanged. _(E2E: `Feature.FreFlow`.)_
-- [ ] `C346` `[new]` `[E2E]` **FRE preserves display preferences on Save and restart:** Explicit Horizontal/Sidebar and Markdown/usage values survive completion and restart. Absent keys remain absent with Sidebar, Markdown on, and usage on model defaults. _(E2E: `Feature.FreFlow`.)_
-- [ ] `C348` `[new]` `[E2E]` **FRE preserves display preferences through setup retry:** Failed setup leaves FRE incomplete; successful retry completes with an active terminal without changing existing display preferences. _(E2E: `Feature.FreFlow`, Dev-only fault marker.)_
-- [ ] `C357` `[new]` `[E2E]` **Settings retains the localized Tab Mode control:** Appearance still exposes Tab Mode after its removal from FRE. _(E2E: `Feature.SettingsUi`; locale parity: `TabModeCopy.Unit`.)_
+- [ ] `C357` `[new]` `[E2E]` **Settings retains the localized Tab Mode control:** Appearance still exposes Tab Mode. _(E2E: `Feature.SettingsUi`; locale parity: `TabModeCopy.Unit`.)_
 - [ ] `C356` `[new]` `[UT~]` `[MANUAL]` **Sidebar titlebar whitespace moves the window:** With tabs in the titlebar, the empty space between the sidebar toggle and new-tab controls supports native window dragging and double-click maximize/restore. Buttons stay clickable after sidebar resizing, collapse/expand, DPI changes, and layout switches; Horizontal mode keeps its existing tab and window dragging behavior. _(UT: `VerticalTitlebarDragAreaExcludesControls`.)_
 - [ ] `C364` `[new]` `[E2E]` **Sidebar tabs keyboard navigation stays in the list:** With or without a search filter, Tab and Up/Down move focus among visible tab rows without focusing a terminal; bare Enter activates the focused tab and enters its terminal, while Ctrl+Enter does not. Pointer selection remains available. _(#1045; UT: `VerticalTabKeyboardFocusPreservesSelection`; E2E: `Feature.SidebarTabKeyboard`.)_
 - [ ] `C449` `[new]` `[E2E]` **Sidebar New Tab shortcut works from empty list focus:** Clicking blank Sidebar list space and pressing Ctrl+Shift+T creates exactly one tab, including repeated use and zero-result search without changing the query. Tab-row and terminal focus retain the same shortcut behavior, while Ctrl+A/Delete still edit Sidebar search text without creating a tab. _(E2E: `Feature.SidebarTabKeyboard`.)_
@@ -110,14 +117,11 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 - [ ] `C396` `[new]` `[E2E]` **Combined sidebar mixed rows share one scroll viewport:** One virtualized surface scrolls live agents out of view and reaches Recent Sessions; a visible non-resizable section separator remains, with no splitter or independent history viewport. Returning to the top restores live rows. _(E2E: `Feature.CombinedAgentsSidebar`.)_
 - [ ] `C397` `[new]` `[E2E]` **Recent Sessions collapses without hiding live agents:** With an empty query, recent agent sessions can collapse and reopen, preserving live rows, session identity and the in-control choice across scope changes. Nonempty search forces expansion instead. _(E2E: `Feature.CombinedAgentsSidebar`.)_
 - [ ] `C398` `[new]` `[E2E]` **Sidebar upgrade migrates Horizontal only once:** In the Sidebar rollout group, an existing Horizontal preference migrates to persisted Sidebar and records completion; a later explicit Horizontal choice survives restart and does not show a Sidebar tip. Stable installation bucketing assigns approximately 80% Sidebar / 20% Horizontal, including users with completed legacy migration; both groups preserve later user choices and report fixed assignment separately from actual layout. _(E2E: `Feature.SidebarUpgrade`; both-group persistence and distribution UT: `SidebarRolloutMigratesBothGroupsAfterLegacyMigration`, `SidebarRolloutBucketsAreStableAndEightyTwenty`, `SidebarRolloutAssignmentPersistsAcrossInstances`.)_
-- [ ] `C399` `[new]` `[E2E]` **Sidebar introduction is independent of completed migration:** A completed migration does not suppress a pending introduction. The Sidebar introduction remains pending until the user dismisses it; neither restart nor switching to Horizontal repeats it after dismissal. _(E2E: `Feature.SidebarUpgrade`.)_
-- [ ] `C461` `[new]` `[E2E]` **Introduction survives window movement, maximize and restore until dismissed (vertical):** With vertical tabs, the rendered first-run introduction remains visible or reappears after resizing, moving, maximizing and restoring the window without marking it seen; only the close button completes it. _(E2E: `Feature.SidebarUpgrade`; horizontal coverage is tracked separately by C462.)_
-- [ ] `C462` `[new]` `[E2E]` **Introduction survives window movement, maximize and restore until dismissed (horizontal):** With horizontal tabs, the rendered first-run introduction remains visible or reappears after resizing, moving, maximizing and restoring the window without marking it seen; only the close button completes it. _(E2E: `Feature.SidebarUpgrade`; vertical coverage is tracked separately by C461.)_
-- [ ] `C455` `[new]` `[E2E]` **Horizontal rollout introduces vertical tabs only once:** New and completed Horizontal rollouts show the horizontal-specific introduction without changing layout, including titlebar and separate-row tabs. The localized description inserts the actual tab context-menu label for switching to the sidebar. User dismissal consumes the same durable flag as the Sidebar introduction; restart and switching to Vertical do not show either version again. _(E2E: `Feature.SidebarUpgrade`.)_
+- [ ] `C461` `[E2E]` **New windows open directly into a shell (vertical):** A vertical window executes its startup command without setup UI or a hidden assistant.
+- [ ] `C462` `[E2E]` **New windows open directly into a shell (horizontal):** A horizontal window executes its startup command without setup UI or a hidden assistant.
+- [ ] `C455` `[E2E]` **Horizontal rollout preserves the selected layout:** Both new and completed horizontal cohorts retain their layout and can switch to the sidebar.
 - [ ] `C400` `[new]` `[E2E]` **Sidebar migration persistence failure warns and retries without false completion:** A test-owned read-sharing lock on state.json denies the real completion write while leaving reads possible. A visible write warning accompanies Horizontal memory/disk rollback and an incomplete flag; releasing the lock allows one durable migration, and a later manual Horizontal survives restart. _(E2E: `Feature.SidebarUpgrade`; no ACL or registry changes.)_
-- [ ] `C401` `[new]` `[E2E]` **Absent Sidebar upgrade flags migrate once without bypassing fresh FRE:** An absent layout and absent upgrade flags acquire the Sidebar default and durable migration while the real FRE remains visible; neither first launch nor relaunch consumes the introduction behind FRE. _(E2E: `Feature.SidebarUpgrade`.)_
-- [ ] `C402` `[new]` `[E2E]` **Collapsed Sidebar defers its pending introduction until visible:** A real palette action collapses the Sidebar while the palette gates presentation; the pending introduction remains unconsumed during collapsed observation and appears only after actual expansion. _(E2E: `Feature.SidebarUpgrade`.)_
-- [ ] `C403` `[new]` `[E2E]` **Owned windows share the durable Sidebar introduction without duplicates:** After the original window dismisses the Horizontal introduction, moving a tab to a new window preserves the exact shell identity. Neither owned window repeats the introduction after switching to Sidebar. _(E2E: `Feature.SidebarUpgrade`; post-dismissal storage-loss race is covered by authored native tests, not this live case.)_
+- [ ] `C401` `[E2E]` **Absent Sidebar upgrade flags migrate once and open the shell:** The layout migration persists across restarts without blocking the initial shell.
 - [ ] `C404` `[new]` `[E2E]` **Recent Sessions native expansion events match Content view:** The real Button peer exposes ExpandCollapse, emits one event per actual transition without idempotent duplicates, removes recent rows from Content view on collapse, and realizes readable/provider-semantic rows on expansion. _(E2E: `Feature.CombinedAgentsSidebar`.)_
 - [ ] `C405` `[new]` `[E2E]` **Collapsing focused Recent Sessions preserves the active shell:** Native collapse while a different historical row retains actual keyboard focus moves focus to the visible heading without activation, preserving active shell, tabs, session snapshot and shared query. Expansion restores the row without activation. _(E2E: `Feature.CombinedAgentsSidebar`.)_
 - [ ] `C406` `[new]` `[E2E]` **Agents live tab mutations reconcile rows without refreshing history:** Real tab append, OSC title replacement and pane removal update the Agents projection with exact shell/tab/process identity and unchanged historical snapshot/query. Existing selected shell survives removal. _(E2E: `Feature.CombinedAgentsSidebar`.)_
@@ -152,15 +156,15 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 - [ ] `C379` `[new]` `[E2E]` **Sidebar splits use the source profile across filters search and layouts:** Ordinary splitting retains the source profile across both filters, empty/nonempty search, and both tab layouts. Provider metadata does not select another agent or default profile. _(#1099; E2E: `Feature.AgentsModeActions`.)_
 - [ ] `C380` `[new]` `[E2E]` **Assistant panes remain fixed during ordinary split actions:** Splitting a normal terminal preserves its assistant pane, helper session identity, and agent conversation; invoking split while the assistant is focused does not split that pane. _(#1099; E2E: `Feature.AgentsModeActions`.)_
 
-### FRE agent selection
+### Settings: agent selection
 
-- [ ] `C015` `[UT✓]` `[E2E]` **Copilot without install:** Copilot remains an available/default FRE choice, FRE completes without installing it, and the Agent pane offers bounded install plus manual Recheck. _(UT: `host_agent_probe_keeps_strict_agents_and_adds_fre_availability` preserves strict launch readiness while exposing FRE availability; `diagnostic_setup_options_route_auth_by_agent` covers Install + Recheck. A real uninstalled Copilot install remains MANUAL.)_
+- [ ] `C015` `[E2E]` **Copilot without install:** Opening a shell never installs Copilot. If it is missing, the agent pane offers Install and manual Recheck.
 - [ ] `C016` `[UT~]` `[E2E]` **Copilot preinstalled:** Copilot appears as installed; saving does not reinstall unnecessarily; opening the agent pane uses Copilot successfully.
 - [ ] `C017` `[UT~]` `[E2E]` **Non-Copilot agents appear when installed:** Claude/Codex/Gemini appear as selectable only when installed; selecting one saves correctly and can connect in agent-pane mode; Node/npx requirement guidance appears when relevant.
 - [ ] `C018` `[UT~]` `[E2E]` **Unavailable non-Copilot agents:** Claude/Codex/Gemini that are not installed do not appear as broken selectable options.
-- [ ] `C019` `[UT✓]` `[E2E]` **Agent selection persists:** The selected agent remains selected after FRE completion and app restart. _(UT: `BuiltInAcpAgentRoundtrips`.)_
+- [ ] `C019` `[UT✓]` `[E2E]` **Agent selection persists:** The selected agent remains selected after saving and restarting. _(UT: `BuiltInAcpAgentRoundtrips`.)_
 
-### FRE automatic error settings
+### Settings: automatic error settings
 
 - [ ] `C020` `[UT✓]` `[E2E]` **Automatic error detection off:** Turning detection off disables error-event monitoring behavior and disables dependent suggestion UI. _(UT: `EffectiveAutoFixEnabled` + autofix reducer gate.)_
 - [ ] `C021` `[UT✓]` `[E2E]` **Automatic error detection on:** Turning detection on enables shell failure detection when shell integration is available.
@@ -169,15 +173,14 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 - [ ] `C024` `[UT✓]` `[E2E]` **Detection/suggestion dependency:** Suggestion cannot be enabled when detection is off; the UI state is visually clear. _(UT: `EffectiveAutoFixFalseWhenDetectionOff`.)_
 - [ ] `C025` `[UT✓]` `[E2E]` **Settings persist:** Detection and suggestion choices persist after restart. _(UT: `AutoErrorSettingsRoundtrip`.)_
 
-### FRE session management
+### Settings: session management
 
 - [ ] `C026` `[UT~]` `[E2E]` **Session management off:** Turning it off does not install hooks and session UI remains stable.
 - [ ] `C027` `[E2E]` **Session management on:** Turning it on installs or updates agent hooks where supported.
-- [ ] `C028` `[E2E]` **Session hook hints:** Informational hint rows appear only when the owning toggle is on.
-- [x] `C029` `[UT✓]` `[E2E]` **Hook install failure:** Missing CLI, disabled plugin, or partial install states show a useful message and do not block FRE completion. _(E2E: `Feature.PerCliHooks` asserts `wta hooks status --json` enumerates each CLI's install state or a clear reason it can't (missing binary / unregistered marketplace); UT: `agent_hooks_installer` disabled-plugin parsers (`copilot_config_lookup_handles_disabled_plugin`, `claude_plugin_list_json_parser_reports_disabled`, etc.). FRE completion is independently covered by Feature.FreHooks.)_
+- [x] `C029` `[UT✓]` `[E2E]` **Hook install failure:** Missing CLI, disabled plugin, or partial install states show a useful message and do not block the shell. _(E2E: `Feature.PerCliHooks` asserts `wta hooks status --json` enumerates each CLI's install state or a clear reason it can't (missing binary / unregistered marketplace); UT: `agent_hooks_installer` disabled-plugin parsers (`copilot_config_lookup_handles_disabled_plugin`, `claude_plugin_list_json_parser_reports_disabled`, etc.).)_
 - [ ] `C030` `[UT✓]` `[E2E]` **Session-management choice persists:** The choice is reflected later in Settings. _(UT: `AgentSessionManagementRoundtripsDefaultsOnAndHonorsPolicy`.)_
 
-### FRE agent pane position
+### Settings: agent pane position
 
 - [ ] `C031` `[E2E]` **Bottom:** Agent pane opens at the bottom.
 - [ ] `C032` `[E2E]` **Right:** Agent pane opens on the right.
@@ -187,7 +190,7 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 
 ## 1. Settings > AI Agents
 
-**Feature definition:** Settings is the post-FRE configuration surface for built-in agents, custom agents, model selection, pane position, autofix, and session management.
+**Feature definition:** Settings is the configuration surface for built-in agents, custom agents, model selection, pane position, autofix, and session management.
 
 - [ ] `C036` `[E2E]` **AI Agents page opens:** Settings opens the AI Agents page without layout glitches. Opening Startup also tolerates packages without a login startup task and hides the unsupported switch.
 - [ ] `C409` `[new]` `[E2E]` **Settings follows UI direction:** Arabic, Hebrew, and the mirrored test locale place navigation on the right and setting controls and Save / Discard on the left; English retains the left-to-right layout. All four language cases must pass, including navigation and both footer actions. _(E2E: `Feature.SettingsUi`.)_
@@ -198,8 +201,8 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 - [ ] `C041` `[UT✓]` `[E2E]` **Model changes apply:** Changing `acpModel` affects new agent-pane sessions and does not corrupt existing settings. _(UT: `build_acp_command` model handling.)_
 - [ ] `C042` `[UT✓]` `[E2E]` **Delegate model changes apply:** Changing `delegateModel` affects new delegate-agent launches. _(UT: command construction.)_
 - [ ] `C043` `[UT✓]` `[E2E]` **Pane position setting works:** Bottom/right/left/top can be selected and saved. _(UT: `AgentPanePositionRoundtripsAndDefaults`.)_
-- [ ] `C044` `[UT✓]` `[E2E]` **Automatic error detection setting works:** Toggling detection in Settings matches FRE behavior. _(UT: `AutoErrorSettingsRoundtrip`.)_
-- [ ] `C045` `[UT✓]` `[E2E]` **Automatic error suggestion setting works:** Toggling suggestion in Settings matches FRE behavior. _(UT: `AutoErrorSettingsRoundtrip` + `EffectiveAutoFixFalseWhenDetectionOff`.)_
+- [ ] `C044` `[UT✓]` `[E2E]` **Automatic error detection setting works:** Settings applies detection changes. _(UT: `AutoErrorSettingsRoundtrip`.)_
+- [ ] `C045` `[UT✓]` `[E2E]` **Automatic error suggestion setting works:** Settings applies suggestion changes. _(UT: `AutoErrorSettingsRoundtrip` + `EffectiveAutoFixFalseWhenDetectionOff`.)_
 - [ ] `C046` `[UT✓]` `[E2E]` **Session management enable reconciles hooks:** Changing Sessions from off to on asynchronously installs missing hooks and upgrades stale hooks. _(UT: `TestAgentHooksReconciliationClassification` + reconciliation planner tests.)_
 - [ ] `C450` `[new]` `[E2E]` **Sessions off native OSC and BEL report truthful status without shell false positives:** Real COM-created native pane stdout publishes independent master-owned observations for two same-provider pane GUIDs, with matching provider/window and Sidebar metadata: OSC1/3 Active (registry Working), 2 Error, 0/4 Idle. The same snapshot exposes one normalized pane-status row per pane without requiring a conversation ID. BEL is Waiting for input (registry Attention), including ready for the next human request; next progress clears attention. Public Restart Connection retires the old GUID, admits a fresh Idle identity with newer creation order, and continues OSC/BEL status without changing sibling status or inventing a conversation. Ordinary shells have no native observation or agent metadata. Unknown conversation IDs remain absent from real session/history bindings. _(E2E: `Feature.AgentStatusSessionsOff`; controlled child stdout crosses ConPTY, COM, owned registry and Sidebar boundaries. Genuine provider input is a separate acceptance check.)_
 - [ ] `C451` `[new]` `[E2E]` **Sessions on without hooks suppresses native OSC and BEL fallback:** Loaded ON mode clears master-owned OFF observations and Sidebar status; native OSC/BEL cannot recreate OFF observations. Returning OFF admits Idle in a newer mode epoch and permits fresh native status without inventing a conversation binding. _(E2E: `Feature.AgentStatusSessionsOff`; owned automation homes and all-five-provider failing wrappers isolate ON reconciliation. Command completion or a retained Closed/Failed connection is not pane disappearance.)_
@@ -337,7 +340,7 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 - [ ] `C439` `[new]` `[E2E]` **Raw Markdown preference bypasses formatting from helper startup:** The disabled preference reaches the helper command line and keeps completed replies literal. _(E2E: `Feature.SimplifiedMarkdown`.)_
 - [ ] `C440` `[new]` `[E2E]` **Selected raw replies survive completion without blocking queued requests:** Selected bytes remain unchanged while the next queued prompt dispatches, copy returns those exact bytes, and clearing selection permits formatting. _(E2E: `Feature.SimplifiedMarkdown`.)_
 - [ ] `C433` `[new]` `[E2E]` **Saved agent replies use Markdown without changing raw history:** A saved agent-pane layout loads a synthetic conversation through native startup and ACP replay; assistant replies format, user text stays literal, and disabling formatting restores the original syntax. _(E2E: `Feature.SimplifiedMarkdown`.)_
-- [ ] `C434` `[new]` `[E2E]` **FRE preserves Markdown and Settings changes it without restarting the session:** FRE has no Markdown toggle and preserves the saved value. Normal Settings can still change an existing reply without replacing the terminal, master, helper, pane, or ACP session. _(E2E: `Feature.SimplifiedMarkdown`.)_
+- [ ] `C434` `[E2E]` **Settings changes Markdown without restarting the session:** Changing the display preference re-renders an existing reply without replacing the host, master, helper or ACP session.
 - [ ] `C435` `[new]` `[E2E]` **Failed agent replies format their received text:** A prompt error retains and formats the received partial reply. _(E2E: `Feature.SimplifiedMarkdown`.)_
 - [ ] `C436` `[new]` `[E2E]` **Disconnected agent replies format their received text:** An agent transport exit retains and formats the received partial reply. _(E2E: `Feature.SimplifiedMarkdown`.)_
 - [ ] `C415` `[new]` `[UT✓]` `[E2E]` **Queued user messages run once in submission order:** Messages submitted during an active response receive an Info notice and stay pinned above the input while chat actually scrolls; each reaches the agent exactly once after its independently held predecessor finishes. Immediately dispatched messages do not show a queued notice. _(UT: `fifo_keeps_active_stream_contiguous_and_drains_only_at_terminal_boundary`, `waiting_messages_receive_one_info_notice_each_but_immediate_sends_do_not`, `render_prompt_queue_stays_pinned_while_chat_scrolls`; E2E: `Feature.PromptQueue`.)_
@@ -548,11 +551,10 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 
 ## 6. Custom agents
 
-**Feature definition:** Settings can configure one custom command for the agent pane and one custom command for delegate mode. Custom agents are not configured from FRE.
+**Feature definition:** Settings can configure one custom command for the agent pane and one custom command for delegate mode.
 
 ### Custom agent pane
 
-- [ ] `C145` `[E2E]` **Custom agent is Settings-only:** FRE does not expose custom-agent creation.
 - [ ] `C146` `[UT✓]` `[E2E]` **Add custom ACP agent:** In Settings, add an agent-pane custom command such as `qwen.cmd --acp`. _(UT: `DeriveCustomAgentId`.)_
 - [x] `C147` `[UT✓]` **Save custom ACP agent:** Saving persists `custom:<cmd>`/custom command settings. _(UT: CustomAgentAndPolicyTests round-trip.)_
 - [ ] `C148` `[UT✓]` `[E2E]` **Edit custom ACP agent:** Editing updates the command used by new agent panes.
@@ -607,7 +609,6 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 
 **Feature definition:** Agent hooks record shell-pane agent sessions and enable session-management state for supported CLIs.
 
-- [ ] `C169` `[E2E]` **Install hooks from FRE works:** Session-management toggle can install supported hooks during first run.
 - [ ] `C170` `[UT✓]` `[E2E]` **Automatic hook reconciliation works:** Master startup checks every detected built-in CLI when session management is enabled; enabling the setting checks all CLIs, and selecting a built-in agent checks that agent. _(UT: reconciliation planner and trigger classification tests.)_
 - [ ] `C171` `[E2E]` **Per-CLI hook install works:** Each supported CLI (Copilot/Claude/Gemini) installs its hook or reports why it can't; Codex hook/session support behaves per the current implementation.
 - [ ] `C274` `[new]` `[UT~]` `[E2E]` **Bundled hook runs inside its agent CLI:** A real agent CLI session executes the shipped hook command through its own shell and its events reach Terminal. _(#571; UT: `bundled_hook_commands_run_in_every_shell` runs each bundle's command line in that CLI's shell; E2E adds the CLI accepting the bundle.)_
@@ -719,13 +720,11 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 
 **Feature definition:** Intelligent Terminal AI features should be usable with keyboard, screen readers, localization, scaling, and theme changes.
 
-- [ ] `C196` `[E2E]` **Keyboard-only FRE works:** FRE can be completed without a mouse.
 - [ ] `C197` `[E2E]` **Keyboard-only Settings works:** AI Agents settings can be configured without a mouse.
 - [ ] `C198` `[E2E]` **Keyboard-only agent pane works:** Chat, slash commands, popups, and session view are keyboard accessible.
-- [ ] `C199` `[MANUAL]` **Narrator reads FRE controls:** FRE controls have useful names/help text.
 - [ ] `C200` `[MANUAL]` **Narrator reads Settings controls:** AI Agents settings controls have useful names/help text.
 - [ ] `C201` `[MANUAL]` **Narrator reads agent pane state:** Connection/status changes are understandable.
-- [ ] `C202` `[MANUAL]` **High contrast theme works:** FRE, Settings, agent pane, and autofix UI remain readable.
+- [ ] `C202` `[MANUAL]` **High contrast theme works:** Settings, agent pane, and autofix UI remain readable.
 - [ ] `C203` `[MANUAL]` **Light/dark theme works:** UI is readable in both themes.
 - [ ] `C204` `[MANUAL]` **Text scaling works:** 125%, 150%, and 200% scaling do not clip critical controls.
 - [x] `C205` `[UT✓]` `[MANUAL]` **Localization strings are present:** New user-facing strings are localized or intentionally locked. _(UT: `locale_parity_tests::every_locale_has_all_en_us_keys` enforces that every WTA `locales/*.yml` (all 89, incl. pseudo-locales) contains every en-US key — so no agent-feature user-facing string is missing a translation. The C++ `.resw` locales remain enforced by the loc pipeline/manual.)_
@@ -734,16 +733,16 @@ Net effect: UT shrinks the manual matrix to "did the wiring and UI connect", not
 
 ## 12. Release decision
 
-- [ ] `C208` `[MANUAL]` **All P0/P1 issues resolved:** No blocking agent pane, autofix, FRE, session, custom-agent, or packaging bugs remain.
+- [ ] `C208` `[MANUAL]` **All P0/P1 issues resolved:** No blocking agent pane, autofix, session, custom-agent, or packaging bugs remain.
 - [ ] `C209` `[MANUAL]` **Known limitations documented:** Any intentionally deferred behavior is documented in release notes.
 - [ ] `C210` `[E2E]` `[MANUAL]` **Upgrade path signed off:** Existing users upgrading from the previous release keep settings/hooks in a valid state.
-- [ ] `C211` `[E2E]` `[MANUAL]` **Fresh install signed off:** New users can complete FRE and use the default agent flow.
+- [ ] `C211` `[E2E]` `[MANUAL]` **Fresh install signed off:** New users can open a shell directly and use the default agent flow.
 - [ ] `C212` `[E2E]` `[MANUAL]` **Rollback/uninstall behavior signed off:** Uninstall or rollback leaves no user-blocking broken state.
 - [ ] `C213` `[MANUAL]` **Final release owner sign-off:** Release owner approves shipping this build.
 
 ## Source notes used to build this checklist
 
-- FRE, Settings, and policy behavior: `src\cascadia\TerminalApp\FreOverlay.cpp`, `src\cascadia\TerminalSettingsEditor\AIAgents.xaml`.
+- Settings and policy behavior: `src\cascadia\TerminalSettingsEditor\AIAgents.xaml`.
 - Default actions and shortcuts: `src\cascadia\TerminalSettingsModel\defaults.json`.
 - Built-in agent definitions: `tools\wta\src\agent_registry.rs`.
 - Slash commands: `tools\wta\src\commands.rs`.

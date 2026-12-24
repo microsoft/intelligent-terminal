@@ -22,7 +22,7 @@ Describe 'Feature: OSC 7501 program status' -Tag @('Feature', 'ProgramStatus') {
         }
         $pwsh = (Get-Command pwsh.exe -ErrorAction Stop).Source
         $profile = '{' + [guid]::NewGuid().ToString() + '}'
-        $script:app = Start-Terminal -Package $package -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package $package -Settings @{
             language = 'en-US'; tabLayout = 'vertical'; startupActions = ''
             firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'
             'warning.confirmOnClose' = 'never'; autoErrorDetectionEnabled = $false

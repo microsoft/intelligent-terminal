@@ -123,7 +123,7 @@ public static class ItE2ECredential
             apiKeyRequired = $true
             models = @(@{ id = 'ite2e-model'; name = 'ItE2E Model' })
         }
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'copilot'
             acpModel = ''
             customModelSelection = 'custom:ite2e-provider:ite2e-model'

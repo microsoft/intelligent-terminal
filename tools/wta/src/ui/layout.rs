@@ -114,8 +114,7 @@ fn render_content(frame: &mut Frame, app: &mut App) {
         input::input_height(&tab.input, tab.cursor_pos, main_area.width)
     };
 
-    // Expire the transient hint independently, then decide whether to
-    // reserve a row for either the transient hint or the welcome hint.
+    // Only transient hints reserve a row.
     let now = std::time::Instant::now();
     let transient_visible = app
         .transient_hint
@@ -125,9 +124,6 @@ fn render_content(frame: &mut Frame, app: &mut App) {
     if !transient_visible {
         app.transient_hint = None;
     }
-    let welcome_visible =
-        app.show_welcome_hint && app.state == crate::app::ConnectionState::Connected;
-    let hint_requested = welcome_visible || transient_visible;
 
     // The host (Windows Terminal) renders the agent bar in XAML above this
     // pane, so wta uses the full pane area for chat / recommendations / input.
@@ -179,7 +175,7 @@ fn render_content(frame: &mut Frame, app: &mut App) {
         input_height,
         chat_natural_height: chat_estimate,
         queued_prompt_height: u16::from(queued_count > 0),
-        hint_requested,
+        hint_requested: transient_visible,
         activity_requested: chat::should_show_activity(app),
         recommendation_natural_height,
         permission_natural_height,
@@ -248,13 +244,7 @@ fn render_content(frame: &mut Frame, app: &mut App) {
         // with an ellipsis instead so it always reads as a deliberate, if
         // shortened, line rather than a chopped-off fragment (issue #126).
         let hint_width = chunks[4].width as usize;
-        if welcome_visible {
-            let line = Line::from(Span::styled(
-                truncate_to_width(&t!("layout.welcome_hint"), hint_width),
-                Style::default().fg(Color::DarkGray),
-            ));
-            frame.render_widget(line, chunks[4]);
-        } else if let Some((text, _)) = app.transient_hint.as_ref() {
+        if let Some((text, _)) = app.transient_hint.as_ref() {
             let line = Line::from(Span::styled(
                 truncate_to_width(&format!("  {}", text), hint_width),
                 Style::default().fg(Color::DarkGray),

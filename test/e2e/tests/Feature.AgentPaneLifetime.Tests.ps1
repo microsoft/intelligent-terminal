@@ -100,8 +100,8 @@ Describe 'Feature: agent pane lifetime ownership' -Tag 'Feature', 'AgentPaneLife
         $target = Resolve-ItApp -Package (Get-ItTestPackage)
         Stop-StaleItInstances -App $target
         try {
-            $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -State @{
-                featureRolloutId = '{00000000-0000-0000-0000-000000000001}'; sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'; sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
+            $script:app = Start-Terminal -Package (Get-ItTestPackage) -State @{
+                featureRolloutId = '{00000000-0000-0000-0000-000000000001}'; sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'; sidebarLayoutMigrationCompleted = $true
             } -Settings @{
                 acpAgent = 'custom:lifetime-fixture'
                 acpCustomCommand = $command

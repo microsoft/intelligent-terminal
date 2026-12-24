@@ -36,7 +36,7 @@ Describe 'Feature §2 non-Copilot built-in agents connect through the ACP adapte
 
         # Each available agent: its own fresh terminal, connect, and a single chat round-trip.
         foreach ($id in $available) {
-            $app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = $id }
+            $app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = $id }
             try {
                 Open-AgentPane -App $app | Out-Null
                 $shellPane = Get-ActivePane -App $app

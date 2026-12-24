@@ -43,7 +43,7 @@ Describe 'Feature §8 hook bundle runs inside a real agent CLI' -Tag 'Feature' -
             return
         }
 
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = $script:Cli }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = $script:Cli }
 
         function script:Get-HookInstallState {
             try {
@@ -100,7 +100,7 @@ Describe 'Feature §8 hook bundle runs inside a real agent CLI' -Tag 'Feature' -
             }
         }
 
-        # Install the hooks the same way FRE/Settings do, so this exercises the SHIPPED bundle
+        # Install the hooks the same way Settings does, so this exercises the SHIPPED bundle
         # rather than whatever the developer happens to have installed. Anything we install is
         # removed again in AfterAll: restoring only the CLI config would leave the plugin files
         # behind as an orphaned install directory that the CLI no longer lists but that can

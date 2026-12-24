@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "ਸਾਈਨ ਇਨ ਸਮੇਂ ਸਿਰ ਪੂਰ
 # ── ਚੈਟ ਦ੍ਰਿਸ਼ (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "ਸੋਚ ਰਿਹਾ ਹੈ…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "ਇੰਟੈਲੀਜੈਂਟ ਟਰਮੀਨਲ ਵਿੱਚ ਤੁਹਾਡਾ ਸੁਆਗਤ ਹੈ!"
 chat.welcome_disclaimer: "ਇੰਟੈਲੀਜੈਂਟ ਟਰਮੀਨਲ AI ਦੀ ਵਰਤੋਂ ਕਰਦਾ ਹੈ।"
 chat.plan_header: "ਯੋਜਨਾ:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -156,7 +155,6 @@ agents.status.completed: "ਪੂਰਾ ਹੋਇਆ"
 agents.status.in_use: "ਵਰਤੋਂ ਵਿੱਚ"
 
 # ── ਲੇਆਉਟ ਸੁਆਗਤ ਸੰਕੇਤ (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. ਏਜੰਟ ਪੈਨ ਦਿਖਾਓ/ਲੁਕਾਓ • Ctrl+Shift+/ ਏਜੰਟ ਸੈਸ਼ਨ ਦਿਖਾਓ/ਲੁਕਾਓ)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

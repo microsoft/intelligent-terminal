@@ -95,9 +95,6 @@
     <Page Include="IndeterminateProgressResources.xaml">
       <SubType>Designer</SubType>
     </Page>
-    <Page Include="FreOverlay.xaml">
-      <SubType>Designer</SubType>
-    </Page>
   </ItemGroup>
   <!-- ========================= Headers ======================== -->
   <ItemGroup>
@@ -230,10 +227,6 @@
     <ClInclude Include="AutofixState.h" />
     <ClInclude Include="TabListViewModel.h" />
     <ClInclude Include="AgentUsage.h" />
-    <ClInclude Include="FreOverlay.h">
-      <DependentUpon>FreOverlay.xaml</DependentUpon>
-    </ClInclude>
-    <ClInclude Include="FreLayoutMetrics.h" />
     <ClInclude Include="WindowsPackageManagerFactory.h" />
   </ItemGroup>
   <!-- ========================= Cpp Files ======================== -->
@@ -367,11 +360,6 @@
       <SubType>Code</SubType>
     </ClCompile>
     <ClCompile Include="AgentUsage.cpp" />
-    <ClCompile Include="FreOverlay.cpp">
-      <DependentUpon>FreOverlay.xaml</DependentUpon>
-      <SubType>Code</SubType>
-    </ClCompile>
-
   </ItemGroup>
   <!-- ========================= idl Files ======================== -->
   <ItemGroup>
@@ -454,10 +442,6 @@
     </Midl>
     <Midl Include="AgentPaneContent.idl">
       <DependentUpon>AgentPaneContent.xaml</DependentUpon>
-      <SubType>Code</SubType>
-    </Midl>
-    <Midl Include="FreOverlay.idl">
-      <DependentUpon>FreOverlay.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Midl>
   </ItemGroup>

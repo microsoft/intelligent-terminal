@@ -18,7 +18,7 @@ Describe 'Feature: compact agent pane layout' -Tag 'Feature' -Skip:(-not $script
         $fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpProposalAgent.ps1')).Path
         $script:fixtureLog = Join-Path $env:TEMP "ite2e-compact-layout-$([guid]::NewGuid().ToString('N')).log"
         $command = "pwsh -NoProfile -File $fixture -LogPath $script:fixtureLog"
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:proposal-fixture'
             acpCustomCommand = $command
         }

@@ -2889,19 +2889,19 @@ Alt+Shift+/ insira um prompt; Alt+Shift+B inicie sem um prompt inicial.</value>
   </data>
   <data name="AIAgents_PanePosition_Bottom" xml:space="preserve">
     <value>Abaixo</value>
-    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on). Translation should match the existing FreOverlay_PanePositionBottom string used in the first-run experience.</comment>
+    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on).</comment>
   </data>
   <data name="AIAgents_PanePosition_Right" xml:space="preserve">
     <value>Direita</value>
-    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on). Translation should match the existing FreOverlay_PanePositionRight string used in the first-run experience.</comment>
+    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on).</comment>
   </data>
   <data name="AIAgents_PanePosition_Top" xml:space="preserve">
     <value>Acima</value>
-    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on). Translation should match the existing FreOverlay_PanePositionTop string used in the first-run experience.</comment>
+    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on).</comment>
   </data>
   <data name="AIAgents_PanePosition_Left" xml:space="preserve">
     <value>Esquerda</value>
-    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on). Translation should match the existing FreOverlay_PanePositionLeft string used in the first-run experience.</comment>
+    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on).</comment>
   </data>
   <data name="AIAgents_YoloMode.Header" xml:space="preserve"><value>Aprovação automática</value><comment>Header for the Settings toggle that enables automatic approval for the AI agent running in the agent pane.</comment></data>
   <data name="AIAgents_YoloMode.HelpText" xml:space="preserve"><value>Seu agente no painel do agente é executado com permissões completas fornecidas pela CLI do agente</value><comment>{Locked="CLI"} Description shown under the automatic approval toggle. Agent means an AI intelligent agent in the agent pane, not a proxy or human representative. Full permissions are provided by the agent CLI.</comment></data>
@@ -3068,7 +3068,7 @@ Alt+Shift+/ insira um prompt; Alt+Shift+B inicie sem um prompt inicial.</value>
   </data>
   <data name="Globals_TabLayoutVertical.Content" xml:space="preserve">
     <value>Barra lateral</value>
-    <comment>An option to choose from for the &quot;tab layout&quot; setting. When selected, tabs run down the left side of the window in a resizable sidebar. Use the same translation as FreOverlay_TabModeSidebar in TerminalApp.</comment>
+    <comment>An option to choose from for the &quot;tab layout&quot; setting. When selected, tabs run down the left side of the window in a resizable sidebar.</comment>
   </data>
   <data name="Globals_TabLayout.Header" xml:space="preserve">
     <value>Modo das guias</value>
@@ -3088,11 +3088,11 @@ Alt+Shift+/ insira um prompt; Alt+Shift+B inicie sem um prompt inicial.</value>
   </data>
   <data name="AIAgents_RenderAgentMarkdown.Header" xml:space="preserve">
     <value>Formatação Markdown</value>
-    <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle, shared by Settings and first-run setup. Markdown is a markup format name.</comment>
+    <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle. Markdown is a markup format name.</comment>
   </data>
   <data name="AIAgents_RenderAgentMarkdown.HelpText" xml:space="preserve">
     <value>Formate as respostas do agente após o fim da transmissão, incluindo as respostas no histórico salvo.</value>
-    <comment>Description of the reply-formatting toggle, shared by Settings and first-run setup. Only AI agent replies are formatted; live text stays literal. Stopped replies include completed, canceled, or failed responses. History means saved conversations, not shell command history.</comment>
+    <comment>Description of the reply-formatting toggle. Only AI agent replies are formatted; live text stays literal. Stopped replies include completed, canceled, or failed responses. History means saved conversations, not shell command history.</comment>
   </data>
   <data name="AIAgents_AcpPreparing.Text" xml:space="preserve">
     <value>Preparando e verificando a conexão ACP...</value>
@@ -3113,14 +3113,6 @@ Alt+Shift+/ insira um prompt; Alt+Shift+B inicie sem um prompt inicial.</value>
   <data name="AIAgents_RetryAcpPreparation.Content" xml:space="preserve">
     <value>Tentar novamente</value>
     <comment>Button in AI Agents Settings that explicitly retries ACP setup after a failure without changing the selected agent. {Locked="ACP"}</comment>
-  </data>
-  <data name="AgentProfilesIntroductionTitle.Text" xml:space="preserve">
-    <value>Perfis de agentes adicionados automaticamente</value>
-    <comment>Title of a one-time guide next to Profiles in Settings. Profiles are terminal launch configurations, not user accounts.</comment>
-  </data>
-  <data name="AgentProfilesIntroductionDescription.Text" xml:space="preserve">
-    <value>O Terminal adiciona automaticamente as CLIs de agentes instaladas como perfis. Abra um deles no menu de nova guia para começar.</value>
-    <comment>Explains automatically generated profiles for installed AI command-line tools. The new tab menu is the dropdown beside the new tab button. {Locked="Terminal"}</comment>
   </data>
   <data name="AIAgents_ComplianceInfo.Message" xml:space="preserve">
     <value>A escolha do agente e do modelo é inteiramente sua. Você é responsável por verificar se sua escolha é apropriada para uso na sua região.</value>

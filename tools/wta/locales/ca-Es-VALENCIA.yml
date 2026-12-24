@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "L'inici de sessió no s'ha completat a temps. Torneu
 # ── Vista de xat (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Pensant…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Vos donem la benvinguda a l'Terminal Intel·ligent!"
 chat.welcome_disclaimer: "Terminal Intel·ligent utilitza IA."
 chat.plan_header: "Pla:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -144,7 +143,6 @@ agents.status.completed: "Completat"
 agents.status.in_use: "En ús"
 
 # ── Consell de benvinguda del disseny (src/ui/layout.rs) ──────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. per a mostrar/amagar el panell d'agent • Ctrl+Shift+/ per a mostrar/amagar la sessió d'agent)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

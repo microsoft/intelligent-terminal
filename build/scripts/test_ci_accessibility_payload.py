@@ -168,7 +168,7 @@ class NativeResultTests(unittest.TestCase):
         receipt = PAYLOAD.record_native(self.output, IDENTITY)
         self.assertEqual("PASS", receipt["status"])
         self.assertEqual(IDENTITY, receipt["identity"])
-        self.assertEqual({"fre", "agents", "fre-settings", "sidebar"}, set(receipt["surfaces"]))
+        self.assertEqual({"agents", "sidebar"}, set(receipt["surfaces"]))
         self.assertNotIn("files", receipt)
         summary = (self.output / "native-summary.md").read_text()
         self.assertIn(IDENTITY["EXPECTED_HEAD_SHA"], summary)
@@ -183,9 +183,9 @@ class NativeResultTests(unittest.TestCase):
                 with self.subTest(surface=surface, missing=filename):
                     self.assertEqual("INCOMPLETE", PAYLOAD.record_native(self.output, IDENTITY)["status"])
                 path.write_bytes(original)
-        path = self.output / "fre/result.json"
+        path = self.output / "agents/result.json"
         original = json.loads(path.read_text())
-        for change in ({"source_sha": "b" * 40}, {"surface": "agents"}, {"status": "BLOCKED"}, {"process_id": 46}):
+        for change in ({"source_sha": "b" * 40}, {"surface": "sidebar"}, {"status": "BLOCKED"}, {"process_id": 46}):
             path.write_text(json.dumps({**original, **change}))
             with self.subTest(change=change):
                 self.assertEqual("INCOMPLETE", PAYLOAD.record_native(self.output, IDENTITY)["status"])
@@ -201,11 +201,11 @@ class NativeResultTests(unittest.TestCase):
         self.assertIn("| sidebar | FAIL | 1 |", (self.output / "native-summary.md").read_text())
 
     def test_command_exit_status_keeps_failures_and_missing_results_red(self):
-        path = self.output / "fre/result.json"
+        path = self.output / "agents/result.json"
         original = json.loads(path.read_text())
         for state in ("PASS", "FAIL", "missing"):
             path.write_text(json.dumps({**original, "status": state}), encoding="utf-8")
-            scan = self.output / "fre/axe-results.json"
+            scan = self.output / "agents/axe-results.json"
             data = json.loads(scan.read_text())
             data.update(error_count=1 if state == "FAIL" else 0,
                         errors=[{"rule_id": "real-error"}] if state == "FAIL" else [])

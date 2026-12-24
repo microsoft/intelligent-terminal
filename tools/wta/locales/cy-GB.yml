@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Ni chwblhawyd y mewngofnodi mewn pryd. Rhowch gynnig
 # ── Golwg sgwrs (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Yn meddwl…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Croeso i Terfynell Ddeallus!"
 chat.welcome_disclaimer: "Mae Terfynell Ddeallus yn defnyddio AI."
 chat.plan_header: "Cynllun:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -144,7 +143,6 @@ agents.status.completed: "Wedi cwblhau"
 agents.status.in_use: "Yn cael ei ddefnyddio"
 
 # ── Awgrym croeso cynllun (src/ui/layout.rs) ──────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. i ddangos/cuddio'r paen asiant • Ctrl+Shift+/ i ddangos/cuddio'r sesiwn asiant)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

@@ -30,7 +30,6 @@ Describe 'Feature: ACP provider lifecycle' -Tag 'Feature', 'AcpLifecycle' {
         Assert-WtPackageInactive -App $script:target
         Backup-WtConfig -App $script:target
         $script:ownsConfig = $true
-        Set-WtState -App $script:target -Key sidebarIntroductionShown -Value $true | Out-Null
         Set-WtState -App $script:target -Key sidebarLayoutMigrationCompleted -Value $true | Out-Null
         Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
         $artifactRoot = if ($env:ITE2E_ARTIFACT_ROOT) { $env:ITE2E_ARTIFACT_ROOT } else { Join-Path $PSScriptRoot '..\artifacts' }
@@ -58,7 +57,7 @@ Describe 'Feature: ACP provider lifecycle' -Tag 'Feature', 'AcpLifecycle' {
         $env:WTCLI_PATH = $script:target.WtcliPath
         if ($script:target.PrivateProtocolClsid) { $env:WT_COM_CLSID = $script:target.PrivateProtocolClsid }
         $profile = '{a7ac13b4-3907-45b1-b508-36ddad7e608a}'
-        $script:app = Start-Terminal -Package $script:package -Backup $false -CleanSettings $false -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package $script:package -Backup $false -CleanSettings $false -Settings @{
             acpAgent = 'custom:pwsh'
             acpCustomCommand = $command
             acpModel = ''

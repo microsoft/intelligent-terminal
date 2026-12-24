@@ -154,7 +154,7 @@ Describe 'Feature: restored session startup' -Tag 'Feature', 'RestoredSessionSta
             $state = @{
                 featureRolloutId = '{00000000-0000-0000-0000-000000000001}'
                 sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'
-                sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
+                sidebarLayoutMigrationCompleted = $true
                 persistedWindowLayouts = @(@{ tabLayout = @(
                     @{ action = 'newTab'; profile = $nativeProfile; sessionId = $pane
                         commandline = 'cmd.exe /d /s /c "copilot --resume ' + $script:sid + '"'

@@ -30,7 +30,6 @@ pub(crate) struct SelectionFrame {
     completed_count: usize,
     epoch: u64,
     valid: bool,
-    welcome: bool,
 }
 
 impl SelectionFrame {
@@ -94,7 +93,6 @@ impl SelectionFrame {
             completed_count: tab.completed_turns.len(),
             epoch: tab.transcript_epoch,
             valid: true,
-            welcome: app.show_welcome_hint && app.state == crate::app::ConnectionState::Connected,
         }
     }
 
@@ -132,16 +130,6 @@ impl SelectionFrame {
         let width = usize::from(self.area.width);
         let mut blocks = Vec::new();
         let mut origins = Vec::new();
-        if self.welcome {
-            blocks.push(Arc::new(DisplayBlock::lines(vec![welcome_line()], width)?));
-            origins.push(ReadingSource {
-                turn: self.completed_count,
-                message: None,
-                promoted_message: None,
-                active: true,
-                welcome: true,
-            });
-        }
         for (index, turn) in tab.completed_turns.iter().enumerate() {
             let selected = tab.selected_completed_turn_idx == Some(index);
             let held = tab.held_active_prompt(index);
@@ -155,7 +143,6 @@ impl SelectionFrame {
                     message,
                     promoted_message: message,
                     active: false,
-                    welcome: false,
                 }));
                 continue;
             }
@@ -263,7 +250,6 @@ impl SelectionFrame {
                 message,
                 promoted_message: message,
                 active: false,
-                welcome: false,
             }));
         }
         let mut active_origins = Vec::new();
@@ -293,7 +279,6 @@ impl SelectionFrame {
             message,
             promoted_message: message.and_then(|index| promoted.get(index).copied().flatten()),
             active: true,
-            welcome: false,
         }));
         if let Some(choice) = tab
             .turn
@@ -312,25 +297,11 @@ impl SelectionFrame {
                 message: None,
                 promoted_message: None,
                 active: true,
-                welcome: false,
             });
         }
         let keys = origins
             .iter()
             .map(|origin| {
-                if origin.welcome {
-                    return PresentationKey {
-                        members: vec![crate::transcript_entities::Revision {
-                            id: tab.welcome_entity,
-                            version: 0,
-                            replaced_at: 0,
-                            change: crate::transcript_entities::Change::Replace,
-                            source_base: 0,
-                        }],
-                        raw: false,
-                        agent: false,
-                    };
-                }
                 let messages = if origin.active {
                     &tab.messages
                 } else {

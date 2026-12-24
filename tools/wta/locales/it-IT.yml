@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "L'accesso non è stato completato in tempo. Riprova 
 # ── Vista chat (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Elaborazione in corso…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Benvenuto in Terminale Intelligente!"
 chat.welcome_disclaimer: "Terminale Intelligente usa l'IA."
 chat.plan_header: "Piano:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -143,7 +142,6 @@ agents.status.completed: "Completato"
 agents.status.in_use: "In uso"
 
 # ── Suggerimento di benvenuto del layout (src/ui/layout.rs) ──────────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. per mostrare/nascondere il riquadro agente • Ctrl+Shift+/ per mostrare/nascondere la sessione dell'agente)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

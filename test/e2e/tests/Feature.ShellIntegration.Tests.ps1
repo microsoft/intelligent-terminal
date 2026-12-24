@@ -18,7 +18,7 @@ Describe 'Feature §3 Shell integration and detection' -Tag 'Feature' -Skip:(-no
         # downstream autofix UI (which is covered by Feature.AutofixPane.Tests.ps1). No agent is
         # pinned — these tests never open the agent pane, so leaving acpAgent at its default avoids
         # an unnecessary copilot install/auth dependency (the pre-warmed helper is irrelevant here).
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ autoFixEnabled = $false }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ autoFixEnabled = $false }
     }
     AfterAll { if ($script:app) { Stop-Terminal -App $script:app } }
 

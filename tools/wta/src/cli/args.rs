@@ -501,7 +501,7 @@ pub(crate) enum Command {
         wsl_distro: String,
     },
     /// List built-in ACP agents that WTA can launch on the Windows host.
-    /// Used by FRE, Settings, and automatic agent selection so those surfaces
+    /// Used by Settings and automatic agent selection so those surfaces
     /// share WTA's executable resolution with the actual ACP spawn path.
     #[command(hide = true)]
     ProbeHostAgents,

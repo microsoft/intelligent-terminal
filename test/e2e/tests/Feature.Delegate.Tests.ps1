@@ -22,7 +22,7 @@ BeforeDiscovery { $script:Ready = [bool]((Get-AppxPackage | Where-Object { $_.Na
 Describe 'Feature §5 delegate agent engine (wta delegate)' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'copilot'; delegateAgent = 'copilot' }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = 'copilot'; delegateAgent = 'copilot' }
         $script:repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
         # Launch a delegate and return the NEW tab created in this window (diffs the tab list).
         $script:RunDelegate = {

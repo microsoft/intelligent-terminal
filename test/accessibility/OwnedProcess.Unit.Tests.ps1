@@ -165,7 +165,7 @@ Describe 'Axe test host owned-process cleanup' -Tag Unit {
         $KeepRegistered = $false
         $cleanup = [System.Collections.Generic.List[object]]::new()
         $SourceSha = 'a' * 40
-        $Surface = 'fre'
+        $Surface = 'agents'
         $axeExitCode = 0
         $processId = 123
         $axeResultPath = 'not-used'
@@ -200,7 +200,7 @@ Describe 'Axe test host owned-process cleanup' -Tag Unit {
         $KeepRegistered = $false
         $cleanup = [System.Collections.Generic.List[object]]::new()
         $SourceSha = 'a' * 40
-        $Surface = 'fre'
+        $Surface = 'agents'
         $axeExitCode = $null
         $processId = 0
         $axeResultPath = 'not-used'
@@ -242,7 +242,7 @@ Describe 'Axe test host owned-process cleanup' -Tag Unit {
         $KeepRegistered = $false
         $cleanup = [System.Collections.Generic.List[object]]::new()
         $SourceSha = 'a' * 40
-        $Surface = 'fre'
+        $Surface = 'agents'
         $axeExitCode = if ($Primary -eq 'PASS') { 0 } else { 1 }
         $processId = 123
         $axeResultPath = 'not-used'

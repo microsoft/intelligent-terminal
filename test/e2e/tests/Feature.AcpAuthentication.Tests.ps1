@@ -7,7 +7,6 @@
 # browser may show a fixture error page; never sign in there or capture a browser.
 # Negative controls: no authenticate before consent; an abandoned response cannot
 # connect while a different advertised method is merely highlighted.
-# Existing protection: Feature.AgentProtocolExperience / Feature.FreAgentSetup.
 # Run only with ITE2E_PACKAGE=Dev and the parent's exact ITE2E_EXPECTED_WTA_SHA256.
 
 BeforeDiscovery {
@@ -222,8 +221,8 @@ Describe 'Feature: ACP first-login authentication' -Tag 'Feature', 'AcpAuthentic
         $command = "pwsh -NoLogo -NoProfile -EncodedCommand $encoded"
         $profileId = "{$([guid]::NewGuid())}"
         Stop-StaleItInstances -App $script:target
-        $script:app = Start-Terminal -Package Dev -PassFre $true -State @{
-            featureRolloutId = '{00000000-0000-0000-0000-000000000001}'; sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'; sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
+        $script:app = Start-Terminal -Package Dev -State @{
+            featureRolloutId = '{00000000-0000-0000-0000-000000000001}'; sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'; sidebarLayoutMigrationCompleted = $true
         } -Settings @{
             acpAgent = 'custom:pwsh'; acpCustomCommand = $command; acpCustomCommands = @(); acpModel = ''
             delegateAgent = ''; delegateCustomCommand = ''; delegateCustomCommands = @()

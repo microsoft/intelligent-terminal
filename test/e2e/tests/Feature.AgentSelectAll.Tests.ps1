@@ -43,7 +43,7 @@ Describe 'Feature: agent pane select all' -Tag 'Feature' -Skip:(-not $script:Rea
         $script:clipboardSaved = $true
         $script:evidenceIndex = 0
 
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:chat-fixture'
             acpCustomCommand = $command
             rightClickContextMenu = $false

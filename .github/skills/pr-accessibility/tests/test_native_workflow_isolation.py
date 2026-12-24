@@ -126,7 +126,7 @@ class FrameworkDependencyInstallationTests(unittest.TestCase):
     def install(self, packages, *, already_installed=False):
         workflow = (ROOT / ".github/workflows/native-accessibility.yml").read_text(encoding="utf-8")
         step = workflow.split("      - name: Install test host framework dependencies\n", 1)[1]
-        script = textwrap.dedent(step.split("        run: |\n", 1)[1].split("      - name: Scan FRE\n", 1)[0])
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1].split("      - name: Scan Agents settings\n", 1)[0])
         with tempfile.TemporaryDirectory(dir=SCRATCH) as directory:
             root = Path(directory)
             helper_dir = root / "trusted-accessibility/build/scripts"
@@ -276,13 +276,12 @@ class NativeWorkflowIsolationTests(unittest.TestCase):
     def test_native_step_execution_is_not_duplicated_in_the_privileged_caller(self):
         caller = (ROOT / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")
         self.assertNotIn("call tools\\razzle.cmd", caller)
-        self.assertNotIn("-Surface fre-settings", caller)
         native = (ROOT / ".github/workflows/native-accessibility.yml").read_text(encoding="utf-8")
         self.assertNotIn("call tools\\razzle.cmd", native)
         self.assertNotIn("call bx", native)
         self.assertIn("actions/download-artifact@", native)
         self.assertNotIn("ci-accessibility-payload.py extract", native)
-        for surface in ("fre", "fre-settings", "agents", "sidebar"):
+        for surface in ("agents", "sidebar"):
             self.assertIn(f"-Surface {surface}", native)
         self.assertRegex(native, r"timeout-minutes: \d+")
 

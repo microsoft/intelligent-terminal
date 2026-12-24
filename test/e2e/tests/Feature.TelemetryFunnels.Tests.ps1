@@ -55,7 +55,7 @@ Describe 'Feature: telemetry funnels' -Tag 'Feature', 'Telemetry' -Skip:($env:IT
             foreach ($name in @('AllowAutoFix', 'AllowedAgents', 'AllowCustomAgents')) {
                 Set-TelemetryPolicy -Transaction $script:policyTransaction -Name $name -Value $null
             }
-            $script:app = Start-Terminal -Package Dev -PassFre $true -State @{
+            $script:app = Start-Terminal -Package Dev -State @{
                 featureRolloutId = '{00000000-0000-0000-0000-000000000002}'
                 sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Horizontal'
                 sidebarLayoutMigrationCompleted = $true

@@ -1,6 +1,6 @@
 # Hooks.ps1 — inspect / snapshot the agent session-management hook install state ON DISK.
 #
-# The FRE "Session management" toggle, on Save, shells the IN-PACKAGE wta.exe to run
+# Settings and the hook management CLI both use the in-package wta.exe to run
 # `wta hooks install --cli <agent>`. We can't run the
 # packaged `wta hooks status` externally (no package identity), but the install state is written
 # to the agent CLI's own config, which we CAN read directly:
@@ -44,7 +44,7 @@ function Remove-CopilotHooksEntry {
     <#
     .SYNOPSIS
         Remove the wt-agent-hooks plugin entry from ~/.copilot/config.json to simulate a
-        "not installed" baseline, so a test can then assert whether FRE Save (re)installs it.
+        "not installed" baseline for the Settings installation tests.
         The local marketplace/plugin cache is left in place, so a subsequent install is fast
         (no npm/network). Non-destructive across a run when paired with Backup/Restore-CopilotConfig.
     #>

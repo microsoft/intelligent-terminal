@@ -5,7 +5,6 @@
 //
 // Shared profile snapshot + install/uninstall sweep used by the
 // shell-integration entry points:
-//   • FreOverlay::Save           — FRE wizard "Install" button
 //   • TerminalPage::_InitShellIntegration — Settings UI "Install" button
 //   • TerminalPage::_ReconcileShellIntegration — startup + settings reload
 //   • QueueNewTabWslInstallWork  — lazy new-tab WSL install
@@ -37,7 +36,7 @@
 // next reconcile after re-adding the X profile will sweep it.
 //
 // GH#613: startup omits WSL only from the shared INSTALL path by selecting a
-// native-shell target set. Explicit one-time setup (FRE / Settings "Install")
+// native-shell target set. Explicit setup (Settings "Install")
 // and the new-tab path share the same low-level WSL installer, keyed once per
 // exact commandline for the life of the process.
 
@@ -84,14 +83,6 @@ namespace winrt::TerminalApp::implementation::ShellIntegrationSweep
         Wsl = 0x08,
         WindowsShells = 0x07, // Pwsh | WindowsPowerShell | Bash (Git Bash)
         All = 0xFF,
-    };
-
-    enum class PowerShellPolicyCheck : uint8_t
-    {
-        Probe,
-        // Use only immediately after both PowerShell hosts were successfully
-        // verified by the current operation.
-        AlreadyVerified,
     };
 
     constexpr InstallTargets operator|(InstallTargets lhs, InstallTargets rhs) noexcept
@@ -192,7 +183,7 @@ namespace winrt::TerminalApp::implementation::ShellIntegrationSweep
         return out;
     }
 
-    // Result aggregate for the install sweep, surfaced to the FRE /
+    // Result aggregate for the install sweep, surfaced to the
     // Settings UI for the all-installed / any-failure verdict. WSL +
     // Bash failures intentionally don't tank the verdict (a user
     // without Git Bash / running WSL shouldn't see a false-alarm).
@@ -221,19 +212,16 @@ namespace winrt::TerminalApp::implementation::ShellIntegrationSweep
     // Synchronous — call from a background thread.
     inline InstallSweepResults RunInstall(const ShellPresence& shellPresence,
                                           const std::vector<std::wstring>& wslCommandlines,
-                                          InstallTargets targets = InstallTargets::All,
-                                          PowerShellPolicyCheck powerShellPolicyCheck = PowerShellPolicyCheck::Probe)
+                                          InstallTargets targets = InstallTargets::All)
     {
         InstallSweepResults r{};
         r.shellPresence = shellPresence;
         // PowerShell hosts: the $PROFILE WRITE is profile-gated, but the
         // execution-policy VERDICT is unconditional — a Restricted / AllSigned
-        // policy must stop FRE / Save even when the user has no Windows
+        // policy must stop installation even when the user has no Windows
         // Terminal profile for that host, because the shell-integration .ps1
         // can never run. The default path re-queries the policy on every call
         // (never cached), so fixing it offline is picked up on the next attempt.
-        // FRE skips this duplicate probe only after its remediation step has
-        // just verified both hosts.
         // See SI::ResolvePowerShellHostInstall for the rationale / regression
         // guard.
         //
@@ -241,7 +229,7 @@ namespace winrt::TerminalApp::implementation::ShellIntegrationSweep
         // Install) directly rather than InstallForTarget, which would re-query
         // the execution policy a second time — ResolvePowerShellHostInstall has
         // already verified it for this host, so the extra probe is a redundant
-        // PowerShell spawn (pure FRE / Save latency).
+        // PowerShell spawn.
         const auto installSkippingPolicyProbe = [](SI::Target target) -> SI::InstallResult {
             auto profilePath = SI::DiscoverProfilePath(target);
             if (profilePath.empty())
@@ -250,19 +238,14 @@ namespace winrt::TerminalApp::implementation::ShellIntegrationSweep
             }
             return SI::Install(profilePath);
         };
-        // Unless the caller just verified both hosts, probe each PowerShell
+        // Probe each PowerShell host’s
         // execution policy and log the raw outcome so a future false-block is
         // diagnosable straight from terminal-agent-pane.log.
-        const auto probeExecutionPolicyBlocked = [powerShellPolicyCheck](SI::Target t, const char* label) {
-            if (powerShellPolicyCheck == PowerShellPolicyCheck::AlreadyVerified)
-            {
-                _agentPaneLog(std::string{ "[FRE] EP check " } + label + " reused verified remediation result");
-                return false;
-            }
+        const auto probeExecutionPolicyBlocked = [](SI::Target t, const char* label) {
             std::wstring policy;
             bool timedOut = false;
             const bool blocked = SI::ExecutionPolicyBlocksShellIntegration(t, &policy, &timedOut);
-            _agentPaneLog(std::string{ "[FRE] EP probe " } + label +
+            _agentPaneLog(std::string{ "[ShellIntegration] EP probe " } + label +
                           " policy='" + winrt::to_string(winrt::hstring{ policy }) + "'" +
                           " timedOut=" + (timedOut ? "1" : "0") +
                           " -> " + (blocked ? "BLOCKED" : "not-blocked"));
@@ -312,8 +295,8 @@ namespace winrt::TerminalApp::implementation::ShellIntegrationSweep
             wslCommandlines = SnapshotWslCommandlines(settings);
         }
 
-        return [shellPresence, wslCommandlines = std::move(wslCommandlines), targets](PowerShellPolicyCheck powerShellPolicyCheck) {
-            return RunInstall(shellPresence, wslCommandlines, targets, powerShellPolicyCheck);
+        return [shellPresence, wslCommandlines = std::move(wslCommandlines), targets]() {
+            return RunInstall(shellPresence, wslCommandlines, targets);
         };
     }
 
@@ -375,8 +358,7 @@ namespace winrt::TerminalApp::implementation::ShellIntegrationSweep
             return;
         }
 
-        // Publish the current UI-thread enabled intent before queuing; FRE direct-settings
-        // saves also reach this path, but the state here reflects the present enabled request.
+        // Publish the current UI-thread enabled intent before queuing.
         desiredEnabledState.store(true, std::memory_order_release);
 
         const auto install = [ownerLifetime = std::move(ownerLifetime), &desiredEnabledState, &reconcileMutex](std::wstring_view commandline) -> std::optional<SI::InstallResult> {

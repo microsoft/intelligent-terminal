@@ -65,8 +65,8 @@ Describe 'Feature: native Copilot hook recovery' -Tag @('Feature', 'CopilotHookR
             COPILOT_ALLOW_ALL = 'true'
             COPILOT_AUTO_UPDATE = 'false'
         }
-        $script:app = Start-Terminal -Package $script:package -TimeoutSec 90 -PassFre $true -CleanSettings $false -State @{
-            sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
+        $script:app = Start-Terminal -Package $script:package -TimeoutSec 90 -CleanSettings $false -State @{
+            sidebarLayoutMigrationCompleted = $true
         } -Settings @{
             language = 'en-US'; tabLayout = 'vertical'; tabLayoutVerticalWidth = 500
             sidebarShowRecentAgentSessions = $true # Request live rows before sending the first hook.

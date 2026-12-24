@@ -40,16 +40,10 @@ namespace SettingsModelUnitTests
         TEST_METHOD(SidebarMigrationFailedSaveDoesNotComplete);
         TEST_METHOD(SidebarMigrationFailedStateSaveRestoresLayout);
         TEST_METHOD(SidebarMigrationFreshAndAlreadySidebar);
-        TEST_METHOD(SidebarIntroductionDeferralAndDuplicateWindows);
-        TEST_METHOD(SidebarIntroductionDoesNotBlockSettingsStateLock);
         TEST_METHOD(SidebarStaleStateCannotEraseCompletion);
-        TEST_METHOD(SidebarIntroductionFailedPersistenceRemainsEligible);
         TEST_METHOD(SidebarFlagsAreSharedNotElevatedLocal);
-        TEST_METHOD(SidebarIntroductionPersistenceFailureAfterPresentation);
         TEST_METHOD(SidebarMigrationStateFailureWarnsAndRollsBackRealSettings);
         TEST_METHOD(SidebarMigrationRollbackFailureWarnsAndKeepsLastSavedLayout);
-        TEST_METHOD(SidebarIntroductionCloseRetriesPendingDurability);
-        TEST_METHOD(SidebarIntroductionFlushCompletesPendingDurability);
         TEST_METHOD(SidebarRolloutBucketsAreStableAndEightyTwenty);
         TEST_METHOD(SidebarRolloutAssignmentPersistsAcrossInstances);
         TEST_METHOD(SidebarRolloutMigratesBothGroupsAfterLegacyMigration);
@@ -58,11 +52,6 @@ namespace SettingsModelUnitTests
         TEST_METHOD(FeatureRolloutBucketsAreFeatureScoped);
         TEST_METHOD(SidebarRolloutNameRequiresValidEnrollment);
         TEST_METHOD(SidebarMalformedRolloutStateSkipsMigration);
-        TEST_METHOD(AgentProfilesIntroductionDeferralAndDuplicateWindows);
-        TEST_METHOD(AgentProfilesIntroductionStaleStatePreservesSharedDismissal);
-        TEST_METHOD(AgentProfilesIntroductionFailedPreflightRemainsEligible);
-        TEST_METHOD(AgentProfilesIntroductionFailedDismissalRetriesOnFlush);
-        TEST_METHOD(AgentProfilesIntroductionFailedPresentationRetriesOnClose);
         TEST_METHOD(DeletedAgentProfilesAreRegenerated);
 
     private:
@@ -372,7 +361,6 @@ namespace SettingsModelUnitTests
         }));
         VERIFY_ARE_EQUAL(1, saves);
         VERIFY_IS_TRUE(state->SidebarLayoutMigrationCompleted());
-        VERIFY_IS_FALSE(state->SidebarIntroductionShown());
         lock.reset();
 
         // A new process reads completion from state.json, not a startup flag.
@@ -427,155 +415,8 @@ namespace SettingsModelUnitTests
             const auto lock = state->LockSidebarState();
             VERIFY_IS_TRUE(settings->MigrateSidebarLayout(*state, []() { return true; }));
             VERIFY_IS_TRUE(state->SidebarLayoutMigrationCompleted());
-            VERIFY_IS_FALSE(state->SidebarIntroductionShown());
             VERIFY_ARE_EQUAL(TabLayout::Vertical, settings->GlobalSettings().TabLayout());
         }
-    }
-
-    void ApplicationStateTests::AgentProfilesIntroductionDeferralAndDuplicateWindows()
-    {
-        const auto root = _sidebarRoot();
-        const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
-        auto first = winrt::make_self<implementation::ApplicationState>(root);
-        auto second = winrt::make_self<implementation::ApplicationState>(root);
-        const auto deferred = first->TryBeginAgentProfilesIntroduction();
-        VERIFY_IS_TRUE(deferred != 0);
-        VERIFY_IS_FALSE(first->AgentProfilesIntroductionShown());
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, first->TryBeginAgentProfilesIntroduction());
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginAgentProfilesIntroduction());
-        first->EndAgentProfilesIntroduction(deferred + 1, true);
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginAgentProfilesIntroduction());
-        const auto sidebar = second->TryBeginSidebarIntroduction();
-        VERIFY_IS_TRUE(sidebar != 0);
-        second->EndSidebarIntroduction(sidebar, true);
-        first->EndAgentProfilesIntroduction(deferred, false);
-        VERIFY_IS_FALSE(first->AgentProfilesIntroductionShown());
-        const auto dismissed = second->TryBeginAgentProfilesIntroduction();
-        VERIFY_IS_TRUE(dismissed != 0);
-        second->EndAgentProfilesIntroduction(dismissed, true);
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, first->TryBeginAgentProfilesIntroduction());
-        auto restarted = winrt::make_self<implementation::ApplicationState>(root);
-        VERIFY_IS_TRUE(restarted->AgentProfilesIntroductionShown());
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, restarted->TryBeginAgentProfilesIntroduction());
-    }
-
-    void ApplicationStateTests::AgentProfilesIntroductionStaleStatePreservesSharedDismissal()
-    {
-        const auto root = _sidebarRoot();
-        const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
-        auto stale = winrt::make_self<implementation::ApplicationState>(root);
-        auto first = winrt::make_self<implementation::ApplicationState>(root);
-        const auto claim = first->TryBeginAgentProfilesIntroduction();
-        VERIFY_IS_TRUE(claim != 0);
-        first->EndAgentProfilesIntroduction(claim, true);
-        VERIFY_IS_TRUE(first->ToJson(implementation::FileSource::Shared)["agentProfilesIntroductionShown"].asBool());
-        VERIFY_IS_FALSE(first->ToJson(implementation::FileSource::Local).isMember("agentProfilesIntroductionShown"));
-        stale->AgentWelcomeShown(true);
-        stale->Flush();
-        auto restarted = winrt::make_self<implementation::ApplicationState>(root);
-        VERIFY_IS_TRUE(restarted->AgentProfilesIntroductionShown());
-        VERIFY_IS_FALSE(restarted->SidebarIntroductionShown());
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, stale->TryBeginAgentProfilesIntroduction());
-    }
-
-    void ApplicationStateTests::AgentProfilesIntroductionFailedPreflightRemainsEligible()
-    {
-        const auto root = _sidebarRoot();
-        const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
-        auto state = winrt::make_self<implementation::ApplicationState>(root);
-        std::filesystem::create_directory(root / L"state.json");
-        VERIFY_THROWS(state->TryBeginAgentProfilesIntroduction(), std::exception);
-        VERIFY_IS_FALSE(state->AgentProfilesIntroductionShown());
-        std::filesystem::remove(root / L"state.json");
-        const auto claim = state->TryBeginAgentProfilesIntroduction();
-        VERIFY_IS_TRUE(claim != 0);
-        state->EndAgentProfilesIntroduction(claim, false);
-        VERIFY_IS_FALSE(state->AgentProfilesIntroductionShown());
-    }
-
-    void ApplicationStateTests::AgentProfilesIntroductionFailedDismissalRetriesOnFlush()
-    {
-        const auto root = _sidebarRoot();
-        const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
-        auto first = winrt::make_self<implementation::ApplicationState>(root);
-        auto second = winrt::make_self<implementation::ApplicationState>(root);
-        const auto claim = first->TryBeginAgentProfilesIntroduction();
-        VERIFY_IS_TRUE(claim != 0);
-        auto denyStateWrite = _denyReplacement(root / L"state.json");
-        VERIFY_THROWS(first->EndAgentProfilesIntroduction(claim, true), std::exception);
-        first->Flush();
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginAgentProfilesIntroduction());
-        VERIFY_THROWS(first->EndAgentProfilesIntroduction(claim, false), std::exception);
-        denyStateWrite.reset();
-        first->Flush();
-        VERIFY_IS_TRUE(_readFixture(root / L"state.json")["agentProfilesIntroductionShown"].asBool());
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginAgentProfilesIntroduction());
-        auto restarted = winrt::make_self<implementation::ApplicationState>(root);
-        VERIFY_IS_TRUE(restarted->AgentProfilesIntroductionShown());
-        first->EndAgentProfilesIntroduction(claim, false);
-    }
-
-    void ApplicationStateTests::AgentProfilesIntroductionFailedPresentationRetriesOnClose()
-    {
-        const auto root = _sidebarRoot();
-        const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
-        auto first = winrt::make_self<implementation::ApplicationState>(root);
-        auto second = winrt::make_self<implementation::ApplicationState>(root);
-        const auto claim = first->TryBeginAgentProfilesIntroduction();
-        VERIFY_IS_TRUE(claim != 0);
-        auto denyStateWrite = _denyReplacement(root / L"state.json");
-        VERIFY_THROWS(first->EndAgentProfilesIntroduction(claim, true), std::exception);
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginAgentProfilesIntroduction());
-        denyStateWrite.reset();
-        first->EndAgentProfilesIntroduction(claim, false);
-        VERIFY_IS_TRUE(_readFixture(root / L"state.json")["agentProfilesIntroductionShown"].asBool());
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginAgentProfilesIntroduction());
-        auto restarted = winrt::make_self<implementation::ApplicationState>(root);
-        VERIFY_IS_TRUE(restarted->AgentProfilesIntroductionShown());
-    }
-
-    void ApplicationStateTests::SidebarIntroductionDeferralAndDuplicateWindows()
-    {
-        const auto root = _sidebarRoot();
-        const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
-        auto first = winrt::make_self<implementation::ApplicationState>(root);
-        auto second = winrt::make_self<implementation::ApplicationState>(root);
-        const auto deferred = first->TryBeginSidebarIntroduction();
-        VERIFY_IS_TRUE(deferred != 0);
-        VERIFY_IS_FALSE(first->SidebarIntroductionShown());
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, first->TryBeginSidebarIntroduction());
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginSidebarIntroduction());
-        first->EndSidebarIntroduction(deferred + 1, false);
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginSidebarIntroduction());
-        first->EndSidebarIntroduction(deferred, false);
-        VERIFY_IS_FALSE(first->SidebarIntroductionShown());
-        const auto presented = second->TryBeginSidebarIntroduction();
-        VERIFY_IS_TRUE(presented != 0);
-        second->EndSidebarIntroduction(presented, true);
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, first->TryBeginSidebarIntroduction());
-        auto restarted = winrt::make_self<implementation::ApplicationState>(root);
-        VERIFY_IS_TRUE(restarted->SidebarIntroductionShown());
-        VERIFY_IS_FALSE(restarted->SidebarLayoutMigrationCompleted());
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, restarted->TryBeginSidebarIntroduction());
-    }
-
-    void ApplicationStateTests::SidebarIntroductionDoesNotBlockSettingsStateLock()
-    {
-        const auto root = _sidebarRoot();
-        const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
-        auto first = winrt::make_self<implementation::ApplicationState>(root);
-        auto second = winrt::make_self<implementation::ApplicationState>(root);
-        const auto claim = first->TryBeginSidebarIntroduction();
-        VERIFY_IS_TRUE(claim != 0);
-        {
-            const auto settingsLock = second->LockSidebarState(false);
-            VERIFY_IS_TRUE(static_cast<bool>(settingsLock));
-            second->RefreshSidebarState();
-            VERIFY_IS_FALSE(second->SidebarIntroductionShown());
-        }
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginSidebarIntroduction());
-        first->EndSidebarIntroduction(claim, true);
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginSidebarIntroduction());
     }
 
     void ApplicationStateTests::SidebarStaleStateCannotEraseCompletion()
@@ -588,29 +429,11 @@ namespace SettingsModelUnitTests
             const auto lock = first->LockSidebarState();
             VERIFY_IS_TRUE(first->CompleteSidebarLayoutMigration());
         }
-        const auto claim = first->TryBeginSidebarIntroduction();
-        first->EndSidebarIntroduction(claim, true);
         first->Flush();
-        stale->AgentWelcomeShown(true);
+        stale->SSHFolderGenerated(true);
         stale->Flush();
         auto restarted = winrt::make_self<implementation::ApplicationState>(root);
         VERIFY_IS_TRUE(restarted->SidebarLayoutMigrationCompleted());
-        VERIFY_IS_TRUE(restarted->SidebarIntroductionShown());
-    }
-
-    void ApplicationStateTests::SidebarIntroductionFailedPersistenceRemainsEligible()
-    {
-        const auto root = _sidebarRoot();
-        const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
-        auto state = winrt::make_self<implementation::ApplicationState>(root);
-        std::filesystem::create_directory(root / L"state.json");
-        VERIFY_THROWS(state->TryBeginSidebarIntroduction(), std::exception);
-        VERIFY_IS_FALSE(state->SidebarIntroductionShown());
-        std::filesystem::remove(root / L"state.json");
-        const auto claim = state->TryBeginSidebarIntroduction();
-        VERIFY_IS_TRUE(claim != 0);
-        state->EndSidebarIntroduction(claim, false);
-        VERIFY_IS_FALSE(state->SidebarIntroductionShown());
     }
 
     void ApplicationStateTests::SidebarFlagsAreSharedNotElevatedLocal()
@@ -619,41 +442,10 @@ namespace SettingsModelUnitTests
         const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
         auto state = winrt::make_self<implementation::ApplicationState>(root);
         state->SidebarLayoutMigrationCompleted(true);
-        state->SidebarIntroductionShown(true);
         const auto shared = state->ToJson(implementation::FileSource::Shared);
         const auto local = state->ToJson(implementation::FileSource::Local);
         VERIFY_IS_TRUE(shared["sidebarLayoutMigrationCompleted"].asBool());
-        VERIFY_IS_TRUE(shared["sidebarIntroductionShown"].asBool());
         VERIFY_IS_FALSE(local.isMember("sidebarLayoutMigrationCompleted"));
-        VERIFY_IS_FALSE(local.isMember("sidebarIntroductionShown"));
-    }
-
-    void ApplicationStateTests::SidebarIntroductionPersistenceFailureAfterPresentation()
-    {
-        const auto root = _sidebarRoot();
-        const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
-        auto state = winrt::make_self<implementation::ApplicationState>(root);
-        auto second = winrt::make_self<implementation::ApplicationState>(root);
-        const auto claim = state->TryBeginSidebarIntroduction();
-        VERIFY_IS_TRUE(claim != 0);
-        auto denyStateWrite = _denyReplacement(root / L"state.json");
-        VERIFY_THROWS(state->EndSidebarIntroduction(claim, true), std::exception);
-        VERIFY_IS_TRUE(state->SidebarIntroductionShown());
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, state->TryBeginSidebarIntroduction());
-        // Consume the ordinary writer's queued attempt while storage remains
-        // unavailable. It must neither deadlock on itself nor release exclusion.
-        state->Flush();
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginSidebarIntroduction());
-        denyStateWrite.reset();
-        VERIFY_IS_FALSE(_readFixture(root / L"state.json")["sidebarIntroductionShown"].asBool());
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginSidebarIntroduction());
-        VERIFY_IS_TRUE(static_cast<bool>(second->LockSidebarState(false)));
-        state->EndSidebarIntroduction(claim, true);
-        VERIFY_IS_TRUE(_readFixture(root / L"state.json")["sidebarIntroductionShown"].asBool());
-        VERIFY_IS_TRUE(static_cast<bool>(second->LockSidebarState(false)));
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginSidebarIntroduction());
-        auto restarted = winrt::make_self<implementation::ApplicationState>(root);
-        VERIFY_IS_TRUE(restarted->SidebarIntroductionShown());
     }
 
     void ApplicationStateTests::SidebarMigrationStateFailureWarnsAndRollsBackRealSettings()
@@ -707,54 +499,6 @@ namespace SettingsModelUnitTests
         VERIFY_IS_FALSE(_readFixture(root / L"state.json")["sidebarLayoutMigrationCompleted"].asBool());
     }
 
-    void ApplicationStateTests::SidebarIntroductionCloseRetriesPendingDurability()
-    {
-        const auto root = _sidebarRoot();
-        const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
-        auto first = winrt::make_self<implementation::ApplicationState>(root);
-        auto second = winrt::make_self<implementation::ApplicationState>(root);
-        const auto claim = first->TryBeginSidebarIntroduction();
-        auto denyStateWrite = _denyReplacement(root / L"state.json");
-        VERIFY_THROWS(first->EndSidebarIntroduction(claim, true), std::exception);
-        first->Flush();
-        // Closing cannot turn an already-presented tip into a cancellation.
-        VERIFY_THROWS(first->EndSidebarIntroduction(claim, false), std::exception);
-        first->EndSidebarIntroduction(claim + 1, false);
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginSidebarIntroduction());
-        denyStateWrite.reset();
-        first->EndSidebarIntroduction(claim, false);
-        VERIFY_IS_TRUE(_readFixture(root / L"state.json")["sidebarIntroductionShown"].asBool());
-        VERIFY_IS_TRUE(static_cast<bool>(second->LockSidebarState(false)));
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginSidebarIntroduction());
-    }
-
-    void ApplicationStateTests::SidebarIntroductionFlushCompletesPendingDurability()
-    {
-        const auto root = _sidebarRoot();
-        const auto cleanup = wil::scope_exit([&]() { std::filesystem::remove_all(root); });
-        auto first = winrt::make_self<implementation::ApplicationState>(root);
-        auto second = winrt::make_self<implementation::ApplicationState>(root);
-        const auto claim = first->TryBeginSidebarIntroduction();
-        auto denyStateWrite = _denyReplacement(root / L"state.json");
-        VERIFY_THROWS(first->EndSidebarIntroduction(claim, true), std::exception);
-        first->Flush();
-        denyStateWrite.reset();
-        VERIFY_IS_FALSE(_readFixture(root / L"state.json")["sidebarIntroductionShown"].asBool());
-        first->RefreshSidebarState();
-        VERIFY_IS_FALSE(first->SidebarIntroductionShown());
-        VERIFY_IS_TRUE(static_cast<bool>(second->LockSidebarState(false)));
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginSidebarIntroduction());
-        first->Flush();
-        VERIFY_IS_TRUE(_readFixture(root / L"state.json")["sidebarIntroductionShown"].asBool());
-        VERIFY_IS_TRUE(first->SidebarIntroductionShown());
-        VERIFY_IS_TRUE(static_cast<bool>(second->LockSidebarState(false)));
-        VERIFY_ARE_EQUAL(uint64_t{ 0 }, second->TryBeginSidebarIntroduction());
-        auto restarted = winrt::make_self<implementation::ApplicationState>(root);
-        VERIFY_IS_TRUE(restarted->SidebarIntroductionShown());
-        // A page retaining the token can acknowledge writer completion safely.
-        first->EndSidebarIntroduction(claim, false);
-    }
-
     void ApplicationStateTests::SidebarRolloutBucketsAreStableAndEightyTwenty()
     {
         using State = implementation::ApplicationState;
@@ -805,7 +549,7 @@ namespace SettingsModelUnitTests
             VERIFY_IS_TRUE(id != winrt::guid{});
             VERIFY_IS_TRUE(first->CompleteSidebarLayoutMigration());
         }
-        stale->AgentWelcomeShown(true);
+        stale->SSHFolderGenerated(true);
         stale->Flush();
         auto restarted = winrt::make_self<implementation::ApplicationState>(root);
         VERIFY_ARE_EQUAL(id, restarted->FeatureRolloutId());

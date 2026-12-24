@@ -58,7 +58,6 @@ auth.failure_wait_timeout: "[Ŝïğñ-ïñ ďïď ñöţ ƒïñïśĥ ïñ ţï�
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "[Ţĥïñķïñğ…!!]"
 # {Locked="Intelligent Terminal"} - product name, do not translate
-chat.welcome_title: "[Ŵéĺçöḿé ţö Intelligent Terminal!!]"
 # {Locked="Intelligent Terminal","AI"} - product name and acronym, do not translate
 chat.welcome_disclaimer: "[Intelligent Terminal ûśéś AI.!!]"
 chat.plan_header: "[Ṗĺåñ:!!]"
@@ -143,9 +142,6 @@ agents.status.idle: "[Îďĺé!!]"
 agents.status.completed: "[Ćőмρĺéťéđ!!!]"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "[Îñ ûśé!!]"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "[(Ctrl+Shift+. ţö śĥöŵ/ĥïďé åğéñţ ṗåñé • Ctrl+Shift+/ ţö śĥöŵ/ĥïďé åğéñţ śéśśïöñ)!!!! !!!! !!!! !!!!]"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

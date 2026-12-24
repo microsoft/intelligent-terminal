@@ -9,12 +9,9 @@ BeforeAll {
         'Combined sidebar mixed rows share one scroll viewport',
         'Recent Sessions collapses without hiding live agents',
         'Sidebar upgrade migrates Horizontal only once',
-        'Sidebar introduction is independent of completed migration',
-        'Horizontal rollout introduces vertical tabs only once',
+        'Horizontal rollout preserves the selected layout',
         'Sidebar migration persistence failure warns and retries without false completion',
-        'Absent Sidebar upgrade flags migrate once without bypassing fresh FRE',
-        'Collapsed Sidebar defers its pending introduction until visible',
-        'Owned windows share the durable Sidebar introduction without duplicates',
+        'Absent Sidebar upgrade flags migrate once and open the shell',
         'Recent Sessions native expansion events match Content view',
         'Collapsing focused Recent Sessions preserves the active shell',
         'Agents live tab mutations reconcile rows without refreshing history',
@@ -22,8 +19,8 @@ BeforeAll {
         'Sidebar header search and options show their actual action tooltips',
         'Sidebar navigation hotkeys cycle through displayed tabs',
         'F6 skips the hidden agent toggle beside a non-terminal pane',
-        'Introduction survives window movement, maximize and restore until dismissed (vertical)',
-        'Introduction survives window movement, maximize and restore until dismissed (horizontal)'
+        'New windows open directly into a shell (vertical)',
+        'New windows open directly into a shell (horizontal)'
     )
     $cases = $script:titles | ForEach-Object {
         '<test-case name="Synthetic report contract.' + [Security.SecurityElement]::Escape($_) +

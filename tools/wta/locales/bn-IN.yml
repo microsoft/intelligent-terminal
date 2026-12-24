@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "নির্ধারিত সময়ের ম�
 # ── চ্যাট দৃশ্য (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "ভাবছে…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "ইন্টেলিজেন্ট টার্মিনাল-এ স্বাগতম!"
 chat.welcome_disclaimer: "ইন্টেলিজেন্ট টার্মিনাল AI ব্যবহার করে।"
 chat.plan_header: "পরিকল্পনা:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -157,7 +156,6 @@ agents.status.completed: "সম্পন্ন হয়েছে"
 agents.status.in_use: "ব্যবহারাধীন"
 
 # ── লেআউট স্বাগত সংকেত (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. এজেন্ট পেন দেখান/লুকান • Ctrl+Shift+/ এজেন্ট সেশন দেখান/লুকান)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

@@ -53,7 +53,6 @@ auth.failure_wait_timeout: "登录未在规定时间内完成。准备好后请�
 
 # ── 聊天视图 (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "思考中…"
-chat.welcome_title: "欢迎使用智能终端！"
 chat.welcome_disclaimer: "智能终端使用 AI。"
 chat.plan_header: "计划："
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -139,7 +138,6 @@ agents.status.completed: "已完成"
 agents.status.in_use: "使用中"
 
 # ── 布局欢迎提示 (src/ui/layout.rs) ──────────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. 显示/隐藏智能体窗格 • Ctrl+Shift+/ 显示/隐藏智能体会话)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

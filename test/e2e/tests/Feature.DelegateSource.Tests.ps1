@@ -38,7 +38,7 @@ Describe 'Feature profile-scoped delegate source' -Tag 'Feature' -Skip:(-not $sc
             $script:skipReason = 'the default WSL distro name cannot be represented safely in a test command line'
         }
 
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true `
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) `
             -Settings @{ acpAgent = 'copilot'; delegateAgent = 'copilot' }
 
         # A random, never-installed name is absent from BOTH the Windows PATH and every

@@ -177,17 +177,11 @@ class TerminalCoreUnitTests::ShellIntegrationTests final
     TEST_METHOD(ResolvePwshPath_SkipsEmptyRelativeAndCurrentDirectoryEntries);
     TEST_METHOD(ResolvePwshPath_AcceptsQuotedAndExpandedEntries);
     TEST_METHOD(ResolvePwshPath_MissingReturnsFileNotFound);
-    TEST_METHOD(ExecutionPolicyStatus_ClassifiesBlockedAllowedAndUnknown);
-    TEST_METHOD(ExecutionPolicyRemediation_PreflightRejectsUnknown);
-    TEST_METHOD(ExecutionPolicyRemediation_SucceedsOnlyWhenEveryHostAllowedOrAbsent);
-    TEST_METHOD(ExecutionPolicyRemediation_ReusesOnlyConclusiveProbeResults);
     TEST_METHOD(ExecutionPolicyProbe_BootstrapsWithoutMaskingEffectivePolicy);
-    TEST_METHOD(ExecutionPolicyRemediation_UsesCurrentUserRemoteSignedCommand);
-    TEST_METHOD(EnableRemoteSigned_RejectsNonBlockedProbeWithoutLaunching);
 
     // ResolvePowerShellHostInstall — pure install/EP verdict for one PS host.
     // Guards the regression where profile-gating silently skipped the
-    // execution-policy block (FRE no longer stopped on a Restricted host).
+    // execution-policy block (Settings no longer stopped on a Restricted host).
     TEST_METHOD(ResolveHost_NoProfile_PolicyBlocked_StopsWithEpFlagWithoutWriting);
     TEST_METHOD(ResolveHost_NoProfile_PolicyOk_SucceedsWithoutWriting);
     TEST_METHOD(ResolveHost_Profile_PolicyOk_PerformsWrite);
@@ -2206,71 +2200,6 @@ void ShellIntegrationTests::ResolvePwshPath_MissingReturnsFileNotFound()
     VERIFY_ARE_EQUAL(static_cast<DWORD>(ERROR_FILE_NOT_FOUND), error);
 }
 
-void ShellIntegrationTests::ExecutionPolicyStatus_ClassifiesBlockedAllowedAndUnknown()
-{
-    using namespace Powershell;
-
-    VERIFY_ARE_EQUAL(ExecutionPolicyStatus::Blocked, Powershell::details::ClassifyExecutionPolicy(L"restricted"));
-    VERIFY_ARE_EQUAL(ExecutionPolicyStatus::Blocked, Powershell::details::ClassifyExecutionPolicy(L"allsigned"));
-    VERIFY_ARE_EQUAL(ExecutionPolicyStatus::Allowed, Powershell::details::ClassifyExecutionPolicy(L"remotesigned"));
-    VERIFY_ARE_EQUAL(ExecutionPolicyStatus::Allowed, Powershell::details::ClassifyExecutionPolicy(L"undefined"));
-    VERIFY_ARE_EQUAL(ExecutionPolicyStatus::Unknown, Powershell::details::ClassifyExecutionPolicy(L""));
-    VERIFY_ARE_EQUAL(ExecutionPolicyStatus::Unknown, Powershell::details::ClassifyExecutionPolicy(L"unexpected"));
-}
-
-void ShellIntegrationTests::ExecutionPolicyRemediation_PreflightRejectsUnknown()
-{
-    using namespace Powershell;
-
-    ExecutionPolicyProbeResult pwsh;
-    pwsh.status = ExecutionPolicyStatus::Blocked;
-    ExecutionPolicyProbeResult windowsPowerShell;
-    windowsPowerShell.status = ExecutionPolicyStatus::Unknown;
-
-    VERIFY_IS_FALSE(CanAttemptExecutionPolicyRemediation(pwsh, windowsPowerShell));
-
-    windowsPowerShell.status = ExecutionPolicyStatus::Absent;
-    VERIFY_IS_TRUE(CanAttemptExecutionPolicyRemediation(pwsh, windowsPowerShell));
-}
-
-void ShellIntegrationTests::ExecutionPolicyRemediation_SucceedsOnlyWhenEveryHostAllowedOrAbsent()
-{
-    using namespace Powershell;
-
-    ExecutionPolicyProbeResult pwsh;
-    pwsh.status = ExecutionPolicyStatus::Allowed;
-    ExecutionPolicyProbeResult windowsPowerShell;
-    windowsPowerShell.status = ExecutionPolicyStatus::Absent;
-    VERIFY_IS_TRUE(ExecutionPolicyRemediationSucceeded(pwsh, windowsPowerShell));
-
-    windowsPowerShell.status = ExecutionPolicyStatus::Blocked;
-    VERIFY_IS_FALSE(ExecutionPolicyRemediationSucceeded(pwsh, windowsPowerShell));
-
-    windowsPowerShell.status = ExecutionPolicyStatus::Unknown;
-    VERIFY_IS_FALSE(ExecutionPolicyRemediationSucceeded(pwsh, windowsPowerShell));
-}
-
-void ShellIntegrationTests::ExecutionPolicyRemediation_ReusesOnlyConclusiveProbeResults()
-{
-    using namespace Powershell;
-
-    ExecutionPolicyRemediationResult remediation;
-    remediation.pwshBefore.status = ExecutionPolicyStatus::Allowed;
-    remediation.windowsPowerShellBefore.status = ExecutionPolicyStatus::Absent;
-    VERIFY_IS_TRUE(ExecutionPoliciesVerifiedForInstall(remediation));
-
-    remediation.pwshBefore.status = ExecutionPolicyStatus::Unknown;
-    VERIFY_IS_FALSE(ExecutionPoliciesVerifiedForInstall(remediation));
-
-    remediation.verificationAttempted = true;
-    remediation.pwshAfter.status = ExecutionPolicyStatus::Allowed;
-    remediation.windowsPowerShellAfter.status = ExecutionPolicyStatus::Allowed;
-    VERIFY_IS_TRUE(ExecutionPoliciesVerifiedForInstall(remediation));
-
-    remediation.windowsPowerShellAfter.status = ExecutionPolicyStatus::Unknown;
-    VERIFY_IS_FALSE(ExecutionPoliciesVerifiedForInstall(remediation));
-}
-
 void ShellIntegrationTests::ExecutionPolicyProbe_BootstrapsWithoutMaskingEffectivePolicy()
 {
     VERIFY_ARE_EQUAL(
@@ -2282,41 +2211,18 @@ void ShellIntegrationTests::ExecutionPolicyProbe_BootstrapsWithoutMaskingEffecti
         Powershell::details::QueryExecutionPolicyArguments);
 }
 
-void ShellIntegrationTests::ExecutionPolicyRemediation_UsesCurrentUserRemoteSignedCommand()
-{
-    VERIFY_ARE_EQUAL(
-        std::wstring_view{
-            L"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "
-            L"Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force -ErrorAction SilentlyContinue;"
-            L"if((Get-ExecutionPolicy -Scope CurrentUser) -eq 'RemoteSigned'){exit 0}else{exit 1}" },
-        Powershell::details::EnableRemoteSignedArguments);
-}
-
-void ShellIntegrationTests::EnableRemoteSigned_RejectsNonBlockedProbeWithoutLaunching()
-{
-    using namespace Powershell;
-
-    ExecutionPolicyProbeResult probe;
-    probe.status = ExecutionPolicyStatus::Allowed;
-    probe.executablePath = L"definitely-not-a-real-binary-zzzzz.exe";
-
-    const auto result = EnableRemoteSignedForCurrentUser(probe);
-    VERIFY_IS_FALSE(result.launched);
-    VERIFY_ARE_EQUAL(static_cast<DWORD>(ERROR_INVALID_STATE), result.error);
-}
-
 // ─── ResolvePowerShellHostInstall ─────────────────────────────────────────────
 // These cover the seam that the string-only PolicyName_* tests above cannot:
-// the verdict that decides whether FRE / Save stops. The regression (PR #222)
+// the verdict that decides whether Settings Save stops. The regression (PR #222)
 // profile-gated this verdict so a Restricted host with no matching Windows
-// Terminal profile silently reported success and FRE never stopped. The
+// Terminal profile silently reported success and Settings never stopped. The
 // no-profile + blocked case below fails on that exact bug.
 
 void ShellIntegrationTests::ResolveHost_NoProfile_PolicyBlocked_StopsWithEpFlagWithoutWriting()
 {
     // The host has NO Windows Terminal profile, but its execution policy
     // blocks unsigned scripts. The verdict MUST still be a failure carrying
-    // executionPolicyBlocked=true (so FRE shows the policy error + turns auto
+    // executionPolicyBlocked=true (so Settings shows the policy error + turns auto
     // detection off), and the $PROFILE write must NOT be attempted.
     int writeCalls = 0;
     const auto result = ResolvePowerShellHostInstall(
@@ -2325,7 +2231,7 @@ void ShellIntegrationTests::ResolveHost_NoProfile_PolicyBlocked_StopsWithEpFlagW
         [&] { ++writeCalls; return InstallResult{ true, false, {}, false }; });
 
     VERIFY_IS_FALSE(result.success, L"A blocking policy must fail the verdict even with no profile");
-    VERIFY_IS_TRUE(result.executionPolicyBlocked, L"executionPolicyBlocked must propagate so FRE shows the policy error");
+    VERIFY_IS_TRUE(result.executionPolicyBlocked, L"executionPolicyBlocked must propagate so Settings shows the policy error");
     VERIFY_ARE_EQUAL(0, writeCalls, L"No $PROFILE write may be attempted when the policy blocks");
 }
 

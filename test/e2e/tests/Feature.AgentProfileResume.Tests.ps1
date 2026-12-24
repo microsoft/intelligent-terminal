@@ -43,9 +43,9 @@ Describe 'Feature: native agent profile resume' -Tag @('Feature', 'AgentProfileR
         $mock = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpInteractionAgent.ps1')).Path
         $mockCode = "& '$($mock.Replace("'", "''"))' -LogPath '$($script:proofRoot.Replace("'", "''"))\acp.log'"
         $mockCommand = "`"$pwsh`" -NoProfile -EncodedCommand " + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($mockCode))
-        $script:app = Start-Terminal -Package $script:package -PassFre $true -State @{
+        $script:app = Start-Terminal -Package $script:package -State @{
             featureRolloutId = '{00000000-0000-0000-0000-000000000001}'
-            sidebarIntroductionShown = $true; sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'
+            sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'
             sidebarLayoutMigrationCompleted = $true
         } -Settings @{
             language = 'en-US'; theme = 'dark'; tabLayout = 'vertical'; startupActions = ''; defaultProfile = $shellProfile

@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "ورود در زمان مقرر تکمیل نشد. �
 # ── نمای گفتگو (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "در حال فکر کردن…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "به پایانه هوشمند خوش آمدید!"
 chat.welcome_disclaimer: "پایانه هوشمند از AI استفاده می‌کند."
 chat.plan_header: "طرح:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -156,7 +155,6 @@ agents.status.completed: "تکمیل شد"
 agents.status.in_use: "در حال استفاده"
 
 # ── راهنمای خوشامدگویی چیدمان (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. نمایش/پنهان کردن پنل عامل هوش مصنوعی • Ctrl+Shift+/ نمایش/پنهان کردن نشست عامل هوش مصنوعی)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

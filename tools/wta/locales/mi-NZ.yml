@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Kāore te takiuru i oti i te wā tika. Whakamātauri
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "E whakaaro ana..."
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Nau mai ki Iho Atamai!"
 chat.welcome_disclaimer: "Ka whakamahia e Iho Atamai te AI."
 chat.plan_header: "Mahere:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -141,9 +140,6 @@ agents.status.idle: "Noho noa"
 agents.status.completed: "Kua oti"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "Kei te whakamahia"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. ki te whakaatu/huna i te papa agent • Ctrl+Shift+/ ki te whakaatu/huna i te wahanga agent)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

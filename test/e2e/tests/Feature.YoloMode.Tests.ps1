@@ -55,7 +55,7 @@ Describe 'Feature custom-provider permission baseline' -ForEach $script:PackageC
         $encodedInvocation = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($fixtureInvocation))
         $fixtureCommand = "pwsh -NoProfile -EncodedCommand $encodedInvocation"
         $script:permissionLaunchStarted = Get-Date
-        $script:app = Start-Terminal -Package $Package -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package $Package -Settings @{
             acpAgent = 'custom:yolo-permission-fixture'
             acpCustomCommand = $fixtureCommand
             'agentPane.yoloMode' = $true
@@ -134,7 +134,7 @@ Describe 'Feature provider-native Yolo with Copilot' -ForEach $script:PackageCas
         $firstApp = $null
         $secondApp = $null
         try {
-            $firstApp = Start-Terminal -Package $Package -PassFre $true -Settings @{
+            $firstApp = Start-Terminal -Package $Package -Settings @{
                 acpAgent = 'copilot'
                 'agentPane.yoloMode' = $false
             }
@@ -145,7 +145,7 @@ Describe 'Feature provider-native Yolo with Copilot' -ForEach $script:PackageCas
             Stop-Terminal -App $firstApp -RestoreSettings $false
             $firstApp = $null
 
-            $secondApp = Start-Terminal -Package $Package -PassFre $true -Backup $false -CleanSettings $false
+            $secondApp = Start-Terminal -Package $Package -Backup $false -CleanSettings $false
             Assert-Setting -App $secondApp -Key 'agentPane.yoloMode' -Value $true
             Wait-AgentReady -App $secondApp -TimeoutSec 90 | Should -BeTrue
             $agentSession = Wait-NewAgentPaneSession -App $secondApp -TimeoutSec 30
@@ -168,7 +168,7 @@ Describe 'Feature default-provider Yolo through /agent' -ForEach $script:Package
     }
 
     It '/agent Yolo stays scoped to the default provider' -Skip:($script:copilotBlocked -or $GeminiStatus -ne 'ready') {
-        $app = Start-Terminal -Package $Package -PassFre $true -Settings @{
+        $app = Start-Terminal -Package $Package -Settings @{
             acpAgent = 'copilot'
             'agentPane.yoloMode' = $true
         }
@@ -220,7 +220,7 @@ Describe 'Feature default-provider Yolo through /agent' -ForEach $script:Package
     }
 
     It 'Settings provider change never enables Yolo on the outgoing provider' -Skip:($script:copilotBlocked -or $GeminiStatus -ne 'ready') {
-        $app = Start-Terminal -Package $Package -PassFre $true -Settings @{
+        $app = Start-Terminal -Package $Package -Settings @{
             acpAgent = 'copilot'
             'agentPane.yoloMode' = $false
         }
@@ -275,7 +275,7 @@ Describe 'Feature default-provider Yolo across profile bindings' -ForEach $scrip
                 }
             )
         }
-        $app = Start-Terminal -Package $Package -PassFre $true -Settings @{
+        $app = Start-Terminal -Package $Package -Settings @{
             acpAgent             = 'gemini'
             'agentPane.yoloMode' = $true
             defaultProfile       = $profileGuid
@@ -310,7 +310,7 @@ Describe 'Feature Settings automatic approval availability' -ForEach $script:Pac
             return
         }
 
-        $app = Start-Terminal -Package $Package -PassFre $true -Settings @{
+        $app = Start-Terminal -Package $Package -Settings @{
             acpAgent = 'opencode'
             'agentPane.yoloMode' = $true
         }
@@ -345,7 +345,7 @@ Describe 'Feature Settings automatic approval availability' -ForEach $script:Pac
             return
         }
 
-        $app = Start-Terminal -Package $Package -PassFre $true -Settings @{
+        $app = Start-Terminal -Package $Package -Settings @{
             acpAgent = 'gemini'
             'agentPane.yoloMode' = $true
         }
@@ -381,7 +381,7 @@ Describe 'Feature AllowAutomaticApproval policy' -ForEach $script:PackageCase -T
         $prior = Set-WtAgentPolicy -Policy @{ AllowAutomaticApproval = 'Allowed' }
         $app = $null
         try {
-            $app = Start-Terminal -Package $Package -PassFre $true -Settings @{
+            $app = Start-Terminal -Package $Package -Settings @{
                 acpAgent = 'copilot'
                 'agentPane.yoloMode' = $true
             }

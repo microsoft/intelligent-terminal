@@ -1097,11 +1097,11 @@ class ValidationTests(unittest.TestCase):
         relative = "src/cascadia/TerminalApp/Test.xaml"
         path = self.root / relative
         original = ('<Grid>\n<!--  Remove the native horizontal tab border within this vertical-only scope.  -->\n'
-                    '<HyperlinkButton x:Uid="FreOverlay_WelcomeSubtitleLink" />\n'
+                    '<HyperlinkButton x:Uid="Example_SubtitleLink" />\n'
                     '</Grid>\n')
         resource = self.root / "src/cascadia/TerminalApp/Resources/en-GB/Resources.resw"
         resource.parent.mkdir(parents=True)
-        resource.write_text('<root><data name="FreOverlay_WelcomeSubtitleLink">'
+        resource.write_text('<root><data name="Example_SubtitleLink">'
                             '<value>Learn more about Intelligent Terminal</value></data></root>\n', encoding="utf-8")
         subprocess.run(["git", "add", str(resource.relative_to(self.root))], cwd=self.root, check=True)
         self.commit_text(path, original, "Named documentation link")
@@ -1846,12 +1846,9 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("runs-on: windows-2025-vs2026", workflow)
         self.assertIn("persist-credentials: false", workflow)
         self.assertIn("AECA43F41C89B3FFB1DB84011539E609ECD7CB3BADD6E78FADA2ADA327D10A64", workflow)
-        self.assertIn("-Surface fre", workflow)
         self.assertIn("-Surface agents", workflow)
-        self.assertIn("-Surface fre-settings", workflow)
         self.assertIn("Get-DependenciesFromAppxRecipe.ps1", workflow)
         self.assertIn("shell: powershell", workflow)
-        self.assertIn("FRE_SETTINGS_OUTCOME", workflow)
         self.assertIn("name: Checkout immutable trusted consumer", workflow)
         self.assertIn("trusted-accessibility\\test\\accessibility\\Invoke-AxeWindowsTestHost.ps1", workflow)
         self.assertIn("ci-accessibility-payload.py record-native", workflow)
@@ -1877,7 +1874,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("$dependency.MinVersion", harness)
         self.assertIn("[version]$_.Version -ge [version]$dependency.MinVersion", harness)
         self.assertIn("Wait-VisibleElement", scan)
-        self.assertIn("'AgentComboBox'", scan)
+        self.assertIn("'AcpAgentComboBox'", scan)
         self.assertIn("'uia-tree.json'", scan)
 
 

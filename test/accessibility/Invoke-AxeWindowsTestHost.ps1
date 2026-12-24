@@ -4,7 +4,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('fre', 'fre-settings', 'agents', 'sidebar')]
+    [ValidateSet('agents', 'sidebar')]
     [string]$Surface,
 
     [Parameter(Mandatory)]
@@ -286,8 +286,7 @@ try
         Select-Object -First 1
     $expectedExecutable = [IO.Path]::GetFullPath(
         (Join-Path (Split-Path -Parent $resolvedManifest) $application.Executable))
-    $launchSurface = if ($Surface -eq 'fre-settings') { 'fre' } else { $Surface }
-    $launchArgument = if ($Surface -eq 'sidebar') { '--visual-page=sidebar' } else { "--accessibility-page=$launchSurface" }
+    $launchArgument = if ($Surface -eq 'sidebar') { '--visual-page=sidebar' } else { "--accessibility-page=$Surface" }
     $activationStarted = [datetime]::UtcNow
     $processId = [IntelligentTerminal.Accessibility.PackagedApp]::Activate(
         $appUserModelId,

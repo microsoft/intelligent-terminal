@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "A entrada não foi concluída a tempo. Tente novamen
 # ── Visualização do chat (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Pensando…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Bem-vindo ao Terminal Inteligente!"
 chat.welcome_disclaimer: "O Terminal Inteligente usa IA."
 chat.plan_header: "Plano:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -143,7 +142,6 @@ agents.status.completed: "Concluído"
 agents.status.in_use: "Em uso"
 
 # ── Dica de boas-vindas do layout (src/ui/layout.rs) ──────────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. para mostrar/ocultar o painel do agente • Ctrl+Shift+/ para mostrar/ocultar a sessão do agente)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

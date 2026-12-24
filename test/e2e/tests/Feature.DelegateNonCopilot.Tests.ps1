@@ -15,7 +15,7 @@ BeforeDiscovery {
 Describe 'Feature §5 delegate with non-Copilot agent' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'copilot'; delegateAgent = 'copilot' }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = 'copilot'; delegateAgent = 'copilot' }
         $script:repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
         # Recompute in the run phase (BeforeDiscovery's $script var does not carry across phases).
         $script:delegateCli = @('claude', 'gemini') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1

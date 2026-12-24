@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "உள்நுழைவு உரிய நேர�
 # ── அரட்டைக் காட்சி (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "யோசிக்கிறது…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "அறிவாண் முனையம்-க்கு வரவேற்கிறோம்!"
 chat.welcome_disclaimer: "அறிவாண் முனையம் AI-ஐப் பயன்படுத்துகிறது."
 chat.plan_header: "திட்டம்:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -156,7 +155,6 @@ agents.status.completed: "முடிந்தது"
 agents.status.in_use: "பயன்பாட்டில்"
 
 # ── தளவமைப்பு வரவேற்பு குறிப்பு (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. ஏஜெண்ட் பலகத்தைக் காட்டு/மறை • Ctrl+Shift+/ ஏஜெண்ட் அமர்வைக் காட்டு/மறை)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

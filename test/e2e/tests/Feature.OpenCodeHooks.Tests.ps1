@@ -95,7 +95,7 @@ Describe 'Feature: OpenCode session tracking hooks' -Tag 'Feature' -Skip:(-not $
             return
         }
 
-        $script:app = Start-Terminal -Package Dev -PassFre $true -Settings @{ acpAgent = 'opencode' }
+        $script:app = Start-Terminal -Package Dev -Settings @{ acpAgent = 'opencode' }
         $install = Invoke-Wta -App $script:app -Arguments @('hooks', 'install', '--cli', 'opencode') -TimeoutSec 45 -Raw
         $install.ExitCode | Should -Be 0
 

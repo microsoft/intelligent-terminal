@@ -80,9 +80,9 @@ Describe 'Feature: History recovery' -Tag 'Feature', 'HistoryRecovery' -Skip:($e
                 })
             }
         } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $script:recoveryTarget.SettingsPath -Encoding utf8
-        @{ agentFreCompleted = $true; sidebarIntroductionShown = $true; sidebarLayoutMigrationCompleted = $true } |
+        @{ sidebarLayoutMigrationCompleted = $true } |
             ConvertTo-Json | Set-Content -LiteralPath $script:recoveryTarget.StatePath -Encoding utf8
-        $script:recoveryApp = Start-Terminal -Package (Get-ItTestPackage) -Backup $false -CleanSettings $false -PassFre $false
+        $script:recoveryApp = Start-Terminal -Package (Get-ItTestPackage) -Backup $false -CleanSettings $false
         function script:Get-RecoveryRows {
             $app = $script:recoveryApp
             $master = Get-WtaMasterPipe -App $app

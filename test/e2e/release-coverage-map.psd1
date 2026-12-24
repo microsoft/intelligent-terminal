@@ -56,7 +56,7 @@
     # `wta delegate` directly and cannot prove the Settings picker renders or saves.
     'Command palette agent source is strict' = 'never falls back to the Windows host|never diverted to WSL'
 
-    # §0 FRE auto-error (on/off both covered by the single off/on test)
+    # §1 error detection and suggestions
     'Automatic error detection on'      = 'Automatic error detection off/on'
     'Automatic error suggestion on'     = 'Automatic error suggestion off/on'
     'Session-management choice persists' = 'Session management choice persists'
@@ -107,12 +107,6 @@
     # that same action's layout-specific dispatch, not WTA's independent /sessions command.
     'Command action works'              = 'Feature: layout-aware agent history and sidebar hotkeys\.Agent history hotkey toggles the layout-appropriate history surface'
 
-    # §0 FRE flow
-    'FRE can be skipped or closed safely' = 'FRE can be closed safely'
-    'FRE privacy / help links work'     = 'FRE privacy / help link'
-    'FRE save progress works'           = 'Session management on installs agent hooks \(FRE Save\)'
-    'FRE execution-policy remediation is correct' = 'Feature §0 FRE automatic execution-policy remediation'
-
     # §4 session view switching
     # 'Ended state is correct' (C121-adjacent) — see below.
     # C085 'View switch preserves input' — covered live by Feature.SessionList's 'View switch
@@ -144,8 +138,6 @@
 
     # §11 accessibility — keyboard-only agent pane (Feature.KeyboardOnly).
     'Keyboard-only agent pane works'    = 'Keyboard-only agent pane works'
-    # §11 accessibility — keyboard-only FRE + Settings (Feature.KeyboardFre / Feature.KeyboardSettings).
-    'Keyboard-only FRE works'           = 'Keyboard-only FRE works'
     'Keyboard-only Settings works'      = 'Keyboard-only Settings works'
 
     # §9 packaging / §10 logging (titles differ from test names)
@@ -158,14 +150,7 @@
     'C++ agent pane log is written'     = 'C\+\+ agent pane log is written'
     'Early startup failures are logged' = 'Early startup failures would be logged'
 
-    # §0/§1 agent Group Policy locks — the Feature.AgentPolicy suite drives the GPO registry
-    # (AllowAutoFix / AllowedAgents / AllowCustomAgents / AllowAgentSessionHooks) and asserts both
-    # the ENFORCEMENT (autofix suppressed; blocked built-in/custom agents can't open a pane) and
-    # the UI policy MESSAGE (the FRE SessionHooksPolicyNotice "managed by your organization").
-    # 'Group Policy locks' is in every Describe name, so the FRE-locks item is credited by the
-    # whole suite; the Settings-style "policy message" item is credited by the FRE notice case
-    # specifically (same managed-by-org control mechanism).
-    'FRE respects policy locks'         = 'Group Policy locks'
+    # §1 Agent Group Policy locks in Settings.
     'Policy lock UI works'              = 'disables the session toggle and shows the policy notice'
 
     # §1 Settings session-hook install/remove (Feature.SettingsHooks). The Settings editor's
@@ -179,16 +164,6 @@
     'Install hooks from Settings works' = 'Session hooks install works'
     'Hook remove works'                 = 'Session hooks remove works'
 
-    # §0 FRE agent-setup overlay controls (Feature.FreAgentSetup) — the FRE-specific UI half.
-    'Copilot preinstalled'              = 'FRE agent dropdown shows Copilot as installed'
-    'Non-Copilot agents appear when installed' = 'Non-Copilot agents appear as installed in the FRE'
-    'Session hook hints'                = 'Session hook hints appear only when'
-    'Detection/suggestion dependency'   = 'the suggestion toggle disables when detection is off'
-    # §0 FRE session-management hook install (Feature.FreHooks) — observed on disk via config.json.
-    'Session management on'              = 'Session management on installs agent hooks'
-    'Session management off'             = 'Session management off does not install hooks'
-    'Install hooks from FRE works'       = 'Session management on installs agent hooks'
-    'Hook logs are available'            = 'Session management on installs agent hooks'
     # §4 focus/restore — the Enter-on-the-live-row case selects the active session and focuses/resumes it.
     'Focus active session'               = 'Enter behavior works'
 

@@ -13,7 +13,7 @@ BeforeDiscovery {
 Describe 'Feature: per-tab agent pane move' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package Dev -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package Dev -Settings @{
             acpAgent         = 'copilot'
             agentPanePosition = 'bottom'
         }

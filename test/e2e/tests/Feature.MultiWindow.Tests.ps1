@@ -28,7 +28,7 @@ BeforeAll {
 Describe 'Feature §7 multi-window: move agent tab to new window' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'copilot'; showAgentBottomBar = $true }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = 'copilot'; showAgentBottomBar = $true }
     }
     AfterAll { if ($script:app) { Stop-Terminal -App $script:app } }
 
@@ -150,7 +150,7 @@ Describe 'Feature §7 multi-window: move agent tab to new window' -Tag 'Feature'
 Describe 'Feature: agent tab undock and redock lifecycle' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:redockApp = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'copilot'; showAgentBottomBar = $true }
+        $script:redockApp = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = 'copilot'; showAgentBottomBar = $true }
         Set-WtSetting -App $script:redockApp -Key 'actions' -Value @(
             @{ name = 'IT E2E redock agent tab'; command = @{ action = 'moveTab'; window = [string]$script:redockApp.WindowId } }
         ) | Out-Null

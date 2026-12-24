@@ -3,7 +3,7 @@
 // We delegate classification to the Windows locale database via the
 // Win32 reading-layout locale-info API instead of carrying our own
 // language list. The C++ side (`RtlHelper.h`) uses the same Win32
-// API — both stacks ask the same OS for the answer, so FRE and `wta`
+// API — both stacks ask the same OS for the answer, so Terminal and `wta`
 // agree by construction.
 //
 // The reading-layout field returns:

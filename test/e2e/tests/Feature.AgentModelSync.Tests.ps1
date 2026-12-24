@@ -20,7 +20,7 @@ Describe 'Feature: ACP model synchronization' -Tag 'Feature' -Skip:(-not $script
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
         $fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpModelUpdateAgent.ps1')).Path
         $command = "pwsh -NoProfile -File $fixture"
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:model-update-fixture'
             acpCustomCommand = $command
         }

@@ -59,7 +59,7 @@ Describe 'Feature §2 agent pane paste' -Tag 'Feature' -Skip:(-not $script:Ready
         @{ Package = $script:target.Package; WtaPath = $script:target.WtaPath; WtaSha256 = $binaryHash } |
             ConvertTo-Json | Set-Content (Join-Path $script:evidenceDir 'package.json') -Encoding utf8
         $script:launchStarted = Get-Date
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:paste-fixture'
             acpCustomCommand = $command
             language = 'en-US'

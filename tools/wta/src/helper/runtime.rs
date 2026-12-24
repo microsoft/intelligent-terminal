@@ -916,8 +916,8 @@ async fn run_acp_app(
 
             // Pipe-mode reconnect pre-stash. In helper mode the initial
             // `run_acp_client_over_pipe` task fails immediately with
-            // `Authentication required` if the user is in FRE (not yet
-            // logged in). The post-login `LoginComplete` handler fires
+            // `Authentication required` if the user is not yet
+            // logged in. The post-login `LoginComplete` handler fires
             // `try_start_acp`; without this stash it would have no master
             // pipe to reconnect with and could not resume the agent pane
             // — breaking every `intellterm.wta/...`
@@ -957,8 +957,6 @@ async fn run_acp_app(
             }
 
             // ── Preflight: check the agent CLI before connecting ──────────
-            // Skip preflight when FRE is active — FRE has its own agent
-            // selection + auth flow and doesn't need the preflight wizard.
             if config.setup.is_none() && !start_in_initial_auth {
                 let agent_id = canonical_agent_id.as_str();
                 let preflight_result =

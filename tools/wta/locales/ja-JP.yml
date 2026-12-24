@@ -53,7 +53,6 @@ auth.failure_wait_timeout: "サインインが時間内に完了しませんで�
 
 # ── チャット ビュー (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "考え中…"
-chat.welcome_title: "インテリジェント ターミナルへようこそ！"
 chat.welcome_disclaimer: "インテリジェント ターミナルは AI を使用しています。"
 chat.plan_header: "プラン:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -139,7 +138,6 @@ agents.status.completed: "完了"
 agents.status.in_use: "使用中"
 
 # ── レイアウト ウェルカム ヒント (src/ui/layout.rs) ──────────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. エージェント ペインの表示/非表示 • Ctrl+Shift+/ エージェント セッションの表示/非表示)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

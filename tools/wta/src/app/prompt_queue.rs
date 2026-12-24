@@ -643,10 +643,6 @@ impl App {
             tab.prompt_queue.insert(item);
         }
         tab.discard_input();
-        if self.show_welcome_hint {
-            self.show_welcome_hint = false;
-            set_welcome_shown_in_state();
-        }
         self.dispatch_prompt_queues();
         self.notify_queued_input(&tab_id, request_id);
     }
@@ -1455,7 +1451,6 @@ mod tests {
                         continue;
                     }
                     let (mut app, mut rx) = app();
-                    app.show_welcome_hint = false;
                     app.source_session_id = Some("source".into());
                     match gate {
                         "connecting" => app.state = ConnectionState::Connecting("startup".into()),
@@ -1499,7 +1494,6 @@ mod tests {
     fn preparation_preserves_followers_and_tracks_dispatch_barriers() {
         let _locale = crate::test_support::lock_locale();
         let (mut app, mut rx) = app();
-        app.show_welcome_hint = false;
         app.source_session_id = Some("source".into());
         enter(&mut app, "/fix investigate");
         assert_eq!(queued_info_count(&app), 0);
@@ -1669,7 +1663,6 @@ mod tests {
         ] {
             for automatic in [false, true] {
                 let (mut app, mut rx) = app();
-                app.show_welcome_hint = false;
                 app.autofix_enabled = automatic;
                 let notification = WtNotification {
                     severity: WtEventSeverity::Actionable,
@@ -1761,7 +1754,6 @@ mod tests {
             for with_image in [false, true] {
                 for completed in [false, true] {
                     let (mut app, mut rx) = app();
-                    app.show_welcome_hint = false;
                     app.source_session_id = Some("original-source".into());
                     let tab = app.current_tab_mut();
                     tab.replace_input(input.into());

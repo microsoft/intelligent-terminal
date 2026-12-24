@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "سائن ان وقت پر مکمل نہیں ہوا۔
 # ── چیٹ منظر (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "سوچ رہا ہے…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "ذہین ٹرمینل میں خوش آمدید!"
 chat.welcome_disclaimer: "ذہین ٹرمینل AI استعمال کرتا ہے۔ غلطیوں کی جانچ کریں۔"
 chat.plan_header: "منصوبہ:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -156,7 +155,6 @@ agents.status.completed: "مکمل"
 agents.status.in_use: "زیر استعمال"
 
 # ── لے آؤٹ خوش آمدید اشارہ (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. ایجنٹ پین دکھائیں/چھپائیں • Ctrl+Shift+/ ایجنٹ سیشن دکھائیں/چھپائیں)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

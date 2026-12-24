@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "A bejelentkezés nem fejeződött be időben. Prób�
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Gondolkodás..."
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Üdvözli az Intelligens Terminál!"
 chat.welcome_disclaimer: "Az Intelligens Terminál AI-t használ."
 chat.plan_header: "Terv:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -141,9 +140,6 @@ agents.status.idle: "Tétlen"
 agents.status.completed: "Befejezve"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "Használatban"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. ügynökpanel megjelenítése/elrejtése • Ctrl+Shift+/ ügynökmunkamenet megjelenítése/elrejtése)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

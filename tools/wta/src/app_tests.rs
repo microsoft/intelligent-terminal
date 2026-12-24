@@ -12143,7 +12143,6 @@ fn hookless_manual_fix_still_submits_when_auto_suggest_is_disabled() {
     app.prompt_tx = tx;
     app.state = ConnectionState::Connected;
     app.autofix_enabled = false;
-    app.show_welcome_hint = false;
     app.source_session_id = Some("hookless-shell".into());
     bind_test_session(&mut app, "chat-without-hooks");
 
@@ -12259,7 +12258,6 @@ async fn hookless_chat_streams_while_listener_readiness_is_pending() {
             let sid = session.session_id.to_string();
             let mut app = test_app();
             app.state = ConnectionState::Connected;
-            app.show_welcome_hint = false;
             let (tx, mut prompts) = tokio::sync::mpsc::unbounded_channel();
             app.prompt_tx = tx;
             bind_test_session(&mut app, &sid);
@@ -14338,7 +14336,6 @@ mod transcript_drag_regressions {
     fn reply() -> App {
         let mut app = test_app();
         app.state = ConnectionState::Connected;
-        app.show_welcome_hint = false;
         app.current_tab_mut().copy_on_select = false;
         app.current_tab_mut().messages.push(ChatMessage::Agent(
             (1..=80)
@@ -14373,7 +14370,6 @@ mod transcript_drag_regressions {
     fn streaming_reply(text: &str) -> App {
         let mut app = test_app();
         app.state = ConnectionState::Connected;
-        app.show_welcome_hint = false;
         app.render_agent_markdown = false;
         app.current_tab_mut().copy_on_select = false;
         submit_test_prompt(&mut app, "reply");
@@ -14605,51 +14601,17 @@ mod transcript_drag_regressions {
     }
 
     #[test]
-    fn round2_welcome_and_disclaimer_have_their_own_selection_rows() {
+    fn round2_disclaimer_has_a_selectable_row() {
         let _locale = crate::test_support::lock_locale();
         rust_i18n::set_locale("en-US");
         let mut app = test_app();
         app.state = ConnectionState::Connected;
-        app.show_welcome_hint = true;
         app.current_tab_mut().copy_on_select = false;
         app.current_tab_mut().messages.push(ChatMessage::Disclaimer);
         let frame = render_to_text(&mut app, 90, 30);
-        let title = t!("chat.welcome_title").into_owned();
-        let start = position(&frame, &title);
-        let end = (start.0 + 2, start.1);
-        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
-        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
-        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), end);
-        assert_eq!(
-            app.text_selection.selected_text(),
-            Some(title.chars().take(3).collect())
-        );
-        assert!(app
-            .text_selection
-            .transcript
-            .as_ref()
-            .unwrap()
-            .document
-            .reading_source(0)
-            .is_none());
-        render_to_text(&mut app, 90, 30);
-        assert_eq!(
-            app.text_selection.selected_text(),
-            Some(title.chars().take(3).collect())
-        );
-        app.handle_event(AppEvent::Key(KeyEvent::new(
-            KeyCode::Esc,
-            KeyModifiers::NONE,
-        )));
-        let frame = render_to_text(&mut app, 90, 30);
         let disclaimer = t!("chat.welcome_disclaimer").into_owned();
         let prefix: String = disclaimer.chars().take(3).collect();
-        let start = frame
-            .lines()
-            .enumerate()
-            .skip(usize::from(start.1) + 1)
-            .find_map(|(row, line)| line.find(&prefix).map(|column| (column as u16, row as u16)))
-            .expect("disclaimer must be below the welcome title");
+        let start = position(&frame, &disclaimer);
         let end = (start.0 + 2, start.1);
         mouse(&mut app, MouseEventKind::Down(MouseButton::Left), start);
         mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), end);
@@ -15150,7 +15112,6 @@ mod transcript_drag_regressions {
     #[test]
     fn live_selection_tracks_entity_identity_across_removal_before_the_selection() {
         let mut app = test_app();
-        app.show_welcome_hint = false;
         app.render_agent_markdown = false;
         app.current_tab_mut().copy_on_select = false;
         app.current_tab_mut().messages.extend([
@@ -15191,7 +15152,6 @@ mod transcript_drag_regressions {
             for units in [1024, 2048, 4096] {
                 let mut app = if shape == "messages" {
                     let mut app = test_app();
-                    app.show_welcome_hint = false;
                     app.render_agent_markdown = false;
                     app.current_tab_mut().copy_on_select = false;
                     app.current_tab_mut().messages.extend(
@@ -15260,7 +15220,6 @@ mod transcript_drag_regressions {
     #[test]
     fn live_selection_inserting_a_member_between_surviving_endpoints_cancels() {
         let mut app = test_app();
-        app.show_welcome_hint = false;
         app.render_agent_markdown = false;
         app.current_tab_mut().copy_on_select = false;
         app.current_tab_mut().messages.extend([
@@ -15621,7 +15580,6 @@ mod transcript_drag_regressions {
     fn a_chunk_and_reveal_before_down_still_select_the_last_painted_revision() {
         let mut app = test_app();
         app.state = ConnectionState::Connected;
-        app.show_welcome_hint = false;
         app.current_tab_mut().copy_on_select = false;
         submit_test_prompt(&mut app, "reply");
         app.handle_event(AppEvent::AgentMessageChunk {
@@ -16410,7 +16368,6 @@ fn render_prompt_queue_excludes_unblocked_autofix_preparation() {
     for typed in [false, true] {
         let mut app = test_app();
         app.state = ConnectionState::Connected;
-        app.show_welcome_hint = false;
         app.source_session_id = Some("failed-source".into());
         if typed {
             app.current_tab_mut()
@@ -18092,76 +18049,6 @@ fn protocol_auth_onboarding_drops_copilot_login_completion_for_another_source() 
     assert!(!app.needs_post_login_authenticate);
 }
 
-#[tokio::test(flavor = "current_thread")]
-async fn fre_auto_install_hint_starts_missing_copilot_install() {
-    tokio::task::LocalSet::new()
-        .run_until(async {
-            let mut app = test_app();
-            let (event_tx, _event_rx) = tokio::sync::mpsc::unbounded_channel();
-            app.set_event_tx(event_tx);
-            app.owner_tab_id = Some("fre-tab".into());
-            app.tab_id = Some("other-focused-tab".into());
-            app.current_agent_id = "copilot".into();
-            app.mode = AppMode::Setup;
-            app.preflight_setup_active = true;
-            app.setup = Some(SetupState {
-                reason: SetupReason::AgentMissing,
-                selected_index: 0,
-                preflight: PreflightResult::passed_for_custom_agent("copilot"),
-                phase: SetupPhase::Ready,
-                options: vec![SetupOption::Install {
-                    agent_id: "copilot".into(),
-                    display_name: "GitHub Copilot".into(),
-                }],
-                title: "setup".into(),
-                subtitle: "sub".into(),
-            });
-
-            app.handle_event(AppEvent::WtEvent {
-                method: "fre_auto_install_selected_agent".into(),
-                pane_id: String::new(),
-                tab_id: Some("fre-tab".into()),
-                params: json!({
-                    "tab_id": "fre-tab",
-                    "agent_id": "copilot",
-                }),
-            });
-
-            assert!(!app.auto_install_selected_agent);
-            assert_eq!(app.mode, AppMode::Setup);
-            assert!(matches!(
-                app.setup.as_ref().map(|setup| &setup.phase),
-                Some(SetupPhase::Installing)
-            ));
-            assert!(matches!(
-                app.pending_agent_install.as_ref(),
-                Some(PendingAgentInstall { agent_id, .. }) if agent_id == "copilot"
-            ));
-        })
-        .await;
-}
-
-#[test]
-fn fre_auto_install_hint_rejects_active_non_owner_tab() {
-    let mut app = test_app();
-    app.owner_tab_id = Some("owner-tab".into());
-    app.tab_id = Some("other-focused-tab".into());
-    app.current_agent_id = "copilot".into();
-
-    app.handle_event(AppEvent::WtEvent {
-        method: "fre_auto_install_selected_agent".into(),
-        pane_id: String::new(),
-        tab_id: Some("other-focused-tab".into()),
-        params: json!({
-            "tab_id": "other-focused-tab",
-            "agent_id": "copilot",
-        }),
-    });
-
-    assert!(!app.auto_install_selected_agent);
-    assert!(app.pending_agent_install.is_none());
-}
-
 #[test]
 fn availability_notification_uses_stable_owner_tab() {
     let mut app = test_app();
@@ -18180,7 +18067,7 @@ fn availability_notification_uses_stable_owner_tab() {
 }
 
 #[test]
-fn missing_copilot_without_fre_hint_remains_manual() {
+fn missing_copilot_install_remains_manual() {
     let mut app = test_app();
     app.mode = AppMode::Setup;
     app.preflight_setup_active = true;
@@ -18245,62 +18132,6 @@ fn duplicate_startup_preflight_does_not_replace_active_install() {
         app.setup.as_ref().map(|setup| &setup.phase),
         Some(SetupPhase::Installing)
     ));
-}
-
-#[test]
-fn fre_auto_install_event_is_ignored_for_wsl() {
-    let mut app = test_app();
-    app.tab_id = Some("fre-tab".into());
-    app.current_agent_id = "copilot".into();
-    app.current_agent_source = crate::agent_source::AgentSource::Wsl {
-        distro: "Ubuntu".into(),
-    };
-
-    app.handle_event(AppEvent::WtEvent {
-        method: "fre_auto_install_selected_agent".into(),
-        pane_id: String::new(),
-        tab_id: Some("fre-tab".into()),
-        params: json!({
-            "tab_id": "fre-tab",
-            "agent_id": "copilot",
-        }),
-    });
-
-    assert!(!app.auto_install_selected_agent);
-    assert!(app.pending_agent_install.is_none());
-}
-
-#[test]
-fn late_fre_auto_install_event_is_consumed_after_passed_preflight() {
-    let mut app = test_app();
-    app.tab_id = Some("fre-tab".into());
-    app.current_agent_id = "copilot".into();
-
-    app.handle_event(AppEvent::PreflightComplete(PreflightResult {
-        agent_id: "copilot".into(),
-        acp_bootstrap_available: false,
-        display_name: "GitHub Copilot".into(),
-        cli_status: CheckStatus::Passed,
-        cli_path: Some("copilot.exe".into()),
-        auth_status: CheckStatus::Skipped,
-        install_hint: String::new(),
-        install_url: String::new(),
-        auth_hint: String::new(),
-    }));
-
-    app.handle_event(AppEvent::WtEvent {
-        method: "fre_auto_install_selected_agent".into(),
-        pane_id: String::new(),
-        tab_id: Some("fre-tab".into()),
-        params: json!({
-            "tab_id": "fre-tab",
-            "agent_id": "copilot",
-        }),
-    });
-
-    assert!(app.initial_preflight_completed);
-    assert!(!app.auto_install_selected_agent);
-    assert!(app.pending_agent_install.is_none());
 }
 
 #[test]
@@ -23295,26 +23126,6 @@ fn restart_connection_stage_is_localized_and_preserves_draft() {
     }
 }
 
-/// Render: the first-run welcome hint must paint its title when connected
-/// and `show_welcome_hint` is set. Lifts the welcome branch of
-/// `ui/chat.rs` + `ui/layout.rs`.
-#[test]
-fn render_chat_welcome_hint() {
-    let _locale = crate::test_support::lock_locale();
-    rust_i18n::set_locale("en-US");
-    let mut app = test_app();
-    app.state = ConnectionState::Connected;
-    app.show_welcome_hint = true;
-
-    let text = render_to_text(&mut app, 80, 24);
-    let title = t!("chat.welcome_title").into_owned();
-    let probe: String = title.chars().take(6).collect();
-    assert!(
-        !probe.trim().is_empty() && text.contains(&probe),
-        "chat must paint the welcome title ({title:?}); rendered:\n{text}"
-    );
-}
-
 #[test]
 fn resuming_pane_shows_connection_stage_then_resume_until_load_completes() {
     let _locale = crate::test_support::lock_locale();
@@ -23402,45 +23213,6 @@ fn resuming_pane_shows_connection_stage_then_resume_until_load_completes() {
             assert_eq!(app.current_tab().input, "keep this draft");
         }
     }
-}
-
-#[test]
-fn resuming_pane_does_not_paint_the_first_run_welcome() {
-    let _locale = crate::test_support::lock_locale();
-    rust_i18n::set_locale("en-US");
-    // A restored conversation is not a first run, so the hint must be gone by
-    // the time the replayed history lands. `load_session` can arrive after the
-    // connect that already decided this was a first run, so the handler has to
-    // retract it rather than merely decline to set it.
-    let (mut app, _load_session_rx) = make_app_with_load_session_channel();
-    app.owner_tab_id = Some("OWNER-TAB".to_string());
-    app.tab_sessions
-        .insert("OWNER-TAB".to_string(), TabSession::default());
-    app.state = ConnectionState::Connected;
-    app.show_welcome_hint = true;
-
-    app.handle_event(AppEvent::WtEvent {
-        method: "load_session".to_string(),
-        pane_id: String::new(),
-        tab_id: None,
-        params: json!({
-            "tab_id": "OWNER-TAB",
-            "session_id": "sess-resume",
-        }),
-    });
-
-    assert!(
-        !app.show_welcome_hint,
-        "a resume must retract the first-run welcome hint"
-    );
-
-    let text = render_to_text(&mut app, 80, 24);
-    let title = t!("chat.welcome_title").into_owned();
-    let probe: String = title.chars().take(6).collect();
-    assert!(
-        !probe.trim().is_empty() && !text.contains(&probe),
-        "a resuming pane must not paint the welcome title ({title:?}); rendered:\n{text}"
-    );
 }
 
 #[test]

@@ -26,7 +26,7 @@ REQUIRED = {
     "app/Wex.Common.dll", "app/Wex.Logger.dll", "app/Wex.Communication.dll",
     "app/TE.Common.dll", "app/Conduit.Broker.dll",
 }
-SURFACES = {"fre": "NextButton", "agents": "AcpAgentComboBox", "fre-settings": "AgentComboBox",
+SURFACES = {"agents": "AcpAgentComboBox",
             "sidebar": "FixtureSidebar"}
 
 

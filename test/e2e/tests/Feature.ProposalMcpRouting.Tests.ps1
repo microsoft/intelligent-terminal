@@ -21,7 +21,7 @@ Describe 'Feature: proposal MCP session routing' -Tag 'Feature' -Skip:(-not $scr
         $script:fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpInteractionAgent.ps1')).Path
         $script:requestLog = Join-Path $env:TEMP "ite2e-proposal-routing-$([guid]::NewGuid().ToString('N')).log"
         $command = "pwsh -NoProfile -File $script:fixture -LogPath $script:requestLog"
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:interaction-fixture'
             acpCustomCommand = $command
             acpModel = ''

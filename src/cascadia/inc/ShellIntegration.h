@@ -39,7 +39,7 @@ namespace Microsoft::Terminal::ShellIntegration
 {
     // ───────────────────────────────────────────────────────────────────
     // Top-level dispatchers — keyed on Target. Bash has no execution
-    // policy gate (no equivalent in bash); PS does — and the FRE relies
+    // policy gate (no equivalent in bash); PS does — and the settings UI relies
     // on the policy-blocked InstallResult.executionPolicyBlocked flag
     // to surface a specific dialog, so the gate MUST stay here in the
     // umbrella dispatcher (Powershell::InstallForTarget owns it).

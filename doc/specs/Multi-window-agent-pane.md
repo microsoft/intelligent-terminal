@@ -446,7 +446,7 @@ Per agent pane:
  │       initialize state)
  │   └─ requests `session/new` for a fresh pane or `session/load` for resume
  │
- └─ helper renders welcome screen; awaits user input
+ └─ helper renders chat; awaits user input
 ```
 
 #### Per-tab prompt dispatch

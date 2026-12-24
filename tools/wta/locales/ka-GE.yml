@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "შესვლა დროულად ვერ �
 # ── ჩატის ხედი (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "ვფიქრობ…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "ჭკვიანი ტერმინალი-ში მოგესალმებით!"
 chat.welcome_disclaimer: "ჭკვიანი ტერმინალი იყენებს AI-ს."
 chat.plan_header: "გეგმა:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -156,7 +155,6 @@ agents.status.completed: "დასრულდა"
 agents.status.in_use: "გამოიყენება"
 
 # ── განლაგების მისასალმი მინიშნება (src/ui/layout.rs) ──────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. აგენტის პანელის ჩვენება/დამალვა • Ctrl+Shift+/ აგენტის სესიის ჩვენება/დამალვა)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

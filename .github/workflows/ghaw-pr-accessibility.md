@@ -662,8 +662,8 @@ PASS verdict or a replacement for validated `native-ci.json`.
 CI built the original head once; Windows owns scan validation, shared CI gates
 authenticate current head/run/attempt, and standard Actions transport owns the
 download. No Linux replay/inventory engine or rebuild fallback is needed.
-FRE, Agents, FRE-settings and Sidebar scans are discovery, never fix validation.
-Sidebar uses production TabStrip/TabRowControl rows, not the FRE promo image;
+Agents and Sidebar scans are discovery, never fix validation.
+Sidebar uses production TabStrip/TabRowControl rows;
 it does not prove history, sessions, Terminal lifecycle, keyboard, Narrator,
 contrast or scaling. Missing/failed native evidence is incomplete, never PASS.
 

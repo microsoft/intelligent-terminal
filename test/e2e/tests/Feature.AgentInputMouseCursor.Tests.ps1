@@ -40,7 +40,7 @@ Describe 'Feature: agent input mouse cursor' -Tag 'Feature', 'AgentInputMouseCur
         $script:clipboard = Get-ClipboardSnapshot
         $script:clipboardSaved = $true
         $script:launchStarted = Get-Date
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:mouse-cursor-fixture'
             acpCustomCommand = $command
             rightClickContextMenu = $false

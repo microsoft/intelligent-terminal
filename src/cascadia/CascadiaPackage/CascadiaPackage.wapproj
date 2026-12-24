@@ -153,16 +153,6 @@
        the loose copy is present. Excludes hook-debug/ (dev utility, not
        part of the install bundle) and *.md (developer docs). -->
   <ItemGroup>
-    <Content Include="$(SolutionDir)res\fre\Error-detection.png">
-      <Link>FREAssets\Error-detection.png</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="$(SolutionDir)res\fre\Headless-mode.png">
-      <Link>FREAssets\Headless-mode.png</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-  </ItemGroup>
-  <ItemGroup>
     <Content Include="$(SolutionDir)tools\wta\wt-agent-hooks\**"
              Exclude="$(SolutionDir)tools\wta\wt-agent-hooks\hook-debug\**;$(SolutionDir)tools\wta\wt-agent-hooks\**\*.md">
       <Link>wt-agent-hooks\%(RecursiveDir)%(Filename)%(Extension)</Link>

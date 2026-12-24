@@ -4,7 +4,7 @@ There are two installer types for distributing Intelligent Terminal.
 
 ## 1. MSIX ZIP Installer (Packaged)
 
-A ZIP containing a dev certificate, signed MSIX package, XAML dependency, install script, and FRE reset helper. Recipients run `Install-Msix.ps1` to sideload the packaged app.
+A ZIP containing a dev certificate, signed MSIX package, XAML dependency, and install script. Recipients run `Install-Msix.ps1` to sideload the packaged app.
 
 ### Output structure
 
@@ -14,8 +14,7 @@ intelligent-terminal-<version>-<arch>-msix.zip
 ├── CascadiaPackage_<version>_<arch>.msix         # Signed Terminal MSIX
 ├── Dependencies/
 │   └── Microsoft.UI.Xaml.2.8.appx                # XAML framework dependency
-├── Install-Msix.ps1                              # Imports cert + installs packages
-└── fre-test-reset.ps1                            # Resets First Run Experience for repeat testing
+└── Install-Msix.ps1                              # Imports cert + installs packages
 ```
 
 ### Prerequisites
@@ -172,7 +171,6 @@ The script ([`build\scripts\assemble-msix-zip.ps1`](../build/scripts/assemble-ms
 - `Dependencies\<arch>\Microsoft.UI.Xaml.2.8.appx`
 - `artifacts\local-installer\IntelligentTerminalDev.cer`
 - [`installer\Install-Msix.ps1`](../installer/Install-Msix.ps1)
-- [`tools\fre-test-reset.ps1`](../tools/fre-test-reset.ps1) — FRE reset helper for repeat testing
 
 ### Install on target machine
 
@@ -185,8 +183,6 @@ powershell -ExecutionPolicy Bypass -File .\Install-Msix.ps1
 1. Removes any old unpackaged install (`%LOCALAPPDATA%\Programs\IntelligentTerminal`)
 2. Imports `IntelligentTerminalDev.cer` into the Trusted People store — **only if not already trusted** (this step requires admin; subsequent installs skip it)
 3. Installs the XAML dependency and the Terminal MSIX via `Add-AppxPackage` (per-user, no elevation needed)
-
-To repeat-test the FRE, run [`fre-test-reset.ps1`](../tools/fre-test-reset.ps1) from the same extracted ZIP and pick `[1]` (just the FRE flag) or `[A]` (full reset including Copilot CLI uninstall).
 
 ### Certificate notes
 
@@ -283,7 +279,6 @@ Options (pass to `install.cmd`): `/quiet`, `/nopath`, `/noshortcuts`
 | [`build\scripts\New-DevSigningCert.ps1`](../build/scripts/New-DevSigningCert.ps1) | Generates PFX + CER for dev signing (only when expired) |
 | [`build\scripts\assemble-msix-zip.ps1`](../build/scripts/assemble-msix-zip.ps1) | Assembles the MSIX ZIP from build outputs |
 | [`installer\Install-Msix.ps1`](../installer/Install-Msix.ps1) | Install script included in the MSIX ZIP |
-| [`tools\fre-test-reset.ps1`](../tools/fre-test-reset.ps1) | FRE reset helper bundled in the ZIP |
 | [`build\scripts\New-WtaLocalInstaller.ps1`](../build/scripts/New-WtaLocalInstaller.ps1) | Self-extracting EXE builder |
 | [`build\scripts\New-UnpackagedTerminalDistribution.ps1`](../build/scripts/New-UnpackagedTerminalDistribution.ps1) | Extracts MSIX into portable layout |
 | [`installer\bootstrap\`](../installer/bootstrap/) | Rust self-extracting bootstrap |

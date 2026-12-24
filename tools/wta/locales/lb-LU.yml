@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "D'Umeldung gouf net mat Zäit ofgeschloss. Probéier
 # ── Chat-Vue (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Denkt no…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Wëllkomm am Intelligenten Terminal!"
 chat.welcome_disclaimer: "Intelligenten Terminal benotzt KI."
 chat.plan_header: "Plang:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -143,7 +142,6 @@ agents.status.completed: "Ofgeschloss"
 agents.status.in_use: "Am Gebrauch"
 
 # ── Layout-Wëllkomm-Hiwäis (src/ui/layout.rs) ──────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. fir den Agent-Panell ze weisen/verstoppen • Ctrl+Shift+/ fir d'Agent-Sëtzung ze weisen/verstoppen)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

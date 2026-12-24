@@ -344,7 +344,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn host_agent_probe_keeps_strict_agents_and_adds_fre_availability() {
+    fn host_agent_probe_reports_launch_ready_and_native_availability() {
         let payload = serde_json::to_value(HostAgentProbeResult {
             agents: vec![AgentSourceProbeEntry {
                 id: "copilot",

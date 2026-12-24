@@ -162,7 +162,7 @@ Describe 'Feature Prompt Queue' -Tag 'Feature', 'PromptQueue' -Skip:(-not $scrip
             # Start-Terminal may fail after backing up configuration but before returning App.
             $recoveryApp = Resolve-ItApp -Package $script:queuePackage
             try {
-                $script:app = Start-Terminal -Package $script:queuePackage -PassFre $true -Settings $settings
+                $script:app = Start-Terminal -Package $script:queuePackage -Settings $settings
             }
             catch {
                 Assert-WtPackageInactive -App $recoveryApp

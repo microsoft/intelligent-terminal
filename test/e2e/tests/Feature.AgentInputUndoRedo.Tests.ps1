@@ -83,7 +83,7 @@ Describe 'Feature: agent input undo and redo' -Tag 'Feature', 'AgentInputUndoRed
         $script:clipboardSaved = $true
         $launchStarted = Get-Date
         try {
-            $script:app = Start-Terminal -Package $package -PassFre $true -Settings @{
+            $script:app = Start-Terminal -Package $package -Settings @{
                 acpAgent = 'custom:input-undo-redo-fixture'
                 acpCustomCommand = $command
                 rightClickContextMenu = $false

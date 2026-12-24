@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Přihlášení nebylo dokončeno včas. Až budete p
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Přemýšlím..."
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Vítejte v Inteligentní Terminál!"
 chat.welcome_disclaimer: "Inteligentní Terminál používá AI."
 chat.plan_header: "Plán:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -151,9 +150,6 @@ agents.status.idle: "Nečinný"
 agents.status.completed: "Dokončeno"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "Používá se"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. zobrazit/skrýt panel agenta • Ctrl+Shift+/ zobrazit/skrýt relaci agenta)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

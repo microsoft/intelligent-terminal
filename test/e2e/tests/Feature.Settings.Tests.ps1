@@ -1,7 +1,5 @@
 #Requires -Modules @{ ModuleName='Pester'; ModuleVersion='5.0.0' }
-# Release checklist §1 Settings>AI Agents + §0 FRE settings/positions/auto-error/session-mgmt.
-# Settings are top-level keys in settings.json (hot-reloaded); FRE completion + choices
-# persist in state.json/settings.json. Deterministic — no LLM.
+# Release checklist §1 Settings > AI Agents. Deterministic — no LLM.
 #   Invoke-Pester test/e2e/tests -Tag Feature
 
 BeforeDiscovery { $script:Ready = [bool](Get-AppxPackage | Where-Object { $_.Name -like '*IntelligentTerminal*' }) }
@@ -9,7 +7,7 @@ BeforeDiscovery { $script:Ready = [bool](Get-AppxPackage | Where-Object { $_.Nam
 Describe 'Feature §1 Settings > AI Agents' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true
+        $script:app = Start-Terminal -Package (Get-ItTestPackage)
     }
     AfterAll { if ($script:app) { Stop-Terminal -App $script:app } }
 
@@ -57,18 +55,14 @@ Describe 'Feature §1 Settings > AI Agents' -Tag 'Feature' -Skip:(-not $script:R
     }
 }
 
-Describe 'Feature §0 FRE settings, positions, auto-error, session mgmt' -Tag 'Feature' -Skip:(-not $script:Ready) {
+Describe 'Feature §1 agent preferences and persistence' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true
+        $script:app = Start-Terminal -Package (Get-ItTestPackage)
     }
     AfterAll { if ($script:app) { Stop-Terminal -App $script:app } }
 
-    Context 'FRE completion + persistence' {
-        It 'FRE marked complete persists (agentFreCompleted in state.json)' {
-            Get-FreCompleted -App $script:app | Should -BeTrue
-            Assert-State -App $script:app -Key 'agentFreCompleted' -Value $true
-        }
+    Context 'Agent selection' {
         It 'Agent selection persists across the settings write' {
             Set-WtAgent -App $script:app -Agent 'copilot' | Out-Null
             Assert-Setting -App $script:app -Key 'acpAgent' -Value 'copilot'
@@ -80,7 +74,7 @@ Describe 'Feature §0 FRE settings, positions, auto-error, session mgmt' -Tag 'F
         }
     }
 
-    Context 'FRE agent pane position' {
+    Context 'agent pane position' {
         It 'Bottom / Right / Left / Top all persist' {
             foreach ($pos in 'bottom', 'right', 'left', 'top') {
                 Set-WtPanePosition -App $script:app -Position $pos | Out-Null
@@ -93,7 +87,7 @@ Describe 'Feature §0 FRE settings, positions, auto-error, session mgmt' -Tag 'F
         }
     }
 
-    Context 'FRE automatic error settings' {
+    Context 'automatic error settings' {
         It 'Automatic error detection off/on' {
             Set-WtAutofix -App $script:app -Enabled $false | Out-Null
             Assert-Setting -App $script:app -Key 'autoFixEnabled' -Value $false
@@ -113,7 +107,7 @@ Describe 'Feature §0 FRE settings, positions, auto-error, session mgmt' -Tag 'F
         }
     }
 
-    Context 'FRE session management' {
+    Context 'session management' {
         It 'Session management choice persists (coordinator profile present)' {
             # The session-management coordinator settings round-trip through settings.json.
             Set-WtSetting -App $script:app -Key 'aiIntegration.coordinator.commandline' -Value 'wta' | Out-Null

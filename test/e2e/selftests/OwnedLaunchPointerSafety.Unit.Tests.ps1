@@ -69,7 +69,6 @@ Describe 'Package membership never establishes launch or cleanup ownership' -Tag
             Mock Initialize-LogOffsets {}
             Mock Backup-WtConfig {}
             Mock Clear-WtConfig {}
-            Mock Invoke-FrePass {}
             Mock Restore-WtConfig { throw 'Must retain the backup while unknown processes remain' }
             Mock Invoke-ItTerminalActivation { throw 'Must not activate after unknown arrival' }
             { Start-Terminal -Package Dev } | Should -Throw '*not test-owned*'
@@ -99,7 +98,6 @@ Describe 'Package membership never establishes launch or cleanup ownership' -Tag
                 $script:backupCompleted = $true
             }
             Mock Clear-WtConfig {}
-            Mock Invoke-FrePass {}
             Mock Restore-WtConfig { throw 'Must retain the completed backup while an unowned process remains.' }
             Mock Start-ItCreatedDevTerminal { throw 'Must not activate after an unowned arrival.' }
 

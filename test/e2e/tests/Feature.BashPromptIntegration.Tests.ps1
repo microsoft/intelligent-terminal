@@ -38,7 +38,7 @@ Describe 'Feature: Bash semantic prompt integration' -Tag 'Feature' -Skip:(-not 
             defaults = [pscustomobject]@{}
             list     = @($profile)
         }
-        $script:app = Start-Terminal -Package Dev -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package Dev -Settings @{
             autoErrorDetectionEnabled = $true
             profiles                  = $profiles
         }

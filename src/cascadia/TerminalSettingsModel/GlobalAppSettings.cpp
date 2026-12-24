@@ -652,7 +652,7 @@ bool GlobalAppSettings::EffectiveAutoFixEnabled() const
     // there is nothing to send to the agent, so suggestion is implicitly
     // off too. This makes the dependency hold everywhere consumers read the
     // effective value (WTA, bottom bar) regardless of the raw settings.json
-    // value or the FRE / settings-editor UI state.
+    // value or the settings-editor UI state.
     if (!EffectiveAutoErrorDetectionEnabled())
     {
         return false;

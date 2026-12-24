@@ -22,10 +22,10 @@ Describe 'Feature: optional sidebar session discovery' -Tag 'Feature', 'SidebarS
         $invoke = "& '{0}' -LogPath '{1}' -HistoryPath '{2}'" -f $fixture.Replace("'", "''"), $script:log.Replace("'", "''"), $history.Replace("'", "''")
         $command = 'pwsh -NoProfile -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($invoke))
         $profile = [guid]::NewGuid().ToString('B')
-        $script:app = Start-Terminal -Package $package -PassFre $true -State @{
+        $script:app = Start-Terminal -Package $package -State @{
             featureRolloutId = '{00000000-0000-0000-0000-000000000001}'
             sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'
-            sidebarIntroductionShown = $true; sidebarLayoutMigrationCompleted = $true
+            sidebarLayoutMigrationCompleted = $true
         } -Settings @{
             acpAgent = 'custom:pwsh'; acpCustomCommand = $command; acpCustomCommands = @($command)
             tabLayout = 'vertical'; sidebarShowRecentAgentSessions = $true; showAgentBottomBar = $true

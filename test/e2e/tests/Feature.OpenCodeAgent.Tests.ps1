@@ -27,7 +27,7 @@ Describe 'Feature: OpenCode built-in ACP agent' -Tag 'Feature' -Skip:(-not $scri
             return
         }
 
-        $app = Start-Terminal -Package Dev -PassFre $true -Settings @{ acpAgent = 'opencode' }
+        $app = Start-Terminal -Package Dev -Settings @{ acpAgent = 'opencode' }
         try {
             $shellPane = Get-ActivePane -App $app
             Open-AgentPane -App $app | Out-Null

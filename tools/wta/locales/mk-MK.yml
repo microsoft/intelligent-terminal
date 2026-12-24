@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Најавувањето не заврши навр�
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Размислувам..."
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Добредојдовте во Интелигентен Терминал!"
 chat.welcome_disclaimer: "Интелигентен Терминал користи AI."
 chat.plan_header: "План:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -150,9 +149,6 @@ agents.status.idle: "Неактивен"
 agents.status.completed: "Завршено"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "Во употреба"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. прикажи/скриј панел на агентот • Ctrl+Shift+/ прикажи/скриј сесија на агентот)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

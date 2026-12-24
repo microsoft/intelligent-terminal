@@ -38,7 +38,7 @@ Describe 'Feature: agent input visual-row navigation' -Tag 'Feature' -Skip:(-not
         $script:originalClipboard = Get-ClipboardSnapshot
         $script:clipboardSaved = $true
         $script:evidenceIndex = 0
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:input-navigation-fixture'
             acpCustomCommand = $command
             rightClickContextMenu = $false

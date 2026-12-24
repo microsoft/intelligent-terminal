@@ -122,7 +122,7 @@ Describe 'Feature: simplified agent Markdown' -Tag 'Feature', 'SimplifiedMarkdow
         }
 
         function Start-MarkdownScenario {
-            param([bool]$Enabled = $true, [switch]$Fre, [switch]$SavedHistory)
+            param([bool]$Enabled = $true, [switch]$SavedHistory)
             $invocation = "& '{0}' -ControlDirectory '{1}' -RecordDirectory '{2}'" -f
                 $script:fixture.Replace("'", "''"),
                 $script:controlDirectory.Replace("'", "''"),
@@ -172,7 +172,6 @@ Describe 'Feature: simplified agent Markdown' -Tag 'Feature', 'SimplifiedMarkdow
             }
             $state = @{
                 sidebarLayoutMigrationCompleted = $true
-                sidebarIntroductionShown = $true
             }
             if ($SavedHistory) {
                 $settings.firstWindowPreference = 'persistedLayoutAndContent'
@@ -193,9 +192,9 @@ Describe 'Feature: simplified agent Markdown' -Tag 'Feature', 'SimplifiedMarkdow
                     }
                 )
             }
-            $script:app = Start-Terminal -Package $script:target.Package -Settings $settings -ShowFre:$Fre -State $state
+            $script:app = Start-Terminal -Package $script:target.Package -Settings $settings -State $state
             $script:app | Add-Member -NotePropertyName RequireOwnedForeground -NotePropertyValue $true -Force
-            if (-not $Fre) { Bind-MarkdownPane -SavedHistory:$SavedHistory }
+            Bind-MarkdownPane -SavedHistory:$SavedHistory
         }
 
         function Open-MarkdownSettings {
@@ -463,18 +462,9 @@ Describe 'Feature: simplified agent Markdown' -Tag 'Feature', 'SimplifiedMarkdow
         (Get-FileHash -LiteralPath $script:historyPath).Hash | Should -Be $historyHash
     }
 
-    It 'FRE preserves Markdown and Settings changes it without restarting the session' {
-        Start-MarkdownScenario -Enabled $false -Fre
-        Invoke-UiElement -App $script:app -Selector NextButton -TimeoutSec 15 | Out-Null
-        Test-UiElementExists -App $script:app -Selector RenderAgentMarkdownToggle -TimeoutSec 1 |
-            Should -BeFalse -Because 'FRE must not offer the Markdown display preference'
-        Save-UiScreenshot -App $script:app -Path (Join-Path $script:evidenceDirectory 'fre.png') | Out-Null
-        Invoke-UiElement -App $script:app -Selector SaveButton | Out-Null
-        Wait-Until -TimeoutSec 60 -Because 'FRE to save the preference and finish setup' -Condition {
-            -not (Test-FreShowing -App $script:app) -and (Get-FreCompleted -App $script:app)
-        } | Out-Null
+    It 'Settings changes Markdown without restarting the session' {
+        Start-MarkdownScenario -Enabled $false
         Assert-Setting -App $script:app -Key renderAgentMarkdown -Value $false
-        Bind-MarkdownPane
         $marker = 'QUEUE_HOLD_MD_SETTINGS_' + $script:runId.Substring(0, 6).ToUpperInvariant()
         $null = Start-MarkdownReply -Marker $marker
         Wait-MarkdownText -Literal '**MD_BOLD**'

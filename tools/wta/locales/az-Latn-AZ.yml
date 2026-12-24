@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Giriş vaxtında tamamlanmadı. Hazır olduğunuz za
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Düşünür…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Ağıllı Terminal-a xoş gəlmisiniz!"
 chat.welcome_disclaimer: "Ağıllı Terminal AI istifadə edir."
 chat.plan_header: "Plan:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -155,9 +154,6 @@ agents.status.idle: "Boş"
 agents.status.completed: "Tamamlandı"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "İstifadədə"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. agent panelini göstər/gizlə • Ctrl+Shift+/ agent sessiyasını göstər/gizlə)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

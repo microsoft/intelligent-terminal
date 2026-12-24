@@ -16,8 +16,8 @@ Describe 'Feature: Agent only menu leaves Sidebar search' -Tag @('Feature', 'Sid
         (Get-FileHash $target.WtaPath).Hash | Should -Be $env:ITE2E_EXPECTED_WTA_SHA256
 
         $profileId = '{' + [guid]::NewGuid() + '}'
-        $script:app = Start-Terminal -Package Dev -PassFre $true -State @{
-            sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
+        $script:app = Start-Terminal -Package Dev -State @{
+            sidebarLayoutMigrationCompleted = $true
         } -Settings @{
             language = 'en-US'; tabLayout = 'vertical'; defaultProfile = $profileId; startupActions = ''
             firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'

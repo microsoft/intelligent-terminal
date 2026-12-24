@@ -33,7 +33,7 @@ Describe 'Feature: agent pane preloading' -Tag 'Feature', 'AgentPanePrewarm' -Sk
             $state = @{
                 featureRolloutId = '{00000000-0000-0000-0000-000000000001}'
                 sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'
-                sidebarIntroductionShown = $true; sidebarLayoutMigrationCompleted = $true
+                sidebarLayoutMigrationCompleted = $true
             }
             if ($RestoreSession) {
                 $history = Join-Path $script:run 'history.json'
@@ -65,7 +65,7 @@ Describe 'Feature: agent pane preloading' -Tag 'Feature', 'AgentPanePrewarm' -Sk
                     }
                 ) })
             }
-            $script:app = Start-Terminal -Package $script:package -PassFre $true -Settings $settings -State $state
+            $script:app = Start-Terminal -Package $script:package -Settings $settings -State $state
         }
     }
     BeforeEach { $script:app = $null }

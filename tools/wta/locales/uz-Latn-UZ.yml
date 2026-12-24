@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Kirish o'z vaqtida yakunlanmadi. Tayyor bo'lganingiz
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Oʻylayapman…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Aqlli terminal-ga xush kelibsiz!"
 chat.welcome_disclaimer: "Aqlli terminal AI-dan foydalanadi."
 chat.plan_header: "Reja:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -154,9 +153,6 @@ agents.status.idle: "Boʻsh"
 agents.status.completed: "Tugallandi"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "Foydalanilmoqda"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. agent panelini koʻrsatish/yashirish • Ctrl+Shift+/ agent seansini koʻrsatish/yashirish)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

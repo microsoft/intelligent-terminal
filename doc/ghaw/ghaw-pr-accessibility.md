@@ -53,7 +53,7 @@ frameworks from approved package locations. The one loose SDK exception is the
 installed x64 UniversalCRT Debug `ucrtbased.dll`; no arbitrary machine files are
 allowed. Absolute build paths become a portable deployment recipe.
 
-Windows scans FRE, the real Agents page, FRE settings after Next, and the
+Windows scans the real Agents page and the
 production Sidebar fixture. Sidebar requires visible TabStrip, descendant
 ItemsList Tree and live PowerShell tab rows in the activated process. Legacy Tab
 and corrected Group outer roles are accepted; history-only rows, promotional

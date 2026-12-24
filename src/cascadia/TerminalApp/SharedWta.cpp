@@ -1082,7 +1082,7 @@ namespace winrt::TerminalApp::implementation
 
         // Refresh the current process's PATH from the Windows registry
         // so the master (which inherits our env) sees PATH entries added
-        // after Terminal launched (e.g. WinGet\Links after FRE installs
+        // after Terminal launched (e.g. WinGet\Links after installing
         // copilot). BuildMasterEnvironmentBlock preserves process-only
         // variables (WT_COM_CLSID, etc.) while adding the owned receiver
         // generation without changing Terminal's environment.

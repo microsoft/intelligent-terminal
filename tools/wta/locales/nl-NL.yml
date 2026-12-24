@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "De aanmelding is niet op tijd voltooid. Probeer het 
 # ── Chatweergave (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Bezig met nadenken…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Welkom bij Intelligente Terminal!"
 chat.welcome_disclaimer: "Intelligente Terminal maakt gebruik van AI."
 chat.plan_header: "Plan:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -143,7 +142,6 @@ agents.status.completed: "Voltooid"
 agents.status.in_use: "In gebruik"
 
 # ── Welkomsthint voor indeling (src/ui/layout.rs) ──────────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. om het agentdeelvenster te tonen/verbergen • Ctrl+Shift+/ om de agentsessie te tonen/verbergen)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

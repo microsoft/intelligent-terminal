@@ -1,9 +1,8 @@
 #Requires -Modules @{ ModuleName='Pester'; ModuleVersion='5.0.0' }
-# Release checklist: §1 "Policy lock UI works" / §0 "FRE respects policy locks" — the agent
+# Release checklist: §1 Settings policy enforcement and UI.
 # Group-Policy gates (AgentPolicy.h). Driven by the CurrentUser policy hive
 # (Software\Policies\Microsoft\IntelligentTerminal), which the C++ reader honors as a fallback
 # after HKLM — the same code path and value semantics as a machine GPO, without touching HKLM.
-# Same approach as the WinPS execution-policy suite (Feature.FreExecutionPolicy.Tests.ps1).
 #
 # These are DETERMINISTIC, LLM-free assertions: they assert the ABSENCE of a policy-gated
 # behavior, which does not depend on any model output. The gate is enforced at TWO points and
@@ -20,7 +19,7 @@
 # administrators. Run test/e2e/tools/Enable-WtAgentPolicyTesting.ps1 ONCE (elevated) to grant
 # the current user write on its own policy key; after that this suite runs non-elevated. When the
 # hive isn't writable (or a machine GPO overrides it), Test-WtAgentPolicyControllable is $false
-# and this suite SKIPS cleanly — non-elevated CI stays green, like Feature.FreExecutionPolicy.
+# and this suite skips cleanly.
 
 BeforeDiscovery {
     # Needs the package + copilot (agent pane) + winapp (Open-AgentPane), AND the HKCU policy
@@ -36,7 +35,7 @@ Describe 'Feature §1 agent Group Policy locks (AllowAutoFix)' -Tag 'Feature' -S
         # Block autofix by POLICY while leaving the user setting ON — so the ONLY thing that can
         # suppress autofix is the GPO. Set before launch (the policy snapshot is read at startup).
         $script:policyState = Set-WtAgentPolicy -Policy @{ AllowAutoFix = 'Blocked' }
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'copilot'; autoFixEnabled = $true }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = 'copilot'; autoFixEnabled = $true }
         Open-AgentPane -App $script:app | Out-Null
         Wait-AgentReady -App $script:app -TimeoutSec 60 | Should -BeTrue -Because 'the agent pane still connects under an autofix policy block (the gate suppresses autofix, not the pane)'
     }
@@ -76,7 +75,7 @@ Describe 'Feature §1 agent Group Policy locks (AllowedAgents)' -Tag 'Feature' -
         # reach a connected ACP session. Deterministic regardless of which agents are installed,
         # because the only allowed id is fake.
         $script:policyState = Set-WtAgentPolicy -Policy @{ AllowedAgents = @('no-such-builtin-zzz') }
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'copilot' }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = 'copilot' }
     }
     AfterAll {
         if ($script:app) { Stop-Terminal -App $script:app }
@@ -102,7 +101,7 @@ Describe 'Feature §1 agent Group Policy locks (AllowCustomAgents)' -Tag 'Featur
         # agent is AllowCustomAgents=Blocked. With it blocked, EffectiveAcpAgent collapses to empty
         # and there is no allowed fallback → the pane cannot connect.
         $script:policyState = Set-WtAgentPolicy -Policy @{ AllowCustomAgents = 'Blocked'; AllowedAgents = @('no-such-builtin-zzz') }
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'custom:policytest'; acpCustomCommand = 'copilot --acp --stdio' }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = 'custom:policytest'; acpCustomCommand = 'copilot --acp --stdio' }
     }
     AfterAll {
         if ($script:app) { Stop-Terminal -App $script:app }
@@ -119,15 +118,13 @@ Describe 'Feature §1 agent Group Policy locks (AllowCustomAgents)' -Tag 'Featur
     }
 }
 
-Describe 'Feature §0 agent Group Policy locks (AllowAgentSessionHooks, FRE)' -Tag 'Feature' -Skip:(-not ($script:Ready -and $script:PolicyControllable)) {
+Describe 'Feature §1 agent Group Policy locks (AllowAgentSessionHooks, Settings)' -Tag 'Feature' -Skip:(-not ($script:Ready -and $script:PolicyControllable)) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        # Session-management hooks have no protocol-observable surface, so we assert the UI lock:
-        # with the policy Blocked the FRE overlay renders the "managed by your organization"
-        # notice next to the session-management control (FreOverlay.cpp SessionHooksPolicyNotice +
-        # RS_ FreOverlay_PolicyLocked). Set policy BEFORE launching the FRE (cold start re-reads it).
         $script:policyState = Set-WtAgentPolicy -Policy @{ AllowAgentSessionHooks = 'Blocked' }
-        $script:app = Start-TerminalFre -Package (Get-ItTestPackage)
+        $script:app = Start-Terminal -Package (Get-ItTestPackage)
+        Open-WtSettings -App $script:app | Out-Null
+        Invoke-SettingsNav -App $script:app -NavItem AIAgentsNavItem
     }
 
     AfterAll {
@@ -135,41 +132,43 @@ Describe 'Feature §0 agent Group Policy locks (AllowAgentSessionHooks, FRE)' -T
         if ($script:policyState) { Restore-WtAgentPolicy -State $script:policyState }
     }
 
-    It 'AllowAgentSessionHooks=Blocked disables the session toggle and shows the policy notice in the FRE' {
-        Test-FreShowing -App $script:app | Should -BeTrue -Because 'the FRE overlay must be up to inspect its policy notices'
-        # The settings controls (agent / auto-error / session-management toggles) and their policy
-        # notices live on the FRE's SECOND page — click Next to reach them.
-        Invoke-UiElement -App $script:app -Selector 'NextButton' -TimeoutSec 10 | Out-Null
-        # 1) SessionHooksPolicyNotice is the named "managed by your organization" element that
-        #    renders next to the session-management toggle ONLY when the policy is locked.
-        Test-UiElementExists -App $script:app -Selector 'SessionHooksPolicyNotice' -TimeoutSec 10 |
-            Should -BeTrue -Because 'a Blocked AllowAgentSessionHooks policy must surface the managed-by-organization notice'
-        # 2) …and the control itself is DISABLED (greyed / not settable) — the literal "locked
-        #    controls are disabled" guarantee, read from winapp's UIA isEnabled.
-        Test-UiElementEnabled -App $script:app -Selector 'SessionManagementToggle' |
-            Should -BeFalse -Because 'a Blocked AllowAgentSessionHooks policy must DISABLE the session-management toggle'
+    It 'AllowAgentSessionHooks=Blocked disables the session toggle and shows the policy notice in Settings' {
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+        $root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$script:app.Hwnd)
+        $root.Current.ProcessId | Should -Be $script:app.Pid
+        $section = $root.FindFirst([Windows.Automation.TreeScope]::Descendants,
+            [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'AgentSessionManagement'))
+        $section | Should -Not -BeNullOrEmpty
+        $children = $section.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+        $toggle = @($children | Where-Object { $_.Current.ClassName -eq 'ToggleSwitch' })
+        $toggle | Should -HaveCount 1
+        $toggle[0].Current.IsEnabled | Should -BeFalse
+        $notice = Get-WtReswTextRegex -Key 'AIAgents_PolicyLocked.Text'
+        $notice | Should -Not -BeNullOrEmpty
+        @($children | Where-Object { $_.Current.Name -match $notice }).Count | Should -BeGreaterThan 0
     }
 }
 
-Describe 'Feature §0 agent Group Policy locks (AllowAutomaticApproval, FRE)' -Tag 'Feature' -Skip:(-not ($script:Ready -and $script:PolicyControllable)) {
+Describe 'Feature §1 agent Group Policy locks (AllowAutomaticApproval, Settings)' -Tag 'Feature' -Skip:(-not ($script:Ready -and $script:PolicyControllable)) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
         $script:policyState = Set-WtAgentPolicy -Policy @{ AllowAutomaticApproval = 'Blocked' }
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -ShowFre -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'copilot'
             'agentPane.yoloMode' = $true
             autoErrorDetectionEnabled = $false
             agentSessionManagementEnabled = $false
         }
-        Invoke-UiElement -App $script:app -Selector 'NextButton' -TimeoutSec 10 | Out-Null
+        Open-WtSettings -App $script:app | Out-Null
+        Invoke-SettingsNav -App $script:app -NavItem AIAgentsNavItem
     }
     AfterAll {
         if ($script:app) { Stop-Terminal -App $script:app }
         if ($script:policyState) { Restore-WtAgentPolicy -State $script:policyState }
     }
 
-    It 'FRE hides policy-blocked automatic approval' {
-        Test-UiElementExists -App $script:app -Selector 'AutomaticApprovalToggle' -TimeoutSec 1 |
+    It 'Settings hides policy-blocked automatic approval' {
+        Test-UiElementExists -App $script:app -Selector 'AgentPaneYoloModeToggle' -TimeoutSec 1 |
             Should -BeFalse
         (Get-WtSetting -App $script:app -Key 'agentPane.yoloMode') |
             Should -BeFalse -Because 'startup policy normalization must clear the stored preference'

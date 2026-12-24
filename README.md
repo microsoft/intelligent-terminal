@@ -92,7 +92,7 @@ winget install --id Microsoft.IntelligentTerminal -e
 
 ## Get Started
 
-1. On first launch, choose your agent. Intelligent Terminal auto-detects several [ACP-compatible](https://agentclientprotocol.com/get-started/agents) agents on your machine (Copilot/Claude/Codex/Gemini/OpenCode/Antigravity). If no agents are found, it defaults to GitHub Copilot CLI and installs it for you via WinGet.
+1. Start working in your shell immediately. To use AI, open the agent pane with <kbd>Ctrl+Shift+.</kbd> or choose an [ACP-compatible agent](https://agentclientprotocol.com/get-started/agents) in **Settings → Agents**. If GitHub Copilot CLI is missing, you can choose **Install** in the agent pane.
 2. Use your agent's default service and sign in if prompted, or [connect a local model or hosted endpoint](./doc/local-models.md). For GitHub Copilot Enterprise, press <kbd>E</kbd> at the sign-in prompt and enter your enterprise host (for example, `your-org.ghe.com`); the last host you used is remembered.
 3. Ask about your shell output in the [agent pane](#agent-pane). When a command suggestion appears, choose whether to run it, copy it into your shell, or dismiss it. [Try a suggested fix with a local model](./doc/local-models.md#check-that-your-local-model-can-help).
 

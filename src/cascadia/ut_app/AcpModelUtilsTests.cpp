@@ -5,7 +5,6 @@
 
 #include "../inc/AcpModelUtils.h"
 #include "../inc/AgentRegistry.h"
-#include "../inc/AgentAvailability.h"
 #include "../inc/CustomModelProviderUtils.h"
 
 using namespace WEX::TestExecution;
@@ -19,7 +18,6 @@ namespace TerminalAppUnitTests
 
         TEST_METHOD(MapsAgentIdsToAcpCommands);
         TEST_METHOD(AntigravityUsesStandaloneAcpWithProtocolModels);
-        TEST_METHOD(AntigravityCliOnlyIsBootstrapCandidate);
         TEST_METHOD(AppendsSupportedModelFlags);
         TEST_METHOD(SuppressesCustomSelectionModelFlags);
         TEST_METHOD(CustomProvidersSupportOnlyChatCompletionsAgents);
@@ -87,45 +85,6 @@ namespace TerminalAppUnitTests
         const auto advertised = ReconcileModelSelection(L"advertised-model", L"", true, true, available, configured);
         VERIFY_IS_FALSE(advertised.acpModel);
         VERIFY_IS_FALSE(advertised.customModelSelection);
-    }
-
-    void AcpModelUtilsTests::AntigravityCliOnlyIsBootstrapCandidate()
-    {
-        namespace Registry = Microsoft::Terminal::Settings::Model::AgentRegistry;
-        namespace Availability = Microsoft::Terminal::AgentAvailability;
-        Json::Value payload{ Json::objectValue };
-        payload["npx_found"] = false;
-        payload["availability"] = Json::Value{ Json::arrayValue };
-        for (const auto& agent : Registry::BuiltinAcpAgents)
-        {
-            Json::Value entry{ Json::objectValue };
-            entry["id"] = winrt::to_string(agent.id);
-            entry["native_cli_found"] = false;
-            entry["launch_ready"] = false;
-            entry["requires_npx"] = false;
-            entry["acp_bootstrap_available"] = agent.id == L"antigravity";
-            payload["availability"].append(std::move(entry));
-        }
-        const auto snapshot = Availability::ParseHostAgentSnapshot(
-            Json::writeString(Json::StreamWriterBuilder{}, payload));
-        VERIFY_IS_TRUE(snapshot.has_value());
-        const auto& status = snapshot->availability.at(L"antigravity");
-        VERIFY_IS_FALSE(status.nativeCliFound);
-        VERIFY_IS_FALSE(status.launchReady);
-        VERIFY_IS_TRUE(status.acpBootstrapAvailable);
-        VERIFY_IS_FALSE(Availability::NeedsFreNodeBootstrap(snapshot, L"antigravity"));
-        const std::vector<Registry::BuiltinAgent> allowed{
-            Registry::BuiltinAcpAgents.begin(), Registry::BuiltinAcpAgents.end()
-        };
-        const auto choices = Availability::BuildFreAgentCandidates(allowed, snapshot, {}, {});
-        VERIFY_ARE_EQUAL(size_t{ 2 }, choices.size());
-        VERIFY_ARE_EQUAL(std::wstring{ L"antigravity" }, std::wstring{ choices.back().id });
-        const std::vector<Registry::BuiltinAgent> policyAllowed{ Registry::BuiltinAcpAgents.front() };
-        VERIFY_ARE_EQUAL(size_t{ 1 }, Availability::BuildFreAgentCandidates(policyAllowed, snapshot, {}, {}).size());
-        payload["availability"][0]["acp_bootstrap_available"] = true;
-        VERIFY_IS_FALSE(Availability::ParseHostAgentSnapshot(
-                            Json::writeString(Json::StreamWriterBuilder{}, payload))
-                            .has_value());
     }
 
     void AcpModelUtilsTests::MapsAgentIdsToAcpCommands()
@@ -268,24 +227,6 @@ namespace TerminalAppUnitTests
         VERIFY_IS_TRUE(Registry::SupportsSessionHooks(L"antigravity"));
         VERIFY_IS_TRUE(Registry::SupportsDelegate(L"copilot"));
         VERIFY_IS_TRUE(Registry::SupportsSessionHooks(L"copilot"));
-
-        Json::Value payload{ Json::objectValue };
-        payload["npx_found"] = false;
-        payload["availability"] = Json::Value{ Json::arrayValue };
-        for (const auto& agent : Registry::BuiltinAcpAgents)
-        {
-            Json::Value entry{ Json::objectValue };
-            entry["id"] = winrt::to_string(agent.id);
-            entry["native_cli_found"] = agent.id == L"antigravity";
-            entry["launch_ready"] = agent.id == L"antigravity";
-            entry["requires_npx"] = false;
-            payload["availability"].append(std::move(entry));
-        }
-        const auto snapshot = ::Microsoft::Terminal::AgentAvailability::ParseHostAgentSnapshot(
-            Json::writeString(Json::StreamWriterBuilder{}, payload));
-        VERIFY_IS_TRUE(snapshot.has_value());
-        VERIFY_IS_TRUE(snapshot->availability.at(L"antigravity").launchReady);
-        VERIFY_IS_FALSE(snapshot->availability.at(L"antigravity").requiresNpx);
     }
 
     void AcpModelUtilsTests::SuppressesCustomSelectionModelFlags()

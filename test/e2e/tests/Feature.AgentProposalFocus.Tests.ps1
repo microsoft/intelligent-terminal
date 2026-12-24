@@ -13,7 +13,7 @@ BeforeDiscovery {
 Describe 'Feature: agent proposal target focus' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package Dev -PassFre $true -Settings @{ acpAgent = 'copilot' }
+        $script:app = Start-Terminal -Package Dev -Settings @{ acpAgent = 'copilot' }
         $script:otherShell = Get-ActivePane -App $script:app
         $script:targetShell = Split-WtPane -App $script:app -SessionId $script:otherShell.session_id -Direction right
         Set-WtPaneFocus -App $script:app -SessionId $script:targetShell.session_id

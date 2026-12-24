@@ -26,7 +26,7 @@ BeforeDiscovery { $script:Ready = [bool](Get-AppxPackage | Where-Object { $_.Nam
 Describe 'Feature §8 legacy hook bundle compatibility' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true
+        $script:app = Start-Terminal -Package (Get-ItTestPackage)
 
         $script:Fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\legacy-hook-bundle')).Path
         $script:LegacyScript = Join-Path $script:Fixture 'send-event.ps1'

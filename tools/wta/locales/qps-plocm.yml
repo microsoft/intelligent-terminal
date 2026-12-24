@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "[!! \u202eSig_n-in did not finish in time. Try again
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "[!! Thi_nking... !!]"
 # {Locked="Intelligent Terminal"} - product name, do not translate
-chat.welcome_title: "[!! Welco_me to Intelligent Terminal! !!]"
 chat.welcome_disclaimer: "[!! Inte_lligent Terminal uses AI. !!]"
 chat.plan_header: "[!! Pla_n: !!]"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -141,9 +140,6 @@ agents.status.idle: "[!! Idl_e !!]"
 agents.status.completed: "[!! \u202eCompleted\u202c !!]"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "[!! Îñ ûśé !!]"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "[!!   (C_trl+Shift+. to show/hide agent pane • Ctrl+Shift+/ to show/hide agent session) !!]"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

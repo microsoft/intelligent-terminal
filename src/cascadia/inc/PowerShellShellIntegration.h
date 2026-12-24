@@ -123,14 +123,6 @@ namespace Microsoft::Terminal::ShellIntegration::Powershell
         }
     }
 
-    enum class ExecutionPolicyStatus
-    {
-        Absent,
-        Allowed,
-        Blocked,
-        Unknown,
-    };
-
     struct PowerShellProcessResult
     {
         bool launched{ false };
@@ -140,28 +132,6 @@ namespace Microsoft::Terminal::ShellIntegration::Powershell
         std::wstring output;
     };
 
-    struct ExecutionPolicyProbeResult
-    {
-        Target target{ Target::Pwsh };
-        ExecutionPolicyStatus status{ ExecutionPolicyStatus::Unknown };
-        std::wstring executablePath;
-        std::wstring policy;
-        PowerShellProcessResult process;
-    };
-
-    struct ExecutionPolicyRemediationResult
-    {
-        ExecutionPolicyProbeResult pwshBefore;
-        ExecutionPolicyProbeResult windowsPowerShellBefore;
-        ExecutionPolicyProbeResult pwshAfter;
-        ExecutionPolicyProbeResult windowsPowerShellAfter;
-        PowerShellProcessResult pwshSetter;
-        PowerShellProcessResult windowsPowerShellSetter;
-        bool attempted{ false };
-        bool verificationAttempted{ false };
-        bool succeeded{ true };
-    };
-
     namespace details
     {
         inline constexpr std::wstring_view QueryExecutionPolicyArguments{
@@ -169,11 +139,6 @@ namespace Microsoft::Terminal::ShellIntegration::Powershell
             L"Import-Module Microsoft.PowerShell.Security;"
             L"Remove-Item Env:PSExecutionPolicyPreference -ErrorAction SilentlyContinue;"
             L"Get-ExecutionPolicy"
-        };
-        inline constexpr std::wstring_view EnableRemoteSignedArguments{
-            L"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "
-            L"Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force -ErrorAction SilentlyContinue;"
-            L"if((Get-ExecutionPolicy -Scope CurrentUser) -eq 'RemoteSigned'){exit 0}else{exit 1}"
         };
 
         inline std::wstring ParseExecutionPolicyOutput(std::string_view raw)
@@ -514,12 +479,8 @@ namespace Microsoft::Terminal::ShellIntegration::Powershell
         // timeout (vs. a CreateProcess/pipe failure) — for diagnostic logging.
         //
         // Timeout = 20s: the probe spawns a PowerShell host, and its COLD START
-        // can take many seconds when the machine is busy — which is exactly the
-        // FRE Save case (concurrent winget pre-warm + agent-hook install + the
-        // other host's probe). The previous 5s budget was hit under that load,
-        // the killed probe returned empty, and an empty result used to be misread
-        // as "blocked", false-stopping FRE completion. 20s comfortably covers a
-        // loaded cold start while still bounding the FRE Save so it can't hang.
+        // can take many seconds under load. Bound the wait, but avoid
+        // mistaking a slow start for a blocked execution policy.
         //
         // Without the bootstrap Bypass, PowerShell 7 can reject its own type-data
         // files before Get-ExecutionPolicy is available under AllSigned.
@@ -579,26 +540,6 @@ namespace Microsoft::Terminal::ShellIntegration::Powershell
             // RemoteSigned/Unrestricted/Bypass") contradicted them by treating "",
             // "undefined" and unknown values as blocking.
             return name == L"restricted" || name == L"allsigned";
-        }
-
-        inline ExecutionPolicyStatus ClassifyExecutionPolicy(std::wstring_view policy) noexcept
-        {
-            if (policy.empty())
-            {
-                return ExecutionPolicyStatus::Unknown;
-            }
-            if (PolicyNameBlocksUnsignedScripts(policy))
-            {
-                return ExecutionPolicyStatus::Blocked;
-            }
-            if (policy == L"remotesigned" ||
-                policy == L"unrestricted" ||
-                policy == L"bypass" ||
-                policy == L"undefined")
-            {
-                return ExecutionPolicyStatus::Allowed;
-            }
-            return ExecutionPolicyStatus::Unknown;
         }
 
         // Body-line recognizer for orphan-marker recovery — matches the
@@ -666,156 +607,6 @@ namespace Microsoft::Terminal::ShellIntegration::Powershell
         }
     }
 
-    inline ExecutionPolicyProbeResult ProbeExecutionPolicy(Target target) noexcept
-    {
-        ExecutionPolicyProbeResult result;
-        result.target = target;
-
-        try
-        {
-            if (target == Target::WindowsPowerShell)
-            {
-                wchar_t system32[MAX_PATH]{};
-                const UINT system32Len = GetSystemDirectoryW(system32, MAX_PATH);
-                if (system32Len == 0 || system32Len >= MAX_PATH)
-                {
-                    result.process.error = system32Len == 0 ? GetLastError() : ERROR_INSUFFICIENT_BUFFER;
-                    return result;
-                }
-                result.executablePath.assign(system32, system32Len);
-                result.executablePath += L"\\WindowsPowerShell\\v1.0\\powershell.exe";
-
-                const auto attributes = GetFileAttributesW(result.executablePath.c_str());
-                if (attributes == INVALID_FILE_ATTRIBUTES)
-                {
-                    const auto error = GetLastError();
-                    result.process.error = error;
-                    result.status = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ?
-                                        ExecutionPolicyStatus::Absent :
-                                        ExecutionPolicyStatus::Unknown;
-                    return result;
-                }
-            }
-            else
-            {
-                DWORD resolutionError = ERROR_SUCCESS;
-                result.executablePath = details::ResolvePwshExecutableFromExplicitPath(&resolutionError);
-                if (result.executablePath.empty())
-                {
-                    result.process.error = resolutionError;
-                    const bool resolutionMeansAbsent =
-                        resolutionError == ERROR_SUCCESS ||
-                        resolutionError == ERROR_FILE_NOT_FOUND ||
-                        resolutionError == ERROR_PATH_NOT_FOUND ||
-                        resolutionError == ERROR_ENVVAR_NOT_FOUND;
-                    result.status = resolutionMeansAbsent ?
-                                        ExecutionPolicyStatus::Absent :
-                                        ExecutionPolicyStatus::Unknown;
-                    return result;
-                }
-            }
-
-            result.process = details::RunPowerShellCommand(
-                result.executablePath.c_str(),
-                details::QueryExecutionPolicyArguments);
-            result.policy = result.process.output;
-            result.status = result.process.launched &&
-                                    !result.process.timedOut &&
-                                    result.process.error == ERROR_SUCCESS &&
-                                    result.process.exitCode == ERROR_SUCCESS ?
-                                details::ClassifyExecutionPolicy(result.policy) :
-                                ExecutionPolicyStatus::Unknown;
-        }
-        catch (...)
-        {
-            result.process.error = ERROR_UNHANDLED_EXCEPTION;
-            result.status = ExecutionPolicyStatus::Unknown;
-        }
-        return result;
-    }
-
-    inline PowerShellProcessResult EnableRemoteSignedForCurrentUser(const ExecutionPolicyProbeResult& probe) noexcept
-    {
-        if (probe.status != ExecutionPolicyStatus::Blocked || probe.executablePath.empty())
-        {
-            PowerShellProcessResult result;
-            result.error = ERROR_INVALID_STATE;
-            return result;
-        }
-
-        return details::RunPowerShellCommand(
-            probe.executablePath.c_str(),
-            details::EnableRemoteSignedArguments);
-    }
-
-    inline bool CanAttemptExecutionPolicyRemediation(const ExecutionPolicyProbeResult& pwsh,
-                                                     const ExecutionPolicyProbeResult& windowsPowerShell) noexcept
-    {
-        return pwsh.status != ExecutionPolicyStatus::Unknown &&
-               windowsPowerShell.status != ExecutionPolicyStatus::Unknown;
-    }
-
-    inline bool ExecutionPolicyRemediationSucceeded(const ExecutionPolicyProbeResult& pwsh,
-                                                    const ExecutionPolicyProbeResult& windowsPowerShell) noexcept
-    {
-        const auto allowedOrAbsent = [](ExecutionPolicyStatus status) {
-            return status == ExecutionPolicyStatus::Allowed ||
-                   status == ExecutionPolicyStatus::Absent;
-        };
-        return allowedOrAbsent(pwsh.status) && allowedOrAbsent(windowsPowerShell.status);
-    }
-
-    inline bool ExecutionPoliciesVerifiedForInstall(const ExecutionPolicyRemediationResult& remediation) noexcept
-    {
-        if (remediation.verificationAttempted)
-        {
-            return ExecutionPolicyRemediationSucceeded(
-                remediation.pwshAfter,
-                remediation.windowsPowerShellAfter);
-        }
-        return ExecutionPolicyRemediationSucceeded(
-            remediation.pwshBefore,
-            remediation.windowsPowerShellBefore);
-    }
-
-    inline ExecutionPolicyRemediationResult RemediateExecutionPoliciesForCurrentUser() noexcept
-    {
-        ExecutionPolicyRemediationResult result;
-        result.pwshBefore = ProbeExecutionPolicy(Target::Pwsh);
-        result.windowsPowerShellBefore = ProbeExecutionPolicy(Target::WindowsPowerShell);
-
-        const bool pwshBlocked = result.pwshBefore.status == ExecutionPolicyStatus::Blocked;
-        const bool windowsPowerShellBlocked = result.windowsPowerShellBefore.status == ExecutionPolicyStatus::Blocked;
-        result.attempted = pwshBlocked || windowsPowerShellBlocked;
-        if (!result.attempted)
-        {
-            return result;
-        }
-
-        if (!CanAttemptExecutionPolicyRemediation(result.pwshBefore, result.windowsPowerShellBefore))
-        {
-            result.succeeded = false;
-            return result;
-        }
-
-        if (pwshBlocked)
-        {
-            result.pwshSetter = EnableRemoteSignedForCurrentUser(result.pwshBefore);
-        }
-        if (windowsPowerShellBlocked)
-        {
-            result.windowsPowerShellSetter = EnableRemoteSignedForCurrentUser(result.windowsPowerShellBefore);
-        }
-
-        result.verificationAttempted = true;
-        result.pwshAfter = ProbeExecutionPolicy(Target::Pwsh);
-        result.windowsPowerShellAfter = ProbeExecutionPolicy(Target::WindowsPowerShell);
-        result.succeeded = ExecutionPolicyRemediationSucceeded(
-            result.pwshAfter,
-            result.windowsPowerShellAfter);
-        return result;
-    }
-
     // True when the effective PowerShell execution policy for `target` refuses
     // to run unsigned local scripts. Asks PowerShell itself rather than walking
     // the registry / Group Policy hives — `Get-ExecutionPolicy` returns the
@@ -826,7 +617,7 @@ namespace Microsoft::Terminal::ShellIntegration::Powershell
     // Save again, the Terminal picks up the new policy.
     //
     // Pure query — no logging / no I/O side effects. The optional out-params let
-    // the caller (the FRE shell-integration sweep) record diagnostics:
+    // the shell integration sweep record diagnostics:
     //   * `outPolicy`   — the raw effective policy we read ("" when the probe was
     //                     inconclusive, e.g. it timed out).
     //   * `outTimedOut` — true iff the probe was killed at its timeout (so an
@@ -1475,7 +1266,7 @@ __ShellInteg_Rearm
         }
     };
 
-    // Path-taking convenience used by both the FRE / Settings code
+    // Path-taking convenience used by both the Settings code
     // paths and the umbrella Install / Uninstall flat aliases that
     // the tests call. Picks the right concrete flavor based on the
     // profile's parent dir name.

@@ -9,7 +9,7 @@ The downstream pipeline (autofix detection, classification, VT-event forwarding)
 - **Bash** (Git Bash on Windows) — block written to `~/.bashrc`; the block sources `$HOME/.intelligent-terminal/shell-integration_v1.sh` (which is `%USERPROFILE%\.intelligent-terminal\shell-integration_v1.sh` on Git Bash, where `$HOME` resolves to `%USERPROFILE%`)
 - **WSL** (one install per WSL distro you have a Windows Terminal profile for) — block written to the distro's `~/.bashrc`; the block sources `$HOME/.intelligent-terminal/shell-integration_v1.sh` inside the distro filesystem. We write both via the `\\wsl$\<distName>\` UNC mount from the Windows side
 
-> **Distro discovery.** The installer iterates `_settings.AllProfiles()` and picks every profile whose `Source` is `Windows.Terminal.Wsl` (the dynamic-profile namespace used by the legacy `WslDistroGenerator`) **or** `Microsoft.WSL` (the namespace used by the newer Store WSL package generator). Both work; the installer extracts the distro name from the commandline's `-d`/`--distribution` flag, or — for `Microsoft.WSL` profiles whose commandline is resolved at runtime — from the profile name. Add a distro to WT (Settings → "+ Add a new profile" picks up new WSL distros automatically; or `wsl --install <Distro>` followed by relaunching WT) and the next FRE save or Settings install will cover it.
+> **Distro discovery.** The installer iterates `_settings.AllProfiles()` and picks every profile whose `Source` is `Windows.Terminal.Wsl` (the dynamic-profile namespace used by the legacy `WslDistroGenerator`) **or** `Microsoft.WSL` (the namespace used by the newer Store WSL package generator). Both work; the installer extracts the distro name from the commandline's `-d`/`--distribution` flag, or — for `Microsoft.WSL` profiles whose commandline is resolved at runtime — from the profile name. Add a distro to WT (Settings → "+ Add a new profile" picks up new WSL distros automatically; or `wsl --install <Distro>` followed by relaunching WT) and the next Settings install will cover it.
 
 > **Cold-start cost.** The first `wsl.exe` invocation in a Windows session spins up the WSL2 VM (~5–15s). The installer's per-distro `$HOME` probe pays this cost once; subsequent invocations are fast.
 
@@ -23,11 +23,11 @@ The downstream pipeline (autofix detection, classification, VT-event forwarding)
 ## Requirements
 
 - **Windows Terminal** with the Intelligent Terminal build (handles event forwarding)
-- A supported shell with integration enabled (FRE / Settings UI installs both PowerShell flavors, Bash, and per-distro WSL bash automatically)
+- A supported shell with integration enabled (Settings UI installs both PowerShell flavors, Bash, and per-distro WSL bash automatically)
 
 ## Enabling Shell Integration
 
-The FRE wizard and the Settings UI "Install" button handle this for you. The snippets below are a simplified manual-install reference — useful for auditing what shell integration looks like or for installing by hand. The installer writes a slightly more careful version (preserving any existing `PROMPT_COMMAND`, guarding on `$BASH_VERSION` so the block silently no-ops in non-bash shells, and using the sentinel-bracketed `# >>> intelligent-terminal shell-integration >>>` markers so a later Uninstall finds the block byte-precisely).
+The Settings UI "Install" button handles this for you. The snippets below are a simplified manual-install reference — useful for auditing what shell integration looks like or for installing by hand. The installer writes a slightly more careful version (preserving any existing `PROMPT_COMMAND`, guarding on `$BASH_VERSION` so the block silently no-ops in non-bash shells, and using the sentinel-bracketed `# >>> intelligent-terminal shell-integration >>>` markers so a later Uninstall finds the block byte-precisely).
 
 ### PowerShell (manual)
 
@@ -67,7 +67,7 @@ PS1="${PS1:-}"'\[\033]133;B\007\]'
 
 This produces the same `133;D` / `133;A` / `133;B` marks as the PowerShell snippet (plus OSC `9;9` to report the current working directory). The `\[ \]` brackets tell readline the embedded escape sequence is zero-width so line wrap stays correct.
 
-For Git Bash users on Windows, the FRE / Settings installer takes care of all of this for you — including a more careful version that preserves any existing `PROMPT_COMMAND` and guards on `$BASH_VERSION` so non-bash shells silently no-op.
+For Git Bash users on Windows, the Settings installer takes care of all of this for you — including a more careful version that preserves any existing `PROMPT_COMMAND` and guards on `$BASH_VERSION` so non-bash shells silently no-op.
 
 ### Verifying It Works
 
@@ -120,7 +120,7 @@ Get-Content "$env:USERPROFILE\.bashrc" -ErrorAction SilentlyContinue |
 wsl.exe -d <DistroName> -e bash -c "grep 'intelligent-terminal shell-integration' ~/.bashrc"
 ```
 
-If the markers aren't present, the installer didn't run for that shell — re-run FRE or use Settings → Install.
+If the markers aren't present, the installer didn't run for that shell — use Settings → Install.
 
 ### Removing the integration manually
 

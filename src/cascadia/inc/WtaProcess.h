@@ -4,7 +4,7 @@
 // WtaProcess.h
 //
 // Shared utilities for locating and spawning wta.exe from C++ code.
-// Lives in src/cascadia/inc/ so both TerminalApp (FreOverlay) and
+// Lives in src/cascadia/inc/ so both TerminalApp and
 // TerminalSettingsEditor (AIAgentsViewModel) can use them without
 // duplicating logic.
 //
@@ -42,7 +42,7 @@ namespace Microsoft::Terminal::WtaProcess
         //    `cargo build --manifest-path tools\wta\Cargo.toml` and
         //    matched by TerminalPage::_DetectWtaPath. Keep this list in
         //    sync with that function — diverging here silently makes
-        //    `wta hooks status` / FRE "Install hooks" fall through to
+        //    `wta hooks status` and `wta hooks install` fall through to
         //    the PATH fallback in dev (unpackaged) builds.
         auto cursor = moduleDir;
         while (!cursor.empty())

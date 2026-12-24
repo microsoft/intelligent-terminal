@@ -11,8 +11,8 @@ Describe 'ItE2E live primitives' -Tag 'Live' -Skip:(-not $script:HasPackage) {
 
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -State @{
-            sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -State @{
+            sidebarLayoutMigrationCompleted = $true
         } -Settings @{
             language = 'en-US'; tabLayout = 'horizontal'; startupActions = ''
             firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'
@@ -27,9 +27,6 @@ Describe 'ItE2E live primitives' -Tag 'Live' -Skip:(-not $script:HasPackage) {
         It 'resolves a braced COM CLSID and a window HWND' {
             $script:app.ComClsid | Should -Match '^\{[0-9A-Fa-f-]+\}$'
             $script:app.Pid | Should -BeGreaterThan 0
-        }
-        It 'marks the FRE complete' {
-            Get-FreCompleted -App $script:app | Should -BeTrue
         }
     }
 

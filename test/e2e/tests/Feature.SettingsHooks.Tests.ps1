@@ -17,7 +17,7 @@ BeforeDiscovery { $script:Ready = [bool]((Get-AppxPackage | Where-Object { $_.Na
 Describe 'Feature §1 Settings session hooks (install/remove engine)' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'copilot' }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = 'copilot' }
         $script:cfgBak = Backup-CopilotConfig    # restore the user's real hook state afterwards
         $script:HooksStatusJson = {
             $r = Invoke-Wta -App $script:app -Arguments @('hooks', 'status', '--json') -TimeoutSec 30 -Raw

@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "كىرىش بەلگىلەنگەن ۋاقىتتا ت�
 # ── Chat view (src/ui/chat.rs) ────────────────────────────────────────────────────────────────────────
 chat.activity_thinking: "ئويلىنىۋاتىدۇ…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "ئەقلىي تېرمىنال ھە خوش كەلدىڭىز!"
 chat.welcome_disclaimer: "ئەقلىي تېرمىنال AI ئىشلىتىدۇ."
 chat.plan_header: "پىلان:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -161,9 +160,6 @@ agents.status.idle: "بوش"
 agents.status.completed: "تاماملاندى"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "ئىشلىتىلىۋاتىدۇ"
-
-# ── Layout welcome hint (src/ui/layout.rs) ────────────────────────────────────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. AI ئاگېنتى تاختىسىنى كۆرسەت/يوشۇرۇش • Ctrl+Shift+/ AI ئاگېنتى ئوتتۇرىسىنى كۆرسەت/يوشۇرۇش)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

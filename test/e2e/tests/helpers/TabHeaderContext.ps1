@@ -14,15 +14,15 @@ function Test-KnownTabHeaderOverlayPeer {
     $p = $Peer.Current
     $known = -not $p.IsOffscreen -and $p.BoundingRectangle.Width -gt 0 -and $p.BoundingRectangle.Height -gt 0 -and (
         $p.ControlType -in @([Windows.Automation.ControlType]::Menu, [Windows.Automation.ControlType]::MenuItem,
-            [Windows.Automation.ControlType]::ToolTip) -or $p.ClassName -match 'Popup|Flyout|ContentDialog|FreOverlay' -or
-        $p.AutomationId -in @('WelcomePage', 'SettingsPage', 'FreOverlayElement', 'SettingsNav', 'SearchTextBox', 'CommandPaletteElement') -or
+            [Windows.Automation.ControlType]::ToolTip) -or $p.ClassName -match 'Popup|Flyout|ContentDialog' -or
+        $p.AutomationId -in @('SettingsNav', 'SearchTextBox', 'CommandPaletteElement') -or
         ($PalettePattern -and $p.Name -match $PalettePattern))
     if (-not $known) { return $false }
     if (-not $Point -or -not $App) { return $true }
     if ($p.ProcessId -ne $App.Pid) { return $true }
-    # Settings, FRE and modal/palette surfaces remain authoritative global gates.
-    if ($p.ClassName -match 'ContentDialog|FreOverlay' -or
-        $p.AutomationId -in @('WelcomePage', 'SettingsPage', 'FreOverlayElement', 'SettingsNav', 'CommandPaletteElement') -or
+    # Settings and modal/palette surfaces remain authoritative global gates.
+    if ($p.ClassName -match 'ContentDialog' -or
+        $p.AutomationId -in @('SettingsNav', 'CommandPaletteElement') -or
         ($PalettePattern -and $p.Name -match $PalettePattern)) { return $true }
     if ($p.ClassName -ne 'Xaml_WindowedPopupClass') { return $p.BoundingRectangle.Contains($Point) }
     try {

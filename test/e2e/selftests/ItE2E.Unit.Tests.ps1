@@ -790,7 +790,7 @@ Describe 'Nested startup state verification' -Tag 'Unit' {
     It 'verifies a persisted layout structurally and preserves its array shape' {
         InModuleScope ItE2E {
             {
-                Start-Terminal -Package Dev -PassFre $false -CleanSettings $false -State @{
+                Start-Terminal -Package Dev -CleanSettings $false -State @{
                     persistedWindowLayouts = $script:stateFixtureExpected
                 }
             } | Should -Throw '*State verified; stop before activation*'
@@ -811,7 +811,7 @@ Describe 'Nested startup state verification' -Tag 'Unit' {
                 }
             }
             {
-                Start-Terminal -Package Dev -PassFre $false -CleanSettings $false -State @{
+                Start-Terminal -Package Dev -CleanSettings $false -State @{
                     persistedWindowLayouts = $script:stateFixtureExpected
                 }
             } | Should -Throw '*Startup state did not persist: persistedWindowLayouts*'
@@ -1251,53 +1251,6 @@ Describe 'Feature suite package selection' -Tag 'Unit' {
         }
     }
 
-    It 'reuses Settings copy and model state in the first-run experience' {
-        $freXamlPath = Join-Path $PSScriptRoot '..\..\..\src\cascadia\TerminalApp\FreOverlay.xaml'
-        $freXaml = Get-Content -LiteralPath $freXamlPath -Raw
-        $freXaml | Should -Match 'x:Name="AutomaticApprovalSetting"'
-        $freXaml | Should -Match 'x:Name="AutomaticApprovalTitle"'
-        $freXaml | Should -Match 'x:Name="AutomaticApprovalDescription"'
-        $freXaml | Should -Match 'x:Name="AutomaticApprovalToggle"'
-        $freXaml | Should -Match 'SelectionChanged="_OnAgentSelectionChanged"'
-
-        $freCppPath = Join-Path $PSScriptRoot '..\..\..\src\cascadia\TerminalApp\FreOverlay.cpp'
-        $freCpp = Get-Content -LiteralPath $freCppPath -Raw
-        $freCpp | Should -Match 'ScopedResourceLoader\s+\w+\{\s*L"Microsoft\.Terminal\.Settings\.Editor/Resources"\s*\}'
-        $freCpp | Should -Match 'AIAgents_YoloMode/Header'
-        $freCpp | Should -Match 'AIAgents_YoloMode/HelpText'
-        $freCpp | Should -Match '_UpdateAutomaticApprovalState\(\)'
-        $freCpp | Should -Match '_refreshingAgentComboBox'
-        $freCpp | Should -Match '(?s)_PopulateAgentComboBox\(\).*?scope_exit.*?_UpdateAutomaticApprovalState\(\)'
-        $freCpp | Should -Match '(?s)_OnAgentSelectionChanged.*?!_refreshingAgentComboBox.*?_UpdateAutomaticApprovalState\(\)'
-        $freCpp | Should -Match 'CanEnableAgentPaneYoloModeForAgent'
-        $freCpp | Should -Match 'AgentPaneYoloMode\(AutomaticApprovalToggle\(\)\.IsOn\(\)\)'
-        $freCpp | Should -Match 'ClearAgentPaneYoloModeIfUnavailableDefault\(\)'
-        $freCpp | Should -Match 'ClearAgentPaneYoloModeIfPolicyBlocked\(\)'
-        $freHeaderPath = Join-Path $PSScriptRoot '..\..\..\src\cascadia\TerminalApp\FreOverlay.h'
-        $freHeader = Get-Content -LiteralPath $freHeaderPath -Raw
-        $freHeader | Should -Match 'void UpdateSettings\(.*CascadiaSettings'
-        $terminalPagePath = Join-Path $PSScriptRoot '..\..\..\src\cascadia\TerminalApp\TerminalPage.cpp'
-        $terminalPage = Get-Content -LiteralPath $terminalPagePath -Raw
-        $freRefresh = [regex]::Match(
-            $terminalPage,
-            '(?s)_settings = settings;(?<refresh>.*?)(?=        if \(!firstLoad && needRefreshUI\))').Groups['refresh'].Value
-        $freRefresh | Should -Match 'FreOverlayElement\(\)'
-        $freRefresh | Should -Match 'UpdateSettings\(_settings\)'
-        $freRefresh | Should -Not -Match '_IsFreRequired\(\)'
-
-        $terminalResourceRoot = Join-Path $PSScriptRoot '..\..\..\src\cascadia\TerminalApp\Resources'
-        foreach ($resource in Get-ChildItem -LiteralPath $terminalResourceRoot -Recurse -Filter Resources.resw) {
-            [xml]$xml = Get-Content -LiteralPath $resource.FullName -Raw
-            @($xml.root.data | Where-Object name -Like 'FreOverlay_AutomaticApproval*') |
-                Should -HaveCount 0 -Because 'FRE must reuse the SettingsEditor localized copy instead of duplicating it'
-        }
-
-        $freTestsPath = Join-Path $PSScriptRoot '..\tests\Feature.FreAgentSetup.Tests.ps1'
-        $freTests = Get-Content -LiteralPath $freTestsPath -Raw
-        $freTests | Should -Match 'Send-WtWindowKey\s+-App \$script:app\s+-Vk 0x1B'
-        $freTests | Should -Not -Match "Selector 'Light Dismiss'"
-    }
-
     It 'round-trips Yolo control ownership across saved agent panes' {
         $repoRoot = Join-Path $PSScriptRoot '..\..\..'
 
@@ -1535,7 +1488,7 @@ Describe 'Start-Terminal startup ordering' -Tag 'Unit' {
             Mock Initialize-LogOffsets
             Mock Write-ItLog
 
-            $app = Start-Terminal -Package Dev -PassFre $false -Backup $false -CleanSettings $false
+            $app = Start-Terminal -Package Dev -Backup $false -CleanSettings $false
 
             $app.Hwnd | Should -Be 9001
             $script:startupOrder | Should -Be @('hwnd', 'com')

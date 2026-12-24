@@ -334,7 +334,6 @@ Describe 'Opaque host independent header guards' -Tag 'Unit' {
         @{ Kind = 'menu'; Id = ''; Class = ''; Type = 'Menu' },
         @{ Kind = 'popup'; Id = ''; Class = 'Popup'; Type = 'Pane' },
         @{ Kind = 'dialog'; Id = ''; Class = 'ContentDialog'; Type = 'Window' },
-        @{ Kind = 'FRE'; Id = 'WelcomePage'; Class = ''; Type = 'Pane' },
         @{ Kind = 'settings'; Id = 'SettingsNav'; Class = ''; Type = 'Pane' },
         @{ Kind = 'search'; Id = 'SearchTextBox'; Class = ''; Type = 'Edit' }
     ) {

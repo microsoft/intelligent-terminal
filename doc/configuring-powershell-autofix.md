@@ -16,6 +16,6 @@ or WSL sections), see the **PowerShell (manual)** section of the new
 guide:
 [configuring-shell-integration-autofix.md#powershell-manual](./configuring-shell-integration-autofix.md#powershell-manual).
 
-The FRE wizard and Settings → Install button install for all four shells
+The Settings → Install button installs for all four shells
 in one shot — the per-shell sections of the new guide document the
 snippets each shell receives.

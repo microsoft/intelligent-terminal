@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "הכניסה לא הושלמה בזמן. נסה שו
 # ── תצוגת צ'אט (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "חושב…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "ברוכים הבאים ל-מסוף חכם!"
 chat.welcome_disclaimer: "מסוף חכם משתמש ב-AI."
 chat.plan_header: "תוכנית:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -156,7 +155,6 @@ agents.status.completed: "הושלם"
 agents.status.in_use: "בשימוש"
 
 # ── רמז ברכה בפריסה (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. להצגה/הסתרה של חלונית הסוכן • Ctrl+Shift+/ להצגה/הסתרה של הפעלת הסוכן)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

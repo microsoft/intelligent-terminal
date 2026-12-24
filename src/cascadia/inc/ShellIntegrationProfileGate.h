@@ -568,16 +568,16 @@ namespace Microsoft::Terminal::ShellIntegration
     //
     //   * The execution-policy VERDICT is UNCONDITIONAL. A Restricted /
     //     AllSigned policy means the shell-integration .ps1 can never run, so
-    //     the FRE / Settings save MUST stop and surface the policy error even
+    //     the Settings save MUST stop and surface the policy error even
     //     when no profile triggers a write. Tying this verdict to profile
     //     presence is exactly the regression this helper exists to prevent:
     //     the EP block was silently skipped (and reported as success) whenever
-    //     `RunInstall` gated the host out, so the FRE never stopped.
+    //     `RunInstall` gated the host out, so setup never stopped.
     //
     // `executionPolicyBlocked` is supplied by the caller (a freshly-evaluated
     // `ExecutionPolicyBlocksShellIntegration(target)` probe) rather than
     // cached, so a user who fixes their policy offline and clicks Save again on
-    // the SAME FRE is re-evaluated and allowed through.
+    // the same setting is re-evaluated and allowed through.
     //
     // Order matters: the EP check is evaluated FIRST so a blocking policy
     // short-circuits before any write is attempted (a write would only

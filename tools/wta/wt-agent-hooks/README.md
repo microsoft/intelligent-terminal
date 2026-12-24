@@ -61,8 +61,7 @@ because its installed plugin is a copy, not a live link to the bundle.
 
 ## How install works
 
-The first-run setup installs hooks for the agent selected in FRE. Afterward,
-automatic reconciliation runs when session management is enabled at
+Automatic reconciliation runs when session management is enabled at
 Terminal startup, when the setting changes from off to on, and when the
 selected built-in agent changes. If the first shell doesn't need a master,
 Terminal runs a one-shot `wta hooks verify-startup` check instead. This keeps

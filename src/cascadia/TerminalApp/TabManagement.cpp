@@ -365,7 +365,7 @@ namespace winrt::TerminalApp::implementation
             // runs, the replay may have finished even though this tab's own
             // agent pane is still queued behind it.
             const auto prewarm = _settings.GlobalSettings().AgentPanePrewarmEnabled();
-            const auto deferPrewarm = prewarm && (_startupActionReplayDepth > 0 || _pendingFreEnsureAgentPaneVisible);
+            const auto deferPrewarm = prewarm && _startupActionReplayDepth > 0;
             if (deferPrewarm)
             {
                 // Queue synchronously. The low-priority callback below runs
@@ -546,13 +546,6 @@ namespace winrt::TerminalApp::implementation
     // - Handle changes in tab layout.
     void TerminalPage::_UpdateTabView()
     {
-        if (!_freChromeVisible)
-        {
-            _tabRow.Visibility(Visibility::Collapsed);
-            _tabStrip.Visibility(Visibility::Collapsed);
-            return;
-        }
-
         if (_isVerticalLayout)
         {
             const auto railVisible = !_isInFocusMode &&

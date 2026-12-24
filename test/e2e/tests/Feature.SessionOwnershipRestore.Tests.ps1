@@ -89,7 +89,7 @@ namespace ItE2E
         $package = Get-ItTestPackage
         $script:restoreApp = $null
         try {
-            $script:app = Start-Terminal -Package $package -PassFre $true -Settings @{
+            $script:app = Start-Terminal -Package $package -Settings @{
                 firstWindowPreference = 'persistedLayoutAndContent'
                 agentSessionManagementEnabled = $false
                 autoErrorDetectionEnabled = $false
@@ -175,7 +175,7 @@ namespace ItE2E
         }
         $command = 'wsl.exe -d ' + $distro + $userArgument + ' --cd /tmp --exec bash -l'
         $profileId = '{' + [guid]::NewGuid().ToString() + '}'
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             firstWindowPreference = 'persistedLayoutAndContent'
             agentSessionManagementEnabled = $false
             autoErrorDetectionEnabled = $false

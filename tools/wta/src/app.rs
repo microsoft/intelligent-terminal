@@ -31,7 +31,7 @@ struct DeferredAcpParams {
     shell_mgr: Arc<crate::shell::ShellManager>,
     wt_connected: bool,
     /// Master pipe name for a pipe-mode reconnect. Pre-stashed at boot in
-    /// helper mode (main.rs) so that a post-FRE-login reconnect via
+    /// helper mode (main.rs) so that a post-login reconnect via
     /// [`App::try_start_acp`] goes back through wta-master over
     /// `run_acp_client_over_pipe`. Always `Some` in the shipped product
     /// (wta only runs as a wta-master-attached helper); a `None` here is a
@@ -1365,7 +1365,6 @@ pub struct App {
     pending_agent_install: Option<PendingAgentInstall>,
     agent_binding_generation: u64,
     pending_startup_retry: Option<u64>,
-    pub(crate) auto_install_selected_agent: bool,
     /// Set after login completes — consumed by main loop to spawn ACP client.
     pub pending_acp_start: bool,
     /// Set by LoginComplete success — consumed once by try_start_acp to pass
@@ -1396,13 +1395,11 @@ pub struct App {
     /// its transport, prompt tasks, and queued submissions are retired.
     reconnect_after_transport_retired: bool,
     agent_transport_retirement_pending: bool,
-    /// Agent ID selected by user (FRE/preflight) — sent to C++ once connected.
+    /// Agent ID selected by user during preflight — sent to C++ once connected.
     pending_agent_selection: Option<String>,
-    /// Show first-run welcome hint until user sends first message.
-    pub show_welcome_hint: bool,
     deferred_acp: Option<DeferredAcpParams>,
     pub state: ConnectionState,
-    /// The agent ID we're trying to connect to (set at preflight/FRE time).
+    /// The agent ID we're trying to connect to (set at preflight time).
     pub current_agent_id: String,
     /// Highest host-issued rebind generation observed by this helper.
     last_agent_rebind_generation: u64,
@@ -1414,7 +1411,6 @@ pub struct App {
     /// Whether startup/preflight results from the original boot connection
     /// may still affect presentation.
     initial_startup_presentation_eligible: bool,
-    initial_preflight_completed: bool,
     /// Set when a replacement/rebind/restart makes later terminal events from
     /// the boot client stale rather than failures of the active connection.
     initial_transport_superseded: bool,
@@ -1797,7 +1793,6 @@ impl App {
             pending_agent_install: None,
             agent_binding_generation: 0,
             pending_startup_retry: None,
-            auto_install_selected_agent: false,
             needs_post_login_authenticate: false,
             acp_auth_methods: Vec::new(),
             pending_acp_authentication: None,
@@ -1807,7 +1802,6 @@ impl App {
             reconnect_after_transport_retired: false,
             agent_transport_retirement_pending: false,
             pending_agent_selection: None,
-            show_welcome_hint: false,
             deferred_acp: None,
             state: ConnectionState::Connecting(t!("connection.starting").into_owned()),
             current_agent_id: String::new(),
@@ -1816,7 +1810,6 @@ impl App {
             agent_reconnect_state: AgentReconnectState::Idle,
             suppress_next_failed_client_error: false,
             initial_startup_presentation_eligible: true,
-            initial_preflight_completed: false,
             initial_transport_superseded: false,
             current_agent_source: crate::agent_source::AgentSource::Host,
             allowed_agent_ids: Vec::new(),
@@ -1937,13 +1930,13 @@ impl App {
         self.proposal_channels = proposal_channels;
     }
 
-    /// Stash pipe-mode launch parameters on App so that a post-FRE-login
+    /// Stash pipe-mode launch parameters on App so that a post-login
     /// reconnect via [`Self::try_start_acp`] goes back through
     /// `run_acp_client_over_pipe` (talking to wta-master).
     ///
     /// The bug this guards against: in helper mode (`--connect-master`),
     /// the initial `run_acp_client_over_pipe` task fails immediately with
-    /// `Authentication required` if the user is in FRE / not yet logged
+    /// `Authentication required` if the user is not yet logged
     /// in. The helper falls into the setup screen, the user logs in, and
     /// `LoginComplete` fires `try_start_acp`. Without this pre-stash,
     /// `LoginComplete` finds `deferred_acp.is_none()` and `try_start_acp`
@@ -2106,7 +2099,7 @@ impl App {
                 });
 
                 if let Some(pipe_name) = pipe_name_opt {
-                    // Pipe-mode reconnect (helper after FRE login).
+                    // Pipe-mode reconnect (helper after login).
                     // Rebuild the session_hook channel — the original
                     // rx was consumed and dropped with the dead initial
                     // task, leaving `self.session_hook_tx` pointing at a
@@ -5384,9 +5377,7 @@ impl App {
         let bootstrap_acp = self
             .current_agent_id
             .eq_ignore_ascii_case(crate::agent_registry::ANTIGRAVITY_AGENT_ID);
-        if (!self.auto_install_selected_agent && !bootstrap_acp)
-            || self.pending_agent_install.is_some()
-        {
+        if !bootstrap_acp || self.pending_agent_install.is_some() {
             return false;
         }
         let install_agent = self.setup.as_ref().and_then(|setup| {
@@ -5395,12 +5386,8 @@ impl App {
             }
             setup.options.iter().find_map(|option| match option {
                 SetupOption::Install { agent_id, .. }
-                    if (self.auto_install_selected_agent
-                        && agent_id.eq_ignore_ascii_case("copilot"))
-                        || (bootstrap_acp
-                            && agent_id.eq_ignore_ascii_case(
-                                crate::agent_registry::ANTIGRAVITY_AGENT_ID,
-                            )) =>
+                    if agent_id
+                        .eq_ignore_ascii_case(crate::agent_registry::ANTIGRAVITY_AGENT_ID) =>
                 {
                     Some(agent_id.clone())
                 }
@@ -5410,7 +5397,6 @@ impl App {
         let Some(agent_id) = install_agent else {
             return false;
         };
-        self.auto_install_selected_agent = false;
         self.start_agent_install(agent_id);
         true
     }
@@ -8286,61 +8272,6 @@ fn resolve_agent_cmd(cmd: &str) -> String {
 
     // Fallback: return as-is
     cmd.to_string()
-}
-
-/// Read `agentWelcomeShown` from the packaged app's state.json.
-fn welcome_shown_in_state() -> bool {
-    find_state_json()
-        .and_then(|path| std::fs::read_to_string(&path).ok())
-        .map(|content| {
-            content.contains("\"agentWelcomeShown\" : true")
-                || content.contains("\"agentWelcomeShown\":true")
-        })
-        .unwrap_or(false)
-}
-
-/// Set `agentWelcomeShown` to true in state.json using string replacement
-/// to preserve formatting and other fields.
-fn set_welcome_shown_in_state() {
-    let Some(path) = find_state_json() else {
-        return;
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return;
-    };
-
-    let updated = if content.contains("\"agentWelcomeShown\"") {
-        // Replace existing value
-        content
-            .replace(
-                "\"agentWelcomeShown\" : false",
-                "\"agentWelcomeShown\" : true",
-            )
-            .replace(
-                "\"agentWelcomeShown\":false",
-                "\"agentWelcomeShown\" : true",
-            )
-    } else if let Some(pos) = content.find('{') {
-        // Insert after opening brace
-        let (before, after) = content.split_at(pos + 1);
-        format!("{}\n\t\"agentWelcomeShown\" : true,{}", before, after)
-    } else {
-        return;
-    };
-    let _ = std::fs::write(&path, &updated);
-}
-
-/// Find the packaged WT app's state.json.
-///
-/// Delegates to `runtime_paths::wt_state_json_path`, which:
-/// - prefers `GetCurrentPackageFamilyName` when wta itself is packaged
-///   (production: dev-sideload **or** store family — both resolve correctly), and
-/// - falls back to scanning the `Packages` subdirectory under
-///   `%LOCALAPPDATA%` (or `%APPDATA%` when `%LOCALAPPDATA%` is unset)
-///   for either known WT family prefix when wta is unpackaged (dev tree
-///   launched by packaged WT via `TerminalPage::_DetectWtaPath`).
-fn find_state_json() -> Option<std::path::PathBuf> {
-    crate::runtime_paths::wt_state_json_path()
 }
 
 fn truncate(s: &str, max: usize) -> String {

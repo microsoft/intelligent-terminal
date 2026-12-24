@@ -15,20 +15,17 @@ foreach ($scope in @('Private', 'Public')) {
 $publicFns = @(
     # Harness
     'Resolve-ItApp', 'Get-ItDevPackageFamilyName', 'Resolve-WtComClsid', 'Get-ItTestPackage', 'Start-Terminal', 'Start-TerminalClean', 'Stop-Terminal',
-    'Reset-TerminalState', 'Backup-WtConfig', 'Restore-WtConfig', 'Clear-WtConfig', 'Get-WtProcessesForApp', 'Assert-WtPackageInactive', 'Stop-AppInstances', 'Stop-StaleItInstances', 'Start-TerminalFre', 'Get-DescendantWtaIds',
+    'Reset-TerminalState', 'Backup-WtConfig', 'Restore-WtConfig', 'Clear-WtConfig', 'Get-WtProcessesForApp', 'Assert-WtPackageInactive', 'Stop-AppInstances', 'Stop-StaleItInstances', 'Get-DescendantWtaIds',
     # Core (useful in tests)
     'Wait-Until', 'Test-Until', 'Invoke-Native', 'Write-ItLog', 'ConvertFrom-JsonSafe', 'Wait-ItProcessDeadline', 'Test-ItProcessDeadline',
     # Wt
     'Invoke-WtCli', 'Invoke-WtCliRaw', 'Get-WtWindows', 'Get-WtTabs', 'Get-WtPanes', 'Get-ActivePane',
     'Get-WtPaneStatus', 'New-WtTab', 'Split-WtPane', 'Close-WtPane', 'Set-WtPaneFocus',
     'Send-WtInput', 'Send-WtKeys', 'Get-WtCapture', 'Wait-WtPaneExit', 'Invoke-RunCommand', 'Send-WtEvent',
-    # Settings / Fre
+    # Settings / State
     'Get-WtSettingsObject', 'Set-WtSetting', 'Get-WtSetting', 'Set-WtAgent', 'Set-WtDelegateAgent',
     'Set-WtAutofix', 'Set-WtPanePosition', 'Set-WtSettings', 'ConvertFrom-JsonC',
-    'Get-WtStateObject', 'Set-WtState', 'Invoke-FrePass', 'Reset-Fre', 'Get-FreCompleted',
-    'Invoke-FrePassViaUi', 'Test-FreShowing', 'Test-FreProgressOrder',
-    'Get-WtExecutionPolicyState', 'Set-WtExecutionPolicy', 'Restore-WtExecutionPolicy',
-    'Test-WtExecutionPolicyControllable', 'Test-WtPwshBlocksShellIntegration',
+    'Get-WtStateObject', 'Set-WtState',
     # Hooks (agent session-management hook install state on disk)
     'Get-CopilotHooksInstalled', 'Backup-CopilotConfig', 'Restore-CopilotConfig', 'Remove-CopilotHooksEntry',
     # Policy (agent GPO via HKCU)

@@ -80,17 +80,6 @@ namespace TestHostApp
             return;
         }
 
-        if (_IsAccessibilitySurface(e->Arguments, L"--accessibility-page=fre"))
-        {
-            _PrepareAccessibilityWindow(L"Accessibility Test Host - FRE");
-            const auto settings = Microsoft::Terminal::Settings::Model::CascadiaSettings::LoadDefaults();
-            const auto overlay = ref new TerminalApp::FreOverlay();
-            overlay->Initialize(settings);
-            Windows::UI::Xaml::Window::Current->Content = overlay;
-            Windows::UI::Xaml::Window::Current->Activate();
-            return;
-        }
-
         if (_IsAccessibilitySurface(e->Arguments, L"--accessibility-page=agents"))
         {
             _PrepareAccessibilityWindow(L"Accessibility Test Host - Agents settings");

@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Prijava ni bila dokončana pravočasno. Poskusite zn
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Razmišljam..."
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Dobrodošli v Inteligentni Terminal!"
 chat.welcome_disclaimer: "Inteligentni Terminal uporablja AI."
 chat.plan_header: "Načrt:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -150,9 +149,6 @@ agents.status.idle: "Nedejavno"
 agents.status.completed: "Dokončano"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "V uporabi"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. prikaži/skrij podokno agenta • Ctrl+Shift+/ prikaži/skrij sejo agenta)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

@@ -134,19 +134,6 @@ jobs:
             if ($installed.Count -gt 0) { continue }
             Add-AppxPackage -Path $dependency.FullName -ErrorAction Stop
           }
-      - name: Scan FRE
-        id: fre
-        continue-on-error: true
-        shell: pwsh
-        env:
-          SOURCE_SHA: ${{ inputs.head-sha }}
-        run: |
-          & trusted-accessibility\test\accessibility\Invoke-AxeWindowsTestHost.ps1 `
-            -Surface fre `
-            -ManifestPath "$env:ACCESSIBILITY_PAYLOAD/app/AppxManifest.xml" `
-            -AxePath $env:AXE_WINDOWS_PATH `
-            -OutputDirectory "$env:ACCESSIBILITY_RESULTS" `
-            -SourceSha $env:SOURCE_SHA
       - name: Scan Agents settings
         id: agents
         continue-on-error: true
@@ -156,19 +143,6 @@ jobs:
         run: |
           & trusted-accessibility\test\accessibility\Invoke-AxeWindowsTestHost.ps1 `
             -Surface agents `
-            -ManifestPath "$env:ACCESSIBILITY_PAYLOAD/app/AppxManifest.xml" `
-            -AxePath $env:AXE_WINDOWS_PATH `
-            -OutputDirectory "$env:ACCESSIBILITY_RESULTS" `
-            -SourceSha $env:SOURCE_SHA
-      - name: Scan FRE settings
-        id: fre-settings
-        continue-on-error: true
-        shell: pwsh
-        env:
-          SOURCE_SHA: ${{ inputs.head-sha }}
-        run: |
-          & trusted-accessibility\test\accessibility\Invoke-AxeWindowsTestHost.ps1 `
-            -Surface fre-settings `
             -ManifestPath "$env:ACCESSIBILITY_PAYLOAD/app/AppxManifest.xml" `
             -AxePath $env:AXE_WINDOWS_PATH `
             -OutputDirectory "$env:ACCESSIBILITY_RESULTS" `
@@ -195,9 +169,7 @@ jobs:
           PAYLOAD_OUTCOME: ${{ steps.payload.outcome }}
           AXE_OUTCOME: ${{ steps.axe.outcome }}
           DEPENDENCIES_OUTCOME: ${{ steps.dependencies.outcome }}
-          FRE_OUTCOME: ${{ steps.fre.outcome }}
           AGENTS_OUTCOME: ${{ steps.agents.outcome }}
-          FRE_SETTINGS_OUTCOME: ${{ steps.fre-settings.outcome }}
           SIDEBAR_OUTCOME: ${{ steps.sidebar.outcome }}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -208,9 +180,7 @@ jobs:
             dependencies = $env:DEPENDENCIES_OUTCOME
           }
           $scans = [ordered]@{
-            fre = $env:FRE_OUTCOME
             agents = $env:AGENTS_OUTCOME
-            'fre-settings' = $env:FRE_SETTINGS_OUTCOME
             sidebar = $env:SIDEBAR_OUTCOME
           }
           $incomplete = @(@($stages.Values) + @($scans.Values) |
@@ -249,13 +219,11 @@ jobs:
         if: always()
         shell: pwsh
         env:
-          FRE_OUTCOME: ${{ steps.fre.outcome }}
           AGENTS_OUTCOME: ${{ steps.agents.outcome }}
-          FRE_SETTINGS_OUTCOME: ${{ steps.fre-settings.outcome }}
           SIDEBAR_OUTCOME: ${{ steps.sidebar.outcome }}
           RESULTS_OUTCOME: ${{ steps.results.outcome }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:RESULTS_OUTCOME -ne 'success' -or $env:FRE_OUTCOME -ne 'success' -or $env:AGENTS_OUTCOME -ne 'success' -or $env:FRE_SETTINGS_OUTCOME -ne 'success' -or $env:SIDEBAR_OUTCOME -ne 'success') {
-            throw "Native accessibility scan failed or was blocked: FRE=$env:FRE_OUTCOME Agents=$env:AGENTS_OUTCOME FRE-settings=$env:FRE_SETTINGS_OUTCOME Sidebar=$env:SIDEBAR_OUTCOME"
+          if ($env:RESULTS_OUTCOME -ne 'success' -or $env:AGENTS_OUTCOME -ne 'success' -or $env:SIDEBAR_OUTCOME -ne 'success') {
+            throw "Native accessibility scan failed or was blocked: Agents=$env:AGENTS_OUTCOME Sidebar=$env:SIDEBAR_OUTCOME"
           }

@@ -1127,7 +1127,7 @@ namespace SettingsModelUnitTests
         // The agent command keywords must each parse to their ShortcutAction,
         // and the delegate-palette command must parse to a commandPalette action
         // carrying the AgentDelegation launch mode. This pins the JSON command
-        // surface the FRE / Settings / command-palette entry points rely on
+        // surface the Settings / command-palette entry points rely on
         // (the "Command action works" checklist items), independent of which
         // keys happen to be bound to them.
         const std::string bindingsString{ R"([

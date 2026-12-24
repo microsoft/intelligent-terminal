@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "સાઇન ઇન સમયસર પૂર્ણ 
 # ── ચૅટ દૃશ્ય (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "વિચારી રહ્યું છે…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "ઇન્ટેલિજન્ટ ટર્મિનલ માં આપનું સ્વાગત છે!"
 chat.welcome_disclaimer: "ઇન્ટેલિજન્ટ ટર્મિનલ AI નો ઉપયોગ કરે છે."
 chat.plan_header: "યોજના:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -156,7 +155,6 @@ agents.status.completed: "પૂર્ણ થયું"
 agents.status.in_use: "ઉપયોગમાં"
 
 # ── લેઆઉટ સ્વાગત સંકેત (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. એજન્ટ પેન બતાવો/છુપાવો • Ctrl+Shift+/ એજન્ટ સત્ર બતાવો/છુપાવો)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

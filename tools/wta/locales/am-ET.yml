@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "መግባቱ በተፈቀደው ጊዜ አልተጠ�
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "በማሰብ…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "እንኳን ወደ ብልህ ተርሚናል በደህና መጡ!"
 chat.welcome_disclaimer: "ብልህ ተርሚናል AI ይጠቀማል።"
 chat.plan_header: "እቅድ፡"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -142,9 +141,6 @@ agents.status.idle: "Idle"
 agents.status.completed: "ተጠናቋል"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "በጥቅም ላይ"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "(Ctrl+Shift+. የኤጅንት ገጽታ ማሳየት/መደበቅ • Ctrl+Shift+/ የኤጅንት ክፍለጥ ማሳየት/መደበቅ)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

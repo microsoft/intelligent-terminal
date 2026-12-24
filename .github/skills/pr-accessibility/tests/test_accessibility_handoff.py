@@ -80,7 +80,7 @@ class ReviewContextTests(unittest.TestCase):
         self.assertLess(steps.index(record), next(i for i, s in enumerate(steps)
                         if s.get("name") == "Upload native accessibility evidence"))
         defaults = {f"{name}_OUTCOME": "success" for name in
-                    ("PAYLOAD", "AXE", "DEPENDENCIES", "FRE", "AGENTS", "FRE_SETTINGS", "SIDEBAR")}
+                    ("PAYLOAD", "AXE", "DEPENDENCIES", "AGENTS", "SIDEBAR")}
         cases = [({}, "scan-results-available"),
                  ({key: "failure" if key == "PAYLOAD_OUTCOME" else "skipped" for key in defaults}, "incomplete")]
         cases += [({key: value}, "incomplete") for key in defaults
@@ -96,7 +96,7 @@ class ReviewContextTests(unittest.TestCase):
                 self.assertEqual(0, result.returncode, result.stderr)
                 receipt = json.loads((Path(directory) / "native-outcome.json").read_text(encoding="utf-8-sig"))
                 self.assertEqual(expected, receipt["status"])
-                self.assertEqual(["fre", "agents", "fre-settings", "sidebar"], receipt["selected_surfaces"])
+                self.assertEqual(["agents", "sidebar"], receipt["selected_surfaces"])
                 self.assertEqual("a" * 40, receipt["source_sha"])
                 for key, value in overrides.items():
                     stage = key.removesuffix("_OUTCOME").lower().replace("_", "-")
@@ -481,18 +481,18 @@ class CompiledGraphTests(unittest.TestCase):
         # prevents publishing it. Use the actual compiled destination suffix.
         with tempfile.TemporaryDirectory(dir=ROOT, prefix=".handoff-test-") as directory:
             root = Path(directory)
-            verified = root / "native/fre/result.json"
+            verified = root / "native/agents/result.json"
             verified.parent.mkdir(parents=True)
             verified.write_text("verified original CI result")
             archive = root / "triage.zip"
             with zipfile.ZipFile(archive, "w") as stream:
                 stream.writestr("triage.md", "# None\n\nUntrusted model handoff.\n")
-                stream.writestr("native/fre/result.json", "forged PASS")
+                stream.writestr("native/agents/result.json", "forged PASS")
             target = root / triage_path.rsplit("/", 1)[-1]
             with zipfile.ZipFile(archive) as stream:
                 stream.extractall(target)
             self.assertEqual("verified original CI result", verified.read_text())
-            self.assertEqual("forged PASS", (target / "native/fre/result.json").read_text())
+            self.assertEqual("forged PASS", (target / "native/agents/result.json").read_text())
 
     def test_native_selection_output_stays_at_explicit_run_root_after_triage_isolation(self):
         source = (ROOT / ".github/workflows/ghaw-pr-accessibility.md").read_text(encoding="utf-8")

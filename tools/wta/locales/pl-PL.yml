@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Logowanie nie zostało ukończone na czas. Spróbuj 
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Myślenie..."
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Witamy w Inteligentny Terminal!"
 chat.welcome_disclaimer: "Inteligentny Terminal korzysta z AI."
 chat.plan_header: "Plan:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -150,9 +149,6 @@ agents.status.idle: "Bezczynny"
 agents.status.completed: "Ukończono"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "W użyciu"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. pokaż/ukryj panel agenta • Ctrl+Shift+/ pokaż/ukryj sesję agenta)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

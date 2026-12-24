@@ -85,7 +85,7 @@ namespace Microsoft::Terminal::ShellIntegration
     // write", and "what range of bytes inside this profile content
     // belongs to me".
     //
-    // Header-only / inline so flavors can be shared between FreOverlay
+    // Header-only / inline so flavors can be shared between the Settings UI
     // and TerminalPage without a new translation unit. The interface is
     // small enough that the per-call virtual dispatch is irrelevant
     // (installs run on a background thread, once per shell).
@@ -156,7 +156,7 @@ namespace Microsoft::Terminal::ShellIntegration
     namespace details
     {
         // Single global mutex serializing every profile-file mutation
-        // across the process. Settings reload + FRE Save can both race
+        // across the process. Settings reload + Save can both race
         // for the same $PROFILE; without this lock two writers could
         // each compute a new file body from the same baseline and the
         // second would clobber the first.

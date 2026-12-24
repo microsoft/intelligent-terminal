@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Daftar masuk tidak selesai dalam masa yang ditetapka
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Sedang berfikir…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Selamat datang ke Terminal Pintar!"
 chat.welcome_disclaimer: "Terminal Pintar menggunakan AI."
 chat.plan_header: "Pelan:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -141,9 +140,6 @@ agents.status.idle: "Menganggur"
 agents.status.completed: "Selesai"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "Sedang digunakan"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. untuk tunjuk/sembunyikan anak tetingkap ejen AI • Ctrl+Shift+/ untuk tunjuk/sembunyikan sesi ejen AI)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

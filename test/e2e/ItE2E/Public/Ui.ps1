@@ -772,7 +772,7 @@ function Get-ItOwnedPointerPeer {
     $ancestor = $peer
     while ($ancestor) {
         if ($ExpectedPeer -and [Windows.Automation.Automation]::Compare($ancestor, $ExpectedPeer)) { $stable = $true }
-        if ($ancestor.Current.ClassName -match 'Popup|Flyout|ContentDialog|FreOverlay' -or
+        if ($ancestor.Current.ClassName -match 'Popup|Flyout|ContentDialog' -or
             $ancestor.Current.ControlType -in @([Windows.Automation.ControlType]::ToolTip, [Windows.Automation.ControlType]::Menu)) { $overlay = $true }
         if ([Windows.Automation.Automation]::Compare($ancestor, $window)) { break }
         $ancestor = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($ancestor)

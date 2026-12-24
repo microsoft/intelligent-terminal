@@ -5,8 +5,7 @@
 # under HKLM FIRST, then HKCU as a fallback (AgentPolicy.h _ReadDwordPolicy / _ReadMultiSzPolicy
 # iterate { HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER } and return on the first hit). That HKCU
 # fallback lets the tests drive a real GPO via the CurrentUser policy hive — the exact same code
-# path and value semantics as a machine GPO, and without touching HKLM. This mirrors how Fre.ps1
-# drives the WinPS execution policy via HKCU.
+# path and value semantics as a machine GPO, and without touching HKLM.
 #
 # CAVEAT — the Software\Policies subtree is ACL-restricted to administrators, so a standard user
 # cannot write it out of the box. Run test/e2e/tools/Enable-WtAgentPolicyTesting.ps1 ONCE (it
@@ -123,8 +122,7 @@ function Test-WtAgentPolicyControllable {
               self-elevates) to grant the current user write access to just this key; afterwards
               this returns $true and the suite runs non-elevated. We probe with a sentinel value;
               denial => not controllable.
-        The GPO suite must -Skip when this is false (non-elevated CI stays green), exactly like
-        Feature.FreExecutionPolicy.Tests.ps1 skips when its policy isn't controllable.
+        The GPO suite must skip when this is false.
     #>
     [CmdletBinding()] param()
     # (a) no HKLM override.

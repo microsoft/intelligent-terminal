@@ -125,18 +125,6 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         // This will ensure that we not just cancel the last outstanding timer,
         // but instead force it to run as soon as possible and wait for it to complete.
         _throttler.flush();
-        bool pendingIntroduction = false;
-        {
-            const std::scoped_lock guard{ _sidebarIntroductionMutex };
-            pendingIntroduction = (_sidebarIntroductionLock && _sidebarIntroductionPresented) ||
-                                  (_agentProfilesIntroductionLock && _agentProfilesIntroductionDismissed);
-        }
-        if (pendingIntroduction)
-        {
-            // Also retry on graceful shutdown if the queued attempt already
-            // failed; keep the introduction reservation until the write succeeds.
-            _write();
-        }
     }
 
     // Method Description:
@@ -216,7 +204,6 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
     void ApplicationState::_write() noexcept
     try
     {
-        const std::scoped_lock introductionGuard{ _sidebarIntroductionMutex };
         const auto sidebarLock = LockSidebarState();
         Json::Value previous{ Json::objectValue };
         try
@@ -280,14 +267,6 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
             // and write it back out.
             _toJsonWithBlob(root, FileSource::Shared);
             _preserveSidebarFlags(root, previous, expanded);
-            if (_sidebarIntroductionPresented)
-            {
-                root["sidebarIntroductionShown"] = true;
-            }
-            if (_agentProfilesIntroductionDismissed)
-            {
-                root["agentProfilesIntroductionShown"] = true;
-            }
             _writeSharedContents(Json::writeString(wbuilder, root));
             expansionWritten();
 
@@ -299,43 +278,16 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
             // We're unelevated, this is easy. Just write everything back out.
             auto root = ToJson(FileSource::Local | FileSource::Shared);
             _preserveSidebarFlags(root, previous, expanded);
-            if (_sidebarIntroductionPresented)
-            {
-                root["sidebarIntroductionShown"] = true;
-            }
-            if (_agentProfilesIntroductionDismissed)
-            {
-                root["agentProfilesIntroductionShown"] = true;
-            }
             _writeLocalContents(Json::writeString(wbuilder, root));
             expansionWritten();
-        }
-        if (_sidebarIntroductionLock && _sidebarIntroductionPresented)
-        {
-            // The shared write above included the shown flag. Only durable
-            // completion permits another process to acquire the reservation.
-            _state.lock()->SidebarIntroductionShown = true;
-            _sidebarIntroductionPresented = false;
-            _sidebarIntroductionLock.reset();
-        }
-        if (_agentProfilesIntroductionLock && _agentProfilesIntroductionDismissed)
-        {
-            _state.lock()->AgentProfilesIntroductionShown = true;
-            _agentProfilesIntroductionDismissed = false;
-            _agentProfilesIntroductionLock.reset();
         }
     }
     CATCH_LOG()
 
     wil::unique_handle ApplicationState::LockSidebarState(const bool wait) const
     {
-        return _lockSidebarFile(L".sidebar.lock", wait);
-    }
-
-    wil::unique_handle ApplicationState::_lockSidebarFile(const std::wstring_view suffix, const bool wait) const
-    {
         auto path = _sharedPath;
-        path += suffix;
+        path += L".sidebar.lock";
         // A file lock follows the settings directory's user/package isolation and
         // is shared by elevated and unelevated processes, without a global mutex.
         for (auto attempt = 0; attempt < (wait ? 1000 : 1); ++attempt)
@@ -377,14 +329,10 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
 
     void ApplicationState::_preserveSidebarFlags(Json::Value& root, const Json::Value& previous, const std::optional<bool> expanded)
     {
-        // A stale window (or the other elevation level) must never erase a
-        // completed once-only operation when it saves unrelated state.
-        for (const auto key : { "sidebarLayoutMigrationCompleted", "sidebarIntroductionShown", "agentProfilesIntroductionShown" })
+        // A stale window must not erase a migration completed by another window.
+        if (previous["sidebarLayoutMigrationCompleted"].isBool() && previous["sidebarLayoutMigrationCompleted"].asBool())
         {
-            if (previous[key].isBool() && previous[key].asBool())
-            {
-                root[key] = true;
-            }
+            root["sidebarLayoutMigrationCompleted"] = true;
         }
         for (const auto key : { "featureRolloutId", "sidebarRolloutVersion", "sidebarRolloutAssignment" })
         {
@@ -408,7 +356,6 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         const auto root = _readSharedJson();
         const auto state = _state.lock();
         state->SidebarLayoutMigrationCompleted = JsonUtils::GetValueForKey<std::optional<bool>>(root, "sidebarLayoutMigrationCompleted");
-        state->SidebarIntroductionShown = JsonUtils::GetValueForKey<std::optional<bool>>(root, "sidebarIntroductionShown");
         state->FeatureRolloutId = JsonUtils::GetValueForKey<std::optional<winrt::guid>>(root, "featureRolloutId");
         state->SidebarRolloutVersion = JsonUtils::GetValueForKey<std::optional<uint32_t>>(root, "sidebarRolloutVersion");
         state->SidebarRolloutAssignment = JsonUtils::GetValueForKey<std::optional<winrt::hstring>>(root, "sidebarRolloutAssignment");
@@ -489,13 +436,6 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
         return false;
     }
 
-    void ApplicationState::_persistSidebarFlag(const std::string_view key) const
-    {
-        auto root = _readSharedJson();
-        root[std::string{ key }] = true;
-        _writeSharedContents(Json::writeString(Json::StreamWriterBuilder{}, root));
-    }
-
     bool ApplicationState::CompleteSidebarLayoutMigration() noexcept
     try
     {
@@ -519,109 +459,6 @@ namespace winrt::Microsoft::Terminal::Settings::Model::implementation
     {
         LOG_CAUGHT_EXCEPTION();
         return false;
-    }
-
-    uint64_t ApplicationState::TryBeginSidebarIntroduction()
-    {
-        const std::scoped_lock guard{ _sidebarIntroductionMutex };
-        if (_sidebarIntroductionLock || SidebarIntroductionShown())
-        {
-            return 0;
-        }
-        auto lock = _lockSidebarFile(L".sidebar.introduction.lock", false);
-        if (!lock)
-        {
-            return 0;
-        }
-        const auto stateLock = LockSidebarState(false);
-        if (!stateLock)
-        {
-            return 0;
-        }
-        RefreshSidebarState();
-        if (SidebarIntroductionShown())
-        {
-            return 0;
-        }
-        // Verify state is writable before presenting. Do not mark it shown yet.
-        const auto root = _readSharedJson();
-        _writeSharedContents(Json::writeString(Json::StreamWriterBuilder{}, root));
-        _sidebarIntroductionLock = std::move(lock);
-        return ++_sidebarIntroductionClaim;
-    }
-
-    void ApplicationState::EndSidebarIntroduction(const uint64_t claim, const bool shown)
-    {
-        const std::scoped_lock guard{ _sidebarIntroductionMutex };
-        if (!_sidebarIntroductionLock || claim != _sidebarIntroductionClaim)
-        {
-            return;
-        }
-        if (shown)
-        {
-            _sidebarIntroductionPresented = true;
-            SidebarIntroductionShown(true);
-        }
-        if (_sidebarIntroductionPresented)
-        {
-            // Keep exclusion on failure, including cancellation/window close
-            // after presentation. The page timer and ordinary writer can retry.
-            const auto stateLock = LockSidebarState();
-            _persistSidebarFlag("sidebarIntroductionShown");
-        }
-        _sidebarIntroductionPresented = false;
-        _sidebarIntroductionLock.reset();
-    }
-
-    uint64_t ApplicationState::TryBeginAgentProfilesIntroduction()
-    {
-        const std::scoped_lock guard{ _sidebarIntroductionMutex };
-        if (_agentProfilesIntroductionLock || AgentProfilesIntroductionShown())
-        {
-            return 0;
-        }
-        auto lock = _lockSidebarFile(L".agent-profiles.introduction.lock", false);
-        if (!lock)
-        {
-            return 0;
-        }
-        const auto stateLock = LockSidebarState(false);
-        if (!stateLock)
-        {
-            return 0;
-        }
-        const auto root = _readSharedJson();
-        const auto dismissed = JsonUtils::GetValueForKey<bool>(root, "agentProfilesIntroductionShown");
-        _state.lock()->AgentProfilesIntroductionShown = dismissed;
-        if (dismissed)
-        {
-            return 0;
-        }
-        // Verify persistence before showing a once-only introduction.
-        _writeSharedContents(Json::writeString(Json::StreamWriterBuilder{}, root));
-        _agentProfilesIntroductionLock = std::move(lock);
-        return ++_agentProfilesIntroductionClaim;
-    }
-
-    void ApplicationState::EndAgentProfilesIntroduction(const uint64_t claim, const bool dismissed)
-    {
-        const std::scoped_lock guard{ _sidebarIntroductionMutex };
-        if (!_agentProfilesIntroductionLock || claim != _agentProfilesIntroductionClaim)
-        {
-            return;
-        }
-        if (dismissed)
-        {
-            _agentProfilesIntroductionDismissed = true;
-            AgentProfilesIntroductionShown(true);
-        }
-        if (_agentProfilesIntroductionDismissed)
-        {
-            const auto stateLock = LockSidebarState();
-            _persistSidebarFlag("agentProfilesIntroductionShown");
-        }
-        _agentProfilesIntroductionDismissed = false;
-        _agentProfilesIntroductionLock.reset();
     }
 
     // Returns the application-global ApplicationState object.

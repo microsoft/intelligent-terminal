@@ -14,7 +14,7 @@ BeforeDiscovery {
 Describe 'Feature §9 Packaging + protocol' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true
+        $script:app = Start-Terminal -Package (Get-ItTestPackage)
     }
     AfterAll { if ($script:app) { Stop-Terminal -App $script:app } }
 
@@ -115,7 +115,7 @@ Describe 'Feature §9 Packaging + protocol' -Tag 'Feature' -Skip:(-not $script:R
 Describe 'Feature §10 Diagnostics + logging' -Tag 'Feature' -Skip:(-not $script:UiReady) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true
+        $script:app = Start-Terminal -Package (Get-ItTestPackage)
         Open-AgentPane -App $script:app | Out-Null
         Wait-AgentReady -App $script:app -TimeoutSec 60 | Out-Null
     }
@@ -146,7 +146,7 @@ Describe 'Feature §10 log retention' -Tag 'Feature' -Skip:(-not $script:Ready) 
     # Isolated: this case restarts the build, so it owns its own app lifecycle.
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true
+        $script:app = Start-Terminal -Package (Get-ItTestPackage)
         $script:staleDir = $null
     }
     AfterAll {
@@ -170,7 +170,7 @@ Describe 'Feature §10 log retention' -Tag 'Feature' -Skip:(-not $script:Ready) 
         # Restart the build: the new wta-master startup runs prune_old_version_dirs, which keeps
         # only the current version's dir and deletes every other version dir wholesale.
         Stop-Terminal -App $script:app
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true
+        $script:app = Start-Terminal -Package (Get-ItTestPackage)
         Test-Until -TimeoutSec 25 -IntervalSec 1 -Condition { -not (Test-Path $script:staleDir) } | Out-Null
 
         Test-Path $sentinel        | Should -BeTrue   # running version's logs were NOT deleted

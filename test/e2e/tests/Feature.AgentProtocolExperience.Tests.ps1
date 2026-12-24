@@ -24,7 +24,7 @@ Describe 'Feature: ACP agent-pane protocol experience' -Tag 'Feature' -Skip:(-no
         $script:requestLog = Join-Path $env:TEMP "ite2e-agent-protocol-$([guid]::NewGuid().ToString('N')).log"
         $command = "pwsh -NoProfile -File $script:fixture -LogPath $script:requestLog"
         $script:delegateLaunchMarker = "CONFIGURED_DELEGATE_$([guid]::NewGuid().ToString('N').Substring(0, 12).ToUpperInvariant())"
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             acpAgent = 'custom:interaction-fixture'
             acpCustomCommand = $command
             acpModel = ''

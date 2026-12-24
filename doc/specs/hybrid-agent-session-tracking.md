@@ -908,7 +908,7 @@ History is not required to establish these connections or load the initial histo
 - The native hook path and the `intellterm.wta/session_hook` reducer
   semantics. (Born-bound now uses its own `…/session_born_bound` method so it can
   be treated as binding-only — see *Dedup* — but the wire body is identical.)
-- All C++ (FRE "Install hooks", Settings UI, `ConptyConnection`,
+- All C++ (Settings UI, `ConptyConnection`,
   `agent_hooks_installer`, the four hook bundles).
 - Class-A agent-pane tracking.
 - The `/sessions` UI and its 5 s re-poll.

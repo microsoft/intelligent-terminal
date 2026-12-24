@@ -13,7 +13,7 @@ param(
     [string]$OutputPath,
 
     [Parameter(Mandatory)]
-    [ValidateSet('fre', 'fre-settings', 'agents', 'sidebar')]
+    [ValidateSet('agents', 'sidebar')]
     [string]$ScanId
 )
 
@@ -73,22 +73,14 @@ function Test-SidebarSelectionOwner
         ($owner.GetRuntimeId() -join ',') -ceq ($runtimeId -join ',')
 }
 
-if ($ScanId -eq 'fre-settings')
-{
-    $next = Wait-VisibleElement -AutomationId 'NextButton'
-    $next.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-}
 $markerId = switch ($ScanId)
 {
-    'fre' { 'NextButton' }
-    'fre-settings' { 'AgentComboBox' }
     'agents' { 'AcpAgentComboBox' }
     'sidebar' { 'FixtureSidebar' }
 }
 $marker = Wait-VisibleElement -AutomationId $markerId
 if ($ScanId -eq 'sidebar')
 {
-    # This populated fixture is the real TabStrip, not FRE's welcomeSidebarImage.
     # Older heads expose Tab; corrected product heads group chrome around the
     # native selection tree. Neither role admits promo/history-only content.
     if ($marker.Current.ControlType -notin @([Windows.Automation.ControlType]::Tab, [Windows.Automation.ControlType]::Group) -or

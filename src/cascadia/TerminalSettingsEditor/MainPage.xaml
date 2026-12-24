@@ -224,32 +224,6 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <muxc:TeachingTip x:Name="AgentProfilesIntroductionTip"
-                              x:Load="False"
-                              AutomationProperties.AutomationId="AgentProfilesIntroductionTip"
-                              Closed="AgentProfilesIntroductionTip_Closed"
-                              IsLightDismissEnabled="False"
-                              PreferredPlacement="Right">
-                <muxc:TeachingTip.Content>
-                    <StackPanel MaxWidth="330"
-                                Spacing="4">
-                        <StackPanel x:Name="AgentProfilesIntroductionHeader"
-                                    Orientation="Horizontal"
-                                    Spacing="8">
-                            <TextBlock x:Uid="AgentProfilesIntroductionTitle"
-                                       MaxWidth="260"
-                                       VerticalAlignment="Center"
-                                       FontSize="14"
-                                       FontWeight="SemiBold"
-                                       TextWrapping="Wrap" />
-                            <muxc:InfoBadge VerticalAlignment="Center"
-                                            Style="{StaticResource NewInfoBadge}" />
-                        </StackPanel>
-                        <TextBlock x:Uid="AgentProfilesIntroductionDescription"
-                                   TextWrapping="Wrap" />
-                    </StackPanel>
-                </muxc:TeachingTip.Content>
-            </muxc:TeachingTip>
             <ScrollViewer x:Name="SettingsMainPage_ScrollViewer">
                 <Frame x:Name="contentFrame"
                        Grid.Row="0"

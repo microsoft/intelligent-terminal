@@ -16,8 +16,8 @@ Describe 'Feature: new tabs leave Sidebar search' -Tag @('Feature', 'SidebarNewT
 
         $script:profileName = "Search exit shell $([guid]::NewGuid().ToString('N').Substring(0, 8))"
         $profileId = '{' + [guid]::NewGuid() + '}'
-        $script:app = Start-Terminal -Package Dev -PassFre $true -State @{
-            sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
+        $script:app = Start-Terminal -Package Dev -State @{
+            sidebarLayoutMigrationCompleted = $true
         } -Settings @{
             language = 'en-US'; tabLayout = 'vertical'; defaultProfile = $profileId; startupActions = ''
             sidebarShowAgentsOnly = $false

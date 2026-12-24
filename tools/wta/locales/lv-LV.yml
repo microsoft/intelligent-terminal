@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Pierakstīšanās netika pabeigta laikus. Mēģiniet
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Domā..."
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Laipni lūdzam Viedais Terminālis!"
 chat.welcome_disclaimer: "Viedais Terminālis izmanto AI."
 chat.plan_header: "Plāns:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -141,9 +140,6 @@ agents.status.idle: "Dīkstāvē"
 agents.status.completed: "Pabeigts"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "Lietošanā"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. lai rādītu/paslēptu aģenta paneli • Ctrl+Shift+/ lai rādītu/paslēptu aģenta sesiju)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

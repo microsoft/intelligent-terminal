@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Conectarea nu s-a finalizat la timp. Încercați din
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Se gândește..."
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Bun venit la Terminal Inteligent!"
 chat.welcome_disclaimer: "Terminal Inteligent folosește AI."
 chat.plan_header: "Plan:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -141,9 +140,6 @@ agents.status.idle: "Inactiv"
 agents.status.completed: "Finalizat"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "În uz"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. afișare/ascundere panou agent • Ctrl+Shift+/ afișare/ascundere sesiune agent)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

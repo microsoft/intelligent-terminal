@@ -927,7 +927,6 @@ mod tests {
     fn unavailable_markdown_selection_does_not_fall_back_to_hidden_source() {
         let mut app = crate::app::tests::test_app();
         app.state = crate::app::ConnectionState::Connected;
-        app.show_welcome_hint = false;
         app.render_agent_markdown = true;
         let source = "**VISIBLE_MARKDOWN**";
         app.current_tab_mut()

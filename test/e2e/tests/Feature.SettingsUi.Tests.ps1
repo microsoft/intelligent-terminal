@@ -23,7 +23,7 @@ Describe 'Feature §1/§6 Settings editor UI (opened via Ctrl+, accelerator)' -T
         New-Item -ItemType Directory -Path $evidence -Force | Out-Null
         $fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpChatAgent.ps1')).Path
         $invocation = "& '$($fixture.Replace("'", "''"))' -LogPath '$((Join-Path $evidence 'fixture.log').Replace("'", "''"))'"
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             showAgentBottomBar = $true
             acpAgent = 'custom:settings-ui-fixture'
             acpCustomCommand = "pwsh -NoProfile -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($invocation)))"
@@ -74,7 +74,7 @@ Describe 'Feature §1/§6 Settings editor UI (opened via Ctrl+, accelerator)' -T
         $tabModeLabel | Should -Not -BeNullOrEmpty
         (Test-Until -TimeoutSec 8 -IntervalSec 0.5 -Condition {
                 (Get-UiTree -App $script:app -Depth 18) -match $tabModeLabel
-            }) | Should -BeTrue -Because 'removing the FRE choice must not remove Tab Mode from Appearance'
+            }) | Should -BeTrue -Because 'Appearance must expose Tab Mode'
     }
 
     It 'Model selection visible: the model control shows on the AI Agents page for a custom agent' {
@@ -122,7 +122,7 @@ Describe 'Feature profile global agent selection' -Tag 'Feature', 'ProfileGlobal
         # Spaces deliberately exercise the raw unknown-backend fallback; WslDistroName rejects them.
         $script:spacedBackendLabel = 'ITE2E Long Backend Ubuntu Development Distribution For Header Wrapping Regression'
         $script:unbrokenBackendLabel = 'ITE2E' + ('UbuntuDevelopmentDistribution' * 2) + 'HeaderWrappingRegression'
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{
             language = 'en-US'
             acpAgent = 'copilot'
             delegateAgent = 'claude'
@@ -584,7 +584,7 @@ Describe 'Feature Settings editor language direction' -Tag 'Feature', 'SettingsR
                 showAgentBottomBar = $true
                 showTokenUsageAndCost = $true
                 'aiIntegration.coordinator.enabled' = $false
-            } -State @{ featureRolloutId = '{00000000-0000-0000-0000-000000000001}'; sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'; sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true }
+            } -State @{ featureRolloutId = '{00000000-0000-0000-0000-000000000001}'; sidebarRolloutVersion = 1; sidebarRolloutAssignment = 'Sidebar'; sidebarLayoutMigrationCompleted = $true }
             if (-not (Test-WtWindowKeyFocusable -App $app)) {
                 $foregroundUnavailable = $true
                 Set-ItResult -Skipped -Because 'WT window cannot take foreground for the Ctrl+, accelerator'

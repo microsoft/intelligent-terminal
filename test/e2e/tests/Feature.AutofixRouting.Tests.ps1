@@ -13,12 +13,11 @@ Describe 'Feature: Autofix detected action routing' -Tag 'Feature' {
         $invocation = "& '$($fixture.Replace("'", "''"))' -LogPath '$($script:requestLog.Replace("'", "''"))'"
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($invocation))
         $command = "pwsh -NoProfile -EncodedCommand $encoded"
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -State @{
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -State @{
             featureRolloutId = '{00000000-0000-0000-0000-000000000001}'
             sidebarRolloutVersion = 1
             sidebarRolloutAssignment = 'Sidebar'
             sidebarLayoutMigrationCompleted = $true
-            sidebarIntroductionShown = $true
         } -Settings @{
             language = 'en-US'
             tabLayout = 'vertical'

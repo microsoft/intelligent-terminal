@@ -2136,7 +2136,7 @@ namespace winrt::TerminalApp::implementation
                 // Skipped shells are reported as success-already-installed
                 // so the all-installed / any-failure UI verdict below
                 // doesn't flag a missing shell as a failure.
-                const auto results = installShellIntegration(ShellIntegrationSweep::PowerShellPolicyCheck::Probe);
+                const auto results = installShellIntegration();
 
                 // Aggregate verdict across ALL four flavors (pwsh, WinPS,
                 // bash, every WSL distro). The earlier two-flavor version
@@ -2222,8 +2222,7 @@ namespace winrt::TerminalApp::implementation
                 // needs to change execution policy, not retry). Build the body
                 // as a TextBlock with the sentence on one line and a clickable
                 // "Learn how to fix this manually" Hyperlink on a separate
-                // line below — matches the FreOverlay error-banner pattern
-                // and avoids any concat/RTL issues with inline links.
+                // line below to avoid concat/RTL issues with inline links.
                 if (auto presenter{ strong->_dialogPresenter.get() })
                 {
                     Controls::ContentDialog dialog;
@@ -2241,7 +2240,7 @@ namespace winrt::TerminalApp::implementation
                     Documents::Hyperlink link;
                     link.NavigateUri(winrt::Windows::Foundation::Uri{ L"https://aka.ms/intelligent-terminal-dependency#41-powershell" });
                     Documents::Run linkRun;
-                    linkRun.Text(RS_(L"FreOverlay_ErrorHelpLink"));
+                    linkRun.Text(RS_(L"ShellIntegration_ErrorHelpLink"));
                     link.Inlines().Append(linkRun);
                     body.Inlines().Append(link);
 
@@ -2287,7 +2286,7 @@ namespace winrt::TerminalApp::implementation
     // effective detection setting. No dialog — this is the background
     // reconcile that keeps $PROFILE in sync with the user's stored
     // preference (including roaming/sync arrivals on fresh machines and
-    // toggle-OFF cleanup that the FRE/Settings-Save dialog path doesn't
+    // toggle-OFF cleanup that the Settings-Save dialog path doesn't
     // perform). Install/Uninstall are both idempotent.
     safe_void_coroutine TerminalPage::_ReconcileShellIntegration()
     {

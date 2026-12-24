@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Saio-hasiera ez da garaiz osatu. Saiatu berriro pres
 # ── Txat-ikuspegia (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Pentsatzen…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Ongi etorri Terminal Adimenduna-era!"
 chat.welcome_disclaimer: "Terminal Adimenduna-ek AI erabiltzen du."
 chat.plan_header: "Plana:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -143,7 +142,6 @@ agents.status.completed: "Osatuta"
 agents.status.in_use: "Erabiltzen ari da"
 
 # ── Diseinu-ongietorri argibidea (src/ui/layout.rs) ──────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. agente-panela erakusteko/ezkutatzeko • Ctrl+Shift+/ agente-saioa erakusteko/ezkutatzeko)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

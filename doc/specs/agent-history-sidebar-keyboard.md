@@ -4,8 +4,7 @@
 
 This specification defines the agreed target behavior, including the October 9,
 2026 PM/UX revision. A static Tabs heading and independent display filters replace
-the earlier Tabs/Agents switch. The single-scroll layout and one-time Sidebar
-introduction remain unchanged.
+the earlier Tabs/Agents switch. The single-scroll layout remains unchanged.
 This is not an acceptance report: build-specific results and remaining validation
 belong in the release checklist and validation evidence.
 
@@ -62,7 +61,7 @@ have no receive order, so a tied refresh preserves the known pane winner. With
 no known winner, timestamp/provider/session ordering provides a stable fallback
 instead of letting unordered snapshot rows repeatedly change the icon.
 
-## One-time Sidebar upgrade and introduction
+## One-time Sidebar upgrade
 
 - The `sidebar-upgrade-v1` rollout assigns approximately 80% of installation
   identities to Sidebar and 20% to Horizontal. On the first eligible load,
@@ -74,8 +73,7 @@ instead of letting unordered snapshot rows repeatedly change the icon.
   Use stable rollout-scoped bucketing, not per-launch randomness or a
   hardware identifier. Share identity across windows and elevation levels
   using the existing sidebar-state file lock. Clearing state resets identity.
-- Persist a hidden migration-completed state separately from the hidden
-  introduction-shown state. Neither appears as an editable Settings UI option.
+- Persist migration completion in application state, not in the editable settings.
   Migration completion is recorded only after its required layout change has
   succeeded through the existing settings persistence path.
 - Record `sidebarRolloutVersion` and `sidebarRolloutAssignment` on
@@ -83,17 +81,9 @@ instead of letting unordered snapshot rows repeatedly change the icon.
   flag. Report `SidebarRolloutName` and `SidebarRolloutAssignment` in
   `AppCreated`; the fixed assignment is separate from current `SidebarEnabled`.
   Do not emit the installation GUID.
-- Later choosing horizontal tabs must not reset either state. Restarting,
+- Later choosing horizontal tabs must not reset the assignment. Restarting,
   reloading settings, opening another window, or another ordinary upgrade must
-  not force Sidebar again or repeat an already-shown introduction.
-- Present a succinct, dismissible Windows TeachingTip anchored to the visible
-  Sidebar only when its UI is ready. Explain the new tab organization, where to
-  adjust the view, and how to return to horizontal tabs.
-- Record introduction-shown state when the tip is actually presented, not
-  merely when migration starts. If no usable anchor is available, defer the
-  introduction without repeating the completed layout migration.
-- Multiple windows must not independently repeat the same migration or bubble.
-  Preserve existing onboarding, focus, and modal behavior.
+  not force Sidebar again.
 
 | Default shortcut | Responsibility |
 |---|---|

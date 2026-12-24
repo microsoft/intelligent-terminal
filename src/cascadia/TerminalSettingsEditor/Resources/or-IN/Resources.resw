@@ -635,7 +635,7 @@
   </data>
   <data name="Globals_TabLayoutVertical.Content" xml:space="preserve">
     <value>ସାଇଡବାର୍</value>
-    <comment>An option to choose from for the "tab layout" setting. When selected, tabs run down the left side of the window in a resizable sidebar. Use the same translation as FreOverlay_TabModeSidebar in TerminalApp.</comment>
+    <comment>An option to choose from for the "tab layout" setting. When selected, tabs run down the left side of the window in a resizable sidebar.</comment>
   </data>
   <data name="Globals_Theme.Header" xml:space="preserve">
     <value>ଆପ୍ଲିକେସନ୍ ଥିମ୍</value>
@@ -841,11 +841,11 @@ Alt+Shift+/ ଏକ ପ୍ରମ୍ପ୍ଟ ଦିଅନ୍ତୁ; Alt+Shift+B �
   </data>
   <data name="AIAgents_RenderAgentMarkdown.Header" xml:space="preserve">
     <value>Markdown ଫର୍ମାଟିଂ</value>
-    <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle, shared by Settings and first-run setup. Markdown is a markup format name.</comment>
+    <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle. Markdown is a markup format name.</comment>
   </data>
   <data name="AIAgents_RenderAgentMarkdown.HelpText" xml:space="preserve">
     <value>ଷ୍ଟ୍ରିମିଂ ବନ୍ଦ ହେବା ପରେ ଏଜେଣ୍ଟର ଉତ୍ତରଗୁଡ଼ିକ ଫର୍ମାଟ୍ କରନ୍ତୁ, ସଞ୍ଚିତ ଇତିହାସର ଉତ୍ତର ସମେତ।</value>
-    <comment>Description of the reply-formatting toggle, shared by Settings and first-run setup. Only AI agent replies are formatted; live text stays literal. Stopped replies include completed, canceled, or failed responses. History means saved conversations, not shell command history.</comment>
+    <comment>Description of the reply-formatting toggle. Only AI agent replies are formatted; live text stays literal. Stopped replies include completed, canceled, or failed responses. History means saved conversations, not shell command history.</comment>
   </data>
   <data name="AIAgents_PanePosition.Header" xml:space="preserve">
     <value>ପେନ୍ ଅବସ୍ଥାନ</value>
@@ -859,19 +859,19 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   </data>
   <data name="AIAgents_PanePosition_Bottom" xml:space="preserve">
     <value>ତଳ</value>
-    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on). Translation should match the existing FreOverlay_PanePositionBottom string used in the first-run experience.</comment>
+    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on).</comment>
   </data>
   <data name="AIAgents_PanePosition_Right" xml:space="preserve">
     <value>ଡାହାଣ</value>
-    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on). Translation should match the existing FreOverlay_PanePositionRight string used in the first-run experience.</comment>
+    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on).</comment>
   </data>
   <data name="AIAgents_PanePosition_Top" xml:space="preserve">
     <value>ଉପର</value>
-    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on). Translation should match the existing FreOverlay_PanePositionTop string used in the first-run experience.</comment>
+    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on).</comment>
   </data>
   <data name="AIAgents_PanePosition_Left" xml:space="preserve">
     <value>ବାମ</value>
-    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on). Translation should match the existing FreOverlay_PanePositionLeft string used in the first-run experience.</comment>
+    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on).</comment>
   </data>
   <data name="AIAgents_YoloMode.Header" xml:space="preserve">
     <value>ସ୍ୱୟଂଚାଳିତ ଅନୁମୋଦନ</value>
@@ -3125,14 +3125,6 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
   <data name="Actions_SplitTypeProfile.Content" xml:space="preserve">
     <value>ପ୍ରୋଫାଇଲ୍ ବିଭାଜନ ପସନ୍ଦ ବ୍ୟବହାର କରନ୍ତୁ</value>
     <comment>Split action mode that uses the current profile's configured split target, or duplicates the profile when no target is configured.</comment>
-  </data>
-  <data name="AgentProfilesIntroductionTitle.Text" xml:space="preserve">
-    <value>ଏଜେଣ୍ଟ ପ୍ରୋଫାଇଲ୍ ସ୍ୱୟଂଚାଳିତ ଭାବେ ଯୋଡ଼ାଗଲା</value>
-    <comment>Title of a one-time guide next to Profiles in Settings. Profiles are terminal launch configurations, not user accounts.</comment>
-  </data>
-  <data name="AgentProfilesIntroductionDescription.Text" xml:space="preserve">
-    <value>Terminal ଆପଣଙ୍କ ଇନ୍‌ଷ୍ଟଲ୍ ହୋଇଥିବା ଏଜେଣ୍ଟ CLIଗୁଡ଼ିକୁ ପ୍ରୋଫାଇଲ୍ ଭାବେ ସ୍ୱୟଂଚାଳିତ ଭାବେ ଯୋଡ଼େ। ଆରମ୍ଭ କରିବାକୁ ନୂଆ ଟ୍ୟାବ୍ ମେନୁରୁ ଗୋଟିଏ ଖୋଲନ୍ତୁ।</value>
-    <comment>Explains automatically generated profiles for installed AI command-line tools. The new tab menu is the dropdown beside the new tab button. {Locked="Terminal"}</comment>
   </data>
   <data name="AIAgents_ComplianceInfo.Message" xml:space="preserve">
     <value>ଏଜେଣ୍ଟ ଓ ମଡେଲ୍ ବାଛିବା ସମ୍ପୂର୍ଣ୍ଣ ଭାବେ ଆପଣଙ୍କ ନିଷ୍ପତ୍ତି। ଆପଣଙ୍କ ଅଞ୍ଚଳରେ ବ୍ୟବହାର ପାଇଁ ଆପଣଙ୍କ ଚୟନ ଉପଯୁକ୍ତ କି ନାହିଁ ଯାଞ୍ଚ କରିବାର ଦାୟିତ୍ୱ ଆପଣଙ୍କର।</value>

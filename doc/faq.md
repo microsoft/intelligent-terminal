@@ -2,14 +2,9 @@
 
 Frequently asked questions about the current release of Intelligent Terminal. Some entries are first-run quirks with workarounds; others are intentional limitations that are planned to be improved. If your question isn't covered here, please [file an issue](https://github.com/microsoft/intelligent-terminal/issues).
 
-## 1. Why is the first-run experience (FRE) taking so long, or failing?
+## 1. Do I need to set up an agent before using the shell?
 
-Depending on which agent you pick, the first-run setup may need to download Node.js LTS, install session hooks, or configure shell integration. GitHub Copilot CLI installation is deferred to the agent pane so it cannot block FRE completion. On slow, throttled, or unreliable systems the remaining setup operations can still take time or fail.
-
-**Workaround:**
-
-- Make sure you're on a stable, unrestricted internet connection before running the FRE.
-- If the FRE fails or times out, you can install the missing Node or integration dependencies manually by following [`installing-dependencies.md`](./installing-dependencies.md), then retry. If Copilot is missing, finish its setup from the agent pane after entering the terminal.
+No. Open the agent pane or **Settings → Agents** when you want to configure AI. See [installing dependencies](./installing-dependencies.md) for optional CLI and shell integration setup.
 
 ## 2. What Windows version does Intelligent Terminal require?
 
@@ -17,11 +12,9 @@ The package manifest sets `MinVersion="10.0.19041.0"` (Windows 10, version 2004)
 
 **If the MSIX install is blocked:** your machine is on a Windows build older than 19041. Check your build with `winver`, then update via **Settings -> Windows Update**.
 
-## 3. I installed a new agent CLI after the FRE — why isn't it tracked in agent session management?
+## 3. I installed a new agent CLI — why isn't it tracked in agent session management?
 
-You completed the FRE with one agent (say, Copilot), then later installed Claude or Codex and switched the **agent pane** to it in Settings.
-
-The FRE installs session-tracking hooks only for the selected agent when it has a bundled hook integration. With **Session management** enabled, Intelligent Terminal automatically installs or updates those hooks for newly detected supported Windows CLIs when `wta-master` starts and when you select a different built-in agent. Antigravity requires the separate `agy` CLI for its shell-session hooks; the ACP server alone does not provide that CLI.
+With **Session management** enabled, Intelligent Terminal automatically installs or updates those hooks for newly detected supported Windows CLIs at Terminal startup and when you select a different built-in agent. Antigravity requires the separate `agy` CLI for its shell-session hooks; the ACP server alone does not provide that CLI.
 
 If the new agent is not tracked:
 

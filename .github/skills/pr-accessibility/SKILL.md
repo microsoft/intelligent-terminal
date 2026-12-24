@@ -139,7 +139,7 @@ Axe.Windows evidence requires a built Windows application and an interactive
 desktop. Check that the evidence identifies the exact revision, process/window
 and affected states, and which rule levels were evaluated. JSON results are not
 an `.a11ytest` recording and do not provide its screenshot or replay capabilities.
-For Sidebar, require production TabStrip/TabRowControl rows, not the FRE
+For Sidebar, require production TabStrip/TabRowControl rows, not a
 promotional image or an empty window. Synthetic fixture coverage does not prove
 populated history, sessions or terminal-window lifecycle.
 Pair scan evidence with:

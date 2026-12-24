@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Cha deach an clàradh a-steach a chrìochnachadh ann
 # ── Sealladh còmhraidh (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "A' smaoineachadh…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Fàilte gu Tèirmineal Glic!"
 chat.welcome_disclaimer: "Bidh Tèirmineal Glic a' cleachdadh AI."
 chat.plan_header: "Plana:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -143,7 +142,6 @@ agents.status.completed: "Deiseil"
 agents.status.in_use: "Ga chleachdadh"
 
 # ── Sanas fàilte cruth (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. gus panail àidseant a shealltainn/fhalach • Ctrl+Shift+/ gus seisean àidseant a shealltainn/fhalach)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

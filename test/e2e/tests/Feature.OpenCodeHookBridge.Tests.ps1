@@ -30,7 +30,7 @@ Describe 'Feature §8 OpenCode hook bridge' -Tag 'Feature' -Skip:(-not $script:R
             $script:SkipReason = 'opencode CLI is not installed'
             return
         }
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true
+        $script:app = Start-Terminal -Package (Get-ItTestPackage)
         $version = (& opencode --version 2>&1) -join "`n"
         $version | Should -Match '^(?:opencode\s+)?v?([12])\.' -Because 'the bridge supports OpenCode V1 and V2'
         $script:apiVariant = if ($version -match '^(?:opencode\s+)?v?2\.') { 'v2' } else { 'v1' }

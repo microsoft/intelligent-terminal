@@ -16,7 +16,7 @@ BeforeDiscovery {
 Describe 'Feature per-tab agent selection through /agent' -Tag 'Feature' -Skip:(-not $script:Ready) {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..\ItE2E\ItE2E.psd1') -Force
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'copilot' }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = 'copilot' }
         Open-AgentPane -App $script:app | Out-Null
         Wait-AgentReady -App $script:app -TimeoutSec 90 | Should -BeTrue -Because 'the default Copilot pane must connect before /agent is exercised'
         $active = Get-ActivePane -App $script:app
@@ -87,7 +87,7 @@ Describe 'Feature two tabs run different agents through one master' -Tag 'Featur
         if (-not $script:targetAgent) { $script:targetAgent = @($installed | Select-Object -First 1) }
         $script:targetAgent = $script:targetAgent | Select-Object -First 1
         $script:targetAuthenticated = $script:targetAgent -and $status[$script:targetAgent] -eq 'authed'
-        $script:app = Start-Terminal -Package (Get-ItTestPackage) -PassFre $true -Settings @{ acpAgent = 'copilot' }
+        $script:app = Start-Terminal -Package (Get-ItTestPackage) -Settings @{ acpAgent = 'copilot' }
         $script:GetMaster = {
             @(Get-CimInstance Win32_Process -Filter "Name='wta.exe'" -ErrorAction SilentlyContinue |
                 Where-Object {

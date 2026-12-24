@@ -392,7 +392,7 @@ Describe 'Sidebar row alignment nonlive contracts' -Tag Unit {
         $cases | Should -HaveCount 1
         $cases[0].CommandElements[1].Value | Should -Be $script:title
         $script:ast.Extent.Text | Should -Not -Match 'Clear-WtConfig|Set-WtSetting|Start-Terminal|Stop-Terminal|HistoryList|HistorySearchTextBox|CombinedAgentsSidebar|Uninstall|Stop-Process'
-        foreach ($required in @('ItemsList', 'SearchTextBox', 'Get-FreCompleted', 'ITE2E_SOURCE_COMMIT',
+        foreach ($required in @('ItemsList', 'SearchTextBox', 'ITE2E_SOURCE_COMMIT',
             'ITE2E_EXPECTED_APP_SHA256', 'ITE2E_EXPECTED_WTA_SHA256', 'Backup-WtConfig',
             'Invoke-SidebarSessionCleanup', 'OwnedPaneIds', 'original-hashes.json', 'runtime-cleanup.json',
             'Emit-SidebarSessionHooks.ps1', 'Read-AlignmentSessions', 'SelectionItemPattern',

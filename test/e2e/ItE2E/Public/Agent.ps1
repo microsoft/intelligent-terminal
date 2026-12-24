@@ -122,7 +122,7 @@ function Get-WtReswTextRegex {
     .SYNOPSIS
         Case-insensitive regex alternation of a C++ .resw resource key's <value> across EVERY
         bundled TerminalApp locale (src/cascadia/TerminalApp/Resources/*/Resources.resw), so
-        assertions on localized WT/FRE UI text (e.g. FreOverlay_AgentStatusInstalled) work on
+        assertions on localized Terminal UI text work on
         non-en-US machines. Returns $null when the resources/key can't be read so callers can fall
         back to an en-US literal. Cached per key.
     #>

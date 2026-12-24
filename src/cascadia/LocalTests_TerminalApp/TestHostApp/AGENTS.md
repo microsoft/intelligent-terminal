@@ -8,13 +8,10 @@ for isolated accessibility checks. It does not replace full-app integration test
 | Argument | Purpose |
 | --- | --- |
 | No accessibility argument | Default test-client path for TAEF local tests. |
-| `--accessibility-page=fre` | Real FRE overlay, initialized with default settings. |
 | `--accessibility-page=agents` | Real Agents page reached through Frame navigation with the production view model and navigation arguments. |
 | `--visual-page=sidebar` | Real sidebar controls with deterministic tab, pane-group, and history data; named theme presets, active/inactive palette, RTL, and width controls. |
 
-The harness surface `fre-settings` launches the FRE mode, invokes Next through
-UI Automation, and scans the resulting settings controls. It is not a separate
-app or launch argument. Agents mode activates the host window before creating
+Agents mode activates the host window before creating
 the production view model and navigates its Frame with `NavigateToPageArgs`.
 This exercises the page's normal `OnNavigatedTo` initialization, not a
 TestHost-only Agents constructor. No native window root is supplied because
@@ -50,7 +47,7 @@ For TAEF, also build `TerminalApp.LocalTests.dll`; `runut` in a razzle environme
 runs it from the TestHostApp output, not the LocalTests output.
 
 For native scans, use `test\accessibility\Invoke-AxeWindowsTestHost.ps1` with
-`-Surface` set to `fre`, `fre-settings`, `agents`, or `sidebar`. Sidebar uses the
+`-Surface` set to `agents` or `sidebar`. Sidebar uses the
 existing visual route and requires visible production tab rows. Supply the built manifest,
 Axe.Windows path, output directory, and exact source SHA. An interactive Windows
 desktop and the app's framework dependencies are required. Setup and artifact

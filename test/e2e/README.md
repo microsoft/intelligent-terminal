@@ -114,16 +114,14 @@ authenticated ACP agents. Available suites (results depend on the selected packa
 | `Feature.TelemetryFunnels.Tests.ps1` | Opt-in real ETW: daily activity, correlated prompt/completion, detection/offer/Run, foreground palette visits, startup/provider configuration and policy state, including content-free blocked-policy shell-failure counting without Autofix and the separate connection-failure control. AppCreated schema includes rejected enrollment (empty rollout name / NotEnrolled, typed UnicodeString) without changing the user's chosen layout. Run results remain unknown, not execution success | 19 required + 2 optional hot-policy diagnostics (requires `ITE2E_TELEMETRY=1` and explicit policy approval) |
 | `Feature.SidebarTelemetry.Tests.ps1` | Opt-in typed ETW: startup view, menu/keyboard transitions, external keyboard entry, gated ACP history resume, connected managed Agent-profile plus/split and ordinary-shell control, tab-order pinning, retired misleading pin event, KeepId/AttemptId and shared observation correlation, row fields and privacy | 14 (requires `ITE2E_TELEMETRY=1` and installed native Copilot CLI; no model prompts to that CLI or policy changes) |
 | `Feature.WtcliPublishStdin.Tests.ps1` | PR #652: WTA/wtcli stdin transport delivers command-line-limit-sized events intact and preserves positional compatibility | 3 |
-| `Feature.Settings.Tests.ps1` | §1 Settings>AI Agents + §0 FRE settings/positions/auto-error/session-mgmt | 18 |
+| `Feature.Settings.Tests.ps1` | Agent settings, positions, error detection and session management |
 | `Feature.SettingsUi.Tests.ps1` | Live Settings editor: Agent controls, explicit global versus fixed profile agents with save/reopen and changed-global checks, visible collapsed-header agent previews, long spaced/unbroken selected-label wrapping measured by actual Text peer height against the same header's short Windows label at existing system scale (hidden non-default cmd profile, no Save/WSL execution; not 200% scale validation), cached Defaults/named-profile refresh after unsaved global UI edits with fixed-selection controls (Windows Copilot/Claude and required npx prerequisite), Appearance's retained localized Tab Mode control, and Arabic/Hebrew/mirrored/English layout and footer actions; C409 requires the complete matrix | 13 |
-| `Feature.FreFlow.Tests.ps1` | §0 FRE overlay click-through (Next→Save, privacy link, close-safety), absent display rows and keyboard stops in LTR/RTL, preserved absent/explicit preferences through Save, setup failure/retry and restart. `FreStartup` selects nine safe custom-agent cases covering fresh restore-content default and accessible copy, all explicit startup choices, native dropdown change/save/reopen, and unchanged completed installations. `FreStartupLayout` selects two LTR/RTL native geometry cases: startup is last, picker beside its copy, and sizing/edge alignment matches the existing dropdowns. Fixtures clear saved layouts before launch so no real saved commands replay. `FreStartupProof` additionally selects these layout cases and the five existing display/keyboard controls (16 safe cases, no setup-failure injection; the two keyboard cases require the interactive input desktop) | 22 (failure injection requires ordinary Dev) |
-| `Feature.FreExecutionPolicy.Tests.ps1` | §0 FRE automatic CurrentUser execution-policy remediation (**Dev**, auto-skips) | 4 (1 conditional skip) |
-| `Feature.FreHooks.Tests.ps1` | §0 FRE progressive setup ordering, session hook installation, failure, and retry (**Dev**, auto-skips) | 3 |
+| `Feature.DirectShellStartup.Tests.ps1` | A startup command runs without user interaction in both layouts | 2 |
 | `Feature.SidebarTabKeyboard.Tests.ps1` | Issue #1045: physical Tab enters the active visible Sidebar tab (or first visible row when filtered out), then a highlighted, non-input focus stop outlining the selected shell pane and the bottom agent pane toggle before wrapping to the rail toggle; Shift+Tab reverses the order without focusing dismiss buttons. Enter on the pane outline activates terminal input, where Tab remains a shell key. Up/Down navigate rows without terminal focus. The expanded Sidebar's new-tab plus and dropdown are separate Tab stops with distinct Enter actions. Search-expanded Tab retains the search field, and empty Recent Sessions headings are skipped on reverse wrap. Bare Enter activates, Ctrl+Enter does not, and pointer selection still works. Ctrl+Shift+S focuses the rail toggle without opening search; Ctrl+F then explicitly enters search before Tab reaches a row, and exit preserves the originating shell. Global Ctrl+F also opens sidebar search from expanded/collapsed terminal focus and preserves the query/selection on repeat. Ctrl+Shift+T from blank list/scroller focus creates one tab per press, with row/terminal baselines and search-editing protection. Ctrl+Alt+Up/Down cycles displayed live tabs from terminal/titlebar/row/search focus, wraps in both directions, preserves visible unsent drafts, handles one/zero results and leaves Horizontal unchanged. C459 also exercises Agents-only filtering, global-search ordinary matches and active split-pane/pane-process identity preservation using provider-labelled shells without model prompts. `SidebarNavigationScroll` separately checks that offscreen selected rows become fully visible, without changing focus/query/drafts or overriding manual scrolling; keyboard entry and reverse-wrap realize offscreen filtered rows. Private-package CLI/profile overrides are scoped to the owned test run and restored afterward. | 12 (C459 requires the complete navigation and preservation case) |
 | `Feature.SidebarTooltipPlacement.Tests.ps1` | Genuine expanded English/Arabic multiline hover, physical rail direction, adjacent-band clearance and physical Alpha identity; same-tab Horizontal content control | 2; explicit private PFN and exact App/WTA hashes; collapsed/edge acceptance is separate |
 | `Feature.SidebarHistoryTooltip.Tests.ps1` | Physical history title/icon/blank-padding hover observes the visible product ToolTip with full long title, provider, cwd and currently rendered age beside the row on the English/Arabic terminal-content side, without covering neighbors; row detail remains three provider-free lines. Same-session title refresh, replacement with changed cwd/age, filtering and real overflowing ItemsList scrolling reject stale content and preserve the active shell. Two custom-provider identities use deterministic ACP listings, no prompts. Run the identical failing/passing oracle against pre/post-fix builds; no expected-failure bypass | 2 (explicit private Dev PFN, current HEAD source receipt, exact App/WTA hashes and inactive package required). For focused RTL debugging, pass `RtlOnly = $true` through `New-PesterContainer -Data`; assertions remain unchanged. Native resume, live status/window hints and Keep Running remain covered separately by CombinedAgentsSidebar |
-| `Feature.SidebarRowAlignment.Tests.ps1` | Configuration-free shell-hook/COM/master fixtures compare cue-free live/recent title-leading edges and history metadata in common ItemsList/screen coordinates within 1 DIP; selection retains bounds and active shell. Raw icon centers are checked only when real 16-DIP peers exist; screenshots require independent glyph/selection review, absent peers remain explicitly unproven. Hash-backed original settings/state/runtime recovery uses inactivity-gated owned-pane cleanup, never process adoption | 1 (authored, not live accepted; requires inactive explicit Dev, existing Sidebar/completed FRE, HEAD source receipt and exact App/WTA hashes) |
-| `Feature.SidebarSessionScroll.Tests.ps1` | Real shell hooks update the same visible Agents row through Idle/Active/Waiting for input/Idle without changing the search query or scrolling unchanged history order; status filters and genuine activity-time reordering still update. All three cases gate C374. Deterministic seeded rows, no model quota or test settings changes; teardown closes only recorded fixture pane GUIDs in the verified logical window after rechecking HWND/PID, never the shared process or unrelated windows/tabs. Original state is recovered only after the package is inactive, even on screenshot/settings failure; unrelated package activity or unconfirmed ownership/inactivity retains backups and fails explicitly. Changed, missing or unreadable settings and their recovery backup are retained and fail explicitly. Existing Dev is closed during preflight; Sidebar mode, completed FRE, and exact-build App/WTA hashes are required | 3 |
+| `Feature.SidebarRowAlignment.Tests.ps1` | Configuration-free shell-hook/COM/master fixtures compare cue-free live/recent title-leading edges and history metadata in common ItemsList/screen coordinates within 1 DIP; selection retains bounds and active shell. Raw icon centers are checked only when real 16-DIP peers exist; screenshots require independent glyph/selection review, absent peers remain explicitly unproven. Hash-backed original settings/state/runtime recovery uses inactivity-gated owned-pane cleanup, never process adoption | 1 (authored, not live accepted; requires inactive explicit Dev, existing Sidebar, HEAD source receipt and exact App/WTA hashes) |
+| `Feature.SidebarSessionScroll.Tests.ps1` | Real shell hooks update the same visible Agents row through Idle/Active/Waiting for input/Idle without changing the search query or scrolling unchanged history order; status filters and genuine activity-time reordering still update. All three cases gate C374. Deterministic seeded rows, no model quota or test settings changes; teardown closes only recorded fixture pane GUIDs in the verified logical window after rechecking HWND/PID, never the shared process or unrelated windows/tabs. Original state is recovered only after the package is inactive, even on screenshot/settings failure; unrelated package activity or unconfirmed ownership/inactivity retains backups and fails explicitly. Changed, missing or unreadable settings and their recovery backup are retained and fail explicitly. Existing Dev is closed during preflight; Sidebar mode and exact-build App/WTA hashes are required | 3 |
 | `Feature.SidebarResumeWatcher.Tests.ps1` | Sidebar History Enter launches a controlled native CLI; actual transcript writes drive the master and rendered live row through Working/Attention/Idle without hooks. Unrelated transcripts, hook takeover and repeated resume protect identity/ownership. Isolated CLI home, exact PR-head App/WTA hashes, no model quota or global hook changes | 1 |
 | `Feature.CopilotHookRecovery.Tests.ps1` | Real native Copilot lease, native hook/COM delivery, authoritative pane/status/cwd and rendered Sidebar recovery after a lost startup hook; genuine normal startup/completion, nested UUID prompts, duplicate/late events and closed-pane suppression retain independent sessions. Requires explicit inactive private Dev, exact payload/source receipts and read-only global hooks; one minimal genuine provider prompt | 4 |
 | `Feature.PaneProgress.Tests.ps1` | PR #1043 protections plus OSC icon-slot replacement/restoration: profile/provider × expanded Sidebar pane row/collapsed rail/Horizontal tabs/Compact horizontal tabs; original slot center and stable title offsets, exact identity-raster restoration and unchanged sibling/guard. Compact cases start selected, select a sibling, verify the spinner remains visible without identity, clear while unselected, verify exact identity restoration before reselecting, then verify selected restoration. Native-hook identity persists while effective activity follows observed OSC start/clear; no authenticated provider prompt or model quota. Existing one-shot movement/layout, group alignment, Move menu order, native Ended restoration and six-frame ring evidence remain. UIA peer absence alone is not occupancy proof | 13 (eight icon-slot cases C441–C448, four existing checklist cases and literal one-shot coverage). Explicit Dev/private PFN, source receipt, exact `ITE2E_EXPECTED_APP_SHA256` / `ITE2E_EXPECTED_WTA_SHA256`, automatic verified preflight of the selected Dev package and interactive desktop required |
@@ -132,7 +130,7 @@ authenticated ACP agents. Available suites (results depend on the selected packa
 | `Feature.CombinedAgentsSidebar.Tests.ps1` | Independent sidebar filters, rendered scope combinations and global search; Agent only menu activation exits search while Recent toggling and keyboard shortcuts preserve it. C415 covers Ctrl+Shift+G and Ctrl+Shift+/ inside Display options, cross-item focus, checked states, repeat toggling, native activation and Escape. C427 covers owning-tab movement, numeric navigation and pane/session preservation. Existing resume, metadata, retention, scrolling, expansion and layout cases remain. Requires explicit Dev or a validated worktree Dev package, matching source/payload evidence and unchanged ownership guards. Fixtures are deterministic and use no model quota. `SidebarDisplayShortcuts` selects C415 without crediting other cases. | 34 |
 | `Feature.AgentsModeActions.Tests.ps1` | Original plus opens the configured default profile across filters, search and layout; vertical plus exits search and the horizontal layout round trip leaves search closed. Splits retain the source profile without view-specific delegation, assistant panes stay fixed, and explicit native-provider fixtures retain held-hook identity; exact Dev hashes, no provider prompts | 7 |
 | `Feature.SidebarRelativeTime.Tests.ps1` | PR #1070: six-unit English/Arabic compact ages, readable RTL geometry, and provider accessibility; deterministic history fixture | 2 |
-| `Feature.SidebarUpgrade.Tests.ps1` | Deterministically seeded Sidebar and Horizontal rollouts: persisted once-only migration and later explicit Horizontal restart, layout-specific introductions sharing one durable flag, Horizontal titlebar/separate-row presentation, absent flags/fresh FRE gate, real palette collapse deferral, exact-shell owned-window suppression, rendered tip/restart/layout-switch suppression; real state.json sharing fault, visible warning, Horizontal memory/disk rollback and released-lock retry. Both-group migration, stable identity and approximate 80/20 allocation are covered by ApplicationState native tests. No ACL/registry changes, provider quota or callback fault proxies; exact Dev hashes and automatic Dev preflight required | 8 (authored, not live accepted) |
+| `Feature.SidebarUpgrade.Tests.ps1` | Sidebar and Horizontal layout migration, restart, and persistence failures |
 | `Feature.SidebarProviderAppearance.Tests.ps1` | PR #1070: horizontal-first provider creation, native identity/layout preservation, and scoped Light/Dark header evidence; rendered foreground requires independent visual review | 2 |
 | `Feature.SidebarMetadataWindows.Tests.ps1` | PR #1250: two windows in one process retain distinct Repository/Branch metadata rendering and menu selections; OSC 7 diagnostics and background split-pane row application are checked independently | 2 (exact-source Dev App/WTA hashes required) |
 | `Feature.McpDelegatedAgentIdentity.Tests.ps1` | PR #1070: canonical provider bootstrap and identity-only hot updates across session MCP, helper, and native creation; controlled agent fixtures and ordinary-shell negative control | 1 |
@@ -140,7 +138,7 @@ authenticated ACP agents. Available suites (results depend on the selected packa
 | `Feature.AgentPaneInteraction.Tests.ps1` | open/hide/focus, input/rendering, slash, Copilot chat | 14 |
 | `Feature.AgentHotkeys.Tests.ps1` | Physical WT-window accelerators for agent pane/delegation; History navigation preserves search-off state and exact shell/Agent input focus. Ctrl+Shift+S enters the titlebar rail toggle without opening search; Ctrl+F separately enters shared search from shell/Agent input and the horizontal tab palette, preserving an existing query/selection. Search focus survives command-palette light-dismiss while ordinary Escape keeps its prior focus restoration; entering from the held-modifier tab switcher restores an editable input. Drafts, mixed pointer sessions, palette visibility toggling, horizontal sidebar suppression, and effective Expand/Collapse hints remain covered | 18 |
 | `Feature.AgentProtocolExperience.Tests.ps1` | PRs #599/#601/#606/#610/#611/#612/#616/#634/#683: intent-based terminal actions (including empty workspaces and configured delegation), ACP tool/transcript rendering, clarification input, session configuration, model title, and replacement cleanup across the deployed helper/master boundary | 8 |
-| `Feature.SimplifiedMarkdown.Tests.ps1` | Raw streaming followed by stopped-reply Markdown, cancellation/error/agent transport exit, raw startup, selected-text/queued-request independence, synthetic saved-history replay, FRE preference preservation and normal Settings changes with unchanged host/master/helper/session identities | 8 (exact-source Dev hashes and inactive package required; deterministic ACP fixture, no provider prompts; clipboard access required for selection/copy) |
+| `Feature.SimplifiedMarkdown.Tests.ps1` | Raw streaming followed by stopped-reply Markdown, cancellation/error/agent transport exit, raw startup, selected-text/queued-request independence, synthetic saved-history replay, Settings changes with unchanged host/master/helper/session identities | 8 (exact-source Dev hashes and inactive package required; deterministic ACP fixture, no provider prompts; clipboard access required for selection/copy) |
 | `Feature.AcpAuthentication.Tests.ps1` | Cold-user normal-pane sign-in, advertised method and same-process session creation, long authorization waiting, cancellation, stale completion, retry and SDK-delivered manual browser link; deterministic ACP fixture, zero provider tokens. The fallback case uses an invalid client ID and may open a browser error page; never authorize that fixture URL | 3 |
 | `Feature.AcpLifecycle.Tests.ps1` | Process-local startup limits and recovery across probe restarts, one-shot initialization verification, owned descendant cleanup, and factual localized Settings errors with visible read-only native details, text selection, clipboard copy/paste, and explicit retry; deterministic ACP, no model requests | 4; explicit Dev/private package and exact App/WTA hashes required; physical drag injection is not automated |
 | `Feature.HistoryRecovery.Tests.ps1` | Three failed query cycles with process exits and owned descendants pause recovery without retiring chat or clearing cached rows; ordinary refresh stays paused, then explicit retry recovers a retained gate after chat retirement. No model requests or global hooks changes | 1; explicit private worktree package, exact App/WTA hashes and a hook-mutation-disabled build required |
@@ -300,7 +298,6 @@ Start-Terminal -Package Dev -State @{
     sidebarRolloutVersion = 1
     sidebarRolloutAssignment = 'Sidebar'
     sidebarLayoutMigrationCompleted = $true
-    sidebarIntroductionShown = $true
 } -Settings @{ tabLayout = 'vertical' }
 ```
 
@@ -313,41 +310,20 @@ preserve their configured layout independently of the fixed assignment.
 `SidebarRolloutName` telemetry label.
 This is opt-in, applied only after the existing owned
 settings/state backup, and self-verifies persistence; default harness startup
-and fresh FRE behavior are unchanged. Upgrade tests intentionally supply
+is unchanged. Upgrade tests intentionally supply
 incomplete migration/rollout state and preserve the migrated state across
 relaunch, restoring the original
 bytes only after their last owned process exits.
-The tab-layout introduction uses the actual visible layout, independently of
-rollout assignment: Horizontal tabs introduce vertical tabs, while Sidebar
-introduces its existing features. Both versions share `sidebarIntroductionShown`;
-actual rendering consumes the single introduction, not dismissal. First-run
-onboarding, hidden tab bars and other popups defer it. The Horizontal rollout
-cases cover titlebar-hosted tabs and a separate tab row, durable suppression after
-restart, and suppression of the Sidebar version after switching layouts.
 The persistence-failure case prepares its protected baseline before launch and
 holds an existing `state.json` read handle without write/delete sharing.
-`Start-Terminal -Backup $false -CleanSettings $false -PassFre $false` preserves
+`Start-Terminal -Backup $false -CleanSettings $false` preserves
 that caller-owned baseline and performs no setup writes into the locked file.
 The lock is disposed in `finally` before stopping/restoring its owned process.
 Nonlive `SidebarPersistenceFault.Unit.Tests.ps1` verifies real Windows
 overwrite/replacement denial, readable original bytes and released-lock retry;
 it does not claim product acceptance.
 
-**Explicit fault-coverage gap:** introduction completion failure after actual
-presentation requires delivery between writable preflight and the completion
-write. Holding state.json before startup tests only preflight suppression, and
-locking it after discovering a visible tip is an unproven race. No such case is
-credited. The planned real-boundary case must observe process A's valid claim
-before presentation, block only completion, establish a distinct owned process
-B's visible eligible Sidebar, and prove B has no tip while disk shown remains
-false; release the fault and require A's durable true flag before permitting
-cross-process suppression. This needs a proven real observer/control boundary
-or directly wired native tests, not an invented callback or model flag proxy.
-The source owner has now authored actual-file/actual-ApplicationState native
-tests (not run): `SidebarMigrationStateFailureWarnsAndRollsBackRealSettings`,
-`SidebarMigrationRollbackFailureWarnsAndKeepsLastSavedLayout`,
-`SidebarIntroductionPersistenceFailureAfterPresentation`, and
-`SidebarIntroductionCloseRetriesPendingDurability`. These are under
+For related native migration and rollback tests see
 `SettingsModelUnitTests::ApplicationStateTests`, not E2E acceptance. The second
 migration oracle intentionally differs: when rollback also fails, the effective
 layout must match the last successfully saved Vertical preference and completion
@@ -384,7 +360,7 @@ The final nonlive essential matrix is recorded by exact expanded Pester names in
 related suites, zero executed. It excludes retired C382/C383 names and includes
 their replacement shared-scroll/resize regressions, native collapse/Content
 events, focused-row fallback (including owned background action focus), mixed
-keyboard, actual tooltips, fresh/absent-state/FRE/rail/window introduction cases,
+keyboard, actual tooltips, clean startup and migration cases,
 live tab append/OSC title replacement/removal, refresh, pin, ordinary keyboard,
 identity/MCP, retention and lifetime protections. C390 adds physical modified
 Enter negative controls before its existing exact-once native resume oracle.
@@ -736,7 +712,7 @@ Three planes, all built on self-verifying primitives:
 |-------|-----------|----------|
 | **Control** | `wtcli` (COM `IProtocolServer`) | panes/tabs, `Send-WtInput`, `Invoke-RunCommand`, `Get-WtCapture`, `Send-WtEvent` |
 | **UI** | `winapp ui` (Windows App CLI) | `Invoke-UiElement`, `Set-UiValue`, `Wait-UiElement`, `Save-UiScreenshot` |
-| **State/Logs** | settings.json / state.json / versioned logs / event stream | `Set-WtSetting`, `Get-FreCompleted`, `Get-ItLogText`, `Start-WtEventListener` |
+| **State/Logs** | settings.json / state.json / versioned logs / event stream | `Set-WtSetting`, `Get-WtStateObject`, `Get-ItLogText`, `Start-WtEventListener` |
 
 …plus verification oracles: `Assert-Setting`, `Assert-Ui`/`Assert-Xaml`,
 `Assert-Script`, `Assert-Pane`, `Assert-WtEvent`, `Assert-Log`, and the AI oracle
@@ -813,7 +789,6 @@ either the production build or the build you're developing:
 
 ```powershell
 $app = Start-Terminal       -Package Dev    # control/UI tests against the dev build
-$app = Start-TerminalFre    -Package Store  # drive the FRE overlay on the store build
 ```
 
 **Both builds can be installed at once and targeted independently.** The harness
@@ -878,9 +853,7 @@ in-tree path. The SDK UCRT exception applies the same check through its SDK root
 an ignored build-directory link cannot certify an external payload as local.
 
 A suite that asserts on diagnostics only present in a particular build should pin
-its `-Package` and **`-Skip`** itself when that package isn't installed (see
-`Feature.FreExecutionPolicy.Tests.ps1`, which targets `Dev` and skips when the
-dev package is absent — keeping CI green on machines that only have the store build).
+its `-Package` and **`-Skip`** itself when that package is not installed.
 
 ## Running the self-tests
 
@@ -1214,8 +1187,8 @@ Describe 'Agent pane' -Tag 'Live' {
 }
 ```
 
-`Start-Terminal` requires an explicit package, backs up `settings.json`/`state.json`, marks the
-FRE complete, applies your settings, launches the app, brings COM online (probes the
+`Start-Terminal` requires an explicit package, backs up `settings.json`/`state.json`,
+applies your settings, launches the app, brings COM online (probes the
 per-brand `WT_COM_CLSID`), and resolves the window HWND. `Stop-Terminal` closes it and
 restores the backup.
 
@@ -1235,13 +1208,11 @@ restores the backup.
   against a *running* terminal until one connects (the server is registered with
   `CoRegisterClassObject(CLSCTX_LOCAL_SERVER)`, so WT must already be up). The co-located
   `wtcli.exe` in the package install dir connects fine without needing the AppExecutionAlias.
-- **FRE**: completion is the `agentFreCompleted` flag in the shared `state.json`;
-  `Invoke-FrePass` sets it instantly.
 - **Settings**: the AI keys (`acpAgent`, `autoFixEnabled`, `agentPanePosition`,
   `aiIntegration.coordinator.enabled`, …) are *top-level* properties whose names contain
   dots. `Set-WtSetting` patches them and waits for the on-disk write.
 - **UI selectors**: prefer XAML `AutomationProperties.AutomationId` (confirmed present:
-  `AgentToggleButton`, `SessionToggleButton`, `NewTabButton`, `NextButton`, `SaveButton`).
+  `AgentToggleButton`, `SessionToggleButton`, `NewTabButton`, `SaveButton`).
   `winapp ui` also accepts generated slugs and plain text.
 - **Agent pane** is a XAML `AgentPaneContent` area — **NOT** a wtcli/protocol pane (it does
   not appear in `list-panes` and has no protocol session_id). Detect it by the UI element
@@ -1282,7 +1253,7 @@ test/e2e/
               Paths.ps1         Resolve-ItApp, CLSID probe, runnable-wta
     Public/   Harness.ps1       Start-Terminal / Stop-Terminal / Reset-TerminalState
               Wt.ps1            panes/tabs/input/capture/events (wtcli)
-              Settings.ps1 Fre.ps1  settings.json / state.json
+              Settings.ps1 State.ps1  settings.json / state.json
               Ui.ps1            winapp ui wrappers
               Agent.ps1 Autofix.ps1 Sessions.ps1
               Observe.ps1       logs / event stream / context bundle

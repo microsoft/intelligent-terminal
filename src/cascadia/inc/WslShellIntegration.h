@@ -185,7 +185,7 @@ namespace Microsoft::Terminal::ShellIntegration::Wsl
 
         // If the launch token is a BARE `wsl(.exe)` / `bash(.exe)` (no path,
         // unquoted), qualify it to the OS copy under `<WindowsDir>\System32`.
-        // Our identity probe runs automatically (settings reconcile / FRE), so
+        // Our identity probe runs automatically (settings reconciliation), so
         // a bare token passed to `CreateProcessW(nullptr, …)` — whose search
         // order includes the CURRENT DIRECTORY — could otherwise auto-run a
         // planted same-named binary. Mirrors WslDistroGenerator's GH#11096
@@ -503,7 +503,7 @@ namespace Microsoft::Terminal::ShellIntegration::Wsl
         // cold-start cost at most once per process per successful probe.
         // Only successful probes are cached: a failed probe (distro stopped,
         // transient WSL startup race, unreadable identity) is NOT memoized,
-        // so a fresh Install/Uninstall call from the user (Settings UI / FRE
+        // so a fresh Install/Uninstall call from the user (Settings UI
         // retry) re-probes from scratch.
         // Mutex protects only the cache MAP read/write — the probe itself
         // runs unlocked (double-checked locking below). Two concurrent

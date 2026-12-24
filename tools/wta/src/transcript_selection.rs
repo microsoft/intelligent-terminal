@@ -1093,7 +1093,6 @@ pub(crate) struct ReadingSource {
     pub(crate) message: Option<usize>,
     pub(crate) promoted_message: Option<usize>,
     pub(crate) active: bool,
-    pub(crate) welcome: bool,
 }
 
 impl Document {
@@ -1177,7 +1176,7 @@ impl Document {
     pub(crate) fn reading_source(&self, row: usize) -> Option<(ReadingSource, usize)> {
         let (block, row) = self.row(row)?;
         let source = *self.origins.get(block)?;
-        (!source.welcome).then_some((source, row))
+        Some((source, row))
     }
 
     pub(crate) fn height(&self) -> usize {

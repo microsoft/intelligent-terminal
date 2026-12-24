@@ -612,7 +612,7 @@ received assistant text with `tui-markdown`, including partial replies after
 cancellation or an agent error and replies loaded from saved history. User
 prompts, thoughts, and tool output retain their existing presentation.
 
-**Markdown formatting** is on by default in first-run setup and Settings >
+**Markdown formatting** is on by default in Settings >
 Agents. Both use the global `renderAgentMarkdown` preference. Changes apply
 without restarting the terminal, helper, master, or agent session. A selected
 reply keeps its current display until the selection is cleared; completion

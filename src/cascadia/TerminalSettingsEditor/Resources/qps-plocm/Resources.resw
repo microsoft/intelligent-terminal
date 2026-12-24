@@ -2847,19 +2847,19 @@ Alt+Shift+/ enter a prompt; Alt+Shift+B launch without an initial prompt.</value
   </data><data name="AIAgents_DelegateGroupHeader.Text" xml:space="preserve"><value>Command palette</value><comment>Section header for the command palette agent settings group.</comment></data><data name="Nav_AIAgents.Content" xml:space="preserve"><value>Agents</value><comment>Header for the "Agents" menu item. This navigates to a page that lets you configure AI agent integration settings.</comment></data><data name="AIAgents_PanePosition.HelpText" xml:space="preserve"><value>Where your agent lives</value><comment>Supplementary description for the pane position setting.</comment></data>
   <data name="AIAgents_PanePosition_Bottom" xml:space="preserve">
     <value>Bottom</value>
-    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on). Translation should match the existing FreOverlay_PanePositionBottom string used in the first-run experience.</comment>
+    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on).</comment>
   </data>
   <data name="AIAgents_PanePosition_Right" xml:space="preserve">
     <value>Right</value>
-    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on). Translation should match the existing FreOverlay_PanePositionRight string used in the first-run experience.</comment>
+    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on).</comment>
   </data>
   <data name="AIAgents_PanePosition_Top" xml:space="preserve">
     <value>Top</value>
-    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on). Translation should match the existing FreOverlay_PanePositionTop string used in the first-run experience.</comment>
+    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on).</comment>
   </data>
   <data name="AIAgents_PanePosition_Left" xml:space="preserve">
     <value>Left</value>
-    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on). Translation should match the existing FreOverlay_PanePositionLeft string used in the first-run experience.</comment>
+    <comment>Value shown in the agent pane position dropdown (selects which side of the terminal the agent pane opens on).</comment>
   </data><data name="AIAgents_PanePosition.Header" xml:space="preserve"><value>Pane position</value><comment>Header for the setting that controls where the agent pane appears relative to the active pane.</comment></data>  <data name="AIAgents_SessionManagement.Header" xml:space="preserve">
     <value>Sessions</value>
     <comment>Title for the setting that controls agent session tracking.</comment>
@@ -3029,7 +3029,7 @@ Alt+Shift+/ enter a prompt; Alt+Shift+B launch without an initial prompt.</value
   </data>
   <data name="Globals_TabLayoutVertical.Content" xml:space="preserve">
     <value>[!! Šîđêƀåŕ !!]</value>
-    <comment>An option to choose from for the &quot;tab layout&quot; setting. When selected, tabs run down the left side of the window in a resizable sidebar. Use the same translation as FreOverlay_TabModeSidebar in TerminalApp.</comment>
+    <comment>An option to choose from for the &quot;tab layout&quot; setting. When selected, tabs run down the left side of the window in a resizable sidebar.</comment>
   </data>
   <data name="Globals_TabLayout.Header" xml:space="preserve">
     <value>[!! Ťåƀ Môđê !!]</value>
@@ -3045,11 +3045,11 @@ Alt+Shift+/ enter a prompt; Alt+Shift+B launch without an initial prompt.</value
   </data>
   <data name="AIAgents_RenderAgentMarkdown.Header" xml:space="preserve">
     <value>[!! &#x202E;Markdown formatting&#x202C; !!]</value>
-    <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle, shared by Settings and first-run setup. Markdown is a markup format name.</comment>
+    <comment>{Locked="Markdown"} Title of the AI agent reply-formatting toggle. Markdown is a markup format name.</comment>
   </data>
   <data name="AIAgents_RenderAgentMarkdown.HelpText" xml:space="preserve">
     <value>[!! &#x202E;Format agent replies after streaming stops, including replies in saved history.&#x202C; !!]</value>
-    <comment>Description of the reply-formatting toggle, shared by Settings and first-run setup. Only AI agent replies are formatted; live text stays literal. Stopped replies include completed, canceled, or failed responses. History means saved conversations, not shell command history.</comment>
+    <comment>Description of the reply-formatting toggle. Only AI agent replies are formatted; live text stays literal. Stopped replies include completed, canceled, or failed responses. History means saved conversations, not shell command history.</comment>
   </data>
   <data name="AIAgents_AcpPreparing.Text" xml:space="preserve">
     <value>[!! ‮Preparing and checking the ‪ACP‬ connection...‬ !!]</value>
@@ -3070,14 +3070,6 @@ Alt+Shift+/ enter a prompt; Alt+Shift+B launch without an initial prompt.</value
   <data name="AIAgents_RetryAcpPreparation.Content" xml:space="preserve">
     <value>[!! &#x202E;Try again&#x202C; !!]</value>
     <comment>Button in AI Agents Settings that explicitly retries ACP setup after a failure without changing the selected agent. {Locked="ACP"}</comment>
-  </data>
-  <data name="AgentProfilesIntroductionTitle.Text" xml:space="preserve">
-    <value>‮Åģëñŧ ƥŕöƒïŀëš åđđëđ åüŧöḿåŧïçåŀŀÿ‬ !!! !!!</value>
-    <comment>Title of a one-time guide next to Profiles in Settings. Profiles are terminal launch configurations, not user accounts.</comment>
-  </data>
-  <data name="AgentProfilesIntroductionDescription.Text" xml:space="preserve">
-    <value>Terminal‮ åüŧöḿåŧïçåŀŀÿ åđđš ÿöüŕ ïñšŧåŀŀëđ åģëñŧ ÇĿÏš åš ƥŕöƒïŀëš. Öƥëñ öñë ƒŕöḿ ŧħë ñëŵ ŧåƀ ḿëñü ŧö ģëŧ šŧåŕŧëđ.‬ !!! !!! !!! !!! !!!</value>
-    <comment>Explains automatically generated profiles for installed AI command-line tools. The new tab menu is the dropdown beside the new tab button. {Locked="Terminal"}</comment>
   </data>
   <data name="AIAgents_ComplianceInfo.Message" xml:space="preserve">
     <value>‮Ŧħë çħöïçë öƒ åģëñŧ åñđ ḿöđëŀ ïš ëñŧïŕëŀÿ ÿöüŕš. Ÿöü åŕë ŕëšƥöñšïƀŀë ƒöŕ ṽåŀïđåŧïñģ ŧħåŧ ÿöüŕ çħöïçë ïš åƥƥŕöƥŕïåŧë ƒöŕ üšë ïñ ÿöüŕ ŕëģïöñ.‬ !!! !!! !!! !!! !!!</value>

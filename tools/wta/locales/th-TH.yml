@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "การลงชื่อเข้าใช้ไ�
 # ── Chat view (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "กำลังคิด…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "ยินดีต้อนรับสู่ เทอร์มินัลอัจฉริยะ!"
 chat.welcome_disclaimer: "เทอร์มินัลอัจฉริยะ ใช้ AI."
 chat.plan_header: "แผน:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -141,9 +140,6 @@ agents.status.idle: "ว่าง"
 agents.status.completed: "เสร็จสมบูรณ์"
 # Status badge for a session in use outside Intelligent Terminal's live registrations; detailed activity is not shown.
 agents.status.in_use: "ถูกใช้งานอยู่"
-
-# ── Layout welcome hint (src/ui/layout.rs) ──────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. แสดง/ซ่อนแผงเอเจนต์ • Ctrl+Shift+/ แสดง/ซ่อนเซสชันเอเจนต์)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

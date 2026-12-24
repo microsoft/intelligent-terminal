@@ -485,7 +485,7 @@ function Invoke-TelemetryStartupCase {
         $script:app = $null
     }
     @(Get-WtProcessesForApp -App $script:target -IncludePackageExecutables) | Should -HaveCount 0
-    $script:app = Start-Terminal -Package Dev -Backup $false -CleanSettings $false -PassFre $true -Settings $Settings
+    $script:app = Start-Terminal -Package Dev -Backup $false -CleanSettings $false -Settings $Settings
     Save-TelemetryOwnedProcesses -App $script:app
     $script:startupCases[$Name] = [int]$script:app.Pid
     Start-Sleep -Seconds 2

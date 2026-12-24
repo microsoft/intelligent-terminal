@@ -57,7 +57,6 @@ auth.failure_wait_timeout: "Вхід не завершився вчасно. С�
 # ── Перегляд чату (src/ui/chat.rs) ──────────────────────────────────────────────
 chat.activity_thinking: "Думаю…"
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
-chat.welcome_title: "Ласкаво просимо до Інтелектуальний Термінал!"
 chat.welcome_disclaimer: "Інтелектуальний Термінал використовує AI."
 chat.plan_header: "План:"
 chat.plan_marker_completed: "[x]"  # {Locked}
@@ -152,7 +151,6 @@ agents.status.completed: "Завершено"
 agents.status.in_use: "Використовується"
 
 # ── Підказка привітання макету (src/ui/layout.rs) ──────────────────────────────────────
-layout.welcome_hint: "  (Ctrl+Shift+. — показати/сховати панель агента • Ctrl+Shift+/ — показати/сховати сеанс агента)"  # {Locked="Ctrl+Shift+.","Ctrl+Shift+/"}
 
 # ── Prompt queue (agent pane) ───────────────────────────────────────────────
 # Pending input has not been sent to the AI agent.

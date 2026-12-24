@@ -123,8 +123,8 @@ Describe 'Feature: sidebar metadata belongs to its window' -Tag @('Feature', 'Si
             $LASTEXITCODE | Should -Be 0
 
             $profile = '{' + [guid]::NewGuid() + '}'
-            $script:app = Start-Terminal -Package Dev -PassFre $true -State @{
-                sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
+            $script:app = Start-Terminal -Package Dev -State @{
+                sidebarLayoutMigrationCompleted = $true
             } -Settings @{
                 language = 'en-US'; tabLayout = 'vertical'; defaultProfile = $profile; startupActions = ''
                 firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'
@@ -223,8 +223,8 @@ Describe 'Feature: sidebar metadata belongs to its window' -Tag @('Feature', 'Si
             -c "core.hooksPath=$script:repository" commit --allow-empty --quiet -m 'Create metadata fixture'
         $LASTEXITCODE | Should -Be 0
         $profile = '{' + [guid]::NewGuid() + '}'
-        $script:app = Start-Terminal -Package Dev -PassFre $true -State @{
-            sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
+        $script:app = Start-Terminal -Package Dev -State @{
+            sidebarLayoutMigrationCompleted = $true
         } -Settings @{
             language = 'en-US'; tabLayout = 'vertical'; defaultProfile = $profile; startupActions = ''
             firstWindowPreference = 'defaultProfile'; windowingBehavior = 'useNew'
@@ -283,8 +283,8 @@ Describe 'Feature: sidebar metadata belongs to its window' -Tag @('Feature', 'Si
         New-Item -ItemType Directory -Path (Join-Path $directory 'child') -Force | Out-Null
         $profile = '{' + [guid]::NewGuid() + '}'
         try {
-            $script:app = Start-Terminal -Package Dev -PassFre $true -State @{
-                sidebarLayoutMigrationCompleted = $true; sidebarIntroductionShown = $true
+            $script:app = Start-Terminal -Package Dev -State @{
+                sidebarLayoutMigrationCompleted = $true
             } -Settings @{
                 language = 'en-US'; tabLayout = 'vertical'; defaultProfile = $profile; startupActions = ''
                 actions = @(@{
