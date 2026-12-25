@@ -25,10 +25,9 @@ namespace winrt::TerminalApp::implementation
         bool ShowElevationShield() const noexcept { return _showElevationShield; }
         void ShowElevationShield(bool value);
 
-        // PROTOTYPE — flipping this at Initialize hides the MUX TabView and
-        // shows the local:TabStrip (see investigation-vertical-tabs.md).
-        // WINRT_OBSERVABLE_PROPERTY above leaves the access modifier at
-        // private, so the explicit public: is load-bearing.
+        // Keep the WinRT getter slot without constructing a second sidebar.
+        TerminalApp::TabStrip TabStrip() const noexcept { return nullptr; }
+
         bool IsVerticalLayout() const noexcept { return _isVerticalLayout; }
         void IsVerticalLayout(bool value);
 
@@ -54,7 +53,6 @@ namespace winrt::TerminalApp::implementation
         winrt::Windows::UI::Xaml::Controls::TextBlock _verticalRailToggleLabel{ nullptr };
         winrt::Windows::UI::Xaml::Controls::TextBlock _verticalRailToggleShortcut{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::SplitButton _verticalNewTabButton{ nullptr };
-        void _applyLayoutVisibility();
         void _ensureVerticalChrome();
         void _updateVerticalRailToggleState();
         void _attachChromeToVertical();

@@ -10,11 +10,10 @@ namespace TerminalApp
         TabRowControl();
         Microsoft.UI.Xaml.Controls.TabView TabView { get; };
 
-        // Spec A: when IsVerticalLayout is true, TabStrip is the live strip
-        // and the MUX TabView is hidden. Toggled once at
-        // TerminalPage::Initialize based on the tabLayout global setting;
-        // no live switching for v1.
+        // Retained for ABI compatibility. Returns null: TerminalPage hosts
+        // the vertical TabStrip in the client area, not in the titlebar.
         TabStrip TabStrip { get; };
+
         Boolean IsVerticalLayout;
 
         Boolean ShowElevationShield;
