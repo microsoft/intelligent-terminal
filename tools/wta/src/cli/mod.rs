@@ -184,6 +184,7 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
                 allowed_agent_ids,
                 no_session_management,
                 settings_path,
+                startup_settings_path,
             } => {
                 let _ = tokio::task::spawn_blocking(move || {
                     crate::agent_hooks_installer::marketplace_lifecycle::run(
@@ -193,6 +194,7 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
                         &allowed_agent_ids,
                         no_session_management,
                         settings_path.as_deref(),
+                        startup_settings_path.as_deref(),
                     );
                 })
                 .await;

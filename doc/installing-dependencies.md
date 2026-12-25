@@ -614,16 +614,19 @@ If Session management is off, turn it on to retry automatic reconciliation.
 
 #### Closing or removing Intelligent Terminal
 
-With **Session management** enabled, the official and normal Dev packages
-start a silent background command at startup and on normal exit. When the last
-Terminal process exits, the command tries to remove its enabled Copilot,
-Claude and Codex hooks and their `wt-local` marketplaces. If several Terminal
+The official and normal Dev packages start a silent background command at
+startup and on normal exit. When the last Terminal process exits with
+**Session management** enabled, the command tries to remove its enabled
+Copilot, Claude and Codex hooks and their `wt-local` marketplaces. If several Terminal
 processes are closing at once, the background command can retry within its
 existing time limit. It skips disabled plugins, unknown sources and
 marketplaces used by other plugins. Terminal records removals separately for
 each agent and profile so the next startup using that profile can restore them
 without changing your other agent settings. Neither startup nor exit waits for
-the command.
+the command. Startup rechecks saved settings before restoring removed hooks or
+installing new ones. With **Session management** off, startup can still update
+the source path of an existing Terminal-owned marketplace without restoring
+or enabling hooks.
 
 Before uninstalling, close Terminal normally. Windows can prevent cleanup
 from starting or finishing if you remove a running package. A crash or forced

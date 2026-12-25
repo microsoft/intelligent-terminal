@@ -28,6 +28,7 @@ namespace winrt::TerminalApp::implementation
                       const std::wstring& wtaPath,
                       const std::wstring_view allowedAgentIds,
                       const bool sessionManagement,
+                      const std::wstring_view settingsPath,
                       const decltype(&CreateProcessW) createProcess = CreateProcessW) noexcept
         {
             // A confirmed WM_ENDSESSION can be followed by normal message-loop
@@ -45,7 +46,9 @@ namespace winrt::TerminalApp::implementation
                 _shutdown = true;
             }
 
-            if (_Launch(startup ? L"startup" : L"shutdown", wtaPath, allowedAgentIds, sessionManagement, {}, createProcess) && startup)
+            if (_Launch(startup ? L"startup" : L"shutdown", wtaPath, allowedAgentIds, sessionManagement,
+                        startup ? settingsPath : std::wstring_view{}, false, createProcess) &&
+                startup)
             {
                 _detached = true;
             }
@@ -58,7 +61,7 @@ namespace winrt::TerminalApp::implementation
         {
             if (!_shutdown)
             {
-                _Launch(L"startup", wtaPath, allowedAgentIds, true, settingsPath, createProcess);
+                _Launch(L"startup", wtaPath, allowedAgentIds, true, settingsPath, true, createProcess);
             }
         }
 
@@ -68,6 +71,7 @@ namespace winrt::TerminalApp::implementation
                             const std::wstring_view allowedAgentIds,
                             const bool sessionManagement,
                             const std::wstring_view settingsPath,
+                            const bool reconcileSessions,
                             const decltype(&CreateProcessW) createProcess) noexcept
         try
         {
@@ -86,7 +90,9 @@ namespace winrt::TerminalApp::implementation
             }
             if (!settingsPath.empty())
             {
-                commandline.append(L" --settings-path \"").append(settingsPath).append(L"\"");
+                commandline.append(reconcileSessions ? L" --settings-path \"" : L" --startup-settings-path \"")
+                    .append(settingsPath)
+                    .append(L"\"");
             }
 
             // Startup precedes the master's PATH refresh. Keep inherited profile

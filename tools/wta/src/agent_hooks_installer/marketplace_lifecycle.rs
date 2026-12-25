@@ -82,6 +82,19 @@ async fn acquire_for_lifecycle<T>(
     None
 }
 
+async fn acquire_initial_locks<T>(
+    action: HookLifecycleAction,
+    started: Instant,
+    try_acquire: impl FnMut() -> Option<T>,
+    sessions_enabled: impl FnOnce() -> bool,
+) -> Option<(T, Instant, bool)> {
+    let (locks, deadline) = acquire_for_lifecycle(action, started, try_acquire).await?;
+    // The startup snapshot may predate a settings commit while we waited.
+    let startup_sessions_off =
+        matches!(action, HookLifecycleAction::Startup) && !sessions_enabled();
+    Some((locks, deadline, startup_sessions_off))
+}
+
 async fn wait_for_last_exit<T>(
     started: Instant,
     mut locks: T,
@@ -238,9 +251,18 @@ pub(crate) fn run(
     allowed: &[String],
     sessions_off: bool,
     settings_path: Option<&Path>,
+    startup_settings_path: Option<&Path>,
 ) {
     crate::protocol::acp::process::configure_child_error_reporting();
-    if let Err(error) = run_inner(action, pid, start, allowed, sessions_off, settings_path) {
+    if let Err(error) = run_inner(
+        action,
+        pid,
+        start,
+        allowed,
+        sessions_off,
+        settings_path,
+        startup_settings_path,
+    ) {
         tracing::debug!(target: "agent_hooks", reason = ?error.kind(), "hook lifecycle skipped or incomplete");
     }
 }
@@ -252,14 +274,20 @@ fn run_inner(
     allowed: &[String],
     sessions_off: bool,
     settings_path: Option<&Path>,
+    startup_settings_path: Option<&Path>,
 ) -> io::Result<()> {
     let started = Instant::now();
     let shutting_down = matches!(action, HookLifecycleAction::Shutdown);
-    if settings_path.is_some_and(|path| shutting_down || sessions_off || !path.is_absolute()) {
+    if settings_path.is_some_and(|path| shutting_down || sessions_off || !path.is_absolute())
+        || startup_settings_path.is_some_and(|path| shutting_down || !path.is_absolute())
+    {
         return Err(invalid());
     }
-    let active =
-        || settings_path.is_none_or(super::restore_process::reconciliation_sessions_enabled);
+    let enabling_sessions = settings_path.is_some();
+    let sessions_enabled =
+        || startup_sessions_enabled(sessions_off, startup_settings_path.or(settings_path));
+    let active = || !enabling_sessions || sessions_enabled();
+    let normal_startup_enabled = || enabling_sessions || sessions_enabled();
     // A cross-session file lease protects the ledger. Take the normal WTA
     // mutation lock as well before touching any provider.
     let state_path = state_path().ok_or_else(invalid)?;
@@ -272,9 +300,12 @@ fn run_inner(
         let lease = try_lease(&state_path).ok()?;
         Some((guard, lease))
     };
-    let Some((locks, deadline)) =
-        runtime.block_on(acquire_for_lifecycle(action, started, try_acquire))
-    else {
+    let Some((locks, deadline, startup_sessions_off)) = runtime.block_on(acquire_initial_locks(
+        action,
+        started,
+        try_acquire,
+        normal_startup_enabled,
+    )) else {
         return Ok(());
     };
     let mut state = load(&state_path)?;
@@ -314,7 +345,7 @@ fn run_inner(
                 .map(|kind| (kind, Work::Change(Change::Cleanup)))
                 .collect()
         } else {
-            startup_work(sessions_off, settings_path.is_some(), |kind| {
+            startup_work(startup_sessions_off, enabling_sessions, |kind| {
                 has_pending_for_active_profile(&state, kind)
             })
         };
@@ -322,9 +353,13 @@ fn run_inner(
             work,
             deadline,
             active,
+            normal_startup_enabled,
             |kind| is_allowed(kind, allowed),
             async |kind, work| {
-                let permitted = || active() && is_allowed(kind, allowed);
+                let permitted = || {
+                    is_allowed(kind, allowed)
+                        && (!(enabling_sessions || work.requires_sessions()) || sessions_enabled())
+                };
                 match work {
                     Work::Change(change) => {
                         change_provider(&state_path, &mut state, &identity, kind, change, permitted)
@@ -349,11 +384,22 @@ fn run_inner(
     Ok(())
 }
 
+fn startup_sessions_enabled(sessions_off: bool, settings_path: Option<&Path>) -> bool {
+    !sessions_off
+        && settings_path.is_none_or(super::restore_process::reconciliation_sessions_enabled)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Work {
     Change(Change),
     Repair,
     Setup,
+}
+
+impl Work {
+    fn requires_sessions(self) -> bool {
+        matches!(self, Self::Change(Change::Restore) | Self::Setup)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -409,6 +455,7 @@ async fn run_work(
     work: Vec<(CliKind, Work)>,
     deadline: Instant,
     active: impl Fn() -> bool,
+    normal_startup_enabled: impl Fn() -> bool,
     allowed: impl Fn(CliKind) -> bool,
     mut perform: impl std::ops::AsyncFnMut(CliKind, Work) -> io::Result<()>,
 ) {
@@ -416,6 +463,14 @@ async fn run_work(
         if Instant::now() >= deadline || !active() {
             break;
         }
+        let work = if work.requires_sessions() && !normal_startup_enabled() {
+            match work {
+                Work::Change(Change::Restore) => Work::Change(Change::RepairReceipt),
+                _ => continue,
+            }
+        } else {
+            work
+        };
         match timeout_at(deadline, perform(kind, work)).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
@@ -1676,6 +1731,126 @@ mod tests {
         );
     }
 
+    async fn assert_held_lock_startup(
+        committed_on: bool,
+        before_dispatch: Option<bool>,
+        expected: &[(CliKind, Work)],
+    ) {
+        use std::cell::Cell;
+
+        let settings_path = std::env::current_exe().unwrap().with_file_name(format!(
+            "wta-startup-settings-{}.json",
+            uuid::Uuid::new_v4()
+        ));
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = fs::remove_file(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(settings_path.clone());
+        let commit = |enabled| {
+            fs::write(
+                &settings_path,
+                format!(r#"{{"agentSessionManagementEnabled":{enabled}}}"#),
+            )
+            .unwrap();
+        };
+        commit(true);
+        let lock = tokio::sync::Mutex::new(());
+        let held = lock.try_lock().unwrap();
+        let waited = Cell::new(false);
+        let settings_reads = Cell::new(0);
+        let sessions_enabled = || {
+            assert!(lock.try_lock().is_err());
+            settings_reads.set(settings_reads.get() + 1);
+            startup_sessions_enabled(false, Some(&settings_path))
+        };
+        let (acquired, ()) = tokio::join!(
+            biased;
+            acquire_initial_locks(
+                HookLifecycleAction::Startup,
+                Instant::now(),
+                || {
+                    let guard = lock.try_lock().ok();
+                    waited.set(waited.get() || guard.is_none());
+                    guard
+                },
+                sessions_enabled,
+            ),
+            async {
+                assert!(waited.get(), "startup must already be waiting for the lock");
+                assert_eq!(settings_reads.get(), 0, "no settings read before acquisition");
+                commit(committed_on);
+                drop(held);
+            },
+        );
+        let (_locks, deadline, sessions_off) = acquired.unwrap();
+        assert_eq!(settings_reads.get(), 1);
+        assert_eq!(sessions_off, !committed_on);
+        if let Some(enabled) = before_dispatch {
+            commit(enabled);
+        }
+        let mut dispatched = Vec::new();
+        run_work(
+            startup_work(sessions_off, false, |kind| kind == CliKind::Codex),
+            deadline,
+            || true,
+            sessions_enabled,
+            |_| true,
+            async |kind, work| {
+                dispatched.push((kind, work));
+                Ok(())
+            },
+        )
+        .await;
+        assert_eq!(dispatched, expected);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn held_lock_startup_committed_off_only_dispatches_source_repairs() {
+        assert_held_lock_startup(
+            false,
+            None,
+            &[
+                (CliKind::Codex, Work::Change(Change::RepairReceipt)),
+                (CliKind::Copilot, Work::Repair),
+                (CliKind::Claude, Work::Repair),
+            ],
+        )
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn held_lock_startup_committed_on_dispatches_restore_and_setup() {
+        assert_held_lock_startup(
+            true,
+            None,
+            &[
+                (CliKind::Codex, Work::Change(Change::Restore)),
+                (CliKind::Copilot, Work::Repair),
+                (CliKind::Claude, Work::Repair),
+                (CliKind::Copilot, Work::Setup),
+                (CliKind::Claude, Work::Setup),
+            ],
+        )
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn held_lock_startup_rechecks_sessions_before_dispatch() {
+        assert_held_lock_startup(
+            true,
+            Some(false),
+            &[
+                (CliKind::Codex, Work::Change(Change::RepairReceipt)),
+                (CliKind::Copilot, Work::Repair),
+                (CliKind::Claude, Work::Repair),
+            ],
+        )
+        .await;
+    }
+
     #[tokio::test]
     async fn receipt_source_repair_moves_deleted_catalog_without_touching_plugins_or_receipt() {
         use serde_json::json;
@@ -1784,6 +1959,7 @@ mod tests {
         run_work(
             startup_work(false, false, |kind| kind == CliKind::Codex),
             deadline,
+            || true,
             || true,
             |kind| kind != CliKind::Copilot,
             async |kind, work| {
@@ -2179,6 +2355,7 @@ enabled = false
                         allowed_agent_ids,
                         no_session_management,
                         settings_path,
+                        startup_settings_path,
                     },
             }) = cli.command
             else {
@@ -2189,26 +2366,40 @@ enabled = false
                 ("startup", HookLifecycleAction::Startup)
                     | ("shutdown", HookLifecycleAction::Shutdown)
             ));
-            (allowed_agent_ids, no_session_management, settings_path)
+            (
+                allowed_agent_ids,
+                no_session_management,
+                settings_path,
+                startup_settings_path,
+            )
         };
         assert!(host_allows(CliKind::Copilot, &parse("startup", &[]).0));
-        let (none, sessions_off, settings_path) = parse(
+        let (none, sessions_off, settings_path, startup_settings_path) = parse(
             "shutdown",
             &["--allowed-agent-ids=", "--no-session-management"],
         );
         assert!(sessions_off);
         assert!(settings_path.is_none());
+        assert!(startup_settings_path.is_none());
         assert!(!host_allows(CliKind::Copilot, &none));
         let path = r"C:\Test Package\settings.json";
-        let (some, sessions_off, settings_path) = parse(
+        let (some, sessions_off, settings_path, startup_settings_path) = parse(
             "startup",
             &["--allowed-agent-ids=copilot,codex", "--settings-path", path],
         );
         assert!(!sessions_off);
         assert_eq!(settings_path.as_deref(), Some(Path::new(path)));
+        assert!(startup_settings_path.is_none());
         assert!(host_allows(CliKind::Copilot, &some));
         assert!(host_allows(CliKind::Codex, &some));
         assert!(!host_allows(CliKind::Claude, &some));
+        let (_, sessions_off, settings_path, startup_settings_path) = parse(
+            "startup",
+            &["--no-session-management", "--startup-settings-path", path],
+        );
+        assert!(sessions_off);
+        assert!(settings_path.is_none());
+        assert_eq!(startup_settings_path.as_deref(), Some(Path::new(path)));
     }
 
     #[test]

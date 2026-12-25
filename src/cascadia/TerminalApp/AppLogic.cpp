@@ -195,10 +195,12 @@ namespace winrt::TerminalApp::implementation
     {
         if (const auto wtaPath = _HookLifecycleWorkerPath(); !wtaPath.empty())
         {
+            const auto settingsPath = startup ? CascadiaSettings::SettingsPath() : winrt::hstring{};
             SharedWta::Instance().HookLifecycle.Dispatch(startup,
                                                         wtaPath,
                                                         ::Microsoft::Terminal::Settings::Model::AgentRegistry::AllowedAcpAgentIds(),
-                                                        _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled());
+                                                        _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled(),
+                                                        settingsPath.c_str());
         }
     }
     CATCH_LOG()
