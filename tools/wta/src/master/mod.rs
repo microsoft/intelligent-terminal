@@ -5109,30 +5109,12 @@ pub async fn run_master_mode(config: MasterConfig, pipe_name: String) -> Result<
         // managers never delay ACP startup. Missing hooks are installed and
         // stale hooks are upgraded; failures remain isolated to session status.
         tokio::task::spawn_blocking(|| {
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                crate::agent_hooks_installer::reconcile_agent_hooks(
-                    crate::agent_hooks_installer::CliScope::All,
-                )
-            }));
+            let result = std::panic::catch_unwind(crate::agent_hooks_installer::startup::reconcile);
             match result {
-                Ok(outcome) if !outcome.succeeded() => {
-                    for failure in outcome.spawn_failures {
-                        tracing::warn!(
-                            target: "agent_hooks",
-                            cli = failure.cli,
-                            reason = %failure.reason,
-                            "hook reconciliation command failed",
-                        );
-                    }
-                    for cli in outcome.missing {
-                        tracing::warn!(
-                            target: "agent_hooks",
-                            cli,
-                            "hooks remain incomplete or stale after reconciliation",
-                        );
-                    }
+                Ok(Err(reason)) => {
+                    tracing::warn!(target: "agent_hooks", %reason, "startup hook reconciliation unavailable");
                 }
-                Ok(_) => {}
+                Ok(Ok(())) => {}
                 Err(panic) => {
                     let msg = panic
                         .downcast_ref::<&'static str>()
