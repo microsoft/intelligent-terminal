@@ -409,7 +409,7 @@ async fn refresh_claude(
     .await
 }
 
-async fn refresh_claude_with(
+pub(super) async fn refresh_claude_with(
     profile: &Path,
     destination: &Path,
     prior: &Path,

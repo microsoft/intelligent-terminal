@@ -309,7 +309,10 @@ fn run_inner(
     };
     runtime.block_on(async {
         let work = if shutting_down {
-            KINDS.into_iter().map(|kind| (kind, Work::Change)).collect()
+            KINDS
+                .into_iter()
+                .map(|kind| (kind, Work::Change(Change::Cleanup)))
+                .collect()
         } else {
             startup_work(sessions_off, settings_path.is_some(), |kind| {
                 has_pending_for_active_profile(&state, kind)
@@ -323,18 +326,13 @@ fn run_inner(
             async |kind, work| {
                 let permitted = || active() && is_allowed(kind, allowed);
                 match work {
-                    Work::Change => {
-                        change_provider(
-                            &state_path,
-                            &mut state,
-                            &identity,
-                            kind,
-                            shutting_down,
-                            permitted,
-                        )
-                        .await
+                    Work::Change(change) => {
+                        change_provider(&state_path, &mut state, &identity, kind, change, permitted)
+                            .await
                     }
-                    Work::Repair => repair_existing_source(kind, permitted).await.map(|_| ()),
+                    Work::Repair => repair_existing_source(kind, |_| permitted())
+                        .await
+                        .map(|_| ()),
                     Work::Setup => {
                         super::reconcile_detached_provider_locked(
                             kind,
@@ -353,9 +351,16 @@ fn run_inner(
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Work {
-    Change,
+    Change(Change),
     Repair,
     Setup,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Change {
+    Cleanup,
+    Restore,
+    RepairReceipt,
 }
 
 fn startup_work(
@@ -373,10 +378,17 @@ fn startup_work(
         .copied()
         .partition(|kind| KINDS.contains(kind) && has_receipt(*kind));
     let mut work = Vec::new();
-    if !sessions_off {
-        // Give receipts the first opportunity to use the shared deadline.
-        work.extend(receipts.into_iter().map(|kind| (kind, Work::Change)));
-    }
+    // Give receipts the first opportunity to use the shared deadline.
+    let change = if sessions_off {
+        Change::RepairReceipt
+    } else {
+        Change::Restore
+    };
+    work.extend(
+        receipts
+            .into_iter()
+            .map(|kind| (kind, Work::Change(change))),
+    );
     if !enabling_sessions {
         // Normal startup must service existing sources even with Sessions off:
         // the master's nonblocking repair may have lost the mutation lock.
@@ -414,11 +426,14 @@ async fn run_work(
     }
 }
 
-async fn repair_existing_source(kind: CliKind, active: impl Fn() -> bool) -> io::Result<bool> {
+async fn repair_existing_source(
+    kind: CliKind,
+    allowed: impl Fn(&Path) -> bool,
+) -> io::Result<bool> {
     match kind {
-        CliKind::Copilot => copilot_servicing::repair_locked(|_| active()).await,
+        CliKind::Copilot => copilot_servicing::repair_locked(allowed).await,
         CliKind::Claude | CliKind::Codex => {
-            provider_marketplaces::refresh_locked(kind, |_| active()).await
+            provider_marketplaces::refresh_locked(kind, allowed).await
         }
         _ => Err(invalid()),
     }
@@ -866,9 +881,10 @@ async fn change_provider(
     state: &mut State,
     owner: &Owner,
     kind: CliKind,
-    shutdown: bool,
+    change: Change,
     restore_allowed: impl Fn() -> bool,
 ) -> io::Result<()> {
+    let shutdown = change == Change::Cleanup;
     if !shutdown && !restore_allowed() {
         return Ok(());
     }
@@ -913,32 +929,21 @@ async fn change_provider(
     }
     if !shutdown {
         if let Some(receipt) = state.pending.get(key) {
-            let (registered, observed) = provider.registration(false)?;
-            if pending_registered_source_needs_refresh(
-                kind,
+            repair_receipted_source(
+                &provider,
                 receipt,
-                registered.as_deref(),
-                &observed,
-                &source,
-            ) && verified_package_transition(kind, &source, &receipt.source)
-            {
-                let receipt_allows = |old: &Path| {
+                || {
                     restore_allowed()
-                        && paths_equivalent(old, &receipt.source)
                         && active_profile(kind)
                             .is_some_and(|profile| paths_equivalent(&profile, &provider.profile))
-                        && provider
-                            .registration(false)
-                            .is_ok_and(|(_, seen)| seen == observed)
-                };
-                match kind {
-                    CliKind::Copilot => copilot_servicing::repair_locked(receipt_allows).await?,
-                    CliKind::Claude | CliKind::Codex => {
-                        provider_marketplaces::refresh_locked(kind, receipt_allows).await?
-                    }
-                    _ => return Err(invalid()),
-                };
-            }
+                },
+                || verified_package_transition(kind, &source, &receipt.source),
+                async |allowed| repair_existing_source(kind, allowed).await,
+            )
+            .await?;
+        }
+        if change == Change::RepairReceipt {
+            return Ok(());
         }
     }
     let staging = || package_stage(&owner.family, kind);
@@ -1138,6 +1143,34 @@ async fn change_provider(
     }
     state.pending.remove(key);
     save(path, state)
+}
+
+async fn repair_receipted_source(
+    provider: &Provider,
+    receipt: &Receipt,
+    permitted: impl Fn() -> bool,
+    verified_transition: impl FnOnce() -> bool,
+    repair: impl AsyncFnOnce(&dyn Fn(&Path) -> bool) -> io::Result<bool>,
+) -> io::Result<bool> {
+    let (registered, observed) = provider.registration(false)?;
+    if !pending_registered_source_needs_refresh(
+        provider.kind,
+        receipt,
+        registered.as_deref(),
+        &observed,
+        &provider.source,
+    ) || !verified_transition()
+    {
+        return Ok(false);
+    }
+    repair(&|old| {
+        permitted()
+            && paths_equivalent(old, &receipt.source)
+            && provider
+                .registration(false)
+                .is_ok_and(|(_, seen)| seen == observed)
+    })
+    .await
 }
 
 fn pending_registered_source_needs_refresh(
@@ -1621,12 +1654,12 @@ mod tests {
     }
 
     #[test]
-    fn normal_startup_prioritizes_receipts_only_when_sessions_are_on() {
+    fn normal_startup_repairs_receipt_sources_without_restoring_when_sessions_are_off() {
         let has_receipt = |kind| kind == CliKind::Codex;
         assert_eq!(
             startup_work(false, false, has_receipt),
             [
-                (CliKind::Codex, Work::Change),
+                (CliKind::Codex, Work::Change(Change::Restore)),
                 (CliKind::Copilot, Work::Repair),
                 (CliKind::Claude, Work::Repair),
                 (CliKind::Copilot, Work::Setup),
@@ -1636,10 +1669,112 @@ mod tests {
         assert_eq!(
             startup_work(true, false, has_receipt),
             [
+                (CliKind::Codex, Work::Change(Change::RepairReceipt)),
                 (CliKind::Copilot, Work::Repair),
                 (CliKind::Claude, Work::Repair),
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn receipt_source_repair_moves_deleted_catalog_without_touching_plugins_or_receipt() {
+        use serde_json::json;
+        use std::cell::Cell;
+
+        let root = std::env::current_exe()
+            .unwrap()
+            .with_file_name(format!("wta-receipt-repair-{}", uuid::Uuid::new_v4()));
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(root.clone());
+        let provider = Provider {
+            kind: CliKind::Claude,
+            exe: PathBuf::new(),
+            profile: root.join("profile"),
+            source: root.join(r"WindowsApps\B\wt-agent-hooks\claude"),
+            fixture_env: None,
+        };
+        let old = root.join(r"WindowsApps\A\wt-agent-hooks\claude");
+        let registry_path = provider.profile.join(r"plugins\known_marketplaces.json");
+        let settings_path = provider.profile.join("settings.json");
+        let installed_path = provider.profile.join(r"plugins\installed_plugins.json");
+        fs::create_dir_all(registry_path.parent().unwrap()).unwrap();
+        let read_json =
+            |path: &Path| serde_json::from_slice::<Value>(&fs::read(path).unwrap()).unwrap();
+        let write_json = |path: &Path, value: &Value| fs::write(path, value.to_string()).unwrap();
+        let registry = |source: &Path| json!({(MARKETPLACE_NAME): {"source": {"source":"directory", "path":source}}});
+        let settings = |source: &Path| json!({"extraKnownMarketplaces": registry(source), "enabledPlugins": {"other@sibling":true}});
+        let installed = json!({"version":2,"plugins":{"other@sibling":[{"version":"1.0.0"}]}});
+        write_json(&installed_path, &installed);
+
+        for matches in [false, true] {
+            write_json(&settings_path, &settings(&old));
+            write_json(&registry_path, &registry(&old));
+            let receipt = Receipt {
+                profile: provider.profile.clone(),
+                source: if matches {
+                    old.clone()
+                } else {
+                    root.join("unrelated")
+                },
+                after: Some(Snapshot {
+                    registered: true,
+                    ..Snapshot::default()
+                }),
+                plugin_removal_pending: false,
+                unregister_pending: true,
+            };
+            let receipt_before = serde_json::to_vec(&receipt).unwrap();
+            let writes = Cell::new(0);
+            let repaired = repair_receipted_source(
+                &provider,
+                &receipt,
+                || true,
+                || true,
+                async |allowed| {
+                    assert!(matches, "a mismatched receipt must not reach the provider");
+                    provider_marketplaces::refresh_claude_with(
+                        &provider.profile,
+                        &provider.source,
+                        &old,
+                        || allowed(&old),
+                        || allowed(&old),
+                        async |args| match args {
+                            ["plugin", "marketplace", "list", "--json"] => {
+                                let source = read_json(&registry_path)[MARKETPLACE_NAME]["source"]
+                                    ["path"]
+                                    .clone();
+                                Ok(serde_json::to_vec(&json!([{"name":MARKETPLACE_NAME,
+                                    "source":"directory", "path":source, "installLocation":source}]))
+                                .unwrap())
+                            }
+                            ["plugin", "marketplace", "add", target, "--scope", "user"] => {
+                                assert_eq!(Path::new(target), provider.source);
+                                writes.set(writes.get() + 1);
+                                write_json(&settings_path, &settings(Path::new(target)));
+                                write_json(&registry_path, &registry(Path::new(target)));
+                                Ok(Vec::new())
+                            }
+                            _ => panic!("unexpected Claude command: {args:?}"),
+                        },
+                    )
+                    .await
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(repaired, matches);
+            assert_eq!(writes.get(), u32::from(matches));
+            let expected = if matches { &provider.source } else { &old };
+            assert_eq!(read_json(&settings_path), settings(expected));
+            assert_eq!(read_json(&registry_path), registry(expected));
+            assert_eq!(read_json(&installed_path), installed);
+            assert_eq!(serde_json::to_vec(&receipt).unwrap(), receipt_before);
+        }
     }
 
     #[tokio::test(start_paused = true)]
@@ -1653,7 +1788,7 @@ mod tests {
             |kind| kind != CliKind::Copilot,
             async |kind, work| {
                 attempted.push((kind, work));
-                if work == Work::Change {
+                if work == Work::Change(Change::Restore) {
                     tokio::time::sleep(BUDGET / 2).await;
                     return Err(invalid());
                 }
@@ -1664,7 +1799,7 @@ mod tests {
         assert_eq!(
             attempted,
             [
-                (CliKind::Codex, Work::Change),
+                (CliKind::Codex, Work::Change(Change::Restore)),
                 (CliKind::Claude, Work::Repair)
             ]
         );
@@ -2083,8 +2218,8 @@ enabled = false
         assert_eq!(
             &order[..2],
             &[
-                (CliKind::Copilot, Work::Change),
-                (CliKind::Codex, Work::Change),
+                (CliKind::Copilot, Work::Change(Change::Restore)),
+                (CliKind::Codex, Work::Change(Change::Restore)),
             ]
         );
         for &kind in CliKind::ALL {
