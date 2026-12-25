@@ -210,8 +210,8 @@ fn preserves_legacy_opt_out(settings: &Path, observed: &Value) -> bool {
     let Some(profile) = settings.parent() else {
         return false;
     };
-    // Repointing can make a cached, config.json-only opt-out become a live
-    // plugin with a default enabled state. Leave that profile unchanged.
+    // An explicitly enabled, readable live install outranks a copied record.
+    // Otherwise repointing could turn a copy-only opt-out into an enabled hook.
     !super::protect_hook_setting(&profile.join("config.json"), |config| {
         config["installedPlugins"].as_array().is_some_and(|rows| {
             rows.iter().any(|row| {
@@ -221,7 +221,9 @@ fn preserves_legacy_opt_out(settings: &Path, observed: &Value) -> bool {
                         .get("enabled")
                         .is_some_and(|value| value.as_bool() != Some(true))
             })
-        })
+        }) && !(observed["enabledPlugins"][&plugin_id].as_bool() == Some(true)
+            && super::copilot_live_registration(super::copilot_marketplace_from_settings(observed))
+                .is_some())
     })
 }
 

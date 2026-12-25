@@ -6,28 +6,36 @@ use super::*;
 
 #[tokio::test]
 async fn copied_opt_out_without_live_enablement_never_starts_provider() {
-    let fixture =
-        Fixture(std::env::temp_dir().join(format!("wta-copilot-legacy-{}", uuid::Uuid::new_v4())));
+    let fixture = Fixture(
+        std::env::current_exe()
+            .unwrap()
+            .with_file_name(format!("wta-copilot-legacy-{}", uuid::Uuid::new_v4())),
+    );
     fs::create_dir_all(&fixture.0).unwrap();
     let settings = fixture.0.join("settings.json");
     let prior = fixture.0.join("deleted-a");
     let replacement = fixture.0.join("b");
-    let raw = json!({"extraKnownMarketplaces":{"wt-local":{"source":{"source":"directory","path":prior}}}});
-    fs::write(&settings, format!("// Copilot settings\n{raw}")).unwrap();
     fs::write(fixture.0.join("config.json"), json!({"installedPlugins":[{"name":PLUGIN_NAME,"marketplace":MARKETPLACE_NAME,"enabled":false}]}).to_string()).unwrap();
-    let old = read_user_map(&settings).unwrap();
-    assert!(!repair_with_provider(
-        Command::new(fixture.0.join("must-not-start.exe")),
-        &settings,
-        &replacement,
-        &old,
-        |_| true,
-        || true
-    )
-    .await
-    .unwrap());
-    assert_eq!(read_copilot_settings(&settings).unwrap(), Some(raw));
-    assert_eq!(read_value(&settings), None);
+    for enabled in [None, Some(true)] {
+        let mut raw = json!({"extraKnownMarketplaces":{"wt-local":{"source":{"source":"directory","path":prior}}}});
+        if let Some(enabled) = enabled {
+            raw["enabledPlugins"] = json!({"wt-agent-hooks@wt-local": enabled});
+        }
+        fs::write(&settings, format!("// Copilot settings\n{raw}")).unwrap();
+        let old = read_user_map(&settings).unwrap();
+        assert!(!repair_with_provider(
+            Command::new(fixture.0.join("must-not-start.exe")),
+            &settings,
+            &replacement,
+            &old,
+            |_| true,
+            || true
+        )
+        .await
+        .unwrap());
+        assert_eq!(read_copilot_settings(&settings).unwrap(), Some(raw));
+        assert_eq!(read_value(&settings), None);
+    }
 }
 use std::{fs, path::PathBuf, process::Stdio, time::Duration};
 use tokio::process::Command;
@@ -172,7 +180,17 @@ async fn check_provider(case: &str, enabled: bool) {
     fs::create_dir(&fixture.0).unwrap();
     let settings = fixture.0.join("settings.json");
     let requests = fixture.0.join("requests.jsonl");
-    let old = fixture.0.join("deleted");
+    let copied = matches!(case, "copied-opt-out" | "copied-unowned");
+    let old = if copied {
+        fixture.catalog("old", MARKETPLACE_NAME)
+    } else {
+        fixture.0.join("deleted")
+    };
+    let config = fixture.0.join("config.json");
+    let copied_record = json!({"installedPlugins":[{"name":PLUGIN_NAME,"marketplace":MARKETPLACE_NAME,"enabled":false}]});
+    if copied {
+        fs::write(&config, copied_record.to_string()).unwrap();
+    }
     let new = fixture.0.join("current");
     let mut expected = json!({
         "extraKnownMarketplaces": {
@@ -203,12 +221,13 @@ async fn check_provider(case: &str, enabled: bool) {
         &settings,
         &new,
         &before,
-        |path| path == old,
+        |path| case != "copied-unowned" && path == old,
         || true,
     )
     .await
     .unwrap();
-    assert_eq!(repaired, case == "apply", "{case}, enabled={enabled}");
+    let should_repair = matches!(case, "apply" | "copied-opt-out");
+    assert_eq!(repaired, should_repair, "{case}, enabled={enabled}");
 
     let calls: Vec<Value> = fs::read_to_string(requests)
         .unwrap()
@@ -219,7 +238,7 @@ async fn check_provider(case: &str, enabled: bool) {
     if case != "profile" {
         methods.extend(["managedSettings.resolve", "user.settings.get"]);
     }
-    if matches!(case, "apply" | "stale") {
+    if should_repair || case == "stale" {
         methods.push("user.settings.update");
         let mut updated = before["wt-local"].clone();
         updated["source"]["path"] = json!(new);
@@ -231,7 +250,7 @@ async fn check_provider(case: &str, enabled: bool) {
                 "ifFieldsMatch":{"wt-local":before["wt-local"]}
             })
         );
-        if case == "apply" {
+        if should_repair {
             methods.extend(["plugins.marketplaces.browse", "plugins.list"]);
             expected["extraKnownMarketplaces"]["wt-local"] = updated;
         }
@@ -244,6 +263,9 @@ async fn check_provider(case: &str, enabled: bool) {
         methods
     );
     assert_eq!(read_value(&settings), Some(expected));
+    if copied {
+        assert_eq!(read_value(&config), Some(copied_record));
+    }
 }
 
 #[tokio::test]
@@ -251,6 +273,14 @@ async fn provider_updates_only_the_owned_entry_and_preserves_enablement() {
     for enabled in [true, false] {
         check_provider("apply", enabled).await;
     }
+}
+
+#[tokio::test]
+async fn provider_repairs_owned_live_registration_without_touching_copied_opt_out() {
+    for enabled in [true, false] {
+        check_provider("copied-opt-out", enabled).await;
+    }
+    check_provider("copied-unowned", true).await;
 }
 
 #[tokio::test]

@@ -128,10 +128,12 @@ struct Receipt {
     unregister_pending: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 struct Snapshot {
     preference: Option<bool>,
     registered: bool,
+    #[serde(default)]
+    copilot_copied_opt_out: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -493,22 +495,47 @@ impl Provider {
         {
             return Err(invalid());
         }
-        let (source, preference) = self.registration()?;
+        let (source, snapshot) = self.registration()?;
         if source
             .as_deref()
             .is_some_and(|source| !paths_equivalent(source, &self.source))
         {
             return Err(invalid());
         }
-        Ok(Snapshot {
-            preference,
-            registered: source.is_some(),
-        })
+        Ok(snapshot)
+    }
+
+    fn copilot_copied_opt_out(&self) -> io::Result<bool> {
+        if self.kind != CliKind::Copilot {
+            return Ok(false);
+        }
+        Ok(
+            read_copilot_settings(&self.profile.join("config.json"))?.is_some_and(|config| {
+                config["installedPlugins"].as_array().is_some_and(|rows| {
+                    rows.iter().any(|row| {
+                        row["name"] == PLUGIN_NAME
+                            && row["marketplace"] == MARKETPLACE_NAME
+                            && row["enabled"] != true
+                    })
+                })
+            }),
+        )
+    }
+
+    fn can_begin_cleanup(&self, before: &Snapshot, installed: Installed) -> bool {
+        before.registered
+            && before.preference == Some(true)
+            && installed == Installed::Enabled
+            && (!before.copilot_copied_opt_out
+                || super::copilot_live_registration(super::copilot_marketplace_info_in(
+                    &self.profile,
+                ))
+                .is_some_and(|(dir, _)| paths_equivalent(&dir, &self.source)))
     }
 
     /// Settings-only readback for validating a stale registration before
     /// source repair. In particular it never reads the old catalog's files.
-    fn registration(&self) -> io::Result<(Option<PathBuf>, Option<bool>)> {
+    fn registration(&self) -> io::Result<(Option<PathBuf>, Snapshot)> {
         let settings_path = self.profile.join("settings.json");
         let (source, preference) = if self.kind == CliKind::Codex {
             let raw = read_bounded(&self.profile.join("config.toml"))?.unwrap_or_default();
@@ -569,22 +596,14 @@ impl Provider {
                 .get(PLUGIN)
                 .map(|v| v.as_bool().ok_or_else(invalid))
                 .transpose()?;
-            if self.kind == CliKind::Copilot {
-                if let Some(config) = read_copilot_settings(&self.profile.join("config.json"))? {
-                    if config["installedPlugins"].as_array().is_some_and(|rows| {
-                        rows.iter().any(|row| {
-                            row["name"] == PLUGIN_NAME
-                                && row["marketplace"] == MARKETPLACE_NAME
-                                && row["enabled"] != true
-                        })
-                    }) {
-                        return Err(invalid());
-                    }
-                }
-            }
             (source, flag)
         };
-        Ok((source, preference))
+        let snapshot = Snapshot {
+            preference,
+            registered: source.is_some(),
+            copilot_copied_opt_out: self.copilot_copied_opt_out()?,
+        };
+        Ok((source, snapshot))
     }
 
     async fn plugin(&self) -> io::Result<Installed> {
@@ -713,7 +732,7 @@ impl Provider {
         self.call(args).await?;
         let after = self.snapshot()?;
         self.assert_source(&after).await?;
-        if !after.registered && after.preference == before.preference {
+        if !after.registered && after.has_same_preferences(before) {
             Ok(after)
         } else {
             Err(invalid())
@@ -730,12 +749,34 @@ impl Provider {
         self.call(args).await?;
         let after = self.snapshot()?;
         self.assert_source(&after).await?;
-        if after.registered && after.preference == before.preference {
+        if after.registered && after.has_same_preferences(before) {
             Ok(after)
         } else {
             Err(invalid())
         }
     }
+}
+
+impl Snapshot {
+    fn has_same_preferences(&self, other: &Self) -> bool {
+        self.preference == other.preference
+            && self.copilot_copied_opt_out == other.copilot_copied_opt_out
+    }
+}
+
+fn confirms_plugin_removal(
+    kind: CliKind,
+    before: &Snapshot,
+    after: &Snapshot,
+    installed: Installed,
+) -> bool {
+    // The native uninstall may change the live preference, not the copied one.
+    after.registered
+        && after.copilot_copied_opt_out == before.copilot_copied_opt_out
+        && match kind {
+            CliKind::Copilot => after.preference == Some(false) && installed == Installed::Disabled,
+            _ => after.preference.is_none() && installed == Installed::Missing,
+        }
 }
 
 async fn change_provider(
@@ -786,12 +827,12 @@ async fn change_provider(
     }
     if !shutdown {
         if let Some(receipt) = state.pending.get(key) {
-            let (registered, preference) = provider.registration()?;
+            let (registered, observed) = provider.registration()?;
             if pending_registered_source_needs_refresh(
                 kind,
                 receipt,
                 registered.as_deref(),
-                preference,
+                &observed,
                 &source,
             ) && verified_package_transition(kind, &source, &receipt.source)
             {
@@ -801,7 +842,7 @@ async fn change_provider(
                             .is_some_and(|profile| paths_equivalent(&profile, &provider.profile))
                         && provider
                             .registration()
-                            .is_ok_and(|(_, seen)| seen == preference)
+                            .is_ok_and(|(_, seen)| seen == observed)
                 };
                 match kind {
                     CliKind::Copilot => copilot_servicing::repair_locked(receipt_allows).await?,
@@ -830,8 +871,7 @@ async fn change_provider(
     let installed = provider.plugin().await?;
     if shutdown {
         if state.pending.contains_key(key)
-            || installed != Installed::Enabled
-            || before.preference != Some(true)
+            || !provider.can_begin_cleanup(&before, installed)
             || other_host_exists(owner)
             || provider.snapshot()? != before
         {
@@ -863,12 +903,9 @@ async fn change_provider(
         };
         provider.call(args).await?;
         let after = provider.snapshot()?;
-        let expected = if kind == CliKind::Copilot {
-            provider.plugin().await? == Installed::Disabled && after.preference == Some(false)
-        } else {
-            provider.plugin().await? == Installed::Missing && after.preference.is_none()
-        };
-        if !expected || !after.registered || provider.snapshot()? != after {
+        if !confirms_plugin_removal(kind, &before, &after, provider.plugin().await?)
+            || provider.snapshot()? != after
+        {
             return Err(invalid());
         }
         let receipt = state.pending.get_mut(key).ok_or_else(invalid)?;
@@ -922,6 +959,7 @@ async fn change_provider(
                 && same_source
                 && before.registered
                 && before.preference == Some(true)
+                && !before.copilot_copied_opt_out
                 && installed == Installed::Missing)
         {
             return Ok(());
@@ -1019,7 +1057,7 @@ fn pending_registered_source_needs_refresh(
     kind: CliKind,
     receipt: &Receipt,
     observed_source: Option<&Path>,
-    preference: Option<bool>,
+    observed: &Snapshot,
     current: &Path,
 ) -> bool {
     !paths_equivalent(&receipt.source, current)
@@ -1027,10 +1065,10 @@ fn pending_registered_source_needs_refresh(
         && receipt
             .after
             .as_ref()
-            .is_some_and(|after| after.registered && after.preference == preference)
+            .is_some_and(|after| after.registered && after.has_same_preferences(observed))
         && match kind {
-            CliKind::Copilot => preference == Some(false),
-            CliKind::Claude | CliKind::Codex => preference.is_none(),
+            CliKind::Copilot => observed.preference == Some(false),
+            CliKind::Claude | CliKind::Codex => observed.preference.is_none(),
             _ => false,
         }
 }
@@ -1143,7 +1181,7 @@ fn may_restore(
     // including across Dev/Store and version transitions. A present entry
     // can also resume when it now names the verified package catalog and
     // the receipt confirms that plugin cleanup left the old entry registered.
-    after.preference == observed.preference
+    after.has_same_preferences(observed)
         && (if observed.registered {
             after.registered && (same_source || verified_migration)
         } else {
@@ -1371,6 +1409,7 @@ mod tests {
         let removed = Snapshot {
             preference: None,
             registered: true,
+            ..Snapshot::default()
         };
         let receipt = Receipt {
             profile: "profile".into(),
@@ -1383,7 +1422,18 @@ mod tests {
             kind,
             &receipt,
             Some(&stage),
-            None,
+            &removed,
+            bundle
+        ));
+        let opted_out = Snapshot {
+            preference: Some(false),
+            ..removed.clone()
+        };
+        assert!(!pending_registered_source_needs_refresh(
+            kind,
+            &receipt,
+            Some(&stage),
+            &opted_out,
             bundle
         ));
         let migrated = official_claude_stage(kind, &receipt.source);
@@ -1396,10 +1446,7 @@ mod tests {
         ));
         assert!(!may_restore(
             &receipt,
-            &Snapshot {
-                preference: Some(false),
-                registered: true,
-            },
+            &opted_out,
             Installed::Missing,
             false,
             migrated
@@ -1409,7 +1456,7 @@ mod tests {
             kind,
             &receipt,
             Some(&custom),
-            None,
+            &removed,
             bundle
         ));
         assert!(!official_claude_stage(kind, &custom));
@@ -1548,6 +1595,7 @@ mod tests {
             after: Some(Snapshot {
                 preference: None,
                 registered: false,
+                ..Snapshot::default()
             }),
             plugin_removal_pending: false,
             unregister_pending: false,
@@ -1638,7 +1686,111 @@ mod tests {
         fs::write(root.join("config.json"), "// another banner\n{}").unwrap();
         let observed = provider.registration();
         fs::remove_dir_all(&root).unwrap();
-        assert_eq!(observed.unwrap(), (Some(provider.source), Some(true)));
+        assert_eq!(
+            observed.unwrap(),
+            (
+                Some(provider.source),
+                Snapshot {
+                    preference: Some(true),
+                    registered: true,
+                    ..Snapshot::default()
+                }
+            )
+        );
+    }
+
+    #[test]
+    fn copilot_stale_copied_opt_out_allows_only_verified_live_cleanup_and_receipt() {
+        let root = std::env::current_exe()
+            .unwrap()
+            .with_file_name(format!("wta-copilot-lifecycle-{}", uuid::Uuid::new_v4()));
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(root.clone());
+        let provider = Provider {
+            kind: CliKind::Copilot,
+            exe: PathBuf::new(),
+            profile: root.clone(),
+            source: root.join("catalog"),
+            fixture_env: None,
+        };
+        let copied = serde_json::json!({
+            "installedPlugins": [{"name": PLUGIN_NAME, "marketplace": MARKETPLACE_NAME, "enabled": false}]
+        });
+        let catalog = provider.source.join(r".github\plugin");
+        fs::create_dir_all(&catalog).unwrap();
+        fs::write(
+            catalog.join("marketplace.json"),
+            serde_json::json!({"name": MARKETPLACE_NAME, "plugins": [{"name": PLUGIN_NAME}]})
+                .to_string(),
+        )
+        .unwrap();
+        fs::write(root.join("config.json"), copied.to_string()).unwrap();
+        let settings_path = root.join("settings.json");
+        let mut settings = serde_json::json!({
+            "extraKnownMarketplaces": {(MARKETPLACE_NAME): {"source":{"source":"directory","path":provider.source}}},
+            "enabledPlugins": {(PLUGIN): true},
+        });
+        fs::write(&settings_path, settings.to_string()).unwrap();
+        let enabled = provider.snapshot().unwrap();
+        assert!(!provider.can_begin_cleanup(&enabled, Installed::Enabled));
+        let payload = provider.source.join(PLUGIN_NAME);
+        fs::create_dir(&payload).unwrap();
+        fs::write(payload.join("plugin.json"), r#"{"version":"1.0.0"}"#).unwrap();
+        assert!(provider.can_begin_cleanup(&enabled, Installed::Enabled));
+        assert!(!provider.can_begin_cleanup(&enabled, Installed::Disabled));
+        settings["enabledPlugins"][PLUGIN] = false.into();
+        fs::write(&settings_path, settings.to_string()).unwrap();
+        let disabled = provider.snapshot().unwrap();
+        assert!(!provider.can_begin_cleanup(&disabled, Installed::Enabled));
+        assert!(confirms_plugin_removal(
+            CliKind::Copilot,
+            &enabled,
+            &disabled,
+            Installed::Disabled
+        ));
+        assert!(!confirms_plugin_removal(
+            CliKind::Copilot,
+            &Snapshot {
+                copilot_copied_opt_out: false,
+                ..enabled.clone()
+            },
+            &disabled,
+            Installed::Disabled
+        ));
+        settings
+            .as_object_mut()
+            .unwrap()
+            .remove("extraKnownMarketplaces");
+        fs::write(&settings_path, settings.to_string()).unwrap();
+        let absent = provider.snapshot().unwrap();
+        assert!(!provider.can_begin_cleanup(&absent, Installed::Enabled));
+        let mut receipt = Receipt {
+            profile: provider.profile.clone(),
+            source: provider.source.clone(),
+            after: Some(absent.clone()),
+            plugin_removal_pending: false,
+            unregister_pending: false,
+        };
+        assert!(may_restore(
+            &receipt,
+            &absent,
+            Installed::Missing,
+            true,
+            false
+        ));
+        receipt.after.as_mut().unwrap().copilot_copied_opt_out = false;
+        assert!(!may_restore(
+            &receipt,
+            &absent,
+            Installed::Missing,
+            true,
+            false
+        ));
     }
 
     fn owner(pid: u32, start: u64) -> Owner {
@@ -1815,6 +1967,7 @@ mod tests {
         let missing = Snapshot {
             preference: None,
             registered: false,
+            ..Snapshot::default()
         };
         assert!(!may_restore(
             &state.pending["claude"],
@@ -1873,6 +2026,7 @@ mod tests {
         let disabled = Snapshot {
             preference: Some(false),
             registered: true,
+            ..Snapshot::default()
         };
         let mut receipt = Receipt {
             profile: "profile".into(),
@@ -1880,6 +2034,7 @@ mod tests {
             after: Some(Snapshot {
                 preference: Some(false),
                 registered: false,
+                ..Snapshot::default()
             }),
             plugin_removal_pending: false,
             unregister_pending: false,
@@ -1913,10 +2068,12 @@ mod tests {
         let absent = Snapshot {
             preference: None,
             registered: false,
+            ..Snapshot::default()
         };
         let removed = Snapshot {
             preference: None,
             registered: true,
+            ..Snapshot::default()
         };
         assert!(interrupted_plugin_removal_completed(
             CliKind::Claude,
@@ -1935,6 +2092,7 @@ mod tests {
         let opted_out = Snapshot {
             preference: Some(false),
             registered: true,
+            ..Snapshot::default()
         };
         assert!(!interrupted_plugin_removal_completed(
             CliKind::Copilot,
@@ -1968,6 +2126,7 @@ mod tests {
         let opted_out = Snapshot {
             preference: Some(false),
             registered: true,
+            ..Snapshot::default()
         };
         assert!(!may_restore(
             &receipt,
@@ -1979,6 +2138,7 @@ mod tests {
         receipt.after = Some(Snapshot {
             preference: None,
             registered: true,
+            ..Snapshot::default()
         });
         assert!(!may_restore(
             &receipt,
@@ -2137,19 +2297,25 @@ mod tests {
                 ..upgraded
             };
             assert!(upgraded.snapshot().is_err());
-            let (registered, preference) = upgraded.registration().unwrap();
-            let needs_refresh = |source, preference| {
+            let (registered, observed) = upgraded.registration().unwrap();
+            let needs_refresh = |source, observed| {
                 pending_registered_source_needs_refresh(
                     CliKind::Copilot,
                     &receipt,
                     source,
-                    preference,
+                    observed,
                     &upgraded.source,
                 )
             };
-            assert!(needs_refresh(registered.as_deref(), preference));
-            assert!(!needs_refresh(Some(&sibling), preference));
-            assert!(!needs_refresh(registered.as_deref(), None));
+            assert!(needs_refresh(registered.as_deref(), &observed));
+            assert!(!needs_refresh(Some(&sibling), &observed));
+            assert!(!needs_refresh(
+                registered.as_deref(),
+                &Snapshot {
+                    preference: None,
+                    ..observed.clone()
+                }
+            ));
             let settings = upgraded.profile.join("settings.json");
             let raw = super::super::copilot_package::read_value(&settings).unwrap();
             let initial = raw["extraKnownMarketplaces"].as_object().unwrap();
@@ -2182,7 +2348,8 @@ mod tests {
                 &receipt,
                 &Snapshot {
                     preference: None,
-                    registered: true
+                    registered: true,
+                    ..Snapshot::default()
                 },
                 installed,
                 false,

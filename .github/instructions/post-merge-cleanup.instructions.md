@@ -23,9 +23,9 @@ Before removal, record which enabled agent hooks and `wt-local` sources belong t
 
 After all targeted Dev/test packages are gone, restore affected hooks once, before deleting the checkout. Skip hook-neutral tests. Resolve `wta.exe` from the `InstallLocation` of the current user's `Microsoft.IntelligentTerminal_8wekyb3d8bbwe` package via `Get-AppxPackage`, never from `PATH` or the checkout.
 
-With official Sessions enabled, silently run `& $wta hooks install --cli <agent> --json` for each previously enabled, policy-allowed agent affected by removal. Capture the output and exit code. Never use `--force`, edit agent settings, enable disabled hooks or replace a custom or surviving package's registration.
+With official Sessions enabled, launch the registered official package using the same agent profiles as before removal. Let its background startup worker restore from its saved cleanup state. Do not substitute `hooks install`: a successful command can skip a disabled entry, including one left by normal exit cleanup. Never use `--force`, edit agent settings, enable disabled hooks or replace a custom or surviving package's registration.
 
-Check `& $wta hooks status --json` for the restored hooks and verify each affected marketplace points to the official bundle or its managed cache. A valid path inside the still-present checkout is not success. If a registration still depends on the checkout or restoration cannot be verified, keep the checkout and report the blocker.
+Wait for asynchronous recovery and use `& $wta hooks status --json` to verify that each affected, previously enabled hook is installed and enabled and that its marketplace points to the official bundle or its managed cache. A valid path inside the still-present checkout is not success. If a registration still depends on the checkout or restoration cannot be verified, keep the checkout and report the blocker.
 
 ## Remove the worktree and local branch
 
