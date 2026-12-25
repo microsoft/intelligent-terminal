@@ -424,14 +424,14 @@ namespace TerminalAppUnitTests
         start.HighPart = creation.dwHighDateTime;
         const auto identity = L" --owner-pid " + std::to_wstring(GetCurrentProcessId()) +
                               L" --owner-start " + std::to_wstring(start.QuadPart);
-        owner.HookLifecycle.Dispatch(true, path, L"copilot,codex", true, RecordHookWorker);
+        owner.HookLifecycle.Dispatch(true, path, L"copilot,codex", false, RecordHookWorker);
         owner.HookLifecycle.Dispatch(true, path, L"copilot,codex", true, RecordHookWorker);
         VERIFY_IS_FALSE(owner.EnsureStarted(path));
         owner._cachedWtaPath = path;
         VERIFY_IS_FALSE(owner.Restart());
         owner.SetEnabled(false);
         VERIFY_ARE_EQUAL(size_t{ 3 }, processCreationAttempts.size());
-        VERIFY_ARE_EQUAL(L"\"" + path + L"\" hooks lifecycle --action startup" + identity + L" --allowed-agent-ids=copilot,codex",
+        VERIFY_ARE_EQUAL(L"\"" + path + L"\" hooks lifecycle --action startup" + identity + L" --allowed-agent-ids=copilot,codex --no-session-management",
                          processCreationAttempts[0]);
         for (size_t i = 1; i < 3; ++i)
         {
@@ -439,16 +439,25 @@ namespace TerminalAppUnitTests
             VERIFY_IS_TRUE(processCreationAttempts[i].find(L"--detached-hook-lifecycle") != std::wstring::npos);
         }
 
+        // Unlike the one-time startup, turning Sessions on must start a worker
+        // even when a Sessions-off startup worker already ran.
+        const std::wstring settingsPath{ L"C:\\Test Package\\settings.json" };
+        owner.HookLifecycle.DispatchSessionsEnabled(path, L"copilot", settingsPath, RecordHookWorker);
+        VERIFY_ARE_EQUAL(size_t{ 4 }, processCreationAttempts.size());
+        VERIFY_ARE_EQUAL(L"\"" + path + L"\" hooks lifecycle --action startup" + identity + L" --allowed-agent-ids=copilot --settings-path \"" + settingsPath + L"\"",
+                         processCreationAttempts[3]);
+
         // Confirmed WM_ENDSESSION, then ordinary process teardown, with
         // a changed policy. Neither a late start nor a second exit may run.
         VERIFY_WIN32_BOOL_SUCCEEDED(SetEnvironmentVariableW(L"PATH", L"C:\\SessionOnly"));
         owner.HookLifecycle.Dispatch(false, path, L"", false, RecordHookWorker);
         owner.HookLifecycle.Dispatch(false, path, L"", false, RecordHookWorker);
         owner.HookLifecycle.Dispatch(true, path, L"", false, RecordHookWorker);
+        owner.HookLifecycle.DispatchSessionsEnabled(path, L"copilot", settingsPath, RecordHookWorker);
         owner.Shutdown();
-        VERIFY_ARE_EQUAL(size_t{ 4 }, processCreationAttempts.size());
+        VERIFY_ARE_EQUAL(size_t{ 5 }, processCreationAttempts.size());
         VERIFY_ARE_EQUAL(L"\"" + path + L"\" hooks lifecycle --action shutdown" + identity + L" --allowed-agent-ids= --no-session-management",
-                         processCreationAttempts[3]);
+                         processCreationAttempts[4]);
     }
 
     void SharedWtaTests::HookWorkerFailurePreservesMasterFallback()

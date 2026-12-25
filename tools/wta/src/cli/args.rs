@@ -656,6 +656,8 @@ pub(crate) enum HooksAction {
         allowed_agent_ids: Vec<String>,
         #[arg(long)]
         no_session_management: bool,
+        #[arg(long)]
+        settings_path: Option<std::path::PathBuf>,
     },
     #[command(hide = true)]
     RefreshMarketplaces,

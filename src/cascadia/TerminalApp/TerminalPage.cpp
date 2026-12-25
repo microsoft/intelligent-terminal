@@ -2743,6 +2743,10 @@ namespace winrt::TerminalApp::implementation
             {
                 co_return;
             }
+            if (AppLogic::DispatchSessionsEnabledHookLifecycle(settingsPath.c_str()))
+            {
+                co_return;
+            }
         }
 
         namespace Wta = ::Microsoft::Terminal::WtaProcess;

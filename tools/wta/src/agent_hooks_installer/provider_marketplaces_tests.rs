@@ -45,7 +45,9 @@ fn catalog(root: &Path, kind: CliKind, name: &str, version: &str) {
 }
 
 fn fixture() -> Fixture {
-    let root = std::env::temp_dir().join(format!("wta-marketplace-{}", uuid::Uuid::new_v4()));
+    let root = std::env::current_exe()
+        .unwrap()
+        .with_file_name(format!("wta-marketplace-{}", uuid::Uuid::new_v4()));
     for key in [
         "HOME",
         "USERPROFILE",
@@ -71,6 +73,259 @@ async fn invoke(endpoint: &Endpoint<'_>, args: &[&str]) -> Vec<u8> {
         .await
         .unwrap_or_else(|_| panic!("timed out: {args:?}"))
         .unwrap_or_else(|e| panic!("provider rejected {args:?}: {e}"))
+}
+
+fn mock_provider(fixture: &Fixture, script: &str, case: &str) -> PathBuf {
+    let command = fixture.0.join("provider.cmd");
+    fs::write(
+        &command,
+        "@echo off\r\n\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%~dp0provider.ps1\" %*\r\n",
+    )
+    .unwrap();
+    fs::write(
+        fixture.0.join("provider.ps1"),
+        format!(
+            "$ErrorActionPreference = 'Stop'\n$case = '{case}'\n\
+             [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)\n\
+             [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n\
+             function record($call) {{\n\
+                 [IO.File]::AppendAllText(\"$PSScriptRoot\\calls.jsonl\", \
+                    (($call | ConvertTo-Json -Depth 12 -Compress) + \"`n\"))\n\
+             }}\n{script}"
+        ),
+    )
+    .unwrap();
+    command
+}
+
+fn mock_calls(fixture: &Fixture) -> Vec<Value> {
+    fs::read_to_string(fixture.0.join("calls.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+const MOCK_CLAUDE: &str = r#"
+$settingsPath = "$env:CLAUDE_CONFIG_DIR\settings.json"
+$registryPath = "$env:CLAUDE_CONFIG_DIR\plugins\known_marketplaces.json"
+$registration = 'wt-local'
+$settings = [IO.File]::ReadAllText($settingsPath) | ConvertFrom-Json
+$registry = [IO.File]::ReadAllText($registryPath) | ConvertFrom-Json
+record @{args=$args}
+switch ($args[2]) {
+    'list' {
+        $source = $registry.$registration.source.path
+        $row = @{name=$registration; source='directory'; path=$source; installLocation=$source}
+        $rows = @($row)
+        if ($case -eq 'ambiguous') { $rows += $row }
+        [Console]::WriteLine((ConvertTo-Json -InputObject $rows -Compress))
+    }
+    'add' {
+        $settings.extraKnownMarketplaces.$registration.source.path = $args[3]
+        if ($case -eq 'readback') { $settings.enabledPlugins.'wt-agent-hooks@wt-local' = $true }
+        $registry.$registration.source.path = $args[3]
+        [IO.File]::WriteAllText($settingsPath, (ConvertTo-Json -InputObject $settings -Depth 10))
+        [IO.File]::WriteAllText($registryPath, (ConvertTo-Json -InputObject $registry -Depth 10))
+    }
+    default { throw "unexpected command: $args" }
+}
+"#;
+
+#[tokio::test]
+async fn mock_claude_repairs_only_an_unambiguous_unchanged_registration() {
+    let list = json!({"args":["plugin", "marketplace", "list", "--json"]});
+    for case in ["changed", "ambiguous", "readback", "apply"] {
+        let fixture = fixture();
+        let profile = fixture.0.join("profile");
+        let prior = fixture.0.join("old");
+        let target = fixture.0.join("new");
+        let sibling = fixture.0.join("sibling");
+        let settings_path = profile.join("settings.json");
+        let registry_path = profile.join(r"plugins\known_marketplaces.json");
+        let installed_path = profile.join(r"plugins\installed_plugins.json");
+        let mut registry = json!({
+            "wt-local":{"source":{"source":"directory","path":prior}},
+            "sibling":{"source":{"source":"directory","path":sibling}},
+        });
+        let mut expected = json!({
+            "extraKnownMarketplaces": registry,
+            "enabledPlugins":{"wt-agent-hooks@wt-local":false,"other@sibling":true},
+        });
+        let installed =
+            json!({"version":2,"plugins":{"wt-agent-hooks@wt-local":[{"version":"1.0.0"}]}});
+        write_json(&settings_path, expected.clone());
+        write_json(&registry_path, registry.clone());
+        write_json(&installed_path, installed.clone());
+        if case == "changed" {
+            expected["extraKnownMarketplaces"]["wt-local"]["source"]["path"] = json!(sibling);
+        }
+        let endpoint = Endpoint {
+            exe: &mock_provider(&fixture, MOCK_CLAUDE, case),
+            cwd: &fixture.0,
+            profile: &profile,
+            kind: CliKind::Claude,
+            fixture: Some(&fixture.0),
+        };
+        let result = tokio::time::timeout(
+            Duration::from_secs(30),
+            refresh_claude(
+                &endpoint,
+                &target,
+                &prior,
+                || {
+                    if case == "changed" {
+                        write_json(&settings_path, expected.clone());
+                    }
+                    true
+                },
+                || true,
+            ),
+        )
+        .await
+        .unwrap();
+        let mut calls = vec![list.clone()];
+        match case {
+            "changed" => assert!(!result.unwrap()),
+            "ambiguous" => assert!(result.is_err()),
+            _ => {
+                calls.push(
+                    json!({"args":["plugin", "marketplace", "add", target, "--scope", "user"]}),
+                );
+                calls.push(list.clone());
+                registry["wt-local"]["source"]["path"] = json!(target);
+                expected["extraKnownMarketplaces"]["wt-local"]["source"]["path"] = json!(target);
+                if case == "readback" {
+                    assert!(result.is_err());
+                    expected["enabledPlugins"]["wt-agent-hooks@wt-local"] = json!(true);
+                } else {
+                    assert!(result.unwrap());
+                }
+            }
+        }
+        assert_eq!(mock_calls(&fixture), calls, "{case}");
+        assert_eq!(read_value(&settings_path), Some(expected), "{case}");
+        assert_eq!(read_value(&registry_path), Some(registry), "{case}");
+        assert_eq!(read_value(&installed_path), Some(installed), "{case}");
+    }
+}
+
+const MOCK_CODEX: &str = r#"
+$configPath = "$env:CODEX_HOME\mock-config.json"
+$config = [IO.File]::ReadAllText($configPath) | ConvertFrom-Json
+if ($args[0] -eq 'plugin') {
+    record @{method='marketplace list'; args=$args}
+    [Console]::WriteLine("wt-local " + $config.marketplaces.'wt-local'.source)
+    exit
+}
+if (($args -join ' ') -ne 'app-server --listen stdio://') { throw "unexpected command: $args" }
+$version = 'fixture-v1'
+while ($line = [Console]::ReadLine()) {
+    $request = ConvertFrom-Json $line
+    record $request
+    if ($request.method -eq 'initialized') { continue }
+    if ($request.method -eq 'config/value/write' -and $request.params.expectedVersion -cne $version) {
+        [Console]::WriteLine((@{id=$request.id; error=@{code=-32000; message='stale version'}} | ConvertTo-Json -Compress))
+        continue
+    }
+    $result = switch ($request.method) {
+        'initialize' { @{codexHome=$env:CODEX_HOME} }
+        'config/read' {
+            $layer = @{name=@{type='user'; file="$env:CODEX_HOME\config.toml"}; version=$version; config=$config}
+            $layers = @($layer)
+            if ($case -eq 'ambiguous') { $layers += $layer }
+            @{layers=$layers}
+        }
+        'plugin/read' {
+            if ($case -eq 'stale') { $version = 'fixture-concurrent' }
+            @{plugin=@{name='wt-agent-hooks'}}
+        }
+        'config/value/write' {
+            $config.marketplaces.'wt-local'.source = $request.params.value
+            if ($case -eq 'readback') { $config.plugins.'wt-agent-hooks@wt-local'.enabled = $false }
+            [IO.File]::WriteAllText($configPath, (ConvertTo-Json -InputObject $config -Depth 10))
+            $version = 'fixture-v2'
+            @{status='ok'; filePath="$env:CODEX_HOME\config.toml"}
+        }
+        default { throw $request.method }
+    }
+    [Console]::WriteLine((@{id=$request.id; result=$result} | ConvertTo-Json -Depth 12 -Compress))
+}
+"#;
+
+#[tokio::test]
+async fn mock_codex_repairs_only_the_observed_user_config_version() {
+    for case in ["changed", "ambiguous", "stale", "readback", "apply"] {
+        let fixture = fixture();
+        let profile = fixture.0.join("profile");
+        let prior = fixture.0.join("old");
+        let target = fixture.0.join("new");
+        let config = profile.join("mock-config.json");
+        let mut expected = json!({
+            "marketplaces":{
+                "wt-local":{"source_type":"local","source":prior},
+                "sibling":{"source_type":"local","source":fixture.0.join("sibling")},
+            },
+            "plugins":{"wt-agent-hooks@wt-local":{"enabled":true},"other@sibling":{"enabled":false}},
+        });
+        write_json(&config, expected.clone());
+        let endpoint = Endpoint {
+            exe: &mock_provider(&fixture, MOCK_CODEX, case),
+            cwd: &fixture.0,
+            profile: &profile,
+            kind: CliKind::Codex,
+            fixture: Some(&fixture.0),
+        };
+        let result = tokio::time::timeout(
+            Duration::from_secs(30),
+            refresh_codex(&endpoint, &target, &prior, || case != "changed"),
+        )
+        .await
+        .unwrap();
+        let calls = mock_calls(&fixture);
+        let mut methods = vec!["initialize", "initialized", "config/read"];
+        if case != "ambiguous" {
+            methods.push("plugin/read");
+            assert_eq!(
+                calls[3]["params"],
+                json!({"marketplacePath":target.join(r".agents\plugins\marketplace.json"),
+                       "pluginName":PLUGIN_NAME})
+            );
+        }
+        match case {
+            "changed" | "ambiguous" => assert!(!result.unwrap()),
+            _ => {
+                methods.push("config/value/write");
+                assert_eq!(
+                    calls[4]["params"],
+                    json!({"keyPath":"marketplaces.wt-local.source","value":target,
+                           "mergeStrategy":"replace","expectedVersion":"fixture-v1"})
+                );
+                if case == "stale" {
+                    assert!(result.is_err());
+                } else {
+                    methods.extend(["config/read", "marketplace list"]);
+                    assert_eq!(calls[6]["args"], json!(["plugin", "marketplace", "list"]));
+                    expected["marketplaces"]["wt-local"]["source"] = json!(target);
+                    if case == "readback" {
+                        assert!(result.is_err());
+                        expected["plugins"]["wt-agent-hooks@wt-local"]["enabled"] = json!(false);
+                    } else {
+                        assert!(result.unwrap());
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            calls
+                .iter()
+                .map(|call| call["method"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            methods,
+            "{case}"
+        );
+        assert_eq!(read_value(&config), Some(expected), "{case}");
+    }
 }
 
 #[test]

@@ -237,9 +237,10 @@ pub(crate) fn run(
     start: u64,
     allowed: &[String],
     sessions_off: bool,
+    settings_path: Option<&Path>,
 ) {
     crate::protocol::acp::process::configure_child_error_reporting();
-    if let Err(error) = run_inner(action, pid, start, allowed, sessions_off) {
+    if let Err(error) = run_inner(action, pid, start, allowed, sessions_off, settings_path) {
         tracing::debug!(target: "agent_hooks", reason = ?error.kind(), "hook lifecycle skipped or incomplete");
     }
 }
@@ -250,8 +251,15 @@ fn run_inner(
     start: u64,
     allowed: &[String],
     sessions_off: bool,
+    settings_path: Option<&Path>,
 ) -> io::Result<()> {
     let started = Instant::now();
+    let shutting_down = matches!(action, HookLifecycleAction::Shutdown);
+    if settings_path.is_some_and(|path| shutting_down || sessions_off || !path.is_absolute()) {
+        return Err(invalid());
+    }
+    let active =
+        || settings_path.is_none_or(super::restore_process::reconciliation_sessions_enabled);
     // A cross-session file lease protects the ledger. Take the normal WTA
     // mutation lock as well before touching any provider.
     let state_path = state_path().ok_or_else(invalid)?;
@@ -272,8 +280,7 @@ fn run_inner(
     let mut state = load(&state_path)?;
     let worker = std::env::current_exe()?;
     let (identity, launched) = validate_owner(&state, &worker, pid, start)?;
-    let shutting_down = matches!(action, HookLifecycleAction::Shutdown);
-    if !accept_intent(&mut state, identity.clone(), launched, shutting_down) {
+    if !active() || !accept_intent(&mut state, identity.clone(), launched, shutting_down) {
         return Ok(());
     }
     save(&state_path, &state)?;
@@ -301,39 +308,45 @@ fn run_inner(
         (locks, deadline)
     };
     runtime.block_on(async {
-        if !shutting_down {
+        if !shutting_down && settings_path.is_none() {
             // The master's nonblocking repair can lose the mutex to us. Service
             // existing sources before setup, even when Sessions is disabled.
             repair_startup_sources_locked(
                 &state,
                 deadline,
                 |kind| is_allowed(kind, allowed),
-                async |kind| match kind {
-                    CliKind::Copilot => copilot_servicing::repair_locked(|_| true).await,
-                    CliKind::Claude | CliKind::Codex => {
-                        provider_marketplaces::refresh_locked(kind, |_| true).await
-                    }
-                    _ => Err(invalid()),
-                },
+                async |kind| repair_existing_source(kind, || true).await,
             )
             .await;
         }
         if sessions_off {
             return;
         }
-        for kind in KINDS.into_iter().filter(|kind| is_allowed(*kind, allowed)) {
-            if Instant::now() >= deadline {
+        let kinds = if settings_path.is_some() {
+            sessions_enable_order(|kind| has_pending_for_active_profile(&state, kind))
+        } else {
+            KINDS.to_vec()
+        };
+        for kind in kinds.into_iter().filter(|kind| is_allowed(*kind, allowed)) {
+            if Instant::now() >= deadline || !active() {
                 break;
             }
+            let permitted = || active() && is_allowed(kind, allowed);
             if !shutting_down && !has_pending_for_active_profile(&state, kind) {
-                super::reconcile_detached_provider_locked(kind, deadline.into_std(), || {
-                    is_allowed(kind, allowed)
-                });
+                if settings_path.is_some() && KINDS.contains(&kind) {
+                    match timeout_at(deadline, repair_existing_source(kind, permitted)).await {
+                        Ok(Ok(_)) => {}
+                        Ok(Err(error)) => tracing::debug!(target: "agent_hooks", cli = kind.name(), reason = ?error.kind(), "marketplace repair incomplete"),
+                        Err(_) => break,
+                    }
+                }
+                super::reconcile_detached_provider_locked(kind, deadline.into_std(), permitted);
                 continue;
             }
-            let result = timeout_at(deadline, change_provider(
-                &state_path, &mut state, &identity, kind, shutting_down,
-            )).await;
+            let result = timeout_at(
+                deadline,
+                change_provider(&state_path, &mut state, &identity, kind, shutting_down, permitted),
+            ).await;
             match result {
                 Ok(Ok(())) => {}
                 Ok(Err(error)) => tracing::debug!(target: "agent_hooks", cli = kind.name(), reason = ?error.kind(), "provider lifecycle not completed"),
@@ -342,6 +355,23 @@ fn run_inner(
         }
     });
     Ok(())
+}
+
+fn sessions_enable_order(has_receipt: impl Fn(CliKind) -> bool) -> Vec<CliKind> {
+    let mut kinds = CliKind::ALL.to_vec();
+    // An exhausted setup budget must not starve recovery of confirmed cleanup.
+    kinds.sort_by_key(|kind| !(KINDS.contains(kind) && has_receipt(*kind)));
+    kinds
+}
+
+async fn repair_existing_source(kind: CliKind, active: impl Fn() -> bool) -> io::Result<bool> {
+    match kind {
+        CliKind::Copilot => copilot_servicing::repair_locked(|_| active()).await,
+        CliKind::Claude | CliKind::Codex => {
+            provider_marketplaces::refresh_locked(kind, |_| active()).await
+        }
+        _ => Err(invalid()),
+    }
 }
 
 async fn repair_startup_sources_locked(
@@ -785,7 +815,11 @@ async fn change_provider(
     owner: &Owner,
     kind: CliKind,
     shutdown: bool,
+    restore_allowed: impl Fn() -> bool,
 ) -> io::Result<()> {
+    if !shutdown && !restore_allowed() {
+        return Ok(());
+    }
     let profile = active_profile(kind).ok_or_else(invalid)?;
     let key = &state.receipt_key(kind, &profile);
     if state
@@ -837,7 +871,8 @@ async fn change_provider(
             ) && verified_package_transition(kind, &source, &receipt.source)
             {
                 let receipt_allows = |old: &Path| {
-                    paths_equivalent(old, &receipt.source)
+                    restore_allowed()
+                        && paths_equivalent(old, &receipt.source)
                         && active_profile(kind)
                             .is_some_and(|profile| paths_equivalent(&profile, &provider.profile))
                         && provider
@@ -967,7 +1002,7 @@ async fn change_provider(
     } else {
         return Ok(());
     }
-    if !crate::cli::native_agent::hooks_allowed(kind.name()) || provider.snapshot()? != before {
+    if !restore_allowed() || provider.snapshot()? != before {
         return Ok(());
     }
     if kind == CliKind::Claude {
@@ -985,7 +1020,7 @@ async fn change_provider(
             provider.assert_source(&before).await?;
             if before.preference == Some(false)
                 || provider.plugin().await? != Installed::Missing
-                || !crate::cli::native_agent::hooks_allowed(kind.name())
+                || !restore_allowed()
                 || provider.snapshot()? != before
             {
                 return Ok(());
@@ -996,9 +1031,7 @@ async fn change_provider(
             receipt.plugin_removal_pending = false;
             receipt.unregister_pending = true;
             save(path, state)?;
-            if !crate::cli::native_agent::hooks_allowed(kind.name())
-                || !provider.snapshot().is_ok_and(|seen| seen == before)
-            {
+            if !restore_allowed() || !provider.snapshot().is_ok_and(|seen| seen == before) {
                 let receipt = state.pending.get_mut(key).ok_or_else(invalid)?;
                 receipt.unregister_pending = false;
                 return save(path, state);
@@ -1017,7 +1050,7 @@ async fn change_provider(
     let before_install = if before.registered {
         before
     } else {
-        if provider.snapshot()? != before {
+        if !restore_allowed() || provider.snapshot()? != before {
             return Ok(());
         }
         let registered = provider.register(&before).await?;
@@ -1029,9 +1062,7 @@ async fn change_provider(
         }
         registered
     };
-    if !crate::cli::native_agent::hooks_allowed(kind.name())
-        || provider.snapshot()? != before_install
-    {
+    if !restore_allowed() || provider.snapshot()? != before_install {
         return Ok(());
     }
     let installed = provider.plugin().await?;
@@ -1042,7 +1073,7 @@ async fn change_provider(
         CliKind::Codex => &["plugin", "add", PLUGIN],
         _ => return Err(invalid()),
     };
-    if provider.snapshot()? != before_install {
+    if !restore_allowed() || provider.snapshot()? != before_install {
         return Ok(());
     }
     provider.call(args).await?;
@@ -1917,6 +1948,7 @@ mod tests {
                         owner_start: 133000000000000000,
                         allowed_agent_ids,
                         no_session_management,
+                        settings_path,
                     },
             }) = cli.command
             else {
@@ -1927,20 +1959,38 @@ mod tests {
                 ("startup", HookLifecycleAction::Startup)
                     | ("shutdown", HookLifecycleAction::Shutdown)
             ));
-            (allowed_agent_ids, no_session_management)
+            (allowed_agent_ids, no_session_management, settings_path)
         };
         assert!(host_allows(CliKind::Copilot, &parse("startup", &[]).0));
-        let (none, sessions_off) = parse(
+        let (none, sessions_off, settings_path) = parse(
             "shutdown",
             &["--allowed-agent-ids=", "--no-session-management"],
         );
         assert!(sessions_off);
+        assert!(settings_path.is_none());
         assert!(!host_allows(CliKind::Copilot, &none));
-        let (some, sessions_off) = parse("startup", &["--allowed-agent-ids=copilot,codex"]);
+        let path = r"C:\Test Package\settings.json";
+        let (some, sessions_off, settings_path) = parse(
+            "startup",
+            &["--allowed-agent-ids=copilot,codex", "--settings-path", path],
+        );
         assert!(!sessions_off);
+        assert_eq!(settings_path.as_deref(), Some(Path::new(path)));
         assert!(host_allows(CliKind::Copilot, &some));
         assert!(host_allows(CliKind::Codex, &some));
         assert!(!host_allows(CliKind::Claude, &some));
+    }
+
+    #[test]
+    fn sessions_enable_prioritizes_receipts_without_dropping_ordinary_setup() {
+        let order = sessions_enable_order(|kind| matches!(kind, CliKind::Copilot | CliKind::Codex));
+        assert_eq!(&order[..2], &[CliKind::Copilot, CliKind::Codex]);
+        for kind in CliKind::ALL {
+            assert_eq!(
+                order.iter().filter(|candidate| *candidate == kind).count(),
+                1
+            );
+        }
     }
 
     #[test]

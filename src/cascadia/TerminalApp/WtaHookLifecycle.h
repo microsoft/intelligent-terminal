@@ -14,8 +14,8 @@
 
 namespace winrt::TerminalApp::implementation
 {
-    // Dispatch runs on the host thread, before the first master and at graceful
-    // process exit. Master recovery may read the startup result on another thread.
+    // Startup/shutdown dispatch runs on the host thread. Master recovery reads
+    // the startup result and live Sessions reconciliation dispatches in background.
     class WtaHookLifecycle
     {
     public:
@@ -29,7 +29,6 @@ namespace winrt::TerminalApp::implementation
                       const std::wstring_view allowedAgentIds,
                       const bool sessionManagement,
                       const decltype(&CreateProcessW) createProcess = CreateProcessW) noexcept
-        try
         {
             // A confirmed WM_ENDSESSION can be followed by normal message-loop
             // teardown. Never dispatch twice, or start after shutdown.
@@ -46,18 +45,48 @@ namespace winrt::TerminalApp::implementation
                 _shutdown = true;
             }
 
+            if (_Launch(startup ? L"startup" : L"shutdown", wtaPath, allowedAgentIds, sessionManagement, {}, createProcess) && startup)
+            {
+                _detached = true;
+            }
+        }
+
+        void DispatchSessionsEnabled(const std::wstring& wtaPath,
+                                    const std::wstring_view allowedAgentIds,
+                                    const std::wstring_view settingsPath,
+                                    const decltype(&CreateProcessW) createProcess = CreateProcessW) const noexcept
+        {
+            if (!_shutdown)
+            {
+                _Launch(L"startup", wtaPath, allowedAgentIds, true, settingsPath, createProcess);
+            }
+        }
+
+    private:
+        static bool _Launch(const wchar_t* action,
+                            const std::wstring& wtaPath,
+                            const std::wstring_view allowedAgentIds,
+                            const bool sessionManagement,
+                            const std::wstring_view settingsPath,
+                            const decltype(&CreateProcessW) createProcess) noexcept
+        try
+        {
             FILETIME creation{}, exit{}, kernel{}, user{};
             THROW_IF_WIN32_BOOL_FALSE(GetProcessTimes(GetCurrentProcess(), &creation, &exit, &kernel, &user));
             const auto start = (static_cast<uint64_t>(creation.dwHighDateTime) << 32) | creation.dwLowDateTime;
             std::wstring commandline = L"\"" + wtaPath + L"\" hooks lifecycle --action ";
-            commandline.append(startup ? L"startup" : L"shutdown");
+            commandline.append(action);
             commandline.append(L" --owner-pid ").append(std::to_wstring(GetCurrentProcessId()));
             commandline.append(L" --owner-start ").append(std::to_wstring(start));
-            // Only built-in registry IDs, never settings or agent command strings.
+            // Only built-in registry IDs, never agent command strings.
             commandline.append(L" --allowed-agent-ids=").append(allowedAgentIds);
             if (!sessionManagement)
             {
                 commandline.append(L" --no-session-management");
+            }
+            if (!settingsPath.empty())
+            {
+                commandline.append(L" --settings-path \"").append(settingsPath).append(L"\"");
             }
 
             // Startup precedes the master's PATH refresh. Keep inherited profile
@@ -81,21 +110,21 @@ namespace winrt::TerminalApp::implementation
                                CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
                                environment.empty() ? nullptr : environment.data(), nullptr, &si, &pi))
             {
-                LOG_LAST_ERROR_MSG("Failed to launch WTA hook lifecycle worker: %ls", startup ? L"startup" : L"shutdown");
-                return;
+                LOG_LAST_ERROR_MSG("Failed to launch WTA hook lifecycle worker: %ls", action);
+                return false;
             }
             wil::unique_handle process{ pi.hProcess };
             wil::unique_handle thread{ pi.hThread };
-            if (startup)
-            {
-                _detached = true;
-            }
+            return true;
         }
-        CATCH_LOG()
+        catch (...)
+        {
+            LOG_CAUGHT_EXCEPTION();
+            return false;
+        }
 
-    private:
         bool _startup{ false };
-        bool _shutdown{ false };
+        std::atomic<bool> _shutdown{ false };
         std::atomic<bool> _detached{ false };
     };
 }

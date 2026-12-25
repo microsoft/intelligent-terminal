@@ -11,6 +11,14 @@ const POLL: Duration = Duration::from_millis(75);
 const COMMIT_MUTEX: &str = "Local\\Microsoft.WindowsTerminal.SessionHooksSettingsCommit";
 
 pub(crate) fn sessions_enabled(path: &Path) -> bool {
+    read_sessions_enabled(path, false)
+}
+
+pub(super) fn reconciliation_sessions_enabled(path: &Path) -> bool {
+    read_sessions_enabled(path, true)
+}
+
+fn read_sessions_enabled(path: &Path, default: bool) -> bool {
     let text = std::fs::File::open(path)
         .and_then(|file| {
             let mut text = String::new();
@@ -18,14 +26,39 @@ pub(crate) fn sessions_enabled(path: &Path) -> bool {
             Ok(text)
         })
         .ok();
-    text.filter(|text| text.len() as u64 <= MAX_OUTPUT)
-        .and_then(|text| {
-            let text =
-                super::opencode_restore::strip_jsonc(text.trim_start_matches('\u{feff}')).ok()?;
-            serde_json::from_slice::<serde_json::Value>(&text).ok()
+    text.is_some_and(|text| {
+        text.len() as u64 <= MAX_OUTPUT && parse_sessions_enabled(&text, default)
+    })
+}
+
+fn parse_sessions_enabled(text: &str, default: bool) -> bool {
+    super::opencode_restore::strip_jsonc(text.trim_start_matches('\u{feff}'))
+        .ok()
+        .and_then(|text| serde_json::from_slice::<serde_json::Value>(&text).ok())
+        .and_then(|value| {
+            value
+                .as_object()?
+                .get("agentSessionManagementEnabled")
+                .map_or(Some(default), serde_json::Value::as_bool)
         })
-        .and_then(|value| value.get("agentSessionManagementEnabled")?.as_bool())
         == Some(true)
+}
+
+#[cfg(test)]
+#[test]
+fn reconciliation_honors_disabled_settings_and_defaults_only_valid_objects() {
+    assert!(!parse_sessions_enabled(
+        r#"{"agentSessionManagementEnabled":false}"#,
+        true
+    ));
+    assert!(parse_sessions_enabled(
+        r#"{"agentSessionManagementEnabled":true}"#,
+        false
+    ));
+    assert!(parse_sessions_enabled("{ // absent means enabled\n}", true));
+    assert!(!parse_sessions_enabled("{}", false));
+    assert!(!parse_sessions_enabled("{", true));
+    assert!(!parse_sessions_enabled("[]", true));
 }
 
 pub(super) fn commit_lock(active: &impl Fn() -> bool) -> Option<HookMutationMutex> {
