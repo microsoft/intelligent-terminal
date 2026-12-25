@@ -4226,6 +4226,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return _core.OwningHwnd();
     }
 
+    uint64_t TermControl::ProgramStatusRevision() const
+    {
+        return get_self<ControlCore>(_core)->ProgramStatusRevision();
+    }
+
     hstring TermControl::ProgramStatusJson()
     {
         return _core.ProgramStatusJson();

@@ -412,6 +412,59 @@
   <data name="TabClose" xml:space="preserve">
     <value>Close tab</value>
   </data>
+  <data name="PaneHide" xml:space="preserve">
+    <value>Hide pane and keep it running</value>
+  </data>
+  <data name="PaneHideLast" xml:space="preserve">
+    <value>Keep at least one pane visible</value>
+  </data>
+  <data name="PaneHidden" xml:space="preserve">
+    <value>Hidden</value>
+  </data>
+  <data name="PaneHiddenHint" xml:space="preserve">
+    <value>Hidden. Click to restore this pane, or drag to move it.</value>
+  </data>
+  <data name="PaneDragHelp" xml:space="preserve">
+    <value>Drag onto another pane to swap positions, or onto a different tab in the sidebar to move.</value>
+  </data>
+  <data name="PaneDragHint" xml:space="preserve">
+    <value>Drop on another pane or tab</value>
+  </data>
+  <data name="PaneDragSwap" xml:space="preserve">
+    <value>Swap panes</value>
+  </data>
+  <data name="PaneDragMove" xml:space="preserve">
+    <value>Move pane to this tab</value>
+  </data>
+  <data name="PaneHiddenCount" xml:space="preserve">
+    <value>{0} hidden</value>
+    <comment>{0} is the number of hidden panes in the tab.</comment>
+  </data>
+  <data name="PaneHideRunning" xml:space="preserve">
+    <value>Hide running panes ({0})</value>
+    <comment>{0} is the number of panes the action can hide.</comment>
+  </data>
+  <data name="PaneRestoreMenu" xml:space="preserve">
+    <value>Restore hidden panes ({0})</value>
+    <comment>{0} is the number of hidden panes in this tab.</comment>
+  </data>
+  <data name="PaneRestoreBatch" xml:space="preserve">
+    <value>Restore batch-hidden panes ({0})</value>
+    <comment>{0} counts panes hidden by Hide running panes, not those hidden individually.</comment>
+  </data>
+  <data name="PaneRestoreAll" xml:space="preserve">
+    <value>Restore all ({0})</value>
+    <comment>{0} is the number of hidden panes.</comment>
+  </data>
+  <data name="PaneShowOnly" xml:space="preserve">
+    <value>Show only this pane</value>
+  </data>
+  <data name="PaneRestoreNoSpace" xml:space="preserve">
+    <value>There isn’t enough room. Enlarge the window or use “Show only this pane” in the tab menu.</value>
+  </data>
+  <data name="PaneExited" xml:space="preserve">
+    <value>Exited</value>
+  </data>
   <data name="PaneClose" xml:space="preserve">
     <value>Close pane</value>
   </data>

@@ -217,6 +217,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         void ResetPreviewColorScheme() { _core.ResetPreviewColorScheme(); }
         void SetOverrideColorScheme(const Core::ICoreScheme& scheme) { _core.SetOverrideColorScheme(scheme); }
         winrt::hstring ProgramStatusJson();
+        uint64_t ProgramStatusRevision() const;
         void AcknowledgeProgramStatus(uint64_t revision);
 
         // -------------------------------- WinRT Events ---------------------------------

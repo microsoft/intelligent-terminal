@@ -50,6 +50,8 @@ namespace winrt::TerminalApp::implementation
         Presentation(winrt::make<TabHeaderPresentation>());
         InitializeComponent();
         _progressRingPresenter = HeaderProgressRingPresenter();
+        _ringLayer = HeaderRingLayer();
+        _nativeBell = HeaderBellIndicator();
         _compactCompletionIndicator = HeaderCompactCompletionIndicator();
         Windows::UI::Xaml::Data::Binding completionBrush;
         completionBrush.Source(HeaderCompletionDot());
@@ -145,6 +147,34 @@ namespace winrt::TerminalApp::implementation
         _nativeHeaderPresenter = nullptr;
     }
 
+    bool TabHeaderControl::SetPaneMap(const Windows::UI::Xaml::Controls::Canvas& map, const bool replacesIdentity)
+    {
+        using namespace Windows::UI::Xaml;
+        if (_paneMap == map && _mapReplacesIdentity == replacesIdentity)
+        {
+            return false;
+        }
+        const auto children = _progressRingPresenter.Children();
+        uint32_t index{};
+        if (_paneMap && children.IndexOf(_paneMap, index))
+        {
+            children.RemoveAt(index);
+        }
+        _paneMap = map;
+        if (map)
+        {
+            children.InsertAt(0, map);
+        }
+        _mapReplacesIdentity = replacesIdentity;
+        _ringLayer.Visibility(replacesIdentity ? Visibility::Collapsed : Visibility::Visible);
+        _nativeBell.FontSize(replacesIdentity ? 8.0 : 12.0);
+        _nativeBell.HorizontalAlignment(replacesIdentity ? HorizontalAlignment::Right : HorizontalAlignment::Center);
+        _nativeBell.VerticalAlignment(replacesIdentity ? VerticalAlignment::Top : VerticalAlignment::Center);
+        _nativeBell.Width(replacesIdentity ? 8.0 : 16.0);
+        _nativeBell.Height(replacesIdentity ? 8.0 : 16.0);
+        return true;
+    }
+
     void TabHeaderControl::_AttachProgressToNativeIconSlot()
     {
         // WinUI Compact hides the unselected tab's entire header. Move this
@@ -210,7 +240,7 @@ namespace winrt::TerminalApp::implementation
         slot.Children().Append(icon);
         slot.Children().Append(progress);
         box.Child(slot);
-        icon.Visibility(TabStatus() && (TabStatus().BellIndicator() || TabStatus().IsProgressRingActive()) ?
+        icon.Visibility(_mapReplacesIdentity || (TabStatus() && (TabStatus().BellIndicator() || TabStatus().IsProgressRingActive())) ?
                             Windows::UI::Xaml::Visibility::Collapsed :
                             Windows::UI::Xaml::Visibility::Visible);
     }
@@ -275,7 +305,7 @@ namespace winrt::TerminalApp::implementation
             const auto presenter = _nativeHeaderPresenter.get();
             const auto compact = presenter && presenter.Visibility() == Windows::UI::Xaml::Visibility::Collapsed;
             const auto unread = _presentation.HasUnreadActivity() &&
-                                _paneRowsVisibility != Windows::UI::Xaml::Visibility::Visible;
+                                (_paneRowsVisibility != Windows::UI::Xaml::Visibility::Visible || !_presentation.UnreadActivityProjectedToPaneRows());
             HeaderCompletionIndicator().Visibility(
                 unread && !compact ?
                     Windows::UI::Xaml::Visibility::Visible :

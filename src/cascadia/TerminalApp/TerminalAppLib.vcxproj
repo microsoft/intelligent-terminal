@@ -173,6 +173,7 @@
     </ClInclude>
     <ClInclude Include="FilteredCommand.h" />
     <ClInclude Include="Pane.h" />
+    <ClInclude Include="PanePresentation.h" />
     <ClInclude Include="../fzf/fzf.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="ShortcutActionDispatch.h">
@@ -248,6 +249,9 @@
       <SubType>Code</SubType>
     </ClCompile>
     <ClCompile Include="SharedWta.cpp" />
+    <ClCompile Include="TerminalPage.PaneDrag.cpp" />
+    <ClCompile Include="Tab.Panes.cpp" />
+    <ClCompile Include="Tab.PaneChrome.cpp" />
     <ClCompile Include="Tab.cpp">
       <DependentUpon>Tab.idl</DependentUpon>
     </ClCompile>
@@ -304,6 +308,7 @@
     <ClCompile Include="FilteredCommand.cpp" />
     <ClCompile Include="Pane.cpp" />
     <ClCompile Include="Pane.LayoutSizeNode.cpp" />
+    <ClCompile Include="Pane.Visibility.cpp" />
     <ClCompile Include="DebugTapConnection.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>

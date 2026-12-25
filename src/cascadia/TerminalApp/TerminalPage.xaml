@@ -13,6 +13,78 @@
       Background="Transparent"
       mc:Ignorable="d">
 
+    <Page.Resources>
+        <!-- Instantiated only for ordinary split leaves. No second TermControl
+             or content presenter: the original terminal keeps its parent. -->
+        <DataTemplate x:Key="PaneHeaderTemplate">
+            <Grid Height="32"
+                  Padding="6,0,3,0"
+                  VerticalAlignment="Top"
+                  Background="{ThemeResource TabViewBackground}"
+                  ColumnSpacing="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="PaneHeaderActivate"
+                        MinWidth="0"
+                        MinHeight="0"
+                        Padding="0"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch"
+                        Background="Transparent"
+                        BorderThickness="0">
+                    <Grid x:Name="PaneHeaderDragHandle"
+                          Padding="4,0"
+                          Background="Transparent">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="PaneHeaderTitle"
+                                   VerticalAlignment="Center"
+                                   FontSize="12"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="PaneHeaderStatus"
+                                   Grid.Column="1"
+                                   MaxWidth="110"
+                                   Margin="2,0,4,0"
+                                   VerticalAlignment="Center"
+                                   FontSize="12"
+                                   TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </Button>
+                <Button x:Name="PaneHeaderHide"
+                        Grid.Column="1"
+                        AllowFocusOnInteraction="False"
+                        Width="26"
+                        Height="26"
+                        MinWidth="0"
+                        MinHeight="0"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0">
+                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="12" Glyph="&#xED1A;" />
+                </Button>
+                <Button x:Name="PaneHeaderClose"
+                        Grid.Column="2"
+                        AllowFocusOnInteraction="False"
+                        Width="26"
+                        Height="26"
+                        MinWidth="0"
+                        MinHeight="0"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0">
+                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="12" Glyph="&#xE711;" />
+                </Button>
+            </Grid>
+        </DataTemplate>
+    </Page.Resources>
+
     <Grid x:Name="Root"
           Background="Transparent">
         <Grid.RowDefinitions>
@@ -39,6 +111,30 @@
                         HorizontalAlignment="Stretch"
                         VerticalAlignment="Stretch"
                         Visibility="Collapsed" />
+
+        <!-- Page-local drag feedback. Never put terminal content or a pane
+             identifier on the system drag-and-drop clipboard. -->
+        <Canvas x:Name="PaneDragLayer"
+                Grid.RowSpan="4"
+                Grid.ColumnSpan="2"
+                Canvas.ZIndex="100"
+                x:Load="False"
+                AutomationProperties.AccessibilityView="Raw"
+                IsHitTestVisible="False"
+                Visibility="Collapsed">
+            <Border x:Name="PaneDropOutline"
+                    BorderBrush="{ThemeResource SystemFillColorAttentionBrush}"
+                    BorderThickness="2"
+                    CornerRadius="4" />
+            <Border x:Name="PaneDragCaption"
+                    Padding="10,6"
+                    Background="{ThemeResource SystemControlBackgroundChromeMediumLowBrush}"
+                    BorderBrush="{ThemeResource SystemFillColorAttentionBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4">
+                <TextBlock x:Name="PaneDragLabel" MaxWidth="220" FontSize="12" TextTrimming="CharacterEllipsis" />
+            </Border>
+        </Canvas>
 
         <local:TabRowControl x:Name="TabRow"
                              Grid.Row="0"

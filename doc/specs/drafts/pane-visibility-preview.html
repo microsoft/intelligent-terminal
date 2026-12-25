@@ -1,0 +1,629 @@
+<!doctype html>
+<!-- Copyright (c) Microsoft Corporation. Licensed under the MIT license. -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>窗格状态预览 · Intelligent Terminal</title>
+<style>
+    :root {
+        color-scheme: dark;
+        font: 14px/1.5 'Segoe UI Variable', 'Microsoft YaHei UI', system-ui, sans-serif;
+        --page: #111317;
+        --chrome: #21242a;
+        --panel: #1a1d22;
+        --canvas: #0e1014;
+        --line: #333840;
+        --text: #f0f3f6;
+        --muted: #afb7c4;
+        --accent: #94caff;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--text); }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 27px; font-weight: 600; letter-spacing: .02em; }
+    h2 { font-size: 15px; font-weight: 600; }
+    button, select, input { font: inherit; color: inherit; accent-color: var(--accent); }
+    button { background: transparent; border: 0; border-radius: 5px; padding: 0; cursor: pointer; }
+    button:enabled:hover, select:hover { background: #ffffff10; }
+    button:disabled, input:disabled { opacity: .38; cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    [hidden] { display: none !important; }
+    svg { display: block; flex-shrink: 0; pointer-events: none; }
+    .glyph { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .grow { flex: 1; min-width: 0; }
+    .trim { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+    .muted { color: var(--muted); }
+    .small { font-size: 12px; }
+    .icon-button { display: grid; place-items: center; width: 26px; height: 26px; flex: none; }
+    .danger:enabled:hover { background: #b62e39; color: white; }
+    .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tint); }
+    .preview { max-width: 1500px; padding: 34px clamp(18px, 4vw, 70px); margin: auto; }
+    .eyebrow { color: var(--accent); font-weight: 600; font-size: 12px; letter-spacing: .06em; margin-bottom: 12px; }
+    .intro { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 17px; margin-bottom: 24px; }
+    .intro p { margin-top: 5px; }
+    .tools { flex-wrap: wrap; gap: 16px; }
+    .segments { padding: 3px; border-radius: 8px; background: #24272e; gap: 2px; }
+    .segments button, .standard { padding: 6px 13px; font-size: 13px; }
+    .segments button[aria-pressed=true] { color: #101c2b; background: var(--accent); font-weight: 600; }
+    .standard { border: 1px solid #454b56; }
+    #compactLabel { gap: 4px; font-size: 13px; }
+    .stage { display: grid; grid-template-columns: minmax(0, 1fr) 318px; gap: 20px; }
+    .window, .inspector { border-radius: 12px; background: var(--panel); border: 1px solid #393e47; overflow: hidden; }
+    .window { display: flex; flex-direction: column; box-shadow: 0 14px 40px #0003; min-height: 520px; }
+    .bar { min-height: 48px; padding: 6px 10px 0; display: flex; align-items: center; background: var(--chrome); }
+    #tabs { display: flex; align-self: stretch; gap: 2px; }
+    .tab { min-width: 0; flex: 1; border-radius: 7px 7px 0 0; position: relative; color: #c0c7d2; padding: 0 12px; gap: 10px; font-size: 13px; }
+    .tab[aria-current=true] { background: #30343d; color: white; }
+    .tab[aria-current=true]::after { content: ''; position: absolute; inset: auto 10px 0; height: 2px; background: var(--accent); border-radius: 2px; }
+    .mini { width: 16px; height: 16px; }
+    .compact .tab:not([aria-current=true]) { max-width: 46px; min-width: 42px; justify-content: center; }
+    .compact .tab:not([aria-current=true]) .trim { display: none; }
+    .compact .tab[aria-current=true] { max-width: 185px; }
+    #options { gap: 6px; padding: 5px 9px; margin: 0 0 5px 10px; color: #d5dae2; font-size: 12px; }
+    .body { display: flex; flex: 1; min-height: 0; background: var(--canvas); }
+    #sidebar { flex: none; width: 244px; background: #1b1e24; border-right: 1px solid var(--line); padding: 8px; }
+    .side-tab { width: 100%; min-height: 38px; font-size: 13px; font-weight: 600; padding: 0 8px; text-align: left; }
+    .side-tab[aria-current=true] { background: #303742; }
+    .side-tab .count { font-size: 11px; color: var(--muted); font-weight: 400; }
+    .children { margin: 4px 0 8px 14px; border-left: 2px solid #485160; padding-left: 5px; }
+    .child { border-radius: 6px; gap: 0; padding-right: 3px; }
+    .child.current { background: #263243; box-shadow: inset 2px 0 var(--accent); }
+    .child:hover { background: #ffffff09; }
+    .child .icon-button { color: #d0d6e1; }
+    .child-body { text-align: left; padding: 7px 4px 7px 8px; font-size: 13px; }
+    .child-body .row { gap: 5px; }
+    [draggable="true"] { cursor: grab; user-select: none; }
+    .window .drop-destination { outline: 2px solid var(--accent); outline-offset: -2px; background: #27415c; }
+    .child-body .state { color: var(--tint); margin-top: 2px; font-size: 12px; }
+    .hidden-tag { display: inline-flex; align-items: center; gap: 3px; padding: 1px 4px; font-size: 11px; border-radius: 4px; color: #dce1e9; background: #353b46; white-space: nowrap; }
+    .hidden-tag svg { width: 13px; height: 13px; }
+    #canvas { padding: 4px; display: grid; min-width: 0; background: #343840; gap: 3px; flex: 1; }
+    .split { display: grid; gap: 3px; min-height: 0; min-width: 0; }
+    .pane { container-type: inline-size; background: var(--canvas); min-height: 0; min-width: 0; overflow: hidden; border-radius: 4px; }
+    .pane.active { outline: 1px solid var(--accent); outline-offset: -1px; }
+    .title { gap: 3px; padding: 3px 4px 3px 11px; background: #22252c; height: 32px; font-size: 12px; }
+    .title .name { text-align: left; font-weight: 600; height: 26px; }
+    .title .status { color: var(--tint); gap: 5px; margin: 0 5px; white-space: nowrap; }
+    .title .icon-button { color: #ced4de; }
+    .letter { color: var(--muted); font: 12px Consolas, monospace; margin-right: 7px; }
+    .terminal { padding: 14px; font: 13px/1.75 'Cascadia Mono', Consolas, monospace; color: #cad0dc; overflow: hidden; white-space: pre; }
+    .terminal b { color: var(--tint); font-weight: 500; }
+    .prompt { color: var(--accent); }
+    .cursor { background: #d5d9df; display: inline-block; height: 14px; width: 7px; vertical-align: middle; }
+    .foot { min-height: 34px; flex-wrap: wrap; padding: 6px 14px; font-size: 12px; background: #20242b; color: #bcc5d1; }
+    .foot span { margin-right: 8px; }
+    @container (width < 260px) { .status .status-text { display: none; } .terminal { font-size: 12px; padding: 10px; } }
+    @container (width < 175px) { .title .letter { display: none; } .title { padding-left: 5px; } }
+    .inspector { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .map { width: 100%; background: #101318; border-radius: 7px; }
+    .key { gap: 7px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .sample { width: 17px; height: 12px; border: 1px solid #acb8c8; background: #acb8c8; border-radius: 2px; }
+    .sample.hidden { background: repeating-linear-gradient(135deg, #acb8c8 0 1px, transparent 1px 4px); margin-left: 10px; }
+    .divider { border-top: 1px solid var(--line); padding-top: 14px; }
+    #simulation { display: grid; gap: 9px; }
+    .control { font-size: 13px; gap: 6px; }
+    .control select { background: #292d35; border: 1px solid #414651; border-radius: 5px; font-size: 12px; padding: 5px 3px; min-width: 86px; }
+    .control .letter { color: var(--text); margin-right: 0; }
+    .ratio { margin-top: auto; color: var(--muted); font-size: 12px; }
+    input[type=range] { width: 100%; margin: 6px 0 0; }
+    .legend { display: flex; flex-wrap: wrap; gap: 18px; font-size: 12px; color: var(--muted); }
+    .below { margin: 19px 0; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    #hint { color: var(--accent); font-size: 13px; max-width: 100%; }
+    .floating, dialog { background: #272b33; color: var(--text); border: 1px solid #464d59; border-radius: 10px; padding: 6px; box-shadow: 0 10px 35px #0008; font-size: 13px; }
+    .floating { position: fixed; z-index: 2; width: min(290px, 94vw); max-height: 92vh; overflow: auto; }
+    #flyout button { display: flex; align-items: center; width: 100%; padding: 8px 10px; gap: 8px; text-align: left; }
+    #flyout .menu-label { padding: 5px 10px; color: var(--muted); font-size: 12px; }
+    #flyout hr { height: 1px; border: 0; background: #424753; margin: 4px 0; }
+    #flyout summary { padding: 8px 10px; cursor: pointer; }
+    #flyout details button { padding-left: 25px; }
+    #tooltip { padding: 14px; pointer-events: none; }
+    #tooltip .map { margin: 12px 0; }
+    #tooltip .row { margin-top: 5px; }
+    dialog { width: min(370px, 94vw); padding: 22px; }
+    dialog::backdrop { background: #080a10aa; }
+    dialog form { justify-content: flex-end; margin-top: 22px; }
+    @media (max-height: 800px) and (min-width: 961px) {
+        .preview { padding-block: 18px; }
+        .intro { margin-bottom: 16px; }
+        .below { margin: 14px 0; }
+    }
+    @media (max-width: 1100px) {
+        .stage { grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; }
+        .preview { padding: 24px 18px; }
+        #sidebar { width: 225px; }
+        #options span { display: none; }
+    }
+    @media (max-width: 960px) {
+        .stage { grid-template-columns: minmax(0, 1fr); }
+        .window { min-height: 480px; }
+        .inspector { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 12px 24px; }
+        .inspector > :nth-child(-n+3) { grid-column: 1; }
+        .inspector h2.divider { grid-area: 1/2; padding: 0; border: 0; }
+        #simulation { grid-area: 2/2/4/3; align-content: start; }
+        .ratio { grid-column: 1/-1; }
+    }
+    @media (max-width: 640px) {
+        .preview { padding: 18px 10px; }
+        .tools { gap: 8px; }
+        .bar { padding: 4px 3px 0; }
+        .tab { padding: 0 6px; gap: 4px; }
+        .tab:not([aria-current=true]) { flex: none; width: 40px; justify-content: center; }
+        .tab:not([aria-current=true]) .trim { display: none; }
+        #options { margin-left: 2px; }
+        .body { flex-direction: column; }
+        #sidebar { width: 100%; max-height: 315px; overflow: auto; }
+        #canvas { min-height: 430px; }
+        .inspector { display: flex; }
+        .inspector h2.divider { padding-top: 14px; border-top: 1px solid var(--line); }
+    }
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <symbol id="eye" viewBox="0 0 20 20"><path d="M2 2l16 16M7 4.6A9 9 0 0 1 10 4c5 0 8.5 6 8.5 6a17 17 0 0 1-2.5 3M13 15.5a9 9 0 0 1-3 .5c-5 0-8.5-6-8.5-6A17 17 0 0 1 4 7M8 8a2.9 2.9 0 0 0 4 4"/></symbol>
+    <symbol id="close" viewBox="0 0 20 20"><path d="M4 4l12 12M4 16L16 4"/></symbol>
+    <symbol id="more" viewBox="0 0 20 20"><path stroke-width="3" d="M4 10h0m6 0h0m6 0h0"/></symbol>
+    <symbol id="chevron" viewBox="0 0 20 20"><path d="M4 7l6 6 6-6"/></symbol>
+    <symbol id="resetIcon" viewBox="0 0 20 20"><path d="M3 3v5h5M3 8a7 7 0 1 1 .7 6"/></symbol>
+</svg>
+<main class="preview">
+    <div class="eyebrow">INTELLIGENT TERMINAL &nbsp; / &nbsp; 交互原型</div>
+    <div class="intro">
+        <div><h1>窗格状态预览</h1><p class="muted">隐藏窗格只腾出画布空间。标签图标和侧边栏仍显示每个窗格的状态。</p></div>
+        <div class="row tools">
+            <div class="segments row" role="group" aria-label="标签布局">
+                <button id="horizontal" aria-pressed="true">横向标签</button><button id="vertical" aria-pressed="false">侧边栏</button>
+            </div>
+            <label class="row" id="compactLabel"><input id="compact" type="checkbox">紧凑模式</label>
+            <button class="row standard" id="reset"><svg class="glyph" aria-hidden="true"><use href="#resetIcon"/></svg>重置</button>
+        </div>
+    </div>
+    <div class="stage">
+        <section class="window" aria-label="终端窗口示意">
+            <div class="bar">
+                <nav id="tabs" class="grow" aria-label="横向标签"></nav>
+                <span id="windowTitle" class="grow trim" hidden></span>
+                <button class="row" id="options" aria-label="当前标签菜单" aria-haspopup="true"><svg class="glyph" aria-hidden="true"><use href="#more"/></svg><span>标签菜单</span></button>
+            </div>
+            <div class="body">
+                <nav id="sidebar" aria-label="侧边栏" hidden></nav>
+                <div id="canvas"></div>
+            </div>
+            <div class="row foot" id="stats"></div>
+        </section>
+        <section class="inspector" aria-label="原型控制面板">
+            <div class="row"><h2 class="grow">图标放大图</h2><span id="owner" class="muted small"></span></div>
+            <div id="magnified"></div>
+            <div class="row key"><i class="sample"></i>画布可见<i class="sample hidden"></i>已隐藏</div>
+            <h2 class="divider">模拟窗格状态</h2>
+            <div id="simulation"></div>
+            <label class="ratio divider"><span class="row"><span class="grow">主分屏比例</span><output id="proportion"></output></span>
+                <input id="divider" type="range" min="30" max="70" aria-label="主分屏比例">
+            </label>
+        </section>
+    </div>
+    <div class="row below"><div id="legend" class="legend"></div><span class="small muted">仅使用示例数据，不读取或操作真实终端。</span></div>
+    <p role="status" id="hint"></p>
+</main>
+<div class="floating" id="tooltip" role="tooltip" hidden></div>
+<div class="floating" id="flyout" role="group" aria-label="标签菜单" hidden></div>
+<dialog id="confirmation" aria-labelledby="question">
+    <h2 id="question"></h2>
+    <p class="muted" style="margin-top:8px">关闭会结束该窗格的会话。若只想腾出空间，请使用隐藏。</p>
+    <form method="dialog" class="row"><button class="standard" value="cancel" autofocus>取消</button><button class="standard danger" value="close">关闭窗格</button></form>
+</dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const icon = name => `<svg class="glyph" aria-hidden="true"><use href="#${name}"/></svg>`;
+const states = {
+    idle: ['空闲', '#96a4b8', 'Ready.'],
+    working: ['运行中', '#61d6a3', 'Running checks…'],
+    waiting: ['等待输入', '#ffc466', 'Waiting for approval.'],
+    done: ['已完成', '#78b7ff', 'Completed.'],
+    error: ['错误', '#ff8189', 'Task failed.'],
+    paused: ['已暂停', '#c2a4f4', 'Paused.']
+};
+// Shapes are a second status cue at native size. Small or striped tiles have
+// less room; the tab's accessible label and hover list always give the text.
+const signs = {
+    idle: 'M-2-2L0 0l-2 2M1 2h1.5', working: 'M-1.5-2L2 0l-3.5 2Z',
+    waiting: 'M0-2v2M0 1.8V2', done: 'M-2 0l1.5 1.5L2-1.5',
+    error: 'M-1.6-1.6l3.2 3.2M-1.6 1.6l3.2-3.2', paused: 'M-1.2-2v4M1.2-2v4'
+};
+const title = p => states[p.status][0];
+const tint = p => states[p.status][1];
+const mark = p => p.hidden ? `<span class="hidden-tag">${icon('eye')}已隐藏</span>` : '';
+const dot = p => `<i class="dot" style="--tint:${tint(p)}"></i>`;
+const leaf = (id, name, status, task, hidden = '') => ({ id, name, status, task, hidden });
+const split = (axis, ratio, first, second) => first && second ? { axis, ratio, first, second } : first || second;
+const leaves = n => n.id ? [n] : [...leaves(n.first), ...leaves(n.second)];
+const visible = n => n.id ? (n.hidden ? null : n) : split(n.axis, n.ratio, visible(n.first), visible(n.second));
+const remove = (n, id) => n.id ? (n.id === id ? null : n) : split(n.axis, n.ratio, remove(n.first, id), remove(n.second, id));
+const pane = (tab, id) => leaves(tab.root).find(p => p.id === id);
+const hidden = tab => leaves(tab.root).filter(p => p.hidden);
+const instructions = '试一下：在侧边栏点击「已隐藏」恢复 D，拖动窗格标题交换位置，或拖到另一个标签页。';
+let tabs, current, vertical, menuOwner, closeTarget, hoverTimer;
+function reset() {
+    tabs = [
+        { name: '开发工作区', root: split('x', .52,
+            leaf('A', 'PowerShell', 'idle', 'git status -sb'),
+            split('y', .5, leaf('B', 'Claude Code', 'working', 'Review the pane layout'),
+                split('x', .5, leaf('C', 'Codex', 'working', 'Run the UI tests'),
+                    leaf('D', 'Copilot', 'waiting', 'Apply the suggested changes?', 'manual')))) },
+        { name: '构建', root: split('y', .6,
+            leaf('A', 'Build', 'working', 'Compile TerminalApp'),
+            leaf('B', 'Unit tests', 'error', 'Check split ratios')) },
+        { name: '代码审查', root: split('x', .45,
+            leaf('A', 'Review', 'done', 'Review the changes'),
+            leaf('B', 'Lint', 'idle', 'Check formatting')) },
+        { name: 'PowerShell', root: leaf('A', 'PowerShell', 'idle', 'git status -sb') }
+    ];
+    tabs.forEach((tab, i) => { tab.key = i; tab.mru = leaves(tab.root).map(p => p.id); tab.expanded = !i; });
+    current = tabs[0];
+    vertical = false;
+    $('compact').checked = false;
+    $('hint').textContent = instructions;
+    dismiss();
+    render();
+}
+function focusPane(tab, id) {
+    tab.mru = [id, ...tab.mru.filter(key => key !== id)];
+}
+function repairFocus(tab) {
+    tab.mru = tab.mru.filter(id => pane(tab, id));
+    const id = tab.mru.find(id => !pane(tab, id).hidden) || tab.mru[0];
+    pane(tab, id).hidden = '';
+    focusPane(tab, id);
+}
+function running(tab) {
+    const shown = leaves(tab.root).filter(p => !p.hidden);
+    const allWorking = shown.every(p => p.status === 'working');
+    return shown.filter(p => p.status === 'working' && (!allWorking || p.id !== tab.mru[0]));
+}
+
+// The mini icon and the large diagram both walk the complete, unfiltered tree.
+function map(tab, large = false) {
+    const [width, height, gap, min] = large ? [280, 144, 4, 30] : [16, 14, 1, 3];
+    const sizes = new Map();
+    function measure(n, cell, space) {
+        let size = {x: cell, y: cell};
+        if (!n.id) {
+            const a = measure(n.first, cell, space), b = measure(n.second, cell, space);
+            size = { x: n.axis === 'x' ? a.x + b.x + space : Math.max(a.x, b.x),
+                     y: n.axis === 'y' ? a.y + b.y + space : Math.max(a.y, b.y) };
+        }
+        sizes.set(n, size);
+        return size;
+    }
+    let spacing, fits = false;
+    for (const [cell, space] of [[min, gap], [2, 1], [2, 0], [1, 0]]) {
+        const extent = measure(tab.root, cell, space);
+        if (extent.x <= width && extent.y <= height) { spacing = space; fits = true; break; }
+    }
+    function draw(n, x, y, w, h) {
+        if (!n.id) {
+            const alongX = n.axis === 'x', available = (alongX ? w : h) - spacing;
+            const a = Math.max(sizes.get(n.first)[n.axis], Math.min(available - sizes.get(n.second)[n.axis], Math.round(available * n.ratio)));
+            const b = available - a;
+            return alongX ? draw(n.first, x, y, a, h) + draw(n.second, x + a + spacing, y, b, h) :
+                            draw(n.first, x, y, w, a) + draw(n.second, x, y + a + spacing, w, b);
+        }
+        const color = tint(n), radius = large ? 6 : .65;
+        let body = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${color}" fill-opacity="${n.hidden ? .1 : 1}"/>`;
+        if (n.hidden) {
+            let stripes = '';
+            const step = large ? 9 : 3;
+            for (let t = step; t < w + h; t += step) {
+                const left = Math.max(0, t - h), right = Math.min(w, t);
+                stripes += `M${x+left} ${y+t-left}L${x+right} ${y+t-right}`;
+            }
+            body += `<path d="${stripes}" stroke="${color}" stroke-opacity="${large ? .45 : 1}" stroke-width="${large ? 2 : 1}"/>
+                <rect x="${x+.5}" y="${y+.5}" width="${w-1}" height="${h-1}" rx="${radius}" fill="none" stroke="${color}"/>`;
+        }
+        if (!large && !n.hidden && Math.min(w, h) >= 6) {
+            body += `<path transform="translate(${x+w/2} ${y+h/2}) scale(${Math.min(1.7, Math.min(w,h)/6)})" d="${signs[n.status]}" stroke="#101720" stroke-width="1.2" fill="${n.status === 'working' ? '#101720' : 'none'}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        }
+        if (large && Math.min(w,h) >= 26) {
+            if (n.id === tab.mru[0]) body += `<rect x="${x+2}" y="${y+2}" width="${w-4}" height="${h-4}" rx="5" stroke="#fff" stroke-width="2" fill="none"/>`;
+            if (n.hidden) body += `<circle cx="${x+w/2}" cy="${y+h/2}" r="13" fill="#13161c"/>`;
+            body += `<text x="${x+w/2}" y="${y+h/2}" text-anchor="middle" dy=".35em" font-size="15" font-weight="600" fill="${n.hidden ? color : '#0c1521'}">${n.id}</text>`;
+        }
+        return `<g data-cell="${n.id}" data-status="${n.status}" data-hidden="${n.hidden}">${body}</g>`;
+    }
+    const top = large ? 0 : 1;
+    let body;
+    if (fits) body = draw(tab.root, 0, top, width, height);
+    else {
+        const items = leaves(tab.root), slots = Math.min(items.length, width * height);
+        const cols = Math.min(width, Math.ceil(Math.sqrt(slots * width / height))), rows = Math.ceil(slots / cols);
+        body = items.map((p, i) => {
+            const slot = Math.floor(i * slots / items.length), col = slot % cols, row = Math.floor(slot / cols);
+            const x = Math.floor(col * width / cols), y = Math.floor(row * height / rows);
+            return draw(p, x, y + top, Math.floor((col + 1) * width / cols) - x, Math.floor((row + 1) * height / rows) - y);
+        }).join('');
+    }
+    return `<svg class="${large ? 'map' : 'mini'}" viewBox="0 0 ${width} ${large ? height : 16}" aria-hidden="true">${body}</svg>`;
+}
+function tabLabel(tab) {
+    return tab.name + '，' + leaves(tab.root).map(p => `${p.id} ${p.name} ${title(p)}${p.hidden ? ' 已隐藏' : ''}`).join('，');
+}
+function tabButton(tab) {
+    const side = vertical ? 'side-tab' : 'tab';
+    const group = leaves(tab.root).length > 1;
+    const arrow = group ? `<span style="transform:rotate(${tab.expanded ? 0 : -90}deg)">${icon('chevron')}</span>` : '';
+    const count = hidden(tab).length;
+    const attention = leaves(tab.root).filter(p => p.status === 'waiting' || p.status === 'error');
+    const alert = vertical && (!group || !tab.expanded) && attention.length ?
+        `<span class="row small" title="${attention.length} 个窗格需要处理">${dot(attention[0])}${attention.length}</span>` : '';
+    return `<button class="${side} row" data-tab="${tab.key}" data-action="tab" aria-label="${tabLabel(tab)}" aria-current="${tab === current}" ${vertical && group ? `aria-expanded="${tab.expanded}"` : ''}>
+        ${vertical ? arrow : map(tab)}<span class="trim grow" style="text-align:left">${tab.name}</span>
+        ${vertical && count ? `<span class="count">${count} 已隐藏</span>` : ''}${alert}</button>`;
+}
+function actions(tab, p) {
+    const target = `data-tab="${tab.key}" data-pane="${p.id}"`;
+    const last = hidden(tab).length + 1 === leaves(tab.root).length;
+    return `${p.hidden ? '' : `<button class="icon-button" ${target} data-action="hide" aria-label="隐藏 ${p.name}" title="${last ? '至少保留一个可见窗格' : '隐藏，保持运行'}" ${last ? 'disabled' : ''}>${icon('eye')}</button>`}
+        <button class="icon-button danger" ${target} data-action="close" aria-label="关闭 ${p.name}" title="关闭窗格">${icon('close')}</button>`;
+}
+function sideGroup(tab) {
+    const items = leaves(tab.root);
+    if (!tab.expanded || items.length < 2) return tabButton(tab);
+    return tabButton(tab) + `<div class="children">${items.map(p => `<div class="row child ${tab === current && tab.mru[0] === p.id ? 'current' : ''}">
+        <button data-tab="${tab.key}" data-pane="${p.id}" data-action="focus" class="child-body grow" draggable="true" style="--tint:${tint(p)}" ${p.hidden ? 'title="单击恢复，拖动可移动窗格"' : ''}>
+            <span class="row"><span class="trim"><span class="letter">${p.id}</span>${p.name}</span>${mark(p)}</span>
+            <span class="state row">${dot(p)}${title(p)}</span></button>${actions(tab,p)}</div>`).join('')}</div>`;
+}
+function canvas(n) {
+    if (!n.id) {
+        const axis = n.axis === 'x' ? 'columns' : 'rows';
+        return `<div class="split" style="grid-template-${axis}:minmax(0,${n.ratio}fr) minmax(0,${1-n.ratio}fr)">${canvas(n.first)}${canvas(n.second)}</div>`;
+    }
+    const active = n.id === current.mru[0];
+    const multi = leaves(current.root).length > 1;
+    const output = n.name === 'PowerShell' ? `<span class="prompt">PS C:\\work\\terminal&gt;</span> ${n.task}\n## dev/pane-visibility\n\n<span class="prompt">PS&gt;</span> ${active ? '<span class="cursor"></span>' : ''}` :
+        `<span class="prompt">›</span> ${n.task}\n\n<b>● ${states[n.status][2]}</b>`;
+    return `<section class="pane ${active && multi ? 'active' : ''}" data-surface="${n.id}" style="--tint:${tint(n)}">
+        ${multi ? `<div class="title row"><button class="grow trim name" data-action="focus" draggable="true" data-tab="${current.key}" data-pane="${n.id}"><span class="letter">${n.id}</span>${n.name}</button>
+        <span class="row status">${dot(n)}<span class="status-text">${title(n)}</span></span>${actions(current,n)}</div>` : ''}
+        <div class="terminal">${output}</div></section>`;
+}
+function renderWindow() {
+    $('tabs').hidden = vertical;
+    $('tabs').classList.toggle('compact', $('compact').checked);
+    $('tabs').innerHTML = vertical ? '' : tabs.map(tabButton).join('');
+    $('windowTitle').hidden = !vertical;
+    $('windowTitle').textContent = current.name;
+    $('sidebar').hidden = !vertical;
+    $('sidebar').innerHTML = vertical ? tabs.map(sideGroup).join('') : '';
+    $('canvas').innerHTML = canvas(visible(current.root));
+    $('magnified').innerHTML = map(current, true);
+    $('proportion').textContent = current.root.id ? '—' : `${$('divider').value} : ${100-$('divider').value}`;
+}
+function render() {
+    hideTip();
+    $('vertical').setAttribute('aria-pressed', vertical);
+    $('horizontal').setAttribute('aria-pressed', !vertical);
+    $('compactLabel').hidden = vertical;
+    $('divider').disabled = !!current.root.id || !visible(current.root.first) || !visible(current.root.second);
+    $('divider').value = current.root.id ? 50 : Math.round(current.root.ratio * 100);
+    renderWindow();
+    $('owner').textContent = current.name;
+    const items = leaves(current.root);
+    const attention = items.filter(p => ['waiting','error'].includes(p.status)).length;
+    const working = items.filter(p => p.status === 'working').length;
+    $('stats').innerHTML = `<span>${items.length} 个窗格</span><span>${hidden(current).length} 已隐藏</span><span>${working} 运行中</span><span>${attention} 需处理</span>`;
+    $('simulation').innerHTML = items.map(p => `<label class="control row"><span class="letter">${p.id}</span>${dot(p)}<span class="grow trim">${p.name}</span>${mark(p)}
+        <select aria-label="模拟 ${p.id} ${p.name} 的状态" data-sim="${p.id}">${Object.keys(states).map(key => `<option value="${key}" ${key === p.status ? 'selected' : ''}>${states[key][0]}</option>`).join('')}</select></label>`).join('');
+}
+function place(element, x, y) {
+    element.hidden = false;
+    element.style.left = Math.max(6, Math.min(x, innerWidth - element.offsetWidth - 6)) + 'px';
+    element.style.top = Math.max(6, Math.min(y, innerHeight - element.offsetHeight - 6)) + 'px';
+}
+function hideTip() { clearTimeout(hoverTimer); $('tooltip').hidden = true; }
+function queueTip(button) {
+    hideTip();
+    if (!button || vertical || menuOwner) return;
+    hoverTimer = setTimeout(() => {
+        if (!button.isConnected) return;
+        const tab = tabs[button.dataset.tab], pos = button.getBoundingClientRect();
+        $('tooltip').innerHTML = `<strong>${tab.name} · ${hidden(tab).length} 已隐藏</strong>${map(tab,true)}` +
+            leaves(tab.root).map(p => `<div class="row"><span class="letter">${p.id}</span><span class="grow trim">${p.name}</span>${mark(p)}${dot(p)}${title(p)}</div>`).join('');
+        place($('tooltip'), pos.left, pos.bottom + 6);
+    }, 360);
+}
+function dismiss() { hideTip(); $('flyout').hidden = true; menuOwner = null; }
+function menu(tab, x, y) {
+    hideTip();
+    menuOwner = tab;
+    const targets = running(tab), list = hidden(tab);
+    const batch = list.filter(p => p.hidden === 'batch');
+    $('flyout').innerHTML = `<div class="menu-label">${tab.name}</div>
+        <button data-action="batch" ${targets.length ? '' : 'disabled'}>${icon('eye')}隐藏运行中的窗格 (${targets.length})</button>
+        <hr><div class="menu-label">恢复隐藏的窗格 (${list.length})</div>` +
+        list.map(p => `<button data-action="one" data-pane="${p.id}"><span class="letter">${p.id}</span><span class="grow trim">${p.name}</span>${dot(p)}${title(p)}</button>`).join('') +
+        (list.length ? `<hr><details><summary>单独显示此窗格</summary>${list.map(p => `<button data-action="only" data-pane="${p.id}">${p.id} · ${p.name} ${dot(p)}${title(p)}</button>`).join('')}</details>` : '') +
+        `<hr><button data-action="undoBatch" ${batch.length ? '' : 'disabled'}>仅恢复批量隐藏的窗格 (${batch.length})</button>
+        <button data-action="all" ${list.length ? '' : 'disabled'}>恢复全部 (${list.length})</button>`;
+    place($('flyout'), x, y);
+    $('flyout').querySelector('button:enabled')?.focus();
+}
+function focusTab(tab) { document.querySelector(`[data-action="tab"][data-tab="${tab.key}"]`)?.focus({preventScroll: true}); hideTip(); }
+function notify(text) { $('hint').textContent = text; }
+function dispatch(button) {
+    const action = button.dataset.action;
+    const tab = button.closest('#flyout') ? menuOwner : tabs[button.dataset.tab];
+    if (!tab) return;
+    const p = pane(tab, button.dataset.pane);
+    dismiss();
+    switch (action) {
+    case 'tab':
+        if (vertical) tab.expanded = current !== tab || !tab.expanded;
+        current = tab;
+        notify('悬停横向标签查看完整布局。右键标签或按 Shift+F10 打开标签菜单。');
+        break;
+    case 'focus':
+        if (p.hidden) { p.hidden = ''; notify(`已恢复 ${p.name}，其他窗格保持不变。`); }
+        current = tab;
+        focusPane(tab, p.id);
+        break;
+    case 'hide':
+        p.hidden = 'manual';
+        repairFocus(tab);
+        notify(`已隐藏 ${p.name}。会话继续运行，图标中的位置不变。`);
+        break;
+    case 'batch': {
+        const targets = running(tab);
+        targets.forEach(item => { item.hidden = 'batch'; });
+        repairFocus(tab);
+        notify(`「${tab.name}」已隐藏 ${targets.length} 个运行中的窗格。可模拟其状态变化，不会自动恢复。`);
+        break;
+    }
+    case 'only':
+        if (!p?.hidden) return;
+        leaves(tab.root).filter(item => !item.hidden).forEach(item => { item.hidden = 'manual'; });
+        p.hidden = '';
+        focusPane(tab, p.id);
+        notify(`仅显示 ${p.name}，其他窗格仍保留在原布局中。`);
+        break;
+    case 'one':
+        p.hidden = '';
+        focusPane(tab, p.id);
+        notify(`已恢复 ${p.name}，其他隐藏窗格保持不变。`);
+        break;
+    case 'undoBatch': case 'all':
+        hidden(tab).filter(item => action === 'all' || item.hidden === 'batch').forEach(item => { item.hidden = ''; });
+        notify(action === 'all' ? '已恢复该标签全部窗格。' : '已恢复批量隐藏的窗格。手动隐藏的窗格不受影响。');
+        break;
+    case 'close':
+        closeTarget = {tab, p};
+        $('question').textContent = `关闭 ${p.name}？`;
+        $('confirmation').returnValue = 'cancel';
+        $('confirmation').showModal();
+        return;
+    }
+    render();
+    focusTab(tab);
+}
+$('confirmation').addEventListener('close', () => {
+    const {tab, p} = closeTarget;
+    closeTarget = null;
+    if ($('confirmation').returnValue !== 'close') return;
+    tab.root = remove(tab.root, p.id);
+    repairFocus(tab);
+    notify(`已关闭 ${p.name}。它已从画布、布局图标、侧边栏和恢复菜单中移除。`);
+    render();
+    focusTab(tab);
+});
+$('horizontal').onclick = () => { vertical = false; render(); };
+$('vertical').onclick = () => { vertical = true; current.expanded = true; render(); };
+$('compact').onchange = render;
+$('reset').onclick = reset;
+$('options').onclick = () => {
+    const pos = $('options').getBoundingClientRect();
+    menu(current, pos.right - 288, pos.bottom + 6);
+};
+$('divider').oninput = e => { current.root.ratio = e.target.value / 100; renderWindow(); };
+$('simulation').onchange = e => {
+    const p = pane(current, e.target.dataset.sim);
+    p.status = e.target.value;
+    notify(`${p.name}：${title(p)}。${p.hidden ? '该窗格仍然隐藏。' : ''}状态变化不改变分屏和焦点。`);
+    render();
+    document.querySelector(`[data-sim="${p.id}"]`).focus({preventScroll: true});
+};
+// The browser prototype keeps the pane object local; never import a drop.
+let dragging = null;
+function rewrite(n, change) {
+    return n.id ? change(n) : split(n.axis, n.ratio, rewrite(n.first, change), rewrite(n.second, change));
+}
+function destination(element) {
+    if (!dragging) return;
+    const row = element.closest('.child, .side-tab, .pane');
+    if (!row) return;
+    const button = row.querySelector('.child-body') || row;
+    const owner = row.matches('.pane') ? current : tabs[button.dataset.tab];
+    if (row.matches('.side-tab') && owner === dragging.owner) return;
+    const target = pane(owner, row.dataset.surface || button.dataset.pane || owner.mru[0]);
+    if (target && target !== dragging.source) return {row, owner, target};
+}
+function clearDrop() { document.querySelector('.drop-destination')?.classList.remove('drop-destination'); }
+document.addEventListener('dragstart', e => {
+    const handle = e.target.closest('[draggable="true"]');
+    if (!handle) return;
+    dismiss();
+    const owner = tabs[handle.dataset.tab];
+    dragging = {owner, source: pane(owner, handle.dataset.pane)};
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('application/x-pane-demo', 'move');
+});
+document.addEventListener('dragover', e => {
+    if (!dragging) return;
+    const hit = destination(e.target);
+    clearDrop();
+    if (hit) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        hit.row.classList.add('drop-destination');
+    }
+});
+document.addEventListener('dragend', () => { clearDrop(); dragging = null; });
+document.addEventListener('drop', e => {
+    const hit = destination(e.target);
+    if (!hit) return;
+    e.preventDefault();
+    const {owner, source} = dragging;
+    dragging = null;
+    const {owner: tab, target} = hit;
+    if (tab === owner) {
+        tab.root = rewrite(tab.root, p => p === source ? target : p === target ? source : p);
+        notify(`已交换 ${source.name} 和 ${target.name} 的位置。`);
+    } else {
+        owner.root = remove(owner.root, source.id);
+        repairFocus(owner);
+        if (pane(tab, source.id)) source.id = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find(id => !pane(tab, id));
+        tab.root = rewrite(tab.root, p => p === target ? split('x', .5, target, source) : p);
+        tab.expanded = true;
+        if (source.hidden) tab.mru.push(source.id);
+        else { focusPane(tab, source.id); current = tab; }
+        notify(`已将 ${source.name} 移至「${tab.name}」。`);
+    }
+    render();
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#flyout')) dismiss(); });
+document.addEventListener('click', e => {
+    const button = e.target.closest('button[data-action]');
+    if (button) dispatch(button);
+    else if (e.target.closest('.terminal')) {
+        focusPane(current, e.target.closest('.pane').dataset.surface);
+        render();
+    }
+});
+document.addEventListener('contextmenu', e => {
+    const button = e.target.closest('[data-action="tab"]');
+    if (button) { e.preventDefault(); menu(tabs[button.dataset.tab], e.clientX, e.clientY); }
+});
+document.addEventListener('keydown', e => {
+    const button = e.target.closest('[data-action="tab"]');
+    if (button && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+        e.preventDefault();
+        const pos = button.getBoundingClientRect();
+        menu(tabs[button.dataset.tab], pos.left, pos.bottom);
+    } else if (e.key === 'Escape') {
+        if (menuOwner) focusTab(menuOwner);
+        dismiss();
+    }
+});
+$('tabs').onpointerover = e => queueTip(e.target.closest('.tab'));
+$('tabs').onpointerout = hideTip;
+$('tabs').onfocusin = e => { if (e.target.matches(':focus-visible')) queueTip(e.target.closest('.tab')); };
+$('tabs').onfocusout = hideTip;
+window.addEventListener('resize', dismiss);
+$('legend').innerHTML = Object.values(states).map(([label, color]) => `<span class="row"><i class="dot" style="--tint:${color}"></i>${label}</span>`).join('');
+reset();
+</script>
+</body>
+</html>

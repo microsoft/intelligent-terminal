@@ -55,6 +55,7 @@ namespace Microsoft::Terminal::ProgramStatusPresentation
         bool oscOwned{};
         bool suppressLegacyProgress{};
         bool canonicalIdle{};
+        std::string agentActivity; // Admitted, connection-scoped fallback, never display text.
 
         bool SuppressesLegacyBadge() const noexcept { return oscOwned || suppressLegacyProgress; }
 

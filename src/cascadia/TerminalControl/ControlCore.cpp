@@ -592,6 +592,13 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         AcknowledgeProgramStatus(_lastProgramStatusSnapshotRevision.load());
     }
 
+    uint64_t ControlCore::ProgramStatusRevision() const
+    {
+        // Cheap cache validation. Unlike ProgramStatusJson(), this does not
+        // advance the last snapshot observed for user-input acknowledgments.
+        return _terminal->ProgramStatusRevision();
+    }
+
     hstring ControlCore::ProgramStatusJson()
     {
         using namespace Windows::Data::Json;

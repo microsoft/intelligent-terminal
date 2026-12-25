@@ -14,6 +14,12 @@
     <ClCompile Include="Pane.cpp">
       <Filter>pane</Filter>
     </ClCompile>
+    <ClCompile Include="Pane.Visibility.cpp">
+      <Filter>pane</Filter>
+    </ClCompile>
+    <ClCompile Include="TerminalPage.PaneDrag.cpp" />
+    <ClCompile Include="Tab.Panes.cpp" />
+    <ClCompile Include="Tab.PaneChrome.cpp" />
     <ClCompile Include="Pane.LayoutSizeNode.cpp">
       <Filter>pane</Filter>
     </ClCompile>
@@ -38,6 +44,9 @@
     <ClInclude Include="pch.h" />
     <ClInclude Include="App.base.h">
       <Filter>app</Filter>
+    </ClInclude>
+    <ClInclude Include="PanePresentation.h">
+      <Filter>pane</Filter>
     </ClInclude>
     <ClInclude Include="Pane.h">
       <Filter>pane</Filter>

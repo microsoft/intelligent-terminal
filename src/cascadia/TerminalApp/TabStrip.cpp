@@ -39,8 +39,6 @@ using winrt::Microsoft::Terminal::Settings::Model::ApplicationState;
 
 static constexpr double SearchPanelExpandedHeight = 48.0;
 static constexpr auto SearchPanelAnimationDuration = std::chrono::milliseconds{ 200 };
-// Keep the pane dismiss implementation intact so it can be restored when split-pane chrome exposes the same affordance.
-static constexpr bool PaneDismissActionsEnabled = false;
 
 namespace winrt
 {
@@ -406,9 +404,9 @@ namespace winrt::TerminalApp::implementation
 
     void TabStripPaneItem::UpdateCloseVisibility(bool railCollapsed)
     {
-        CloseVisibility(PaneDismissActionsEnabled && !railCollapsed && (ActiveIndicatorVisibility() == Visibility::Visible || _pointerOver || _keyboardFocused) ?
-                            Visibility::Visible :
-                            Visibility::Collapsed);
+        const auto show = !railCollapsed && (ActiveIndicatorVisibility() == Visibility::Visible || _pointerOver || _keyboardFocused);
+        CloseVisibility(show ? Visibility::Visible : Visibility::Collapsed);
+        HideVisibility(show && !IsHidden() ? Visibility::Visible : Visibility::Collapsed);
     }
 
     void TabStripPaneItem::SetPointerOver(bool pointerOver, bool railCollapsed)
@@ -1210,6 +1208,8 @@ namespace winrt::TerminalApp::implementation
                 winrt::get_self<TabStripPaneItem>(existing)->SyncIcon(winrt::get_self<TabStripPaneItem>(pane)->IconPath());
                 existing.Title(pane.Title());
                 existing.IsActive(pane.IsActive());
+                existing.IsHidden(pane.IsHidden());
+                existing.CanHide(pane.CanHide());
                 existing.MetadataText(pane.MetadataText());
                 existing.ProgramStatusDetails(pane.ProgramStatusDetails());
                 existing.MetadataHighlightColor(pane.MetadataHighlightColor());
@@ -1857,7 +1857,7 @@ namespace winrt::TerminalApp::implementation
                 }
             }
         }
-        for (const auto name : { L"PaneActivateButton", L"PaneCloseButton", L"PaneTitleText", L"PaneMetadataText" })
+        for (const auto name : { L"PaneActivateButton", L"PaneHideButton", L"PaneCloseButton", L"PaneTitleText", L"PaneMetadataText" })
         {
             if (const auto control = root.FindName(name).try_as<WUX::Controls::Control>())
             {
@@ -2350,6 +2350,16 @@ namespace winrt::TerminalApp::implementation
                 if (const auto title = _findNamedElement(root, L"PaneTitleText").try_as<TerminalApp::HighlightedTextControl>())
                 {
                     title.Text(pane.Title());
+                }
+                if (const auto badge = _findNamedElement(root, L"PaneHiddenLabel").try_as<TextBlock>())
+                {
+                    badge.Text(RS_(L"PaneHidden"));
+                }
+                if (const auto hide = _findNamedElement(root, L"PaneHideButton"))
+                {
+                    const auto label = RS_(L"PaneHide");
+                    WUX::Automation::AutomationProperties::SetName(hide, label);
+                    ToolTipService::SetToolTip(hide, box_value(label));
                 }
                 if (const auto close = _findNamedElement(root, L"PaneCloseButton"))
                 {
@@ -4301,6 +4311,16 @@ namespace winrt::TerminalApp::implementation
         const auto selection = SelectedItem();
         const auto previousSync = std::exchange(_syncingViewportSelection, true);
         const auto endSync = wil::scope_exit([&]() noexcept { _syncingViewportSelection = previousSync; });
+        const auto removeRoot = [&](const uint32_t index, const IInspectable& item) {
+            // As in MoveTabItem, WinUI holds the selected TreeViewNode, not
+            // the tab. When moving the last pane out, the canonical tab is
+            // already gone. Deselect its native node before destroying it.
+            if (const auto display = item.try_as<TerminalApp::TabStripDisplayItem>(); display && display.Tab() == _selectedTabItem)
+            {
+                SidebarTree().SelectedItem(nullptr);
+            }
+            _viewportItems.RemoveAt(index);
+        };
         for (uint32_t index = _viewportItems.Size(); index > 0; --index)
         {
             const auto item = _viewportItems.GetAt(index - 1);
@@ -4309,7 +4329,7 @@ namespace winrt::TerminalApp::implementation
             if (!(display && _displayItems.IndexOf(display, canonicalIndex)) &&
                 !(combined && item == _historySectionItem))
             {
-                _viewportItems.RemoveAt(index - 1);
+                removeRoot(index - 1, item);
             }
         }
         for (uint32_t index = 0; index < _displayItems.Size(); ++index)
@@ -4322,7 +4342,7 @@ namespace winrt::TerminalApp::implementation
             uint32_t existing{};
             if (_viewportItems.IndexOf(desired, existing))
             {
-                _viewportItems.RemoveAt(existing);
+                removeRoot(existing, desired);
             }
             _viewportItems.InsertAt(index, desired);
         }
@@ -4876,6 +4896,14 @@ namespace winrt::TerminalApp::implementation
         }
     }
 
+    void TabStrip::ExpandPaneGroup(const MUX::Controls::TabViewItem& tab)
+    {
+        if (const auto display = DisplayItemForTab(tab); display && display.IsGroup() && !display.IsExpanded())
+        {
+            _toggleGroup(display);
+        }
+    }
+
     void TabStrip::_toggleGroup(TerminalApp::TabStripDisplayItem const& display)
     {
         display.IsExpanded(!display.IsExpanded());
@@ -4885,6 +4913,14 @@ namespace winrt::TerminalApp::implementation
         winrt::get_self<TabStripDisplayItem>(display)->UpdatePresentation(_isRailCollapsed, _isVerticalPresentation);
         _refreshDisplayItemVisuals(display);
         GroupExpansionChanged.raise(*this, display.Tab());
+    }
+
+    void TabStrip::OnPaneTitlePressed(IInspectable const& sender, WUX::Input::PointerRoutedEventArgs const& e)
+    {
+        if (const auto row = sender.as<FrameworkElement>().DataContext().try_as<TerminalApp::TabStripPaneItem>())
+        {
+            PaneTitlePressed.raise(row.Tab(), row.ContentId(), e);
+        }
     }
 
     void TabStrip::OnPanePointerPressed(IInspectable const& sender,
@@ -4983,6 +5019,34 @@ namespace winrt::TerminalApp::implementation
                                      WUX::Input::RightTappedRoutedEventArgs const& e)
     {
         e.Handled(true);
+    }
+
+    void TabStrip::OnPaneHideClick(IInspectable const& sender, RoutedEventArgs const&)
+    {
+        if (const auto element = sender.try_as<FrameworkElement>())
+        {
+            if (const auto pane = element.DataContext().try_as<TerminalApp::TabStripPaneItem>(); pane && pane.CanHide() && !pane.IsHidden())
+            {
+                // A hide can immediately collapse this button or remove the
+                // realized row during filtering. Only repair keyboard focus.
+                Button row{ nullptr };
+                if (const auto button = element.try_as<Button>(); button && button.FocusState() == FocusState::Keyboard)
+                {
+                    if (const auto slot = element.Parent().try_as<FrameworkElement>())
+                    {
+                        if (const auto root = slot.Parent().try_as<FrameworkElement>())
+                        {
+                            row = root.FindName(L"PaneActivateButton").try_as<Button>();
+                        }
+                    }
+                }
+                PaneHideRequested.raise(*this, winrt::make<TabStripPaneEventArgs>(pane.Tab(), pane.ContentId()));
+                if (row && row.IsLoaded() && row.DataContext() == pane)
+                {
+                    row.Focus(FocusState::Keyboard);
+                }
+            }
+        }
     }
 
     void TabStrip::OnPaneCloseClick(IInspectable const& sender, RoutedEventArgs const& e)

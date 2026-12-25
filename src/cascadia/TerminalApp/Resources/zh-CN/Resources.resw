@@ -343,6 +343,54 @@
   <data name="TabClose" xml:space="preserve">
     <value>关闭标签页</value>
   </data>
+  <data name="PaneHide" xml:space="preserve">
+    <value>隐藏窗格并保持运行</value>
+  </data>
+  <data name="PaneHideLast" xml:space="preserve">
+    <value>至少保留一个可见窗格</value>
+  </data>
+  <data name="PaneHidden" xml:space="preserve">
+    <value>已隐藏</value>
+  </data>
+  <data name="PaneHiddenHint" xml:space="preserve">
+    <value>已隐藏。单击恢复此窗格，拖动可调整位置。</value>
+  </data>
+  <data name="PaneDragHelp" xml:space="preserve">
+    <value>拖到另一窗格交换位置，或拖到侧边栏的其他标签页。</value>
+  </data>
+  <data name="PaneDragHint" xml:space="preserve">
+    <value>拖到其他窗格或标签页</value>
+  </data>
+  <data name="PaneDragSwap" xml:space="preserve">
+    <value>交换窗格位置</value>
+  </data>
+  <data name="PaneDragMove" xml:space="preserve">
+    <value>移至此标签页</value>
+  </data>
+  <data name="PaneHiddenCount" xml:space="preserve">
+    <value>{0} 个已隐藏</value>
+  </data>
+  <data name="PaneHideRunning" xml:space="preserve">
+    <value>隐藏运行中的窗格 ({0})</value>
+  </data>
+  <data name="PaneRestoreMenu" xml:space="preserve">
+    <value>恢复隐藏的窗格 ({0})</value>
+  </data>
+  <data name="PaneRestoreBatch" xml:space="preserve">
+    <value>仅恢复批量隐藏的窗格 ({0})</value>
+  </data>
+  <data name="PaneRestoreAll" xml:space="preserve">
+    <value>恢复全部 ({0})</value>
+  </data>
+  <data name="PaneShowOnly" xml:space="preserve">
+    <value>单独显示此窗格</value>
+  </data>
+  <data name="PaneRestoreNoSpace" xml:space="preserve">
+    <value>空间不足。请放大窗口或在标签页菜单中选择“单独显示此窗格”。</value>
+  </data>
+  <data name="PaneExited" xml:space="preserve">
+    <value>已退出</value>
+  </data>
   <data name="PaneClose" xml:space="preserve">
     <value>关闭窗格</value>
   </data>
