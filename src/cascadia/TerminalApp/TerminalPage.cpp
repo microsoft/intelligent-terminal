@@ -287,6 +287,9 @@ namespace winrt::TerminalApp::implementation
         _WindowProperties{ std::move(properties) }
     {
         InitializeComponent();
+        Automation::AutomationProperties::SetName(
+            UsageDetailsText(),
+            Automation::AutomationProperties::GetName(UsageDetailsButton()));
         BottomBarRoot().ActualThemeChanged([weakThis{ get_weak() }](auto&&, auto&&) {
             if (const auto page = weakThis.get())
             {
@@ -600,6 +603,7 @@ namespace winrt::TerminalApp::implementation
         _sidebarPaneFocusStop.KeyDown({ get_weak(), &TerminalPage::_KeyDownHandler });
         AgentToggleButton().KeyDown({ get_weak(), &TerminalPage::_KeyDownHandler });
         DiagnosticsButton().KeyDown({ get_weak(), &TerminalPage::_KeyDownHandler });
+        UsageDetailsButton().KeyDown({ get_weak(), &TerminalPage::_KeyDownHandler });
         _tabStrip.PreviewKeyDown({ get_weak(), &TerminalPage::_SidebarTabFocusKeyDown });
         _tabStrip.PreviewKeyDown({ get_weak(), &TerminalPage::_SidebarF6FocusKeyDown });
         _tabRow.PreviewKeyDown({ get_weak(), &TerminalPage::_SidebarF6FocusKeyDown });
@@ -613,6 +617,8 @@ namespace winrt::TerminalApp::implementation
         AgentToggleButton().PreviewKeyDown({ get_weak(), &TerminalPage::_SidebarF6FocusKeyDown });
         DiagnosticsButton().PreviewKeyDown({ get_weak(), &TerminalPage::_SidebarTabFocusKeyDown });
         DiagnosticsButton().PreviewKeyDown({ get_weak(), &TerminalPage::_SidebarF6FocusKeyDown });
+        UsageDetailsButton().PreviewKeyDown({ get_weak(), &TerminalPage::_SidebarTabFocusKeyDown });
+        UsageDetailsButton().PreviewKeyDown({ get_weak(), &TerminalPage::_SidebarF6FocusKeyDown });
         _tabContent.PreviewKeyDown({ get_weak(), &TerminalPage::_SidebarTabFocusKeyDown });
         _tabContent.PreviewKeyDown({ get_weak(), &TerminalPage::_SidebarF6FocusKeyDown });
         winrt::get_self<implementation::TabStrip>(_tabStrip)->SetAgentCompletionResolver(
@@ -5279,7 +5285,7 @@ namespace winrt::TerminalApp::implementation
                     RS_(L"Usage_ContextWindowLabel"),
                     language);
                 usageVisible = display.visible;
-                details = ::TerminalApp::AgentUsage::BuildDetailsText(impl->GetAgentUsage(), tokensUnit, showUsage, language);
+                details = ::TerminalApp::AgentUsage::BuildDetailsText(display);
                 for (const auto& item : display.items)
                 {
                     TextBlock block;
@@ -6875,7 +6881,8 @@ namespace winrt::TerminalApp::implementation
         {
             const auto focused = WUX::Input::FocusManager::GetFocusedElement(root);
             const auto page = const_cast<TerminalPage*>(this);
-            if (focused == _sidebarPaneFocusStop || focused == page->AgentToggleButton() || focused == page->DiagnosticsButton())
+            if (focused == _sidebarPaneFocusStop || focused == page->AgentToggleButton() ||
+                focused == page->DiagnosticsButton() || focused == page->UsageDetailsButton())
             {
                 return focused.try_as<WUX::Controls::Control>();
             }
@@ -6957,6 +6964,7 @@ namespace winrt::TerminalApp::implementation
 
         const auto toggle = winrt::get_self<implementation::TabRowControl>(_tabRow)->VerticalRailToggleButton();
         const auto agentToggle = AgentToggleButton();
+        const auto usageDetails = UsageDetailsButton();
         const auto agentVisible = _IsVisibleControlInSubtree(agentToggle, BottomBarRoot());
         const auto focused = WUX::Input::FocusManager::GetFocusedElement(_tabStrip.XamlRoot());
         const auto tabStrip = winrt::get_self<implementation::TabStrip>(_tabStrip);
@@ -6981,7 +6989,7 @@ namespace winrt::TerminalApp::implementation
             {
                 e.Handled(_FocusSidebarShellPaneStop() || tabStrip->FocusActiveSidebarTab());
             }
-            else if (focused == DiagnosticsButton())
+            else if (focused == DiagnosticsButton() || focused == usageDetails)
             {
                 e.Handled(_FocusSidebarShellPaneStop() || tabStrip->FocusActiveSidebarTab());
             }
@@ -7000,11 +7008,7 @@ namespace winrt::TerminalApp::implementation
             e.Handled((agentVisible && agentToggle.Focus(FocusState::Keyboard)) ||
                       toggle.Focus(FocusState::Keyboard));
         }
-        else if (focused == agentToggle)
-        {
-            e.Handled(toggle.Focus(FocusState::Keyboard));
-        }
-        else if (focused == DiagnosticsButton())
+        else if (focused == agentToggle || focused == DiagnosticsButton() || focused == usageDetails)
         {
             e.Handled(toggle.Focus(FocusState::Keyboard));
         }
@@ -7052,8 +7056,11 @@ namespace winrt::TerminalApp::implementation
 
         const auto agentToggle = AgentToggleButton();
         const auto diagnostics = DiagnosticsButton();
+        const auto usageDetails = UsageDetailsButton();
         const auto agentVisible = _IsVisibleControlInSubtree(agentToggle, BottomBarRoot());
         const auto diagnosticsVisible = _IsVisibleControlInSubtree(diagnostics, BottomBarRoot());
+        const auto usageDetailsVisible = _IsVisibleControlInSubtree(usageDetails, BottomBarRoot());
+        const auto focusUsageDetails = [&] { return usageDetailsVisible && usageDetails.Focus(FocusState::Keyboard); };
         const auto focused = WUX::Input::FocusManager::GetFocusedElement(_tabStrip.XamlRoot());
         const auto shift = WI_IsFlagSet(window.GetKeyState(Windows::System::VirtualKey::Shift), down);
         const auto list = winrt::get_self<implementation::TabStrip>(_tabStrip)->ItemsList();
@@ -7078,6 +7085,14 @@ namespace winrt::TerminalApp::implementation
         {
             e.Handled((diagnosticsVisible && diagnostics.Focus(FocusState::Keyboard)) ||
                       (agentVisible && agentToggle.Focus(FocusState::Keyboard)) ||
+                      focusUsageDetails() ||
+                      _FocusSidebarShellPaneStop() ||
+                      focusLastSidebarStop());
+        }
+        else if (shift && focused == usageDetails)
+        {
+            e.Handled((diagnosticsVisible && diagnostics.Focus(FocusState::Keyboard)) ||
+                      (agentVisible && agentToggle.Focus(FocusState::Keyboard)) ||
                       _FocusSidebarShellPaneStop() ||
                       focusLastSidebarStop());
         }
@@ -7098,15 +7113,21 @@ namespace winrt::TerminalApp::implementation
         else if (!shift && focused == agentToggle)
         {
             e.Handled((diagnosticsVisible && diagnostics.Focus(FocusState::Keyboard)) ||
+                      focusUsageDetails() ||
                       toggle.Focus(FocusState::Keyboard));
         }
         else if (!shift && focused == _sidebarPaneFocusStop)
         {
             e.Handled((agentVisible && agentToggle.Focus(FocusState::Keyboard)) ||
                       (diagnosticsVisible && diagnostics.Focus(FocusState::Keyboard)) ||
+                      focusUsageDetails() ||
                       toggle.Focus(FocusState::Keyboard));
         }
         else if (!shift && focused == diagnostics)
+        {
+            e.Handled(focusUsageDetails() || toggle.Focus(FocusState::Keyboard));
+        }
+        else if (!shift && focused == usageDetails)
         {
             e.Handled(toggle.Focus(FocusState::Keyboard));
         }
@@ -7145,6 +7166,7 @@ namespace winrt::TerminalApp::implementation
                         e.Handled(_FocusSidebarShellPaneStop() ||
                                   (agentVisible && agentToggle.Focus(FocusState::Keyboard)) ||
                                   (diagnosticsVisible && diagnostics.Focus(FocusState::Keyboard)) ||
+                                  focusUsageDetails() ||
                                   toggle.Focus(FocusState::Keyboard));
                         break;
                     }
