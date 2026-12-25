@@ -104,6 +104,11 @@ public:
     void ResetShellIntegrationState() noexcept;
     // These snapshot/lifecycle operations acquire the terminal lock internally.
     Microsoft::Console::VirtualTerminal::ProgramStatus::Snapshot GetProgramStatusSnapshot() const;
+    uint64_t ProgramStatusRevision() const
+    {
+        const auto lock = LockForReading();
+        return _programStatus.Revision();
+    }
     void SetProgramStatusEnabled(bool enabled);
     // Invalidation only: invoked under the stream lock, never block or call UI here.
     void ProgramStatusChangedCallback(std::function<void()> pfn) noexcept;

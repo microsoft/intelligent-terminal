@@ -113,6 +113,9 @@ namespace TerminalApp
         // Append new members to preserve the existing default-interface slots.
         String ActivationAutomationName { get; };
         String ProgramStatusDetails;
+        Boolean IsHidden;
+        Boolean CanHide;
+        Windows.UI.Xaml.Visibility HideVisibility;
     };
 
     [default_interface] runtimeclass TabStripDisplayItem : Windows.UI.Xaml.Data.INotifyPropertyChanged
@@ -253,5 +256,6 @@ namespace TerminalApp
         event Windows.Foundation.TypedEventHandler<TabStrip, Object> VisibleFieldsChanged;
         Boolean RichTabGitAvailable;
         SidebarFiltersViewModel SidebarFilters { get; };
+        event Windows.Foundation.TypedEventHandler<TabStrip, TabStripPaneEventArgs> PaneHideRequested;
     };
 }

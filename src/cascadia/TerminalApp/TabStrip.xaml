@@ -1039,7 +1039,8 @@
                                         </ItemsControl.Template>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="local:TabStripPaneItem">
-                                                <Grid MinHeight="40"
+                                                <Grid x:Name="SidebarPaneRow"
+                                                      MinHeight="40"
                                                       Margin="0,1,0,1"
                                                       Background="Transparent"
                                                       DoubleTapped="OnPaneDoubleTapped"
@@ -1085,7 +1086,7 @@
                                                             Opacity="0" />
                                                     <Button x:Name="PaneActivateButton"
                                                             Grid.ColumnSpan="2"
-                                                            Padding="0,0,33,0"
+                                                            Padding="0,0,59,0"
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Stretch"
                                                             VerticalContentAlignment="Stretch"
@@ -1101,7 +1102,10 @@
                                                             <SolidColorBrush x:Key="ButtonBackgroundPressed"
                                                                              Color="Transparent" />
                                                         </Button.Resources>
-                                                        <Grid Margin="12,10,0,10">
+                                                        <Grid x:Name="PaneRowDragHandle"
+                                                              Padding="12,10,0,10"
+                                                              Background="Transparent"
+                                                              PointerPressed="OnPaneTitlePressed">
                                                             <Grid.RowDefinitions>
                                                                 <RowDefinition Height="Auto" />
                                                                 <RowDefinition Height="Auto" />
@@ -1151,14 +1155,30 @@
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="*" />
                                                                     <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="Auto" />
                                                                 </Grid.ColumnDefinitions>
                                                                 <local:HighlightedTextControl x:Name="PaneTitleText"
                                                                                               VerticalAlignment="Center"
                                                                                               SearchText="{x:Bind HighlightQuery, Mode=OneWay}"
                                                                                               Text="{x:Bind Title, Mode=OneWay}"
                                                                                               TextBlockStyle="{StaticResource SidebarTitleTextStyle}" />
+                                                                <StackPanel x:Name="PaneHiddenBadge"
+                                                                            Grid.Column="1"
+                                                                            Margin="5,0,0,0"
+                                                                            VerticalAlignment="Center"
+                                                                            AutomationProperties.AccessibilityView="Raw"
+                                                                            Orientation="Horizontal"
+                                                                            Spacing="3"
+                                                                            Visibility="{x:Bind IsHidden, Mode=OneWay}">
+                                                                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                                                              FontSize="12"
+                                                                              Glyph="&#xED1A;" />
+                                                                    <TextBlock x:Name="PaneHiddenLabel"
+                                                                               VerticalAlignment="Center"
+                                                                               FontSize="11" />
+                                                                </StackPanel>
                                                                 <Grid x:Name="PaneCompletionIndicator"
-                                                                      Grid.Column="1"
+                                                                      Grid.Column="2"
                                                                       Width="24"
                                                                       Height="24"
                                                                       Margin="12,-2,0,-2"
@@ -1192,14 +1212,34 @@
                                                     </Button>
                                                     <Grid x:Name="PaneCloseButtonSlot"
                                                           Grid.Column="1"
+                                                          Width="50"
                                                           Style="{StaticResource SidebarCloseSlotStyle}">
+                                                        <Button x:Name="PaneHideButton"
+                                                                Width="24"
+                                                                Height="24"
+                                                                MinWidth="0"
+                                                                MinHeight="0"
+                                                                Padding="0"
+                                                                HorizontalAlignment="Left"
+                                                                AllowFocusOnInteraction="False"
+                                                                Background="Transparent"
+                                                                BorderThickness="0"
+                                                                Click="OnPaneHideClick"
+                                                                CornerRadius="4"
+                                                                IsEnabled="{x:Bind CanHide, Mode=OneWay}"
+                                                                Visibility="{x:Bind HideVisibility, Mode=OneWay}">
+                                                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                                                      FontSize="12"
+                                                                      Glyph="&#xED1A;" />
+                                                        </Button>
                                                         <Button x:Name="PaneCloseButton"
                                                                 Width="24"
                                                                 Height="24"
                                                                 MinWidth="0"
                                                                 MinHeight="0"
                                                                 Padding="0"
-                                                                HorizontalAlignment="Center"
+                                                                HorizontalAlignment="Right"
+                                                                AllowFocusOnInteraction="False"
                                                                 Background="Transparent"
                                                                 BorderThickness="0"
                                                                 Click="OnPaneCloseClick"

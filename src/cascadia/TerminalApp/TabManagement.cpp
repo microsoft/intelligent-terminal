@@ -187,6 +187,39 @@ namespace winrt::TerminalApp::implementation
         // Don't capture a strong ref to the tab. If the tab is removed as this
         // is called, we don't really care anymore about handling the event.
         auto weakTab = make_weak(newTabImpl);
+        newTabImpl->SetPaneUI(Resources().Lookup(box_value(L"PaneHeaderTemplate")).as<DataTemplate>(),
+                              [weak = get_weak()](const TermControl& control) {
+                                  const auto page = weak.get();
+                                  return page ? page->_ResolvePaneActivity(control) : Tab::PaneActivity::None;
+                              });
+        newTabImpl->PaneTitlePressed([weakTab, weak = get_weak()](uint32_t id, const WUX::Input::PointerRoutedEventArgs& args) {
+            if (const auto page = weak.get())
+            {
+                page->_BeginPaneDrag(weakTab.get(), id, args);
+            }
+        });
+        newTabImpl->PaneCloseRequested([weakTab, weak = get_weak()](const uint32_t id) {
+            const auto page = weak.get();
+            const auto tab = weakTab.get();
+            if (page && tab)
+            {
+                page->_ClosePaneFromTabStrip(winrt::make<TabStripPaneEventArgs>(tab->TabViewItem(), id));
+            }
+        });
+        newTabImpl->SelectedPaneCloseRequested([weakTab, weak = get_weak()] {
+            const auto page = weak.get();
+            const auto tab = weakTab.get();
+            if (page && tab && page->_GetTabIndex(*tab))
+            {
+                page->_CloseFocusedPane(tab);
+            }
+        });
+        newTabImpl->PaneRestoreFailed([weak = get_weak()] {
+            if (const auto page = weak.get())
+            {
+                page->_ShowControlNoticeDialog(RS_(L"PaneHidden"), RS_(L"PaneRestoreNoSpace"));
+            }
+        });
         newTabImpl->SetHeaderResolver([weakTab, weakThis = get_weak()](const bool realize) -> TerminalApp::TabHeaderControl {
             const auto page = weakThis.get();
             const auto tab = weakTab.get();
@@ -213,10 +246,10 @@ namespace winrt::TerminalApp::implementation
             const auto tab = weakTab.get();
             if (page && tab)
             {
-                page->_RefreshTabUnreadActivity(*tab);
                 page->_UpdateProgramStatusForTab(*tab);
+                page->_RefreshTabUnreadActivity(*tab);
                 tab->RefreshToolTip();
-                page->_ApplyTabListProjection(*tab);
+                page->_RefreshPaneProjection(tab);
                 if (tab->KeepRunning())
                 {
                     winrt::get_self<implementation::ContentManager>(page->_manager)->UpdateKeepRunningTab(*tab);
@@ -1764,14 +1797,27 @@ namespace winrt::TerminalApp::implementation
     // - Close the currently focused pane. If the pane is the last pane in the
     //   tab, the tab will also be closed. This will happen when we handle the
     //   tab's Closed event.
-    safe_void_coroutine TerminalPage::_CloseFocusedPane()
+    safe_void_coroutine TerminalPage::_CloseFocusedPane(winrt::com_ptr<Tab> targetTab)
     {
-        if (const auto activeTab{ _GetFocusedTabImpl() })
+        if (const auto activeTab{ targetTab ? targetTab : _GetFocusedTabImpl() })
         {
-            _UnZoomIfNeeded();
-
             if (const auto pane{ activeTab->GetActivePane() })
             {
+                if (const auto id = pane->ContentId())
+                {
+                    _ClosePaneFromTabStrip(winrt::make<TabStripPaneEventArgs>(activeTab->TabViewItem(), *id));
+                    co_return;
+                }
+                // A group selection is not an explicit request to terminate
+                // invisible sessions. They can still be closed by ID or by tab.
+                if (pane->ContainsHiddenPane())
+                {
+                    co_return;
+                }
+                if (activeTab == _GetFocusedTabImpl())
+                {
+                    _UnZoomIfNeeded();
+                }
                 const auto weak = get_weak();
 
                 // Check if we should warn before closing a single pane
@@ -1794,11 +1840,11 @@ namespace winrt::TerminalApp::implementation
 
                 }
 
-                if (co_await _PaneConfirmCloseReadOnly(pane))
+                if (activeTab->GetActivePane() == pane && !pane->ContainsHiddenPane() && co_await _PaneConfirmCloseReadOnly(pane))
                 {
-                    if (const auto strong = weak.get())
+                    if (const auto strong = weak.get(); strong && strong->_GetTabIndex(*activeTab) && activeTab->GetActivePane() == pane && !pane->ContainsHiddenPane())
                     {
-                        _HandleClosePaneRequested(pane);
+                        strong->_HandleClosePaneRequested(pane);
                     }
                 }
             }
@@ -1852,9 +1898,24 @@ namespace winrt::TerminalApp::implementation
             co_return;
         }
 
+        // A split may replace the node while preserving its content. Recheck
+        // connection lifetimes and the entire destructive scope after awaits.
+        const auto scopeIds = [](const auto& scope) {
+            std::vector<std::pair<uint32_t, winrt::guid>> ids;
+            for (const auto& item : scope)
+            {
+                ids.emplace_back(item->ContentId().value_or(0), item->GetSessionId());
+            }
+            return ids;
+        };
+        const auto originalScope = scopeIds(closeScope);
+        const auto closesWholeTab = closeScope.size() >= gsl::narrow_cast<size_t>(tab->GetLeafPaneCount());
+        const auto unchanged = [&]() {
+            return tab == originalTab && scopeIds(closeScope) == originalScope &&
+                   (closesWholeTab || closeScope.size() < gsl::narrow_cast<size_t>(tab->GetLeafPaneCount()));
+        };
         if (_settings.GlobalSettings().ConfirmOnClose() == ConfirmOnClose::Always)
         {
-            const auto closesWholeTab = closeScope.size() >= gsl::narrow_cast<size_t>(tab->GetLeafPaneCount());
             const auto warningResult = co_await _ShowConfirmCloseDialog(closesWholeTab ? ConfirmCloseDialogKind::Tab : ConfirmCloseDialogKind::Pane);
             const auto strong = weakThis.get();
             if (!strong || warningResult != ContentDialogResult::Primary)
@@ -1863,7 +1924,7 @@ namespace winrt::TerminalApp::implementation
             }
             tab = resolveTab(strong);
             closeScope = tab ? tab->GetPaneCloseScope(contentId) : std::vector<std::shared_ptr<Pane>>{};
-            if (closeScope.empty())
+            if (!unchanged())
             {
                 co_return;
             }
@@ -1889,7 +1950,7 @@ namespace winrt::TerminalApp::implementation
             }
             tab = resolveTab(strong);
             closeScope = tab ? tab->GetPaneCloseScope(contentId) : std::vector<std::shared_ptr<Pane>>{};
-            if (closeScope.empty())
+            if (!unchanged())
             {
                 co_return;
             }
@@ -1956,7 +2017,10 @@ namespace winrt::TerminalApp::implementation
                 const auto id = paneIds.back();
                 paneIds.pop_back();
 
-                if (const auto pane{ strongTab->GetRootPane()->FindPane(id) })
+                const auto root = strongTab->GetRootPane();
+                if (const auto pane = root ? root->FindPaneByContentId(id) : nullptr;
+                    pane && !pane->IsHidden() && !pane->IsAgentPane() && !pane->ContainsReadOnly() &&
+                    strongTab->GetActivePane() && !strongTab->GetActivePane()->FindPaneByContentId(id))
                 {
                     pane->ClosedByParent([ids{ std::move(paneIds) }, weakThis{ get_weak() }, weakTab]() {
                         if (auto strongThis{ weakThis.get() })
@@ -2730,6 +2794,10 @@ namespace winrt::TerminalApp::implementation
         const auto rootPane = tab.GetRootPane();
         return rootPane && rootPane->WalkTree([&](const auto& pane) {
             const auto sessionId = pane->GetSessionId();
+            if (!pane->IsAgentPane() && pane->GetContent() && _IsKnownAgentCliTitle(pane->GetContent().Title()))
+            {
+                return true;
+            }
             return sessionId != winrt::guid{} &&
                    (!winrt::get_self<ContentManager>(_manager)->NativeAgentProviderIdForPane(sessionId).empty() ||
                     _activeCliAgentPanes.contains(sessionId) ||
@@ -3260,7 +3328,17 @@ namespace winrt::TerminalApp::implementation
                                     rootPane->WalkTree([&](const auto& pane) {
                                         if (pane->GetContent() == paneContent)
                                         {
-                                            rootPane->FocusPane(pane);
+                                            if (pane->IsHidden() && !pane->IsAgentPane())
+                                            {
+                                                if (const auto host = t->Content(); host && host.IsLoaded())
+                                                {
+                                                    t->TabViewItem().ContextFlyout().ShowAt(host);
+                                                }
+                                            }
+                                            else
+                                            {
+                                                rootPane->FocusPane(pane);
+                                            }
                                         }
                                     });
                                 }

@@ -33,12 +33,14 @@ namespace winrt::TerminalApp::implementation
         WINRT_OBSERVABLE_PROPERTY(winrt::Windows::Foundation::Collections::IVector<winrt::TerminalApp::TextEllipsisRange>, MetadataEllipsisRanges, PropertyChanged.raise, nullptr);
         WINRT_OBSERVABLE_PROPERTY(bool, HasUnreadActivity, PropertyChanged.raise, false);
         WINRT_OBSERVABLE_PROPERTY(bool, UnreadActivityProjectedToPaneRows, PropertyChanged.raise, false);
+        WINRT_OBSERVABLE_PROPERTY(winrt::hstring, HiddenPaneSummary, PropertyChanged.raise);
     };
 
     struct TabHeaderControl : TabHeaderControlT<TabHeaderControl>
     {
         TabHeaderControl();
         ~TabHeaderControl();
+        bool SetPaneMap(const winrt::Windows::UI::Xaml::Controls::Canvas& map, bool replacesIdentity);
         void BeginRename();
         void CancelRename();
         void SetSidebarTextStyles(const winrt::Windows::UI::Xaml::Style& titleStyle,
@@ -106,6 +108,10 @@ namespace winrt::TerminalApp::implementation
         winrt::Windows::UI::Xaml::Data::INotifyPropertyChanged::PropertyChanged_revoker _presentationChanged;
         // This view remains owned here when its visual parent is the native slot.
         winrt::Windows::UI::Xaml::Controls::Grid _progressRingPresenter{ nullptr };
+        winrt::Windows::UI::Xaml::Controls::Grid _ringLayer{ nullptr };
+        winrt::Windows::UI::Xaml::Controls::FontIcon _nativeBell{ nullptr };
+        winrt::Windows::UI::Xaml::Controls::Canvas _paneMap{ nullptr };
+        bool _mapReplacesIdentity{ false };
         winrt::Windows::UI::Xaml::Controls::Grid _compactCompletionIndicator{ nullptr };
         winrt::TerminalApp::HighlightedTextControl _highlightedTitle{ nullptr };
         winrt::TerminalApp::HighlightedTextControl _metadataTextBlock{ nullptr };

@@ -111,7 +111,7 @@ INewContentArgs Pane::GetTerminalArgsForPane(BuildStartupKind kind) const
     // away in the content type it already carries, rather than spending a
     // separate persisted field on one bit.
     if ((kind == BuildStartupKind::Persist || kind == BuildStartupKind::Content || kind == BuildStartupKind::MovePane) &&
-        _isAgentPane && _hidden)
+        _isAgentPane && IsHidden())
     {
         if (const auto terminalArgs = args.try_as<winrt::Microsoft::Terminal::Settings::Model::NewTerminalArgs>())
         {
@@ -332,7 +332,7 @@ Pane::BuildStartupState Pane::BuildStartupActions(uint32_t currentId, uint32_t n
 // - false if we couldn't resize this pane in the given direction, else true.
 bool Pane::_Resize(const ResizeDirection& direction)
 {
-    if (!DirectionMatchesSplit(direction, _splitState) || _firstChild->_hidden || _secondChild->_hidden)
+    if (!DirectionMatchesSplit(direction, _splitState) || _firstChild->IsHidden() || _secondChild->IsHidden())
     {
         return false;
     }
@@ -356,6 +356,7 @@ bool Pane::_Resize(const ResizeDirection& direction)
 
     // Resize our columns to match the new percentages.
     _CreateRowColDefinitions();
+    SplitPositionChanged.raise();
 
     return true;
 }
@@ -430,7 +431,7 @@ bool Pane::ResizePane(const ResizeDirection& direction)
 std::shared_ptr<Pane> Pane::NavigateDirection(const std::shared_ptr<Pane> sourcePane, const FocusDirection& direction, const std::vector<uint32_t>& mruPanes)
 {
     // Can't navigate anywhere if we are a leaf
-    if (_hidden || _IsLeaf())
+    if (IsHidden() || _IsLeaf())
     {
         return nullptr;
     }
@@ -472,7 +473,7 @@ std::shared_ptr<Pane> Pane::NavigateDirection(const std::shared_ptr<Pane> source
             // clean up references
             sourcePane->_parentChildPath.reset();
             const auto selectable = [](const auto& pane) {
-                return !pane->_hidden && !pane->ContainsAgentPane();
+                return !pane->IsHidden() && !pane->ContainsAgentPane();
             };
             if (!selectable(child))
             {
@@ -555,7 +556,7 @@ std::shared_ptr<Pane> Pane::NavigateDirection(const std::shared_ptr<Pane> source
 
 std::shared_ptr<Pane> Pane::_FindVisibleLeaf(std::optional<uint32_t> id)
 {
-    if (_hidden)
+    if (IsHidden())
     {
         return nullptr;
     }
@@ -711,7 +712,7 @@ std::shared_ptr<Pane> Pane::_FindParentOfPane(const std::shared_ptr<Pane> pane)
 // - second: A pointer to the second pane to switch.
 // Return Value:
 // - true if a swap was performed.
-bool Pane::SwapPanes(std::shared_ptr<Pane> first, std::shared_ptr<Pane> second)
+bool Pane::SwapPanes(std::shared_ptr<Pane> first, std::shared_ptr<Pane> second, const bool refocus)
 {
     // If there is nothing to swap, just return.
     if (first == second || _IsLeaf())
@@ -742,91 +743,50 @@ bool Pane::SwapPanes(std::shared_ptr<Pane> first, std::shared_ptr<Pane> second)
     // after the pointers were found but before we reached this function.
     if (firstParent && secondParent)
     {
-        // Before we swap anything get the borders for the parents so that
-        // it can be propagated to the swapped child.
-        firstParent->_borders = firstParent->_GetCommonBorders();
-        secondParent->_borders = secondParent->_GetCommonBorders();
-
-        // Replace the old child with new one, and revoke appropriate event
-        // handlers.
-        auto replaceChild = [](auto& parent, auto oldChild, auto newChild) {
-            // Revoke the old handlers
-            if (parent->_firstChild == oldChild)
-            {
-                parent->_firstChild->Closed(parent->_firstClosedToken);
-                parent->_firstChild = newChild;
-            }
-            else if (parent->_secondChild == oldChild)
-            {
-                parent->_secondChild->Closed(parent->_secondClosedToken);
-                parent->_secondChild = newChild;
-            }
-            // Clear now to ensure that we can add the child's grid to us later
-            parent->_root.Children().Clear();
-            parent->_borderFirst.Child(nullptr);
-            parent->_borderSecond.Child(nullptr);
-        };
-
-        // Make sure that the right event handlers are set, and the children
-        // are placed in the appropriate locations in the grid.
-        auto updateParent = [](auto& parent) {
-            // just always revoke the old helpers since we are making new ones.
+        // Revoke the close handlers on the original children. Release both
+        // moving grids before reattaching either, but don't unload an unrelated
+        // sibling (which may contain the currently focused terminal).
+        const auto borders = _GetCommonBorders();
+        const auto unlink = [&](const auto& parent) {
             parent->_firstChild->Closed(parent->_firstClosedToken);
             parent->_secondChild->Closed(parent->_secondClosedToken);
-            parent->_SetupChildCloseHandlers();
-            parent->_root.Children().Clear();
-            parent->_borderFirst.Child(nullptr);
-            parent->_borderSecond.Child(nullptr);
-            parent->_borderFirst.Child(parent->_firstChild->GetRootElement());
-            parent->_borderSecond.Child(parent->_secondChild->GetRootElement());
-
-            parent->_root.Children().Append(parent->_borderFirst);
-            parent->_root.Children().Append(parent->_borderSecond);
-
-            // reset split definitions to clear any set row/column
-            parent->_root.ColumnDefinitions().Clear();
-            parent->_root.RowDefinitions().Clear();
-            parent->_CreateRowColDefinitions();
+            const auto remove = [&](const auto& child, const auto& border) {
+                if (child == first || child == second)
+                {
+                    const auto children = parent->_root.Children();
+                    uint32_t index{};
+                    if (children.IndexOf(border, index))
+                    {
+                        children.RemoveAt(index);
+                    }
+                    border.Child(nullptr);
+                }
+            };
+            remove(parent->_firstChild, parent->_borderFirst);
+            remove(parent->_secondChild, parent->_borderSecond);
         };
-
-        // If the firstParent and secondParent are the same, then we are just
-        // swapping the first child and second child of that parent.
-        if (firstParent == secondParent)
+        unlink(firstParent);
+        if (firstParent != secondParent)
         {
-            firstParent->_firstChild->Closed(firstParent->_firstClosedToken);
-            firstParent->_secondChild->Closed(firstParent->_secondClosedToken);
-            std::swap(firstParent->_firstChild, firstParent->_secondChild);
-
-            updateParent(firstParent);
-            firstParent->_ApplySplitDefinitions();
+            unlink(secondParent);
         }
-        else
+        auto& firstSlot = firstParent->_firstChild == first ? firstParent->_firstChild : firstParent->_secondChild;
+        auto& secondSlot = secondParent->_firstChild == second ? secondParent->_firstChild : secondParent->_secondChild;
+        std::swap(firstSlot, secondSlot);
+        firstParent->_SetupChildCloseHandlers();
+        if (firstParent != secondParent)
         {
-            // Replace both children before updating display to ensure
-            // that the grid elements are not attached to multiple panes
-            replaceChild(firstParent, first, second);
-            replaceChild(secondParent, second, first);
-            updateParent(firstParent);
-            updateParent(secondParent);
+            secondParent->_SetupChildCloseHandlers();
+        }
 
-            // If one of the two parents is a child of the other we only want
-            // to apply the split definitions to the greatest parent to make
-            // sure that all panes get the correct borders. if this is not done
-            // and the ordering happens to be bad one parent's children will lose
-            // a border.
-            if (firstParent->_HasChild(secondParent))
-            {
-                firstParent->_ApplySplitDefinitions();
-            }
-            else if (secondParent->_HasChild(firstParent))
-            {
-                secondParent->_ApplySplitDefinitions();
-            }
-            else
-            {
-                firstParent->_ApplySplitDefinitions();
-                secondParent->_ApplySplitDefinitions();
-            }
+        // Swapping a hidden leaf may collapse one ancestor and reopen another.
+        // Re-project the logical tree once, retaining the original split ratios.
+        _UpdateHiddenBranches();
+        _borders = borders;
+        _ApplySplitDefinitions();
+        if (!refocus)
+        {
+            return true;
         }
 
         // Refocus the last pane if there was a pane focused
@@ -941,6 +901,11 @@ std::pair<Pane::PanePoint, Pane::PanePoint> Pane::_GetOffsetsForPane(const PaneP
     assert(!_IsLeaf());
     auto firstOffset = parentOffset;
     auto secondOffset = parentOffset;
+    if (_firstChild->IsHidden() || _secondChild->IsHidden())
+    {
+        // The visible branch occupies the parent's entire rectangle.
+        return { firstOffset, secondOffset };
+    }
 
     // Make up fake dimensions using an exponential layout. This is useful
     // since we might need to navigate when there are panes not attached  to
@@ -985,7 +950,7 @@ Pane::PaneNeighborSearch Pane::_FindNeighborForPane(const FocusDirection& direct
                                                     const bool sourceIsSecondSide,
                                                     const Pane::PanePoint offset)
 {
-    if (_hidden)
+    if (IsHidden())
     {
         return searchResult;
     }
@@ -1030,7 +995,7 @@ Pane::PaneNeighborSearch Pane::_FindNeighborForPane(const FocusDirection& direct
 //   Otherwise, the neighbor will be null and the focus will be null/non-null if it was found.
 Pane::PaneNeighborSearch Pane::_FindPaneAndNeighbor(const std::shared_ptr<Pane> sourcePane, const FocusDirection& direction, const Pane::PanePoint offset)
 {
-    if (_hidden)
+    if (IsHidden())
     {
         return { nullptr, nullptr, offset };
     }
@@ -1185,7 +1150,9 @@ Controls::Grid Pane::GetRootElement()
 //   `_lastActive`, else returns this
 std::shared_ptr<Pane> Pane::GetActivePane()
 {
-    return _FindPane([](const auto& p) { return p->_lastActive; });
+    return WalkTree([](const auto& p) -> std::shared_ptr<Pane> {
+        return p->_lastActive ? p : nullptr;
+    }, true);
 }
 
 // Method Description:
@@ -1198,6 +1165,10 @@ std::shared_ptr<Pane> Pane::GetActivePane()
 // - nullptr if this Pane is an unfocused parent; otherwise, the TermControl of this Pane.
 TermControl Pane::GetLastFocusedTerminalControl()
 {
+    if (IsHidden())
+    {
+        return nullptr;
+    }
     if (!_IsLeaf())
     {
         if (_lastActive)
@@ -1205,6 +1176,10 @@ TermControl Pane::GetLastFocusedTerminalControl()
             auto pane = shared_from_this();
             while (const auto p = pane->_parentChildPath.lock())
             {
+                if (p->IsHidden())
+                {
+                    break;
+                }
                 if (p->_IsLeaf())
                 {
                     return p->GetTerminalControl();
@@ -1213,7 +1188,7 @@ TermControl Pane::GetLastFocusedTerminalControl()
             }
             // We didn't find our child somehow, they might have closed under us.
         }
-        return _firstChild->GetLastFocusedTerminalControl();
+        return (_firstChild->IsHidden() ? _secondChild : _firstChild)->GetLastFocusedTerminalControl();
     }
     // we _are_ a leaf.
     return GetTerminalControl();
@@ -1221,6 +1196,10 @@ TermControl Pane::GetLastFocusedTerminalControl()
 
 IPaneContent Pane::GetLastFocusedContent()
 {
+    if (IsHidden())
+    {
+        return nullptr;
+    }
     if (!_IsLeaf())
     {
         if (_lastActive)
@@ -1228,6 +1207,10 @@ IPaneContent Pane::GetLastFocusedContent()
             auto pane = shared_from_this();
             while (const auto p = pane->_parentChildPath.lock())
             {
+                if (p->IsHidden())
+                {
+                    break;
+                }
                 if (p->_IsLeaf())
                 {
                     return p->_content;
@@ -1236,7 +1219,7 @@ IPaneContent Pane::GetLastFocusedContent()
             }
             // We didn't find our child somehow, they might have closed under us.
         }
-        return _firstChild->GetLastFocusedContent();
+        return (_firstChild->IsHidden() ? _secondChild : _firstChild)->GetLastFocusedContent();
     }
 
     return _content;
@@ -1408,6 +1391,10 @@ void Pane::_Focus()
 // - <none>
 void Pane::_FocusFirstChild()
 {
+    if (IsHidden())
+    {
+        return;
+    }
     if (_IsLeaf())
     {
         // Originally, we would only raise a GotFocus event here when:
@@ -1431,7 +1418,7 @@ void Pane::_FocusFirstChild()
     }
     else
     {
-        _firstChild->_FocusFirstChild();
+        (_firstChild->IsHidden() ? _secondChild : _firstChild)->_FocusFirstChild();
     }
 }
 
@@ -1504,56 +1491,13 @@ bool Pane::RepositionAgentPane(SplitDirection splitDirection)
         return false;
     }
 
-    const auto& agentChild = firstIsAgent ? _firstChild : _secondChild;
-
-    if (agentChild->IsHidden())
-    {
-        // The agent pane is hidden — HidePane removed one border from
-        // _root.Children() and collapsed the grid to a single track.
-        // Only update logical state here; RestorePane will do a full
-        // visual tree rebuild when the pane is later toggled visible.
-
-        // Determine which border is currently visible BEFORE any swap.
-        // HidePane keeps the non-agent border in _root.Children().
-        const auto& visibleBorder = firstIsAgent ? _borderSecond : _borderFirst;
-
-        if (firstIsAgent != agentShouldBeFirst)
-        {
-            std::swap(_firstChild, _secondChild);
-            _desiredSplitPosition = 1.0f - _desiredSplitPosition;
-        }
-
-        _splitState = newSplitState;
-
-        // Rebuild the single-track grid in the new split direction so the
-        // visible child continues to fill the full space correctly.
-        _root.ColumnDefinitions().Clear();
-        _root.RowDefinitions().Clear();
-        if (newSplitState == SplitState::Vertical)
-        {
-            auto colDef = Controls::ColumnDefinition();
-            colDef.Width(GridLengthHelper::FromValueAndType(1.0, GridUnitType::Star));
-            _root.ColumnDefinitions().Append(colDef);
-            Controls::Grid::SetColumn(visibleBorder, 0);
-            Controls::Grid::SetRow(visibleBorder, 0);
-        }
-        else
-        {
-            auto rowDef = Controls::RowDefinition();
-            rowDef.Height(GridLengthHelper::FromValueAndType(1.0, GridUnitType::Star));
-            _root.RowDefinitions().Append(rowDef);
-            Controls::Grid::SetRow(visibleBorder, 0);
-            Controls::Grid::SetColumn(visibleBorder, 0);
-        }
-
-        StructureChanged.raise();
-        return true;
-    }
-
-    // Swap children if the agent needs to move to the other side.
+    // Rebind the close routes as well as the visual slots, even while stashed.
     if (firstIsAgent != agentShouldBeFirst)
     {
+        _firstChild->Closed(_firstClosedToken);
+        _secondChild->Closed(_secondClosedToken);
         std::swap(_firstChild, _secondChild);
+        _SetupChildCloseHandlers();
         _desiredSplitPosition = 1.0f - _desiredSplitPosition;
     }
 
@@ -1713,7 +1657,14 @@ void Pane::_CloseChild(const bool closeFirst)
         // we pass the child's contentId to _setPaneContent so it transfers with
         // the content automatically.
         auto remainingContentId = remainingChild->_contentId;
+        const auto visibility = remainingChild->_visibility;
+        const auto activity = remainingChild->_activity;
         _setPaneContent(remainingChild->_takePaneContent(), remainingContentId);
+        _visibility = visibility;
+        _activity = activity;
+        _isSourceOfAgentPane = remainingChild->_isSourceOfAgentPane;
+        _sessionVariables = std::move(remainingChild->_sessionVariables);
+        _childrenHidden = false;
         if (!_content)
         {
             // GH#18071: our content is still null after taking the other pane's content,
@@ -1734,7 +1685,7 @@ void Pane::_CloseChild(const bool closeFirst)
 
         // If we or either of our children was focused, we want to take that
         // focus from them.
-        _lastActive = _lastActive || _firstChild->_lastActive || _secondChild->_lastActive;
+        _lastActive = !IsHidden() && (_lastActive || _firstChild->_lastActive || _secondChild->_lastActive);
 
         // Remove all the ui elements of the remaining child. This'll make sure
         // we can re-attach the TermControl to our Grid.
@@ -1768,7 +1719,7 @@ void Pane::_CloseChild(const bool closeFirst)
 
         // If we're inheriting the "last active" state from one of our children,
         // focus our control now. This should trigger our own GotFocus event.
-        if (usedToFocusClosedChildsTerminal || _lastActive)
+        if (!IsHidden() && (usedToFocusClosedChildsTerminal || _lastActive))
         {
             _content.Focus(FocusState::Programmatic);
 
@@ -1796,6 +1747,8 @@ void Pane::_CloseChild(const bool closeFirst)
 
         // Steal all the state from our child
         _splitState = remainingChild->_splitState;
+        _desiredSplitPosition = remainingChild->_desiredSplitPosition;
+        _childrenHidden = remainingChild->_childrenHidden;
         _firstChild = remainingChild->_firstChild;
         _secondChild = remainingChild->_secondChild;
 
@@ -1862,15 +1815,16 @@ void Pane::_CloseChild(const bool closeFirst)
         else if (usedToFocusClosedChildsTerminal && !_secondChild->_HasFocusedChild())
         {
             // update our path to our first remaining leaf
-            _parentChildPath = _firstChild;
-            _firstChild->WalkTree([](const auto& p) {
+            const auto& visible = _firstChild->IsHidden() ? _secondChild : _firstChild;
+            _parentChildPath = visible;
+            visible->WalkTree([](const auto& p) {
                 if (p->_IsLeaf())
                 {
                     return true;
                 }
-                p->_parentChildPath = p->_firstChild;
+                p->_parentChildPath = p->_firstChild->IsHidden() ? p->_secondChild : p->_firstChild;
                 return false;
-            });
+            }, true);
             // This will focus the first terminal, and will set that leaf pane
             // to the active pane if we nor one of our parents is not itself focused.
             _FocusFirstChild();
@@ -1912,7 +1866,8 @@ void Pane::_CloseChildRoutine(const bool closeFirst)
     // _CloseChild. Curiously, the pane opening animation doesn't need this,
     // and will skip straight to Completed when animations are disabled, but
     // this one doesn't seem to.
-    if (!animationsEnabledInOS || !animationsEnabledInApp || eitherChildZoomed || closingChildIsAgent || remainingChildIsAgent)
+    if (!animationsEnabledInOS || !animationsEnabledInApp || eitherChildZoomed || closingChildIsAgent || remainingChildIsAgent ||
+        _firstChild->IsHidden() || _secondChild->IsHidden())
     {
         _CloseChild(closeFirst);
         return;
@@ -2045,6 +2000,7 @@ void Pane::_SetupChildCloseHandlers()
 IPaneContent Pane::_takePaneContent()
 {
     _closeRequestedRevoker.revoke();
+    _ClearPaneHeader();
     _contentId = std::nullopt;
     return std::move(_content);
 }
@@ -2126,6 +2082,12 @@ void Pane::_CreateRowColDefinitions()
 // - <none>
 void Pane::_UpdateBorders()
 {
+    if (!_IsLeaf() && (_firstChild->IsHidden() || _secondChild->IsHidden()))
+    {
+        _borderFirst.BorderThickness({});
+        _borderSecond.BorderThickness({});
+        return;
+    }
     double top = 0, bottom = 0, left = 0, right = 0;
 
     Thickness newBorders{ 0 };
@@ -2189,6 +2151,10 @@ Borders Pane::_GetCommonBorders()
         return _borders;
     }
 
+    if (_firstChild->IsHidden() || _secondChild->IsHidden())
+    {
+        return _borders;
+    }
     return _firstChild->_GetCommonBorders() & _secondChild->_GetCommonBorders();
 }
 
@@ -2202,6 +2168,10 @@ Borders Pane::_GetCommonBorders()
 // - <none>
 void Pane::_ApplySplitDefinitions()
 {
+    if (!_IsLeaf() && _ProjectSplit())
+    {
+        return;
+    }
     if (_splitState == SplitState::Vertical)
     {
         Controls::Grid::SetColumn(_borderFirst, 0);
@@ -2427,7 +2397,13 @@ std::optional<std::optional<SplitDirection>> Pane::PreCalculateCanSplit(const st
         const auto secondPercent = splitSize;
         // If this pane is the pane we're looking for, use
         // the available space to calculate which direction to split in.
-        const auto minSize = _GetMinSize();
+        auto minSize = _GetMinSize();
+        if (_IsLeaf() && !_isAgentPane && !_paneHeader && _content.try_as<TerminalPaneContent>())
+        {
+            // A first split introduces chrome on both sides.
+            minSize.Height += HeaderHeight;
+            minSize.Width = std::max(HeaderMinWidth, minSize.Width);
+        }
 
         if (splitType == SplitDirection::Automatic)
         {
@@ -2537,9 +2513,10 @@ bool Pane::ToggleSplitOrientation()
     }
 
     // Don't toggle orientation on the root split that contains an agent pane.
-    if (_firstChild->_isAgentPane || _secondChild->_isAgentPane)
+    if (_firstChild->_isAgentPane || _secondChild->_isAgentPane || _firstChild->IsHidden() || _secondChild->IsHidden())
     {
-        return false;
+        return (!_firstChild->IsHidden() && _firstChild->ToggleSplitOrientation()) ||
+               (!_secondChild->IsHidden() && _secondChild->ToggleSplitOrientation());
     }
 
     // If a parent pane is focused, or if one of its children are a leaf and is
@@ -2643,6 +2620,10 @@ std::pair<std::shared_ptr<Pane>, std::shared_ptr<Pane>> Pane::_Split(SplitDirect
         //   Move our content and content ID into the first child.
         auto originalContentId = _contentId;
         _firstChild = std::make_shared<Pane>(_takePaneContent());
+        _firstChild->_visibility = std::exchange(_visibility, ::Microsoft::Terminal::PanePresentation::Hidden::No);
+        _firstChild->_activity = std::exchange(_activity, ::Microsoft::Terminal::PanePresentation::Activity::None);
+        _firstChild->_isSourceOfAgentPane = std::exchange(_isSourceOfAgentPane, false);
+        _firstChild->_sessionVariables = std::move(_sessionVariables);
         _firstChild->_broadcastEnabled = _broadcastEnabled;
         // Overwrite the fresh content ID with the original so protocol
         // lookups continue to find this content after the split.
@@ -2755,7 +2736,7 @@ void Pane::Restore(std::shared_ptr<Pane> zoomedPane)
             _root.Children().Append(_borderFirst);
             _root.Children().Append(_borderSecond);
 
-            _PositionSplitter();
+            _ApplySplitDefinitions();
         }
 
         // Always recurse into both children. If the (un)zoomed pane was one of
@@ -2775,54 +2756,14 @@ void Pane::Restore(std::shared_ptr<Pane> zoomedPane)
 // - <none>
 void Pane::HidePane(std::shared_ptr<Pane> hiddenPane)
 {
-    hiddenPane->_hidden = true;
-    if (!_IsLeaf())
+    if (hiddenPane && (hiddenPane == _firstChild || hiddenPane == _secondChild))
     {
-        if (hiddenPane == _firstChild || hiddenPane == _secondChild)
-        {
-            // Remove both children from the UI tree, then re-add only the
-            // visible one so it fills all the space.
-            _root.Children().Clear();
-            _borderFirst.Child(nullptr);
-            _borderSecond.Child(nullptr);
-
-            const auto& visibleChild = (hiddenPane == _firstChild) ? _secondChild : _firstChild;
-            const auto& visibleBorder = (hiddenPane == _firstChild) ? _borderSecond : _borderFirst;
-
-            visibleBorder.Child(visibleChild->GetRootElement());
-            _root.Children().Append(visibleBorder);
-
-            // Give the visible child the full space by collapsing the grid
-            // definitions to a single star-sized track.
-            if (_splitState == SplitState::Vertical)
-            {
-                _root.ColumnDefinitions().Clear();
-                auto colDef = Controls::ColumnDefinition();
-                colDef.Width(GridLengthHelper::FromValueAndType(1.0, GridUnitType::Star));
-                _root.ColumnDefinitions().Append(colDef);
-                Controls::Grid::SetColumn(visibleBorder, 0);
-            }
-            else if (_splitState == SplitState::Horizontal)
-            {
-                _root.RowDefinitions().Clear();
-                auto rowDef = Controls::RowDefinition();
-                rowDef.Height(GridLengthHelper::FromValueAndType(1.0, GridUnitType::Star));
-                _root.RowDefinitions().Append(rowDef);
-                Controls::Grid::SetRow(visibleBorder, 0);
-            }
-
-            // Update borders so the visible child gets the full border set.
-            visibleChild->_borders = _borders;
-            visibleChild->_ApplySplitDefinitions();
-
-            // Reset the parent's wrapper border thickness. During _Split,
-            // _ApplySplitDefinitions runs while _lastActive is still true,
-            // leaving stale non-zero thickness on the border elements.
-            // With only one child visible the split border should be invisible.
-            visibleBorder.BorderThickness(ThicknessHelper::FromLengths(0, 0, 0, 0));
-        }
+        _borders = _GetCommonBorders();
+        hiddenPane->_visibility = ::Microsoft::Terminal::PanePresentation::Hidden::Manual;
+        _UpdateHiddenBranches();
+        _ApplySplitDefinitions();
+        StructureChanged.raise();
     }
-    StructureChanged.raise();
 }
 
 // Method Description:
@@ -2834,28 +2775,13 @@ void Pane::HidePane(std::shared_ptr<Pane> hiddenPane)
 // - <none>
 void Pane::RestorePane(std::shared_ptr<Pane> hiddenPane)
 {
-    hiddenPane->_hidden = false;
-    if (!_IsLeaf())
+    if (hiddenPane && (hiddenPane == _firstChild || hiddenPane == _secondChild))
     {
-        if (hiddenPane == _firstChild || hiddenPane == _secondChild)
-        {
-            // Re-add both children in the correct order.
-            _root.Children().Clear();
-            _borderFirst.Child(nullptr);
-            _borderSecond.Child(nullptr);
-
-            _borderFirst.Child(_firstChild->GetRootElement());
-            _borderSecond.Child(_secondChild->GetRootElement());
-
-            _root.Children().Append(_borderFirst);
-            _root.Children().Append(_borderSecond);
-
-            // Restore the original split ratio.
-            _CreateRowColDefinitions();
-            _ApplySplitDefinitions();
-        }
+        hiddenPane->_visibility = ::Microsoft::Terminal::PanePresentation::Hidden::No;
+        _UpdateHiddenBranches();
+        _ApplySplitDefinitions();
+        StructureChanged.raise();
     }
-    StructureChanged.raise();
 }
 
 // Method Description:
@@ -2905,7 +2831,7 @@ void Pane::RemoveSessionVariable(const winrt::hstring& name)
 // - The ID of the pane we want to focus
 bool Pane::FocusPane(const uint32_t id)
 {
-    if (_hidden)
+    if (IsHidden())
     {
         return false;
     }
@@ -2931,7 +2857,7 @@ bool Pane::FocusPane(const uint32_t id)
 // - true if focus was set
 bool Pane::FocusPane(const std::shared_ptr<Pane> pane)
 {
-    if (_hidden)
+    if (IsHidden())
     {
         return false;
     }
@@ -3149,6 +3075,10 @@ float Pane::CalcSnappedDimension(const bool widthOrHeight, const float dimension
 Pane::SnapSizeResult Pane::_CalcSnappedDimension(const bool widthOrHeight, const float dimension) const
 {
     const auto direction{ widthOrHeight ? PaneSnapDirection::Width : PaneSnapDirection::Height };
+    if (!_IsLeaf() && (_firstChild->IsHidden() || _secondChild->IsHidden()))
+    {
+        return (_firstChild->IsHidden() ? _secondChild : _firstChild)->_CalcSnappedDimension(widthOrHeight, dimension);
+    }
 
     if (_IsLeaf())
     {
@@ -3172,8 +3102,8 @@ Pane::SnapSizeResult Pane::_CalcSnappedDimension(const bool widthOrHeight, const
             return { minDimension, minDimension };
         }
 
-        auto lower = snappable.SnapDownToGrid(widthOrHeight ? PaneSnapDirection::Width : PaneSnapDirection::Height,
-                                              dimension);
+        const auto header = !widthOrHeight && _paneHeader ? HeaderHeight : 0.f;
+        auto lower = snappable.SnapDownToGrid(direction, dimension - header) + header;
 
         if (direction == PaneSnapDirection::Width)
         {
@@ -3241,6 +3171,11 @@ Pane::SnapSizeResult Pane::_CalcSnappedDimension(const bool widthOrHeight, const
 // - <none>
 void Pane::_AdvanceSnappedDimension(const bool widthOrHeight, LayoutSizeNode& sizeNode) const
 {
+    if (!_IsLeaf() && (_firstChild->IsHidden() || _secondChild->IsHidden()))
+    {
+        (_firstChild->IsHidden() ? _secondChild : _firstChild)->_AdvanceSnappedDimension(widthOrHeight, sizeNode);
+        return;
+    }
     if (_IsLeaf())
     {
         const auto& snappable{ _content.try_as<ISnappable>() };
@@ -3375,11 +3310,15 @@ void Pane::_AdvanceSnappedDimension(const bool widthOrHeight, LayoutSizeNode& si
 //   character.
 Size Pane::_GetMinSize() const
 {
+    if (IsHidden())
+    {
+        return {};
+    }
     if (_IsLeaf())
     {
         auto controlSize = _content.MinimumSize();
-        auto newWidth = controlSize.Width;
-        auto newHeight = controlSize.Height;
+        auto newWidth = _paneHeader ? std::max(controlSize.Width, HeaderMinWidth) : controlSize.Width;
+        auto newHeight = controlSize.Height + (_paneHeader ? HeaderHeight : 0.f);
 
         newWidth += WI_IsFlagSet(_borders, Borders::Left) ? PaneBorderSize : 0;
         newWidth += WI_IsFlagSet(_borders, Borders::Right) ? PaneBorderSize : 0;
@@ -3413,14 +3352,21 @@ Size Pane::_GetMinSize() const
 // - Root node of built tree that matches this pane.
 Pane::LayoutSizeNode Pane::_CreateMinSizeTree(const bool widthOrHeight) const
 {
-    const auto size = _GetMinSize();
-    LayoutSizeNode node(widthOrHeight ? size.Width : size.Height);
-    if (!_IsLeaf())
+    if (_IsLeaf())
     {
-        node.firstChild = std::make_unique<LayoutSizeNode>(_firstChild->_CreateMinSizeTree(widthOrHeight));
-        node.secondChild = std::make_unique<LayoutSizeNode>(_secondChild->_CreateMinSizeTree(widthOrHeight));
+        const auto size = _GetMinSize();
+        return LayoutSizeNode(widthOrHeight ? size.Width : size.Height);
     }
-
+    if (_firstChild->IsHidden() || _secondChild->IsHidden())
+    {
+        return (_firstChild->IsHidden() ? _secondChild : _firstChild)->_CreateMinSizeTree(widthOrHeight);
+    }
+    LayoutSizeNode node(0.f);
+    node.firstChild = std::make_unique<LayoutSizeNode>(_firstChild->_CreateMinSizeTree(widthOrHeight));
+    node.secondChild = std::make_unique<LayoutSizeNode>(_secondChild->_CreateMinSizeTree(widthOrHeight));
+    const auto first = node.firstChild->size;
+    const auto second = node.secondChild->size;
+    node.size = widthOrHeight == (_splitState == SplitState::Vertical) ? first + second : std::max(first, second);
     return node;
 }
 
@@ -3444,7 +3390,7 @@ float Pane::_ClampSplitPosition(const bool widthOrHeight, const float requestedV
     const auto minSplitPosition = firstMinDimension / totalSize;
     const auto maxSplitPosition = 1.0f - (secondMinDimension / totalSize);
 
-    return std::clamp(requestedValue, minSplitPosition, maxSplitPosition);
+    return minSplitPosition <= maxSplitPosition ? std::clamp(requestedValue, minSplitPosition, maxSplitPosition) : _desiredSplitPosition;
 }
 
 // Method Description:
@@ -3695,7 +3641,7 @@ void Pane::BroadcastKey(const winrt::Microsoft::Terminal::Control::TermControl& 
                 termControl.RawWriteKeyEvent(vkey, scanCode, modifiers, keyDown);
             }
         }
-    });
+    }, true);
 }
 
 void Pane::BroadcastChar(const winrt::Microsoft::Terminal::Control::TermControl& sourceControl,
@@ -3715,7 +3661,7 @@ void Pane::BroadcastChar(const winrt::Microsoft::Terminal::Control::TermControl&
                 termControl.RawWriteChar(character, scanCode, modifiers);
             }
         }
-    });
+    }, true);
 }
 
 void Pane::BroadcastString(const winrt::Microsoft::Terminal::Control::TermControl& sourceControl,
@@ -3733,7 +3679,7 @@ void Pane::BroadcastString(const winrt::Microsoft::Terminal::Control::TermContro
                 termControl.RawWriteString(text);
             }
         }
-    });
+    }, true);
 }
 
 winrt::Windows::UI::Xaml::Media::SolidColorBrush Pane::_ComputeBorderColor()
@@ -3785,10 +3731,16 @@ void Pane::_InstallSplitter()
 // ensures it sits on top of the child borders in z-order.
 void Pane::_PositionSplitter()
 {
-    if (_splitState == SplitState::None)
+    if (_splitState == SplitState::None || _firstChild->IsHidden() || _secondChild->IsHidden())
     {
         if (_splitter)
         {
+            if (_splitterDragging)
+            {
+                _splitter.ReleasePointerCaptures();
+                _splitterDragging = false;
+            }
+            _RestoreSplitterCursor();
             uint32_t idx = 0;
             if (_root.Children().IndexOf(_splitter, idx))
             {
@@ -3827,10 +3779,14 @@ void Pane::_PositionSplitter()
         _splitter.Margin(winrt::Windows::UI::Xaml::Thickness{ 0, 0, 0, -half });
     }
 
-    // Re-append so the splitter is on top of the two child borders.
+    // Don't disturb a captured splitter on an unrelated subtree change.
     uint32_t idx = 0;
     if (_root.Children().IndexOf(_splitter, idx))
     {
+        if (idx + 1 == _root.Children().Size())
+        {
+            return;
+        }
         _root.Children().RemoveAt(idx);
     }
     _root.Children().Append(_splitter);
@@ -3931,6 +3887,7 @@ void Pane::_splitterPointerMoved(const winrt::Windows::Foundation::IInspectable&
     {
         _desiredSplitPosition = clamped;
         _CreateRowColDefinitions();
+        SplitPositionChanged.raise();
     }
     e.Handled(true);
 }

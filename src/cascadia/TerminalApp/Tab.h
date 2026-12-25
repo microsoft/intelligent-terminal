@@ -38,7 +38,9 @@ namespace winrt::TerminalApp::implementation
         std::shared_ptr<Pane> TakeRootForTransfer();
         std::shared_ptr<Pane> DetachPane();
         std::shared_ptr<Pane> DetachPane(const std::shared_ptr<Pane>& pane);
-        void AttachPane(std::shared_ptr<Pane> pane);
+        void AttachPane(std::shared_ptr<Pane> pane, std::shared_ptr<Pane> anchor = nullptr,
+                        winrt::Microsoft::Terminal::Settings::Model::SplitDirection direction = winrt::Microsoft::Terminal::Settings::Model::SplitDirection::Automatic);
+        bool SwapPanePositions(const std::shared_ptr<Pane>& source, const std::shared_ptr<Pane>& target);
 
         void AttachColorPicker(winrt::TerminalApp::ColorPickupFlyout& colorPicker, const winrt::Windows::UI::Xaml::FrameworkElement& anchor);
 
@@ -112,7 +114,26 @@ namespace winrt::TerminalApp::implementation
         void TogglePaneVisibility();
         void HidePane();
         void ShowPane();
-        bool HasHiddenPane();
+        bool HasHiddenPane() const;
+        using PaneAction = ::Microsoft::Terminal::PanePresentation::Action;
+        using PaneActivity = ::Microsoft::Terminal::PanePresentation::Activity;
+        using PaneVisibility = ::Microsoft::Terminal::PanePresentation::Hidden;
+        using VisibilityMap = std::unordered_map<uint64_t, PaneVisibility>;
+        bool ApplyPaneVisibility(PaneAction action, uint32_t contentId = 0);
+        bool IsChangingPaneVisibility() const noexcept { return _changingPaneVisibility || _reconcilingPaneTree; }
+        void SetPaneUI(const winrt::Windows::UI::Xaml::DataTemplate& header,
+                       std::function<PaneActivity(const winrt::Microsoft::Terminal::Control::TermControl&)> resolver);
+        void UpdatePaneActivity(const std::shared_ptr<Pane>& pane, PaneActivity activity);
+        VisibilityMap CapturePaneVisibility(const std::shared_ptr<Pane>& root) const;
+        std::shared_ptr<Pane> FindOrdinaryPane(uint32_t contentId) const;
+        bool OwnsPane(const std::shared_ptr<Pane>& pane) const;
+        size_t OrdinaryPaneCount() const noexcept { return _ordinaryPanes.size(); }
+        void RestorePaneVisibility(const VisibilityMap& visibility);
+        bool IsVisibleTerminal(const winrt::Microsoft::Terminal::Control::TermControl& control) const;
+        til::event<winrt::delegate<uint32_t>> PaneCloseRequested;
+        til::event<winrt::delegate<uint32_t, winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs>> PaneTitlePressed;
+        til::event<winrt::delegate<>> SelectedPaneCloseRequested;
+        til::event<winrt::delegate<>> PaneRestoreFailed;
 
         std::vector<Microsoft::Terminal::Settings::Model::ActionAndArgs> BuildStartupActions(BuildStartupKind kind, bool persistAgentPanes = true) const;
 
@@ -138,8 +159,10 @@ namespace winrt::TerminalApp::implementation
             bool IsAgentPane{};
             uint64_t ProgressState{};
             uint64_t ProgressValue{};
+            bool IsHidden{};
+            std::weak_ptr<Pane> Source;
         };
-        std::vector<VisiblePaneSnapshot> GetVisiblePaneSnapshot() const;
+        std::vector<VisiblePaneSnapshot> GetVisiblePaneSnapshot(bool includeHidden = false) const;
         std::vector<std::shared_ptr<Pane>> GetPaneCloseScope(uint32_t contentId) const;
 
         // Returns the AgentPaneContent (if any) hosted in this tab's pane
@@ -365,7 +388,38 @@ namespace winrt::TerminalApp::implementation
         std::shared_ptr<Pane> _rootPane{ nullptr };
         std::shared_ptr<Pane> _activePane{ nullptr };
         std::shared_ptr<Pane> _zoomedPane{ nullptr };
-        std::shared_ptr<Pane> _hiddenPane{ nullptr };
+        std::vector<::Microsoft::Terminal::PanePresentation::Node> _paneLayout;
+        std::unordered_map<uint32_t, std::weak_ptr<Pane>> _ordinaryPanes;
+        std::vector<::Microsoft::Terminal::PanePresentation::Tile> _paneTiles;
+        winrt::Windows::UI::Xaml::Controls::Canvas _paneMap{ nullptr };
+        winrt::Windows::UI::Xaml::DataTemplate _paneHeaderTemplate{ nullptr };
+        std::function<PaneActivity(const winrt::Microsoft::Terminal::Control::TermControl&)> _resolvePaneActivity;
+        winrt::Windows::UI::Xaml::Controls::MenuFlyoutItem _hideRunningItem{ nullptr };
+        winrt::Windows::UI::Xaml::Controls::MenuFlyoutSubItem _restorePanesItem{ nullptr };
+        bool _changingPaneVisibility{};
+        bool _geometryQueued{};
+        bool _mapDirty{};
+        bool _reconcilingPaneTree{};
+        size_t _hiddenPaneCount{};
+        void _RebuildPaneTree(bool geometryOnly = false);
+        void _QueuePaneGeometryUpdate();
+        void _UpdatePaneHeader(const std::shared_ptr<Pane>& pane, bool canHide);
+        void _UpdatePaneHeaders();
+        static winrt::hstring _PaneActivityText(PaneActivity state);
+        static winrt::hstring _PaneTitle(const std::shared_ptr<Pane>& pane);
+        void _DrawPaneMap(const winrt::Windows::UI::Xaml::Controls::Canvas& canvas, bool preview);
+        winrt::Windows::UI::Xaml::XamlRoot::Changed_revoker _mapRootChanged;
+        double _mapScale{ 1.0 };
+        void _UpdatePaneMap();
+        void _UpdatePanePreview(const winrt::Windows::UI::Xaml::Controls::ToolTip& tip);
+        void _UpdatePaneMenu();
+        void _ShowRestoreMenu();
+        void _OnPaneStructureChanged();
+        void _FocusAfterVisibilityChange(const std::shared_ptr<Pane>& pane, bool requestFocus);
+        void _ReturnFocusFromPaneCommand();
+        std::shared_ptr<Pane> _PreferredPane(bool includeHidden = false) const;
+        std::vector<::Microsoft::Terminal::PanePresentation::Entry> _PaneEntries(bool refreshActivity) const;
+        bool _CommitVisibility(std::span<const ::Microsoft::Terminal::PanePresentation::Entry> plan, uint32_t focus, bool checkSize);
 
         // When set, the "Agent" chip is forced onto the pane whose
         // connection SessionId matches this guid (e.g. while the user has

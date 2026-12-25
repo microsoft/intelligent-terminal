@@ -17,40 +17,31 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         winrt::Windows::UI::Xaml::VisualState const& state,
         bool useTransitions)
     {
-        if (!_initialized)
+        auto termControl = _termControl.get();
+        if (!termControl)
         {
-            _initialized = true;
-
-            Control::TermControl termControl{ nullptr };
-
+            // XAML can measure a pane's template before it has a visual parent,
+            // including when moving it between tabs. Don't cache a failed lookup:
+            // use the default state until a transition can resolve the owner.
             for (auto parent = VisualTreeHelper::GetParent(control); parent; parent = VisualTreeHelper::GetParent(parent))
             {
-                if (parent.try_as(termControl))
+                if (const auto owner = parent.try_as<Control::TermControl>())
                 {
-                    _termControl = winrt::get_self<TermControl>(termControl)->get_weak();
+                    termControl.copy_from(winrt::get_self<TermControl>(owner));
+                    _termControl = termControl->get_weak();
                     break;
                 }
             }
-
-            assert(termControl);
         }
 
-        if (const auto termControl = _termControl.get())
+        if (termControl && (stateName == L"Collapsed" || stateName == L"CollapsedWithoutAnimation") &&
+            termControl->Settings().ScrollState() == ScrollbarState::Always)
         {
-            const auto scrollState = termControl->Settings().ScrollState();
-            if (scrollState == ScrollbarState::Always)
+            for (const auto& foundState : group.States())
             {
-                // If we're in Always mode, and the control is trying to collapse,
-                // go back to expanded
-                if (stateName == L"Collapsed" || stateName == L"CollapsedWithoutAnimation")
+                if (foundState.Name() == L"ExpandedWithoutAnimation")
                 {
-                    for (auto foundState : group.States())
-                    {
-                        if (foundState.Name() == L"ExpandedWithoutAnimation")
-                        {
-                            return base_type::GoToStateCore(control, templateRoot, foundState.Name(), group, foundState, false);
-                        }
-                    }
+                    return base_type::GoToStateCore(control, templateRoot, foundState.Name(), group, foundState, false);
                 }
             }
         }

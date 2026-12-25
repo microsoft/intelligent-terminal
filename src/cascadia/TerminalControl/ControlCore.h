@@ -286,6 +286,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         void Connection(const TerminalConnection::ITerminalConnection& connection);
         void HardResetWithoutErase();
         hstring ProgramStatusJson();
+        uint64_t ProgramStatusRevision() const;
         void AcknowledgeProgramStatus(uint64_t revision);
         void AcknowledgeProgramStatusForUserInput();
 
@@ -466,6 +467,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         uint16_t _lastHoveredId{ 0 };
         std::atomic<bool> _initializedTerminal{ false };
         bool _isReadOnly{ false };
+        bool _inUnitTests{ false };
         std::atomic<bool> _closing{ false };
         std::atomic<uint64_t> _programStatusGeneration{ 0 };
         std::atomic<uint64_t> _lastProgramStatusSnapshotRevision{ 0 };
@@ -511,7 +513,6 @@ namespace winrt::Microsoft::Terminal::Control::implementation
 
         friend class ControlUnitTests::ControlCoreTests;
         friend class ControlUnitTests::ControlInteractivityTests;
-        bool _inUnitTests{ false };
     };
 }
 

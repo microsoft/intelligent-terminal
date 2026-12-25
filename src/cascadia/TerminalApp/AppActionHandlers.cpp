@@ -220,23 +220,31 @@ namespace winrt::TerminalApp::implementation
         if (const auto& activeTab{ _senderOrFocusedTab(sender) })
         {
             const auto activePane = activeTab->GetActivePane();
-            if (activeTab->GetRootPane() != activePane)
+            if (activePane && !activePane->IsAgentPane() && activeTab->GetRootPane() != activePane)
             {
-                _UnZoomIfNeeded();
-
-                // Accumulate list of all unfocused leaf panes, ignore read-only panes
-                std::vector<uint32_t> unfocusedPaneIds;
-                const auto activePaneId = activePane->Id();
-                activeTab->GetRootPane()->WalkTree([&](auto&& p) {
-                    const auto id = p->Id();
-                    if (id.has_value() && id != activePaneId && !p->ContainsReadOnly())
+                // Selection may be a whole branch, which has no leaf ID.
+                // Never include a hidden session or the auxiliary assistant.
+                std::unordered_set<uint32_t> selected;
+                activePane->WalkTree([&](const auto& p) {
+                    if (const auto id = p->ContentId())
                     {
-                        unfocusedPaneIds.push_back(id.value());
+                        selected.insert(*id);
                     }
                 });
+                std::vector<uint32_t> unfocusedPaneIds;
+                activeTab->GetRootPane()->WalkTree([&](const auto& p) {
+                    if (const auto id = p->ContentId(); id && !selected.contains(*id) && !p->IsAgentPane() && !p->ContainsReadOnly())
+                    {
+                        unfocusedPaneIds.push_back(*id);
+                    }
+                }, true);
 
                 if (!empty(unfocusedPaneIds))
                 {
+                    if (activeTab->IsZoomed())
+                    {
+                        activeTab->ExitZoom();
+                    }
                     // Start by removing the panes that were least recently added
                     sort(begin(unfocusedPaneIds), end(unfocusedPaneIds), std::less<uint32_t>());
                     _ClosePanes(activeTab->get_weak(), std::move(unfocusedPaneIds));
@@ -395,15 +403,8 @@ namespace winrt::TerminalApp::implementation
     {
         if (const auto activeTab{ _senderOrFocusedTab(sender) })
         {
-            // Un-zoom first if needed, so the pane tree is fully visible
-            // before we toggle visibility.
-            if (activeTab->IsZoomed())
-            {
-                _tabContent.Children().Clear();
-                activeTab->ExitZoom();
-            }
-
-            // Only toggle if there are multiple panes (can't hide the only pane).
+            // The visibility transaction unzooms only after validating a
+            // nonempty plan. Merely opening the restore list must not unzoom.
             if (activeTab->GetLeafPaneCount() > 1 || activeTab->HasHiddenPane())
             {
                 activeTab->TogglePaneVisibility();

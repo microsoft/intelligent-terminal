@@ -161,6 +161,9 @@ namespace winrt::TerminalApp::implementation
         WINRT_OBSERVABLE_PROPERTY(winrt::Windows::UI::Xaml::Visibility, CloseVisibility, PropertyChanged.raise, winrt::Windows::UI::Xaml::Visibility::Collapsed);
         WINRT_OBSERVABLE_PROPERTY(winrt::hstring, MetadataText, PropertyChanged.raise);
         WINRT_OBSERVABLE_PROPERTY(winrt::hstring, ProgramStatusDetails, PropertyChanged.raise);
+        WINRT_OBSERVABLE_PROPERTY(bool, IsHidden, PropertyChanged.raise, false);
+        WINRT_OBSERVABLE_PROPERTY(bool, CanHide, PropertyChanged.raise, false);
+        WINRT_OBSERVABLE_PROPERTY(winrt::Windows::UI::Xaml::Visibility, HideVisibility, PropertyChanged.raise, winrt::Windows::UI::Xaml::Visibility::Collapsed);
         WINRT_OBSERVABLE_PROPERTY(winrt::hstring, AutomationName, PropertyChanged.raise);
         WINRT_OBSERVABLE_PROPERTY(winrt::hstring, ActivationAutomationName, PropertyChanged.raise);
         WINRT_OBSERVABLE_PROPERTY(winrt::Windows::UI::Xaml::Visibility, MetadataVisibility, PropertyChanged.raise, winrt::Windows::UI::Xaml::Visibility::Collapsed);
@@ -565,18 +568,23 @@ namespace winrt::TerminalApp::implementation
                                winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
         void OnHeaderRenameEnded(winrt::Windows::Foundation::IInspectable const& sender,
                                  winrt::Windows::Foundation::IInspectable const& args);
+        void OnPaneHideClick(winrt::Windows::Foundation::IInspectable const& sender,
+                             winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
         void OnPaneRowLoaded(winrt::Windows::Foundation::IInspectable const& sender,
                              winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
         void OnPaneRowUnloaded(winrt::Windows::Foundation::IInspectable const& sender,
                                winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
         void OnPaneRowFocusChanged(winrt::Windows::Foundation::IInspectable const& sender,
                                    winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
+        void ExpandPaneGroup(const winrt::Microsoft::UI::Xaml::Controls::TabViewItem& tab);
         void OnGroupToggleClick(winrt::Windows::Foundation::IInspectable const& sender,
                                 winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
         void OnPanePointerEntered(winrt::Windows::Foundation::IInspectable const& sender,
                                   winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void OnPanePointerExited(winrt::Windows::Foundation::IInspectable const& sender,
                                  winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e);
+        void OnPaneTitlePressed(winrt::Windows::Foundation::IInspectable const& sender,
+                                winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void OnPanePointerPressed(winrt::Windows::Foundation::IInspectable const& sender,
                                   winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void OnPaneActivateClick(winrt::Windows::Foundation::IInspectable const& sender,
@@ -619,8 +627,10 @@ namespace winrt::TerminalApp::implementation
         til::typed_event<TerminalApp::TabStrip, winrt::Windows::Foundation::IInspectable> HistoryRequested;
         til::typed_event<TerminalApp::TabStrip, winrt::Windows::Foundation::IInspectable> HistoryClosed;
         til::typed_event<TerminalApp::TabStrip, TerminalApp::TabStripHistoryActivationEventArgs> HistoryActivationRequested;
+        til::event<winrt::delegate<winrt::Microsoft::UI::Xaml::Controls::TabViewItem, uint32_t, winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs>> PaneTitlePressed;
         til::typed_event<TerminalApp::TabStrip, TerminalApp::TabStripPaneEventArgs> PaneActivationRequested;
         til::typed_event<TerminalApp::TabStrip, TerminalApp::TabStripPaneEventArgs> PaneCloseRequested;
+        til::typed_event<TerminalApp::TabStrip, TerminalApp::TabStripPaneEventArgs> PaneHideRequested;
         til::typed_event<TerminalApp::TabStrip, TerminalApp::TabStripCloseRequestedEventArgs> TabRenameRequested;
         til::typed_event<TerminalApp::TabStrip, TerminalApp::TabStripCloseRequestedEventArgs> TabFocusRequested;
         til::typed_event<winrt::Microsoft::UI::Xaml::Controls::TabViewItem, winrt::hstring> HeaderTitleChangeRequested;

@@ -349,9 +349,32 @@ namespace winrt::TerminalApp::implementation
     // - <none>
     void Tab::_UpdateToolTip(const bool notifyPropertyChanged)
     {
-        WUX::Controls::ToolTip toolTip{};
-        toolTip.Content(ToolTipContentForKeyChord(_keyChord));
-        WUX::Controls::ToolTipService::SetToolTip(TabViewItem(), toolTip);
+        auto toolTip = WUX::Controls::ToolTipService::GetToolTip(TabViewItem()).try_as<WUX::Controls::ToolTip>();
+        if (!toolTip)
+        {
+            toolTip = WUX::Controls::ToolTip{};
+            toolTip.Opened([weak = get_weak()](const IInspectable& sender, const auto&) {
+                if (const auto tab = weak.get())
+                {
+                    tab->_UpdatePanePreview(sender.as<Controls::ToolTip>());
+                }
+            });
+            toolTip.Closed([weak = get_weak()](const IInspectable& sender, const auto&) {
+                if (const auto tab = weak.get())
+                {
+                    sender.as<Controls::ToolTip>().Content(tab->ToolTipContentForKeyChord(tab->_keyChord));
+                }
+            });
+            WUX::Controls::ToolTipService::SetToolTip(TabViewItem(), toolTip);
+        }
+        if (_paneMap && toolTip.IsOpen())
+        {
+            _UpdatePanePreview(toolTip);
+        }
+        else
+        {
+            toolTip.Content(ToolTipContentForKeyChord(_keyChord));
+        }
         Automation::AutomationProperties::SetHelpText(TabViewItem(), ToolTipTextForKeyChord(_keyChord));
         if (notifyPropertyChanged)
         {
@@ -410,6 +433,7 @@ namespace winrt::TerminalApp::implementation
                 _AttachEventHandlersToContent(pane->Id().value(), content);
             }
         });
+        _RebuildPaneTree();
     }
 
     // Method Description:
@@ -534,9 +558,9 @@ namespace winrt::TerminalApp::implementation
         // native source keeps that slot enabled without painting an identity;
         // the Sidebar descriptor never receives this presentation-only source.
         const auto source = _iconHidden ? IconSource{ nullptr } : _iconSource;
-        const auto showStatusIcon = _tabStatus.BellIndicator() || _tabStatus.IsProgressRingActive();
+        const auto showStatusIcon = (_paneMap && _ordinaryPanes.size() > 1) || _tabStatus.BellIndicator() || _tabStatus.IsProgressRingActive();
         _headerControl.Presentation().IconSource(source);
-        const auto keepIconSlot = showStatusIcon || (!source && _headerControl.Presentation().HasUnreadActivity());
+        const auto keepIconSlot = showStatusIcon || (!source && (_paneMap || _headerControl.Presentation().HasUnreadActivity()));
         TabViewItem().IconSource(keepIconSlot ? _progressIconSource : source);
         if (Media::VisualTreeHelper::GetChildrenCount(TabViewItem()) > 0)
         {
@@ -749,6 +773,7 @@ namespace winrt::TerminalApp::implementation
                        left.CombinedState.Progress() == right.CombinedState.Progress();
             });
         _programTaskbarStates = std::move(states);
+        _UpdatePaneMap();
         if (_programStatusText != text || _programStatusDetails != details || _programStatusId != status || _programStatusVisible != visible || _verticalProgramHover != hover)
         {
             _verticalProgramHover = std::move(hover);
@@ -792,6 +817,11 @@ namespace winrt::TerminalApp::implementation
         {
             name += L", ";
             name += _unreadAgentActivityNeedsAttention ? RS_(L"VerticalTabsHistoryStatusAttention") : RS_(L"VerticalTabsHistoryStatusComplete");
+        }
+        if (_hiddenPaneCount)
+        {
+            name += L", ";
+            name += RS_fmt(L"PaneHiddenCount", _hiddenPaneCount);
         }
         _headerControl.Presentation().AutomationName(name);
         Automation::AutomationProperties::SetName(TabViewItem(), name);
@@ -971,6 +1001,7 @@ namespace winrt::TerminalApp::implementation
         // splitting panes during startup (from a commandline), then it's
         // possible that the focus events won't propagate immediately. Updating
         // the focus here will give the same effect though.
+        _RebuildPaneTree();
         _UpdateActivePane(newPane);
         PaneProjectionChanged.raise();
 
@@ -1050,6 +1081,7 @@ namespace winrt::TerminalApp::implementation
 
         // After split, Close Pane Menu Item should be visible
         _closePaneMenuItem.Visibility(WUX::Visibility::Visible);
+        _RebuildPaneTree();
         PaneProjectionChanged.raise();
 
         return { originalTree, pane };
@@ -1123,20 +1155,34 @@ namespace winrt::TerminalApp::implementation
         // Clean up references and close the tab
         _rootPane = nullptr;
         _activePane = nullptr;
+        _ordinaryPanes.clear();
+        _paneLayout.clear();
         Content(nullptr);
         return p;
     }
 
     // Method Description:
-    // - Add an arbitrary pane to this tab. This will be added as a split on the
-    //   currently active pane.
+    // - Reparent live content. Keyboard moves split the active pane. A pointer
+    //   drop supplies an exact destination leaf without focusing it first.
     // Arguments:
     // - pane: The pane to add.
+    // - anchor: Optional destination leaf.
+    // - direction: Preflighted split for an explicit drop.
     // Return Value:
     // - <none>
-    void Tab::AttachPane(std::shared_ptr<Pane> pane)
+    void Tab::AttachPane(std::shared_ptr<Pane> pane, std::shared_ptr<Pane> anchor, const SplitDirection direction)
     {
         ASSERT_UI_THREAD();
+        const auto insertion = anchor ? anchor : _activePane;
+        THROW_HR_IF(E_INVALIDARG, !pane || !insertion || (anchor && !OwnsPane(anchor)));
+        const auto restoreFocus = anchor && pane->IsHidden() && _activePane == anchor && IsFocused();
+        if (anchor)
+        {
+            // The source tab's MRU and assistant targeting do not travel with
+            // the view. Choose the new active leaf only after attaching it.
+            pane->ClearActive();
+            pane->SetAgentChipVisible(false);
+        }
 
         // Add the new event handlers to the new pane(s)
         // and update their ids.
@@ -1155,10 +1201,9 @@ namespace winrt::TerminalApp::implementation
         });
         pane->EnableBroadcast(_tabStatus.IsInputBroadcastActive());
         // pass the old id to the new child
-        const auto previousId = _activePane->Id();
-
-        // Add the new pane as an automatic split on the active pane.
-        auto first = _activePane->AttachPane(pane, SplitDirection::Automatic);
+        const auto previousId = insertion->Id();
+        auto first = insertion->AttachPane(pane, direction, 0.5f, !anchor);
+        _closePaneMenuItem.Visibility(WUX::Visibility::Visible);
 
         // This will be true if the original _activePane is a leaf pane.
         // If it is a parent pane then we don't want to set an ID on it.
@@ -1167,12 +1212,31 @@ namespace winrt::TerminalApp::implementation
             first->Id(previousId.value());
         }
 
-        // Update with event handlers on the new child.
-        _activePane = first;
+        // Inserting at a specific inactive row must not first activate it.
+        if (_activePane == insertion)
+        {
+            _activePane = first;
+        }
         _AttachEventHandlersToPane(first);
+        if (anchor)
+        {
+            _rootPane->_UpdateHiddenBranches();
+            _rootPane->_borders = Borders::None;
+            _rootPane->_ApplySplitDefinitions();
+        }
+        _RebuildPaneTree();
 
-        // Make sure that we have the right pane set as the active pane
-        if (const auto focus = pane->GetActivePane())
+        if (anchor && !pane->IsHidden())
+        {
+            _UpdateActivePane(pane);
+        }
+        else if (anchor && _activePane == first)
+        {
+            // A hidden drop can reparent the currently focused terminal. Only
+            // repair its focus if it actually had focus before the split.
+            _FocusAfterVisibilityChange(first, restoreFocus);
+        }
+        else if (const auto focus = pane->GetActivePane())
         {
             _UpdateActivePane(focus);
         }
@@ -1229,7 +1293,11 @@ namespace winrt::TerminalApp::implementation
     {
         ASSERT_UI_THREAD();
 
-        _rootPane->ToggleSplitOrientation();
+        if (_rootPane->ToggleSplitOrientation())
+        {
+            _RebuildPaneTree();
+            PaneProjectionChanged.raise();
+        }
     }
 
     // Method Description:
@@ -1316,10 +1384,41 @@ namespace winrt::TerminalApp::implementation
             _changingActivePane = true;
             const auto res = _rootPane->SwapPanes(_activePane, neighbor);
             _changingActivePane = false;
+            if (res)
+            {
+                _RebuildPaneTree();
+                PaneProjectionChanged.raise();
+            }
             return res;
         }
 
         return false;
+    }
+
+    bool Tab::SwapPanePositions(const std::shared_ptr<Pane>& source, const std::shared_ptr<Pane>& target)
+    {
+        ASSERT_UI_THREAD();
+        if (source == target || !OwnsPane(source) || !OwnsPane(target) || IsChangingPaneVisibility())
+        {
+            return false;
+        }
+        const auto wasFocused = IsFocused();
+        if (IsZoomed())
+        {
+            ExitZoom();
+        }
+        if (!_rootPane->SwapPanes(source, target, false))
+        {
+            return false;
+        }
+        _RebuildPaneTree();
+        _UpdateAgentPaneIndicators();
+        PaneProjectionChanged.raise();
+        if (wasFocused)
+        {
+            _ReturnFocusFromPaneCommand();
+        }
+        return true;
     }
 
     void Tab::PreparePaneFocus(const uint32_t id)
@@ -1327,7 +1426,7 @@ namespace winrt::TerminalApp::implementation
         ASSERT_UI_THREAD();
 
         const auto pane = _rootPane ? _rootPane->FindPane(id) : nullptr;
-        THROW_HR_IF(E_INVALIDARG, !pane || !pane->_IsLeaf());
+        THROW_HR_IF(E_INVALIDARG, !pane || !pane->_IsLeaf() || pane->IsHidden());
         if (pane != _activePane)
         {
             // Select the incoming pane without focusing content in a background tab.
@@ -1503,6 +1602,7 @@ namespace winrt::TerminalApp::implementation
                 if (const auto tab = weakThis.get())
                 {
                     tab->UpdateTitle();
+                    tab->_UpdatePaneHeaders();
                     tab->PaneProjectionChanged.raise();
                 }
             });
@@ -1556,6 +1656,7 @@ namespace winrt::TerminalApp::implementation
                 if (auto tab{ weakThisCopy.get() })
                 {
                     tab->_UpdateConnectionClosedState();
+                    tab->PaneProjectionChanged.raise();
                 }
             });
 
@@ -1577,7 +1678,7 @@ namespace winrt::TerminalApp::implementation
                 co_await wil::resume_foreground(dispatcher);
                 if (const auto tab{ weakThisCopy.get() })
                 {
-                    if (tab->_focused())
+                    if (tab->_focused() && tab->_rootPane && tab->_rootPane->WalkTree([&](const auto& p) { return p->GetContent() == sender; }, true))
                     {
                         sender.Focus(FocusState::Pointer);
                     }
@@ -1664,12 +1765,23 @@ namespace winrt::TerminalApp::implementation
         {
             _rootPane->CollectTaskbarStates(states);
         }
-        for (auto& state : states)
+        // Both collections are in logical leaf order, including hidden leaves.
+        if (!_programTaskbarStates.empty())
         {
-            if (const auto program = std::find_if(_programTaskbarStates.begin(), _programTaskbarStates.end(), [&](const auto& candidate) { return candidate.ContentId == state.ContentId; });
-                program != _programTaskbarStates.end())
+            std::unordered_map<uint32_t, const Pane::TaskbarStateWithContentId*> overrides;
+            for (const auto& item : _programTaskbarStates)
             {
-                state = *program;
+                if (item.ContentId)
+                {
+                    overrides.emplace(*item.ContentId, &item);
+                }
+            }
+            for (auto& state : states)
+            {
+                if (const auto it = overrides.find(state.ContentId.value_or(0)); it != overrides.end())
+                {
+                    state = *it->second;
+                }
             }
         }
         return states.empty() ?
@@ -1983,8 +2095,16 @@ namespace winrt::TerminalApp::implementation
             // Do nothing if the Tab's lifetime is expired or pane isn't new.
             auto tab{ weakThis.get() };
 
-            if (tab)
+            if (tab && !sender->IsHidden())
             {
+                if (tab->_changingPaneVisibility)
+                {
+                    if (sender == tab->_activePane)
+                    {
+                        tab->_focusState = WUX::FocusState::Programmatic;
+                    }
+                    return;
+                }
                 if (sender != tab->_activePane)
                 {
                     auto senderIsChild = tab->_activePane->_HasChild(sender);
@@ -2029,8 +2149,15 @@ namespace winrt::TerminalApp::implementation
         auto closedToken = pane->Closed([weakThis, weakPane](auto&& /*s*/, auto&& /*e*/) {
             if (auto tab{ weakThis.get() })
             {
+                std::optional<uint32_t> preserveZoom;
                 if (tab->_zoomedPane)
                 {
+                    if (const auto closing = weakPane.lock(); closing && closing->IsHidden())
+                    {
+                        // Promotion can replace the zoomed node. Remember the
+                        // content, not the soon-to-be-discarded Pane object.
+                        preserveZoom = tab->_zoomedPane->ContentId();
+                    }
                     tab->Content(tab->_rootPane->GetRootElement());
                     tab->ExitZoom();
                 }
@@ -2061,9 +2188,14 @@ namespace winrt::TerminalApp::implementation
                 // focus-border decisions see the final tree.
                 if (const auto dispatcher = DispatcherQueue::GetForCurrentThread())
                 {
-                    dispatcher.TryEnqueue(DispatcherQueuePriority::Low, [weakThis]() {
-                        if (const auto tab = weakThis.get())
+                    dispatcher.TryEnqueue(DispatcherQueuePriority::Low, [weakThis, preserveZoom]() {
+                        if (const auto tab = weakThis.get(); tab && tab->_rootPane && tab->Content())
                         {
+                            if (preserveZoom && !tab->_zoomedPane && tab->_activePane &&
+                                tab->_activePane->ContentId() == preserveZoom && !tab->_activePane->IsHidden() && tab->OrdinaryPaneCount() > 1)
+                            {
+                                tab->EnterZoom();
+                            }
                             tab->_UpdateAgentPaneIndicators();
                             tab->PaneProjectionChanged.raise();
                         }
@@ -2074,8 +2206,13 @@ namespace winrt::TerminalApp::implementation
         const auto structureChangedToken = pane->StructureChanged([weakThis]() {
             if (const auto tab = weakThis.get())
             {
-                tab->_UpdateAgentPaneIndicators();
-                tab->PaneProjectionChanged.raise();
+                tab->_OnPaneStructureChanged();
+            }
+        });
+        const auto splitPositionToken = pane->SplitPositionChanged([weakThis]() {
+            if (const auto tab = weakThis.get())
+            {
+                tab->_QueuePaneGeometryUpdate();
             }
         });
 
@@ -2084,7 +2221,7 @@ namespace winrt::TerminalApp::implementation
         auto detachedToken = std::make_shared<winrt::event_token>();
         // Add a Detached event handler to the Pane to clean up tab state
         // and other event handlers when a pane is removed from this tab.
-        *detachedToken = pane->Detached([weakThis, weakPane, gotFocusToken, lostFocusToken, closedToken, structureChangedToken, detachedToken](std::shared_ptr<Pane> /*sender*/) {
+        *detachedToken = pane->Detached([weakThis, weakPane, gotFocusToken, lostFocusToken, closedToken, structureChangedToken, splitPositionToken, detachedToken](std::shared_ptr<Pane> /*sender*/) {
             // Make sure we do this at most once
             if (auto pane{ weakPane.lock() })
             {
@@ -2093,8 +2230,10 @@ namespace winrt::TerminalApp::implementation
                 pane->LostFocus(lostFocusToken);
                 pane->Closed(closedToken);
                 pane->StructureChanged(structureChangedToken);
+                pane->SplitPositionChanged(splitPositionToken);
+                pane->_ClearPaneHeader();
 
-                if (auto tab{ weakThis.get() })
+                if (auto tab{ weakThis.get() }; tab && pane->Id())
                 {
                     tab->_DetachEventHandlersFromContent(pane->Id().value());
 
@@ -2248,6 +2387,8 @@ namespace winrt::TerminalApp::implementation
         if (_isVerticalTabLayout != vertical)
         {
             _isVerticalTabLayout = vertical;
+            _mapDirty = true;
+            _UpdatePaneMap();
             _RecalculateAndApplyTabColor();
         }
         _UpdateKeepRunningMenuItem();
@@ -2480,6 +2621,7 @@ namespace winrt::TerminalApp::implementation
             if (const auto tab = weakThis.get())
             {
                 tab->_UpdateMenuItemStates();
+                tab->_UpdatePaneMenu();
                 tab->_ApplyContextMenuItemStates(tab->_contextMenuFlyout.Items());
             }
         });
@@ -2500,7 +2642,7 @@ namespace winrt::TerminalApp::implementation
                 if ((!header || !header.InRename()) &&
                     (terminalControl == nullptr || !terminalControl.SearchBoxEditInFocus()))
                 {
-                    tab->RequestFocusActiveControl.raise();
+                    tab->_ReturnFocusFromPaneCommand();
                 }
 
                 if (const auto target = std::exchange(tab->_pendingTabLayoutChange, std::nullopt))
@@ -2522,7 +2664,8 @@ namespace winrt::TerminalApp::implementation
 
     bool Tab::_IsCollapsedContextMenuItemAllowed(const Controls::MenuFlyoutItemBase& item) const
     {
-        return item == _chooseColorMenuItem || item == _duplicateTabMenuItem ||
+        return item == _hideRunningItem || item == _restorePanesItem ||
+               item == _chooseColorMenuItem || item == _duplicateTabMenuItem ||
                item == _splitTabMenuItem || item == _exportTabMenuItem ||
                item == _findMenuItem || item == _switchTabLayoutMenuItem;
     }
@@ -2559,7 +2702,9 @@ namespace winrt::TerminalApp::implementation
                                      state->contextualEnabled :
                                      winrt::unbox_value_or<bool>(item.ReadLocalValue(Controls::Control::IsEnabledProperty()), true);
             _SetContextMenuItemEnabled(item, enabled);
-            if (const auto group = item.try_as<Controls::MenuFlyoutSubItem>())
+            // Restore children are rebuilt on Opening. Never retain their old
+            // click handlers in the table of permanent menu item states.
+            if (const auto group = item.try_as<Controls::MenuFlyoutSubItem>(); group && group != _restorePanesItem)
             {
                 _ApplyContextMenuItemStates(group.Items());
             }
@@ -2883,98 +3028,27 @@ namespace winrt::TerminalApp::implementation
     }
 
     // Method Description:
-    // - Toggle the visibility of a pane in this tab.
-    //   * If no pane is hidden, hide the currently active pane. Its sibling
-    //     will expand to fill the space.
-    //   * If a pane is already hidden, restore it to its original position.
+    // - Preserve the single-target shortcut. With multiple hidden leaves,
+    //   present the owning tab's menu instead of guessing a restore target.
     void Tab::TogglePaneVisibility()
     {
         ASSERT_UI_THREAD();
 
-        if (_hiddenPane)
+        if (HasHiddenPane())
         {
+            // Focus/fullscreen or filtering can remove the menu anchor. The
+            // command palette still opens the same recovery list on the canvas.
+            if (const auto header = _HeaderControl(); (!header || !header.IsLoaded()) && Content() && Content().IsLoaded())
+            {
+                _ShowRestoreMenu();
+                return;
+            }
             ShowPane();
         }
         else
         {
             HidePane();
         }
-    }
-
-    // Method Description:
-    // - Hide the currently active pane. The pane's sibling will expand to fill
-    //   the parent's space. The pane tree structure is preserved in memory.
-    void Tab::HidePane()
-    {
-        ASSERT_UI_THREAD();
-
-        // Can't hide if there's only one pane, or if we're the root pane.
-        if (_rootPane->_IsLeaf())
-        {
-            return;
-        }
-
-        // Find the parent of the active pane.
-        const auto parent = _rootPane->_FindParentOfPane(_activePane);
-        if (!parent)
-        {
-            return;
-        }
-
-        _hiddenPane = _activePane;
-
-        // Determine the sibling that will remain visible.
-        const auto& sibling = (parent->_firstChild == _hiddenPane) ?
-                                  parent->_secondChild :
-                                  parent->_firstChild;
-
-        // Hide the pane in the XAML tree.
-        parent->HidePane(_hiddenPane);
-
-        // Move focus to the sibling (find the last-active leaf within it).
-        const auto focusTarget = sibling->GetActivePane();
-        if (focusTarget)
-        {
-            _UpdateActivePane(focusTarget);
-            focusTarget->SetActive();
-        }
-        _UpdateConnectionClosedState();
-        PaneProjectionChanged.raise();
-    }
-
-    // Method Description:
-    // - Show the previously hidden pane, restoring it to its original position
-    //   with the original split ratio.
-    void Tab::ShowPane()
-    {
-        ASSERT_UI_THREAD();
-
-        if (!_hiddenPane)
-        {
-            return;
-        }
-
-        // Find the parent that owns the hidden pane.
-        const auto parent = _rootPane->_FindParentOfPane(_hiddenPane);
-        if (!parent)
-        {
-            _hiddenPane = nullptr;
-            return;
-        }
-
-        // Restore the pane in the XAML tree.
-        parent->RestorePane(_hiddenPane);
-        _hiddenPane = nullptr;
-        _UpdateAgentPaneIndicators();
-        _UpdateConnectionClosedState();
-        PaneProjectionChanged.raise();
-    }
-
-    bool Tab::HasHiddenPane()
-    {
-        ASSERT_UI_THREAD();
-
-        return _hiddenPane != nullptr;
     }
 
     void Tab::RestoreKeptTabState(const Tab& source)
@@ -2986,27 +3060,6 @@ namespace winrt::TerminalApp::implementation
         if (_tabStatus.IsInputBroadcastActive() != source._tabStatus.IsInputBroadcastActive())
         {
             ToggleBroadcastInput();
-        }
-        if (source._hiddenPane)
-        {
-            // Content transfer reproduces the tree shape but renumbers pane IDs.
-            const auto findHidden = [&](auto&& self, const auto& oldPane, const auto& newPane) -> std::shared_ptr<Pane> {
-                if (oldPane == source._hiddenPane)
-                {
-                    return newPane;
-                }
-                if (oldPane->_IsLeaf() || newPane->_IsLeaf())
-                {
-                    return nullptr;
-                }
-                const auto first = self(self, oldPane->_firstChild, newPane->_firstChild);
-                return first ? first : self(self, oldPane->_secondChild, newPane->_secondChild);
-            };
-            _hiddenPane = findHidden(findHidden, source._rootPane, _rootPane);
-            THROW_HR_IF(E_UNEXPECTED, !_hiddenPane);
-            const auto parent = _rootPane->_FindParentOfPane(_hiddenPane);
-            THROW_HR_IF(E_UNEXPECTED, !parent);
-            parent->HidePane(_hiddenPane);
         }
     }
 
@@ -3221,7 +3274,7 @@ namespace winrt::TerminalApp::implementation
         std::shared_ptr<Pane> focusTarget = sibling ? sibling->GetActivePane() : nullptr;
         if (!focusTarget && sibling)
         {
-            focusTarget = sibling->_FindPane([](const auto& p) { return p->_IsLeaf(); });
+            focusTarget = sibling->_FindVisibleLeaf();
         }
         if (focusTarget)
         {
@@ -3343,7 +3396,7 @@ namespace winrt::TerminalApp::implementation
         return true;
     }
 
-    std::vector<Tab::VisiblePaneSnapshot> Tab::GetVisiblePaneSnapshot() const
+    std::vector<Tab::VisiblePaneSnapshot> Tab::GetVisiblePaneSnapshot(const bool includeHidden) const
     {
         std::vector<VisiblePaneSnapshot> result;
         if (!_rootPane)
@@ -3360,10 +3413,10 @@ namespace winrt::TerminalApp::implementation
                 return;
             }
 
-            const auto hidden = ancestorHidden || pane->_hidden;
+            const auto hidden = ancestorHidden || pane->IsHidden();
             if (pane->_IsLeaf())
             {
-                if (!hidden && pane->_content && pane->_contentId)
+                if ((!hidden || includeHidden) && pane->_content && pane->_contentId)
                 {
                     auto title = pane->_content.Title();
                     if (title.empty())
@@ -3381,6 +3434,8 @@ namespace winrt::TerminalApp::implementation
                                        pane->IsAgentPane(),
                         .ProgressState = pane->_content.TaskbarState(),
                         .ProgressValue = pane->_content.TaskbarProgress(),
+                        .IsHidden = hidden,
+                        .Source = pane,
                     });
                 }
                 return;
@@ -3448,12 +3503,17 @@ namespace winrt::TerminalApp::implementation
 
     winrt::hstring Tab::_CreateToolTipPaneCount()
     {
-        uint32_t paneCount = 0;
-        for (const auto& pane : GetVisiblePaneSnapshot())
+        const auto paneCount = _ordinaryPanes.size();
+        if (paneCount < 2)
         {
-            paneCount += !pane.IsAgentPane;
+            return {};
         }
-        return paneCount > 1 ? winrt::hstring{ RS_fmt(L"TabToolTipPaneCount", paneCount) } : winrt::hstring{};
+        hstring text{ RS_fmt(L"TabToolTipPaneCount", paneCount) };
+        if (_hiddenPaneCount)
+        {
+            text = text + L" · " + hstring{ RS_fmt(L"PaneHiddenCount", _hiddenPaneCount) };
+        }
+        return text;
     }
 
     // Method Description:
@@ -3504,7 +3564,7 @@ namespace winrt::TerminalApp::implementation
         events.KeySent = termControl.KeySent(winrt::auto_revoke, [weakThis](auto&& sender, auto&& e) {
             if (const auto tab{ weakThis.get() })
             {
-                if (tab->_tabStatus.IsInputBroadcastActive())
+                if (tab->_tabStatus.IsInputBroadcastActive() && tab->IsVisibleTerminal(sender.try_as<TermControl>()))
                 {
                     tab->_rootPane->BroadcastKey(sender.try_as<TermControl>(),
                                                  e.VKey(),
@@ -3518,7 +3578,7 @@ namespace winrt::TerminalApp::implementation
         events.CharSent = termControl.CharSent(winrt::auto_revoke, [weakThis](auto&& sender, auto&& e) {
             if (const auto tab{ weakThis.get() })
             {
-                if (tab->_tabStatus.IsInputBroadcastActive())
+                if (tab->_tabStatus.IsInputBroadcastActive() && tab->IsVisibleTerminal(sender.try_as<TermControl>()))
                 {
                     tab->_rootPane->BroadcastChar(sender.try_as<TermControl>(),
                                                   e.Character(),
@@ -3531,7 +3591,7 @@ namespace winrt::TerminalApp::implementation
         events.StringSent = termControl.StringSent(winrt::auto_revoke, [weakThis](auto&& sender, auto&& e) {
             if (const auto tab{ weakThis.get() })
             {
-                if (tab->_tabStatus.IsInputBroadcastActive())
+                if (tab->_tabStatus.IsInputBroadcastActive() && tab->IsVisibleTerminal(sender.try_as<TermControl>()))
                 {
                     tab->_rootPane->BroadcastString(sender.try_as<TermControl>(),
                                                     e.Text());
@@ -3549,6 +3609,8 @@ namespace winrt::TerminalApp::implementation
         _themeColor = focused;
         _unfocusedThemeColor = unfocused;
         _tabRowColor = tabRowColor;
+        _mapDirty = true;
+        _UpdatePaneMap();
         _RecalculateAndApplyTabColor();
     }
 
@@ -4040,7 +4102,7 @@ namespace winrt::TerminalApp::implementation
     void Tab::_closePaneClicked(const winrt::Windows::Foundation::IInspectable& /* sender */,
                                 const winrt::Windows::UI::Xaml::RoutedEventArgs& /* args */)
     {
-        ClosePane();
+        SelectedPaneCloseRequested.raise();
     }
     void Tab::_exportTextClicked(const winrt::Windows::Foundation::IInspectable& /* sender */,
                                  const winrt::Windows::UI::Xaml::RoutedEventArgs& /* args */)

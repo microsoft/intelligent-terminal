@@ -405,6 +405,50 @@ namespace winrt::TerminalApp::implementation
         Windows::UI::Core::CoreCursor _railSplitterPriorCursor{ nullptr };
         bool _railSplitterCursorSaved{ false };
         Windows::UI::Xaml::Input::Pointer _railSplitterPointer{ nullptr };
+
+        // In-window only. Capture on the page so a recycled sidebar row is
+        // never responsible for the lifetime or identity of a drag.
+        struct PaneGesture
+        {
+            Windows::UI::Xaml::Input::Pointer pointer{ nullptr };
+            Windows::Foundation::Point origin{};
+            weak_ref<Tab> owner;
+            std::weak_ptr<Pane> source;
+            uint32_t contentId{};
+            winrt::guid session{};
+            bool dragging{};
+            weak_ref<Tab> hoveredTab;
+            std::weak_ptr<Pane> hovered;
+            uint32_t hoveredContentId{};
+            winrt::guid hoveredSession{};
+            Windows::Foundation::Rect hoveredBounds{};
+            bool tabHeader{};
+            bool accepted{};
+            Windows::UI::Xaml::UIElement::PointerMoved_revoker moved;
+            Windows::UI::Xaml::UIElement::PointerReleased_revoker released;
+            Windows::UI::Xaml::UIElement::PointerCanceled_revoker canceled;
+            Windows::UI::Xaml::UIElement::PointerCaptureLost_revoker lost;
+            Windows::UI::Xaml::UIElement::PreviewKeyDown_revoker keyDown;
+        };
+        struct PaneDropSite
+        {
+            winrt::com_ptr<Tab> owner;
+            std::shared_ptr<Pane> anchor;
+            Windows::Foundation::Rect bounds{};
+            bool tabHeader{};
+        };
+        std::optional<PaneGesture> _paneGesture;
+        void _SetupPaneDrag();
+        void _BeginPaneDrag(const winrt::com_ptr<Tab>& tab, uint32_t id, const Windows::UI::Xaml::Input::PointerRoutedEventArgs& args);
+        void _TrackPaneDrag(const IInspectable& sender, const Windows::UI::Xaml::Input::PointerRoutedEventArgs& args);
+        void _EndPaneDrag(const IInspectable& sender, const Windows::UI::Xaml::Input::PointerRoutedEventArgs& args);
+        void _TrackPaneDragAt(Windows::Foundation::Point position);
+        void _FinishPaneDragAt(Windows::Foundation::Point position);
+        void _CancelPaneDrag(bool releaseCapture = true);
+        PaneDropSite _PaneDropAt(Windows::Foundation::Point position);
+        std::optional<Microsoft::Terminal::Settings::Model::SplitDirection> _PlanPaneDrop(
+            const winrt::com_ptr<Tab>& sourceTab, const std::shared_ptr<Pane>& source, const PaneDropSite& target) const;
+        bool _CommitPaneDrop(const winrt::com_ptr<Tab>& sourceTab, const std::shared_ptr<Pane>& source, const PaneDropSite& target);
         double _verticalRailWidth{ 220.0 };
         double _railSplitterStartWidth{ 0.0 };
         Windows::Foundation::Point _railSplitterStartPointer{};
@@ -1068,6 +1112,21 @@ namespace winrt::TerminalApp::implementation
         void _SyncNativeAgentStatusMode();
         void _PublishNativeAgentSignal(const Microsoft::Terminal::Control::TermControl& control, bool attention, uint64_t progressState);
         void _UpdateProgramStatusForTab(Tab& tab);
+        Tab::PaneActivity _ResolvePaneActivity(const Microsoft::Terminal::Control::TermControl& control,
+                                               const ::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus* current = nullptr);
+        struct PaneObservation
+        {
+            weak_ref<Microsoft::Terminal::Control::TermControl> control;
+            weak_ref<Tab> owner;
+            std::weak_ptr<Pane> leaf;
+            winrt::guid session{};
+            uint64_t revision{};
+            std::shared_ptr<const Json::Value> snapshot;
+        };
+        // UI-thread only. The lookup key is the control ID, not Pane::Id().
+        std::unordered_map<uint64_t, PaneObservation> _paneObservations;
+        std::shared_ptr<const Json::Value> _PaneProgramSnapshot(const Microsoft::Terminal::Control::TermControl& control);
+        void _RefreshPaneProjection(const winrt::com_ptr<Tab>& tab);
         ::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus _ProgramPaneStatus(const Json::Value& snapshot, const Microsoft::Terminal::Control::TermControl& control);
         static std::optional<::Microsoft::Terminal::ProgramStatusPresentation::PaneStatus> _ParseHistoryProgramStatus(const Json::Value& pane);
         static winrt::hstring _ProgramSummaryText(const ::Microsoft::Terminal::ProgramStatusPresentation::Summary& summary);
@@ -1388,7 +1447,7 @@ namespace winrt::TerminalApp::implementation
                         {
                             f(control);
                         }
-                    });
+                    }, true);
 
                     return true;
                 }
@@ -1424,7 +1483,7 @@ namespace winrt::TerminalApp::implementation
         bool _ShouldWarnOnClose() const;
         bool _ShouldWarnOnCloseTab(const winrt::com_ptr<Tab>& tab) const;
         safe_void_coroutine _SetFocusedTab(const winrt::TerminalApp::Tab tab);
-        safe_void_coroutine _CloseFocusedPane();
+        safe_void_coroutine _CloseFocusedPane(winrt::com_ptr<Tab> targetTab = nullptr);
         safe_void_coroutine _ClosePanes(weak_ref<Tab> weakTab, std::vector<uint32_t> paneIds);
         void _CloseRemainingPanes(weak_ref<Tab> weakTab, std::vector<uint32_t> paneIds);
         winrt::Windows::Foundation::IAsyncOperation<bool> _PaneConfirmCloseReadOnly(std::shared_ptr<Pane> pane);
@@ -1647,6 +1706,7 @@ namespace winrt::TerminalApp::implementation
         struct ReceivingContentTransfer
         {
             winrt::com_ptr<Tab> sourceTab;
+            Tab::VisibilityMap paneVisibility;
             bool restoringKeptTab{ false };
             uint64_t firstContentId{ 0 };
             uint32_t actionIndex{ 0 };

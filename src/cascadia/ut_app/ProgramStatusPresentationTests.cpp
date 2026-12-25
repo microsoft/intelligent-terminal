@@ -3,6 +3,9 @@
 
 #include "precomp.h"
 #include "../TerminalApp/ProgramStatusPresentation.h"
+#include "../TerminalApp/PanePresentation.h"
+
+namespace PP = Microsoft::Terminal::PanePresentation;
 
 using namespace WEX::TestExecution;
 using namespace Microsoft::Terminal::ProgramStatusPresentation;
@@ -26,7 +29,114 @@ namespace TerminalAppUnitTests
         TEST_METHOD(CurrentChildErrorSurvivesAnIdleRootWithoutOverridingWork);
         TEST_METHOD(VerticalHoverCountsReportedPanesNotTasks);
         TEST_METHOD(VerticalHoverTracksTheDescriptionSource);
+        TEST_METHOD(PaneRunningUsesWinningActivity);
+        TEST_METHOD(PaneVisibilityPlansAreAtomic);
+        TEST_METHOD(PaneMapPreservesTopologyAndBounds);
     };
+
+    void ProgramStatusPresentationTests::PaneRunningUsesWinningActivity()
+    {
+        using A = PP::Activity;
+        PaneStatus status{ .observed = true, .nativeLeaseActive = true, .working = 1 };
+        VERIFY_IS_TRUE(PP::Resolve(status, "", 0) == A::Working);
+        status.blocked = 1;
+        VERIFY_IS_TRUE(PP::Resolve(status, "Working", 3) == A::Attention);
+        status.blocked = 0;
+        status.canonicalInput = true;
+        VERIFY_IS_TRUE(PP::Resolve(status, "Working", 1) == A::Attention);
+        status.canonicalInput = false;
+        status.connectionError = true;
+        VERIFY_IS_TRUE(PP::Resolve(status, "", 3) == A::Error);
+        status = PaneStatus{ .observed = true, .nativeLeaseActive = true, .taskState = "idle" };
+        VERIFY_IS_TRUE(PP::Resolve(status, "", 3) == A::Idle);
+        status.nativeLeaseActive = false;
+        status.suppressLegacyProgress = true;
+        VERIFY_IS_TRUE(PP::Resolve(status, "", 1) == A::Idle);
+        status.suppressLegacyProgress = false;
+        VERIFY_IS_TRUE(PP::Resolve(status, "", 1) == A::Working);
+        VERIFY_IS_TRUE(PP::Resolve(status, "", 3) == A::Working);
+        VERIFY_IS_TRUE(PP::Resolve(status, "", 2) == A::Error);
+        VERIFY_IS_TRUE(PP::Resolve(status, "", 4) == A::Paused);
+        VERIFY_IS_TRUE(PP::Resolve({}, "", 0) == A::None);
+        VERIFY_IS_TRUE(PP::Resolve({}, "Attention", 3) == A::Attention);
+        VERIFY_IS_TRUE(PP::Resolve({}, "Working", 0) == A::Working);
+        status.unseenDone = 1;
+        status.canonicalWorking = true;
+        VERIFY_IS_TRUE(PP::Resolve(status, "", 0) == A::Working);
+        status.canonicalWorking = false;
+        VERIFY_IS_TRUE(PP::Resolve(status, "", 0) == A::Done);
+    }
+
+    void ProgramStatusPresentationTests::PaneVisibilityPlansAreAtomic()
+    {
+        using A = PP::Action;
+        using H = PP::Hidden;
+        std::vector<PP::Entry> panes{
+            { 11, H::No, PP::Activity::Working },
+            { 17, H::No, PP::Activity::Working },
+            { 28, H::No, PP::Activity::Working },
+            { 44, H::Manual, PP::Activity::Attention },
+        };
+        VERIFY_ARE_EQUAL(size_t{ 2 }, PP::Plan(panes, A::HideRunning, 0, 17));
+        VERIFY_IS_TRUE(panes[0].hidden == H::RunningBatch && panes[2].hidden == H::RunningBatch);
+        VERIFY_IS_TRUE(panes[1].hidden == H::No && panes[3].hidden == H::Manual);
+        VERIFY_ARE_EQUAL(size_t{ 0 }, PP::Plan(panes, A::HideRunning, 0, 17));
+        VERIFY_ARE_EQUAL(size_t{ 0 }, PP::Plan(panes, A::Hide, 17, 17));
+        VERIFY_ARE_EQUAL(size_t{ 0 }, PP::Plan(panes, A::ShowOnly, 99, 17));
+        panes[0].activity = PP::Activity::Attention;
+        VERIFY_ARE_EQUAL(size_t{ 2 }, PP::Plan(panes, A::RestoreBatch, 0, 17));
+        VERIFY_IS_TRUE(panes[3].hidden == H::Manual);
+        VERIFY_ARE_EQUAL(size_t{ 2 }, PP::Plan(panes, A::HideRunning, 0, 17));
+        VERIFY_IS_TRUE(panes[0].hidden == H::No && panes[1].hidden == H::RunningBatch);
+        VERIFY_ARE_EQUAL(size_t{ 2 }, PP::Plan(panes, A::ShowOnly, 44, 11));
+        VERIFY_IS_TRUE(panes[0].hidden == H::Manual && panes[3].hidden == H::No);
+        VERIFY_ARE_EQUAL(size_t{ 1 }, PP::Plan(panes, A::Restore, 11, 44));
+        VERIFY_ARE_EQUAL(size_t{ 2 }, PP::Plan(panes, A::RestoreAll, 0, 44));
+    }
+
+    void ProgramStatusPresentationTests::PaneMapPreservesTopologyAndBounds()
+    {
+        const std::vector<PP::Node> tree{ { 11 }, { 12 }, { 13 }, { 0, 1, 2, false, .5f }, { 0, 0, 3, true, .6f } };
+        const auto tiles = PP::Arrange(tree, 16, 14);
+        VERIFY_ARE_EQUAL(size_t{ 3 }, tiles.size());
+        VERIFY_IS_TRUE((tiles[0] == PP::Tile{ 11, { 0, 0, 9, 14 } }));
+        VERIFY_IS_TRUE((tiles[1] == PP::Tile{ 12, { 10, 0, 6, 7 } }));
+        VERIFY_IS_TRUE((tiles[2] == PP::Tile{ 13, { 10, 8, 6, 6 } }));
+        VERIFY_IS_TRUE(PP::Arrange(tree, 0, 14).empty());
+        for (const auto columns : { false, true })
+        {
+            std::vector<PP::Node> chain{ { 1 } };
+            for (uint32_t i = 2; i <= 256; ++i)
+            {
+                const auto child = chain.size();
+                chain.push_back({ i });
+                chain.push_back({ 0, child - 1, child, columns, .001f });
+                if (i != 5 && i != 64 && i != 256)
+                {
+                    continue;
+                }
+                const auto dense = PP::Arrange(chain, 16, 14);
+                VERIFY_ARE_EQUAL(static_cast<size_t>(i), dense.size());
+                uint32_t id = 0;
+                std::array<bool, 16 * 14> used{};
+                for (const auto& tile : dense)
+                {
+                    const auto r = tile.rect;
+                    VERIFY_ARE_EQUAL(++id, tile.id);
+                    VERIFY_IS_TRUE(r.width > 0 && r.height > 0 && r.x >= 0 && r.y >= 0 && r.x + r.width <= 16 && r.y + r.height <= 14);
+                    for (int y = r.y; y < r.y + r.height; ++y)
+                    {
+                        for (int x = r.x; x < r.x + r.width; ++x)
+                        {
+                            const auto offset = static_cast<size_t>(y * 16 + x);
+                            VERIFY_IS_TRUE(i > used.size() || !used[offset]);
+                            used[offset] = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     void ProgramStatusPresentationTests::VerticalHoverCountsReportedPanesNotTasks()
     {

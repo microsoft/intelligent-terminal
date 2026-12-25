@@ -21,6 +21,7 @@ namespace TerminalApp
         Boolean HasUnreadActivity;
         Boolean UnreadActivityProjectedToPaneRows;
         IVector<TextEllipsisRange> MetadataEllipsisRanges;
+        String HiddenPaneSummary;
     };
 
     delegate void TitleChangeRequestedArgs(String title);

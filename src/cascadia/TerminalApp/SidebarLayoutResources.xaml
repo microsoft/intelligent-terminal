@@ -18,7 +18,7 @@
     <!--  Center a forty-DIP action on the live-row icon axis: 6 + 20 = 26.  -->
     <GridLength x:Key="SidebarExpandedLeadingColumnWidth">52</GridLength>
     <GridLength x:Key="SidebarCompactLeadingColumnWidth">46</GridLength>
-    <Thickness x:Key="SidebarPaneFocusInset">7,0,33,0</Thickness>
+    <Thickness x:Key="SidebarPaneFocusInset">7,0,59,0</Thickness>
     <!--  Match the native SplitButton's separator column.  -->
     <x:Double x:Key="SidebarActionColumnSpacing">1</x:Double>
     <Style x:Key="SidebarCloseSlotStyle"

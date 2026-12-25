@@ -21,6 +21,7 @@
 #pragma once
 
 #include "TaskbarState.h"
+#include "PanePresentation.h"
 #include "TerminalPaneContent.h"
 
 // fwdecl unittest classes
@@ -116,7 +117,7 @@ public:
     std::shared_ptr<Pane> NavigateDirection(const std::shared_ptr<Pane> sourcePane,
                                             const winrt::Microsoft::Terminal::Settings::Model::FocusDirection& direction,
                                             const std::vector<uint32_t>& mruPanes);
-    bool SwapPanes(std::shared_ptr<Pane> first, std::shared_ptr<Pane> second);
+    bool SwapPanes(std::shared_ptr<Pane> first, std::shared_ptr<Pane> second, bool refocus = true);
 
     std::shared_ptr<Pane> NextPane(const std::shared_ptr<Pane> pane);
     std::shared_ptr<Pane> PreviousPane(const std::shared_ptr<Pane> pane);
@@ -179,7 +180,9 @@ public:
     void SetSourceOfAgentPane(bool value) noexcept;
     void SetAgentChipVisible(bool value);
     winrt::guid GetSessionId() const;
-    bool IsHidden() const noexcept { return _hidden; }
+    bool IsHidden() const noexcept { return _visibility != Microsoft::Terminal::PanePresentation::Hidden::No || _childrenHidden; }
+    bool ContainsHiddenPane();
+    ::Microsoft::Terminal::PanePresentation::Activity Activity() const noexcept { return _activity; }
 
     void EnableBroadcast(bool enabled);
     void BroadcastKey(const winrt::Microsoft::Terminal::Control::TermControl& sourceControl, const WORD vkey, const WORD scanCode, const winrt::Microsoft::Terminal::Core::ControlKeyStates modifiers, const bool keyDown);
@@ -207,7 +210,7 @@ public:
 
         if constexpr (IsVoid)
         {
-            if (skipHidden && _hidden)
+            if (skipHidden && IsHidden())
             {
                 return;
             }
@@ -220,7 +223,7 @@ public:
         }
         else
         {
-            if (skipHidden && _hidden)
+            if (skipHidden && IsHidden())
             {
                 return R{};
             }
@@ -273,6 +276,7 @@ public:
     til::event<winrt::delegate<std::shared_ptr<Pane>>> LostFocus;
     til::event<winrt::delegate<std::shared_ptr<Pane>>> Detached;
     til::event<winrt::delegate<>> StructureChanged;
+    til::event<winrt::delegate<>> SplitPositionChanged;
 
 private:
     struct PanePoint;
@@ -323,7 +327,13 @@ private:
     Borders _borders{ Borders::None };
 
     bool _zoomed{ false };
-    bool _hidden{ false };
+    // Leaf intent travels with the content, never with its transient XAML parent.
+    Microsoft::Terminal::PanePresentation::Hidden _visibility{};
+    Microsoft::Terminal::PanePresentation::Activity _activity{};
+    bool _childrenHidden{ false }; // derived, not an independent group mask
+    static constexpr float HeaderHeight = 32.0f;
+    static constexpr float HeaderMinWidth = 72.0f;
+    winrt::Windows::UI::Xaml::Controls::Grid _paneHeader{ nullptr };
     bool _broadcastEnabled{ false };
     bool _isAgentPane{ false };
     bool _isSourceOfAgentPane{ false };
@@ -348,6 +358,9 @@ private:
                                                                    std::shared_ptr<Pane> newPane,
                                                                    bool animate = true);
 
+    void _ClearPaneHeader();
+    void _UpdateHiddenBranches();
+    bool _ProjectSplit();
     void _CreateRowColDefinitions();
     void _ApplySplitDefinitions();
     void _SetupEntranceAnimation();
@@ -484,6 +497,7 @@ private:
 
         explicit LayoutSizeNode(const float minSize);
         LayoutSizeNode(const LayoutSizeNode& other);
+        LayoutSizeNode(LayoutSizeNode&& other) noexcept = default;
 
         LayoutSizeNode& operator=(const LayoutSizeNode& other);
     };

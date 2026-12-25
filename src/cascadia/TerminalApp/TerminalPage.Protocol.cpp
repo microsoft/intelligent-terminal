@@ -83,7 +83,7 @@ namespace winrt::TerminalApp::implementation
             if (const auto rootPane = tab->GetRootPane())
             {
                 rootPane->WalkTree([&](const auto& candidate) {
-                    if (candidate->IsSourceOfAgentPane())
+                    if (!candidate->IsHidden() && candidate->IsSourceOfAgentPane())
                     {
                         pane = candidate;
                     }
@@ -308,7 +308,7 @@ namespace winrt::TerminalApp::implementation
         {
             const auto activePane = tabImpl->GetActivePane();
             paneInfo.IsActive = activePane && activePane->IsAgentPane()
-                ? targetPane->IsSourceOfAgentPane()
+                ? !targetPane->IsHidden() && targetPane->IsSourceOfAgentPane()
                 : activePane == targetPane;
         }
 
@@ -446,7 +446,7 @@ namespace winrt::TerminalApp::implementation
                 info.SessionId = sid;
                 info.TabId = tabIdx;
                 info.IsActive = activeIsAgent
-                    ? pane->IsSourceOfAgentPane()
+                    ? !pane->IsHidden() && pane->IsSourceOfAgentPane()
                     : (activePane == pane);
 
                 if (const auto termControl = pane->GetTerminalControl())
@@ -869,9 +869,11 @@ namespace winrt::TerminalApp::implementation
             if (!foundPane)
                 continue;
 
-            if (const auto id = foundPane->Id())
+            // A failed lookup must not split whichever shell happened to be
+            // active instead of the explicitly addressed pane.
+            if (foundPane->IsHidden() || !foundPane->Id() || !tabImpl->FocusPane(*foundPane->Id()))
             {
-                tabImpl->FocusPane(id.value());
+                co_return result;
             }
 
             const auto contentArgs = _PrepareSplitDirectory(tabImpl, args, false);
@@ -882,7 +884,10 @@ namespace winrt::TerminalApp::implementation
             const auto newPanePid = _getPidFromPane(newPane);
             auto newPaneRef = newPane; // copy shared_ptr before move
 
-            _SplitPane(tabImpl, direction, size, std::move(newPane), /*focusNewPane=*/!background);
+            if (!_SplitPane(tabImpl, direction, size, std::move(newPane), /*focusNewPane=*/!background))
+            {
+                co_return result;
+            }
             _tabContent.UpdateLayout(); // Force synchronous terminal initialization
 
             result.TabId = tabIdx;
@@ -1031,9 +1036,10 @@ namespace winrt::TerminalApp::implementation
             // actually receives focus.
             if (foundPane->IsHidden())
             {
-                if (!foundPane->IsAgentPane())
+                if (!foundPane->IsAgentPane() &&
+                    (!foundPane->ContentId() || !tabImpl->ApplyPaneVisibility(Tab::PaneAction::Restore, *foundPane->ContentId())))
                 {
-                    tabImpl->ShowPane();
+                    co_return false;
                 }
                 const auto splitDir = _AgentPanePositionToSplitDirection(
                     tabImpl->EffectiveAgentPanePosition(_settings.GlobalSettings().AgentPanePosition()));

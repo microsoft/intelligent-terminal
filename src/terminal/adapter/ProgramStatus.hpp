@@ -91,6 +91,7 @@ namespace Microsoft::Console::VirtualTerminal::ProgramStatus
     {
     public:
         [[nodiscard]] Snapshot GetSnapshot() const;
+        [[nodiscard]] uint64_t Revision() const noexcept { return _revision; }
         [[nodiscard]] bool Observed() const noexcept { return _observed; }
         [[nodiscard]] bool NativeLeaseActive() const noexcept { return _nativeLeaseActive; }
         bool Apply(const Command& command);

@@ -590,6 +590,7 @@ namespace TerminalAppLocalTests
         TEST_METHOD(VerticalTabStripCollapsedItemsPreserveSelection);
         TEST_METHOD(VerticalTabKeyboardFocusPreservesSelection);
         TEST_METHOD(VerticalTabAutomationSelectionOwner);
+        TEST_METHOD(VerticalSidebarRemovesSelectedPaneOwner);
         TEST_METHOD(VerticalTabPaneAutomationNames);
         TEST_METHOD(VerticalTabStripHostsPaneGroups);
         TEST_METHOD(PaneContextMenuOmitsDirectClose);
@@ -618,7 +619,14 @@ namespace TerminalAppLocalTests
         TEST_METHOD(PaneProgressSurvivesTabLayoutLifecycle);
         TEST_METHOD(VerticalTabPaneProgressThemeSwitchRefreshesBrushes);
         TEST_METHOD(VerticalTabExpandedGroupKeepsHeaderProgressForAgentSource);
-        TEST_METHOD(VerticalTabExpandedGroupKeepsHeaderProgressForHiddenWinningPane);
+        TEST_METHOD(VerticalTabExpandedGroupProjectsHiddenWinningPane);
+        TEST_METHOD(PaneVisibilityCollapsesEmptyBranchesAndRestoresById);
+        TEST_METHOD(PaneVisibilityUsesLiveStatusAcrossLayouts);
+        TEST_METHOD(PaneVisibilityRepaintsHiddenTileWhileTabIsInactive);
+        TEST_METHOD(PaneDragSwapsAcrossCollapsedBranches);
+        TEST_METHOD(PaneDragMovesExactLiveContentBetweenTabs);
+        TEST_METHOD(PaneDragResolvesSidebarAndCanvasTargets);
+        TEST_METHOD(PaneDragHiddenBadgeClickAndTitleMove);
         TEST_METHOD(VerticalTabRepeatedMovesPreserveCollections);
         TEST_METHOD(AgentScopeMoveTabDispatchPreservesOwner);
         TEST_METHOD(PresentedTabNumbersUseRealBindings);
@@ -11798,7 +11806,8 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(third->FocusPane(splitPane->Id().value()));
             third->HidePane();
             page->UpdateLayout();
-            VERIFY_ARE_EQUAL(std::wstring::npos, tooltipText(third->TabViewItem()).find(L"panes"));
+            VERIFY_ARE_NOT_EQUAL(std::wstring::npos, tooltipText(third->TabViewItem()).find(L"2 panes"));
+            VERIFY_ARE_NOT_EQUAL(std::wstring::npos, tooltipText(third->TabViewItem()).find(L"1 hidden"));
             third->ShowPane();
             page->UpdateLayout();
             VERIFY_ARE_NOT_EQUAL(std::wstring::npos, tooltipText(third->TabViewItem()).find(L"2 panes"));
@@ -14106,8 +14115,11 @@ namespace TerminalAppLocalTests
             tab->GetRootPane()->HidePane(secondPane);
             tab->PaneProjectionChanged.raise();
             VERIFY_IS_TRUE(tab->_headerControl.Presentation().HasUnreadActivity());
-            VERIFY_IS_FALSE(display.Presentation().UnreadActivityProjectedToPaneRows());
-            VERIFY_ARE_EQUAL(1u, display.PaneItems().Size());
+            VERIFY_IS_TRUE(display.Presentation().UnreadActivityProjectedToPaneRows());
+            VERIFY_ARE_EQUAL(2u, display.PaneItems().Size());
+            VERIFY_IS_TRUE(display.PaneItems().GetAt(1) == unreadPane);
+            VERIFY_IS_TRUE(unreadPane.IsHidden());
+            VERIFY_IS_TRUE(unreadPane.HasUnreadActivity());
             tab->GetRootPane()->RestorePane(secondPane);
             tab->PaneProjectionChanged.raise();
             VERIFY_IS_TRUE(display.Presentation().UnreadActivityProjectedToPaneRows());
@@ -14163,7 +14175,7 @@ namespace TerminalAppLocalTests
                 display.IsExpanded(true);
                 impl->SyncTabPresentation(display);
                 strip.UpdateLayout();
-                VERIFY_ARE_EQUAL(Visibility::Collapsed, indicator.Visibility());
+                VERIFY_ARE_EQUAL(projected ? Visibility::Collapsed : Visibility::Visible, indicator.Visibility());
                 VERIFY_IS_TRUE(display.PaneItems().GetAt(0).HasUnreadActivity());
                 display.IsExpanded(false);
                 impl->SyncTabPresentation(display);
@@ -23098,8 +23110,13 @@ namespace TerminalAppLocalTests
             VERIFY_ARE_EQUAL(Peers::AutomationControlType::TreeItem, firstPeer.GetAutomationControlType());
             const auto firstSelection = firstPeer.GetPattern(Peers::PatternInterface::SelectionItem).as<Providers::ISelectionItemProvider>();
             const auto secondSelection = secondPeer.GetPattern(Peers::PatternInterface::SelectionItem).as<Providers::ISelectionItemProvider>();
-            VERIFY_IS_NOT_NULL(firstSelection.SelectionContainer());
-            VERIFY_IS_TRUE(firstSelection.SelectionContainer() == secondSelection.SelectionContainer());
+            // XAML may wrap the same peer in a new raw provider on each
+            // request. Compare the actual selection owners, not the wrappers.
+            const auto peers = tree.as<Peers::IAutomationPeerProtected>();
+            const auto firstContainer = peers.PeerFromProvider(firstSelection.SelectionContainer());
+            const auto secondContainer = peers.PeerFromProvider(secondSelection.SelectionContainer());
+            VERIFY_IS_NOT_NULL(firstContainer);
+            VERIFY_IS_TRUE(firstContainer == secondContainer);
             VERIFY_IS_FALSE(firstSelection.IsSelected());
             VERIFY_IS_TRUE(secondSelection.IsSelected());
 
@@ -23128,6 +23145,36 @@ namespace TerminalAppLocalTests
             strip.UpdateLayout();
             VERIFY_IS_TRUE(impl->SidebarTree().SelectedItem() == impl->DisplayItemForTab(second));
             VERIFY_IS_TRUE(secondSelection.IsSelected());
+        });
+    }
+
+    void TabTests::VerticalSidebarRemovesSelectedPaneOwner()
+    {
+        HistoryTestView view;
+        TestOnUIThread([&]() {
+            const auto strip = view.strip;
+            const auto impl = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(strip);
+            winrt::MUX::Controls::TabViewItem survivor;
+            survivor.Header(winrt::box_value(L"Survivor"));
+            strip.TabItems().Append(survivor);
+            // A last-pane move removes the selected tab itself, sometimes
+            // within the same layout pass as the temporary tab was created.
+            for (const auto index : { 0u, 1u })
+            {
+                winrt::MUX::Controls::TabViewItem outgoing;
+                outgoing.Header(winrt::box_value(L"Outgoing"));
+                strip.TabItems().InsertAt(index, outgoing);
+                strip.UpdateLayout();
+                strip.SelectedItem(outgoing);
+                VERIFY_IS_TRUE(strip.SelectedItem() == outgoing);
+                VERIFY_IS_TRUE(impl->SidebarTree().SelectedItem() == impl->DisplayItemForTab(outgoing));
+                strip.TabItems().RemoveAt(index);
+                VERIFY_IS_NULL(strip.SelectedItem());
+                VERIFY_IS_NULL(impl->SidebarTree().SelectedItem());
+                strip.SelectedItem(survivor);
+                strip.UpdateLayout();
+                VERIFY_IS_TRUE(impl->SidebarTree().SelectedItem() == impl->DisplayItemForTab(survivor));
+            }
         });
     }
 
@@ -23404,22 +23451,23 @@ namespace TerminalAppLocalTests
             }
             host.RequestedTheme(ElementTheme::Default);
             host.UpdateLayout();
-            VERIFY_ARE_EQUAL(Visibility::Collapsed, firstPaneClose.Visibility());
+            VERIFY_ARE_EQUAL(Visibility::Visible, firstPaneClose.Visibility());
             VERIFY_ARE_EQUAL(Visibility::Collapsed, secondPaneClose.Visibility());
-            VERIFY_ARE_EQUAL(24.0, firstPaneCloseSlot.ActualWidth());
+            VERIFY_ARE_EQUAL(50.0, firstPaneCloseSlot.ActualWidth());
+            VERIFY_ARE_EQUAL(Visibility::Visible, firstPaneRoot.FindName(L"PaneHideButton").as<Button>().Visibility());
             VERIFY_IS_TRUE(std::abs(paneCloseColumn - firstPaneCloseSlot.ActualWidth() - firstPaneCloseSlot.Margin().Left - firstPaneCloseSlot.Margin().Right) <= 1.0);
             VERIFY_ARE_EQUAL(0.0, firstPaneActivateButton.Content().as<Grid>().Margin().Right);
             stripImpl->OnPanePointerEntered(firstPaneRoot, nullptr);
             VERIFY_ARE_EQUAL(0.0, firstPaneHover.Opacity());
             stripImpl->OnPanePointerEntered(secondPaneRoot, nullptr);
-            VERIFY_ARE_EQUAL(Visibility::Collapsed, secondPaneClose.Visibility());
+            VERIFY_ARE_EQUAL(Visibility::Visible, secondPaneClose.Visibility());
             stripImpl->OnPanePointerExited(secondPaneRoot, nullptr);
             VERIFY_ARE_EQUAL(Visibility::Collapsed, secondPaneClose.Visibility());
             VERIFY_IS_TRUE(secondPaneActivateButton.Focus(FocusState::Keyboard));
-            VERIFY_ARE_EQUAL(Visibility::Collapsed, secondPaneClose.Visibility());
+            VERIFY_ARE_EQUAL(Visibility::Visible, secondPaneClose.Visibility());
             VERIFY_IS_TRUE(stripImpl->SearchTabsButton().Focus(FocusState::Keyboard));
             VERIFY_ARE_EQUAL(Visibility::Collapsed, secondPaneClose.Visibility());
-            VERIFY_ARE_EQUAL(Visibility::Collapsed, firstPaneClose.Visibility());
+            VERIFY_ARE_EQUAL(Visibility::Visible, firstPaneClose.Visibility());
             uint32_t collectionChanges = 0;
             const auto changed = display.PaneItems().VectorChanged(winrt::auto_revoke, [&](auto&&, auto&&) {
                 ++collectionChanges;
@@ -27010,7 +27058,472 @@ namespace TerminalAppLocalTests
         });
     }
 
-    void TabTests::VerticalTabExpandedGroupKeepsHeaderProgressForHiddenWinningPane()
+    void TabTests::PaneVisibilityCollapsesEmptyBranchesAndRestoresById()
+    {
+        using Tab = winrt::TerminalApp::implementation::Tab;
+        using Action = Tab::PaneAction;
+        TestOnUIThread([] {
+            const auto tab = winrt::make_self<Tab>(std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>(), true));
+            tab->Initialize();
+            const auto cleanup = wil::scope_exit([&] { tab->Shutdown(); });
+            const auto a = tab->GetRootPane()->ContentId().value();
+            const auto right = std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>());
+            const auto b = right->ContentId().value();
+            tab->SplitPaneAtRoot(SplitDirection::Right, right, .4f, false);
+            VERIFY_IS_TRUE(tab->FocusPane(*right->Id()));
+            const auto lower = std::make_shared<Pane>(winrt::make<TestSettingsPaneContent>());
+            const auto c = lower->ContentId().value();
+            tab->SplitPane(SplitDirection::Down, .35f, lower);
+            const auto tree = tab->_paneLayout;
+            const auto root = tab->GetRootPane();
+            const auto host = root->GetRootElement();
+            host.Measure({ 800, 600 });
+            host.Arrange({ 0, 0, 800, 600 });
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::Hide, b));
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::Hide, c));
+            VERIFY_IS_TRUE(right->IsHidden());
+            VERIFY_ARE_EQUAL(1u, host.Children().Size());
+            VERIFY_ARE_EQUAL(1u, host.ColumnDefinitions().Size());
+            VERIFY_ARE_EQUAL(a, tab->GetActivePane()->ContentId().value());
+            VERIFY_IS_FALSE(tab->ApplyPaneVisibility(Action::Hide, a));
+            VERIFY_IS_TRUE(tab->_paneLayout == tree);
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::Restore, c));
+            VERIFY_IS_FALSE(right->IsHidden());
+            VERIFY_IS_TRUE(root->FindPaneByContentId(b)->IsHidden());
+            VERIFY_ARE_EQUAL(1u, right->GetRootElement().RowDefinitions().Size());
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::ShowOnly, b));
+            VERIFY_ARE_EQUAL(b, tab->GetActivePane()->ContentId().value());
+            VERIFY_ARE_EQUAL(size_t{ 1 }, tab->GetVisiblePaneSnapshot().size());
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::RestoreAll));
+            VERIFY_IS_TRUE(tab->_paneLayout == tree);
+            VERIFY_ARE_EQUAL(2u, right->GetRootElement().RowDefinitions().Size());
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::Hide, b));
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::Hide, c));
+            root->FindPaneByContentId(a)->Close();
+            VERIFY_ARE_EQUAL(2, root->GetLeafPaneCount());
+            VERIFY_ARE_EQUAL(size_t{ 1 }, tab->GetVisiblePaneSnapshot().size());
+            VERIFY_IS_FALSE(tab->GetActivePane()->IsHidden());
+            VERIFY_IS_TRUE(tab->OwnsPane(tab->GetActivePane()));
+            VERIFY_IS_FALSE(tab->ApplyPaneVisibility(Action::ShowOnly, a));
+            // Closing the last visible member with just one hidden sibling
+            // promotes the surviving content into the root Pane object.
+            const auto finalId = tab->GetActivePane()->ContentId().value() == b ? c : b;
+            tab->GetActivePane()->Close();
+            VERIFY_ARE_EQUAL(1, root->GetLeafPaneCount());
+            VERIFY_IS_TRUE(tab->GetActivePane() == root);
+            VERIFY_ARE_EQUAL(finalId, root->ContentId().value());
+            VERIFY_IS_FALSE(root->IsHidden());
+            VERIFY_IS_FALSE(tab->HasHiddenPane());
+        });
+    }
+
+    void TabTests::PaneVisibilityUsesLiveStatusAcrossLayouts()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        using Action = winrt::TerminalApp::implementation::Tab::PaneAction;
+        auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        const auto first = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto second = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto third = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto fixture = _createVerticalProgressProjectionFixture(page, first, second, third);
+        const auto& tab = fixture.tab;
+        TestOnUIThread([&] {
+            VERIFY_IS_TRUE(tab->FocusPane(*tab->GetRootPane()->FindPaneByContentId(fixture.firstContentId)->Id()));
+            const auto secondRow = _findPaneItem(fixture, fixture.secondContentId);
+            const auto b = tab->GetRootPane()->FindPaneByContentId(fixture.secondContentId);
+            VERIFY_IS_NOT_NULL(b->_paneHeader);
+            VERIFY_IS_NOT_NULL(b->_paneHeader.FindName(L"PaneHeaderHide"));
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::Hide, fixture.thirdContentId));
+            // Click before the throttled ProgramStatusChanged notification.
+            const std::u16string working{ u"\x1b]7501;state=working\x1b\\" };
+            second->TerminalOutput.raise(winrt::array_view<const char16_t>{ working.data(), working.data() + working.size() });
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::HideRunning));
+            VERIFY_ARE_EQUAL(3u, _displayForTab(fixture).PaneItems().Size());
+            VERIFY_IS_TRUE(_findPaneItem(fixture, fixture.secondContentId) == secondRow);
+            VERIFY_IS_TRUE(secondRow.IsHidden());
+            VERIFY_IS_FALSE(secondRow.CanHide());
+            VERIFY_IS_FALSE(_findPaneItem(fixture, fixture.firstContentId).CanHide());
+            tab->_UpdatePaneMenu();
+            VERIFY_IS_FALSE(tab->_hideRunningItem.IsEnabled());
+            VERIFY_IS_TRUE(tab->_restorePanesItem.IsEnabled());
+            VERIFY_ARE_EQUAL(6u, tab->_restorePanesItem.Items().Size());
+            const auto shell = tab->GetActiveTerminalControl();
+            VERIFY_IS_TRUE(tab->IsVisibleTerminal(shell));
+            VERIFY_IS_FALSE(tab->IsVisibleTerminal(b->GetTerminalControl()));
+            tab->GetRootPane()->BroadcastString(shell, L"broadcast-must-not-arrive");
+            VERIFY_ARE_EQUAL(std::wstring::npos, std::wstring{ b->GetTerminalControl().ReadBufferTail(3, 128) }.find(L"broadcast-must-not-arrive"));
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::RestoreBatch));
+            VERIFY_IS_FALSE(secondRow.IsHidden());
+            VERIFY_IS_TRUE(_findPaneItem(fixture, fixture.thirdContentId).IsHidden());
+            const std::u16string blocked{ u"\x1b]7501;id=child:state=blocked:kind=permission\x1b\\" };
+            second->TerminalOutput.raise(winrt::array_view<const char16_t>{ blocked.data(), blocked.data() + blocked.size() });
+            VERIFY_IS_FALSE(tab->ApplyPaneVisibility(Action::HideRunning));
+            VERIFY_IS_FALSE(b->IsHidden());
+            VERIFY_IS_TRUE(page->_ApplyTabLayout(TabLayout::Horizontal));
+            page->_CompleteTabLayoutChange(page->_tabLayoutGeneration);
+            page->UpdateLayout();
+            VERIFY_IS_NOT_NULL(tab->_paneMap);
+            VERIFY_ARE_EQUAL(size_t{ 3 }, tab->_paneTiles.size());
+            const auto positions = tab->_paneTiles;
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::ShowOnly, fixture.thirdContentId));
+            VERIFY_IS_TRUE(tab->_paneTiles == positions);
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::RestoreAll));
+            VERIFY_IS_TRUE(tab->_paneTiles == positions);
+            VERIFY_ARE_EQUAL(0u, first->CloseCount());
+            VERIFY_ARE_EQUAL(0u, second->CloseCount());
+            VERIFY_ARE_EQUAL(0u, third->CloseCount());
+        });
+    }
+
+    void TabTests::PaneDragSwapsAcrossCollapsedBranches()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        using Action = winrt::TerminalApp::implementation::Tab::PaneAction;
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        const auto first = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto second = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto third = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto fixture = _createVerticalProgressProjectionFixture(page, first, second, third);
+        TestOnUIThread([&] {
+            const auto& tab = fixture.tab;
+            const auto root = tab->GetRootPane();
+            const auto a = root->FindPaneByContentId(fixture.firstContentId);
+            const auto b = root->FindPaneByContentId(fixture.secondContentId);
+            const auto c = root->FindPaneByContentId(fixture.thirdContentId);
+            const auto ratio = root->_desiredSplitPosition;
+            const auto before = tab->_paneLayout;
+            VERIFY_IS_TRUE(tab->FocusPane(*a->Id()));
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::Hide, fixture.secondContentId));
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::Hide, fixture.thirdContentId));
+            VERIFY_IS_TRUE(root->_secondChild->IsHidden());
+            VERIFY_IS_FALSE(page->_CommitPaneDrop(tab, a, { tab, a }));
+            VERIFY_IS_FALSE(page->_CommitPaneDrop(tab, a, { tab, b, {}, true }));
+            VERIFY_IS_TRUE(tab->_paneLayout == before);
+            VERIFY_IS_TRUE(page->_CommitPaneDrop(tab, c, { tab, a }));
+            VERIFY_IS_TRUE(root->_firstChild == c);
+            VERIFY_IS_TRUE(root->_secondChild->_secondChild == a);
+            VERIFY_IS_FALSE(root->_secondChild->IsHidden());
+            VERIFY_IS_TRUE(tab->GetActivePane() == a && c->IsHidden() && b->IsHidden());
+            VERIFY_ARE_EQUAL(ratio, root->_desiredSplitPosition);
+            VERIFY_ARE_EQUAL(size_t{ 1 }, tab->GetVisiblePaneSnapshot().size());
+            VERIFY_ARE_EQUAL(fixture.thirdContentId, _displayForTab(fixture).PaneItems().GetAt(0).ContentId());
+            VERIFY_IS_TRUE(_findPaneItem(fixture, fixture.thirdContentId).IsHidden());
+            // A click after a drag restores exactly the newly positioned row.
+            const auto strip = winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip);
+            Button button;
+            button.DataContext(_findPaneItem(fixture, fixture.thirdContentId));
+            strip->OnPaneActivateClick(button, RoutedEventArgs{});
+            VERIFY_IS_TRUE(tab->GetActivePane() == c && !c->IsHidden() && b->IsHidden());
+            VERIFY_IS_TRUE(page->_CommitPaneDrop(tab, a, { tab, b }));
+            VERIFY_IS_TRUE(root->_secondChild->_firstChild == a);
+            VERIFY_IS_TRUE(root->_secondChild->_secondChild == b);
+            VERIFY_ARE_EQUAL(0u, first->CloseCount());
+            VERIFY_ARE_EQUAL(0u, second->CloseCount());
+            VERIFY_ARE_EQUAL(0u, third->CloseCount());
+            // The original close route must no longer point to the old slot.
+            b->Close();
+            VERIFY_IS_NULL(root->FindPaneByContentId(fixture.secondContentId));
+            VERIFY_IS_NOT_NULL(root->FindPaneByContentId(fixture.firstContentId));
+            VERIFY_IS_TRUE(tab->GetActivePane() == c);
+        });
+    }
+
+    void TabTests::PaneDragMovesExactLiveContentBetweenTabs()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        using Action = winrt::TerminalApp::implementation::Tab::PaneAction;
+        const auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        const auto first = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto second = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto third = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto fixture = _createVerticalProgressProjectionFixture(page, first, second, third);
+        const auto fourth = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto fifth = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        TestOnUIThread([&] {
+            const auto& owner = fixture.tab;
+            const auto b = owner->GetRootPane()->FindPaneByContentId(fixture.secondContentId);
+            const auto bControl = b->GetTerminalControl();
+            VERIFY_IS_TRUE(owner->ApplyPaneVisibility(Action::Hide, fixture.secondContentId));
+            const auto peer = page->_GetTabImpl(page->_CreateNewTabFromPane(page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *fourth)));
+            const auto e = page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *fifth);
+            VERIFY_IS_TRUE(page->_SplitPane(peer, SplitDirection::Right, .5f, e));
+            page->UpdateLayout();
+            const auto d = peer->GetRootPane()->FindPaneBySessionId(fourth->SessionId());
+            const auto count = page->_tabs.Size();
+            const auto peerActive = peer->GetActivePane();
+            VERIFY_IS_FALSE(page->_CommitPaneDrop(owner, b, {}));
+            VERIFY_IS_FALSE(page->_CommitPaneDrop(owner, b, { peer, b }));
+            VERIFY_IS_TRUE(owner->OwnsPane(b));
+            // Drop on D, not the focused E. Moving a hidden row is not a click.
+            VERIFY_IS_TRUE(page->_CommitPaneDrop(owner, b, { peer, d }));
+            VERIFY_IS_TRUE(b->IsHidden());
+            VERIFY_IS_TRUE(peer->GetActivePane() == peerActive);
+            VERIFY_IS_TRUE(peer->OwnsPane(b) && !owner->OwnsPane(b));
+            VERIFY_IS_TRUE(b->GetTerminalControl() == bControl);
+            VERIFY_ARE_EQUAL(second->SessionId(), b->GetSessionId());
+            VERIFY_ARE_EQUAL(3, peer->GetLeafPaneCount());
+            VERIFY_ARE_EQUAL(2, owner->GetLeafPaneCount());
+            VERIFY_ARE_EQUAL(fixture.secondContentId, peer->GetVisiblePaneSnapshot(true).at(1).ContentId);
+            VERIFY_IS_FALSE(page->_CommitPaneDrop(owner, b, { peer, e }));
+            // Move a visible pane to the owning tab header; neither Tab moves.
+            const auto a = owner->GetRootPane()->FindPaneByContentId(fixture.firstContentId);
+            const auto control = a->GetTerminalControl();
+            VERIFY_IS_TRUE(page->_CommitPaneDrop(owner, a, { peer, e, {}, true }));
+            VERIFY_IS_TRUE(peer->GetActivePane() == a && peer->OwnsPane(a));
+            VERIFY_IS_TRUE(a->GetTerminalControl() == control);
+            VERIFY_IS_TRUE(b->IsHidden());
+            VERIFY_ARE_EQUAL(count, page->_tabs.Size());
+            VERIFY_ARE_EQUAL(1, owner->GetLeafPaneCount());
+            VERIFY_ARE_EQUAL(fixture.thirdContentId, owner->GetActivePane()->ContentId().value());
+            VERIFY_IS_NULL(owner->GetRootPane()->_paneHeader);
+            VERIFY_IS_FALSE(page->_CommitPaneDrop(owner, owner->GetRootPane(), { peer, a }));
+            VERIFY_ARE_EQUAL(0u, first->CloseCount());
+            VERIFY_ARE_EQUAL(0u, second->CloseCount());
+            VERIFY_ARE_EQUAL(0u, third->CloseCount());
+            VERIFY_ARE_EQUAL(0u, fourth->CloseCount());
+            VERIFY_ARE_EQUAL(0u, fifth->CloseCount());
+        });
+    }
+
+    void TabTests::PaneDragResolvesSidebarAndCanvasTargets()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        Grid host{ nullptr };
+        TestOnUIThread([&] {
+            host = Grid{};
+            host.Width(1200);
+            host.Height(800);
+        });
+        const auto page = _commonSetup(nullptr, host, std::nullopt, true);
+        const auto first = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto second = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto third = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto fixture = _createVerticalProgressProjectionFixture(page, first, second, third);
+        _waitForContentTransferReviewUI([&] {
+            page->UpdateLayout();
+            const auto row = _sidebarProgressRoot(page->_tabStrip, fixture.tab->TabViewItem());
+            return row && row.ActualHeight() > 80 && fixture.tab->GetActiveTerminalControl().IsLoaded();
+        });
+        TestOnUIThread([&] {
+            const auto root = _sidebarProgressRoot(page->_tabStrip, fixture.tab->TabViewItem()).as<StackPanel>();
+            const auto rows = root.Children().GetAt(1).as<ItemsControl>();
+            const auto secondRow = Media::VisualTreeHelper::GetChild(rows.ContainerFromIndex(1), 0).as<FrameworkElement>();
+            const auto handle = secondRow.FindName(L"PaneRowDragHandle").as<Grid>();
+            const auto center = [&](const FrameworkElement& element) {
+                return element.TransformToVisual(page->Root()).TransformPoint(
+                    { static_cast<float>(element.ActualWidth() / 2), static_cast<float>(element.ActualHeight() / 2) });
+            };
+            const auto fromCenter = [&](const FrameworkElement& element) { return page->_PaneDropAt(center(element)); };
+            const auto sidebar = fromCenter(handle);
+            VERIFY_IS_TRUE(sidebar.owner == fixture.tab);
+            VERIFY_IS_FALSE(sidebar.tabHeader);
+            VERIFY_IS_NOT_NULL(sidebar.anchor);
+            VERIFY_ARE_EQUAL(fixture.secondContentId, *sidebar.anchor->ContentId());
+            const auto pane = fixture.tab->GetRootPane()->FindPaneByContentId(fixture.thirdContentId);
+            const auto chrome = fromCenter(pane->_paneHeader.FindName(L"PaneHeaderDragHandle").as<Grid>());
+            VERIFY_IS_TRUE(chrome.owner == fixture.tab && chrome.anchor == pane);
+            const auto body = fromCenter(pane->GetRootElement());
+            VERIFY_IS_TRUE(body.anchor == pane);
+            const auto header = fromCenter(root.Children().GetAt(0).as<Grid>());
+            VERIFY_IS_TRUE(header.owner == fixture.tab && header.tabHeader);
+            VERIFY_IS_NULL(page->_PaneDropAt({ -10, -10 }).owner);
+
+            // Exercise the real gesture threshold, hit test, feedback and
+            // commit against XAML without injecting desktop mouse input.
+            const auto origin = center(handle);
+            const auto destination = center(pane->GetRootElement());
+            const auto arm = [&] {
+                auto& drag = page->_paneGesture.emplace();
+                drag.owner = fixture.tab->get_weak();
+                drag.source = sidebar.anchor;
+                drag.contentId = fixture.secondContentId;
+                drag.session = second->SessionId();
+                drag.origin = origin;
+            };
+            arm();
+            page->_TrackPaneDragAt({ origin.X + 2, origin.Y });
+            VERIFY_IS_FALSE(page->_paneGesture->dragging);
+            page->_TrackPaneDragAt(destination);
+            VERIFY_IS_TRUE(page->_paneGesture->accepted);
+            VERIFY_ARE_EQUAL(Visibility::Visible, page->PaneDropOutline().Visibility());
+            const auto thirdRow = Media::VisualTreeHelper::GetChild(rows.ContainerFromIndex(2), 0).as<FrameworkElement>();
+            const auto thirdPosition = center(thirdRow.FindName(L"PaneRowDragHandle").as<Grid>());
+            page->_TrackPaneDragAt(thirdPosition);
+            VERIFY_IS_TRUE(page->_paneGesture->accepted && page->_paneGesture->hovered.lock() == pane);
+            VERIFY_ARE_EQUAL(static_cast<double>(page->_PaneDropAt(thirdPosition).bounds.Width), page->PaneDropOutline().Width());
+            page->_TrackPaneDragAt(destination);
+            VERIFY_ARE_EQUAL(static_cast<double>(body.bounds.Width), page->PaneDropOutline().Width());
+            page->_CancelPaneDrag();
+            VERIFY_IS_FALSE(page->_paneGesture.has_value());
+            VERIFY_ARE_EQUAL(Visibility::Collapsed, page->PaneDragLayer().Visibility());
+            VERIFY_ARE_EQUAL(fixture.secondContentId, fixture.tab->GetVisiblePaneSnapshot().at(1).ContentId);
+            arm();
+            page->_TrackPaneDragAt(destination);
+            page->_FinishPaneDragAt(destination);
+            VERIFY_IS_FALSE(page->_paneGesture.has_value());
+            VERIFY_ARE_EQUAL(fixture.thirdContentId, fixture.tab->GetVisiblePaneSnapshot().at(1).ContentId);
+            VERIFY_ARE_EQUAL(fixture.secondContentId, fixture.tab->GetVisiblePaneSnapshot().at(2).ContentId);
+        });
+    }
+
+    void TabTests::PaneDragHiddenBadgeClickAndTitleMove()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        using Tab = winrt::TerminalApp::implementation::Tab;
+        Grid host{ nullptr };
+        TestOnUIThread([&] {
+            host = Grid{};
+            host.Width(1200);
+            host.Height(800);
+        });
+        const auto page = _commonSetup(nullptr, host, std::nullopt, true);
+        const auto a = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto b = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto c = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto d = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto fixture = _createVerticalProgressProjectionFixture(page, a, b, c);
+        const auto& owner = fixture.tab;
+        winrt::com_ptr<Tab> peer;
+        TestOnUIThread([&] {
+            VERIFY_IS_TRUE(owner->ApplyPaneVisibility(Tab::PaneAction::Hide, fixture.secondContentId));
+            VERIFY_IS_TRUE(owner->ApplyPaneVisibility(Tab::PaneAction::Hide, fixture.thirdContentId));
+            peer = page->_GetTabImpl(page->_CreateNewTabFromPane(page->_MakeTerminalPane(NewTerminalArgs{}, nullptr, *d)));
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == peer);
+            winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->ExpandPaneGroup(owner->TabViewItem());
+        });
+        _waitForContentTransferReviewUI([&] {
+            page->UpdateLayout();
+            const auto root = _sidebarProgressRoot(page->_tabStrip, owner->TabViewItem());
+            return root && root.ActualHeight() > 80 && peer->GetActiveTerminalControl().IsLoaded();
+        });
+        const auto center = [&](const FrameworkElement& element) {
+            return element.TransformToVisual(page->Root()).TransformPoint(
+                { static_cast<float>(element.ActualWidth() / 2), static_cast<float>(element.ActualHeight() / 2) });
+        };
+        const auto arm = [&](const FrameworkElement& handle) {
+            auto& drag = page->_paneGesture.emplace();
+            drag.owner = owner->get_weak();
+            drag.source = owner->FindOrdinaryPane(fixture.secondContentId);
+            drag.contentId = fixture.secondContentId;
+            drag.session = b->SessionId();
+            drag.origin = center(handle);
+        };
+        TestOnUIThread([&] {
+            const auto root = _sidebarProgressRoot(page->_tabStrip, owner->TabViewItem()).as<StackPanel>();
+            const auto rows = root.Children().GetAt(1).as<ItemsControl>();
+            const auto row = Media::VisualTreeHelper::GetChild(rows.ContainerFromIndex(1), 0).as<FrameworkElement>();
+            const auto badge = row.FindName(L"PaneHiddenBadge").as<StackPanel>();
+            VERIFY_IS_TRUE(badge.ActualWidth() > 0 && badge.ActualHeight() > 0);
+            const auto pos = center(badge);
+            const auto pane = owner->FindOrdinaryPane(fixture.secondContentId);
+            VERIFY_IS_TRUE(page->_PaneDropAt(pos).anchor == pane);
+            // An invalid drop is not a click, even if the pointer returns to the badge.
+            arm(badge);
+            page->_TrackPaneDragAt({ -1, -1 });
+            page->_FinishPaneDragAt(pos);
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == peer && pane->IsHidden());
+            arm(badge);
+            page->_FinishPaneDragAt({ pos.X + 1, pos.Y });
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == owner && owner->GetActivePane() == pane);
+            VERIFY_IS_FALSE(pane->IsHidden());
+            VERIFY_IS_TRUE(owner->FindOrdinaryPane(fixture.thirdContentId)->IsHidden());
+        });
+        _waitForContentTransferReviewUI([&] {
+            page->UpdateLayout();
+            const auto root = _sidebarProgressRoot(page->_tabStrip, peer->TabViewItem());
+            return root && root.ActualHeight() > 0 && owner->GetActiveTerminalControl().IsLoaded();
+        });
+        TestOnUIThread([&] {
+            const auto pane = owner->FindOrdinaryPane(fixture.secondContentId);
+            const auto handle = pane->_paneHeader.FindName(L"PaneHeaderDragHandle").as<Grid>();
+            VERIFY_IS_TRUE(page->_PaneDropAt(center(handle)).anchor == pane);
+            const auto target = _sidebarProgressRoot(page->_tabStrip, peer->TabViewItem()).as<StackPanel>();
+            const auto pos = center(target.Children().GetAt(0).as<Grid>());
+            arm(handle);
+            page->_TrackPaneDragAt(pos);
+            VERIFY_IS_TRUE(page->_paneGesture->tabHeader && page->_paneGesture->accepted);
+            page->_FinishPaneDragAt(pos);
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() == peer && peer->GetActivePane() == pane);
+            VERIFY_ARE_EQUAL(b->SessionId(), pane->GetSessionId());
+            VERIFY_IS_TRUE(owner->FindOrdinaryPane(fixture.thirdContentId)->IsHidden());
+            VERIFY_IS_TRUE(owner->GetActivePane()->GetSessionId() == a->SessionId());
+            VERIFY_IS_TRUE(winrt::get_self<winrt::TerminalApp::implementation::TabStrip>(page->_tabStrip)->DisplayItemForTab(peer->TabViewItem()).IsExpanded());
+            VERIFY_ARE_EQUAL(0u, b->CloseCount());
+        });
+    }
+
+    void TabTests::PaneVisibilityRepaintsHiddenTileWhileTabIsInactive()
+    {
+        using State = winrt::Microsoft::Terminal::TerminalConnection::ConnectionState;
+        using Tab = winrt::TerminalApp::implementation::Tab;
+        using Action = Tab::PaneAction;
+        auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
+        const auto first = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto second = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto third = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
+        const auto fixture = _createVerticalProgressProjectionFixture(page, first, second, third);
+        const auto& tab = fixture.tab;
+        const auto id = fixture.secondContentId;
+        const auto activity = [&] { return tab->GetRootPane()->FindPaneByContentId(id)->Activity(); };
+        const auto bitmap = [&] {
+            return tab->_paneMap.Children().GetAt(0).as<Image>().Source().as<Media::Imaging::WriteableBitmap>();
+        };
+        std::vector<::Microsoft::Terminal::PanePresentation::Tile> positions;
+        std::vector<uint8_t> pixels;
+        winrt::weak_ref<Media::Imaging::WriteableBitmap> original;
+        TestOnUIThread([&] {
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::Hide, id));
+            const auto visibility = tab->CapturePaneVisibility(tab->GetRootPane());
+            VERIFY_ARE_EQUAL(size_t{ 1 }, visibility.size());
+            VERIFY_IS_TRUE(tab->ApplyPaneVisibility(Action::RestoreAll));
+            tab->RestorePaneVisibility(visibility);
+            VERIFY_IS_TRUE(tab->GetRootPane()->FindPaneByContentId(id)->IsHidden());
+            VERIFY_IS_TRUE(page->_ApplyTabLayout(TabLayout::Horizontal));
+            page->_CompleteTabLayoutChange(page->_tabLayoutGeneration);
+            page->_tabView.TabWidthMode(winrt::MUX::Controls::TabViewWidthMode::Compact);
+            page->_SelectTab(0);
+            page->UpdateLayout();
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() != tab);
+        });
+        _emitOsc(second, u"\x1b]7501;state=working\x1b\\");
+        _waitForContentTransferReviewUI([&] { return activity() == Tab::PaneActivity::Working; });
+        TestOnUIThread([&] {
+            positions = tab->_paneTiles;
+            VERIFY_ARE_EQUAL(size_t{ 3 }, positions.size());
+            const auto source = bitmap();
+            original = winrt::make_weak(source);
+            const auto buffer = source.PixelBuffer();
+            pixels.assign(buffer.data(), buffer.data() + buffer.Length());
+            VERIFY_IS_FALSE(pixels.empty());
+        });
+        _emitOsc(second, u"\x1b]7501;state=blocked:kind=question\x1b\\");
+        _waitForContentTransferReviewUI([&] { return activity() == Tab::PaneActivity::Attention; });
+        TestOnUIThread([&] {
+            VERIFY_IS_TRUE(tab->_paneTiles == positions);
+            VERIFY_IS_TRUE(tab->GetRootPane()->FindPaneByContentId(id)->IsHidden());
+            VERIFY_IS_TRUE(page->_GetFocusedTabImpl() != tab);
+            VERIFY_IS_TRUE(original.get() == bitmap());
+            const auto buffer = bitmap().PixelBuffer();
+            VERIFY_ARE_EQUAL(pixels.size(), static_cast<size_t>(buffer.Length()));
+            const auto tile = std::ranges::find(positions, id, &::Microsoft::Terminal::PanePresentation::Tile::id);
+            VERIFY_IS_TRUE(tile != positions.end());
+            const auto rect = tile->rect;
+            bool changed = false;
+            for (size_t i = 0; i < pixels.size(); ++i)
+            {
+                if (pixels[i] != buffer.data()[i])
+                {
+                    const auto x = static_cast<int>(i / 4) % bitmap().PixelWidth();
+                    const auto y = static_cast<int>(i / 4) / bitmap().PixelWidth();
+                    VERIFY_IS_TRUE(x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height);
+                    changed = true;
+                }
+            }
+            VERIFY_IS_TRUE(changed);
+        });
+    }
+
+    void TabTests::VerticalTabExpandedGroupProjectsHiddenWinningPane()
     {
         auto page = _commonSetup(nullptr, nullptr, std::nullopt, true);
         const auto first = winrt::make_self<TestConnection>(
@@ -27037,9 +27550,10 @@ namespace TerminalAppLocalTests
             const auto display = _displayForTab(fixture);
             return display != nullptr &&
                    display.IsGroup() &&
-                   display.PaneItems().Size() == 2 &&
+                   display.PaneItems().Size() == 3 &&
                    display.ChildrenVisibility() == Visibility::Visible &&
-                   _findPaneItem(fixture, fixture.firstContentId) == nullptr &&
+                   _findPaneItem(fixture, fixture.firstContentId) &&
+                   _findPaneItem(fixture, fixture.firstContentId).IsHidden() &&
                    _findPaneItem(fixture, fixture.secondContentId) != nullptr &&
                    _findPaneItem(fixture, fixture.thirdContentId) != nullptr;
         });
@@ -27063,16 +27577,17 @@ namespace TerminalAppLocalTests
             const auto headerRing = _findProgressElement(header, L"HeaderProgressRing").as<winrt::MUX::Controls::ProgressRing>();
             const auto state = page->TaskbarState();
             return display.IsGroup() &&
-                   display.PaneItems().Size() == 2 &&
+                   display.PaneItems().Size() == 3 &&
                    display.ChildrenVisibility() == Visibility::Visible &&
-                   _findPaneItem(fixture, fixture.firstContentId) == nullptr &&
+                   _findPaneItem(fixture, fixture.firstContentId).IsHidden() &&
+                   _findPaneItem(fixture, fixture.firstContentId).ProgressValue() == 90 &&
                    secondPaneItem.ProgressState() == 2 &&
                    secondPaneItem.ProgressValue() == 90 &&
                    thirdPaneItem.ProgressState() == 1 &&
                    thirdPaneItem.ProgressValue() == 20 &&
                    !headerImpl->ShowProgressRing() &&
                    presenter.Visibility() == Visibility::Collapsed &&
-                   _sidebarProgressIndicatorsMatch(page->_tabStrip, fixture.tab->TabViewItem(), true, false, 90) &&
+                   _sidebarProgressIndicatorsMatch(page->_tabStrip, fixture.tab->TabViewItem(), false, false, 90) &&
                    header.TabStatus().IsProgressRingActive() &&
                    !header.TabStatus().IsProgressRingIndeterminate() &&
                    header.TabStatus().ProgressValue() == 90 &&
@@ -27087,15 +27602,15 @@ namespace TerminalAppLocalTests
             const auto display = _displayForTab(fixture);
             VERIFY_IS_NOT_NULL(display);
             VERIFY_IS_TRUE(display.IsGroup());
-            VERIFY_ARE_EQUAL(2u, display.PaneItems().Size());
-            VERIFY_IS_NULL(_findPaneItem(fixture, fixture.firstContentId));
+            VERIFY_ARE_EQUAL(3u, display.PaneItems().Size());
+            VERIFY_IS_TRUE(_findPaneItem(fixture, fixture.firstContentId).IsHidden());
 
             const auto header = _headerForTab(fixture);
             VERIFY_IS_NOT_NULL(header);
             const auto headerImpl = winrt::get_self<winrt::TerminalApp::implementation::TabHeaderControl>(header);
             const auto headerRing = _findProgressElement(header, L"HeaderProgressRing").as<winrt::MUX::Controls::ProgressRing>();
             VERIFY_IS_FALSE(headerImpl->ShowProgressRing());
-            VERIFY_IS_TRUE(_sidebarProgressIndicatorsMatch(page->_tabStrip, fixture.tab->TabViewItem(), true, false, 90));
+            VERIFY_IS_TRUE(_sidebarProgressIndicatorsMatch(page->_tabStrip, fixture.tab->TabViewItem(), false, false, 90));
             VERIFY_ARE_EQUAL(Visibility::Visible, headerRing.Visibility());
             VERIFY_ARE_EQUAL(uint32_t{ 90 }, header.TabStatus().ProgressValue());
 
@@ -27121,9 +27636,10 @@ namespace TerminalAppLocalTests
             const auto headerRing = _findProgressElement(header, L"HeaderProgressRing").as<winrt::MUX::Controls::ProgressRing>();
             const auto state = page->TaskbarState();
             return display.IsGroup() &&
-                   display.PaneItems().Size() == 2 &&
+                   display.PaneItems().Size() == 3 &&
                    display.ChildrenVisibility() == Visibility::Visible &&
-                   _findPaneItem(fixture, fixture.firstContentId) == nullptr &&
+                   _findPaneItem(fixture, fixture.firstContentId).IsHidden() &&
+                   _findPaneItem(fixture, fixture.firstContentId).ProgressValue() == 10 &&
                    secondPaneItem.ProgressState() == 2 &&
                    secondPaneItem.ProgressValue() == 90 &&
                    thirdPaneItem.ProgressState() == 1 &&
@@ -32361,9 +32877,9 @@ namespace TerminalAppLocalTests
             VERIFY_ARE_EQUAL(Visibility::Collapsed, secondClose.Visibility());
             const auto verifyCloseAlignment = [](const FrameworkElement& row, const FrameworkElement& slot) {
                 const auto slotPosition = slot.TransformToVisual(row).TransformPoint({ 0, 0 });
-                VERIFY_ARE_EQUAL(24.0, slot.ActualWidth());
-                VERIFY_ARE_EQUAL(24.0, slot.ActualHeight());
                 auto title = row.FindName(L"PaneTitleText").try_as<FrameworkElement>();
+                VERIFY_ARE_EQUAL(title ? 50.0 : 24.0, slot.ActualWidth());
+                VERIFY_ARE_EQUAL(24.0, slot.ActualHeight());
                 if (!title)
                 {
                     title = row.FindName(L"TabHeaderPresenter").as<winrt::TerminalApp::TabHeaderControl>().FindName(L"HeaderTextBlock").as<FrameworkElement>();
@@ -32410,7 +32926,7 @@ namespace TerminalAppLocalTests
             const auto paneClose = paneRoot.FindName(L"PaneCloseButton").as<Button>();
             const auto paneSlot = paneRoot.FindName(L"PaneCloseButtonSlot").as<Grid>();
             VERIFY_ARE_EQUAL(12.0, paneClose.Content().as<FontIcon>().FontSize());
-            VERIFY_ARE_EQUAL(Visibility::Collapsed, paneClose.Visibility());
+            VERIFY_ARE_EQUAL(Visibility::Visible, paneClose.Visibility());
             verifyCloseAlignment(paneRoot, paneSlot);
             VERIFY_IS_TRUE(std::abs(paneRoot.ColumnDefinitions().GetAt(1).ActualWidth() - paneSlot.ActualWidth() - paneSlot.Margin().Left - paneSlot.Margin().Right) <= 1.0);
             strip.SetPaneItems(first, nullptr, false);
@@ -33009,7 +33525,9 @@ namespace TerminalAppLocalTests
                     layout();
                     VERIFY_ARE_EQUAL(splitPosition, pane->_desiredSplitPosition);
                     VERIFY_IS_FALSE(hidden->IsHidden());
-                    VERIFY_ARE_EQUAL(2u, root.Children().Size());
+                    // Two content borders and the transparent resize grip.
+                    VERIFY_ARE_EQUAL(3u, root.Children().Size());
+                    VERIFY_IS_TRUE(root.Children().GetAt(2) == pane->_splitter);
                     VERIFY_IS_TRUE(pane->ResizePane(horizontal ? ResizeDirection::Down : ResizeDirection::Right));
                     VERIFY_IS_TRUE(splitPosition != pane->_desiredSplitPosition);
                     pane->Shutdown();
@@ -34339,7 +34857,7 @@ namespace TerminalAppLocalTests
                         const auto titlePosition = title.TransformToVisual(paneRoot).TransformPoint({ 0, 0 });
                         const auto closeSlot = paneRoot.FindName(L"PaneCloseButtonSlot").as<Grid>();
                         const auto closePosition = closeSlot.TransformToVisual(paneRoot).TransformPoint({ 0, 0 });
-                        VERIFY_ARE_EQUAL(24.0, closeSlot.ActualWidth());
+                        VERIFY_ARE_EQUAL(50.0, closeSlot.ActualWidth());
                         VERIFY_ARE_EQUAL(24.0, closeSlot.ActualHeight());
                         VERIFY_IS_TRUE(indicatorPosition.X + indicator.ActualWidth() <= closePosition.X + 1.0);
                         VERIFY_IS_TRUE(std::abs(closePosition.Y - 8.0) <= 1.0);
@@ -35483,8 +36001,8 @@ namespace TerminalAppLocalTests
             tab->_UpdateActivePane(hiddenGroup);
             tab->TogglePaneVisibility();
             VERIFY_IS_TRUE(hiddenGroup->IsHidden());
-            VERIFY_IS_FALSE(hiddenGroup->_firstChild->IsHidden());
-            VERIFY_IS_FALSE(hiddenGroup->_secondChild->IsHidden());
+            VERIFY_IS_TRUE(hiddenGroup->_firstChild->IsHidden());
+            VERIFY_IS_TRUE(hiddenGroup->_secondChild->IsHidden());
             VERIFY_IS_FALSE(root->FocusPane(hiddenGroup->_firstChild));
             VERIFY_IS_TRUE(tab->FocusPane(*first->Id()));
             for (const auto direction : { FocusDirection::NextInOrder, FocusDirection::PreviousInOrder })
@@ -35550,6 +36068,10 @@ namespace TerminalAppLocalTests
                     target->TogglePaneVisibility();
                     if (!alternative)
                     {
+                        // New UI protects the final ordinary leaf. Simulate an
+                        // older layout with no visible insertion target.
+                        VERIFY_IS_FALSE(hidden->IsHidden());
+                        hidden->_visibility = winrt::TerminalApp::implementation::Tab::PaneVisibility::Manual;
                         target->UpdateZoom(agent);
                     }
                     VERIFY_IS_TRUE(hidden->IsHidden());
@@ -35611,7 +36133,11 @@ namespace TerminalAppLocalTests
                 const auto helperConnection = winrt::make_self<TestConnection>(Utils::CreateGuid(), State::Connected);
                 const auto agent = destination->_WrapInAgentPaneContent(destination->_MakePane(nullptr, nullptr, *helperConnection));
                 const auto normal = target->SplitPaneAtRoot(SplitDirection::Left, agent, .3f, false).first;
-                VERIFY_IS_TRUE(target->FocusPane(*normal->GetActivePane()->Id()));
+                // In the grouped fixture the last split focused the rightmost
+                // leaf. One move left reaches the assistant only from its neighbor.
+                const auto adjacent = normal->_FindVisibleLeaf();
+                VERIFY_IS_NOT_NULL(adjacent);
+                VERIFY_IS_TRUE(target->FocusPane(*adjacent->Id()));
                 target->EnterZoom();
                 VERIFY_IS_TRUE(target->IsZoomed());
                 VERIFY_IS_TRUE(target->NavigateFocus(FocusDirection::Left));
@@ -35620,7 +36146,9 @@ namespace TerminalAppLocalTests
                 target->Content(nullptr);
                 target->_UpdateActivePane(normal);
                 target->TogglePaneVisibility();
-                VERIFY_IS_TRUE(normal->IsHidden());
+                VERIFY_IS_FALSE(normal->IsHidden());
+                // Exercise reattachment of a legacy all-hidden normal region.
+                normal->_visibility = winrt::TerminalApp::implementation::Tab::PaneVisibility::Manual;
                 VERIFY_IS_TRUE(target->FocusPane(*agent->Id()));
                 target->UpdateZoom(agent);
                 destination->_tabContent.UpdateLayout();
