@@ -6,9 +6,16 @@ current working directory, Git repository, Git branch, and Git changes.
 Agent status comes from the authoritative master session registry. Git changes use the format
 `~<changed files> +<added lines> -<deleted lines>`.
 
-The provider can return first-party fields such as agent status before shell
-integration reports a directory. Git metadata is omitted until the working
-directory is authoritative.
+When the selected fields are only agent status and/or working directory,
+the broker renders them from the terminal's existing state without starting
+PowerShell. An active agent's directory takes precedence; if it is unknown,
+the broker does not substitute the shell directory. Otherwise the directory
+is shown only after the shell reports it. Agent status can appear before a
+directory is known.
+
+Selecting repository, branch or changes in any view of a session keeps the
+PowerShell provider active for that session. Each view still displays only
+its own selected fields.
 
 The broker resolves Windows `git.exe` once using the terminal process's explicit
 `PATH`, without adding an implicit current-directory search. That immutable

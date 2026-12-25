@@ -189,16 +189,20 @@ namespace Microsoft::Terminal::RichTab::Provider
             uint64_t requestId = 0,
             std::optional<uint64_t> outputCwdToken = std::nullopt,
             std::optional<uint64_t> contextRevision = std::nullopt) noexcept;
+        void _ProjectHostDirectoryLocked(const SessionState& state, Snapshot& snapshot);
         BrokerUpdate _UpdateFor(
             const std::string& sessionId,
             const SessionState& state,
             std::vector<std::string> diagnostics = {},
-            AttachmentId attachment = 0) const;
+            AttachmentId attachment = 0);
         std::vector<std::pair<Callback, BrokerUpdate>> _NotificationsFor(
             const std::string& sessionId,
             const SessionState& state,
-            const std::vector<std::string>& diagnostics = {}) const;
-        std::vector<std::string> _VisibleFieldsForSession(const SessionState& state, const Registration& provider) const;
+            const std::vector<std::string>& diagnostics = {});
+        std::vector<std::string> _VisibleFieldsForSession(
+            const SessionState& state,
+            const Registration& provider,
+            std::optional<AttachmentId> onlyAttachment = std::nullopt) const;
         void _Enqueue(std::function<void()> work);
         void _PruneDetachedSessionsLocked();
         void _InvalidateGitStatusWorkingDirectoryLocked(SessionState& session);
