@@ -28,7 +28,7 @@ jobs:
           PERFORMANCE_HOSTED_OUTPUT: ${{ github.workspace }}/Generated Files/performance-hosted-handoff
         run: node --test .github/workflows/ghaw-pr-performance/tests/hosted-handoff.test.mjs
       - name: Upload unchanged fixture summary using the production artifact contract
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: performance-summary-1367-${{ github.sha }}
           overwrite: true
@@ -63,7 +63,7 @@ jobs:
         run: node --test .github/workflows/ghaw-pr-performance/tests/hosted-handoff.test.mjs
       - name: Retain report transport proof
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: performance-report-${{ github.run_id }}-${{ matrix.scenario }}
           overwrite: true
