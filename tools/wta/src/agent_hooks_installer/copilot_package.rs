@@ -220,19 +220,33 @@ impl CopilotPackage {
     }
 }
 
-pub(super) fn read_value(path: &Path) -> Option<serde_json::Value> {
-    use std::io::Read;
+pub(super) fn read_bounded(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::{self, Read};
     const LIMIT: u64 = 4 * 1024 * 1024;
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
     let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .ok()?
-        .take(LIMIT + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
+    file.take(LIMIT + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > LIMIT {
-        return None;
+        return Err(io::Error::other("hook configuration exceeds read limit"));
     }
-    serde_json::from_slice(&bytes).ok()
+    Ok(Some(bytes))
+}
+
+pub(super) fn read_value(path: &Path) -> Option<serde_json::Value> {
+    serde_json::from_slice(&read_bounded(path).ok()??).ok()
+}
+
+pub(super) fn read_copilot_settings(path: &Path) -> std::io::Result<Option<serde_json::Value>> {
+    read_bounded(path)?
+        .map(|bytes| {
+            let text = std::str::from_utf8(&bytes).map_err(std::io::Error::other)?;
+            serde_json::from_str(&super::strip_jsonc_line_comments(text)).map_err(Into::into)
+        })
+        .transpose()
 }
 
 fn utf16_path_text(buffer: &[u16], length: u32) -> Option<OsString> {

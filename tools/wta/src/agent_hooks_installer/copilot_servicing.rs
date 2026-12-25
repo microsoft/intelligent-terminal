@@ -6,7 +6,7 @@ use std::{io, path::Path};
 use serde_json::{json, Map, Value};
 
 use super::{
-    copilot_package::{read_value, CopilotPackage},
+    copilot_package::{read_copilot_settings, CopilotPackage},
     copilot_repoint::{plan_repoint, Repoint},
     copilot_rpc::CopilotRpc,
     paths_equivalent, try_hook_mutation_mutex, CliKind, MARKETPLACE_NAME, PLUGIN_NAME,
@@ -104,7 +104,7 @@ pub(super) async fn repair_with_provider(
     is_owned: impl FnOnce(&Path) -> bool,
     still_eligible: impl Fn() -> bool,
 ) -> io::Result<bool> {
-    let Some(initial_settings) = read_value(settings) else {
+    let Some(initial_settings) = read_copilot_settings(settings).ok().flatten() else {
         return Ok(false);
     };
     if !preserves_legacy_opt_out(settings, &initial_settings) {
@@ -126,7 +126,7 @@ pub(super) async fn repair_with_provider(
     let Some(observed) = observed["settings"][MAP]["value"].as_object() else {
         return Ok(false);
     };
-    let Some(raw) = read_value(settings) else {
+    let Some(raw) = read_copilot_settings(settings).ok().flatten() else {
         return Ok(false);
     };
     let Some(latest) = raw[MAP].as_object() else {
@@ -165,10 +165,13 @@ pub(super) async fn repair_with_provider(
     }
     if result["applied"].as_bool() != Some(true)
         || result["value"][MARKETPLACE_NAME] != updated
-        || !read_value(settings).is_some_and(|readback| {
-            readback[MAP].get(MARKETPLACE_NAME) == Some(&updated)
-                && readback.get("enabledPlugins") == enabled_before
-        })
+        || !read_copilot_settings(settings)
+            .ok()
+            .flatten()
+            .is_some_and(|readback| {
+                readback[MAP].get(MARKETPLACE_NAME) == Some(&updated)
+                    && readback.get("enabledPlugins") == enabled_before
+            })
     {
         return Err(unverified());
     }
@@ -241,7 +244,8 @@ fn matching_plugin_state(installed: &Value, expected: &Value, destination: &Path
 }
 
 fn read_user_map(settings: &Path) -> Option<Map<String, Value>> {
-    read_value(settings)?
+    read_copilot_settings(settings)
+        .ok()??
         .as_object_mut()?
         .remove(MAP)?
         .as_object()

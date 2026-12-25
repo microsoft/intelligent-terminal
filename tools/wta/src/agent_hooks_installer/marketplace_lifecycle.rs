@@ -7,7 +7,6 @@
 use std::{
     collections::BTreeMap,
     fs, io,
-    io::Read,
     os::windows::{
         ffi::OsStringExt,
         io::{AsRawHandle, FromRawHandle, OwnedHandle},
@@ -45,9 +44,9 @@ use windows_sys::Win32::{
 };
 
 use super::{
-    copilot_package::{local_app_data, CopilotPackage},
-    copilot_servicing, paths_equivalent, provider_marketplaces, try_hook_mutation_mutex, CliKind,
-    MARKETPLACE_NAME, PLUGIN_NAME,
+    copilot_package::{local_app_data, read_bounded, read_copilot_settings, CopilotPackage},
+    copilot_servicing, normalized_path_components, paths_equivalent, provider_marketplaces,
+    try_hook_mutation_mutex, CliKind, MARKETPLACE_NAME, PLUGIN_NAME,
 };
 use crate::{cli::args::HookLifecycleAction, protocol::acp::process::ProcessJob};
 
@@ -57,6 +56,7 @@ const DEV: &str = "IntelligentTerminal_rd9vj3e6a2mbr";
 const LIMIT: u64 = 4 * 1024 * 1024;
 const BUDGET: Duration = Duration::from_secs(12);
 const LOCK_RETRY: Duration = Duration::from_millis(30);
+const HOST_EXIT_RETRY: Duration = Duration::from_millis(150);
 
 async fn acquire_for_lifecycle<T>(
     action: HookLifecycleAction,
@@ -80,6 +80,31 @@ async fn acquire_for_lifecycle<T>(
         tokio::time::sleep_until(wait_until.min(Instant::now() + LOCK_RETRY)).await;
     }
     None
+}
+
+async fn wait_for_last_exit<T>(
+    started: Instant,
+    mut locks: T,
+    mut try_acquire: impl FnMut() -> Option<T>,
+    mut recheck: impl FnMut() -> io::Result<Option<bool>>,
+) -> io::Result<Option<(T, Instant)>> {
+    let deadline = started + BUDGET;
+    while Instant::now() < deadline {
+        match recheck()? {
+            Some(false) => return Ok(Some((locks, deadline))),
+            None => return Ok(None), // This shutdown intent no longer owns the work.
+            Some(true) => {}
+        }
+        drop(locks);
+        tokio::time::sleep_until(deadline.min(Instant::now() + HOST_EXIT_RETRY)).await;
+        let Some((reacquired, _)) =
+            acquire_for_lifecycle(HookLifecycleAction::Shutdown, started, &mut try_acquire).await
+        else {
+            return Ok(None);
+        };
+        locks = reacquired;
+    }
+    Ok(None)
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -122,6 +147,30 @@ struct State {
     pending: BTreeMap<String, Receipt>,
 }
 
+fn receipt_key(kind: CliKind, profile: &Path) -> String {
+    format!(
+        "{}:{}",
+        kind.name(),
+        normalized_path_components(profile).join(r"\")
+    )
+}
+
+impl State {
+    fn receipt_key(&self, kind: CliKind, profile: &Path) -> String {
+        // Older ledgers stored one receipt under the bare provider name.
+        let legacy = kind.name();
+        if self
+            .pending
+            .get(legacy)
+            .is_some_and(|r| paths_equivalent(&r.profile, profile))
+        {
+            legacy.to_owned()
+        } else {
+            receipt_key(kind, profile)
+        }
+    }
+}
+
 fn accepted_family(family: &str) -> bool {
     family.eq_ignore_ascii_case(OFFICIAL) || family.eq_ignore_ascii_case(DEV)
 }
@@ -144,22 +193,8 @@ fn try_lease(path: &Path) -> io::Result<fs::File> {
         .open(path.with_extension("lock"))
 }
 
-fn bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    let file = match fs::File::open(path) {
-        Ok(file) => file,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    let mut out = Vec::new();
-    file.take(LIMIT + 1).read_to_end(&mut out)?;
-    if out.len() as u64 > LIMIT {
-        return Err(invalid());
-    }
-    Ok(Some(out))
-}
-
 fn load(path: &Path) -> io::Result<State> {
-    match bytes(path)? {
+    match read_bounded(path)? {
         Some(raw) => serde_json::from_slice(&raw).map_err(Into::into),
         None => Ok(State::default()),
     }
@@ -227,7 +262,7 @@ fn run_inner(
         let lease = try_lease(&state_path).ok()?;
         Some((guard, lease))
     };
-    let Some(((_guard, _lease), deadline)) =
+    let Some((locks, deadline)) =
         runtime.block_on(acquire_for_lifecycle(action, started, try_acquire))
     else {
         return Ok(());
@@ -240,9 +275,29 @@ fn run_inner(
         return Ok(());
     }
     save(&state_path, &state)?;
-    if shutting_down && (sessions_off || other_host_exists(&identity)) {
-        return Ok(());
-    }
+    let (_locks, deadline) = if shutting_down {
+        if sessions_off {
+            return Ok(());
+        }
+        // Concurrent hosts may both still be in teardown. Release both
+        // locks while waiting so another worker can record its intent.
+        let Some(ready) =
+            runtime.block_on(wait_for_last_exit(started, locks, try_acquire, || {
+                state = load(&state_path)?;
+                if !state.owners.get(&identity.pid).is_some_and(|entry| {
+                    entry.owner == identity && entry.launched == launched && entry.shutdown
+                }) {
+                    return Ok(None);
+                }
+                Ok(Some(other_host_exists(&identity)))
+            }))?
+        else {
+            return Ok(());
+        };
+        ready
+    } else {
+        (locks, deadline)
+    };
     runtime.block_on(async {
         if !shutting_down {
             // The master's nonblocking repair can lose the mutex to us. Service
@@ -340,9 +395,16 @@ fn accept_intent(state: &mut State, owner: Owner, launched: u64, shutdown: bool)
 }
 
 fn has_pending_for_active_profile(state: &State, kind: CliKind) -> bool {
-    state.pending.get(kind.name()).is_some_and(|receipt| {
-        active_profile(kind).is_none_or(|profile| paths_equivalent(&profile, &receipt.profile))
-    })
+    match active_profile(kind) {
+        Some(profile) => state
+            .pending
+            .contains_key(&state.receipt_key(kind, &profile)),
+        None => state.pending.keys().any(|key| {
+            key.split_once(':')
+                .map_or(key.as_str(), |(provider, _)| provider)
+                == kind.name()
+        }),
+    }
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -424,7 +486,7 @@ impl Provider {
             CliKind::Codex => r".agents\plugins\marketplace.json",
             _ => return Err(invalid()),
         });
-        let manifest = bytes(&catalog_path)?.ok_or_else(invalid)?;
+        let manifest = read_bounded(&catalog_path)?.ok_or_else(invalid)?;
         let catalog: Value = serde_json::from_slice(&manifest)?;
         if catalog["name"] != MARKETPLACE_NAME
             || !matches!(catalog["plugins"].as_array().map(Vec::as_slice), Some([plugin]) if plugin["name"] == PLUGIN_NAME)
@@ -447,27 +509,11 @@ impl Provider {
     /// Settings-only readback for validating a stale registration before
     /// source repair. In particular it never reads the old catalog's files.
     fn registration(&self) -> io::Result<(Option<PathBuf>, Option<bool>)> {
-        let filenames = match self.kind {
-            CliKind::Copilot => ["settings.json", "config.json"],
-            CliKind::Claude => ["settings.json", r"plugins\known_marketplaces.json"],
-            CliKind::Codex => ["config.toml", ""],
-            _ => return Err(invalid()),
-        };
-        let mut contents = Vec::new();
-        for name in filenames.into_iter().filter(|name| !name.is_empty()) {
-            let path = self.profile.join(name);
-            contents.push(bytes(&path)?);
-        }
-        let raw = contents[0]
-            .as_deref()
-            .unwrap_or(if self.kind == CliKind::Codex {
-                b""
-            } else {
-                b"{}"
-            });
+        let settings_path = self.profile.join("settings.json");
         let (source, preference) = if self.kind == CliKind::Codex {
+            let raw = read_bounded(&self.profile.join("config.toml"))?.unwrap_or_default();
             let config: toml::Value =
-                toml::from_str(std::str::from_utf8(raw).map_err(|_| invalid())?)
+                toml::from_str(std::str::from_utf8(&raw).map_err(|_| invalid())?)
                     .map_err(|_| invalid())?;
             let source = config
                 .get("marketplaces")
@@ -491,7 +537,13 @@ impl Provider {
                 .transpose()?;
             (source, flag)
         } else {
-            let settings: Value = serde_json::from_slice(raw)?;
+            let settings: Value = match self.kind {
+                CliKind::Copilot => read_copilot_settings(&settings_path)?.unwrap_or_default(),
+                CliKind::Claude => serde_json::from_slice(
+                    read_bounded(&settings_path)?.as_deref().unwrap_or(b"{}"),
+                )?,
+                _ => return Err(invalid()),
+            };
             let entry = settings["extraKnownMarketplaces"]
                 .get(MARKETPLACE_NAME)
                 .map(|row| &row["source"]);
@@ -507,8 +559,8 @@ impl Provider {
                 })
                 .transpose()?;
             if self.kind == CliKind::Claude {
-                let registry: Value =
-                    serde_json::from_slice(contents[1].as_deref().unwrap_or(b"{}"))?;
+                let raw = read_bounded(&self.profile.join(r"plugins\known_marketplaces.json"))?;
+                let registry: Value = serde_json::from_slice(raw.as_deref().unwrap_or(b"{}"))?;
                 if registry.get(MARKETPLACE_NAME).map(|row| &row["source"]) != entry {
                     return Err(invalid());
                 }
@@ -518,10 +570,7 @@ impl Provider {
                 .map(|v| v.as_bool().ok_or_else(invalid))
                 .transpose()?;
             if self.kind == CliKind::Copilot {
-                if let Some(data) = contents[1].as_deref() {
-                    let text = std::str::from_utf8(data).map_err(|_| invalid())?;
-                    let config: Value =
-                        serde_json::from_str(&super::strip_jsonc_line_comments(text))?;
+                if let Some(config) = read_copilot_settings(&self.profile.join("config.json"))? {
                     if config["installedPlugins"].as_array().is_some_and(|rows| {
                         rows.iter().any(|row| {
                             row["name"] == PLUGIN_NAME
@@ -696,11 +745,18 @@ async fn change_provider(
     kind: CliKind,
     shutdown: bool,
 ) -> io::Result<()> {
-    let key = kind.name();
+    let profile = active_profile(kind).ok_or_else(invalid)?;
+    let key = &state.receipt_key(kind, &profile);
+    if state
+        .pending
+        .get(key)
+        .is_some_and(|receipt| !paths_equivalent(&receipt.profile, &profile))
+    {
+        return Err(invalid());
+    }
     if shutdown && state.pending.contains_key(key) {
         return Ok(());
     }
-    let profile = active_profile(kind).ok_or_else(invalid)?;
     let root = owner.image.parent().ok_or_else(invalid)?;
     let source = root.join("wt-agent-hooks").join(kind.dir_name());
     // Only the canonical bundle shipped with the verified host may be
@@ -729,11 +785,7 @@ async fn change_provider(
         return Ok(());
     }
     if !shutdown {
-        if let Some(receipt) = state
-            .pending
-            .get(key)
-            .filter(|receipt| paths_equivalent(&provider.profile, &receipt.profile))
-        {
+        if let Some(receipt) = state.pending.get(key) {
             let (registered, preference) = provider.registration()?;
             if pending_registered_source_needs_refresh(
                 kind,
@@ -762,7 +814,7 @@ async fn change_provider(
         }
     }
     let staging = || package_stage(&owner.family, kind);
-    let before = match provider.snapshot() {
+    let mut before = match provider.snapshot() {
         Err(_) if kind == CliKind::Claude => {
             // Existing normal Claude setup may register this exact
             // package-private cache. Never create it here or use an override.
@@ -852,11 +904,7 @@ async fn change_provider(
         receipt.unregister_pending = false;
         return save(path, state);
     }
-    if let Some(receipt) = state
-        .pending
-        .get(key)
-        .filter(|receipt| paths_equivalent(&provider.profile, &receipt.profile))
-    {
+    if let Some(receipt) = state.pending.get(key) {
         if installed == Installed::Enabled && before.registered {
             // A previously interrupted cleanup is settled by affirmative
             // provider readback, not by guessing whether a write happened.
@@ -885,13 +933,45 @@ async fn change_provider(
         return Ok(());
     }
     if kind == CliKind::Claude {
-        provider.source = prepare_claude_receipt_payload(
+        let target = prepare_claude_receipt_payload(
             &provider.profile,
             &source,
             &provider.source,
             before.registered,
             staging(),
         )?;
+        if before.registered && !paths_equivalent(&target, &provider.source) {
+            // Claude may be unable to copy plugins from the protected bundle.
+            // Retarget only the verified, dependent-free registration, with
+            // the same recoverable checkpoints as normal catalog cleanup.
+            provider.assert_source(&before).await?;
+            if before.preference == Some(false)
+                || provider.plugin().await? != Installed::Missing
+                || !crate::cli::native_agent::hooks_allowed(kind.name())
+                || provider.snapshot()? != before
+            {
+                return Ok(());
+            }
+            let receipt = state.pending.get_mut(key).ok_or_else(invalid)?;
+            receipt.source = provider.source.clone();
+            receipt.after = Some(before.clone());
+            receipt.plugin_removal_pending = false;
+            receipt.unregister_pending = true;
+            save(path, state)?;
+            if !crate::cli::native_agent::hooks_allowed(kind.name())
+                || !provider.snapshot().is_ok_and(|seen| seen == before)
+            {
+                let receipt = state.pending.get_mut(key).ok_or_else(invalid)?;
+                receipt.unregister_pending = false;
+                return save(path, state);
+            }
+            before = provider.unregister(&before).await?;
+            let receipt = state.pending.get_mut(key).ok_or_else(invalid)?;
+            receipt.after = Some(before.clone());
+            receipt.unregister_pending = false;
+            save(path, state)?;
+        }
+        provider.source = target;
         if provider.snapshot()? != before {
             return Ok(());
         }
@@ -903,11 +983,7 @@ async fn change_provider(
             return Ok(());
         }
         let registered = provider.register(&before).await?;
-        if let Some(receipt) = state
-            .pending
-            .get_mut(key)
-            .filter(|receipt| paths_equivalent(&provider.profile, &receipt.profile))
-        {
+        if let Some(receipt) = state.pending.get_mut(key) {
             receipt.source = provider.source.clone();
             receipt.after = Some(registered.clone());
             receipt.unregister_pending = false;
@@ -935,13 +1011,7 @@ async fn change_provider(
     if provider.plugin().await? != Installed::Enabled {
         return Err(invalid());
     }
-    if state
-        .pending
-        .get(key)
-        .is_some_and(|receipt| paths_equivalent(&provider.profile, &receipt.profile))
-    {
-        state.pending.remove(key);
-    }
+    state.pending.remove(key);
     save(path, state)
 }
 
@@ -1017,13 +1087,13 @@ fn prepare_claude_receipt_payload(
     registered: bool,
     current_stage: Option<PathBuf>,
 ) -> io::Result<PathBuf> {
-    // Keep an already-verified registered source. For an absent catalog,
-    // use this package's normal protected-source workaround instead of
-    // trusting the previous receipt's payload or an environment override.
-    let stage = if registered {
-        current_stage.filter(|stage| paths_equivalent(stage, verified_source))
-    } else if super::is_under_windows_apps(current_bundle) {
+    // Use the current package's staging payload, never the previous receipt's
+    // payload or an environment override. This also covers source repair that
+    // has repointed a still-registered source to the protected current bundle.
+    let stage = if super::is_under_windows_apps(current_bundle) {
         Some(current_stage.ok_or_else(invalid)?)
+    } else if registered {
+        current_stage.filter(|stage| paths_equivalent(stage, verified_source))
     } else {
         None
     };
@@ -1156,7 +1226,7 @@ fn processes() -> io::Result<Vec<PROCESSENTRY32W>> {
 
 // WTS_PROCESS_INFOW includes the user SID without requiring OpenProcess access.
 #[repr(C)]
-struct WtsProcess {
+struct TerminalServicesProcess {
     session_id: u32,
     pid: u32,
     name: *mut u16,
@@ -1170,7 +1240,7 @@ fn other_host_exists(owner: &Owner) -> bool {
             server: *mut std::ffi::c_void,
             reserved: u32,
             version: u32,
-            rows: *mut *mut WtsProcess,
+            rows: *mut *mut TerminalServicesProcess,
             count: *mut u32,
         ) -> i32;
         fn WTSFreeMemory(memory: *mut std::ffi::c_void);
@@ -1196,10 +1266,10 @@ fn other_host_exists(owner: &Owner) -> bool {
     }
 }
 
-// SAFETY: rows must retain their WTS-provided NUL-terminated names and SIDs.
+// SAFETY: rows must retain the NUL-terminated names and SIDs provided by Terminal Services.
 unsafe fn scan_hosts(
     owner: &Owner,
-    rows: &[WtsProcess],
+    rows: &[TerminalServicesProcess],
     inspect: impl Fn(u32) -> io::Result<Option<Owner>>,
 ) -> bool {
     let Some(worker) = rows.iter().find(|row| row.pid == std::process::id()) else {
@@ -1380,6 +1450,43 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn overlapping_shutdowns_release_locks_and_retry_within_one_budget() {
+        use std::cell::Cell;
+        let lock = tokio::sync::Mutex::new(());
+        let peer_live = Cell::new(true);
+        let try_acquire = || lock.try_lock().ok();
+        let started = Instant::now();
+        let initial = lock.try_lock().unwrap();
+        let (ready, ()) = tokio::join!(
+            wait_for_last_exit(started, initial, try_acquire, || {
+                assert!(lock.try_lock().is_err());
+                Ok(Some(peer_live.get()))
+            }),
+            async {
+                // The second shutdown dispatch can acquire the ledger while
+                // the first waits for its host to finish exiting.
+                let _peer = lock.lock().await;
+                tokio::time::sleep(HOST_EXIT_RETRY * 2).await;
+                peer_live.set(false);
+            }
+        );
+        let (locks, deadline) = ready.unwrap().unwrap();
+        assert_eq!(deadline, started + BUDGET);
+        assert!(Instant::now() > started);
+        drop(locks);
+        let started = Instant::now();
+        assert!(
+            wait_for_last_exit(started, lock.try_lock().unwrap(), try_acquire, || {
+                Ok(Some(true))
+            })
+            .await
+            .unwrap()
+            .is_none()
+        );
+        assert_eq!(Instant::now(), started + BUDGET);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn startup_repairs_allowed_sources_without_receipts_within_one_budget() {
         let state = State::default();
         let mut attempted = Vec::new();
@@ -1475,7 +1582,7 @@ mod tests {
             Some(legacy)
         );
 
-        fs::remove_file(settings_path).unwrap();
+        fs::remove_file(&settings_path).unwrap();
         assert_eq!(
             prepare_claude_receipt_payload(&profile, &latest, &staged, false, Some(staged.clone()))
                 .unwrap(),
@@ -1485,6 +1592,53 @@ mod tests {
             super::super::copilot_package::read_value(&staged.join(manifest)).unwrap()["version"],
             "2.0.0"
         );
+
+        // Source repair already moved the partial registration to the protected
+        // bundle. The restore path must still select the staged current payload.
+        let registration = serde_json::json!({"source":{"source":"directory","path":latest}});
+        let settings = serde_json::json!({
+            "extraKnownMarketplaces": {(MARKETPLACE_NAME): &registration, "unrelated": {}},
+            "enabledPlugins": {"unrelated@sibling": false}
+        });
+        let registry_path = profile.join(r"plugins\known_marketplaces.json");
+        fs::create_dir_all(registry_path.parent().unwrap()).unwrap();
+        fs::write(&settings_path, settings.to_string()).unwrap();
+        fs::write(
+            &registry_path,
+            serde_json::json!({(MARKETPLACE_NAME): registration}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            prepare_claude_receipt_payload(&profile, &latest, &latest, true, Some(staged.clone()))
+                .unwrap(),
+            staged
+        );
+        assert_eq!(
+            super::super::copilot_package::read_value(&settings_path),
+            Some(settings)
+        );
+    }
+
+    #[test]
+    fn copilot_registration_reads_jsonc_settings_and_legacy_config() {
+        let root = std::env::temp_dir().join(format!("wta-copilot-jsonc-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let provider = Provider {
+            kind: CliKind::Copilot,
+            exe: PathBuf::new(),
+            profile: root.clone(),
+            source: root.join("catalog"),
+            fixture_env: None,
+        };
+        let settings = serde_json::json!({
+            "extraKnownMarketplaces": {(MARKETPLACE_NAME): {"source":{"source":"directory","path":provider.source}}},
+            "enabledPlugins": {(PLUGIN): true},
+        });
+        fs::write(root.join("settings.json"), format!("// banner\n{settings}")).unwrap();
+        fs::write(root.join("config.json"), "// another banner\n{}").unwrap();
+        let observed = provider.registration();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(observed.unwrap(), (Some(provider.source), Some(true)));
     }
 
     fn owner(pid: u32, start: u64) -> Owner {
@@ -1510,13 +1664,13 @@ mod tests {
         let mut same_user = sid(1001);
         let mut foreign = sid(1002);
         let mut rows = [
-            WtsProcess {
+            TerminalServicesProcess {
                 session_id: 1,
                 pid: std::process::id(),
                 name: windows_sys::w!("wta.exe").cast_mut(),
                 sid: std::ptr::addr_of_mut!(user).cast(),
             },
-            WtsProcess {
+            TerminalServicesProcess {
                 session_id: 1,
                 pid: 11,
                 name: windows_sys::w!("WindowsTerminal.exe").cast_mut(),
@@ -1679,6 +1833,39 @@ mod tests {
             false
         ));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn receipts_are_independent_by_provider_and_equivalent_profile() {
+        let kind = CliKind::Copilot;
+        let profile_a = Path::new(r"Q:\profiles\A");
+        let profile_b = Path::new(r"Q:\profiles\B");
+        let alias_b = Path::new(r"\\?\q:\Profiles\b\");
+        let mut state: State = serde_json::from_value(serde_json::json!({
+            "owners": {},
+            "pending": {"copilot": {"profile": profile_a, "source": "old", "after": null}}
+        }))
+        .unwrap();
+        let key_a = state.receipt_key(kind, profile_a);
+        let key_b = state.receipt_key(kind, profile_b);
+        assert!(state.pending.contains_key(&key_a));
+        assert!(!state.pending.contains_key(&key_b));
+        assert_eq!(key_b, state.receipt_key(kind, alias_b));
+        assert_ne!(key_b, state.receipt_key(CliKind::Claude, profile_b));
+        let receipt_b = Receipt {
+            profile: profile_b.to_path_buf(),
+            source: "new".into(),
+            ..state.pending[&key_a].clone()
+        };
+        state.pending.insert(key_b, receipt_b);
+        let mut state: State =
+            serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+        assert_eq!(
+            state.pending[&state.receipt_key(kind, alias_b)].source,
+            Path::new("new")
+        );
+        state.pending.remove(&state.receipt_key(kind, alias_b));
+        assert_eq!(state.pending[&key_a].source, Path::new("old"));
     }
 
     #[test]

@@ -617,10 +617,13 @@ If Session management is off, turn it on to retry automatic reconciliation.
 With **Session management** enabled, the official and normal Dev packages
 start a silent background command at startup and on normal exit. When the last
 Terminal process exits, the command tries to remove its enabled Copilot,
-Claude and Codex hooks and their `wt-local` marketplaces. It skips disabled
-plugins, unknown sources and marketplaces used by other plugins. Terminal
-records what it removed so the next startup can restore it without changing
-your other agent settings. Neither startup nor exit waits for the command.
+Claude and Codex hooks and their `wt-local` marketplaces. If several Terminal
+processes are closing at once, the background command can retry within its
+existing time limit. It skips disabled plugins, unknown sources and
+marketplaces used by other plugins. Terminal records removals separately for
+each agent and profile so the next startup using that profile can restore them
+without changing your other agent settings. Neither startup nor exit waits for
+the command.
 
 Before uninstalling, close Terminal normally. Windows can prevent cleanup
 from starting or finishing if you remove a running package. A crash or forced

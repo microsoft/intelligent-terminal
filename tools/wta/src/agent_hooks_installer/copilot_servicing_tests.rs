@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+use super::super::copilot_package::read_value;
 use super::*;
 
 #[tokio::test]
@@ -12,7 +13,7 @@ async fn copied_opt_out_without_live_enablement_never_starts_provider() {
     let prior = fixture.0.join("deleted-a");
     let replacement = fixture.0.join("b");
     let raw = json!({"extraKnownMarketplaces":{"wt-local":{"source":{"source":"directory","path":prior}}}});
-    fs::write(&settings, raw.to_string()).unwrap();
+    fs::write(&settings, format!("// Copilot settings\n{raw}")).unwrap();
     fs::write(fixture.0.join("config.json"), json!({"installedPlugins":[{"name":PLUGIN_NAME,"marketplace":MARKETPLACE_NAME,"enabled":false}]}).to_string()).unwrap();
     let old = read_user_map(&settings).unwrap();
     assert!(!repair_with_provider(
@@ -25,7 +26,8 @@ async fn copied_opt_out_without_live_enablement_never_starts_provider() {
     )
     .await
     .unwrap());
-    assert_eq!(read_value(&settings), Some(raw));
+    assert_eq!(read_copilot_settings(&settings).unwrap(), Some(raw));
+    assert_eq!(read_value(&settings), None);
 }
 use std::{fs, path::PathBuf, process::Stdio, time::Duration};
 use tokio::process::Command;

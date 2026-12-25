@@ -4005,35 +4005,36 @@ fn entry_is_wta_tagged(entry: &Value) -> bool {
 /// We avoid `canonicalize` because the stale path may no longer exist
 /// on disk, which is precisely the case we want to detect and rewrite.
 fn paths_equivalent(a: &Path, b: &Path) -> bool {
-    fn normalize(p: &Path) -> Vec<String> {
-        p.components()
-            .map(|c| {
-                // `\\?\C:\x` and `C:\x` name the same directory, and CLIs
-                // differ on which form they record: Codex stores the
-                // verbatim form in config.toml even though it was handed the
-                // plain one. Comparing the raw prefixes would report every
-                // such registration as moved and reinstall on every check.
-                #[cfg(windows)]
-                let s = match c {
-                    std::path::Component::Prefix(prefix) => match prefix.kind() {
-                        std::path::Prefix::VerbatimDisk(disk) => {
-                            format!("{}:", disk as char)
-                        }
-                        _ => prefix.as_os_str().to_string_lossy().into_owned(),
-                    },
-                    _ => c.as_os_str().to_string_lossy().into_owned(),
-                };
-                #[cfg(not(windows))]
-                let s = c.as_os_str().to_string_lossy().into_owned();
-                if cfg!(windows) {
-                    s.to_ascii_lowercase()
-                } else {
-                    s
-                }
-            })
-            .collect()
-    }
-    normalize(a) == normalize(b)
+    normalized_path_components(a) == normalized_path_components(b)
+}
+
+fn normalized_path_components(p: &Path) -> Vec<String> {
+    p.components()
+        .map(|c| {
+            // `\\?\C:\x` and `C:\x` name the same directory, and CLIs
+            // differ on which form they record: Codex stores the
+            // verbatim form in config.toml even though it was handed the
+            // plain one. Comparing the raw prefixes would report every
+            // such registration as moved and reinstall on every check.
+            #[cfg(windows)]
+            let s = match c {
+                std::path::Component::Prefix(prefix) => match prefix.kind() {
+                    std::path::Prefix::VerbatimDisk(disk) => {
+                        format!("{}:", disk as char)
+                    }
+                    _ => prefix.as_os_str().to_string_lossy().into_owned(),
+                },
+                _ => c.as_os_str().to_string_lossy().into_owned(),
+            };
+            #[cfg(not(windows))]
+            let s = c.as_os_str().to_string_lossy().into_owned();
+            if cfg!(windows) {
+                s.to_ascii_lowercase()
+            } else {
+                s
+            }
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
