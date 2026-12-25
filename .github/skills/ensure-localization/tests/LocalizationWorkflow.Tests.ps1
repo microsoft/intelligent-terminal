@@ -361,6 +361,7 @@ run(github, context, { setOutput: (key, value) => outputs[key] = value, warning:
         $check | Should -Match 'ADMITTED_PULL: \$\{\{ steps\.ci\.outputs\.pull \}\}'
         $check | Should -Match $finalHeadBinding
         $check | Should -Match 'REVIEW_STATUS: \$\{\{ job\.status \}\}'
+        $check | Should -Match 'WORKER_RUN_ID: \$\{\{ steps\.worker\.outputs\.run_id \}\}'
         $body = ($check -split 'script: \|\r?\n', 2)[1] -replace '(?m)^            ', ''
         $bodyLiteral = ConvertTo-Json -InputObject $body -Compress
         $nodeScript = @"
@@ -379,6 +380,7 @@ const github = { rest: { pulls: { get: async args => {
 const core = { summary: { addRaw(text) { summaries.push(text); return this; }, async write() {} } };
 const env = { ADMITTED_PULL: JSON.stringify({ number: 1, head: { sha: head }, base: { sha: base } }),
   FINAL_HEAD_SHA: head, REVIEW_MODE: 'skip', HAS_RESOURCES: 'true', REVIEW_STATUS: 'success',
+  GITHUB_SERVER_URL: 'https://github.example.test', GITHUB_RUN_ATTEMPT: '2',
   CONTROLLER_RUN_URL: 'https://github.example.test/test/repo/actions/runs/10' };
 const publish = () => run(github, context, core, { env }, () => assert.fail('Skip or failure must not read a worker artifact'));
 (async () => {
@@ -401,10 +403,30 @@ const publish = () => run(github, context, core, { env }, () => assert.fail('Ski
   env.FINAL_HEAD_SHA = pull.head.sha = 'e'.repeat(40);
   // Checkpoint or thread publication can fail even after the worker succeeds.
   env.REVIEW_STATUS = 'failure';
+  env.WORKER_RUN_ID = '20';
   await publish();
   assert.equal(checks[2].head_sha, env.FINAL_HEAD_SHA);
   assert.equal(checks[2].conclusion, 'failure');
-  assert.match(checks[2].output.summary, /incomplete or blocked/);
+  assert.equal(checks[2].details_url, env.CONTROLLER_RUN_URL);
+  const incomplete = '**Localization review incomplete. This is not a verdict.**\n\n' +
+    'Target SHA: ' + env.FINAL_HEAD_SHA + '\n\n' +
+    'Inspect the failing gate in the [controller run](https://github.example.test/test/repo/actions/runs/10/attempts/2). ' +
+    'Do not assume a previous report applies to this SHA.';
+  assert.equal(checks[2].output.summary, incomplete +
+    '\n\n[Worker run](https://github.example.test/test/repo/actions/runs/20)');
+  // An early gate failure may have no correlated worker.
+  env.WORKER_CONCLUSION = '';
+  for (const id of ['', '20](https://invalid.example)']) {
+    env.WORKER_RUN_ID = id;
+    await publish();
+    assert.equal(checks.at(-1).conclusion, 'failure');
+    assert.equal(checks.at(-1).output.summary, incomplete);
+  }
+  pull.head.sha = head;
+  await assert.rejects(publish(), /head or base changed/);
+  pull.head.sha = env.FINAL_HEAD_SHA;
+  assert.equal(checks.length, 5);
+  env.WORKER_CONCLUSION = 'success';
   env.REVIEW_STATUS = 'success';
   env.RUNNER_TEMP = 'runner-temp';
   await run(github, context, core, { env }, name => {
@@ -412,9 +434,9 @@ const publish = () => run(github, context, core, { env }, () => assert.fail('Ski
     assert.equal(name, 'fs');
     return { readFileSync: () => 'Verified worker summary.' };
   });
-  assert.equal(checks[3].head_sha, env.FINAL_HEAD_SHA);
-  assert.equal(checks[3].conclusion, 'success');
-  assert.equal(checks[3].output.summary, 'Verified worker summary.');
+  assert.equal(checks.at(-1).head_sha, env.FINAL_HEAD_SHA);
+  assert.equal(checks.at(-1).conclusion, 'success');
+  assert.equal(checks.at(-1).output.summary, 'Verified worker summary.');
   pull.head.sha = 'd'.repeat(40);
   await assert.rejects(publish(), /head or base changed/);
   pull.head.sha = env.FINAL_HEAD_SHA;
@@ -423,7 +445,7 @@ const publish = () => run(github, context, core, { env }, () => assert.fail('Ski
   pull.base.sha = base;
   pull.state = 'closed';
   await assert.rejects(publish(), /head or base changed/);
-  assert.equal(checks.length, 4);
+  assert.equal(checks.length, 6);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 "@
         $path = Join-Path $TestDrive 'skip-check.js'

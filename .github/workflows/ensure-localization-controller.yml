@@ -697,6 +697,7 @@ jobs:
           ADMITTED_PULL: ${{ steps.ci.outputs.pull }}
           FINAL_HEAD_SHA: ${{ steps.resolve_final_head.outputs.final_head_sha || fromJSON(steps.ci.outputs.pull || '{}').head.sha }}
           REVIEW_STATUS: ${{ job.status }}
+          WORKER_RUN_ID: ${{ steps.worker.outputs.run_id }}
           WORKER_CONCLUSION: ${{ steps.worker.outputs.conclusion }}
           REVIEW_MODE: ${{ steps.plan.outputs.mode }}
           HAS_RESOURCES: ${{ steps.gate.outputs.has_resources }}
@@ -717,7 +718,15 @@ jobs:
             let summary;
             const success = process.env.REVIEW_STATUS === 'success';
             if (!success) {
-              summary = 'Localization review incomplete or blocked. See the controller run for the failing gate.';
+              const controllerAttempt = `${process.env.CONTROLLER_RUN_URL}/attempts/${process.env.GITHUB_RUN_ATTEMPT}`;
+              summary = '**Localization review incomplete. This is not a verdict.**\n\n' +
+                `Target SHA: ${finalHeadSha}\n\n` +
+                `Inspect the failing gate in the [controller run](${controllerAttempt}). ` +
+                'Do not assume a previous report applies to this SHA.';
+              const workerId = process.env.WORKER_RUN_ID;
+              if (/^[1-9][0-9]*$/.test(workerId)) {
+                summary += `\n\n[Worker run](${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${workerId})`;
+              }
             } else if (skipped) {
               const native = process.env.HAS_RESOURCES === 'true'
                 ? 'Full PR localization verification passed.'
