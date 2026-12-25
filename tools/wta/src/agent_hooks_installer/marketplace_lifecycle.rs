@@ -308,60 +308,110 @@ fn run_inner(
         (locks, deadline)
     };
     runtime.block_on(async {
-        if !shutting_down && settings_path.is_none() {
-            // The master's nonblocking repair can lose the mutex to us. Service
-            // existing sources before setup, even when Sessions is disabled.
-            repair_startup_sources_locked(
-                &state,
-                deadline,
-                |kind| is_allowed(kind, allowed),
-                async |kind| repair_existing_source(kind, || true).await,
-            )
-            .await;
-        }
-        if sessions_off {
-            return;
-        }
-        let kinds = if settings_path.is_some() {
-            sessions_enable_order(|kind| has_pending_for_active_profile(&state, kind))
+        let work = if shutting_down {
+            KINDS.into_iter().map(|kind| (kind, Work::Change)).collect()
         } else {
-            KINDS.to_vec()
+            startup_work(sessions_off, settings_path.is_some(), |kind| {
+                has_pending_for_active_profile(&state, kind)
+            })
         };
-        for kind in kinds.into_iter().filter(|kind| is_allowed(*kind, allowed)) {
-            if Instant::now() >= deadline || !active() {
-                break;
-            }
-            let permitted = || active() && is_allowed(kind, allowed);
-            if !shutting_down && !has_pending_for_active_profile(&state, kind) {
-                if settings_path.is_some() && KINDS.contains(&kind) {
-                    match timeout_at(deadline, repair_existing_source(kind, permitted)).await {
-                        Ok(Ok(_)) => {}
-                        Ok(Err(error)) => tracing::debug!(target: "agent_hooks", cli = kind.name(), reason = ?error.kind(), "marketplace repair incomplete"),
-                        Err(_) => break,
+        run_work(
+            work,
+            deadline,
+            active,
+            |kind| is_allowed(kind, allowed),
+            async |kind, work| {
+                let permitted = || active() && is_allowed(kind, allowed);
+                match work {
+                    Work::Change => {
+                        change_provider(
+                            &state_path,
+                            &mut state,
+                            &identity,
+                            kind,
+                            shutting_down,
+                            permitted,
+                        )
+                        .await
+                    }
+                    Work::Repair => repair_existing_source(kind, permitted).await.map(|_| ()),
+                    Work::Setup => {
+                        super::reconcile_detached_provider_locked(
+                            kind,
+                            deadline.into_std(),
+                            permitted,
+                        );
+                        Ok(())
                     }
                 }
-                super::reconcile_detached_provider_locked(kind, deadline.into_std(), permitted);
-                continue;
-            }
-            let result = timeout_at(
-                deadline,
-                change_provider(&state_path, &mut state, &identity, kind, shutting_down, permitted),
-            ).await;
-            match result {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => tracing::debug!(target: "agent_hooks", cli = kind.name(), reason = ?error.kind(), "provider lifecycle not completed"),
-                Err(_) => break,
-            }
-        }
+            },
+        )
+        .await;
     });
     Ok(())
 }
 
-fn sessions_enable_order(has_receipt: impl Fn(CliKind) -> bool) -> Vec<CliKind> {
-    let mut kinds = CliKind::ALL.to_vec();
-    // An exhausted setup budget must not starve recovery of confirmed cleanup.
-    kinds.sort_by_key(|kind| !(KINDS.contains(kind) && has_receipt(*kind)));
-    kinds
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Work {
+    Change,
+    Repair,
+    Setup,
+}
+
+fn startup_work(
+    sessions_off: bool,
+    enabling_sessions: bool,
+    has_receipt: impl Fn(CliKind) -> bool,
+) -> Vec<(CliKind, Work)> {
+    let kinds: &[CliKind] = if enabling_sessions {
+        CliKind::ALL
+    } else {
+        &KINDS
+    };
+    let (receipts, ordinary): (Vec<_>, Vec<_>) = kinds
+        .iter()
+        .copied()
+        .partition(|kind| KINDS.contains(kind) && has_receipt(*kind));
+    let mut work = Vec::new();
+    if !sessions_off {
+        // Give receipts the first opportunity to use the shared deadline.
+        work.extend(receipts.into_iter().map(|kind| (kind, Work::Change)));
+    }
+    if !enabling_sessions {
+        // Normal startup must service existing sources even with Sessions off:
+        // the master's nonblocking repair may have lost the mutation lock.
+        work.extend(ordinary.iter().copied().map(|kind| (kind, Work::Repair)));
+    }
+    if !sessions_off {
+        for kind in ordinary {
+            if enabling_sessions && KINDS.contains(&kind) {
+                work.push((kind, Work::Repair));
+            }
+            work.push((kind, Work::Setup));
+        }
+    }
+    work
+}
+
+async fn run_work(
+    work: Vec<(CliKind, Work)>,
+    deadline: Instant,
+    active: impl Fn() -> bool,
+    allowed: impl Fn(CliKind) -> bool,
+    mut perform: impl std::ops::AsyncFnMut(CliKind, Work) -> io::Result<()>,
+) {
+    for (kind, work) in work.into_iter().filter(|(kind, _)| allowed(*kind)) {
+        if Instant::now() >= deadline || !active() {
+            break;
+        }
+        match timeout_at(deadline, perform(kind, work)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                tracing::debug!(target: "agent_hooks", cli = kind.name(), ?work, reason = ?error.kind(), "provider lifecycle not completed")
+            }
+            Err(_) => break,
+        }
+    }
 }
 
 async fn repair_existing_source(kind: CliKind, active: impl Fn() -> bool) -> io::Result<bool> {
@@ -371,30 +421,6 @@ async fn repair_existing_source(kind: CliKind, active: impl Fn() -> bool) -> io:
             provider_marketplaces::refresh_locked(kind, |_| active()).await
         }
         _ => Err(invalid()),
-    }
-}
-
-async fn repair_startup_sources_locked(
-    state: &State,
-    deadline: Instant,
-    allowed: impl Fn(CliKind) -> bool,
-    mut repair: impl std::ops::AsyncFnMut(CliKind) -> io::Result<bool>,
-) {
-    for kind in KINDS {
-        // Active receipts have stricter source and preference checks in change_provider.
-        if !allowed(kind) || has_pending_for_active_profile(state, kind) {
-            continue;
-        }
-        if Instant::now() >= deadline {
-            break;
-        }
-        match timeout_at(deadline, repair(kind)).await {
-            Ok(Ok(_)) => {}
-            Ok(Err(error)) => {
-                tracing::debug!(target: "agent_hooks", cli = kind.name(), reason = ?error.kind(), "startup marketplace repair incomplete")
-            }
-            Err(_) => break,
-        }
     }
 }
 
@@ -456,6 +482,19 @@ fn active_profile(kind: CliKind) -> Option<PathBuf> {
     }
 }
 
+fn codex_has_sibling(config: &toml::Table) -> io::Result<bool> {
+    let Some(plugins) = config.get("plugins") else {
+        return Ok(false);
+    };
+    let plugins = plugins.as_table().ok_or_else(invalid)?;
+    Ok(plugins.keys().any(|id| {
+        id != PLUGIN
+            && id
+                .rsplit_once('@')
+                .is_some_and(|(_, marketplace)| marketplace == MARKETPLACE_NAME)
+    }))
+}
+
 struct Provider {
     kind: CliKind,
     exe: PathBuf,
@@ -512,6 +551,13 @@ impl Provider {
     }
 
     fn snapshot(&self) -> io::Result<Snapshot> {
+        self.snapshot_with_dependency_check(false)
+    }
+
+    fn snapshot_with_dependency_check(
+        &self,
+        check_persisted_dependents: bool,
+    ) -> io::Result<Snapshot> {
         let catalog_path = self.source.join(match self.kind {
             CliKind::Copilot => r".github\plugin\marketplace.json",
             CliKind::Claude => r".claude-plugin\marketplace.json",
@@ -525,7 +571,7 @@ impl Provider {
         {
             return Err(invalid());
         }
-        let (source, snapshot) = self.registration()?;
+        let (source, snapshot) = self.registration(check_persisted_dependents)?;
         if source
             .as_deref()
             .is_some_and(|source| !paths_equivalent(source, &self.source))
@@ -565,13 +611,19 @@ impl Provider {
 
     /// Settings-only readback for validating a stale registration before
     /// source repair. In particular it never reads the old catalog's files.
-    fn registration(&self) -> io::Result<(Option<PathBuf>, Snapshot)> {
+    fn registration(
+        &self,
+        check_persisted_dependents: bool,
+    ) -> io::Result<(Option<PathBuf>, Snapshot)> {
         let settings_path = self.profile.join("settings.json");
         let (source, preference) = if self.kind == CliKind::Codex {
             let raw = read_bounded(&self.profile.join("config.toml"))?.unwrap_or_default();
-            let config: toml::Value =
+            let config: toml::Table =
                 toml::from_str(std::str::from_utf8(&raw).map_err(|_| invalid())?)
                     .map_err(|_| invalid())?;
+            if check_persisted_dependents && codex_has_sibling(&config)? {
+                return Err(invalid());
+            }
             let source = config
                 .get("marketplaces")
                 .and_then(|v| v.get(MARKETPLACE_NAME))
@@ -861,7 +913,7 @@ async fn change_provider(
     }
     if !shutdown {
         if let Some(receipt) = state.pending.get(key) {
-            let (registered, observed) = provider.registration()?;
+            let (registered, observed) = provider.registration(false)?;
             if pending_registered_source_needs_refresh(
                 kind,
                 receipt,
@@ -876,7 +928,7 @@ async fn change_provider(
                         && active_profile(kind)
                             .is_some_and(|profile| paths_equivalent(&profile, &provider.profile))
                         && provider
-                            .registration()
+                            .registration(false)
                             .is_ok_and(|(_, seen)| seen == observed)
                 };
                 match kind {
@@ -947,8 +999,8 @@ async fn change_provider(
         receipt.after = Some(after.clone());
         receipt.plugin_removal_pending = false;
         save(path, state)?;
-        // A readback of `plugin()` above rejects any other installed member
-        // of this catalog, including user-disabled dependents.
+        // The CLI readback rejects listed dependents. Codex only lists manifest
+        // entries, so also check persisted plugins before unregistering.
         provider.assert_source(&after).await?;
         if other_host_exists(owner)
             || !crate::cli::native_agent::hooks_allowed(kind.name())
@@ -962,7 +1014,11 @@ async fn change_provider(
             .ok_or_else(invalid)?
             .unregister_pending = true;
         save(path, state)?;
-        if other_host_exists(owner) || !provider.snapshot().is_ok_and(|seen| seen == after) {
+        if other_host_exists(owner)
+            || !provider
+                .snapshot_with_dependency_check(true)
+                .is_ok_and(|seen| seen == after)
+        {
             state
                 .pending
                 .get_mut(key)
@@ -1564,36 +1620,75 @@ mod tests {
         assert_eq!(Instant::now(), started + BUDGET);
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn startup_repairs_allowed_sources_without_receipts_within_one_budget() {
-        let state = State::default();
-        let mut attempted = Vec::new();
-        let allowed = |kind| kind != CliKind::Claude;
-        let mut repair = async |kind| {
-            attempted.push(kind);
-            if kind == CliKind::Copilot {
-                return Err(invalid());
-            }
-            Ok(true)
-        };
-        repair_startup_sources_locked(&state, Instant::now(), allowed, &mut repair).await;
-        repair_startup_sources_locked(&state, Instant::now() + BUDGET, allowed, repair).await;
-        assert_eq!(attempted, [CliKind::Copilot, CliKind::Codex]);
+    #[test]
+    fn normal_startup_prioritizes_receipts_only_when_sessions_are_on() {
+        let has_receipt = |kind| kind == CliKind::Codex;
+        assert_eq!(
+            startup_work(false, false, has_receipt),
+            [
+                (CliKind::Codex, Work::Change),
+                (CliKind::Copilot, Work::Repair),
+                (CliKind::Claude, Work::Repair),
+                (CliKind::Copilot, Work::Setup),
+                (CliKind::Claude, Work::Setup),
+            ]
+        );
+        assert_eq!(
+            startup_work(true, false, has_receipt),
+            [
+                (CliKind::Copilot, Work::Repair),
+                (CliKind::Claude, Work::Repair),
+            ]
+        );
+    }
 
-        attempted.clear();
+    #[tokio::test(start_paused = true)]
+    async fn normal_startup_recovery_and_repairs_share_one_deadline() {
         let deadline = Instant::now() + BUDGET;
-        repair_startup_sources_locked(
-            &state,
+        let mut attempted = Vec::new();
+        run_work(
+            startup_work(false, false, |kind| kind == CliKind::Codex),
             deadline,
-            |_| true,
-            async |kind| {
-                attempted.push(kind);
+            || true,
+            |kind| kind != CliKind::Copilot,
+            async |kind, work| {
+                attempted.push((kind, work));
+                if work == Work::Change {
+                    tokio::time::sleep(BUDGET / 2).await;
+                    return Err(invalid());
+                }
                 std::future::pending().await
             },
         )
         .await;
-        assert_eq!(attempted, [CliKind::Copilot]);
-        assert!(Instant::now() >= deadline);
+        assert_eq!(
+            attempted,
+            [
+                (CliKind::Codex, Work::Change),
+                (CliKind::Claude, Work::Repair)
+            ]
+        );
+        assert_eq!(Instant::now(), deadline);
+    }
+
+    #[test]
+    fn codex_persisted_inventory_blocks_unlisted_siblings_even_when_disabled() {
+        let config = r#"
+[marketplaces.wt-local]
+source_type = "local"
+source = 'Q:\fixture\codex'
+[plugins."wt-agent-hooks@wt-local"]
+enabled = false
+[plugins."different@sibling"]
+enabled = false
+"#;
+        assert!(!codex_has_sibling(&toml::from_str(config).unwrap()).unwrap());
+        for enabled in [true, false] {
+            let with_sibling =
+                format!("{config}\n[plugins.\"not-in-manifest@wt-local\"]\nenabled = {enabled}");
+            assert!(codex_has_sibling(&toml::from_str(&with_sibling).unwrap()).unwrap());
+        }
+        assert!(codex_has_sibling(&toml::from_str("plugins = []").unwrap()).is_err());
     }
 
     #[test]
@@ -1715,7 +1810,7 @@ mod tests {
         });
         fs::write(root.join("settings.json"), format!("// banner\n{settings}")).unwrap();
         fs::write(root.join("config.json"), "// another banner\n{}").unwrap();
-        let observed = provider.registration();
+        let observed = provider.registration(false);
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(
             observed.unwrap(),
@@ -1983,11 +2078,21 @@ mod tests {
 
     #[test]
     fn sessions_enable_prioritizes_receipts_without_dropping_ordinary_setup() {
-        let order = sessions_enable_order(|kind| matches!(kind, CliKind::Copilot | CliKind::Codex));
-        assert_eq!(&order[..2], &[CliKind::Copilot, CliKind::Codex]);
-        for kind in CliKind::ALL {
+        let has_receipt = |kind| matches!(kind, CliKind::Copilot | CliKind::Codex);
+        let order = startup_work(false, true, has_receipt);
+        assert_eq!(
+            &order[..2],
+            &[
+                (CliKind::Copilot, Work::Change),
+                (CliKind::Codex, Work::Change),
+            ]
+        );
+        for &kind in CliKind::ALL {
             assert_eq!(
-                order.iter().filter(|candidate| *candidate == kind).count(),
+                order
+                    .iter()
+                    .filter(|(candidate, work)| *candidate == kind && *work != Work::Repair)
+                    .count(),
                 1
             );
         }
@@ -2347,7 +2452,7 @@ mod tests {
                 ..upgraded
             };
             assert!(upgraded.snapshot().is_err());
-            let (registered, observed) = upgraded.registration().unwrap();
+            let (registered, observed) = upgraded.registration(false).unwrap();
             let needs_refresh = |source, observed| {
                 pending_registered_source_needs_refresh(
                     CliKind::Copilot,

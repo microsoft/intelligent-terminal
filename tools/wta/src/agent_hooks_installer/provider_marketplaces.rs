@@ -13,7 +13,7 @@ use std::{
 
 use serde_json::{json, Value};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
     sync::watch,
     time::{timeout_at, Instant},
@@ -373,10 +373,9 @@ async fn run(endpoint: &Endpoint<'_>, args: &[&str]) -> io::Result<Vec<u8>> {
     Ok(output)
 }
 
-async fn claude_source(endpoint: &Endpoint<'_>) -> io::Result<PathBuf> {
-    let rows: Vec<Value> = serde_json::from_slice(
-        &run(endpoint, &["plugin", "marketplace", "list", "--json"]).await?,
-    )?;
+async fn claude_source(run: &impl AsyncFn(&[&str]) -> io::Result<Vec<u8>>) -> io::Result<PathBuf> {
+    let rows: Vec<Value> =
+        serde_json::from_slice(&run(&["plugin", "marketplace", "list", "--json"]).await?)?;
     let mut matching = rows.iter().filter(|row| row["name"] == MARKETPLACE_NAME);
     let row = matching.next().ok_or_else(uncertain)?;
     if matching.next().is_some() || row["source"] != "directory" {
@@ -399,9 +398,28 @@ async fn refresh_claude(
     current: impl Fn() -> bool,
     eligible: impl FnOnce() -> bool,
 ) -> io::Result<bool> {
-    let settings_path = endpoint.profile.join("settings.json");
-    let installed_path = endpoint.profile.join(r"plugins\installed_plugins.json");
-    let registry_path = endpoint.profile.join(r"plugins\known_marketplaces.json");
+    refresh_claude_with(
+        endpoint.profile,
+        destination,
+        prior,
+        current,
+        eligible,
+        async |args| run(endpoint, args).await,
+    )
+    .await
+}
+
+async fn refresh_claude_with(
+    profile: &Path,
+    destination: &Path,
+    prior: &Path,
+    current: impl Fn() -> bool,
+    eligible: impl FnOnce() -> bool,
+    run: impl AsyncFn(&[&str]) -> io::Result<Vec<u8>>,
+) -> io::Result<bool> {
+    let settings_path = profile.join("settings.json");
+    let installed_path = profile.join(r"plugins\installed_plugins.json");
+    let registry_path = profile.join(r"plugins\known_marketplaces.json");
     let Some(mut settings) = read_value(&settings_path) else {
         return Ok(false);
     };
@@ -417,9 +435,9 @@ async fn refresh_claude(
         return Ok(false);
     }
     let installed = read_value(&installed_path);
-    if !paths_equivalent(&claude_source(endpoint).await?, prior)
+    if !paths_equivalent(&claude_source(&run).await?, prior)
         || !current()
-        || read_source(CliKind::Claude, endpoint.profile).as_deref() != Some(prior)
+        || read_source(CliKind::Claude, profile).as_deref() != Some(prior)
         || read_value(&registry_path).as_ref() != Some(&registry)
         || read_value(&settings_path).as_ref() != Some(&settings)
         || !eligible()
@@ -429,13 +447,9 @@ async fn refresh_claude(
     let target = destination.to_str().ok_or_else(uncertain)?;
     // Claude's documented user-scope add updates the declaration. No remove,
     // plugin update, or staging. The CLI has no atomic expected-source option.
-    run(
-        endpoint,
-        &["plugin", "marketplace", "add", target, "--scope", "user"],
-    )
-    .await?;
+    run(&["plugin", "marketplace", "add", target, "--scope", "user"]).await?;
     settings["extraKnownMarketplaces"][MARKETPLACE_NAME]["source"]["path"] = json!(target);
-    if !paths_equivalent(&claude_source(endpoint).await?, destination)
+    if !paths_equivalent(&claude_source(&run).await?, destination)
         || read_value(&settings_path).as_ref() != Some(&settings)
         || read_value(&installed_path) != installed
         || !current()
@@ -445,16 +459,14 @@ async fn refresh_claude(
     Ok(true)
 }
 
-struct CodexRpc {
-    _job: ProcessJob,
-    _child: Child,
-    input: ChildStdin,
-    output: BufReader<ChildStdout>,
+struct CodexRpc<I, O> {
+    input: I,
+    output: BufReader<O>,
     id: u32,
 }
 
-impl CodexRpc {
-    async fn connect(endpoint: &Endpoint<'_>) -> io::Result<Self> {
+impl CodexRpc<ChildStdin, ChildStdout> {
+    fn spawn(endpoint: &Endpoint<'_>) -> io::Result<(Self, ProcessJob, Child)> {
         let mut command = endpoint.command();
         command
             .args(["app-server", "--listen", "stdio://"])
@@ -462,15 +474,22 @@ impl CodexRpc {
             .stdout(Stdio::piped());
         let (mut child, job) = ProcessJob::spawn(&mut command).map_err(|_| uncertain())?;
         let input = child.stdin.take().ok_or_else(uncertain)?;
-        let output = BufReader::new(child.stdout.take().ok_or_else(uncertain)?);
-        let mut rpc = Self {
-            _job: job,
-            _child: child,
+        let output = child.stdout.take().ok_or_else(uncertain)?;
+        Ok((Self::new(input, output), job, child))
+    }
+}
+
+impl<I: AsyncWrite + Unpin, O: AsyncRead + Unpin> CodexRpc<I, O> {
+    fn new(input: I, output: O) -> Self {
+        Self {
             input,
-            output,
+            output: BufReader::new(output),
             id: 0,
-        };
-        let initialized = rpc
+        }
+    }
+
+    async fn initialize(&mut self, profile: &Path) -> io::Result<()> {
+        let initialized = self
             .call(
                 "initialize",
                 json!({"clientInfo":{"name":"wta","version":"0.1.0"}}),
@@ -478,12 +497,11 @@ impl CodexRpc {
             .await?;
         if !initialized["codexHome"]
             .as_str()
-            .is_some_and(|home| paths_equivalent(Path::new(home), endpoint.profile))
+            .is_some_and(|home| paths_equivalent(Path::new(home), profile))
         {
             return Err(uncertain());
         }
-        rpc.send(json!({"method":"initialized"})).await?;
-        Ok(rpc)
+        self.send(json!({"method":"initialized"})).await
     }
 
     async fn send(&mut self, value: Value) -> io::Result<()> {
@@ -551,8 +569,29 @@ async fn refresh_codex(
     prior: &Path,
     current: impl Fn() -> bool,
 ) -> io::Result<bool> {
-    let file = endpoint.profile.join("config.toml");
-    let mut rpc = CodexRpc::connect(endpoint).await?;
+    let (mut rpc, job, child) = CodexRpc::spawn(endpoint)?;
+    let _process = (job, child);
+    refresh_codex_with(
+        endpoint.profile,
+        destination,
+        prior,
+        current,
+        &mut rpc,
+        async |args| run(endpoint, args).await,
+    )
+    .await
+}
+
+async fn refresh_codex_with(
+    profile: &Path,
+    destination: &Path,
+    prior: &Path,
+    current: impl Fn() -> bool,
+    rpc: &mut CodexRpc<impl AsyncWrite + Unpin, impl AsyncRead + Unpin>,
+    run: impl AsyncFn(&[&str]) -> io::Result<Vec<u8>>,
+) -> io::Result<bool> {
+    let file = profile.join("config.toml");
+    rpc.initialize(profile).await?;
     let response = rpc
         .call("config/read", json!({"includeLayers": true}))
         .await?;
@@ -610,7 +649,7 @@ async fn refresh_codex(
     let after = rpc
         .call("config/read", json!({"includeLayers": true}))
         .await?;
-    let listing = run(endpoint, &["plugin", "marketplace", "list"]).await?;
+    let listing = run(&["plugin", "marketplace", "list"]).await?;
     let (registered, path) =
         parse_codex_marketplace_list(std::str::from_utf8(&listing).map_err(|_| uncertain())?);
     if registered

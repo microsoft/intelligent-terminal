@@ -2,7 +2,7 @@
 // Licensed under the MIT license.
 
 use super::*;
-use std::fs;
+use std::{cell::RefCell, fs};
 
 struct Fixture(PathBuf);
 
@@ -75,63 +75,6 @@ async fn invoke(endpoint: &Endpoint<'_>, args: &[&str]) -> Vec<u8> {
         .unwrap_or_else(|e| panic!("provider rejected {args:?}: {e}"))
 }
 
-fn mock_provider(fixture: &Fixture, script: &str, case: &str) -> PathBuf {
-    let command = fixture.0.join("provider.cmd");
-    fs::write(
-        &command,
-        "@echo off\r\n\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%~dp0provider.ps1\" %*\r\n",
-    )
-    .unwrap();
-    fs::write(
-        fixture.0.join("provider.ps1"),
-        format!(
-            "$ErrorActionPreference = 'Stop'\n$case = '{case}'\n\
-             [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)\n\
-             [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n\
-             function record($call) {{\n\
-                 [IO.File]::AppendAllText(\"$PSScriptRoot\\calls.jsonl\", \
-                    (($call | ConvertTo-Json -Depth 12 -Compress) + \"`n\"))\n\
-             }}\n{script}"
-        ),
-    )
-    .unwrap();
-    command
-}
-
-fn mock_calls(fixture: &Fixture) -> Vec<Value> {
-    fs::read_to_string(fixture.0.join("calls.jsonl"))
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect()
-}
-
-const MOCK_CLAUDE: &str = r#"
-$settingsPath = "$env:CLAUDE_CONFIG_DIR\settings.json"
-$registryPath = "$env:CLAUDE_CONFIG_DIR\plugins\known_marketplaces.json"
-$registration = 'wt-local'
-$settings = [IO.File]::ReadAllText($settingsPath) | ConvertFrom-Json
-$registry = [IO.File]::ReadAllText($registryPath) | ConvertFrom-Json
-record @{args=$args}
-switch ($args[2]) {
-    'list' {
-        $source = $registry.$registration.source.path
-        $row = @{name=$registration; source='directory'; path=$source; installLocation=$source}
-        $rows = @($row)
-        if ($case -eq 'ambiguous') { $rows += $row }
-        [Console]::WriteLine((ConvertTo-Json -InputObject $rows -Compress))
-    }
-    'add' {
-        $settings.extraKnownMarketplaces.$registration.source.path = $args[3]
-        if ($case -eq 'readback') { $settings.enabledPlugins.'wt-agent-hooks@wt-local' = $true }
-        $registry.$registration.source.path = $args[3]
-        [IO.File]::WriteAllText($settingsPath, (ConvertTo-Json -InputObject $settings -Depth 10))
-        [IO.File]::WriteAllText($registryPath, (ConvertTo-Json -InputObject $registry -Depth 10))
-    }
-    default { throw "unexpected command: $args" }
-}
-"#;
-
 #[tokio::test]
 async fn mock_claude_repairs_only_an_unambiguous_unchanged_registration() {
     let list = json!({"args":["plugin", "marketplace", "list", "--json"]});
@@ -160,30 +103,50 @@ async fn mock_claude_repairs_only_an_unambiguous_unchanged_registration() {
         if case == "changed" {
             expected["extraKnownMarketplaces"]["wt-local"]["source"]["path"] = json!(sibling);
         }
-        let endpoint = Endpoint {
-            exe: &mock_provider(&fixture, MOCK_CLAUDE, case),
-            cwd: &fixture.0,
-            profile: &profile,
-            kind: CliKind::Claude,
-            fixture: Some(&fixture.0),
-        };
-        let result = tokio::time::timeout(
-            Duration::from_secs(30),
-            refresh_claude(
-                &endpoint,
-                &target,
-                &prior,
-                || {
-                    if case == "changed" {
-                        write_json(&settings_path, expected.clone());
+        let observed_calls = RefCell::new(Vec::new());
+        let result = refresh_claude_with(
+            &profile,
+            &target,
+            &prior,
+            || {
+                if case == "changed" {
+                    write_json(&settings_path, expected.clone());
+                }
+                true
+            },
+            || true,
+            async |args| {
+                observed_calls.borrow_mut().push(json!({"args":args}));
+                let mut registered = read_value(&registry_path).unwrap();
+                match args {
+                    ["plugin", "marketplace", "list", "--json"] => {
+                        let source = &registered["wt-local"]["source"]["path"];
+                        let row = json!({"name":"wt-local","source":"directory",
+                                         "path":source,"installLocation":source});
+                        let rows = if case == "ambiguous" {
+                            vec![row.clone(), row]
+                        } else {
+                            vec![row]
+                        };
+                        Ok(serde_json::to_vec(&rows).unwrap())
                     }
-                    true
-                },
-                || true,
-            ),
+                    ["plugin", "marketplace", "add", path, "--scope", "user"] => {
+                        let mut settings = read_value(&settings_path).unwrap();
+                        settings["extraKnownMarketplaces"]["wt-local"]["source"]["path"] =
+                            json!(path);
+                        if case == "readback" {
+                            settings["enabledPlugins"]["wt-agent-hooks@wt-local"] = json!(true);
+                        }
+                        registered["wt-local"]["source"]["path"] = json!(path);
+                        write_json(&settings_path, settings);
+                        write_json(&registry_path, registered);
+                        Ok(Vec::new())
+                    }
+                    _ => panic!("unexpected Claude command: {args:?}"),
+                }
+            },
         )
-        .await
-        .unwrap();
+        .await;
         let mut calls = vec![list.clone()];
         match case {
             "changed" => assert!(!result.unwrap()),
@@ -203,57 +166,75 @@ async fn mock_claude_repairs_only_an_unambiguous_unchanged_registration() {
                 }
             }
         }
-        assert_eq!(mock_calls(&fixture), calls, "{case}");
+        assert_eq!(observed_calls.into_inner(), calls, "{case}");
         assert_eq!(read_value(&settings_path), Some(expected), "{case}");
         assert_eq!(read_value(&registry_path), Some(registry), "{case}");
         assert_eq!(read_value(&installed_path), Some(installed), "{case}");
     }
 }
 
-const MOCK_CODEX: &str = r#"
-$configPath = "$env:CODEX_HOME\mock-config.json"
-$config = [IO.File]::ReadAllText($configPath) | ConvertFrom-Json
-if ($args[0] -eq 'plugin') {
-    record @{method='marketplace list'; args=$args}
-    [Console]::WriteLine("wt-local " + $config.marketplaces.'wt-local'.source)
-    exit
-}
-if (($args -join ' ') -ne 'app-server --listen stdio://') { throw "unexpected command: $args" }
-$version = 'fixture-v1'
-while ($line = [Console]::ReadLine()) {
-    $request = ConvertFrom-Json $line
-    record $request
-    if ($request.method -eq 'initialized') { continue }
-    if ($request.method -eq 'config/value/write' -and $request.params.expectedVersion -cne $version) {
-        [Console]::WriteLine((@{id=$request.id; error=@{code=-32000; message='stale version'}} | ConvertTo-Json -Compress))
-        continue
+async fn mock_codex_server(
+    stream: tokio::io::DuplexStream,
+    profile: &Path,
+    config_path: &Path,
+    case: &str,
+    calls: &RefCell<Vec<Value>>,
+) {
+    let (reader, mut writer) = tokio::io::split(stream);
+    let mut lines = BufReader::new(reader).lines();
+    let mut config = read_value(config_path).unwrap();
+    let mut version = "fixture-v1";
+    let file = profile.join("config.toml");
+    while let Some(line) = lines.next_line().await.unwrap() {
+        let request: Value = serde_json::from_str(&line).unwrap();
+        calls.borrow_mut().push(request.clone());
+        let result = match request["method"].as_str().unwrap() {
+            "initialize" => json!({"codexHome":profile}),
+            "initialized" => continue,
+            "config/read" => {
+                let layer = json!({"name":{"type":"user","file":file},
+                                   "version":version,"config":config});
+                if case == "ambiguous" {
+                    json!({"layers":[layer,layer]})
+                } else {
+                    json!({"layers":[layer]})
+                }
+            }
+            "plugin/read" => {
+                if case == "stale" {
+                    version = "fixture-concurrent";
+                }
+                json!({"plugin":{"name":"wt-agent-hooks"}})
+            }
+            "config/value/write" if request["params"]["expectedVersion"] != version => {
+                let error =
+                    json!({"id":request["id"],"error":{"code":-32000,"message":"stale version"}});
+                writer
+                    .write_all(format!("{error}\n").as_bytes())
+                    .await
+                    .unwrap();
+                continue;
+            }
+            "config/value/write" => {
+                config["marketplaces"]["wt-local"]["source"] = request["params"]["value"].clone();
+                if case == "readback" {
+                    config["plugins"]["wt-agent-hooks@wt-local"]["enabled"] = json!(false);
+                }
+                write_json(config_path, config.clone());
+                version = "fixture-v2";
+                json!({"status":"ok","filePath":file})
+            }
+            method => panic!("unexpected Codex method: {method}"),
+        };
+        let reply = json!({"id":request["id"],"result":result});
+        writer
+            .write_all(format!("{reply}\n").as_bytes())
+            .await
+            .unwrap();
     }
-    $result = switch ($request.method) {
-        'initialize' { @{codexHome=$env:CODEX_HOME} }
-        'config/read' {
-            $layer = @{name=@{type='user'; file="$env:CODEX_HOME\config.toml"}; version=$version; config=$config}
-            $layers = @($layer)
-            if ($case -eq 'ambiguous') { $layers += $layer }
-            @{layers=$layers}
-        }
-        'plugin/read' {
-            if ($case -eq 'stale') { $version = 'fixture-concurrent' }
-            @{plugin=@{name='wt-agent-hooks'}}
-        }
-        'config/value/write' {
-            $config.marketplaces.'wt-local'.source = $request.params.value
-            if ($case -eq 'readback') { $config.plugins.'wt-agent-hooks@wt-local'.enabled = $false }
-            [IO.File]::WriteAllText($configPath, (ConvertTo-Json -InputObject $config -Depth 10))
-            $version = 'fixture-v2'
-            @{status='ok'; filePath="$env:CODEX_HOME\config.toml"}
-        }
-        default { throw $request.method }
-    }
-    [Console]::WriteLine((@{id=$request.id; result=$result} | ConvertTo-Json -Depth 12 -Compress))
 }
-"#;
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn mock_codex_repairs_only_the_observed_user_config_version() {
     for case in ["changed", "ambiguous", "stale", "readback", "apply"] {
         let fixture = fixture();
@@ -269,20 +250,40 @@ async fn mock_codex_repairs_only_the_observed_user_config_version() {
             "plugins":{"wt-agent-hooks@wt-local":{"enabled":true},"other@sibling":{"enabled":false}},
         });
         write_json(&config, expected.clone());
-        let endpoint = Endpoint {
-            exe: &mock_provider(&fixture, MOCK_CODEX, case),
-            cwd: &fixture.0,
-            profile: &profile,
-            kind: CliKind::Codex,
-            fixture: Some(&fixture.0),
-        };
-        let result = tokio::time::timeout(
-            Duration::from_secs(30),
-            refresh_codex(&endpoint, &target, &prior, || case != "changed"),
-        )
+        let calls = RefCell::new(Vec::new());
+        // Exercise the same line-delimited RPC as the real app-server without spawning it.
+        let (client, server) = tokio::io::duplex(4096);
+        let (reader, writer) = tokio::io::split(client);
+        let (result, ()) = tokio::time::timeout(DEADLINE, async {
+            tokio::join!(
+                async {
+                    let mut rpc = CodexRpc::new(writer, reader);
+                    refresh_codex_with(
+                        &profile,
+                        &target,
+                        &prior,
+                        || case != "changed",
+                        &mut rpc,
+                        async |args| {
+                            assert_eq!(args, ["plugin", "marketplace", "list"]);
+                            calls
+                                .borrow_mut()
+                                .push(json!({"method":"marketplace list","args":args}));
+                            let persisted = read_value(&config).unwrap();
+                            let path = persisted["marketplaces"]["wt-local"]["source"]
+                                .as_str()
+                                .unwrap();
+                            Ok(format!("wt-local {path}\n").into_bytes())
+                        },
+                    )
+                    .await
+                },
+                mock_codex_server(server, &profile, &config, case, &calls),
+            )
+        })
         .await
-        .unwrap();
-        let calls = mock_calls(&fixture);
+        .unwrap_or_else(|_| panic!("Codex fixture did not finish: {case}"));
+        let calls = calls.into_inner();
         let mut methods = vec!["initialize", "initialized", "config/read"];
         if case != "ambiguous" {
             methods.push("plugin/read");
@@ -625,7 +626,9 @@ async fn real_codex_cas_repairs_existing_staging_and_missing_package() {
         invoke(&endpoint, &["plugin", "add", "wt-agent-hooks@wt-local"]).await;
         let file = profile.join("config.toml");
         let before = fs::read(&file).unwrap();
-        let mut rpc = CodexRpc::connect(&endpoint).await.unwrap();
+        let (mut rpc, job, child) = CodexRpc::spawn(&endpoint).unwrap();
+        let process = (job, child);
+        rpc.initialize(&profile).await.unwrap();
         assert!(rpc
             .call(
                 "config/value/write",
@@ -650,6 +653,7 @@ async fn real_codex_cas_repairs_existing_staging_and_missing_package() {
             assert_eq!(reply["status"], "ok");
             fs::rename(&a, fixture.0.join("removed")).unwrap();
         }
+        drop(process);
         drop(rpc);
         assert!(
             tokio::time::timeout(DEADLINE, refresh_codex(&endpoint, &b, &a, || true))
