@@ -401,8 +401,8 @@ test('publication continues after a failed writer without turning its check gree
 });
 
 test('publication handles failed reviews but skips cancelled, skipped and inapplicable reviews', () => {
-    assert.equal(publicationAllowed('success', 'true', false, 'skip'), true, 'publish the current-head native result');
-    assert.equal(publicationAllowed('failure', 'true', false, 'skip'), true, 'native failures still report');
+    assert.equal(publicationAllowed('success', 'true', false, 'skip'), true, 'publish the current-head skip');
+    assert.equal(publicationAllowed('failure', 'true', false, 'skip'), true, 'preparation failures still report');
     for (const result of ['success', 'failure', 'cancelled', 'skipped']) {
         for (const applicable of ['true', 'false', '']) {
             const expected = applicable === 'true' && ['success', 'failure'].includes(result);
@@ -423,7 +423,7 @@ test('publication handles failed reviews but skips cancelled, skipped and inappl
     }
 });
 
-test('AI skip publishes current native status without changing the prior Conversation report', async () => {
+test('AI skip reports preparation only without changing the prior Conversation report', async () => {
     const comments = [{ id: 77, body: '<!-- ghaw-pr-performance -->\nPrior verdict' }];
     for (const outcome of ['success', 'failure']) {
         const result = await reportRun(undefined, { reviewMode: 'skip', outcome, comments });
@@ -431,6 +431,7 @@ test('AI skip publishes current native status without changing the prior Convers
         assert.equal(result.check.head_sha, 'a'.repeat(40));
         assert.equal(result.check.conclusion, outcome);
         assert.match(result.check.output.summary, /Prior AI verdict retained/);
+        assert.match(result.check.output.summary, outcome === 'success' ? /No new analysis, build or tests/ : /Skip incomplete/);
         assert.deepEqual(result.posted, []);
         assert.deepEqual(result.store.comments, comments);
     }
@@ -618,7 +619,6 @@ test('duplicate marked comments select the greatest run and attempt, not the fir
 
 test('worker/controller source contains no build/test, proposal renderer or native publication gate', () => {
     const worker = fs.readFileSync(new URL('../../../workflows/ghaw-pr-performance.md', import.meta.url), 'utf8');
-    assert.doesNotMatch(worker, /validate-performance-(original|focused|repair)|performance_analysis:|cargo (test|build|fmt)|\/t:Build/);
     assert.match(worker, /signed-commits: false/);
     assert.match(worker, /patch-format: bundle/);
     assert.doesNotMatch(worker, /max-patch-size:/, 'use the native default instead of rejecting small edits in large source files');
@@ -627,6 +627,13 @@ test('worker/controller source contains no build/test, proposal renderer or nati
     assert.match(worker, /github-token: \$\{\{ secrets.GITHUB_TOKEN \}\}/);
     assert.match(worker, /one separate local Git commit/);
     const compiled = fs.readFileSync(new URL('../../../workflows/ghaw-pr-performance.lock.yml', import.meta.url), 'utf8');
+    for (const source of [workflow, worker, compiled]) {
+        assert.doesNotMatch(source, /native_analysis|performance_analysis:|native-performance|performance-native|Invoke-NativePerformanceAnalysis|validate-performance-(original|focused|repair)|runs-on: windows/i);
+        assert.doesNotMatch(source, /\b(?:msbuild|clang-?tidy|cargo|clippy|vstest|nuget(?!\.config)|dotnet|cmake|ctest)\b|\/t:(?:Build|Restore)|Restore-OpenConsole/i);
+    }
+    assert.match(compiled, /Collect verified CI performance evidence/);
+    assert.match(compiled, /review_mode != 'skip'/);
+    assert.match(worker, /use `git diff` on these two SHAs/);
     const output = compiled.split(/^  safe_outputs:\r?\n/m)[1];
     assert.ok(output);
     assert.match(output, /needs.agent.result == 'success'/);
@@ -637,7 +644,7 @@ test('worker/controller source contains no build/test, proposal renderer or nati
 });
 
 async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchError, cancelError,
-    reviewMode = 'full', nativeAnalysis = 'true' } = {}) {
+    reviewMode = 'full' } = {}) {
     const dispatch = new AsyncFunction('github', 'context', 'core', 'process', 'setTimeout',
         extract('Dispatch and wait for isolated worker'));
     const head = 'a'.repeat(40);
@@ -696,7 +703,7 @@ async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchE
         assert.equal(value.run_id, 101);
         const index = read('jobs');
         return jobsSequence?.[Math.min(index, jobsSequence.length - 1)] ?? [agent,
-            { name: 'native_analysis', conclusion: nativeAnalysis === 'true' ? 'success' : 'skipped' }];
+            { name: 'prepare', conclusion: 'success' }];
     } };
     let error;
     try {
@@ -708,7 +715,7 @@ async function workerRun({ readErrors = {}, jobsSequence, runSequence, dispatchE
             EXPECTED_HEAD_SHA: head, EXPECTED_BASE_SHA: base,
             COMPARISON_BASE_SHA: mergeBase, HEAD_REF: 'feature', BASE_REF: 'main', HEAD_REPO: 'owner/repo',
             REVIEW_MODE: reviewMode, REVIEW_BASE_SHA: reviewMode === 'full' ? mergeBase : head,
-            PRIOR_COMMENT_ID: reviewMode === 'full' ? '' : '77', NATIVE_ANALYSIS: nativeAnalysis } },
+            PRIOR_COMMENT_ID: reviewMode === 'full' ? '' : '77' } },
         (callback, delay) => { waits.push(delay); callback(); });
     } catch (caught) { error = caught; }
     return { calls, outputs, warnings, summaries, waits, reads, error, head, base, mergeBase, dispatchId, agent };
@@ -764,33 +771,36 @@ test('controller bounds transient read retries and does not retry permanent read
 
 test('controller waits for completed agent-step visibility but still rejects missing execution', async () => {
     const { agent } = await workerRun();
-    const native = { name: 'native_analysis', conclusion: 'success' };
-    const delayed = await workerRun({ jobsSequence: [[], [{ ...agent, steps: [] }], [agent, native]] });
+    const prepare = { name: 'prepare', conclusion: 'success' };
+    const delayed = await workerRun({ jobsSequence: [[], [{ ...agent, steps: [] }, prepare], [agent, prepare]] });
     assert.equal(delayed.error, undefined);
     assert.equal(delayed.reads.jobs, 3);
     assert.equal(delayed.warnings.length, 2);
     const missing = await workerRun({ jobsSequence: [[]] });
     assert.match(missing.error.message, /did not complete the agent execution step/);
     assert.equal(missing.reads.jobs, 3);
-    const skipped = await workerRun({ jobsSequence: [[agent, { ...native, conclusion: 'skipped' }]] });
-    assert.match(skipped.error.message, /required native checks/);
+    for (const reviewMode of ['full', 'delta']) {
+        assert.equal((await workerRun({ reviewMode })).error, undefined);
+        for (const jobs of [[agent], [prepare, { ...agent, steps: [] }], [agent, { ...prepare, conclusion: 'failure' }]]) {
+            const result = await workerRun({ reviewMode, jobsSequence: [jobs] });
+            assert.match(result.error.message, /did not complete the agent execution step/);
+        }
+    }
 });
 
-test('planned AI skip succeeds only with preparation and the expected native result', async () => {
+test('planned AI skip requires successful preparation and a skipped agent', async () => {
     const agent = { name: 'agent', conclusion: 'skipped' };
     const prepare = { name: 'prepare', conclusion: 'success' };
-    const native = { name: 'native_analysis', conclusion: 'success' };
-    const skipped = await workerRun({ reviewMode: 'skip', jobsSequence: [[agent, prepare, native]] });
+    const skipped = await workerRun({ reviewMode: 'skip', jobsSequence: [[agent, prepare]] });
     assert.equal(skipped.error, undefined);
     assert.match(skipped.summaries[0], /prior verdict retained/);
     assert.equal(skipped.calls[0][1].inputs.prior_comment_id, '77');
-    const nativeSkipped = { ...native, conclusion: 'skipped' };
-    const notNeeded = await workerRun({ reviewMode: 'skip', nativeAnalysis: 'false',
-        jobsSequence: [[agent, prepare, nativeSkipped]] });
-    assert.equal(notNeeded.error, undefined);
-    const missingNative = await workerRun({ reviewMode: 'skip', jobsSequence: [[agent, prepare, nativeSkipped]] });
-    assert.match(missingNative.error.message, /did not complete native checks/);
-    const unexpected = await workerRun({ reviewMode: 'delta', jobsSequence: [[agent, prepare, native]] });
+    assert.match(skipped.summaries[0], /No new analysis, build or tests/);
+    for (const jobs of [[agent], [prepare], [agent, { ...prepare, conclusion: 'failure' }], [prepare, { ...agent, conclusion: 'success' }]]) {
+        const invalid = await workerRun({ reviewMode: 'skip', jobsSequence: [jobs] });
+        assert.match(invalid.error.message, /did not complete the planned AI skip/);
+    }
+    const unexpected = await workerRun({ reviewMode: 'delta', jobsSequence: [[agent, prepare]] });
     assert.match(unexpected.error.message, /did not complete the agent execution step/);
 });
 
@@ -798,7 +808,7 @@ test('controller handles a cancellation conflict only when the worker actually c
     const overdue = { name: 'activation', status: 'in_progress', started_at: '2000-01-01T00:00:00Z' };
     const { agent } = await workerRun();
     const completed = await workerRun({ runSequence: [{ status: 'in_progress' }, { status: 'completed' }],
-        jobsSequence: [[overdue], [agent, { name: 'native_analysis', conclusion: 'success' }]], cancelError: 409 });
+        jobsSequence: [[overdue], [agent, { name: 'prepare', conclusion: 'success' }]], cancelError: 409 });
     assert.equal(completed.error, undefined);
     assert.equal(completed.outputs.conclusion, 'success');
     assert.equal(completed.calls.filter(([name]) => name === 'cancel').length, 1);

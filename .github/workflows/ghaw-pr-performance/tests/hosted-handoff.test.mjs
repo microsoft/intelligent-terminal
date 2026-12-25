@@ -37,10 +37,14 @@ function namedScalar(document, name, key) {
     assert.fail(`actual ${key} missing: ${name}`);
 }
 
-function jobCondition(id) {
+function job(id) {
     const block = compiled.split(new RegExp(`^  ${id}:\\r?\\n`, 'm'))[1]?.split(/^  [\w-]+:\r?$/m)[0];
     assert.ok(block, `actual compiled job required: ${id}`);
-    const lines = block.match(/^    if: >\r?\n((?:      .+\r?\n)+)/m)?.[1];
+    return block;
+}
+
+function jobCondition(id) {
+    const lines = job(id).match(/^    if: >\r?\n((?:      .+\r?\n)+)/m)?.[1];
     assert.ok(lines, `actual compiled condition required: ${id}`);
     const evaluate = new Function('needs', 'cancelled', 'always', 'github',
         `return (${lines.trim().replaceAll('\n', ' ')});`);
@@ -48,80 +52,55 @@ function jobCondition(id) {
         evaluate(needs, cancelled, always, { event: { inputs: { review_mode: reviewMode } } });
 }
 
-test('hosted fixture executes compiler-owned availability, collection and publication bodies', () => {
-    assert.match(namedScalar(compiled, 'Record native analysis availability', 'run'), /not clean analyzer coverage/);
+test('controller budget covers source review, safe outputs and reporting headroom', () => {
+    const timeout = id => Number(job(id).match(/^    timeout-minutes: (\d+)/m)[1]);
+    const critical = ['prepare', 'agent', 'detection', 'safe_outputs']
+        .reduce((sum, id) => sum + timeout(id), 5);
+    const deadline = Number(controller.match(/const deadline = Date\.now\(\) \+ (\d+) \* 60 \* 1000/)[1]);
+    const controllerBudget = Number(controller.match(/timeout-minutes: (\d+)/)[1]);
+    assert.ok(deadline >= critical, 'controller must not cancel an in-budget review/push sequence');
+    assert.ok(controllerBudget >= deadline + 10, 'reserve linked-report delivery headroom');
+});
+
+test('source review requires preparation and only publishes safe outputs after successful detection and review', () => {
+    const dependencies = id => job(id).match(/^    needs:\r?\n((?:      - [\w-]+\r?\n)+)/m)[1]
+        .trim().split(/\r?\n/).map(line => line.trim().slice(2)).sort();
+    assert.deepEqual(dependencies('agent'), ['activation', 'prepare']);
+    assert.deepEqual(dependencies('safe_outputs'), ['activation', 'agent', 'detection']);
     assert.match(namedScalar(compiled, 'Collect agent-written summary', 'run'), /readReviewSummary/);
     assert.match(namedScalar(controller, 'Publish linked PR run report', 'script'), /execFileSync\("gh"/);
-    const needs = { agent: { result: 'success' }, detection: { result: 'success' },
-        native_analysis: { result: 'failure' } };
-    assert.equal(jobCondition('safe_outputs')(needs, () => false), false);
-    needs.native_analysis.result = 'success';
-    assert.equal(jobCondition('safe_outputs')(needs, () => false), true);
+    const safeOutputs = jobCondition('safe_outputs');
+    const needs = { agent: { result: 'success' }, detection: { result: 'success' } };
+    assert.equal(safeOutputs(needs, () => false), true);
+    assert.equal(safeOutputs(needs, () => true), false);
+    for (const id of ['agent', 'detection']) {
+        for (const result of ['failure', 'skipped', 'cancelled']) {
+            assert.equal(safeOutputs({ ...needs, [id]: { result } }, () => false), false, `${id}: ${result}`);
+        }
+    }
     const agent = jobCondition('agent');
     const admitted = { activation: { result: 'success', outputs: { daily_ai_credits_exceeded: 'false' } },
-        prepare: { result: 'success' }, native_analysis: { result: 'success' } };
+        prepare: { result: 'success' } };
     assert.equal(agent(admitted, () => false, () => true, 'full'), true);
+    assert.equal(agent(admitted, () => false, () => true, 'delta'), true);
     assert.equal(agent(admitted, () => false, () => true, 'skip'), false);
+    assert.equal(agent({ ...admitted, prepare: { result: 'failure' } }, () => false, () => true), false);
 });
 
 const phase = environment.PERFORMANCE_HOSTED_PHASE;
-test('hosted Windows artifacts reach the real Linux consumer and report transport',
+test('hosted source review summary reaches the real report transport',
     { skip: !phase }, async () => {
         assert.equal(process.platform, 'linux', 'the hosted consumer must be Linux');
-        assert.ok(['consume', 'publish'].includes(phase));
-        const scenario = environment.PERFORMANCE_HOSTED_SCENARIO;
-        assert.ok(['success', 'failure'].includes(scenario));
-        const directory = path.join(environment.PERFORMANCE_HOSTED_INPUT, scenario);
-        const bytes = fs.readFileSync(path.join(directory, 'native-results.json'));
-        const result = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
-        assert.equal(result.runId, environment.GITHUB_RUN_ID);
-        assert.equal(result.runAttempt, environment.GITHUB_RUN_ATTEMPT);
-        assert.match(result.baseSha, /^[0-9a-f]{40}$/);
-        assert.match(result.headSha, /^[0-9a-f]{40}$/);
-        assert.equal(result.status, scenario === 'success' ? 'completed' : 'incomplete');
-        const failed = result.phases.filter(item => item.exitCode !== 0);
-        assert.equal(failed.length > 0, scenario === 'failure');
-        if (scenario === 'failure') {
-            assert.ok(failed.some(item => item.log === 'head-cpp-build.log'));
-            assert.match(fs.readFileSync(path.join(directory, 'head-cpp-build.log'), 'utf8'), /error C\d+/);
-        }
-        const proof = { scenario, phase, workflowSha: environment.GITHUB_SHA,
-            runId: environment.GITHUB_RUN_ID, runAttempt: environment.GITHUB_RUN_ATTEMPT,
-            fixtureBase: result.baseSha, fixtureHead: result.headSha,
-            nativeResultSha256: digest(bytes), nativeStatus: result.status,
-            failedCommands: failed, realGithubWrites: false, modelInference: false };
+        assert.ok(['collect', 'publish'].includes(phase));
+        const headSha = environment.GITHUB_SHA;
+        assert.match(headSha, /^[0-9a-f]{40}$/);
         const evidence = environment.PERFORMANCE_HOSTED_OUTPUT;
         fs.mkdirSync(evidence, { recursive: true });
-        const temporary = path.join(environment.RUNNER_TEMP, `handoff-${scenario}-${phase}`);
+        const temporary = path.join(environment.RUNNER_TEMP, `handoff-${phase}`);
         fs.mkdirSync(temporary, { recursive: true });
-        const markdown = `## Hosted transport fixture\n\nNative analysis: **${scenario}**.\n\n` +
-            (scenario === 'failure' ? 'Manual handoff only; no proposal push.\n' : 'Read-only fixture; no proposal changes.\n');
-        if (phase === 'consume') {
-            const native = '/tmp/gh-aw/native-performance';
-            fs.rmSync(native, { recursive: true, force: true });
-            fs.cpSync(directory, native, { recursive: true });
-            const availability = namedScalar(compiled, 'Record native analysis availability', 'run');
-            const env = { ...environment, NATIVE_RESULT: scenario, NATIVE_SCHEDULED: 'true', RUNNER_TEMP: temporary };
-            execFileSync('bash', ['-e', '-c', availability], { env, stdio: 'pipe' });
-            assert.equal(digest(fs.readFileSync(path.join(native, 'native-results.json'))), digest(bytes));
-            assert.equal(fs.existsSync(path.join(native, 'coverage-gap.txt')), false);
-            // Actual missing-download control: the same body must expose the gap.
-            fs.rmSync(path.join(native, 'native-results.json'));
-            execFileSync('bash', ['-e', '-c', availability], { env, stdio: 'pipe' });
-            assert.match(fs.readFileSync(path.join(native, 'coverage-gap.txt'), 'utf8'),
-                /unavailable.*not clean analyzer coverage/);
-            const gate = jobCondition('safe_outputs')({
-                agent: { result: 'success' }, detection: { result: 'success' },
-                native_analysis: { result: scenario },
-            }, () => false);
-            assert.equal(gate, scenario === 'success', 'failed native production must prohibit safe outputs');
-            proof.sourceReviewAllowed = jobCondition('agent')({
-                activation: { result: 'success', outputs: { daily_ai_credits_exceeded: 'false' } },
-                prepare: { result: 'success' }, native_analysis: { result: scenario },
-            }, () => false, () => true);
-            assert.equal(proof.sourceReviewAllowed, true, 'native failure must not suppress source review');
-            proof.safeOutputsAllowed = gate;
-            proof.missingDownloadVisible = true;
+        const markdown = `## Hosted transport fixture\n\nSource review for ${headSha}; no proposal changes.\n`;
+        if (phase === 'collect') {
+            const env = { ...environment, RUNNER_TEMP: temporary };
             fs.mkdirSync('/tmp/gh-aw/agent', { recursive: true });
             fs.writeFileSync('/tmp/gh-aw/agent/performance-summary.md', markdown);
             fs.copyFileSync(path.join(root, '.github/workflows/ghaw-pr-performance/scripts/performance-review.mjs'),
@@ -130,14 +109,19 @@ test('hosted Windows artifacts reach the real Linux consumer and report transpor
                 { env, stdio: 'pipe' });
             const summary = path.join(temporary, 'performance-summary');
             assert.equal(fs.readFileSync(path.join(summary, '.performance-summary.md'), 'utf8'), markdown);
-            fs.writeFileSync(path.join(summary, 'review-head.txt'), `${result.headSha}\n`);
+            fs.writeFileSync(path.join(summary, 'review-head.txt'), `${headSha}\n`);
             fs.cpSync(summary, path.join(evidence, 'summary'), { recursive: true });
-            fs.appendFileSync(environment.GITHUB_OUTPUT, `head_sha=${result.headSha}\n`);
         } else {
             // Run the real publisher and its real gh artifact download; only
             // GitHub write APIs terminate at local sinks (token is read-only).
+            const scenario = environment.PERFORMANCE_HOSTED_SCENARIO;
+            assert.ok(['success', 'failure'].includes(scenario));
+            const baseSha = 'b'.repeat(40);
+            const proof = { scenario, phase, workflowSha: headSha,
+                runId: environment.GITHUB_RUN_ID, runAttempt: environment.GITHUB_RUN_ATTEMPT,
+                fixtureBase: baseSha, fixtureHead: headSha, realGithubWrites: false, modelInference: false };
             const checks = [], comments = [], warnings = [];
-            let sinkHead = result.headSha;
+            let sinkHead = headSha;
             const github = { rest: {
                 checks: {
                     async create(value) { checks.push(value); return { data: { id: checks.length } }; },
@@ -146,7 +130,7 @@ test('hosted Windows artifacts reach the real Linux consumer and report transpor
                 issues: { listComments: 'comments',
                     async createComment(value) { comments.push(value); } },
                 pulls: { async get() { return { data: { state: 'open', head: { sha: sinkHead },
-                    base: { sha: result.baseSha, ref: 'main' } } }; } },
+                    base: { sha: baseSha, ref: 'main' } } }; } },
             }, async paginate() { return []; } };
             const core = { warning(value) { warnings.push(value); },
                 summary: { addRaw() { return this; }, async write() {} } };
@@ -154,9 +138,9 @@ test('hosted Windows artifacts reach the real Linux consumer and report transpor
             const env = { ...environment, RUNNER_TEMP: temporary, GITHUB_WORKSPACE: root,
                 PR_NUMBER: '1367', WORKER_RUN_ID: environment.GITHUB_RUN_ID,
                 RUN_OUTCOME: scenario, WORKER_CONCLUSION: scenario,
-                REVIEW_MODE: 'full', REVIEW_BASE_SHA: result.baseSha,
-                EXPECTED_BASE_SHA: result.baseSha, EXPECTED_BASE_REF: 'main',
-                REVIEWED_HEAD_SHA: result.headSha, COMPARISON_BASE_SHA: result.baseSha,
+                REVIEW_MODE: 'full', REVIEW_BASE_SHA: baseSha,
+                EXPECTED_BASE_SHA: baseSha, EXPECTED_BASE_REF: 'main',
+                REVIEWED_HEAD_SHA: headSha, COMPARISON_BASE_SHA: baseSha,
                 CONTROLLER_RUN_URL: `${environment.GITHUB_SERVER_URL}/${environment.GITHUB_REPOSITORY}/actions/runs/${environment.GITHUB_RUN_ID}`,
                 WORKER_RUN_URL: `${environment.GITHUB_SERVER_URL}/${environment.GITHUB_REPOSITORY}/actions/runs/${environment.GITHUB_RUN_ID}` };
             const publish = new (Object.getPrototypeOf(async () => {}).constructor)(
@@ -167,7 +151,7 @@ test('hosted Windows artifacts reach the real Linux consumer and report transpor
             assert.equal(checks.length, 1);
             assert.equal(checks[0].conclusion, scenario);
             assert.equal(comments.length, 1);
-            assert.match(comments[0].body, new RegExp(`<!-- comparison-base: ${result.baseSha} -->`));
+            assert.match(comments[0].body, new RegExp(`<!-- comparison-base: ${baseSha} -->`));
             assert.equal(comments[0].body.includes(markdown), scenario === 'success');
             assert.match(checks[0].output.summary, scenario === 'success'
                 ? /Summary delivery: \*\*completed\*\*/ : /Review incomplete .*retry/);
@@ -190,6 +174,6 @@ test('hosted Windows artifacts reach the real Linux consumer and report transpor
                 assert.ok(warnings.some(message => message.startsWith('Review summary missing or unreadable:')));
                 proof.missingArtifactRejected = true;
             }
+            fs.writeFileSync(path.join(evidence, `${phase}-proof.json`), `${JSON.stringify(proof, null, 2)}\n`);
         }
-        fs.writeFileSync(path.join(evidence, `${phase}-proof.json`), `${JSON.stringify(proof, null, 2)}\n`);
     });
