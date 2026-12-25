@@ -175,11 +175,14 @@ function Assert-RequiredPath {
         throw [System.ArgumentException]::new("$ParameterName is required.")
     }
 
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+    # The checker accepts native file paths, not PowerShell provider paths.
+    # Use the same path resolution for validation and for reading the bytes.
+    $fullPath = [System.IO.Path]::GetFullPath($Path)
+    if (-not [System.IO.File]::Exists($fullPath)) {
         throw [System.ArgumentException]::new("$ParameterName '$Path' was not found.")
     }
 
-    return [System.IO.Path]::GetFullPath($Path)
+    return $fullPath
 }
 
 function Assert-RequiredValue {

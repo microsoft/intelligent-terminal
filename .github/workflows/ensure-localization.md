@@ -266,6 +266,7 @@ pre-agent-steps:
       path: .localization-ci-${{ github.run_id }}-${{ github.run_attempt }}
       sparse-checkout: |
         .github/skills/pr-security/scripts
+        .github/workflows/ensure-localization/scripts
         .github/workflows/shared
       persist-credentials: false
   - name: Revalidate the CI attempt before allowing inference
@@ -273,7 +274,7 @@ pre-agent-steps:
     with:
       script: |
         const { pathToFileURL } = require('node:url');
-        const { rmSync } = require('node:fs');
+        const { copyFileSync, constants, mkdirSync, rmSync } = require('node:fs');
         const policy = `${process.env.GITHUB_WORKSPACE}/.localization-ci-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`;
         const { admitSourceReview } = await import(pathToFileURL(`${policy}/.github/workflows/shared/pr-review-admission.mjs`));
         const input = context.payload.inputs;
@@ -291,6 +292,9 @@ pre-agent-steps:
             aw.head_sha !== pull.head.sha || aw.base_sha !== pull.base.sha ||
             aw.comparison_base_sha !== input.comparison_base_sha)
           throw Error('Localization dispatch context differs from the admitted PR.');
+        mkdirSync('/tmp/gh-aw', { recursive: true });
+        copyFileSync(`${policy}/.github/workflows/ensure-localization/scripts/Initialize-LocalizationPowerShell.ps1`,
+          '/tmp/gh-aw/Initialize-LocalizationPowerShell.ps1', constants.COPYFILE_EXCL);
         rmSync(policy, { recursive: true, force: true });
   - name: Fetch prior localization review as evidence
     if: github.event.inputs.review_mode == 'delta'
@@ -412,18 +416,25 @@ Same-repo localization repair for PR #${{ github.event.inputs.pr_number }} in
 
 Imported runtime role: `localization-expert`.
 
-The shell tool runs Bash, not PowerShell. Use `pwsh -NoProfile -NonInteractive
--File .github/skills/ensure-localization/scripts/localization_checks.ps1`
-with the shared skill's CLI arguments for individual checks. For batching, use
-`pwsh -NoProfile -NonInteractive -Command '<PowerShell code>'`, with single
-quotes around the entire command so Bash does not expand PowerShell variables.
+The shell tool runs Bash, not PowerShell. In every checker process, including
+the independent review, begin with
+`pwsh -NoProfile -NonInteractive -Command '$ErrorActionPreference = "Stop"; . /tmp/gh-aw/Initialize-LocalizationPowerShell.ps1; <PowerShell code>'`.
+The trusted initializer restores the process working directory and standard
+modules when the Linux sandbox misroots PowerShell's filesystem drive. Keep the
+command single-quoted so Bash does not expand PowerShell variables. Use
+`& ./.github/skills/ensure-localization/scripts/localization_checks.ps1` with
+the shared skill's CLI arguments and finish with `exit $LASTEXITCODE` for one
+check, or dot-source the same checker for batches. In PowerShell filesystem
+cmdlets, use relative paths for repository
+files and `FileSystem::`-qualified paths for absolute filesystem navigation;
+pass ordinary filesystem paths (without a provider prefix) to the checker.
 Use the native file edit tool for batch content and the summary, not shell
 heredocs or unapproved Python substitutes.
 
 Before discovery, execute this preflight through the shell tool:
 
 ```bash
-pwsh -NoProfile -NonInteractive -Command '$ErrorActionPreference = "Stop"; "PSHOME=$PSHOME; filesystem-root=$($ExecutionContext.SessionState.Drive.GetAll().Where({$_.Name -eq "/"}).Root); cwd=$PWD"; Get-ChildItem -LiteralPath .github/skills/ensure-localization/scripts/localization_checks.ps1 -ErrorAction Stop | Out-Null; . ./.github/skills/ensure-localization/scripts/localization_checks.ps1; $probe = Test-ResourceSyntax -File tools/wta/locales/en-US.yml; $probe | ConvertTo-Json -Depth 10 -Compress; if ($probe.status -cne "PASS") { throw "Shared checker preflight failed." }'
+pwsh -NoProfile -NonInteractive -Command '$ErrorActionPreference = "Stop"; . /tmp/gh-aw/Initialize-LocalizationPowerShell.ps1; Get-ChildItem -LiteralPath .github/skills/ensure-localization/scripts/localization_checks.ps1 | Out-Null; . ./.github/skills/ensure-localization/scripts/localization_checks.ps1; $probe = Test-ResourceSyntax -File tools/wta/locales/en-US.yml; $probe | ConvertTo-Json -Depth 10 -Compress; if ($probe.status -cne "PASS") { throw "Shared checker preflight failed." }'
 ```
 
 This fixed-file smoke check proves checker execution only; it does not select
@@ -533,7 +544,8 @@ acknowledgement. No extra output, extra commit, or source-authority edit.
 
 Caller contract for this reviewer: pass the AI review base, original PR
 comparison base, immutable head, the exact repaired or reviewed resource paths,
-the current repair summary, and the prior evidence path for delta mode.
+the current repair summary, and the prior evidence path for delta mode. Pass
+the same PowerShell initializer command prefix for any checker calls.
 Require the reviewer to inspect the exact
 `git diff --no-ext-diff --unified=3 <review-base> <immutable-head> -- <resource paths>`
 content independently, treat only English source-authority additions, updates,
