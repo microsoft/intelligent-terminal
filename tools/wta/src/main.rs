@@ -223,7 +223,8 @@ async fn main() -> Result<()> {
         Some(command) => cli::run(command, json_mode).await,
         None => {
             if let Some(pipe_name) = cli.master.clone() {
-                master::run_master_mode(master_config(cli), pipe_name).await
+                let detached_hooks = cli.detached_hook_lifecycle;
+                master::run_master_mode(master_config(cli), pipe_name, detached_hooks).await
             } else if let Some(pipe_name) = cli.connect_master.clone() {
                 helper::run_helper_mode(helper_config(cli), pipe_name).await
             } else {

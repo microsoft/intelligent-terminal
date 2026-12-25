@@ -2721,6 +2721,10 @@ namespace winrt::TerminalApp::implementation
             {
                 co_return;
             }
+            if (AppLogic::DispatchSessionsEnabledHookLifecycle(settingsPath.c_str()))
+            {
+                co_return;
+            }
         }
 
         namespace Wta = ::Microsoft::Terminal::WtaProcess;
@@ -4273,19 +4277,7 @@ namespace winrt::TerminalApp::implementation
         // policy-filtered list the picker/auto-detect use.
         {
             namespace Reg = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
-            std::wstring allowedIds;
-            for (const auto& agent : Reg::FilteredAcpAgents())
-            {
-                if (agent.id.empty())
-                {
-                    continue;
-                }
-                if (!allowedIds.empty())
-                {
-                    allowedIds.push_back(L',');
-                }
-                allowedIds.append(agent.id);
-            }
+            const auto allowedIds = Reg::AllowedAcpAgentIds();
             // Always communicate the policy — even when it filters to nothing.
             // FilteredAcpAgents() is empty ONLY when an AllowedAgents GPO policy
             // is active and blocks every built-in ACP agent (with no policy the
@@ -4599,19 +4591,7 @@ namespace winrt::TerminalApp::implementation
         }
         {
             namespace Reg = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
-            std::wstring allowedIds;
-            for (const auto& agent : Reg::FilteredAcpAgents())
-            {
-                if (agent.id.empty())
-                {
-                    continue;
-                }
-                if (!allowedIds.empty())
-                {
-                    allowedIds.push_back(L',');
-                }
-                allowedIds.append(agent.id);
-            }
+            const auto allowedIds = Reg::AllowedAcpAgentIds();
             if (allowedIds.empty())
             {
                 helperCmd.append(L" --allowed-agent-ids=");

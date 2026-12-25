@@ -15,6 +15,7 @@
 
 #include <inc/cppwinrt_utils.h>
 #include <ThrottledFunc.h>
+#include <string_view>
 
 #ifdef UNIT_TESTING
 // fwdecl unittest classes
@@ -41,6 +42,8 @@ namespace winrt::TerminalApp::implementation
         void ReloadSettingsThrottled();
         void NotifyRootInitialized();
         void ShutdownBackgroundServices() noexcept;
+        void DispatchHookLifecycle(bool startup) noexcept;
+        static bool DispatchSessionsEnabledHookLifecycle(std::wstring_view settingsPath) noexcept;
 
         bool HasSettingsStartupActions() const noexcept;
 

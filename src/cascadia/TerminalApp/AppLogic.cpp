@@ -166,7 +166,61 @@ namespace winrt::TerminalApp::implementation
 
     void AppLogic::ShutdownBackgroundServices() noexcept
     {
+        DispatchHookLifecycle(false);
         SharedWta::Instance().Shutdown();
+    }
+
+    static std::wstring _HookLifecycleWorkerPath()
+    {
+        if (!IsPackaged())
+        {
+            return {};
+        }
+        // Match WTA's supported package families. A worktree/TestHost must
+        // neither service the user's hooks nor suppress master-side setup.
+        const auto family = Package::Current().Id().FamilyName();
+        if (_wcsicmp(family.c_str(), L"Microsoft.IntelligentTerminal_8wekyb3d8bbwe") != 0 &&
+            _wcsicmp(family.c_str(), L"IntelligentTerminal_rd9vj3e6a2mbr") != 0)
+        {
+            return {};
+        }
+
+        // Never fall back to a dev build or PATH for profile maintenance.
+        const auto module = std::filesystem::path{ wil::GetModuleFileNameW<std::wstring>(nullptr) };
+        return (module.parent_path() / L"wta.exe").native();
+    }
+
+    void AppLogic::DispatchHookLifecycle(const bool startup) noexcept
+    try
+    {
+        if (const auto wtaPath = _HookLifecycleWorkerPath(); !wtaPath.empty())
+        {
+            const auto settingsPath = startup ? CascadiaSettings::SettingsPath() : winrt::hstring{};
+            SharedWta::Instance().HookLifecycle.Dispatch(startup,
+                                                        wtaPath,
+                                                        ::Microsoft::Terminal::Settings::Model::AgentRegistry::AllowedAcpAgentIds(),
+                                                        _settings.GlobalSettings().EffectiveAgentSessionManagementEnabled(),
+                                                        settingsPath.c_str());
+        }
+    }
+    CATCH_LOG()
+
+    bool AppLogic::DispatchSessionsEnabledHookLifecycle(const std::wstring_view settingsPath) noexcept
+    try
+    {
+        const auto wtaPath = _HookLifecycleWorkerPath();
+        if (wtaPath.empty())
+        {
+            return false;
+        }
+        SharedWta::Instance().HookLifecycle.DispatchSessionsEnabled(
+            wtaPath, ::Microsoft::Terminal::Settings::Model::AgentRegistry::AllowedAcpAgentIds(), settingsPath);
+        return true;
+    }
+    catch (...)
+    {
+        LOG_CAUGHT_EXCEPTION();
+        return true; // Do not bypass the lifecycle policy on failure.
     }
 
     void AppLogic::_UpdateWtaServicePolicy()

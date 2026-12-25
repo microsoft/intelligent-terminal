@@ -177,7 +177,44 @@ pub(crate) async fn run(command: Command, json_mode: bool) -> Result<()> {
             }
         },
         Command::Hooks { action } => match action {
-            HooksAction::Install { cli, force } => hooks::run_install(cli, force, json_mode),
+            HooksAction::Lifecycle {
+                action,
+                owner_pid,
+                owner_start,
+                allowed_agent_ids,
+                no_session_management,
+                settings_path,
+                startup_settings_path,
+            } => {
+                let _ = tokio::task::spawn_blocking(move || {
+                    crate::agent_hooks_installer::marketplace_lifecycle::run(
+                        action,
+                        owner_pid,
+                        owner_start,
+                        &allowed_agent_ids,
+                        no_session_management,
+                        settings_path.as_deref(),
+                        startup_settings_path.as_deref(),
+                    );
+                })
+                .await;
+                Ok(())
+            }
+            HooksAction::RefreshMarketplaces => {
+                let _ = tokio::task::spawn_blocking(|| {
+                    use crate::agent_hooks_installer::{refresh_marketplaces_in_scope, CliScope};
+                    refresh_marketplaces_in_scope(CliScope::All);
+                })
+                .await;
+                Ok(())
+            }
+            HooksAction::Install { cli, force } => {
+                let _ = tokio::task::spawn_blocking(move || {
+                    crate::agent_hooks_installer::refresh_marketplaces_in_scope(cli.into_scope());
+                })
+                .await;
+                hooks::run_install(cli, force, json_mode)
+            }
             HooksAction::RestoreSessions {
                 allow_claude,
                 allow_copilot,

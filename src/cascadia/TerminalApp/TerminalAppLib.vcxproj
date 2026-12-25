@@ -126,6 +126,7 @@
     </ClInclude>
     <ClInclude Include="BasePaletteItem.h" />
     <ClInclude Include="SharedWta.h" />
+    <ClInclude Include="WtaHookLifecycle.h" />
     <ClInclude Include="AgentPaneLog.h" />
     <ClInclude Include="ProgramStatusPresentation.h" />
     <ClInclude Include="ProgressPresentation.h" />

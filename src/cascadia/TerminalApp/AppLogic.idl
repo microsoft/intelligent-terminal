@@ -35,5 +35,6 @@ namespace TerminalApp
         event Windows.Foundation.TypedEventHandler<Object, SettingsLoadEventArgs> SettingsChanged;
 
         void ShutdownBackgroundServices();
+        void DispatchHookLifecycle(Boolean startup);
     }
 }

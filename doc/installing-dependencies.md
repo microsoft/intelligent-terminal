@@ -451,7 +451,7 @@ parallel conversations on the same tab — is powered by a small bundle of
 extension. The first-run experience installs these hooks for you the
 first time you save the FRE with **Session management** enabled. FRE installs
 only the selected agent's hooks. After FRE, Intelligent Terminal automatically
-reconciles hooks at `wta-master` startup, when Session management changes from
+reconciles hooks at startup, when Session management changes from
 off to on, and when you select a different built-in agent.
 
 You only need to follow this section if:
@@ -585,6 +585,37 @@ If Session management is off, turn it on to retry automatic reconciliation.
 > **Settings → AI Agents** is locked off and neither FRE nor automatic
 > reconciliation will run the hooks installer. Contact your IT administrator
 > if you believe this is in error.
+
+#### Closing or removing Intelligent Terminal
+
+The official and normal Dev packages start a silent background command at
+startup and on normal exit. When the last Terminal process exits with
+**Session management** enabled, the command tries to remove its enabled
+Copilot, Claude and Codex hooks and their `wt-local` marketplaces. If several Terminal
+processes are closing at once, the background command can retry within its
+existing time limit. It skips disabled plugins, unknown sources and
+marketplaces used by other plugins. Terminal records removals separately for
+each agent and profile so the next startup using that profile can restore them
+without changing your other agent settings. Neither startup nor exit waits for
+the command. Startup rechecks saved settings before restoring removed hooks or
+installing new ones. With **Session management** off, startup can still update
+the source path of an existing Terminal-owned marketplace without restoring
+or enabling hooks.
+
+Before uninstalling, close Terminal normally. Windows can prevent cleanup
+from starting or finishing if you remove a running package. A crash or forced
+exit can also leave registrations behind. To check, run `wta hooks status`
+from another shell while the package is still installed. If this is your last
+Terminal build and the remaining registrations belong to it, you can run
+`wta hooks uninstall` before removing the package.
+
+Do not run the all-provider uninstall command if another Intelligent Terminal
+build remains or if the status includes custom registrations. Windows Settings
+removes the app package, but does not run WTA's provider cleanup or guarantee
+removal of registrations in agent profiles. If an official build remains after
+you remove normal Dev, its next startup can recover a leftover catalog only
+when it can verify Dev owned the source. It does not re-enable disabled hooks
+or take over unknown sources.
 
 ---
 
