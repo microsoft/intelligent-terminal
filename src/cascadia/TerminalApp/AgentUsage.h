@@ -67,4 +67,9 @@ namespace TerminalApp::AgentUsage
         bool showUsageAndCost = true,
         std::wstring_view contextWindowLabel = L"Context Window",
         std::wstring_view languageTag = {});
+    std::wstring BuildDetailsText(
+        const std::vector<Item>& items,
+        std::wstring_view tokensUnit,
+        bool showUsageAndCost,
+        std::wstring_view languageTag = {});
 }

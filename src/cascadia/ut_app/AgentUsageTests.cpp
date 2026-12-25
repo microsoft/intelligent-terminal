@@ -47,6 +47,8 @@ namespace TerminalAppUnitTests
         TEST_METHOD(UpdateCacheDropsInvalidContext);
         TEST_METHOD(TryUpdateCacheContainsMalformedUsage);
         TEST_METHOD(BuildPrimaryDisplayTextsFormatsContextPercentageAndCost);
+        TEST_METHOD(BuildDetailsTextPreservesExactMetrics);
+        TEST_METHOD(BuildDetailsTextRespectsUsagePreference);
         TEST_METHOD(BuildPrimaryDisplayTextsIgnoresInputOutput);
         TEST_METHOD(BuildPrimaryDisplayTextsCapsMainBarItems);
         TEST_METHOD(BuildPrimaryDisplayShowsCostWithoutTokens);
@@ -236,6 +238,32 @@ namespace TerminalAppUnitTests
         VERIFY_ARE_EQUAL(static_cast<size_t>(2), texts.size());
         VERIFY_ARE_EQUAL(std::wstring{ L"Context Window: 13%" }, texts[0]);
         VERIFY_ARE_EQUAL(std::wstring{ L"<0.01 USD" }, texts[1]);
+    }
+
+    void AgentUsageTests::BuildDetailsTextPreservesExactMetrics()
+    {
+        Json::Value usage{ Json::objectValue };
+        usage["items"] = Json::Value{ Json::arrayValue };
+        usage["items"].append(makeUsageItem("acp.context.window", "1024", "token", "context", "8192"));
+        usage["items"].append(makeUsageItem("acp.billing.cost", "0.004", "USD", "billing"));
+
+        const auto items = TerminalApp::AgentUsage::Parse(usage);
+        const auto details = TerminalApp::AgentUsage::BuildDetailsText(items, L"tokens", true);
+
+        VERIFY_ARE_EQUAL(std::wstring{ L"Context Window:\n1024 / 8192 tokens (13%)\n\n0.004 USD" }, details);
+    }
+
+    void AgentUsageTests::BuildDetailsTextRespectsUsagePreference()
+    {
+        Json::Value usage{ Json::objectValue };
+        usage["items"] = Json::Value{ Json::arrayValue };
+        usage["items"].append(makeUsageItem("acp.context.window", "1024", "token", "context", "8192"));
+        usage["items"].append(makeUsageItem("acp.billing.cost", "0.004", "USD", "billing"));
+
+        const auto items = TerminalApp::AgentUsage::Parse(usage);
+        const auto details = TerminalApp::AgentUsage::BuildDetailsText(items, L"tokens", false);
+
+        VERIFY_IS_TRUE(details.empty());
     }
 
     void AgentUsageTests::BuildPrimaryDisplayTextsCapsMainBarItems()
