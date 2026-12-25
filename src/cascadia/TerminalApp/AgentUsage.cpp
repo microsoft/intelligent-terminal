@@ -295,20 +295,28 @@ namespace
                 text += L": ";
                 text += percentageText;
 
-                std::wstring fullText{ contextWindowLabel };
-                fullText += L":\n";
-                fullText += til::u8u16(item->valueDisplayText.value_or(item->valueDecimalText));
-                fullText += L" / ";
-                fullText += til::u8u16(item->limitDisplayText.value_or(*item->limitDecimalText));
-                fullText += L" ";
-                fullText += tokensUnit;
-                fullText += L" (";
-                fullText += percentageText;
-                fullText += L")";
+                const auto formatCounts = [&](const std::string_view usedText, const std::string_view limitText) {
+                    std::wstring counts{ contextWindowLabel };
+                    counts += L":\n";
+                    counts += til::u8u16(usedText);
+                    counts += L" / ";
+                    counts += til::u8u16(limitText);
+                    counts += L" ";
+                    counts += tokensUnit;
+                    counts += L" (";
+                    counts += percentageText;
+                    counts += L")";
+                    return counts;
+                };
+                const auto& usedText = item->valueDisplayText ? *item->valueDisplayText : item->valueDecimalText;
+                const auto& limitText = item->limitDisplayText ? *item->limitDisplayText : *item->limitDecimalText;
 
                 displayItems.emplace_back(PrimaryDisplayItem{
                     .text = std::move(text),
-                    .fullText = std::move(fullText),
+                    .fullText = formatCounts(usedText, limitText),
+                    .exactText = usedText == item->valueDecimalText && limitText == *item->limitDecimalText ?
+                                     std::wstring{} :
+                                     formatCounts(item->valueDecimalText, *item->limitDecimalText),
                 });
             }
             else
@@ -528,7 +536,9 @@ namespace TerminalApp::AgentUsage
             {
                 details += L"\n\n";
             }
-            details += item.fullText.empty() ? item.text : item.fullText;
+            details += !item.exactText.empty() ? item.exactText :
+                       !item.fullText.empty() ? item.fullText :
+                                               item.text;
         }
         return details;
     }

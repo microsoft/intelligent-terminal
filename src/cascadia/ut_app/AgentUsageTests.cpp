@@ -51,6 +51,7 @@ namespace TerminalAppUnitTests
         TEST_METHOD(BuildDetailsTextRespectsUsagePreference);
         TEST_METHOD(BuildDetailsTextShowsCostOnlySession);
         TEST_METHOD(BuildDetailsTextPreservesProviderUnit);
+        TEST_METHOD(BuildDetailsTextPreservesContextOnlyCounts);
         TEST_METHOD(BuildPrimaryDisplayTextsIgnoresInputOutput);
         TEST_METHOD(BuildPrimaryDisplayTextsCapsMainBarItems);
         TEST_METHOD(BuildPrimaryDisplayShowsCostWithoutTokens);
@@ -292,6 +293,20 @@ namespace TerminalAppUnitTests
         VERIFY_ARE_EQUAL(std::wstring{ L"1.25 cr\u00e9dits" }, TerminalApp::AgentUsage::BuildDetailsText(display));
     }
 
+    void AgentUsageTests::BuildDetailsTextPreservesContextOnlyCounts()
+    {
+        Json::Value usage{ Json::objectValue };
+        auto context = makeUsageItem("acp.context.window", "1024", "token", "context", "8192");
+        context["limit_display_text"] = "8k";
+        usage["items"].append(context);
+
+        const auto display = TerminalApp::AgentUsage::BuildPrimaryDisplay(
+            TerminalApp::AgentUsage::Parse(usage), L"jetons", true, L"Utilisation du contexte");
+
+        VERIFY_ARE_EQUAL(std::wstring{ L"Utilisation du contexte:\n1024 / 8192 jetons (13%)" },
+                         TerminalApp::AgentUsage::BuildDetailsText(display));
+    }
+
     void AgentUsageTests::BuildPrimaryDisplayTextsCapsMainBarItems()
     {
         VERIFY_ARE_EQUAL(static_cast<size_t>(2), TerminalApp::AgentUsage::MaxPrimaryItems);
@@ -498,6 +513,8 @@ namespace TerminalAppUnitTests
         VERIFY_ARE_EQUAL(std::wstring{ L"Context Window:\n30k / 264k tokens (11%)" }, display.items[0].fullText);
         VERIFY_ARE_EQUAL(std::wstring{ L"7.55 AIC" }, display.items[1].text);
         VERIFY_ARE_EQUAL(std::wstring{ L"7.5539 AIC" }, display.items[1].fullText);
+        VERIFY_ARE_EQUAL(std::wstring{ L"Context Window:\n30000 / 264000 tokens (11%)\n\n7.5539 AIC" },
+                         TerminalApp::AgentUsage::BuildDetailsText(display));
     }
 
     void AgentUsageTests::BuildPrimaryDisplayUsesFirstBillingItem()
@@ -525,6 +542,7 @@ namespace TerminalAppUnitTests
 
         const auto display = TerminalApp::AgentUsage::BuildPrimaryDisplay(items, L"tokens");
 
+        VERIFY_ARE_EQUAL(std::wstring{ L"1.235 USD" }, TerminalApp::AgentUsage::BuildDetailsText(display));
         VERIFY_ARE_EQUAL(static_cast<size_t>(1), display.items.size());
         VERIFY_ARE_EQUAL(std::wstring{ L"1.24 USD" }, display.items[0].text);
     }
