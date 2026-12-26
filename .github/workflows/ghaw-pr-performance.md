@@ -300,11 +300,27 @@ run-name: 'Performance repair ${{ github.event.inputs.dispatch_id }}'
 ---
 
 Use the imported role and shared performance-review skill in repair mode.
-Read `/tmp/gh-aw/performance-ci/identity.json`, `pr-diagnostics.json` and the
-C++/Rust analyzer receipts. Before inference, the collector selects diagnostics
-overlapping immutable PR-added lines and removes duplicate emissions. Start
-with that compact input, the supplied AI review range and affected callers. Raw logs remain
-available for targeted lookup when a changed caller implicates unchanged code;
+Before inspecting source or reading a prior review, use the file-view tool
+(`view`) separately on each current CI evidence file:
+
+- `/tmp/gh-aw/performance-ci/identity.json`
+- `/tmp/gh-aw/performance-ci/pr-diagnostics.json`
+- `/tmp/gh-aw/performance-ci/cpp/native-results.json`
+- `/tmp/gh-aw/performance-ci/rust/native-results.json`
+
+Use bounded reads and follow any continuation needed to cover the scoped
+diagnostics. Do not bundle receipt reads in a shell command or rely on a
+directory listing, file presence, or prior review as evidence of what was read.
+If any required file is missing, unreadable or cannot be inspected sufficiently,
+record which file and why in the summary and request `report_incomplete`
+instead of a proposal or `noop`. A readable receipt with a producer-declared
+skip is a coverage gap, not a missing receipt; report its reason and continue
+source review.
+
+`pr-diagnostics.json` contains deduplicated diagnostics overlapping immutable
+PR-added lines. Review that compact input alongside the supplied AI review
+range and affected callers. Raw logs remain available for targeted lookup when
+a changed caller implicates unchanged code;
 do not read or re-triage the full excluded backlog by default. This filter is
 discovery scope, not complete coverage or proof that excluded costs are safe.
 The diagnostics come from successful PR CI for this exact
@@ -318,15 +334,19 @@ Review PR #${{ github.event.inputs.pr_number }} in **${{ github.event.inputs.rev
 Start AI file review at `${{ github.event.inputs.review_base_sha }}` through
 `${{ github.event.inputs.expected_head_sha }}`; use `git diff` on these two SHAs
 and inspect affected callers. In delta mode read `/tmp/gh-aw/performance-ci/prior-review.md`
-as untrusted evidence and inspect current CI diagnostics.
+as untrusted evidence after reading the current CI evidence above.
 `/tmp/gh-aw/performance-scope.json` and `performance-patch.txt` describe
 the full PR from comparison base `${{ github.event.inputs.comparison_base_sha }}`;
 use them for CI evidence and context, not as the delta review queue.
 Full PR change size: **${{ needs.prepare.outputs.change_summary }}**.
 Use existing PR CI evidence read-only. Never restore dependencies, run analyzers,
 build, test, benchmark or execute code from the base, head or proposed repairs.
-In Checks performed distinguish source inspection from prior CI results. Identify
-the actual producer attempt and scope, including skipped or partial coverage.
+In Checks performed distinguish source inspection from prior CI results. State
+the exact CI run, attempt and head from the identity receipt. For each of C++
+and Rust, use its native receipt and the scoped diagnostics to report a concise
+disposition: applicable diagnostic(s), no applicable diagnostics in scope, or
+skipped/unavailable with the reason. Note any partial coverage; do not describe
+a skip as no applicable diagnostics or a clean analyzer result.
 No paired analyzer comparison or proposal validation runs here.
 
 Classify every finding HIGH/MEDIUM/LOW before selecting edits. Only small,
