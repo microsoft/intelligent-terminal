@@ -10,13 +10,28 @@ const identity = {
 };
 const binding = {
   type: "object",
-  properties: identity,
-  required: Object.keys(identity),
+  properties: { ...identity, serverEpoch: text },
+  required: [...Object.keys(identity), "serverEpoch"],
   additionalProperties: false,
 };
+const recovery = {
+  serverEpoch: text,
+  recoverySupported: { type: "boolean" },
+};
+const errors = Object.fromEntries([
+  "wt.binding_lost",
+  "wt.binding_not_current",
+  "wt.hook_unavailable",
+  "wt.session_lookup_unavailable",
+  "wt.invalid_root",
+  "wt.recovery_unsupported",
+].map((name) => [name, {
+  type: "object", properties: recovery, required: Object.keys(recovery), additionalProperties: false,
+}]));
 const snapshot = {
   type: "object",
   properties: {
+    ...recovery,
     revision: { type: "integer", minimum: 0 },
     status: { type: "string", enum: ["unknown", "idle", "working", "attention", "error", "deleted"] },
     cwd: { type: "string" },
@@ -24,25 +39,43 @@ const snapshot = {
     error: { type: "string" },
     notification: { type: "string" },
   },
-  required: ["revision", "status", "cwd", "title", "error", "notification"],
+  required: [...Object.keys(recovery), "revision", "status", "cwd", "title", "error", "notification"],
   additionalProperties: false,
 };
 
 export const bindingRpc = {
   id: "wt-agent-hooks",
   methods: {
+    hello: {
+      input: { type: "object", properties: {}, additionalProperties: false },
+      output: {
+        type: "object", properties: recovery, required: Object.keys(recovery), additionalProperties: false,
+      },
+    },
     bind: {
       input: {
         ...binding,
         properties: {
           ...identity,
+          serverEpoch: text,
+          expectedEpoch: text,
+          mode: { type: "string", enum: ["claim", "recover", "retry"] },
           cwd: text,
           title: { type: "string" },
           running: { type: "boolean" },
         },
-        required: [...binding.required, "cwd", "title", "running"],
+        required: [...Object.keys(identity), "cwd", "title", "running"],
       },
       output: snapshot,
+    },
+    cancel: {
+      input: { ...binding, required: Object.keys(identity) },
+      output: {
+        type: "object",
+        properties: { canceled: { type: "boolean" } },
+        required: ["canceled"],
+        additionalProperties: false,
+      },
     },
     unbind: {
       input: binding,
@@ -64,8 +97,8 @@ export const bindingRpc = {
     forget: {
       input: {
         type: "object",
-        properties: { clientID: text },
-        required: ["clientID"],
+        properties: { clientID: text, serverEpoch: text, generation: identity.generation },
+        required: ["clientID", "serverEpoch", "generation"],
         additionalProperties: false,
       },
       output: {
@@ -81,6 +114,7 @@ export const bindingRpc = {
         type: "object",
         properties: {
           ...identity,
+          serverEpoch: text,
           revision: { type: "integer", minimum: 0 },
           topic: {
             type: "string",
@@ -104,3 +138,5 @@ export const bindingRpc = {
     },
   },
 };
+
+for (const method of Object.values(bindingRpc.methods)) method.errors = errors;

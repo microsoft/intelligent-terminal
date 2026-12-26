@@ -316,7 +316,10 @@ Requests are scoped to the session's location. Server callbacks publish
 RPC signals with revision numbers only to the owning clients. Each TUI invokes its own
 `WTCLI_PATH` bridge with its pane environment; the shared server's `WT_SESSION`
 is never used. Viewing the same session in another pane explicitly transfers
-ownership. An evicted client cannot reclaim it merely by polling.
+ownership when the client locally changes its displayed root. Shared
+`session.viewed` notifications are not local navigation and cannot reclaim an
+evicted binding. To reclaim the same root in an already-evicted TUI, navigate
+away and back. An evicted client cannot reclaim it merely by polling.
 
 The client reconciles snapshots every 30 seconds and on reconnect, preserving
 busy, idle, attention, error, cwd, title and deletion changes even when a signal
@@ -328,6 +331,31 @@ server session or cancelling execution. Detached observers still report real
 deletions, including after server restart. Server unload does not pretend that
 every client exited, and generations fence stale bind/unbind responses.
 Neither RPC nor bridge failure interrupts normal chat or ACP history discovery.
+
+Snapshots also identify the server instance. After a server-only plugin reload,
+a declared lost-binding response allows the next heartbeat to conditionally
+recover a vacant pane binding without restarting the TUI. Recovery reads current
+root-session execution timestamps/outcome, pending permissions and native forms
+rather than trusting the TUI's previous running flag. Reconnects do not transfer ownership;
+explicitly viewing a session still can. Same-instance detach/eviction and
+ordinary RPC/transport errors never authorize passive takeover. With completely
+lost server state, the first eligible recovering client wins; historical
+ownership is not persisted.
+
+Initial binding retries are fenced to a server epoch negotiated before the first
+request, even without the recovery APIs. Canceling an ambiguous request uses a
+cleanup-only RPC that cannot acquire a vacant slot. Detached observers renew their
+generations after replacement without claiming pane ownership. Transient event
+reconciliation failures receive coalesced, bounded retries before the next
+heartbeat; replies still reconcile all pending inputs before clearing Attention.
+
+Automatic replacement recovery is capability-based, not version-gated. It requires
+`ctx.session.get`, `ctx.permission.list`, and `ctx.session.form.list`, with valid
+current session state and pending-input arrays. Runtimes missing these APIs retain
+ordinary binding with a compatibility diagnostic. Failed or invalid state reads
+are reported and retried without committing a recovered binding or trusting stale
+hints. Update the server and TUI files together; reopen existing TUIs after
+upgrading the hook bundle.
 
 The sidecar is invisible and uses OpenCode's automatic `./tui` loading; no
 `cli.json` or user configuration is rewritten. It covers the full interactive
@@ -351,8 +379,10 @@ controlled SDK inputs do not substitute for validation of a real V2 loader.
 OpenCode's `question` tool is recognized as a user-input tool by both the native
 hook bridge and WTA. Its `agent.tool.starting` event and the `agent.notification`
 from `question.asked` both leave the session in Attention (Waiting for input),
-regardless of their arrival order. `question.replied` maps to
-`agent.prompt.submit`, returning the session to Working (Active).
+regardless of their arrival order. V1 and older V2 runtimes map
+`question.replied` to `agent.prompt.submit`. With authoritative V2
+reconciliation, replies clear Attention only when no permission or native form
+remains; execution timestamps then determine Working versus Idle/Error.
 
 References:
 - Claude: <https://docs.claude.com/en/docs/claude-code/hooks>

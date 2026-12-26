@@ -67,12 +67,16 @@ Describe 'Feature: packaged OpenCode hook lifecycle' -Tag 'Feature', 'OpenCodeHo
             }
         }
 
-        function Read-HookSessions {
+        function Read-HookSnapshot {
             $result = Invoke-Wta -App $script:app -Arguments @(
                 'sessions', 'list', '--master', $script:pipe, '--json', '--include-status', '--origin', 'all'
             ) -Raw
             $result.ExitCode | Should -Be 0 -Because $result.StdErr
-            @((ConvertFrom-Json -InputObject $result.StdOut).sessions)
+            ConvertFrom-Json -InputObject $result.StdOut
+        }
+
+        function Read-HookSessions {
+            @((Read-HookSnapshot).sessions)
         }
 
         function Start-HookDriver([string]$Mode) {
@@ -338,6 +342,8 @@ Describe 'Feature: packaged OpenCode hook lifecycle' -Tag 'Feature', 'OpenCodeHo
         $plugins = Join-Path $config 'opencode\plugins'
         $support = Join-Path $plugins 'wt-agent-hooks'
         $v2 = [int]$majorVersion -ge 2
+        $nativeDefault = Join-Path $nativeRoot 'server-default'
+        New-Item -ItemType Directory -Path $nativeDefault -Force | Out-Null
         New-Item -ItemType Directory -Path $support -Force | Out-Null
         $variant = if ($v2) { 'v2' } else { 'v1' }
         Copy-Item -LiteralPath (Join-Path $script:bundlePath 'shared\bridge.js') -Destination (Join-Path $support 'bridge.js')
@@ -350,6 +356,8 @@ Describe 'Feature: packaged OpenCode hook lifecycle' -Tag 'Feature', 'OpenCodeHo
             }
             Test-Path -LiteralPath (Join-Path $plugins 'wt-agent-hooks.js') | Should -BeFalse `
                 -Because 'V2 must not activate both the standalone file and the directory'
+            $reloadProbe = Join-Path $plugins 'ite2e-reload.js'
+            Set-Content -LiteralPath $reloadProbe -Value 'export default { id: "ite2e-reload", setup() { const version = "before"; return () => { void version } } }'
         }
         else {
             $source = Join-Path $script:bundlePath 'v1\wt-agent-hooks.js'
@@ -372,7 +380,7 @@ Describe 'Feature: packaged OpenCode hook lifecycle' -Tag 'Feature', 'OpenCodeHo
         $start.CreateNoWindow = $true
         $start.RedirectStandardOutput = $true
         $start.RedirectStandardError = $true
-        $start.WorkingDirectory = $nativeWork
+        $start.WorkingDirectory = if ($v2) { $nativeDefault } else { $nativeWork }
         foreach ($argument in @('serve', '--hostname', '127.0.0.1', '--port', "$port", '--print-logs')) {
             $start.ArgumentList.Add($argument)
         }
@@ -407,6 +415,9 @@ Describe 'Feature: packaged OpenCode hook lifecycle' -Tag 'Feature', 'OpenCodeHo
         $stdout = $server.StandardOutput.ReadToEndAsync()
         $stderr = $server.StandardError.ReadToEndAsync()
         $base = "http://127.0.0.1:$port"
+        $locationQuery = if ($v2) {
+            '?location%5Bdirectory%5D=' + [uri]::EscapeDataString([IO.Path]::GetFullPath($nativeWork))
+        } else { '' }
         $headers = @{ 'x-opencode-directory' = $nativeWork }
         if ($v2) {
             $headers.Authorization = 'Basic ' + [Convert]::ToBase64String(
@@ -421,14 +432,14 @@ Describe 'Feature: packaged OpenCode hook lifecycle' -Tag 'Feature', 'OpenCodeHo
                     Where-Object OwningProcess -eq $server.Id)
                 if ($ownedListener.Count -lt 1) { return $false }
                 if ($v2) {
-                    $inventory = Invoke-RestMethod -Uri "$base/api/plugin" -Headers $headers -TimeoutSec 2
+                    $inventory = Invoke-RestMethod -Uri "$base/api/plugin$locationQuery" -Headers $headers -TimeoutSec 2
                     return $null -ne $inventory.PSObject.Properties['data']
                 }
                 (Invoke-RestMethod -Uri "$base/global/health" -TimeoutSec 2).healthy
             } | Should -BeTrue
             if ($v2) {
                 $loaded = Wait-Until -TimeoutSec 45 -Because 'native V2 discovers and activates the copied server plugin' -Condition {
-                    $inventory = Invoke-RestMethod -Uri "$base/api/plugin" -Headers $headers -TimeoutSec 15
+                    $inventory = Invoke-RestMethod -Uri "$base/api/plugin$locationQuery" -Headers $headers -TimeoutSec 15
                     $matches = @($inventory.data | Where-Object {
                         $_.id -eq 'wt-agent-hooks' -and $_.source.type -eq 'local'
                     })
@@ -438,13 +449,19 @@ Describe 'Feature: packaged OpenCode hook lifecycle' -Tag 'Feature', 'OpenCodeHo
                 $loaded.state.status | Should -Be 'active' -Because 'setup must register RPC and hooks before the copied plugin becomes active'
                 $loaded.features.server | Should -BeTrue
                 $loaded.features.tui | Should -BeTrue -Because 'the native loader must load the TUI entrypoint for pane binding'
-                $loaded.features.rpc | Should -BeTrue
+                $helloUri = "$base/api/rpc/wt-agent-hooks/hello$locationQuery"
+                $hello = (Invoke-RestMethod -Method Post -Uri $helloUri -Headers $headers `
+                    -ContentType 'application/json' -Body '{"input":{}}' -TimeoutSec 15).output
+                $hello.serverEpoch | Should -Not -BeNullOrEmpty -Because 'the native RPC must be callable, not just advertised by loader metadata'
             }
             $sessionEndpoint = if ($v2) { "$base/api/session" } else { "$base/session" }
+            $createPayload = @{ title = 'ITE2E native OpenCode hook' }
+            if ($v2) { $createPayload.location = @{ directory = [IO.Path]::GetFullPath($nativeWork) } }
             $created = Invoke-RestMethod -Method Post -Uri $sessionEndpoint -Headers $headers -ContentType 'application/json' `
-                -Body '{"title":"ITE2E native OpenCode hook"}' -TimeoutSec 45
+                -Body ($createPayload | ConvertTo-Json -Depth 4 -Compress) -TimeoutSec 45
             if ($v2) { $created = $created.data }
             $created.id | Should -Not -BeNullOrEmpty
+            if ($v2) { $created.location.directory | Should -Be ([IO.Path]::GetFullPath($nativeWork)) }
             if (-not $v2) {
                 Assert-HookState $created.id 'Idle' 'agent.session.start' | Out-Null
             }
@@ -466,7 +483,7 @@ Describe 'Feature: packaged OpenCode hook lifecycle' -Tag 'Feature', 'OpenCodeHo
                         '" -Cache "' + $environment.XDG_CACHE_HOME + '" -State "' + $environment.XDG_STATE_HOME +
                         '" -CredentialFile "' + $CredentialPath + '"'
                 }
-                $firstTab = New-WtTab -App $script:app -Command (& $tuiCommand $created.id $credentialFile) -Cwd $nativeWork
+                $firstTab = New-WtTab -App $script:app -Command (& $tuiCommand $created.id $credentialFile) -Cwd $nativeDefault
                 $tuiPane = $firstTab.session_id
                 $row = Wait-Until -TimeoutSec 60 -Because 'viewing the native V2 session binds it to the TUI pane in the authoritative master' -Condition {
                     Read-HookSessions | Where-Object {
@@ -476,9 +493,52 @@ Describe 'Feature: packaged OpenCode hook lifecycle' -Tag 'Feature', 'OpenCodeHo
                 }
                 $row.status | Should -Be 'Idle'
                 $row.pane_session_id.Trim('{}').ToLowerInvariant() | Should -Be $tuiPane.Trim('{}').ToLowerInvariant()
+                $row.cwd | Should -Be ([IO.Path]::GetFullPath($nativeWork)) `
+                    -Because 'the native TUI must bind its session location, not the different server default'
+                $paneStatus = (Read-HookSnapshot).pane_statuses | Where-Object {
+                    $_.pane_id.Trim('{}').ToLowerInvariant() -eq $tuiPane.Trim('{}').ToLowerInvariant()
+                }
+                $paneStatus | Should -Not -BeNullOrEmpty
+                $paneStatus.canonical_working | Should -BeFalse -Because 'an Idle registry row must not hide stale canonical Working'
+                $hello = (Invoke-RestMethod -Method Post -Uri $helloUri -Headers $headers `
+                    -ContentType 'application/json' -Body '{"input":{}}' -TimeoutSec 15).output
+                if ($hello.recoverySupported) {
+                    $formUri = "$sessionEndpoint/$($created.id)/form"
+                    $form = (Invoke-RestMethod -Method Post -Uri $formUri -Headers $headers `
+                        -ContentType 'application/json' -Body '{"title":"Native reload input","fields":[{"key":"answer","type":"string","title":"Answer"}]}' -TimeoutSec 15).data
+                    Wait-Until -TimeoutSec 20 -Because 'a real pending form reaches WTA through the native TUI' -Condition {
+                        Read-HookSessions | Where-Object { $_.session_id -eq $created.id -and $_.status -eq 'Attention' }
+                    } | Should -Not -BeNullOrEmpty
+                    Set-Content -LiteralPath $reloadProbe -Value 'export default { id: "ite2e-reload", setup() { const version = "after"; return () => { void version } } }'
+                    Wait-Until -TimeoutSec 30 -Because 'changing another global plugin replaces the server epoch' -Condition {
+                        try {
+                            $next = (Invoke-RestMethod -Method Post -Uri $helloUri -Headers $headers `
+                                -ContentType 'application/json' -Body '{"input":{}}' -TimeoutSec 5).output
+                            $next.serverEpoch -and $next.serverEpoch -ne $hello.serverEpoch
+                        }
+                        catch {
+                            if ([int]$_.Exception.Response.StatusCode -ne 400) { throw }
+                            $false
+                        }
+                    } | Should -BeTrue
+                    Invoke-RestMethod -Method Delete -Uri "$formUri/$($form.id)" -Headers $headers -TimeoutSec 15 | Out-Null
+                    $restored = Wait-Until -TimeoutSec 60 -Because 'the same native TUI recovers and forwards the authoritative Idle state after reload' -Condition {
+                        Read-HookSessions | Where-Object { $_.session_id -eq $created.id -and $_.status -eq 'Idle' }
+                    }
+                    $restored.pane_session_id.Trim('{}').ToLowerInvariant() | Should -Be $tuiPane.Trim('{}').ToLowerInvariant()
+                    $paneStatus = (Read-HookSnapshot).pane_statuses | Where-Object {
+                        $_.pane_id.Trim('{}').ToLowerInvariant() -eq $tuiPane.Trim('{}').ToLowerInvariant()
+                    }
+                    $paneStatus | Should -Not -BeNullOrEmpty
+                    $paneStatus.canonical_working | Should -BeFalse
+                }
+                $secondWork = Join-Path $nativeRoot 'second-work'
+                New-Item -ItemType Directory -Path $secondWork -Force | Out-Null
+                $secondPayload = @{ title = 'ITE2E native OpenCode second pane'; location = @{ directory = [IO.Path]::GetFullPath($secondWork) } }
                 $second = (Invoke-RestMethod -Method Post -Uri $sessionEndpoint -Headers $headers -ContentType 'application/json' `
-                    -Body '{"title":"ITE2E native OpenCode second pane"}' -TimeoutSec 45).data
+                    -Body ($secondPayload | ConvertTo-Json -Depth 4 -Compress) -TimeoutSec 45).data
                 $second.id | Should -Not -BeNullOrEmpty
+                $second.location.directory | Should -Be ([IO.Path]::GetFullPath($secondWork))
                 $secondCredential = Join-Path $nativeRoot 'second-server-credential.dpapi'
                 $password | ConvertTo-SecureString -AsPlainText -Force |
                     ConvertFrom-SecureString | Set-Content -LiteralPath $secondCredential -NoNewline
@@ -488,6 +548,7 @@ Describe 'Feature: packaged OpenCode hook lifecycle' -Tag 'Feature', 'OpenCodeHo
                 Wait-Until -TimeoutSec 60 -Because 'a second native TUI independently binds its own shared-server session' -Condition {
                     Read-HookSessions | Where-Object {
                         $_.session_id -eq $second.id -and $_.status -eq 'Idle' -and $_.pane_session_id -and
+                        $_.cwd -eq [IO.Path]::GetFullPath($secondWork) -and
                         $_.pane_session_id.Trim('{}').ToLowerInvariant() -eq $secondTuiPane.Trim('{}').ToLowerInvariant()
                     }
                 } | Should -Not -BeNullOrEmpty
