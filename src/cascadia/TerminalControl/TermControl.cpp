@@ -2709,6 +2709,11 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return _core.WorkingDirectoryReportedByShell();
     }
 
+    uint64_t TermControl::WorkingDirectoryReportGeneration() const
+    {
+        return _core.WorkingDirectoryReportGeneration();
+    }
+
     hstring TermControl::ShellName() const
     {
         return _core.ShellName();

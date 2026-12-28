@@ -142,6 +142,18 @@ pub(crate) enum Stage {
     ApprovalNoSpace,
     DetectionRestored,
     InteractionCleared,
+    AgentHost,
+    AgentWsl,
+    AgentSelectionFailed,
+    WslCwdNormalized,
+    WslHomeResolved,
+    WslRootFallback,
+    ContextUnavailable,
+    ContextInvalid,
+    ContextLegacyFallback,
+    ContextAgentPaneRejected,
+    ContextDisconnected,
+    PlannerContext,
 }
 
 static HELPER: OnceLock<Uuid> = OnceLock::new();
@@ -168,6 +180,14 @@ pub(crate) fn helper_event(stage: Stage) {
         operation: 0,
     }
     .record(stage);
+}
+
+pub(crate) fn planner_context(flags: u16) {
+    Trace {
+        channel: HELPER.get().copied(),
+        operation: flags,
+    }
+    .record(Stage::PlannerContext);
 }
 
 impl Trace {
@@ -334,21 +354,30 @@ pub(super) fn encode(channels: &[Channel], out: &mut Vec<u8>) -> Result<(usize, 
             let attempt = (word >> 8) as u8;
             if (Stage::FixMissingOwner as u32..=Stage::InteractionCleared as u32)
                 .contains(&(tag - 1))
+                || (Stage::WslCwdNormalized as u32..=Stage::ContextDisconnected as u32)
+                    .contains(&(tag - 1))
             {
                 ensure!(
                     operation == 0 && attempt == 0,
                     "invalid interaction metadata"
                 );
             }
-            if stage == Stage::HookCheck {
-                ensure!(attempt == 0, "unexpected hook attempt");
-                let row = super::hooks::decode(operation, helper, word >> 32)?;
+            if matches!(stage, Stage::HookCheck | Stage::PlannerContext) {
+                ensure!(attempt == 0, "unexpected observation attempt");
+                let row = if stage == Stage::HookCheck {
+                    super::hooks::decode(operation, helper, word >> 32)?
+                } else {
+                    super::context::decode(operation, helper, word >> 32)?
+                };
                 serde_json::to_writer(&mut *out, &row)?;
                 out.push(b'\n');
                 count += 1;
                 continue;
             }
             match stage {
+                Stage::AgentHost | Stage::AgentWsl | Stage::AgentSelectionFailed => {
+                    ensure!(operation != 0, "missing agent connection");
+                }
                 Stage::MasterPromptReceived
                 | Stage::MasterPromptQueued
                 | Stage::MasterPromptQueueFailed

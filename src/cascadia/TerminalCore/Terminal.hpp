@@ -100,6 +100,7 @@ public:
     bool IsXtermBracketedPasteModeEnabled() const noexcept;
     std::wstring_view GetWorkingDirectory() noexcept;
     bool IsWorkingDirectoryReportedByShell() const noexcept;
+    uint64_t WorkingDirectoryReportGeneration() const noexcept;
     void SetInitialWorkingDirectory(std::wstring_view path);
     void ResetShellIntegrationState() noexcept;
     // These snapshot/lifecycle operations acquire the terminal lock internally.
@@ -410,6 +411,7 @@ private:
     std::wstring _answerbackMessage;
     std::wstring _workingDirectory;
     bool _workingDirectoryReportedByShell = false;
+    uint64_t _workingDirectoryReportGeneration = 0;
     std::wstring _shellName;
     std::wstring _shellVersion;
     bool _highContrastMode = false;

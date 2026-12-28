@@ -275,14 +275,9 @@ namespace winrt::TerminalApp::implementation
         const auto logFailure = [&](const char* reason) noexcept {
             try
             {
-                _agentPaneLog(fmt::format("pane_context_unavailable reason={} server_pid={} window_id={} tab_index={} explicit_source={} source_session={} selected_session={}",
+                _agentPaneLog(fmt::format("pane_context_unavailable reason={} explicit_source={}",
                                           reason,
-                                          GetCurrentProcessId(),
-                                          _WindowProperties.WindowId(),
-                                          targetTabIndex,
-                                          hasExplicitSource,
-                                          winrt::to_string(winrt::to_hstring(sourceSessionId)),
-                                          winrt::to_string(winrt::to_hstring(sessionId))));
+                                          hasExplicitSource));
             }
             catch (...)
             {
@@ -327,6 +322,12 @@ namespace winrt::TerminalApp::implementation
             result.OutputSource = L"metadata_only";
             co_return result;
         }
+
+        try
+        {
+            _providerDiagnostics.ObserveContext(sessionId, termControl.WorkingDirectoryReportGeneration());
+        }
+        CATCH_LOG()
 
         hstring lastCommand;
         try

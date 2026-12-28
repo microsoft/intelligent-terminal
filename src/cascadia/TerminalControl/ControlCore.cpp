@@ -1873,6 +1873,12 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         return _terminal->IsWorkingDirectoryReportedByShell();
     }
 
+    uint64_t ControlCore::WorkingDirectoryReportGeneration() const
+    {
+        const auto lock = _terminal->LockForReading();
+        return _terminal->WorkingDirectoryReportGeneration();
+    }
+
     hstring ControlCore::ShellName() const
     {
         const auto lock = _terminal->LockForReading();

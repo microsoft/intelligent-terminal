@@ -897,7 +897,7 @@ async fn run_acp_app(
                 if config.custom_models.is_some() || config.custom_model_selection.is_some() {
                     tracing::warn!(
                         target: "custom_models",
-                        agent_source = %agent_source,
+                        agent_source = agent_source.kind(),
                         "ignoring Host custom-provider startup metadata for WSL helper"
             );
                 }

@@ -21,6 +21,8 @@ use async_trait::async_trait;
 
 use super::client::AutofixTextKind;
 use crate::coordinator::default_supported_delegate_agents;
+use crate::diagnostics::context::{self, Output};
+use crate::diagnostics::startup::{helper_event, planner_context, Stage};
 use crate::pane_context::PaneContext;
 use crate::shell::ShellManager;
 
@@ -62,7 +64,7 @@ fn json_str_or_num(value: Option<&serde_json::Value>) -> Option<String> {
 ///
 /// Emits structured tracing under target `acp.last_message` so the call chain
 /// is visible in `wta-{process}.log`:
-///   * `last_message_request`  — start, with pane_id and budgets
+///   * `last_message_request`  — start, with budgets
 ///   * `last_message_result`   — outcome: marks_hit | fallback_used | empty
 async fn read_pane_last_message_legacy(
     shell_mgr: &ShellManager,
@@ -73,7 +75,6 @@ async fn read_pane_last_message_legacy(
     let started = std::time::Instant::now();
     tracing::debug!(
         target: "acp.last_message",
-        pane_id,
         fallback_lines,
         max_chars,
         "last_message_request"
@@ -96,7 +97,6 @@ async fn read_pane_last_message_legacy(
                 .unwrap_or(0);
             tracing::debug!(
                 target: "acp.last_message",
-                pane_id,
                 has_marks,
                 raw_len,
                 rpc_ms = mark_call_ms,
@@ -108,7 +108,6 @@ async fn read_pane_last_message_legacy(
                         let truncated = truncate_for_prompt(content, max_chars);
                         tracing::debug!(
                             target: "acp.last_message",
-                            pane_id,
                             path = "marks_hit",
                             out_len = truncated.len(),
                             total_ms = started.elapsed().as_millis() as u64,
@@ -119,12 +118,10 @@ async fn read_pane_last_message_legacy(
                 }
             }
         }
-        Err(err) => {
+        Err(_) => {
             tracing::debug!(
                 target: "acp.last_message",
-                pane_id,
                 rpc_ms = mark_call_ms,
-                error = %err,
                 "last_message_rpc_err"
             );
         }
@@ -147,7 +144,6 @@ async fn read_pane_last_message_legacy(
     match &result {
         Some(text) => tracing::debug!(
             target: "acp.last_message",
-            pane_id,
             path = "fallback_used",
             fallback_lines,
             out_len = text.len(),
@@ -157,7 +153,6 @@ async fn read_pane_last_message_legacy(
         ),
         None => tracing::debug!(
             target: "acp.last_message",
-            pane_id,
             path = "empty",
             fallback_lines,
             fallback_ms = fb_ms,
@@ -309,6 +304,7 @@ async fn resolve_pane_by_session_id(
 
 struct CapturedPaneContext {
     pane: serde_json::Value,
+    output_source: Output,
     output: Option<String>,
     // A successful consolidated response may have no output. Legacy read
     // failures must remain distinguishable from that valid empty capture.
@@ -383,6 +379,7 @@ async fn capture_pane_context(
             let pane = match validate_pane_context(&value) {
                 Ok(pane) => pane.clone(),
                 Err(error) => {
+                    helper_event(Stage::ContextInvalid);
                     tracing::warn!(
                         target: "acp.terminal_context",
                         reason = "response_contract_invalid",
@@ -397,6 +394,7 @@ async fn capture_pane_context(
             (pane, Some(value))
         }
         Err(error) if format!("{error:#}").contains("WT_PROTOCOL_UNSUPPORTED_PANE_CONTEXT") => {
+            helper_event(Stage::ContextLegacyFallback);
             tracing::warn!(
                 target: "acp.terminal_context",
                 explicit_source = explicit_source.is_some(),
@@ -407,20 +405,15 @@ async fn capture_pane_context(
                 None => shell_mgr.wt_get_active_pane().await.ok(),
             };
             let Some(pane) = pane else {
+                helper_event(Stage::ContextUnavailable);
                 warn_unavailable("legacy_source_unresolved");
                 return None;
             };
             (pane, None)
         }
-        Err(error) => {
+        Err(_) => {
+            helper_event(Stage::ContextUnavailable);
             warn_unavailable("protocol_request_failed");
-            tracing::debug!(
-                target: "acp.terminal_context",
-                explicit_source = explicit_source.is_some(),
-                rpc_ms = started.elapsed().as_millis() as u64,
-                error = %error,
-                "pane_context_request_failed"
-            );
             return None;
         }
     };
@@ -429,11 +422,17 @@ async fn capture_pane_context(
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false)
     {
+        helper_event(Stage::ContextAgentPaneRejected);
         warn_unavailable("agent_pane_selected");
         return None;
     }
 
-    let (output, output_available) = if let Some(value) = response {
+    let (output, output_available, output_source) = if let Some(value) = response {
+        let source = match value["output_source"].as_str() {
+            Some("last_command") => Output::LastCommand,
+            Some("buffer_tail") => Output::BufferTail,
+            _ => Output::Other,
+        };
         let protocol_truncated = value
             .get("truncated")
             .and_then(serde_json::Value::as_bool)
@@ -447,16 +446,11 @@ async fn capture_pane_context(
             target: "acp.terminal_context",
             explicit_source = explicit_source.is_some(),
             rpc_ms = started.elapsed().as_millis() as u64,
-            output_source = value
-                .get("output_source")
-                .and_then(serde_json::Value::as_str),
-            fallback_reason = value
-                .get("fallback_reason")
-                .and_then(serde_json::Value::as_str),
+            output_source = ?source,
             truncated = value.get("truncated").and_then(serde_json::Value::as_bool),
             "pane_context_request_complete"
         );
-        (output, true)
+        (output, true, source)
     } else {
         let pane_id = json_str_or_num(pane.get("session_id")).or_else(|| {
             warn_unavailable("legacy_source_unresolved");
@@ -464,10 +458,11 @@ async fn capture_pane_context(
         })?;
         let output = read_pane_last_message_legacy(shell_mgr, &pane_id, max_lines, max_chars).await;
         let output_available = output.is_some();
-        (output, output_available)
+        (output, output_available, Output::Legacy)
     };
     Some(CapturedPaneContext {
         pane,
+        output_source,
         output,
         output_available,
     })
@@ -526,18 +521,15 @@ async fn lookup_source_pane_agent_session_id_with_timeout(
     let Some(lookup) = lookup else {
         tracing::debug!(
             target: "acp.terminal_context",
-            pane_session_id,
             "source_pane_session_lookup_unsupported"
         );
         return None;
     };
     match tokio::time::timeout(timeout, lookup.lookup_source_pane_session(pane_session_id)).await {
         Ok(Ok(session_id)) => session_id,
-        Ok(Err(error)) => {
+        Ok(Err(_)) => {
             tracing::warn!(
                 target: "acp.terminal_context",
-                pane_session_id,
-                error = %error,
                 "source_pane_session_lookup_failed"
             );
             None
@@ -545,7 +537,6 @@ async fn lookup_source_pane_agent_session_id_with_timeout(
         Err(_) => {
             tracing::warn!(
                 target: "acp.terminal_context",
-                pane_session_id,
                 timeout_ms = timeout.as_millis() as u64,
                 "source_pane_session_lookup_timed_out"
             );
@@ -575,6 +566,7 @@ async fn build_terminal_context(
     let CapturedPaneContext {
         pane: active,
         output,
+        output_source,
         ..
     } = captured;
 
@@ -598,12 +590,13 @@ async fn build_terminal_context(
     let target_shell = shell_from_active(&active);
     let resolver_invocation = command_resolver_invocation(target_shell.as_deref(), Some(&active));
 
-    tracing::debug!(
-        target: "acp.terminal_context",
-        target_pane_id = %target_pane_id,
-        shell = ?target_shell,
-        "terminal_context_target_resolved"
-    );
+    planner_context(context::flags(
+        target_shell.as_deref(),
+        target_cwd.as_deref(),
+        pane_context.and_then(|pane| pane.cwd.as_deref()),
+        output_source,
+        pane_context.is_some_and(|pane| pane.source_pane_id.is_some()),
+    ));
 
     let mut terminal_context = serde_json::json!({
         "activeTarget": target_pane_id,
@@ -802,6 +795,7 @@ pub(super) async fn resolve_provider_context(
         },
     };
     if !wt_connected {
+        helper_event(Stage::ContextDisconnected);
         return resolved;
     }
     if !is_autofix {
@@ -845,8 +839,6 @@ pub(super) async fn resolve_provider_context(
 
     tracing::debug!(
         target: "acp.terminal_context",
-        source_pane_id = ?source_pane_id,
-        shell = ?resolved.shell_exe,
         mode = "autofix",
         "terminal_context_target_resolved"
     );

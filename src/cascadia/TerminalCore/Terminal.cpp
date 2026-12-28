@@ -286,6 +286,11 @@ bool Terminal::IsWorkingDirectoryReportedByShell() const noexcept
     return _workingDirectoryReportedByShell;
 }
 
+uint64_t Terminal::WorkingDirectoryReportGeneration() const noexcept
+{
+    return _workingDirectoryReportedByShell ? _workingDirectoryReportGeneration : 0;
+}
+
 void Terminal::SetInitialWorkingDirectory(const std::wstring_view path)
 {
     _assertLocked();

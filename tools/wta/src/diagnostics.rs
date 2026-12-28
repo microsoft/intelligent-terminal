@@ -4,6 +4,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
+pub(crate) mod context;
 pub(crate) mod hooks;
 pub(crate) mod provider;
 mod sidebar;
@@ -198,7 +199,7 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
     let count =
         records.len() + startup_count + snapshot.sidebar.events.len() + provider.events.len();
     let manifest = serde_json::json!({
-        "schemaVersion": 7,
+        "schemaVersion": 8,
         "provider": provider,
         "sidebar": snapshot.sidebar,
         "firstRun": snapshot.first_run.encode()?,
@@ -209,10 +210,12 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
         "startupMissingRecords": missing,
         "evictedHelpers": snapshot.evicted,
         "helpersWithoutStart": unavailable,
-        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts", "masterHookReconciliation", "hookBridgeDrops", "autoFix", "approvalLayout"],
+        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts", "masterHookReconciliation", "hookBridgeDrops", "autoFix", "approvalLayout", "plannerContext", "sessionCwd", "agentExecutionSource"],
         "notCovered": ["accountState", "agentInput", "sessionContents", "otherActivationClients", "upstreamProviderEvents",
-                       "pluginRuntime", "manualHookChanges", "wsl", "crashes", "previousRuns", "otherWindows", "analysisResults"],
+                       "pluginRuntime", "manualHookChanges", "wslRuntime", "crashes", "previousRuns", "otherWindows", "analysisResults"],
         "interpretation": {
+            "context": "AgentHost or AgentWsl is Master selection, not launch success. PlannerContext compares pane cwd to the submitted source directory as exact text, not the live process. Output names the capture path, not agent receipt. Terminal report compares shell directory updates across non-metadata context requests on that pane; firstReport is a baseline. NoNewReport can indicate stale context or no activity. Sampling is not atomic. No cross-stream request identity.",
+            "cwd": "Master cwd compares registry snapshots around selected hooks, not Sidebar rendering. Unbound means no known session for a directory change. Changed is not proof the hook alone caused it. WslSourceRejected is a bridge source check failure, not evidence of a WSL process. External hooks that never reach the bridge are not observable.",
             "interactions": "Helper observations share the first 64 startup slots. FixDispatched is local handoff, not agent receipt. No request identity: concurrent fixes may interleave. Escape names the consuming branch, not all keys. FixDismissed confirms removal from turn state. Render changes follow backend flush, not screen visibility. Hidden includes occlusion. ApprovalSuppressedMenu means approval had space and autocomplete yielded. InteractionCleared ends menu/approval layout, not proof of a decision.",
             "hooks": "Master startup check replayed per helper connection at observation time, not a new install. Plan is intended work; flags describe final detection. Failed includes lock or command failures. Incomplete means repair still planned. WindowsApps is a path hint only. Complete ends the check, not proof of plugin loading, access or delivery.",
             "provider": "First 64 selected observations per retained pane. wtcli records drops, not delivery. Filtered includes invalid inputs and intentionally suppressed events. Master excludedWorker and unresolvedSession precede planning. Ignored means no planned transition. Changed includes metadata. Tool return is not approval. Pane ordinals and clocks are local to this stream, not session identities. Unavailable and evicted count channels.",

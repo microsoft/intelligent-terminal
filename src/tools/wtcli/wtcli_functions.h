@@ -311,6 +311,7 @@ namespace wtcli
         NonCliTranscript,
         MissingIdleSignal,
         NotFullyIdle,
+        WslSourceRejected,
     };
 
     // Build an agent hook event directly from the hook JSON delivered on stdin.

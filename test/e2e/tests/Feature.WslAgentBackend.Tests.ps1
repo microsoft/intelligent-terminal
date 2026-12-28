@@ -133,10 +133,10 @@ Describe 'Feature profile-scoped WSL agent backend' -Tag 'Feature' -Skip:(-not $
         }
 
         $agentPattern = [regex]::Escape($script:agent)
-        $sourcePattern = [regex]::Escape("wsl:$($script:distro)")
+        $sourcePattern = '"wsl".*distro_alias="' + (Get-ItLogAlias -App $script:app -Value $script:distro) + '"'
         Assert-Log -App $script:app -Name 'wta-main_master.log' -Pattern (
-            'resolving agent CLI for helper.*requested_agent_id=Some\("' + $agentPattern +
-            '"\).*resolved_agent_source=' + $sourcePattern
+            'resolving agent CLI for helper.*requested_agent_id="' + $agentPattern +
+            '".*resolved_agent_source=' + $sourcePattern
         ) -TimeoutSec 60
         Assert-Log -App $script:app -Name 'wta-main_master.log' -Pattern (
             'agent CLI spawned.*agent_source=' + $sourcePattern

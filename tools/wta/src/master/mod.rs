@@ -3795,16 +3795,21 @@ impl HelperHandler {
             wta_meta.agent_source.as_deref(),
             wta_meta.wsl_distro.as_deref(),
             self.helper_id,
-        )?;
+        )
+        .inspect_err(|_| trace.record(Stage::AgentSelectionFailed))?;
+        trace.record(match &agent_source {
+            crate::agent_source::AgentSource::Host => Stage::AgentHost,
+            crate::agent_source::AgentSource::Wsl { .. } => Stage::AgentWsl,
+        });
         tracing::info!(
             target: "master",
             step = "helper→agent",
             op = "initialize",
             helper_id = ?self.helper_id,
             protocol_version = ?args.protocol_version,
-            requested_agent_id = ?wta_meta.agent_id,
-            resolved_agent_id = ?agent_id,
-            resolved_agent_source = %agent_source,
+            requested_agent_id = wta_meta.agent_id.as_deref().map(crate::telemetry::sanitize_agent_id),
+            resolved_agent_source = agent_source.kind(),
+            distro_alias = agent_source.distro().and_then(crate::diagnostics::test_alias).as_deref(),
             "resolving agent CLI for helper"
         );
         let supplied_cloud_models =
@@ -3815,7 +3820,7 @@ impl HelperHandler {
                     tracing::warn!(
                         target: "master",
                         helper_id = ?self.helper_id,
-                        resolved_agent_source = %agent_source,
+                        resolved_agent_source = agent_source.kind(),
                         "ignoring Host cloud model catalog metadata from WSL helper"
                     );
                 }
@@ -5880,7 +5885,6 @@ fn resolve_agent_selection(
         tracing::warn!(
             target: "master",
             helper_id = ?helper_id,
-            requested_agent_id = %id,
             known,
             allowed,
             "helper requested an unknown or GPO-blocked agent id; \
@@ -6463,7 +6467,8 @@ async fn spawn_one_agent(
     tracing::info!(
         target: "master",
         agent_id = crate::telemetry::sanitize_agent_id(&resolved_agent_id),
-        agent_source = %source,
+        agent_source = source.kind(),
+        distro_alias = source.distro().and_then(crate::diagnostics::test_alias).as_deref(),
         "agent CLI spawned"
     );
 
@@ -9000,7 +9005,7 @@ fn request_history_retry(state: &Arc<MasterStateInner>, agent: Option<Arc<AgentC
                     }
                     if reopened {
                         tracing::info!(target: "master_history",
-                            agent_id = %agent.resolved_agent_id, agent_source = %agent.source,
+                            agent_id = crate::telemetry::sanitize_agent_id(&agent.resolved_agent_id), agent_source = agent.source.kind(),
                             "explicit history retry reopened automatic recovery");
                         agent.history_refresh.retry_requested.notify_one();
                     }
@@ -12436,6 +12441,9 @@ async fn handle_master_agent_event_with_probe<F, Fut>(
         match validate_master_hook_source(state, params, &key, &owner_pane, &cli_source).await {
             Ok(location) => location,
             Err(reason) => {
+                if let Some(hook) = rejected_hook() {
+                    hook.source_rejected();
+                }
                 tracing::warn!(target: "master_wt_event", reason, "rejected agent hook source");
                 return;
             }
@@ -12528,7 +12536,11 @@ async fn handle_master_agent_event_with_probe<F, Fut>(
         crate::diagnostics::provider::Hook::new(&owner_pane, &cli_source, event, &payload);
     if plan.events.is_empty() {
         if let Some(hook) = observation {
-            hook.ignored();
+            if event == "agent.cwd.changed" && !facts.session_known {
+                hook.unbound();
+            } else {
+                hook.ignored();
+            }
         }
         return;
     }
@@ -12652,7 +12664,12 @@ async fn handle_master_agent_event_with_probe<F, Fut>(
     };
     let final_status = final_row.as_ref().and_then(|row| row.status.clone());
     if let Some(hook) = observation {
-        hook.processed(final_status.as_ref(), changed);
+        hook.processed(
+            final_status.as_ref(),
+            changed,
+            known_row.map(|row| row.cwd.as_path()),
+            final_row.as_ref().map(|row| row.cwd.as_path()),
+        );
     }
     let hook_event = match event {
         "agent.session.start"

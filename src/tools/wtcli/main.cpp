@@ -1440,7 +1440,7 @@ int wmain(int argc, wchar_t** argv)
                     if (!IsRegisteredWslDistro(actualDistro) ||
                         (!distro.empty() && hookCwd.starts_with('/') && _stricmp(distro.c_str(), actualDistro.c_str()) != 0))
                     {
-                        RecordHookDrop(paneGuid, agentHookEventType, HookDrop::ContextRejected);
+                        RecordHookDrop(paneGuid, agentHookEventType, HookDrop::WslSourceRejected);
                         return;
                     }
                     event["params"]["wsl_distro"] = actualDistro;
@@ -1449,7 +1449,7 @@ int wmain(int argc, wchar_t** argv)
                 {
                     if (!shell.empty() || !IsRegisteredWslDistro(distro))
                     {
-                        RecordHookDrop(paneGuid, agentHookEventType, HookDrop::ContextRejected);
+                        RecordHookDrop(paneGuid, agentHookEventType, HookDrop::WslSourceRejected);
                         return;
                     }
                     event["params"]["wsl_distro"] = distro;

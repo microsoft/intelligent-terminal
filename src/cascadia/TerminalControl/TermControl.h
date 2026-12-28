@@ -104,6 +104,7 @@ namespace winrt::Microsoft::Terminal::Control::implementation
         Windows::Foundation::IReference<winrt::Windows::UI::Color> TabColor() noexcept;
         hstring WorkingDirectory() const;
         bool WorkingDirectoryReportedByShell() const;
+        uint64_t WorkingDirectoryReportGeneration() const;
         hstring ShellName() const;
         hstring ShellVersion() const;
 

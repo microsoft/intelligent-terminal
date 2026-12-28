@@ -515,9 +515,18 @@ void ShellIntegrationTests::CmdCwdReporting_TracksDirectoryChanges()
     DummyRenderer renderer{ &terminal };
     terminal.Create({ 120, 25 }, 0, renderer);
     terminal.SetInitialWorkingDirectory(_scratchDir.native());
+    VERIFY_ARE_EQUAL(0ull, terminal.WorkingDirectoryReportGeneration());
     terminal.Write(text);
     VERIFY_ARE_EQUAL(workspace.native(), terminal.GetWorkingDirectory());
     VERIFY_IS_TRUE(terminal.IsWorkingDirectoryReportedByShell());
+    const auto first = terminal.WorkingDirectoryReportGeneration();
+    VERIFY_IS_GREATER_THAN(first, 0ull);
+    terminal.Write(L"unchanged");
+    VERIFY_ARE_EQUAL(first, terminal.WorkingDirectoryReportGeneration());
+    terminal.Write(text);
+    VERIFY_IS_GREATER_THAN(terminal.WorkingDirectoryReportGeneration(), first);
+    terminal.ResetShellIntegrationState();
+    VERIFY_ARE_EQUAL(0ull, terminal.WorkingDirectoryReportGeneration());
 }
 
 // ─── FindShellIntegrationBlock ────────────────────────────────────────────────

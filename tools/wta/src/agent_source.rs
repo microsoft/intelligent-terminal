@@ -108,18 +108,24 @@ pub fn active_pane_wsl_distro(active: Option<&serde_json::Value>) -> Option<&str
 /// require an absolute POSIX path, so translate the common WT forms and
 /// resolve `~`/relative paths against the distro's real `$HOME`.
 pub async fn resolve_source_cwd(source: &AgentSource, reported: Option<&str>) -> Option<String> {
+    use crate::diagnostics::startup::{helper_event, Stage};
     let reported = reported.map(str::trim).filter(|cwd| !cwd.is_empty());
     let AgentSource::Wsl { distro } = source else {
         return reported.map(str::to_string);
     };
 
     if let Some(cwd) = reported.and_then(|cwd| normalize_wsl_cwd(distro, cwd)) {
+        helper_event(Stage::WslCwdNormalized);
         return Some(cwd);
     }
 
-    let home = resolve_wsl_home(distro)
-        .await
-        .unwrap_or_else(|| "/".to_string());
+    let home = resolve_wsl_home(distro).await;
+    helper_event(if home.is_some() {
+        Stage::WslHomeResolved
+    } else {
+        Stage::WslRootFallback
+    });
+    let home = home.unwrap_or_else(|| "/".to_string());
     match reported {
         Some("~") | None => Some(home),
         Some(relative) if relative.starts_with("~/") => {
