@@ -15,12 +15,15 @@
 #include "../inc/AgentRegistry.h"
 
 #include <algorithm>
+#include <chrono>
+#include <semaphore>
 #include <thread>
 #include <vector>
 
 #include <wrl/module.h>
 #include <wil/resource.h>
 #include <oleauto.h>
+#include <oleacc.h>
 #include <rpc.h>
 #include <rpcasync.h>
 #include <tlhelp32.h>
@@ -185,12 +188,29 @@ WindowEmperor* TerminalProtocolComServer::s_emperor = nullptr;
 
 static DWORD g_comRegistration = 0;
 static DWORD g_activeRegistration = 0;
+static std::atomic<bool> g_listening{ false };
 static std::shared_mutex g_mtx;
 static std::thread g_comMtaThread;
 static wil::unique_event g_comMtaStop;
 
+// Expose the already-running MTA factory, never an activatable CLSID. A
+// worker racing shutdown can only receive a disconnected factory or fail.
+static LRESULT CALLBACK FactoryWindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) noexcept
+{
+    if (message == WM_GETOBJECT && static_cast<DWORD>(lParam) == OBJID_NATIVEOM && g_listening)
+    {
+        const auto factory = reinterpret_cast<IUnknown*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+        if (factory)
+        {
+            return LresultFromObject(IID_IClassFactory, wParam, factory);
+        }
+    }
+    return DefWindowProcW(window, message, wParam, lParam);
+}
+
 static HRESULT RevokeActiveRegistrationUnderLock() noexcept
 {
+    g_listening = false;
     if (g_activeRegistration)
     {
         RETURN_IF_FAILED(RevokeActiveObject(g_activeRegistration, nullptr));
@@ -226,6 +246,7 @@ try
     g_comMtaThread = std::thread([&ready, &regHr]() {
         auto coInit = wil::CoInitializeEx(COINIT_MULTITHREADED);
 
+        ComPtr<IUnknown> unk;
         wil::unique_hmodule proxyDll;
         regHr = Microsoft::Terminal::Protocol::LoadAndVerifyLocalProxyDll(proxyDll);
         if (SUCCEEDED(regHr))
@@ -244,7 +265,6 @@ try
             }
             else
             {
-                ComPtr<IUnknown> unk;
                 regHr = factory.As(&unk);
                 if (SUCCEEDED(regHr))
                 {
@@ -256,6 +276,7 @@ try
                         &g_comRegistration);
                     if (SUCCEEDED(regHr))
                     {
+                        g_listening = true;
                         // Publish the same factory under the fixed CLSID for non-activating
                         // hook lookups. A ROT failure must not disable ordinary COM clients.
                         LOG_IF_FAILED(RegisterActiveObject(
@@ -268,10 +289,34 @@ try
             }
         }
 
+        const WNDCLASSW wc{
+            .lpfnWndProc = FactoryWindowProc,
+            .hInstance = GetModuleHandleW(nullptr),
+            .lpszClassName = TerminalProtocolFactoryWindow,
+        };
+        const auto atom = SUCCEEDED(regHr) ? RegisterClassW(&wc) : 0;
+        wil::unique_hwnd window;
+        if (atom)
+        {
+            window.reset(CreateWindowExW(0, wc.lpszClassName, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr));
+            if (window)
+            {
+                SetWindowLongPtrW(window.get(), GWLP_USERDATA, reinterpret_cast<LONG_PTR>(unk.Get()));
+            }
+        }
         ready.SetEvent();
 
-        // Keep this MTA thread alive so the COM registration stays active.
-        WaitForSingleObject(g_comMtaStop.get(), INFINITE);
+        const auto stop = g_comMtaStop.get();
+        while (MsgWaitForMultipleObjects(1, &stop, FALSE, INFINITE, QS_SENDMESSAGE) == WAIT_OBJECT_0 + 1)
+        {
+            MSG msg{};
+            PeekMessageW(&msg, nullptr, 0, 0, PM_NOREMOVE);
+        }
+        window.reset();
+        if (atom)
+        {
+            UnregisterClassW(wc.lpszClassName, wc.hInstance);
+        }
         LOG_IF_FAILED(Microsoft::Terminal::Protocol::UnregisterTerminalProtocolProxy());
     });
 
@@ -711,7 +756,7 @@ void TerminalProtocolComServer::_runDeliveryWorker(std::shared_ptr<_DeliveryStat
 // ITerminalProtocol — Meta
 // ============================================================================
 
-STDMETHODIMP TerminalProtocolComServer::Authenticate(BSTR /*token*/, BSTR* resultJson)
+STDMETHODIMP TerminalProtocolComServer::Authenticate(BSTR token, BSTR* resultJson)
 try
 {
     RETURN_HR_IF_NULL(E_POINTER, resultJson);
@@ -720,6 +765,10 @@ try
 
     // Compatibility handshake only. COM activation is the trust boundary; no
     // ITerminalProtocol method is gated on this call.
+    if (token && std::wstring_view{ token, SysStringLen(token) } == TerminalReadWorkerToken)
+    {
+        _readWorker = true;
+    }
     Json::Value v;
     v["authenticated"] = true;
     // 2.4 — ListProfiles queries effective runtime profiles, including dynamic profiles.
@@ -890,6 +939,60 @@ try
     }
 
     *json = _bstrFromJson(arr);
+    return S_OK;
+}
+CATCH_RETURN()
+
+STDMETHODIMP TerminalProtocolComServer::GetPaneOwnership(BSTR* json)
+try
+{
+    RETURN_HR_IF_NULL(E_POINTER, json);
+    *json = nullptr;
+    RETURN_HR_IF(E_NOT_VALID_STATE, !s_emperor);
+
+    // Dispatch every page before waiting. Reserve the rest of the two-second
+    // caller budget for COM, serialization and the worker pipes.
+    const auto deadline = GetTickCount64() + 1500;
+    std::vector<winrt::Windows::Foundation::IAsyncOperation<winrt::hstring>> pending;
+    for (const auto& page : s_emperor->GetProtocolPages())
+    {
+        if (page)
+        {
+            try
+            {
+                pending.emplace_back(page.GetProtocolPaneOwnership(deadline));
+            }
+            CATCH_LOG()
+        }
+    }
+
+    Json::Value owners{ Json::arrayValue };
+    for (const auto& operation : pending)
+    {
+        try
+        {
+            const auto now = GetTickCount64();
+            if (now < deadline && operation.Status() == winrt::Windows::Foundation::AsyncStatus::Started)
+            {
+                operation.wait_for(std::chrono::milliseconds{ static_cast<int64_t>(deadline - now) });
+            }
+            if (operation.Status() != winrt::Windows::Foundation::AsyncStatus::Completed)
+            {
+                continue;
+            }
+            std::istringstream input{ winrt::to_string(operation.GetResults()) };
+            Json::Value rows;
+            if (Json::parseFromStream(Json::CharReaderBuilder{}, input, &rows, nullptr) && rows.isArray())
+            {
+                for (auto& row : rows)
+                {
+                    owners.append(std::move(row));
+                }
+            }
+        }
+        CATCH_LOG()
+    }
+    *json = _bstrFromJson(owners);
     return S_OK;
 }
 CATCH_RETURN()
@@ -1102,6 +1205,18 @@ try
 {
     RETURN_HR_IF_NULL(E_POINTER, json);
     *json = nullptr;
+
+    // Killing a timed-out worker cannot cancel a synchronous file read.
+    // Limit only opted-in worker connections, including across reconnects.
+    static std::counting_semaphore<8> reads{ 8 };
+    const bool worker = _readWorker.load();
+    RETURN_HR_IF(HRESULT_FROM_WIN32(ERROR_BUSY), worker && !reads.try_acquire());
+    const auto release = wil::scope_exit([worker] {
+        if (worker)
+        {
+            reads.release();
+        }
+    });
 
     const std::filesystem::path settingsPath{
         std::wstring_view{ winrt::Microsoft::Terminal::Settings::Model::CascadiaSettings::SettingsPath() }

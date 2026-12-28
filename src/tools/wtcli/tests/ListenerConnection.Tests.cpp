@@ -3,6 +3,7 @@
 
 #include <Windows.h>
 #include <oleauto.h>
+#include <wil/token_helpers.h>
 #include <winrt/Windows.Foundation.h>
 #include "ITerminalProtocol.h"
 #include <limits>
@@ -17,6 +18,11 @@ namespace NativeMock
 {
     HRESULT WINAPI GetActiveObject(REFCLSID, void*, IUnknown**);
     HRESULT WINAPI CoCreateInstance(REFCLSID, IUnknown*, DWORD, REFIID, void**);
+    HWND WINAPI FindWindowExW(HWND, HWND, LPCWSTR, LPCWSTR);
+    DWORD WINAPI GetWindowThreadProcessId(HWND, LPDWORD);
+    BOOL WINAPI QueryFullProcessImageNameW(HANDLE, DWORD, LPWSTR, PDWORD);
+    BOOL WINAPI EqualSid(PSID, PSID);
+    LRESULT WINAPI SendMessageTimeoutW(HWND, UINT, WPARAM, LPARAM, UINT, UINT, PDWORD_PTR);
     HRESULT LoadProxy(wil::unique_hmodule&);
     HRESULT RegisterProxy(const wil::unique_hmodule&);
     void ReloadPolicy();
@@ -36,12 +42,22 @@ namespace Microsoft::Terminal::Protocol
     using NativeMock::RegisterProxy;
 }
 #define GetActiveObject NativeMock::GetActiveObject
+#define FindWindowExW NativeMock::FindWindowExW
+#define GetWindowThreadProcessId NativeMock::GetWindowThreadProcessId
+#define QueryFullProcessImageNameW NativeMock::QueryFullProcessImageNameW
+#define EqualSid NativeMock::EqualSid
+#define SendMessageTimeoutW NativeMock::SendMessageTimeoutW
 #define CoCreateInstance NativeMock::CoCreateInstance
 #define wmain WtcliMain
 #include "..\main.cpp"
 #undef wmain
 #undef CoCreateInstance
 #undef GetActiveObject
+#undef FindWindowExW
+#undef GetWindowThreadProcessId
+#undef QueryFullProcessImageNameW
+#undef EqualSid
+#undef SendMessageTimeoutW
 #undef RegisterProcessLocalProxyFactory
 #undef LoadAndVerifyLocalProxyDll
 #undef Reload
@@ -50,6 +66,52 @@ namespace NativeMock
 {
     unsigned activeCalls = 0;
     unsigned activationCalls = 0;
+    std::wstring requestedWindow;
+
+    enum class Mismatch { None, User, Integrity };
+    Mismatch mismatch = Mismatch::None;
+    HWND candidate{};
+    HWND contacted{};
+
+    HWND WINAPI FindWindowExW(HWND, HWND previous, LPCWSTR className, LPCWSTR)
+    {
+        requestedWindow = className;
+        if (mismatch == Mismatch::None)
+            return nullptr;
+        candidate = !previous ? HWND_TOPMOST : previous == HWND_TOPMOST ? HWND_NOTOPMOST : nullptr;
+        return candidate;
+    }
+
+    DWORD WINAPI GetWindowThreadProcessId(HWND, LPDWORD pid)
+    {
+        *pid = GetCurrentProcessId();
+        return GetCurrentThreadId();
+    }
+
+    BOOL WINAPI QueryFullProcessImageNameW(HANDLE, DWORD, LPWSTR path, PDWORD length)
+    {
+        auto image = wil::GetModuleFileNameW<std::wstring>(nullptr);
+        image.replace(image.find_last_of(L'\\') + 1, std::wstring::npos, L"WindowsTerminal.exe");
+        if (wcscpy_s(path, *length, image.c_str()) != 0)
+            return FALSE;
+        *length = static_cast<DWORD>(image.size());
+        return TRUE;
+    }
+
+    BOOL WINAPI EqualSid(PSID left, PSID right)
+    {
+        const SID_IDENTIFIER_AUTHORITY mandatory = SECURITY_MANDATORY_LABEL_AUTHORITY;
+        const auto integrity = memcmp(GetSidIdentifierAuthority(left), &mandatory, sizeof(mandatory)) == 0;
+        if (candidate == HWND_TOPMOST && mismatch == (integrity ? Mismatch::Integrity : Mismatch::User))
+            return FALSE;
+        return ::EqualSid(left, right);
+    }
+
+    LRESULT WINAPI SendMessageTimeoutW(HWND window, UINT, WPARAM, LPARAM, UINT, UINT, PDWORD_PTR)
+    {
+        contacted = window;
+        return 0;
+    }
     unsigned factoryCalls = 0;
     HRESULT activationResult = E_NOINTERFACE;
     bool registered = true;
@@ -470,7 +532,42 @@ int wmain()
     {
         CheckListenTimestampFormatting();
         CheckListenEventFiltering();
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        auto cleanup = wil::scope_exit([]() noexcept {
+            LOG_IF_FAILED(Microsoft::Terminal::Protocol::UnregisterTerminalProtocolProxy());
+            winrt::uninit_apartment();
+        });
+        for (const auto id : { L"A2E4F6B8-1C3D-4E5F-A6B7-C8D9E0F1A2B3",
+                               L"B3F5A7C9-2D4E-4F6A-B7C8-D9E0F1A2B3C4",
+                               L"C4A6B8D0-3E5F-4A7B-C8D9-E0F1A2B3C4D5",
+                               L"D5B7C9E1-4F6A-4B8C-D9E0-F1A2B3C4D5E6" })
+        {
+            Reset();
+            registered = false;
+            requestedWindow.clear();
+            const auto clsid = std::wstring{ L"{" } + id + L"}";
+            SetEnvironmentVariableW(L"WT_COM_CLSID", clsid.c_str());
+            SetEnvironmentVariableW(L"WT_COM_RUNTIME_CLSID", clsid.c_str());
+            Require(!ConnectToTerminal(nullptr, nullptr, false, true, false, TerminalConnectionMode::ReadWorker));
+            Require(activeCalls == 1 && activationCalls == 0, "worker attempted packaged COM activation");
+            Require(requestedWindow == std::wstring{ L"WT.Protocol.Factory." } + id, "worker searched the wrong brand");
+        }
+        for (const auto difference : { Mismatch::Integrity, Mismatch::User })
+        {
+            mismatch = difference;
+            contacted = nullptr;
+            Require(!ConnectToTerminal(nullptr, nullptr, false, true, false, TerminalConnectionMode::ReadWorker));
+            Require(contacted == HWND_NOTOPMOST, "worker did not skip the mismatched first factory");
+        }
+        mismatch = Mismatch::None;
+        Reset();
+        SetEnvironmentVariableW(L"WT_COM_RUNTIME_CLSID", nullptr);
         SetEnvironmentVariableW(L"WT_COM_CLSID", L"{11111111-1111-1111-1111-111111111111}");
+        registered = false;
+        Require(!ConnectToTerminal(nullptr, nullptr, false, true, false, TerminalConnectionMode::ReadWorker));
+        Require(activationCalls == 0, "unknown worker class must not implicitly opt in to activation");
+        cleanup.reset();
+        Reset();
         CheckProfileQueries();
         CheckCustomAcpProjection();
         for (const auto failLoad : { false, true })

@@ -1,4 +1,5 @@
 mod cli_channel;
+mod read_worker;
 
 #[cfg(test)]
 pub(crate) use cli_channel::classify_wtcli_output;

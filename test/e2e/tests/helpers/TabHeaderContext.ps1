@@ -257,7 +257,7 @@ function Invoke-TestTabHeaderContextMenu {
             if ($window.Current.ProcessId -ne $App.Pid) { throw 'Tab header window changed ownership.' }
             $vertical = (Get-WtSetting -App $App -Key tabLayout) -eq 'vertical'
             $id = if ($vertical) { 'ItemsList' } else { 'TabView' }
-            $type = if ($vertical) { [Windows.Automation.ControlType]::ListItem } else { [Windows.Automation.ControlType]::TabItem }
+            $type = if ($vertical) { [Windows.Automation.ControlType]::TreeItem } else { [Windows.Automation.ControlType]::TabItem }
             $container = $window.FindFirst([Windows.Automation.TreeScope]::Descendants,
                 [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $id))
             if (-not $container -or $container.Current.IsOffscreen) { throw "Missing visible canonical tab container: $id" }

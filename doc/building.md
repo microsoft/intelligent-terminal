@@ -175,7 +175,7 @@ not Store/MSIX upgrades. The script refuses another registered layout; follow
 The Terminal protocol uses classic COM interfaces marshaled by
 `OpenConsoleProxy.dll`. Both normal and elevated `WindowsTerminal.exe` and
 `wtcli.exe` explicitly load their local DLL and register its factory for all
-eight protocol and handoff interfaces inside their own processes,
+protocol and handoff interfaces inside their own processes,
 without writing global COM registry entries. Keep `OpenConsoleProxy.dll` beside both executables;
 the loader verifies the loaded path and restricts dependency searches to its
 directory and system DLL directories. Packaged execution requires the current
@@ -194,7 +194,7 @@ initialization error from `wtcli` identifies a missing or unusable adjacent DLL;
 `E_NOINTERFACE` during connection indicates custom-interface marshaling failed.
 
 The `ProtocolMarshalingTests` unit tests launch isolated native probes to test
-all eight interface registrations and missing adjacent DLL failures without requiring
+all interface registrations and missing adjacent DLL failures without requiring
 elevation. The scoped facade also retains its normal-process no-op gate; production
 uses the shared all-mode registration instead. After building `TerminalApp.UnitTests.vcxproj`, run:
 

@@ -67,9 +67,10 @@ ON or OFF. The choice is pane-local and uses the provider's registered hook
 capability; it does not disable history discovery or change hook-backed panes.
 ACP helper panes retain their direct ACP session ownership in either mode.
 
-The master reads configured custom ACP commands through the existing host raw
-`GetSettings` contract and the local `wtcli get-settings --custom-acp-commands`
-persisted-configuration projection, independently of the selected agent pane.
+The master uses a persistent read-only `wtcli` worker to refresh configured
+custom ACP commands every five seconds, independently of the selected agent
+pane. Each request reloads policy and uses the same host `GetSettings` contract
+and local projection as `wtcli get-settings --custom-acp-commands`.
 The exact trusted startup selection is a history-only fallback when no catalog
 binding exists; it is not a discovery entry. Existing host history discovery
 includes configured providers, so a custom Agent Profile does not
@@ -77,6 +78,11 @@ need an agent pane using the same provider first. Delegate-only commands and
 native-profile command overrides are not assumed to implement ACP. As with other
 providers, list support and sufficient unambiguous evidence are required for
 advisory correlation; a list result is not confirmed native session ownership.
+
+For `sessions/list`, a separate on-demand `wtcli` worker reads a single
+snapshot of terminal pane IDs, window IDs and background membership. Only
+unambiguous matches enrich the response; missing windows do not change the
+registry or trigger individual pane probes. Neither worker reads pane output.
 
 Terminal uses `EffectiveAgentSessionManagementEnabled()` (the user setting
 combined with hooks policy), not listener availability, to enable native

@@ -108,7 +108,7 @@ Initialization failure prevents protocol exposure/use; registration is not
 transactional. A failed IID mapping attempts class-factory revocation, but earlier
 process-local IID mappings may remain. COM provides no documented API to remove
 these mappings. Failed initialization is not cached as success: retry registers
-the factory and all eight mappings again.
+the factory and all interface mappings again.
 
 Terminal clears inherited `WT_COM_CLSID` before capturing its startup environment
 and publishes its own CLSID only after protocol registration succeeds. Child
@@ -134,7 +134,8 @@ process, so ambient registrations cannot hide a missing override; every mapping
 and factory proxy creation is then checked. Alongside the event callback, a
 cross-apartment query for `ITerminalProtocolNativeAgent` exercises both
 `CreateAgentCliTab` and `SplitAgentCliPane`, validating arguments and synthetic
-JSON replies without performing Terminal operations.
+JSON replies without performing Terminal operations. The same probe checks the
+read-only `ITerminalProtocolPaneOwnership` snapshot across apartments.
 Test-only package API fixtures invoke the public loader with matching,
 case-varied, and mismatched package roots and failing API responses, while keeping
 the real executable path and DLL loader. They do not substitute for installed-package

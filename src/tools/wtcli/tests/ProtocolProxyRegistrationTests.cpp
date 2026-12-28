@@ -190,13 +190,20 @@ static bool EqualBstr(BSTR value, const wchar_t* expected) noexcept
     return value && SysStringLen(value) == wcslen(expected) && wcscmp(value, expected) == 0;
 }
 
-class TestSink final : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, ITerminalProtocolEventSink, ITerminalProtocolNativeAgent>
+class TestSink final : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, ITerminalProtocolEventSink, ITerminalProtocolNativeAgent, ITerminalProtocolPaneOwnership>
 {
 public:
     std::atomic<bool> received{ false };
     std::atomic<bool> tabReceived{ false };
     std::atomic<bool> splitReceived{ false };
     std::atomic<bool> nativeResumeReceived{ false };
+
+    HRESULT STDMETHODCALLTYPE GetPaneOwnership(BSTR* json) noexcept override
+    {
+        RETURN_HR_IF_NULL(E_POINTER, json);
+        *json = SysAllocString(L"[{\"window_id\":42}]");
+        return *json ? S_OK : E_OUTOFMEMORY;
+    }
 
     HRESULT STDMETHODCALLTYPE OnEvent(BSTR text) noexcept override
     {
@@ -351,8 +358,9 @@ try
         using namespace RegistrationFixture;
         enabled = true;
         const auto resetRegistration = wil::scope_exit([]() noexcept { enabled = false; });
-        Check(Protocol::details::ProxyInterfaces.size() == 8, "Eight protocol and handoff mappings");
-        for (const size_t failure : { size_t{ 0 }, size_t{ 1 }, size_t{ 4 }, size_t{ 8 } })
+        constexpr auto count = Protocol::details::ProxyInterfaces.size();
+        Check(count == 9, "Nine protocol and handoff mappings");
+        for (const size_t failure : { size_t{ 0 }, size_t{ 1 }, size_t{ 4 }, count })
         {
             Protocol::details::ProxyRegistration attempt;
             classCalls = revokeCalls = 0;
@@ -370,10 +378,10 @@ try
             failMapping = 0;
             mappings.clear();
             THROW_IF_FAILED(attempt.Register(module.get()));
-            Check(classCalls == 2 && mappings.size() == 8, "Retry registers factory and all eight mappings");
+            Check(classCalls == 2 && mappings.size() == count, "Retry registers factory and all mappings");
             Check(std::equal(mappings.begin(), mappings.end(), Protocol::details::ProxyInterfaces.begin()), "Retry maps every production IID");
             THROW_IF_FAILED(attempt.Register(module.get()));
-            Check(classCalls == 2 && mappings.size() == 8, "Successful registration is idempotent");
+            Check(classCalls == 2 && mappings.size() == count, "Successful registration is idempotent");
             THROW_IF_FAILED(attempt.Unregister());
             Check(revokeCalls == previousRevokes + 1, "Successful retry owns its cookie");
         }
@@ -386,7 +394,7 @@ try
             failMapping = 0;
             mappings.clear();
             THROW_IF_FAILED(scoped.InitializeFromExecutableDirectory());
-            Check(classCalls == 2 && mappings.size() == 8, "Failed scoped initialization remains retryable");
+            Check(classCalls == 2 && mappings.size() == count, "Failed scoped initialization remains retryable");
             THROW_IF_FAILED(scoped.InitializeFromExecutableDirectory());
             Check(classCalls == 2, "Successful scoped initialization is cached");
         }
@@ -472,6 +480,11 @@ try
             wil::unique_bstr message{ SysAllocString(L"package-local callback") };
             THROW_IF_NULL_ALLOC(message);
             THROW_IF_FAILED(proxy->OnEvent(message.get()));
+            Microsoft::WRL::ComPtr<ITerminalProtocolPaneOwnership> ownership;
+            THROW_IF_FAILED(proxy.As(&ownership));
+            wil::unique_bstr owners;
+            THROW_IF_FAILED(ownership->GetPaneOwnership(owners.put()));
+            Check(EqualBstr(owners.get(), L"[{\"window_id\":42}]"), "Pane ownership JSON crossed apartments");
             Microsoft::WRL::ComPtr<ITerminalProtocolNativeAgent> nativeAgent;
             THROW_IF_FAILED(proxy.As(&nativeAgent));
             const auto allocate = [](const wchar_t* value) {

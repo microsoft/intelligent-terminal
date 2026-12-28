@@ -3,6 +3,7 @@
 
 #include <unknwn.h>
 #include <oleauto.h>
+#include <oleacc.h>
 #include <winrt/Windows.Foundation.h>
 
 #include "Formatting.h"
@@ -15,6 +16,7 @@
 // proxy/stub (NOT WinRT MBM), so activation/marshaling never hits the combase
 // WinRT activation catalog.
 #include "ITerminalProtocol.h"
+#include "../../cascadia/inc/TerminalProtocolClassIds.h"
 #include "../../cascadia/inc/TerminalProtocolProxyRegistration.h"
 #include "../../cascadia/inc/WslDistroName.h"
 #include "../../cascadia/inc/AgentPolicy.h"
@@ -23,6 +25,7 @@
 #include <CLI/CLI.hpp>
 
 #include <wil/resource.h>
+#include <wil/token_helpers.h>
 
 #include <algorithm>
 #include <array>
@@ -83,7 +86,111 @@ enum class TerminalConnectionMode
 {
     Activate,
     ExistingOnly,
+    ReadWorker,
 };
+
+struct __declspec(uuid(WT_PROTOCOL_RELEASE)) ReleaseProtocol;
+struct __declspec(uuid(WT_PROTOCOL_PREVIEW)) PreviewProtocol;
+struct __declspec(uuid(WT_PROTOCOL_CANARY)) CanaryProtocol;
+struct __declspec(uuid(WT_PROTOCOL_DEV)) DevProtocol;
+
+struct TerminalBrand
+{
+    CLSID clsid;
+    const wchar_t* windowClass;
+    const wchar_t* family;
+};
+
+static constexpr TerminalBrand terminalBrands[]{
+    { __uuidof(ReleaseProtocol), L"WT.Protocol.Factory." WT_PROTOCOL_RELEASE, L"Microsoft.IntelligentTerminal_8wekyb3d8bbwe" },
+    { __uuidof(PreviewProtocol), L"WT.Protocol.Factory." WT_PROTOCOL_PREVIEW, L"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe" },
+    { __uuidof(CanaryProtocol), L"WT.Protocol.Factory." WT_PROTOCOL_CANARY, L"Microsoft.WindowsTerminalCanary_8wekyb3d8bbwe" },
+    { __uuidof(DevProtocol), L"WT.Protocol.Factory." WT_PROTOCOL_DEV, L"IntelligentTerminal_rd9vj3e6a2mbr" },
+};
+
+static bool IsPackagedTerminal(HANDLE host, const std::wstring_view image, const wchar_t* family)
+{
+    wchar_t name[PACKAGE_FULL_NAME_MAX_LENGTH + 1]{};
+    UINT32 length = ARRAYSIZE(name);
+    if (GetPackageFamilyName(host, &length, name) != ERROR_SUCCESS || std::wstring_view{ name } != family)
+    {
+        return false;
+    }
+    length = ARRAYSIZE(name);
+    if (GetPackageFullName(host, &length, name) != ERROR_SUCCESS)
+    {
+        return false;
+    }
+    length = 0;
+    if (GetPackagePathByFullName(name, &length, nullptr) != ERROR_INSUFFICIENT_BUFFER || length < 2)
+    {
+        return false;
+    }
+    std::wstring expected(length, L'\0');
+    if (GetPackagePathByFullName(name, &length, expected.data()) != ERROR_SUCCESS)
+    {
+        return false;
+    }
+    expected.resize(length - 1);
+    expected.append(L"\\WindowsTerminal.exe");
+    return CompareStringOrdinal(image.data(), static_cast<int>(image.size()), expected.c_str(), -1, TRUE) == CSTR_EQUAL;
+}
+
+static bool MatchesWorkerContext(HANDLE host) noexcept
+{
+    wil::unique_handle token;
+    wil::unique_tokeninfo_ptr<TOKEN_USER> hostUser, workerUser;
+    wil::unique_tokeninfo_ptr<TOKEN_MANDATORY_LABEL> hostIntegrity, workerIntegrity;
+    return OpenProcessToken(host, TOKEN_QUERY, token.put()) &&
+           SUCCEEDED(wil::get_token_information_nothrow(hostUser, token.get())) &&
+           SUCCEEDED(wil::get_token_information_nothrow(workerUser, GetCurrentProcessToken())) &&
+           EqualSid(hostUser->User.Sid, workerUser->User.Sid) &&
+           SUCCEEDED(wil::get_token_information_nothrow(hostIntegrity, token.get())) &&
+           SUCCEEDED(wil::get_token_information_nothrow(workerIntegrity, GetCurrentProcessToken())) &&
+           EqualSid(hostIntegrity->Label.Sid, workerIntegrity->Label.Sid);
+}
+
+static HRESULT GetRunningFactory(const TerminalBrand& brand, IUnknown** factory) noexcept
+try
+{
+    auto expected = wil::GetModuleFileNameW<std::wstring>(nullptr);
+    expected.resize(expected.find_last_of(L"\\/") + 1);
+    expected.append(L"WindowsTerminal.exe");
+    HWND window = nullptr;
+    while ((window = FindWindowExW(HWND_MESSAGE, window, brand.windowClass, nullptr)) != nullptr)
+    {
+        DWORD pid{};
+        GetWindowThreadProcessId(window, &pid);
+        wil::unique_handle host{ OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
+        std::wstring path(32768, L'\0');
+        DWORD length = static_cast<DWORD>(path.size());
+        if (!host || !QueryFullProcessImageNameW(host.get(), 0, path.data(), &length))
+        {
+            continue;
+        }
+        // WT_WTCLI_PATH can point at a standalone build outside the package.
+        if (CompareStringOrdinal(path.data(), static_cast<int>(length), expected.c_str(), -1, TRUE) != CSTR_EQUAL &&
+            !IsPackagedTerminal(host.get(), { path.data(), length }, brand.family))
+        {
+            continue;
+        }
+        // Normal and elevated Terminals share the same image but own different panes.
+        if (!MatchesWorkerContext(host.get()))
+        {
+            continue;
+        }
+        // An idle factory thread may not have pumped in several seconds.
+        // Bound the send, but don't treat inactivity as a hung server.
+        DWORD_PTR result{};
+        if (!SendMessageTimeoutW(window, WM_GETOBJECT, 0, OBJID_NATIVEOM, SMTO_ERRORONEXIT, 1000, &result) || !result)
+        {
+            return MK_E_UNAVAILABLE;
+        }
+        return ObjectFromLresult(static_cast<LRESULT>(result), IID_IClassFactory, 0, reinterpret_cast<void**>(factory));
+    }
+    return MK_E_UNAVAILABLE;
+}
+CATCH_RETURN()
 
 static winrt::com_ptr<ITerminalProtocol> ConnectToTerminal(bool* outAuthenticated = nullptr,
                                                            std::string* outVersion = nullptr,
@@ -133,6 +240,28 @@ static winrt::com_ptr<ITerminalProtocol> ConnectToTerminal(bool* outAuthenticate
         // can race either call, but must never launch a replacement Terminal.
         winrt::com_ptr<IUnknown> running;
         auto result = GetActiveObject(cls, nullptr, running.put());
+        if (result == MK_E_UNAVAILABLE && mode == TerminalConnectionMode::ReadWorker)
+        {
+            const auto brand = std::find_if(std::begin(terminalBrands), std::end(terminalBrands), [&](const auto& entry) {
+                return cls == entry.clsid;
+            });
+            if (brand != std::end(terminalBrands))
+            {
+                result = GetRunningFactory(*brand, running.put());
+            }
+            else
+            {
+                // Only a private host can opt its own runtime-only class in.
+                wchar_t runtimeId[39]{};
+                CLSID runtimeClass{};
+                const auto length = GetEnvironmentVariableW(L"WT_COM_RUNTIME_CLSID", runtimeId, ARRAYSIZE(runtimeId));
+                if (!length || length >= ARRAYSIZE(runtimeId) || FAILED(CLSIDFromString(runtimeId, &runtimeClass)) || runtimeClass != cls)
+                {
+                    return MK_E_UNAVAILABLE;
+                }
+                return CoCreateInstance(cls, nullptr, CLSCTX_LOCAL_SERVER, __uuidof(ITerminalProtocol), server.put_void());
+            }
+        }
         if (SUCCEEDED(result))
         {
             winrt::com_ptr<IClassFactory> factory;
@@ -144,7 +273,7 @@ static winrt::com_ptr<ITerminalProtocol> ConnectToTerminal(bool* outAuthenticate
         }
         return result;
     };
-    if (mode == TerminalConnectionMode::ExistingOnly)
+    if (mode != TerminalConnectionMode::Activate)
     {
         hr = connectExisting();
     }
@@ -170,7 +299,16 @@ static winrt::com_ptr<ITerminalProtocol> ConnectToTerminal(bool* outAuthenticate
     }
 
     BSTR rawAuth = nullptr;
-    hr = server->Authenticate(nullptr, &rawAuth);
+    wil::unique_bstr token;
+    if (mode == TerminalConnectionMode::ReadWorker)
+    {
+        token.reset(SysAllocString(TerminalReadWorkerToken));
+        if (!token)
+        {
+            return nullptr;
+        }
+    }
+    hr = server->Authenticate(token.get(), &rawAuth);
     bool parsed = false;
     bool authenticated = false;
     std::string version;
@@ -446,6 +584,113 @@ static HRESULT SupportsCapability(ITerminalProtocol* server, const std::string_v
     }
 }
 
+template<typename Connect>
+static HRESULT ReadSettings(bool custom, Connect&& connect, Json::Value& settings)
+{
+    if (custom)
+    {
+        Microsoft::Terminal::Settings::Model::AgentPolicy::Reload();
+        if (!Microsoft::Terminal::Settings::Model::AgentPolicy::IsCustomAgentAllowed())
+        {
+            settings = Json::Value{ Json::objectValue };
+            return S_OK;
+        }
+    }
+    const auto server = connect();
+    RETURN_HR_IF(E_FAIL, !server);
+    RETURN_IF_FAILED(CallJson([&](BSTR* j) { return server->GetSettings(j); }, settings));
+    if (custom)
+    {
+        try
+        {
+            settings = Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
+        }
+        catch (...)
+        {
+            return E_INVALIDARG;
+        }
+    }
+    return S_OK;
+}
+
+static int RunReadWorker(const std::string& kind, DWORD parentPid)
+{
+    wil::unique_handle parent{ OpenProcess(SYNCHRONIZE, FALSE, parentPid) };
+    if (!parent || _setmode(_fileno(stdout), _O_BINARY) == -1)
+    {
+        return 1;
+    }
+    // The parent must be able to go away while stdin, stdout or COM is blocked.
+    const auto onParentExit = [](PTP_CALLBACK_INSTANCE, void*, PTP_WAIT, TP_WAIT_RESULT) {
+        TerminateProcess(GetCurrentProcess(), 0);
+    };
+    wil::unique_threadpool_wait parentWait{ CreateThreadpoolWait(onParentExit, nullptr, nullptr) };
+    if (!parentWait)
+    {
+        return 1;
+    }
+    SetThreadpoolWait(parentWait.get(), parent.get(), nullptr);
+
+    winrt::com_ptr<ITerminalProtocol> server;
+    const auto connect = [&]() {
+        if (!server)
+        {
+            server = ConnectToTerminal(nullptr, nullptr, false, true, false, TerminalConnectionMode::ReadWorker);
+        }
+        return server;
+    };
+    Json::StreamWriterBuilder writer;
+    writer["indentation"] = "";
+    writer["commentStyle"] = "None";
+    char line[32]{};
+    while (std::cin.getline(line, sizeof(line)))
+    {
+        // One fixed read operation per process. Only a decimal correlation ID crosses stdin.
+        uint64_t id{};
+        const auto end = line + std::cin.gcount() - 1;
+        const auto parsed = std::from_chars(line, end, id);
+        if (std::cin.eof() || parsed.ec != std::errc{} || parsed.ptr != end)
+        {
+            return 1;
+        }
+
+        Json::Value response;
+        response["id"] = static_cast<Json::UInt64>(id);
+        try
+        {
+            Json::Value result;
+            if (kind == "catalog")
+            {
+                THROW_IF_FAILED(ReadSettings(true, connect, result));
+            }
+            else
+            {
+                THROW_HR_IF(E_FAIL, !connect());
+                winrt::com_ptr<ITerminalProtocolPaneOwnership> ownership;
+                THROW_IF_FAILED(server->QueryInterface(__uuidof(ITerminalProtocolPaneOwnership), ownership.put_void()));
+                // A queued caller may share this result only if it predates
+                // every page in the snapshot. QPC is common to both processes.
+                LARGE_INTEGER sample{};
+                QueryPerformanceCounter(&sample);
+                THROW_IF_FAILED(CallJson([&](BSTR* json) { return ownership->GetPaneOwnership(json); }, result));
+                response["sample_qpc"] = static_cast<Json::Int64>(sample.QuadPart);
+            }
+            response["result"] = std::move(result);
+        }
+        catch (...)
+        {
+            server = nullptr;
+            response["error"] = true;
+        }
+        const auto frame = Json::writeString(writer, response);
+        if (frame.size() > 4 * 1024 * 1024 || !(std::cout << frame << std::endl))
+        {
+            return 1;
+        }
+    }
+    return std::cin.eof() ? 0 : 1;
+}
+
 // ── Main ──
 
 // `wmain` — deliberately NOT `main`. Almost every string this tool forwards to
@@ -480,6 +725,15 @@ int wmain(int argc, wchar_t** argv)
     int exitCode = 0;
     app.add_flag("--json", jsonMode, "Output raw JSON");
     app.add_flag("--skip-authenticate", skipAuthenticate, "Skip the compatibility handshake (testing only)");
+
+    std::string readKind;
+    DWORD readParentPid{};
+    auto* readWorker = app.add_subcommand("read-worker", "Serve a single read-only WTA query over stdin")->group("");
+    readWorker->add_option("--kind", readKind)->required()->check(CLI::IsMember({ "catalog", "ownership" }));
+    readWorker->add_option("--parent-pid", readParentPid)->required();
+    readWorker->callback([&] {
+        exitCode = RunReadWorker(readKind, readParentPid);
+    });
 
     auto connect = [&](TerminalConnectionMode mode = TerminalConnectionMode::Activate) -> winrt::com_ptr<ITerminalProtocol> {
         auto server = ConnectToTerminal(nullptr, nullptr, skipAuthenticate, false, false, mode);
@@ -664,37 +918,16 @@ int wmain(int argc, wchar_t** argv)
     bool customAcpCommands = false;
     getSettingsCmd->add_flag("--custom-acp-commands", customAcpCommands, "Project the policy-allowed configured custom ACP commands");
     getSettingsCmd->callback([&]() {
-        if (customAcpCommands)
-        {
-            Microsoft::Terminal::Settings::Model::AgentPolicy::Reload();
-            if (!Microsoft::Terminal::Settings::Model::AgentPolicy::IsCustomAgentAllowed())
-            {
-                PrintJson(Json::Value{ Json::objectValue });
-                return;
-            }
-        }
-        auto server = connect();
-        if (!server) return;
         Json::Value settings;
-        const auto hr = CallJson([&](BSTR* j) { return server->GetSettings(j); }, settings);
+        const auto hr = ReadSettings(customAcpCommands, connect, settings);
         if (FAILED(hr))
         {
-            fprintf(stderr, "GetSettings failed: 0x%08X\n", static_cast<uint32_t>(hr));
+            if (customAcpCommands && hr == E_INVALIDARG)
+                fprintf(stderr, "Custom ACP catalog projection failed: invalid catalog settings\n");
+            else
+                fprintf(stderr, "GetSettings failed: 0x%08X\n", static_cast<uint32_t>(hr));
             exitCode = 1;
             return;
-        }
-        if (customAcpCommands)
-        {
-            try
-            {
-                settings = Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
-            }
-            catch (...)
-            {
-                fprintf(stderr, "Custom ACP catalog projection failed: invalid catalog settings\n");
-                exitCode = 1;
-                return;
-            }
         }
         PrintJson(settings);
     });
