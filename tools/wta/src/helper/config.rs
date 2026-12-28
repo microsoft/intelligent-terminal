@@ -59,4 +59,5 @@ impl HelperConfig {
 pub(crate) enum InitialView {
     Chat,
     Sessions,
+    CustomUnavailable,
 }

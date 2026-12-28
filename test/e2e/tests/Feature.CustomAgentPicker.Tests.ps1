@@ -6,16 +6,18 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         if ((Get-ItTestPackage) -ne 'Dev') { throw 'Custom agent picker requires Dev.' }
         $fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpInteractionAgent.ps1')).Path
         $script:logs = @{}
+        $script:gate = Join-Path $TestDrive 'pause-close'
         $commands = foreach ($name in 'pwsh', 'cmd') {
             $script:logs[$name] = Join-Path $TestDrive "$name fixture.log"
             if ($name -eq 'pwsh') {
-                '"{0}" -NoProfile -NonInteractive -File "{1}" -LogPath "{2}"' -f (Get-Command pwsh.exe).Source, $fixture, $script:logs[$name]
+                '"{0}" -NoProfile -NonInteractive -File "{1}" -LogPath "{2}" -CloseGate "{3}"' -f (Get-Command pwsh.exe).Source, $fixture, $script:logs[$name], $script:gate
                 continue
             }
             $call = "& '$($fixture.Replace("'","''"))' -LogPath '$($script:logs[$name].Replace("'","''"))'"
             $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($call))
             "cmd.exe /d /c pwsh.exe -NoProfile -NonInteractive -EncodedCommand $encoded"
         }
+        $script:catalog = $commands
         $profile = [guid]::NewGuid().ToString('B')
         $script:app = Start-Terminal -Package Dev -PassFre $true -Settings @{
             acpAgent = 'custom:PWSH'; acpCustomCommand = $commands[0]; acpCustomCommands = $commands
@@ -91,8 +93,83 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         Assert-Setting -App $script:app -Key 'acpAgent' -Value 'custom:PWSH'
         (Get-WtaMasterPipe -App $script:app) | Should -Be $master
     }
-    It 'Saving an unrelated preference preserves case-conflicting custom commands' {
+    It 'Removing a replacement during retirement allows selecting <Choice> without auto-connecting' -ForEach @(
+        @{ Choice = 'pwsh' }
+        @{ Choice = 'cmd' }
+    ) {
+        Set-WtSetting -App $script:app -Key acpCustomCommands -Value $script:catalog | Out-Null
+        $existing = @(Get-AgentPaneSessions -App $script:app | ForEach-Object PaneSessionId)
+        New-WtTab -App $script:app -Command 'cmd.exe /d' -Title 'Switch race' | Out-Null
+        Open-AgentPane -App $script:app | Out-Null
+        $original = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId $existing -TimeoutSec 30
+        Assert-FixtureSession pwsh $original
+        $priorPanes = @(Get-AgentPaneSessions -App $script:app | ForEach-Object PaneSessionId)
+        $before = Get-ItLogText -App $script:app -Name 'wta-main_helper-*.log' -SinceStart
+        New-Item -ItemType File -Path $script:gate | Out-Null
+        try {
+            Send-AgentPrompt -App $script:app -PaneSessionId $original.PaneSessionId -Text '/agent custom:cmd' | Out-Null
+            Wait-Until -TimeoutSec 8 -Because 'the old session is closing' -Condition {
+                Select-String -LiteralPath $script:logs.pwsh -SimpleMatch "|session/close|$($original.AcpSessionId)" -Quiet
+            } | Out-Null
+            Set-WtSetting -App $script:app -Key acpCustomCommands -Value @() | Out-Null
+            Wait-Until -TimeoutSec 8 -Because 'the host applied the removal before retirement completes' -Condition {
+                $catalog = Invoke-WtCli -App $script:app -Arguments @('get-settings', '--custom-acp-commands')
+                $catalog.'custom:pwsh' -and !$catalog.'custom:cmd'
+            } | Out-Null
+        } finally {
+            Remove-Item -LiteralPath $script:gate
+        }
+        # Setup has no ACP session yet, so use the helper's WT_SESSION instead of the conversation index.
+        $recovery = Wait-Until -TimeoutSec 20 -Because 'the replacement helper offers Select agent' -Condition {
+            $logs = Get-ItLogText -App $script:app -Name 'wta-main_helper-*.log' -SinceStart
+            foreach ($match in [regex]::Matches($logs, 'seeded app_state.pane_id from WT_SESSION.*?pane_id=([a-fA-F0-9-]{36})')) {
+                $id = $match.Groups[1].Value
+                if (!$before.Contains($id) -and (Get-WtCapture -App $script:app -SessionId $id) -match 'Select agent') { return $id }
+            }
+        }
+        Get-AgentPaneSession -App $script:app -PaneSessionId $recovery | Should -BeNullOrEmpty
+        if ($Choice -eq 'cmd') {
+            Set-WtSetting -App $script:app -Key acpCustomCommands -Value $script:catalog | Out-Null
+            Start-Sleep -Seconds 2
+        }
+        Send-AgentKey -App $script:app -PaneSessionId $recovery -Key Enter | Out-Null
+        Wait-Until -TimeoutSec 10 -Because 'the picker lists the requested agent' -Condition {
+            (Get-WtCapture -App $script:app -SessionId $recovery) -match "custom:$Choice"
+        } | Out-Null
+        # A restored cmd is preselected; otherwise pwsh is the last Host entry.
+        if ($Choice -eq 'pwsh') {
+            Send-AgentKey -App $script:app -PaneSessionId $recovery -Key Down -Count 8 | Out-Null
+        }
+        Send-AgentKey -App $script:app -PaneSessionId $recovery -Key Enter | Out-Null
+        $resumed = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId $priorPanes
+        Assert-FixtureSession $Choice $resumed
+        $resumed.AcpSessionId | Should -Not -Be $original.AcpSessionId
+    }
+    It 'Retires a discovery process removed while initialize is pending' {
+        $gate = Join-Path $TestDrive 'pause-init'
+        $log = Join-Path $TestDrive 'pending.log'
+        $fixture = (Resolve-Path (Join-Path $PSScriptRoot '..\fixtures\Mock-AcpInteractionAgent.ps1')).Path
+        $call = "& '$fixture' -LogPath '$log' -InitializeGate '$gate'"
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($call))
+        New-Item -ItemType File -Path $gate | Out-Null
+        try {
+            Set-WtSetting -App $script:app -Key acpCustomCommands -Value @("cmd.exe /d /c pwsh.exe -NoProfile -NonInteractive -EncodedCommand $encoded") | Out-Null
+            Wait-Until -TimeoutSec 20 -Because 'discovery starts the agent' -Condition {
+                (Test-Path $log) -and (Select-String -LiteralPath $log -SimpleMatch '|initialize' -Quiet)
+            } | Out-Null
+            $fixturePid = [int]((Get-Content $log -First 1) -split '\|')[0]
+            $process = Get-Process -Id $fixturePid
+            Set-WtSetting -App $script:app -Key acpCustomCommands -Value @() | Out-Null
+            Start-Sleep -Seconds 8
+        } finally {
+            Remove-Item -LiteralPath $gate
+        }
+        $process.WaitForExit(15000) | Should -BeTrue
+    }
+    It 'Saving an unrelated preference preserves case-conflicting custom commands and legacy priority' {
         $commands = @('picker-fixture-1472 --first', 'PICKER-FIXTURE-1472 --last')
+        $legacy = (Get-WtSettingsObject -App $script:app).acpCustomCommand
+        Set-WtSetting -App $script:app -Key acpAgent -Value '' | Out-Null
         Set-WtSetting -App $script:app -Key acpCustomCommands -Value $commands | Out-Null
         Open-WtSettings -App $script:app -TimeoutSec 20 | Out-Null
         Invoke-SettingsNav -App $script:app -NavItem AIAgentsNavItem
@@ -103,5 +180,31 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         } | Out-Null
         $saved = (Get-WtSettingsObject -App $script:app).acpCustomCommands
         foreach ($command in $commands) { ($saved -ccontains $command) | Should -BeTrue -Because $command }
+        ($saved -ccontains $legacy -or (Get-WtSettingsObject -App $script:app).acpCustomCommand -ceq $legacy) | Should -BeTrue
+        Set-WtSetting -App $script:app -Key acpCustomCommand -Value $commands[0] | Out-Null
+        Wait-Until -TimeoutSec 10 -Because 'the singular command wins before saving' -Condition {
+            (Invoke-WtCli -App $script:app -Arguments @('get-settings', '--custom-acp-commands')).'custom:picker-fixture-1472' -ceq $commands[0]
+        } | Out-Null
+        Invoke-SettingsNav -App $script:app -NavItem AIAgentsNavItem
+        Invoke-UiElement -App $script:app -Selector ShowTokenUsageAndCostToggle | Out-Null
+        Invoke-UiElement -App $script:app -Selector SaveButton | Out-Null
+        Wait-Until -TimeoutSec 10 -Because 'the second save completed' -Condition {
+            (Get-WtSettingsObject -App $script:app).showTokenUsageAndCost -eq $true
+        } | Out-Null
+        $settings = Get-WtSettingsObject -App $script:app
+        ($settings.acpCustomCommand -ceq $commands[0] -or $settings.acpCustomCommands[-1] -ceq $commands[0]) | Should -BeTrue
+        Set-WtSettings -App $script:app -Settings @{ acpCustomCommand = $legacy; acpAgent = 'custom:pwsh' } | Out-Null
+        Wait-Until -TimeoutSec 10 -Because 'the legacy agent is available again' -Condition {
+            (Invoke-WtCli -App $script:app -Arguments @('get-settings', '--custom-acp-commands')).'custom:pwsh' -ceq $legacy
+        } | Out-Null
+        Invoke-SettingsNav -App $script:app -NavItem AIAgentsNavItem
+        Invoke-UiElement -App $script:app -Selector AcpAgentComboBox | Out-Null
+        Send-WtWindowKey -App $script:app -Vk 0x26 | Out-Null
+        Send-WtWindowKey -App $script:app -Vk 0x0D | Out-Null
+        Invoke-UiElement -App $script:app -Selector SaveButton | Out-Null
+        Wait-Until -TimeoutSec 10 -Because 'switching the default was saved' -Condition {
+            (Get-WtSettingsObject -App $script:app).acpAgent -eq 'custom:picker-fixture-1472'
+        } | Out-Null
+        ((Get-WtSettingsObject -App $script:app).acpCustomCommands -ccontains $legacy) | Should -BeTrue
     }
 }

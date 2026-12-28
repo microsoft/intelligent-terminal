@@ -724,4 +724,6 @@ impl HooksCliFilter {
 pub(crate) enum InitialView {
     Chat,
     Sessions,
+    #[value(hide = true)]
+    CustomUnavailable,
 }

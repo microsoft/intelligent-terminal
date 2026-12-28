@@ -183,6 +183,7 @@ namespace winrt::TerminalApp::implementation
         // capability exists before connect (cold start) or after a
         // failure/disconnect. An actionable autofix state is also required.
         bool IsAgentConnected() const noexcept { return _agentState == L"connected"; }
+        bool IsAgentDisconnected() const noexcept { return _agentState == L"disconnected"; }
         // True after the first agent_status routed to this pane. The helper
         // subscribes to WT events before it can publish that status, so this
         // also proves that settings events can reach the helper.

@@ -158,6 +158,7 @@ fn helper_config(cli: Cli) -> helper::config::HelperConfig {
         initial_view: match cli.initial_view {
             InitialView::Chat => helper::config::InitialView::Chat,
             InitialView::Sessions => helper::config::InitialView::Sessions,
+            InitialView::CustomUnavailable => helper::config::InitialView::CustomUnavailable,
         },
         initial_pane_position: cli.initial_pane_position,
         owner_tab_id: cli.owner_tab_id,

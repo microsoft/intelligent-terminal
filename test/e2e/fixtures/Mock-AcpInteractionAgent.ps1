@@ -1,5 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$LogPath,
+    [string]$CloseGate,
+    [string]$InitializeGate,
     [string]$ResolverFixturePath,
     [string]$TelemetryFixturePath,
     [string]$SidebarHistoryFixturePath
@@ -209,6 +211,12 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     switch ($request.method) {
         'initialize' {
             Write-FixtureLog -Message 'initialize'
+            if ($InitializeGate) {
+                $deadline = [DateTime]::UtcNow.AddSeconds(30)
+                while ((Test-Path -LiteralPath $InitializeGate) -and [DateTime]::UtcNow -lt $deadline) {
+                    Start-Sleep -Milliseconds 50
+                }
+            }
             $capabilities = @{
                 mcpCapabilities = @{ http = $true; sse = $false }
                 sessionCapabilities = @{ close = @{} }
@@ -281,6 +289,12 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         }
         'session/close' {
             Write-FixtureLog -Message "session/close|$($request.params.sessionId)"
+            if ($CloseGate) {
+                $deadline = [DateTime]::UtcNow.AddSeconds(10)
+                while ((Test-Path -LiteralPath $CloseGate) -and [DateTime]::UtcNow -lt $deadline) {
+                    Start-Sleep -Milliseconds 50
+                }
+            }
             Send-AcpMessage @{
                 jsonrpc = '2.0'
                 id = $request.id

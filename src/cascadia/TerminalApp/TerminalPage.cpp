@@ -3548,6 +3548,10 @@ namespace winrt::TerminalApp::implementation
                     }
                     if (hadPane)
                     {
+                        // Retirement already closed the old session. Offer Setup without
+                        // launching a changed command or silently choosing the default.
+                        const bool stale = _IsCustomAgentId(currentTab->AgentIdOverride()) &&
+                                           !strongThis->_IsCurrentCustomAgentOverride(*currentTab);
                         strongThis->_AutoCreateHiddenAgentPaneShared(
                             currentTab,
                             /*intoSessionsView*/ false,
@@ -3555,7 +3559,7 @@ namespace winrt::TerminalApp::implementation
                             {},
                             {},
                             {},
-                            {},
+                            stale ? "custom-unavailable" : "",
                             {},
                             {},
                             recreationOptions.focusPane);
@@ -4480,6 +4484,7 @@ namespace winrt::TerminalApp::implementation
         winrt::hstring effectiveAgentSource{ L"host" };
         winrt::hstring effectiveAgentWslDistro;
         const bool hasAgentOverride = tab->HasAgentOverride();
+        const bool customUnavailable = initialView == "custom-unavailable";
         bool hasProfileBackend = false;
         if (hasAgentOverride)
         {
@@ -4494,7 +4499,11 @@ namespace winrt::TerminalApp::implementation
             agentCliPath = _ResolveAgentCliPathForId(effectiveAgentId, effectiveModel, tab->AgentCustomCommandOverride(), effectiveAgentSource == L"wsl");
             if (_IsCustomAgentId(effectiveAgentId))
             {
-                if (!_IsCurrentCustomAgentOverride(*tab))
+                if (customUnavailable)
+                {
+                    agentCliPath = {};
+                }
+                else if (!_IsCurrentCustomAgentOverride(*tab))
                 {
                     _agentPaneLog("Custom agent changed during selection; refusing stale launch");
                     return false;
@@ -4586,7 +4595,7 @@ namespace winrt::TerminalApp::implementation
             tab->AgentModelOverride(),
             globals.EffectiveAcpAgent());
 
-        if ((hasAgentOverride || hasProfileBackend) && agentCliPath.empty())
+        if ((hasAgentOverride || hasProfileBackend) && agentCliPath.empty() && !customUnavailable)
         {
             _agentPaneLog("_AutoCreateHiddenAgentPaneShared: explicit agent selection cannot be launched");
             return false;
@@ -4595,7 +4604,7 @@ namespace winrt::TerminalApp::implementation
         // GPO `AllowedAgents` enforcement — mirror the legacy path so a
         // managed environment that blocks all agents doesn't get a
         // working pane via the shared master.
-        if (agentCliPath.empty() && AgentPolicy::IsAllowedAgentsPolicyConfigured())
+        if (!customUnavailable && agentCliPath.empty() && AgentPolicy::IsAllowedAgentsPolicyConfigured())
         {
             _agentPaneLog("_AutoCreateHiddenAgentPaneShared: ABORT — all agents blocked by GPO policy");
             return false;
@@ -4668,7 +4677,14 @@ namespace winrt::TerminalApp::implementation
         // Per-tab agent identity (override or global) — the helper forwards
         // these to the multi-agent master in its `initialize` handshake so
         // master spawns/reuses the right agent CLI for THIS tab.
-        appendHelperFlagValue(L"--agent", agentCliPath);
+        if (customUnavailable)
+        {
+            helperCmd.append(L" --agent= --initial-view custom-unavailable");
+        }
+        else
+        {
+            appendHelperFlagValue(L"--agent", agentCliPath);
+        }
         appendHelperFlagValue(L"--agent-id", effectiveAgentId);
         if (hasAgentOverride && _IsCustomAgentId(effectiveAgentId))
         {
@@ -11777,7 +11793,13 @@ namespace winrt::TerminalApp::implementation
         }
 
         const auto currentBinding = _ResolveAgentPaneSettingsBindingForTab(tab);
+        // Setup can be entered either before launch or after the master rejects
+        // initialize. Selecting the restored command must start a new connection.
+        const auto content = tab->FindAgentPaneContent();
+        const bool recoveringCustom = custom && content &&
+                                      winrt::get_self<implementation::AgentPaneContent>(content)->IsAgentDisconnected();
         const bool sameBackend =
+            !recoveringCustom &&
             (custom ? Reg::AgentIdEquals(currentBinding.agentId, agentId) : currentBinding.agentId == std::wstring_view{ agentId }) &&
             currentBinding.agentSource == std::wstring_view{ source } &&
             currentBinding.agentWslDistro == std::wstring_view{ wslDistro } &&

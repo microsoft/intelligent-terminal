@@ -448,6 +448,23 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
                 break;
             }
         }
+        _RebuildCustomEntries(list, commands, true);
+        if (!conflictingId.empty())
+        {
+            // Keep the singular command and its precedence until the conflict is resolved.
+            // A later change of default overwrites it, so also retain it in the local list.
+            if (hasLocalLegacyValue)
+            {
+                const auto local = hasLocalCommands ? settings.AcpCustomCommands() : winrt::single_threaded_vector<winrt::hstring>();
+                if (std::ranges::find(local, effectiveLegacyCommand) == local.end())
+                {
+                    auto preserved = winrt::single_threaded_vector(std::vector<winrt::hstring>{ local.begin(), local.end() });
+                    preserved.Append(effectiveLegacyCommand);
+                    settings.AcpCustomCommands(preserved);
+                }
+            }
+            return;
+        }
         const auto selectedCommand = _FindCustomCommand(commands, selectedId);
         if (!selectedCommand.empty())
         {
@@ -463,7 +480,6 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         {
             settings.ClearAcpCustomCommand();
         }
-        _RebuildCustomEntries(list, commands, true);
         if (_StartsWithCustom(selectedId) && selectedCommand.empty())
         {
             const auto idStr = winrt::to_string(selectedId);

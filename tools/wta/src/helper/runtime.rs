@@ -718,11 +718,12 @@ async fn run_acp_app(
             // pipe-attached variant immediately. An explicit legacy
             // `--initial-auth-agent copilot` request starts on Auth and lets
             // `LoginComplete` spawn the first pipe client after sign-in.
-            if start_in_initial_auth {
+            let custom_unavailable = config.initial_view == InitialView::CustomUnavailable;
+            if start_in_initial_auth || custom_unavailable {
                 tracing::info!(
-                    target: "initial_auth",
+                    target: "initial_view",
                     agent_id = %canonical_agent_id,
-                    "starting helper on auth screen; initial ACP task skipped"
+                    "starting helper without an initial ACP task"
                 );
                 // The Auth screen's LoginComplete path uses
                 // `set_master_pipe_acp_params` below and `try_start_acp` to
@@ -957,14 +958,20 @@ async fn run_acp_app(
                     "current_agent_id assigned",
                 );
             }
-            if start_in_initial_auth {
+            if custom_unavailable {
+                let failure = crate::protocol::acp::failure::AgentFailure::CustomSelectionStale;
+                let _ = event_tx.send(app::AppEvent::InitialAgentStartupFailed {
+                    message: failure.to_string(),
+                    failure,
+                });
+            } else if start_in_initial_auth {
                 app_state.show_copilot_auth_screen();
             }
 
             // ── Preflight: check the agent CLI before connecting ──────────
             // Skip preflight when FRE is active — FRE has its own agent
             // selection + auth flow and doesn't need the preflight wizard.
-            if config.setup.is_none() && !start_in_initial_auth {
+            if config.setup.is_none() && !start_in_initial_auth && !custom_unavailable {
                 let agent_id = canonical_agent_id.as_str();
                 let preflight_result =
                     app::preflight_agent_in_source(agent_id, &agent_source).await;

@@ -8593,6 +8593,9 @@ where
         {
             let catalog = state.custom_agent_commands.lock().await;
             if !current_catalog_epoch(&catalog) {
+                // The catalog sweep could not see this cell while initialize was pending.
+                drop(catalog);
+                retire_unbound_agent(state, &agent).await;
                 return true;
             }
             state.history_discovery_retries.lock().await.remove(&key);
