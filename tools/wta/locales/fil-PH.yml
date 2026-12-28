@@ -15,6 +15,8 @@ setup.auth.select_method: "Pumili ng paraan ng pag-sign in para magpatuloy dito.
 setup.auth.switch_agent: "Para magpalit ng agent, pumunta sa Matalinong Terminal Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "Hindi namin masimulan ang %{agent}."
 setup.subtitle.acp_missing: "Hindi pa naka-install ang ACP server para sa %{agent}. Awtomatiko itong mai-install."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Hindi mabasa ng Terminal ang listahan ng mga custom na agent. Subukang kumonekta muli."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "Nagbago o hindi available ang custom na agent na ito. Pumili ng agent para magpatuloy."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 

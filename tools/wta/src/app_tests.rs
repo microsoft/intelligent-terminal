@@ -18669,7 +18669,12 @@ fn custom_catalog_failure_only_offers_retry_for_a_transient_read_error() {
         let setup = app.setup.as_ref().unwrap();
         assert_eq!(setup.options.iter().any(|o| matches!(o, SetupOption::RetryConnection)), retry);
         assert!(setup.options.iter().any(|o| matches!(o, SetupOption::ChooseAgentSource)));
-        assert!(matches!(&setup.phase, SetupPhase::Failed { message, .. } if message != "raw protocol error"));
+        let expected = if retry {
+            t!("setup.custom_catalog_read_failed")
+        } else {
+            t!("setup.custom_selection_stale")
+        };
+        assert!(matches!(&setup.phase, SetupPhase::Failed { message, .. } if message == expected.as_ref()));
     }
 }
 

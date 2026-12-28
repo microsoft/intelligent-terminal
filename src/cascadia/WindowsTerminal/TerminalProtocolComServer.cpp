@@ -1102,10 +1102,7 @@ try
     RETURN_HR_IF_NULL(E_POINTER, json);
     *json = nullptr;
     RETURN_HR_IF(E_NOT_VALID_STATE, !s_emperor);
-    const auto host = _getMostRecentHost(s_emperor->GetWindows());
-    const auto page = _getPage(host.get());
-    RETURN_HR_IF(E_FAIL, !page);
-    const auto catalog = page.GetProtocolCustomAcpCommands().get();
+    const auto catalog = s_emperor->GetProtocolCustomAcpCommands().get();
     *json = SysAllocStringLen(catalog.c_str(), catalog.size());
     RETURN_HR_IF_NULL(E_OUTOFMEMORY, *json);
     return S_OK;

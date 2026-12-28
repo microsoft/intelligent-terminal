@@ -15,6 +15,8 @@ setup.auth.select_method: "Agħżel metodu ta' dħul biex tkompli hawn."  # Show
 setup.auth.switch_agent: "Biex tibdel l-aġenti, mur għal Terminal Intelliġenti Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "Ma stajniex nibdew %{agent}."
 setup.subtitle.acp_missing: "Is-server ACP għal %{agent} mhuwiex installat. Se jiġi installat awtomatikament."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal ma setax jaqra l-lista ta’ aġenti personalizzati. Erġa’ pprova aqbad."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "Dan l-aġent personalizzat inbidel jew mhuwiex disponibbli. Agħżel aġent biex tkompli."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}, {Locked="Settings"}
 

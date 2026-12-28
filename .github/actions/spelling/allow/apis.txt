@@ -86,6 +86,7 @@ lround
 Lsa
 lsass
 LSHIFT
+lstrlen
 LTGRAY
 MAINWINDOW
 medi

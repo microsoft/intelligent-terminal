@@ -1433,9 +1433,12 @@ fn custom_agent_catalog_drives_picker_and_direct_selection() {
         tab_id: None,
         params: serde_json::json!({"window_id":"42","tab_id":tab,"custom_acp_agent_ids":ids}),
     };
-    app.handle_event(update("tab-a", &["custom:local", "custom:local2"]));
+    app.handle_event(update("tab-a", &["custom:local", "custom:local2", "custom:ägent"]));
     app.refresh_available_agents();
-    assert_eq!(app.available_agents.len(), 2);
+    assert_eq!(app.available_agents.len(), 3);
+    assert!(App::find_host_agent_for_command(&app.available_agents, "custom:Ägent").is_some());
+    app.current_tab_mut().input = "/agent custom:Äg".into();
+    assert_eq!(app.available_agent_command_candidates().count(), 1);
     let selected = App::find_host_agent_for_command(&app.available_agents, "CUSTOM:Local")
         .expect("configured Host custom agent");
     assert_eq!(selected.id, "custom:local");

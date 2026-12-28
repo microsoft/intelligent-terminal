@@ -15,6 +15,8 @@ setup.auth.select_method: "აქ გასაგრძელებლად ა
 setup.auth.switch_agent: "აგენტის შესაცვლელად გადადით ჭკვიანი ტერმინალი Settings > Agent-ში."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "%{agent}-ის გაშვება ვერ მოხერხდა."
 setup.subtitle.acp_missing: "%{agent}-ის ACP სერვერი არ არის დაინსტალირებული. ის ავტომატურად დაინსტალირდება."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal-მა ვერ წაიკითხა მორგებული აგენტების სია. სცადეთ ხელახლა დაკავშირება."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "ეს მორგებული აგენტი შეიცვალა ან მიუწვდომელია. გასაგრძელებლად აირჩიეთ აგენტი."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}, {Locked="Settings"}
 

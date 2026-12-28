@@ -2737,9 +2737,10 @@ impl App {
         available_agents: &'a [AvailableAgent],
         arg: &str,
     ) -> Option<&'a AvailableAgent> {
+        let canonical = crate::agent_registry::canonical_agent_id(arg);
         available_agents.iter().find(|agent| {
             agent.source == crate::agent_source::AgentSource::Host
-                && (agent.id.eq_ignore_ascii_case(arg)
+                && (agent.id == canonical
                     || crate::agent_registry::KNOWN_AGENTS.iter().any(|profile| {
                         profile.id.eq_ignore_ascii_case(&agent.id)
                             && profile.display_name.eq_ignore_ascii_case(arg)
@@ -4671,10 +4672,8 @@ impl App {
     ) {
         use crate::protocol::acp::failure::AgentFailure;
         let message = match failure {
-            AgentFailure::CustomCatalogReadFailed => t!("setup.option.retry_connection").into_owned(),
-            AgentFailure::CustomSelectionStale => {
-                t!("system.agent_unknown", agent = self.current_agent_id.as_str()).into_owned()
-            }
+            AgentFailure::CustomCatalogReadFailed => t!("setup.custom_catalog_read_failed").into_owned(),
+            AgentFailure::CustomSelectionStale => t!("setup.custom_selection_stale").into_owned(),
             _ => return self.show_connection_failure_setup(message),
         };
         self.show_connection_failure_setup(message);
@@ -6738,15 +6737,11 @@ impl App {
     }
 
     fn available_agent_command_candidates(&self) -> impl Iterator<Item = &AvailableAgent> {
-        let prefix = commands::agent_id_prefix(&self.current_tab().input);
-        self.available_agents.iter().filter(move |agent| {
-            prefix.is_some_and(|prefix| {
-                agent
-                    .id
-                    .get(..prefix.len())
-                    .is_some_and(|candidate| candidate.eq_ignore_ascii_case(prefix))
-            })
-        })
+        let prefix = commands::agent_id_prefix(&self.current_tab().input)
+            .map(crate::agent_registry::canonical_agent_id);
+        self.available_agents
+            .iter()
+            .filter(move |agent| prefix.as_ref().is_some_and(|p| agent.id.starts_with(p)))
     }
 
     fn selected_agent_command_candidate(&self) -> Option<&AvailableAgent> {

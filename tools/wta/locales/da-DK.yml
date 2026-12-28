@@ -15,6 +15,8 @@ setup.auth.select_method: "Vælg en logonmetode for at fortsætte her."  # Shown
 setup.auth.switch_agent: "For at skifte agent, gå til Intelligent Terminal Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "Vi kunne ikke starte %{agent}."
 setup.subtitle.acp_missing: "ACP-serveren til %{agent} er ikke installeret. Den installeres automatisk."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal kunne ikke læse listen over brugerdefinerede agenter. Prøv at oprette forbindelse igen."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "Denne brugerdefinerede agent er blevet ændret eller er ikke tilgængelig. Vælg en agent for at fortsætte."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked="Intelligent Terminal"}
 

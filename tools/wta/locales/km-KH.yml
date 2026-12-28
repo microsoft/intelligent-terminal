@@ -17,6 +17,8 @@ setup.auth.select_method: "សូមជ្រើសរើសវិធីចូ�
 setup.auth.switch_agent: "ដើម្បីប្តូរ AI អេជេន្ត់ សូមទៅ ស្ថានីយឆ្លាតវៃ Settings > Agent។"  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "យើងមិនអាចចាប់ផ្តើម %{agent} បានទេ។"
 setup.subtitle.acp_missing: "ម៉ាស៊ីនមេ ACP សម្រាប់ %{agent} មិនទាន់ត្រូវបានតំឡើងទេ។ វានឹងត្រូវបានតំឡើងដោយស្វ័យប្រវត្តិ។"  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal មិនអាចអានបញ្ជីភ្នាក់ងារផ្ទាល់ខ្លួនបានទេ។ សូមព្យាយាមភ្ជាប់ម្ដងទៀត។"  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "ភ្នាក់ងារផ្ទាល់ខ្លួននេះបានផ្លាស់ប្ដូរ ឬមិនអាចប្រើបានទេ។ ជ្រើសរើសភ្នាក់ងារដើម្បីបន្ត។"  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 

@@ -15,6 +15,8 @@ setup.auth.select_method: "Selecteer een aanmeldmethode om hier verder te gaan."
 setup.auth.switch_agent: "Om van agent te wisselen, ga naar Intelligente Terminal Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "We konden %{agent} niet starten."
 setup.subtitle.acp_missing: "De ACP-server voor %{agent} is niet geïnstalleerd. Deze wordt automatisch geïnstalleerd."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal kan de lijst met aangepaste agents niet lezen. Probeer opnieuw verbinding te maken."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "Deze aangepaste agent is gewijzigd of niet beschikbaar. Selecteer een agent om door te gaan."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 

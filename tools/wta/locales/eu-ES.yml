@@ -15,6 +15,8 @@ setup.auth.select_method: "Hautatu saioa hasteko metodo bat hemen jarraitzeko." 
 setup.auth.switch_agent: "Agenteak aldatzeko, joan Terminal Adimenduna Settings > Agent atalera."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "Ezin izan dugu %{agent} abiarazi."
 setup.subtitle.acp_missing: "%{agent} agentearen ACP zerbitzaria ez dago instalatuta. Automatikoki instalatuko da."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal aplikazioak ezin izan du irakurri agente pertsonalizatuen zerrenda. Saiatu berriro konektatzen."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "Agente pertsonalizatu hau aldatu egin da edo ez dago erabilgarri. Jarraitzeko, hautatu agente bat."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}, {Locked="Settings"}
 

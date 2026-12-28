@@ -15,6 +15,8 @@ setup.auth.select_method: "இங்கே தொடர உள்நுழைய
 setup.auth.switch_agent: "முகவரை மாற்ற அறிவாண் முனையம் Settings > Agent-க்குச் செல்லுங்கள்."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "%{agent}-ஐத் தொடங்க முடியவில்லை."
 setup.subtitle.acp_missing: "%{agent}-க்கான ACP சேவையகம் நிறுவப்படவில்லை. அது தானாக நிறுவப்படும்."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "தனிப்பயன் ஏஜென்ட்களின் பட்டியலை Terminal ஆல் படிக்க முடியவில்லை. மீண்டும் இணைக்க முயற்சிக்கவும்."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "இந்தத் தனிப்பயன் ஏஜென்ட் மாறிவிட்டது அல்லது கிடைக்கவில்லை. தொடர, ஓர் ஏஜென்ட்டைத் தேர்ந்தெடுக்கவும்."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 

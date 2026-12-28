@@ -351,8 +351,9 @@ try
         using namespace RegistrationFixture;
         enabled = true;
         const auto resetRegistration = wil::scope_exit([]() noexcept { enabled = false; });
-        Check(Protocol::details::ProxyInterfaces.size() == 8, "Eight protocol and handoff mappings");
-        for (const size_t failure : { size_t{ 0 }, size_t{ 1 }, size_t{ 4 }, size_t{ 8 } })
+        const auto& interfaces = Protocol::details::ProxyInterfaces;
+        Check(std::find(interfaces.begin(), interfaces.end(), __uuidof(ITerminalProtocolCustomAcp)) != interfaces.end(), "Custom ACP catalog interface is registered");
+        for (const size_t failure : { size_t{ 0 }, size_t{ 1 }, size_t{ 4 }, interfaces.size() })
         {
             Protocol::details::ProxyRegistration attempt;
             classCalls = revokeCalls = 0;
@@ -370,10 +371,10 @@ try
             failMapping = 0;
             mappings.clear();
             THROW_IF_FAILED(attempt.Register(module.get()));
-            Check(classCalls == 2 && mappings.size() == 8, "Retry registers factory and all eight mappings");
+            Check(classCalls == 2 && mappings.size() == interfaces.size(), "Retry registers factory and all mappings");
             Check(std::equal(mappings.begin(), mappings.end(), Protocol::details::ProxyInterfaces.begin()), "Retry maps every production IID");
             THROW_IF_FAILED(attempt.Register(module.get()));
-            Check(classCalls == 2 && mappings.size() == 8, "Successful registration is idempotent");
+            Check(classCalls == 2 && mappings.size() == interfaces.size(), "Successful registration is idempotent");
             THROW_IF_FAILED(attempt.Unregister());
             Check(revokeCalls == previousRevokes + 1, "Successful retry owns its cookie");
         }
@@ -386,7 +387,7 @@ try
             failMapping = 0;
             mappings.clear();
             THROW_IF_FAILED(scoped.InitializeFromExecutableDirectory());
-            Check(classCalls == 2 && mappings.size() == 8, "Failed scoped initialization remains retryable");
+            Check(classCalls == 2 && mappings.size() == interfaces.size(), "Failed scoped initialization remains retryable");
             THROW_IF_FAILED(scoped.InitializeFromExecutableDirectory());
             Check(classCalls == 2, "Successful scoped initialization is cached");
         }

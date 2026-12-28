@@ -13,15 +13,21 @@ pub(crate) fn parse_custom_agent_commands(
         .map_err(|_| "custom agent commands must be a JSON object of strings".to_string())?;
     let mut normalized = std::collections::HashMap::new();
     for (id, command) in commands {
-        let id = id.to_ascii_lowercase();
-        if !id.strip_prefix("custom:").is_some_and(|name| {
-            !name.is_empty() && name.trim() == name && !id.chars().any(char::is_control)
-        }) || command.trim().is_empty()
+        if !id
+            .get(..7)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("custom:"))
+            || !id.get(7..).is_some_and(|name| {
+                !name.is_empty() && name.trim() == name && !id.chars().any(char::is_control)
+            })
+            || command.trim().is_empty()
             || command.contains('\0')
         {
             return Err("invalid custom agent identity or command".to_string());
         }
-        if normalized.insert(id, command).is_some() {
+        if normalized
+            .insert(crate::agent_registry::canonical_agent_id(&id), command)
+            .is_some()
+        {
             return Err("duplicate custom agent identity".to_string());
         }
     }

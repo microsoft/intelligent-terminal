@@ -452,10 +452,13 @@ namespace NativeMock
         const auto commands = Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
         Require(commands.size() == 1 && commands["custom:qwen"] == "qwen --legacy", "the singular command must override duplicates as in Settings");
         settings.removeMember("acpCustomCommand");
-        settings["acpCustomCommands"].append(R"("local .exe" --invalid)");
+        settings["acpCustomCommands"].append(R"("local .exe" --acp)");
+        settings["acpCustomCommands"].append(winrt::to_string(L"\u00c4gent.exe --acp"));
         settings["acpCustomCommands"].append(std::string{ "bad\0argument", 12 });
         const auto plural = Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
-        Require(plural.size() == 1 && plural["custom:qwen"] == "qwen --duplicate", "invalid entries must not hide the last valid command");
+        Require(plural.size() == 3 && plural["custom:qwen"] == "qwen --duplicate", "invalid entries must not hide the last valid command");
+        Require(plural["custom:local"] == R"("local .exe" --acp)", "normalize the ID without changing the command");
+        Require(plural.isMember(winrt::to_string(L"custom:\u00e4gent")), "custom IDs use invariant lowercase");
         settings["acpCustomCommands"] = "kimi acp";
         Require(Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings)["custom:kimi"] == "kimi acp", "scalar-vector conversion must remain supported");
         server.settings = R"({"acpCustomCommands":42})";

@@ -341,8 +341,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
         for (uint32_t i = 0; i < list.Size(); ++i)
         {
-            if (isAcpAgent ? ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(list.GetAt(i).Id(), settingsId) :
-                             list.GetAt(i).Id() == settingsId)
+            if (list.GetAt(i).Id() == settingsId)
             {
                 list.SetAt(i, _CreateCustomAgentEntry(settingsId, displayName, customCommand, isAcpAgent));
                 return;
@@ -394,23 +393,26 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const bool hasLocalLegacyCommand = settings.HasAcpCustomCommand();
         const bool hasLocalAgent = settings.HasAcpAgent();
         const auto effectiveLegacyCommand = settings.AcpCustomCommand();
-        namespace Reg = ::Microsoft::Terminal::Settings::Model::AgentRegistry;
-        // Match the picker: last command wins, with the singular command applied last.
+        using ::Microsoft::Terminal::Settings::Model::CanonicalCustomAcpAgentId;
+        // Keep differently spelled rows individually removable. Resolve the
+        // active command in picker order, with the singular command last.
         winrt::hstring conflictingId;
         const auto normalize = [&](bool includePlural, bool includeLegacy) {
             std::vector<winrt::hstring> result;
             const auto add = [&](const winrt::hstring& command) {
                 const auto id = _DeriveId(command);
                 if (id.empty()) return;
+                const auto canonical = CanonicalCustomAcpAgentId(id);
                 const auto existing = std::ranges::find_if(result, [&](const auto& other) {
-                    return Reg::AgentIdEquals(_DeriveId(other), id);
-                });
-                if (existing != result.end())
-                {
-                    if (_DeriveId(*existing) != id)
+                    const auto otherId = _DeriveId(other);
+                    if (otherId != id && CanonicalCustomAcpAgentId(otherId) == canonical)
                     {
                         conflictingId = id;
                     }
+                    return otherId == id;
+                });
+                if (existing != result.end())
+                {
                     result.erase(existing);
                 }
                 result.emplace_back(command);
@@ -426,30 +428,43 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const bool hasLocalLegacyValue =
             hasLocalLegacyCommand && !effectiveLegacyCommand.empty();
         // A display winner is not consent to discard a different command on Save.
-        if (!conflictingId.empty())
+        if (list == _acpAgentList)
         {
-            if (list == _acpAgentList)
+            _customAcpConflict = {};
+            if (!conflictingId.empty())
             {
                 _customAcpConflict = RS_fmt(L"AIAgents_CustomAcpConflict", conflictingId);
             }
         }
-        else if (hasLocalCommands || hasLocalLegacyValue)
+        if (conflictingId.empty() && (hasLocalCommands || hasLocalLegacyValue))
         {
             settings.AcpCustomCommands(normalize(hasLocalCommands, hasLocalLegacyValue));
         }
         auto selectedId = settings.AcpAgent();
-        for (const auto& command : commands)
+        bool selectedConflict = false;
+        if (_StartsWithCustom(selectedId))
         {
-            const auto id = winrt::hstring{ L"custom:" + std::wstring_view{ _DeriveId(command) } };
-            if (selectedId != id && Reg::AgentIdEquals(selectedId, id))
+            const auto canonical = CanonicalCustomAcpAgentId(selectedId);
+            bool matched = false;
+            for (auto i = commands.Size(); i > 0; --i)
             {
-                selectedId = id;
-                if (hasLocalAgent) settings.AcpAgent(id);
-                break;
+                const auto name = _DeriveId(commands.GetAt(i - 1));
+                if (CanonicalCustomAcpAgentId(name) == canonical)
+                {
+                    if (matched)
+                    {
+                        selectedConflict = true;
+                        break;
+                    }
+                    matched = true;
+                    selectedId = winrt::hstring{ L"custom:" + std::wstring_view{ name } };
+                    if (hasLocalAgent && settings.AcpAgent() != selectedId) settings.AcpAgent(selectedId);
+                }
             }
         }
         _RebuildCustomEntries(list, commands, true);
-        if (!conflictingId.empty())
+        const auto selectedCommand = _FindCustomCommand(commands, selectedId);
+        if (!conflictingId.empty() && (selectedConflict || selectedCommand.empty()))
         {
             // Keep the singular command and its precedence until the conflict is resolved.
             // A later change of default overwrites it, so also retain it in the local list.
@@ -465,12 +480,16 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
             return;
         }
-        const auto selectedCommand = _FindCustomCommand(commands, selectedId);
+        if (!conflictingId.empty() && hasLocalLegacyValue)
+        {
+            // Keep the old singular winner last for its ID when syncing another default.
+            settings.AcpCustomCommands(normalize(hasLocalCommands, true));
+        }
         if (!selectedCommand.empty())
         {
             const bool hasExplicitEmptyLegacy =
                 hasLocalLegacyCommand && effectiveLegacyCommand.empty();
-            if (!hasExplicitEmptyLegacy &&
+            if ((!hasExplicitEmptyLegacy || !conflictingId.empty()) &&
                 (hasLocalCommands || hasLocalAgent || hasLocalLegacyValue))
             {
                 settings.AcpCustomCommand(selectedCommand);
@@ -1576,6 +1595,20 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     // ── Save / Delete / Cancel ───────────────────────────────────────────
 
+    static winrt::hstring _CustomAcpConflictMessage(const auto& commands)
+    {
+        std::unordered_set<std::string> remainingIds;
+        for (const auto& command : commands)
+        {
+            const auto name = ::Microsoft::Terminal::Settings::Model::DeriveCustomAgentId(command);
+            if (!remainingIds.emplace(::Microsoft::Terminal::Settings::Model::CanonicalCustomAcpAgentId(name)).second)
+            {
+                return winrt::hstring{ RS_fmt(L"AIAgents_CustomAcpConflict", name) };
+            }
+        }
+        return {};
+    }
+
     void AIAgentsViewModel::SaveCustomAcpAgent()
     {
         if (_GlobalSettings.IsCustomAgentPolicyLocked()) return;
@@ -1594,20 +1627,27 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto settingsId = winrt::hstring{ L"custom:" + std::wstring_view{ bareId } };
 
         const auto originalId = _editingCustomAcpAgentId;
-        for (const auto& entry : _acpAgentList)
+        using ::Microsoft::Terminal::Settings::Model::CanonicalCustomAcpAgentId;
+        const auto canonical = CanonicalCustomAcpAgentId(settingsId);
+        const auto conflicts = [&](const winrt::hstring& command) {
+            const auto name = _DeriveId(command);
+            return !name.empty() && CanonicalCustomAcpAgentId(name) == canonical &&
+                   !_CustomCommandMatchesId(command, originalId);
+        };
+        const auto stored = _GlobalSettings.AcpCustomCommands();
+        if ((stored && std::ranges::any_of(stored, conflicts)) || conflicts(_GlobalSettings.AcpCustomCommand()))
         {
-            if (entry.Id() != originalId && ::Microsoft::Terminal::Settings::Model::AgentRegistry::AgentIdEquals(entry.Id(), settingsId))
-            {
-                _customAcpConflict = RS_fmt(L"AIAgents_CustomAcpConflict", bareId);
-                _NotifyChanges(L"CustomAcpConflict");
-                return;
-            }
+            _customAcpConflict = RS_fmt(L"AIAgents_CustomAcpConflict", bareId);
+            _NotifyChanges(L"CustomAcpConflict");
+            return;
         }
         _GlobalSettings.AcpCustomCommand(_customAcpCommand);
         const auto commands =
             _UpdateCustomCommands(_GlobalSettings.AcpCustomCommands(), originalId, _customAcpCommand);
         _GlobalSettings.AcpCustomCommands(commands);
         _RebuildCustomEntries(_acpAgentList, commands, true);
+        _customAcpConflict = _CustomAcpConflictMessage(commands);
+        _NotifyChanges(L"CustomAcpConflict");
 
         _isAddingCustomAcpAgent = false;
         _editingCustomAcpAgentId = L"";
@@ -1714,7 +1754,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             {
                 _editingCustomAcpAgentId = L"";
             }
+            // Leave the old selection intact until CurrentAcpAgent initializes its replacement.
             _RebuildCustomEntries(_acpAgentList, commands, true);
+            _customAcpConflict = _CustomAcpConflictMessage(commands);
+            _NotifyChanges(L"CustomAcpConflict");
 
             if (wasSelected)
             {

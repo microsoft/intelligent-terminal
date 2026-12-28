@@ -620,7 +620,7 @@ async fn run_acp_app(
                 .map(str::trim)
                 .filter(|s| !s.is_empty());
             let canonical_agent_id: String = explicit_agent_id
-                .map(str::to_ascii_lowercase)
+                .map(agent_registry::canonical_agent_id)
                 .unwrap_or_else(|| {
                     agent_registry::resolve_agent_id_from_cmd(&agent_cmd).to_string()
                 });

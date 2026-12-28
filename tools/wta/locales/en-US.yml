@@ -20,6 +20,8 @@ setup.auth.select_method: "Select a sign-in method to continue here."  # Shown o
 setup.auth.switch_agent: "To switch agents, go to Intelligent Terminal Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "We couldn't start %{agent}."  # Connection failure shown for an AI agent; %{agent} is its display name.
 setup.subtitle.acp_missing: "The ACP server for %{agent} is not installed. It will be installed automatically."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal couldn’t read the custom agent list. Try connecting again."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "This custom agent changed or is unavailable. Select an agent to continue."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # Button label on setup screen — install the selected agent via winget
 setup.option.install: "Install %{agent}"

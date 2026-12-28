@@ -15,6 +15,8 @@ setup.auth.select_method: "حدد طريقة لتسجيل الدخول للمت�
 setup.auth.switch_agent: "لتبديل عوامل الذكاء الاصطناعي، انتقل إلى الوحدة الطرفية الذكية Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "تعذر بدء تشغيل %{agent}."
 setup.subtitle.acp_missing: "خادم ACP الخاص بـ %{agent} غير مثبّت. سيتم تثبيته تلقائيًا."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "تعذّر على Terminal قراءة قائمة عوامل الذكاء الاصطناعي المخصصة. حاول الاتصال مرة أخرى."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "تغيّر عامل الذكاء الاصطناعي المخصص هذا أو لم يعد متاحًا. اختر عامل ذكاء اصطناعي للمتابعة."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 

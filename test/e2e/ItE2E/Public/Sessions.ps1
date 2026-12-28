@@ -3,7 +3,7 @@
 function Get-WtaMasterPipe {
     <# Read the exact test app's master endpoint from its child process, not package-wide state. #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$App, [int]$TimeoutSec = 30)
+    param([Parameter(Mandatory)]$App, [int]$TimeoutSec = 30, [switch]$IncludeIdentity)
     if (-not $App.Pid) { throw 'A Terminal process ID is required to select its WTA master.' }
     $root = Get-CimInstance Win32_Process -Filter "ProcessId=$($App.Pid)" -ErrorAction Stop
     if (-not $root -or $root.ExecutablePath -ine $App.WindowsTerminal -or -not $root.CreationDate) {
@@ -22,6 +22,9 @@ function Get-WtaMasterPipe {
         $endpoint = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value }
         if (-not $endpoint.StartsWith('\\.\pipe\wta-master-', [StringComparison]::OrdinalIgnoreCase)) {
             throw 'The owned WTA master has an unexpected endpoint.'
+        }
+        if ($IncludeIdentity) {
+            return [pscustomobject]@{ Pipe = $endpoint; ProcessId = $masters[0].ProcessId; CreationDate = $masters[0].CreationDate }
         }
         $endpoint
     }

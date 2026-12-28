@@ -3864,6 +3864,9 @@ impl HelperHandler {
             })
             .await
             .map_err(|e| {
+                if let Some(failure) = e.downcast_ref::<CustomSelectionFailure>() {
+                    return failure.protocol_error(wta_meta.agent_id.as_deref());
+                }
                 let error_chain = format!("{e:#}");
                 tracing::error!(
                     target: "master",
@@ -5429,7 +5432,7 @@ async fn run_master_loop(config: MasterConfig, pipe_name: String) -> Result<()> 
         helper_roles: Mutex::new(HashMap::new()),
         custom_model_generations: Mutex::new(HashMap::new()),
         default_agent_cmd: config.agent.clone(),
-        default_agent_id: config.agent_id.clone(),
+        default_agent_id: config.agent_id.as_deref().map(crate::agent_registry::canonical_agent_id),
         custom_agent_commands: Mutex::new(CustomAcpCatalog::default()),
         allowed_agent_ids,
         helper_meta: Mutex::new(HashMap::new()),
@@ -5801,23 +5804,66 @@ struct ResolvedAgentSelection {
     explicit_selection: ExplicitAgentSelection,
 }
 
+#[derive(Debug)]
+enum CustomSelectionFailure {
+    Stale,
+    ReadFailed,
+}
+
+impl std::fmt::Display for CustomSelectionFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Stale => "custom selection is no longer current",
+            Self::ReadFailed => "could not read the applied custom agent catalog",
+        })
+    }
+}
+
+impl std::error::Error for CustomSelectionFailure {}
+
+impl CustomSelectionFailure {
+    fn protocol_error(&self, id: Option<&str>) -> acp::Error {
+        match self {
+            Self::Stale => acp::Error::invalid_params().data(serde_json::json!({
+                "reason": "custom_selection_stale", "agent_id": id
+            })),
+            Self::ReadFailed => acp::Error::internal_error()
+                .data(serde_json::json!({"reason":"custom_catalog_read_failed"})),
+        }
+    }
+}
+
+// The history cache may lag the applied settings during admission or initialize.
+async fn applied_custom_command(
+    state: &MasterStateInner,
+    id: &str,
+) -> Result<String, CustomSelectionFailure> {
+    use CustomSelectionFailure::{ReadFailed, Stale};
+    let wt = state.wt.as_ref().ok_or(ReadFailed)?;
+    let raw = tokio::time::timeout(
+        HISTORY_REFRESH_INTERVAL,
+        wt.request("get_custom_acp_commands", serde_json::Value::Null),
+    )
+    .await
+    .map_err(|_| ReadFailed)?
+    .map_err(|_| ReadFailed)?;
+    config::parse_custom_acp_agent_catalog(&raw)
+        .map_err(|_| ReadFailed)?
+        .remove(id)
+        .ok_or(Stale)
+}
+
 // An explicit custom pick is never authorized by the history cache or helper argv.
 async fn resolve_custom_agent_selection(
     state: &MasterStateInner,
     meta: &crate::session_registry::WtaMeta,
 ) -> acp::Result<ResolvedAgentSelection> {
-    let unavailable = || {
-        acp::Error::invalid_params().data(serde_json::json!({
-            "reason": "custom_selection_stale", "agent_id": meta.agent_id
-        }))
-    };
-    let read_failed = || {
-        acp::Error::internal_error().data(serde_json::json!({"reason":"custom_catalog_read_failed"}))
-    };
+    let unavailable = || CustomSelectionFailure::Stale.protocol_error(meta.agent_id.as_deref());
     let id = meta
         .agent_id
         .as_deref()
         .filter(|id| id.starts_with("custom:"))
+        .map(crate::agent_registry::canonical_agent_id)
         .ok_or_else(unavailable)?;
     if meta.agent_source.as_deref() != Some("host")
         || meta.wsl_distro.is_some()
@@ -5825,18 +5871,9 @@ async fn resolve_custom_agent_selection(
     {
         return Err(unavailable());
     }
-    let wt = state.wt.as_ref().ok_or_else(read_failed)?;
-    let raw = tokio::time::timeout(
-        HISTORY_REFRESH_INTERVAL,
-        wt.request("get_custom_acp_commands", serde_json::Value::Null),
-    )
-    .await
-    .map_err(|_| read_failed())?
-    .map_err(|_| read_failed())?;
-    let command = config::parse_custom_acp_agent_catalog(&raw)
-        .map_err(|_| read_failed())?
-        .remove(id)
-        .ok_or_else(unavailable)?;
+    let command = applied_custom_command(state, &id)
+        .await
+        .map_err(|failure| failure.protocol_error(Some(&id)))?;
     if meta.custom_agent_fingerprint.as_deref()
         != Some(crate::session_registry::custom_agent_fingerprint(&command).as_str())
     {
@@ -5844,7 +5881,7 @@ async fn resolve_custom_agent_selection(
     }
     Ok(ResolvedAgentSelection {
         command,
-        agent_id: Some(id.to_owned()),
+        agent_id: Some(id),
         source: crate::agent_source::AgentSource::Host,
         explicit_selection: ExplicitAgentSelection::Accepted,
     })
@@ -6181,6 +6218,10 @@ where
                             startup.succeeded();
                             Ok(agent)
                         }
+                        Err(error) if error.is::<CustomSelectionFailure>() => {
+                            startup.cancel_before_spawn();
+                            Err(error)
+                        }
                         Err(error) => Err(startup.failed(error)),
                     },
                     Err(error) => Err(error),
@@ -6463,6 +6504,13 @@ async fn spawn_one_agent(
             error
         }
     };
+    if resolved_agent_id.starts_with("custom:")
+        && *source == crate::agent_source::AgentSource::Host
+        && state.wt.is_some()
+        && applied_custom_command(state, &resolved_agent_id).await? != agent_cmd
+    {
+        return Err(CustomSelectionFailure::Stale.into());
+    }
     let mut spawn_result = match spawn_agent_process_for_source_with_provider(
         agent_cmd,
         None,
@@ -7209,6 +7257,12 @@ where
 {
     loop {
         let agent = acquire().await?;
+        if uses_custom_acp_catalog(&agent) && state.wt.is_some() {
+            let command = applied_custom_command(state, &agent.resolved_agent_id).await?;
+            if !matches_history_command(&agent, &command) {
+                return Err(CustomSelectionFailure::Stale.into());
+            }
+        }
         if bind_helper_to_agent(state, &agent, helper_id).await {
             return Ok(agent);
         }

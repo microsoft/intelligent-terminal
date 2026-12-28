@@ -15,6 +15,8 @@ setup.auth.select_method: "ເລືອກວິທີເຂົ້າສູ່�
 setup.auth.switch_agent: "ເພື່ອປ່ຽນ agent, ໄປທີ່ ເທອຮ໌ມິນັລອັດຊະລິຍະ Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "ພວກເຮົາບໍ່ສາມາດເລີ່ມ %{agent} ໄດ້."
 setup.subtitle.acp_missing: "ເຊີບເວີ ACP ສຳລັບ %{agent} ຍັງບໍ່ໄດ້ຕິດຕັ້ງ. ລະບົບຈະຕິດຕັ້ງໃຫ້ໂດຍອັດຕະໂນມັດ."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal ບໍ່ສາມາດອ່ານລາຍຊື່ຕົວແທນທີ່ກຳນົດເອງໄດ້. ລອງເຊື່ອມຕໍ່ອີກຄັ້ງ."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "ຕົວແທນທີ່ກຳນົດເອງນີ້ປ່ຽນແປງແລ້ວ ຫຼື ບໍ່ພ້ອມໃຊ້ງານ. ເລືອກຕົວແທນເພື່ອສືບຕໍ່."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 

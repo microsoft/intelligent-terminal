@@ -15,6 +15,8 @@ setup.auth.select_method: "ଏଠାରେ ଜାରି ରଖିବାକୁ �
 setup.auth.switch_agent: "ଏଜେଣ୍ଟ ବଦଳାଇବା ପାଇଁ ଇଣ୍ଟେଲିଜେଣ୍ଟ ଟର୍ମିନାଲ Settings > Agent କୁ ଯାଆନ୍ତୁ।"  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "ଆମେ %{agent} ଆରମ୍ଭ କରିପାରିଲୁ ନାହିଁ।"
 setup.subtitle.acp_missing: "%{agent} ପାଇଁ ACP ସର୍ଭର ଇନ୍‌ଷ୍ଟଲ୍ ହୋଇନାହିଁ। ଏହା ସ୍ୱୟଂଚାଳିତ ଭାବରେ ଇନ୍‌ଷ୍ଟଲ୍ ହେବ।"  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal କଷ୍ଟମ୍ ଏଜେଣ୍ଟ୍‌ଗୁଡ଼ିକର ତାଲିକା ପଢ଼ିପାରିଲା ନାହିଁ। ପୁଣି ସଂଯୋଗ କରିବାକୁ ଚେଷ୍ଟା କରନ୍ତୁ।"  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "ଏହି କଷ୍ଟମ୍ ଏଜେଣ୍ଟ୍ ବଦଳିଛି କିମ୍ବା ଉପଲବ୍ଧ ନାହିଁ। ଜାରି ରଖିବାକୁ ଏକ ଏଜେଣ୍ଟ୍ ବାଛନ୍ତୁ।"  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 

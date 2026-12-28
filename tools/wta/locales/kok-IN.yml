@@ -15,6 +15,8 @@ setup.auth.select_method: "हांगा फुडें वचपाक स�
 setup.auth.switch_agent: "एजेंट बदलपाक इंटेलिजंट टर्मिनल Settings > Agent कडेन वचात."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "%{agent} सुरू करपाक आमकां जमलें ना."
 setup.subtitle.acp_missing: "%{agent} खातीर ACP सर्व्हर इन्स्टॉल जावंक ना. तो आपशींच इन्स्टॉल जातलो."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal सानुकूल एजंटांची वळेरी वाचूंक शकलें ना. परत जोडपाचो यत्न करात."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "हो सानुकूल एजंट बदल्ला वा उपलब्ध ना. मुखार वचपाक एजंट निवडात."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 

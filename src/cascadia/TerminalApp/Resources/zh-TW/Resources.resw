@@ -1526,13 +1526,13 @@ In this context, "agent" refers to an AI agent (e.g. Copilot, Claude, Gemini), n
     <comment>{Locked="wt","new-tab","-p","-d","--help"}</comment>
   </data>
   <data name="AgentPane_CustomUnavailable" xml:space="preserve">
-    <value>此自訂智能體已變更或無法使用</value>
+    <value>此自訂代理已變更或無法使用</value>
   </data>
   <data name="AgentPane_ResetCustomDescription" xml:space="preserve">
-    <value>要將此索引標籤切換回預設智能體並開始新的工作階段嗎？系統不會載入先前的交談。</value>
+    <value>要將此索引標籤切換回預設代理並開始新的工作階段嗎？系統不會載入先前的交談。</value>
   </data>
   <data name="AgentPane_ResetCustom" xml:space="preserve">
-    <value>還原預設智能體</value>
+    <value>還原預設代理</value>
     <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
   </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">

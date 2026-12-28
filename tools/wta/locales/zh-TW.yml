@@ -14,6 +14,8 @@ setup.auth.select_method: "請選擇登入方式以在此處繼續。"  # Shown 
 setup.auth.switch_agent: "若要切換智能體，請前往智慧終端機 Settings > Agent。"  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "無法啟動 %{agent}。"
 setup.subtitle.acp_missing: "%{agent} 的 ACP 伺服器尚未安裝。系統將自動安裝。"  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal 無法讀取自訂智能體清單。請嘗試重新連線。"  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "此自訂智能體已變更或無法使用。請選擇智能體以繼續。"  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 setup.option.install: "安裝 %{agent}"
 setup.option.install_hint: "（將自動安裝）"

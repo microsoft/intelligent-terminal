@@ -14,6 +14,8 @@ setup.auth.select_method: "ここで続行するには、サインイン方法�
 setup.auth.switch_agent: "エージェントを切り替えるにはインテリジェント ターミナル Settings > Agent に移動してください。"  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "%{agent} を起動できませんでした。"
 setup.subtitle.acp_missing: "%{agent} の ACP サーバーがインストールされていません。自動的にインストールされます。"  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal でカスタム エージェントの一覧を読み取れませんでした。もう一度接続してみてください。"  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "このカスタム エージェントは変更されたか、利用できません。続行するには、エージェントを選択してください。"  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 setup.option.install: "%{agent} をインストール"
 setup.option.install_hint: "（自動的にインストールされます）"

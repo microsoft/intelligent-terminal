@@ -15,6 +15,8 @@ setup.auth.select_method: "Dewiswch ddull mewngofnodi i barhau yma."  # Shown on
 setup.auth.switch_agent: "I newid asiantau, ewch i Terfynell Ddeallus Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "Nid oedd modd cychwyn %{agent}."
 setup.subtitle.acp_missing: "Nid yw'r gweinydd ACP ar gyfer %{agent} wedi'i osod. Caiff ei osod yn awtomatig."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Nid oedd modd i Terminal ddarllen y rhestr o asiantau personol. Rhowch gynnig arall ar gysylltu."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "Mae’r asiant personol hwn wedi newid neu nid yw ar gael. Dewiswch asiant i barhau."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}, {Locked="Settings"}
 

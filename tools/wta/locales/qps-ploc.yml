@@ -16,6 +16,8 @@ setup.auth.select_method: "[Ŝéĺéçţ å śïğñ-ïñ ḿéţĥöď ţö ç�
 setup.auth.switch_agent: "[Ţö śŵïţçĥ åğéñţś, ğö ţö Intelligent Terminal Settings > Agent.!!!! !!!!]"  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "[Ŵé çöûĺďñ'ţ śţåŕţ %{agent}.!!!!]"
 setup.subtitle.acp_missing: "[Ţĥé ACP śéŕṽéŕ ƒöŕ %{agent} ïś ñöţ ïñśţåĺĺéď. Ïţ ŵïĺĺ ƀé ïñśţåĺĺéď åûţöḿåţïçåĺĺÿ.!!!! !!!! !!!! !!!!]"  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "[Terminal çöûĺďñ’ţ ŕéåď ţĥé çûśţöḿ åğéñţ ĺïśţ. Ţŕý çöññéçţïñğ åğåïñ.!!!! !!!!]"  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "[Ţĥïś çûśţöḿ åğéñţ çĥåñğéď öŕ ïś ûñåṽåïĺåƀĺé. Ŝéĺéçţ åñ åğéñţ ţö çöñţïñûé.!!!! !!!!]"  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked="Intelligent Terminal"}, {Locked="Settings"}
 

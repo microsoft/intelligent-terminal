@@ -63,6 +63,7 @@ public:
     const std::wstring& GetComClsid() const noexcept { return _comClsid; }
     std::vector<std::shared_ptr<::AppHost>> GetWindows() const;
     std::vector<winrt::TerminalApp::TerminalPage> GetProtocolPages() const;
+    winrt::Windows::Foundation::IAsyncOperation<winrt::hstring> GetProtocolCustomAcpCommands() const;
     AppHost* GetMostRecentWindow() const noexcept { return _mostRecentWindow(); }
     void TrackPaneAgentSession(const winrt::hstring& eventJson);
 

@@ -21467,6 +21467,26 @@ fn custom_listing_agent(command: &str, ids: &[&str]) -> Arc<AgentCli> {
 }
 
 #[tokio::test]
+async fn removed_custom_command_never_consumes_cold_start_attempts() {
+    let state = make_state_with_wt(mutable_custom_acp_channel(serde_json::json!({})));
+    for _ in 0..=crate::agent_lifecycle::MAX_STARTUP_ATTEMPTS {
+        let result = get_or_spawn_agent(
+            &state,
+            "wta-removed-fixture.exe --acp",
+            Some("custom:wta-removed-fixture"),
+            &crate::agent_source::AgentSource::Host,
+            ProviderBinding::Native,
+            Vec::new(),
+        )
+        .await;
+        assert!(matches!(
+            result.err().unwrap().downcast_ref::<CustomSelectionFailure>(),
+            Some(CustomSelectionFailure::Stale)
+        ));
+    }
+}
+
+#[tokio::test]
 async fn obsolete_custom_process_retires_only_after_its_last_helper_leaves() {
     tokio::task::LocalSet::new()
         .run_until(async {
@@ -21480,6 +21500,13 @@ async fn obsolete_custom_process_retires_only_after_its_last_helper_leaves() {
             retire_unbound_agent(&state, &old).await;
             assert!(bind_helper_to_agent(&state, &old, HelperId(42)).await);
             *channel.response.lock().unwrap() = serde_json::json!({"custom:qwen":"qwen --b"});
+            let result = acquire_and_bind_agent(&state, HelperId(43), || async {
+                Ok(Arc::clone(&old))
+            })
+            .await;
+            assert!(result.is_err());
+            assert!(old.bound_helpers.lock().await.contains(&HelperId(42)));
+            assert!(!old.bound_helpers.lock().await.contains(&HelperId(43)));
             assert!(refresh_custom_agent_catalog(&state).await);
             assert!(state.agents.lock().await.contains_key(&old.cmd_key));
             old.bound_helpers.lock().await.remove(&HelperId(42));

@@ -15,6 +15,8 @@ setup.auth.select_method: "بۇ يەردە داۋاملاشتۇرۇش ئۈچۈن
 setup.auth.switch_agent: "AI ئاگېنتىنى الماشتۇرۇش ئۈچۈن ئەقلىي تېرمىنال Settings > Agent قا كىرىڭ."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "%{agent} نى قوزغىتالمىدۇق."
 setup.subtitle.acp_missing: "%{agent} ئۈچۈن ACP مۇلازىمېتىرى ئورنىتىلمىغان. ئۇ ئاپتوماتىك ئورنىتىلىدۇ."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal ئىختىيارى ۋاكالەتچىلەر تىزىملىكىنى ئوقۇيالمىدى. قايتا ئۇلىنىپ بېقىڭ."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "بۇ ئىختىيارى ۋاكالەتچى ئۆزگەردى ياكى ئىشلەتكىلى بولمايدۇ. داۋاملاشتۇرۇش ئۈچۈن ۋاكالەتچى تاللاڭ."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 

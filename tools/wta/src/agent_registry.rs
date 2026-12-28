@@ -14,6 +14,45 @@ pub const GEMINI_AGENT_ID: &str = "gemini";
 pub const OPENCODE_AGENT_ID: &str = "opencode";
 pub const ANTIGRAVITY_AGENT_ID: &str = "antigravity";
 
+/// Match the host's invariant Windows lowercase mapping, including for partially typed IDs.
+pub(crate) fn canonical_agent_id(id: &str) -> String {
+    let trimmed;
+    let id = if let Some(name) = id.strip_prefix("custom:").filter(|name| name.trim() != *name) {
+        trimmed = format!("custom:{}", name.trim());
+        &trimmed[..]
+    } else {
+        id
+    };
+    if id.is_ascii() {
+        return id.to_ascii_lowercase();
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Globalization::{LCMapStringEx, LCMAP_LOWERCASE, LOCALE_NAME_INVARIANT};
+        let input: Vec<u16> = id.encode_utf16().collect();
+        let mut output = vec![0u16; input.len()];
+        // SAFETY: both buffers span the specified UTF-16 lengths and do not overlap.
+        let written = unsafe {
+            LCMapStringEx(
+                LOCALE_NAME_INVARIANT,
+                LCMAP_LOWERCASE,
+                input.as_ptr(),
+                input.len() as i32,
+                output.as_mut_ptr(),
+                output.len() as i32,
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+            )
+        };
+        if written > 0 {
+            return String::from_utf16_lossy(&output[..written as usize]);
+        }
+        tracing::warn!(error = %std::io::Error::last_os_error(), "agent ID case mapping failed");
+    }
+    id.to_lowercase()
+}
+
 /// How the agent CLI accepts a startup prompt in delegate mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromptFlag {

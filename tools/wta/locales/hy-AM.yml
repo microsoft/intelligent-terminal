@@ -20,6 +20,8 @@ setup.auth.select_method: "Այստեղ շարունակելու համար ըն
 setup.auth.switch_agent: "Ագենտը փոխելու համար անցեք Խելացի տերմինալ Settings > Agent։"  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "Չհաջողվեց գործարկել %{agent}-ը։"
 setup.subtitle.acp_missing: "%{agent}-ի ACP սերվերը տեղադրված չէ։ Այն կտեղադրվի ինքնաշխատորեն։"  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal-ը չկարողացավ կարդալ հարմարեցված գործակալների ցանկը։ Փորձեք նորից միանալ։"  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "Այս հարմարեցված գործակալը փոխվել է կամ հասանելի չէ։ Շարունակելու համար ընտրեք գործակալ։"  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 setup.option.install: "Տեղադրել %{agent}"
 setup.option.install_hint: "(Կտեղադրվի ինքնաշխատորեն)"

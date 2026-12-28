@@ -3127,24 +3127,7 @@ namespace winrt::TerminalApp::implementation
 
     static Json::Value _CustomAcpCommands(const auto& globals)
     {
-        if (!AgentPolicy::IsCustomAgentAllowed())
-        {
-            return Json::Value{ Json::objectValue };
-        }
-        Json::Value settings{ Json::objectValue };
-        for (const auto& command : globals.AcpCustomCommands())
-        {
-            settings["acpCustomCommands"].append(winrt::to_string(command));
-        }
-        settings["acpCustomCommand"] = winrt::to_string(globals.AcpCustomCommand());
-        return ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(settings);
-    }
-
-    Windows::Foundation::IAsyncOperation<winrt::hstring> TerminalPage::GetProtocolCustomAcpCommands()
-    {
-        auto strong = get_strong();
-        co_await wil::resume_foreground(Dispatcher());
-        co_return winrt::to_hstring(Json::writeString(Json::StreamWriterBuilder{}, _CustomAcpCommands(_settings.GlobalSettings())));
+        return ::Microsoft::Terminal::Settings::Model::AppliedCustomAcpCommands(globals);
     }
 
     bool TerminalPage::_IsCurrentCustomAgentOverride(const Tab& tab) const
@@ -11800,7 +11783,9 @@ namespace winrt::TerminalApp::implementation
                                       winrt::get_self<implementation::AgentPaneContent>(content)->IsAgentDisconnected();
         const bool sameBackend =
             !recoveringCustom &&
-            (custom ? Reg::AgentIdEquals(currentBinding.agentId, agentId) : currentBinding.agentId == std::wstring_view{ agentId }) &&
+            (custom ? _IsCustomAgentId(winrt::hstring{ currentBinding.agentId }) &&
+                          ::Microsoft::Terminal::Settings::Model::CanonicalCustomAcpAgentId(currentBinding.agentId) == winrt::to_string(agentId) :
+                      currentBinding.agentId == std::wstring_view{ agentId }) &&
             currentBinding.agentSource == std::wstring_view{ source } &&
             currentBinding.agentWslDistro == std::wstring_view{ wslDistro } &&
             (!custom || customCommand == _GetAgentPaneCustomCommand(tab.get()));

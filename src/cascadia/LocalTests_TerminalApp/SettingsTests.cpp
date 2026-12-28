@@ -218,11 +218,37 @@ namespace TerminalAppLocalTests
             VERIFY_IS_FALSE(viewModel.CustomAcpConflict().empty());
             VERIFY_ARE_EQUAL(2u, globals.AcpCustomCommands().Size());
             VERIFY_IS_TRUE(viewModel.CurrentAcpAgent().CustomCommand() == L"qwen --last");
-            viewModel.CustomAcpCommand(L"Qwen --new");
+            size_t variants = 0;
+            for (const auto& entry : viewModel.AcpAgentList())
+            {
+                if (entry.Id() == L"custom:QWEN" || entry.Id() == L"custom:qwen") ++variants;
+            }
+            VERIFY_ARE_EQUAL(size_t{ 2 }, variants);
+            viewModel.EditCustomAcpAgent();
+            viewModel.CustomAcpCommand(L"QWEN --edited");
             viewModel.SaveCustomAcpAgent();
             VERIFY_IS_FALSE(viewModel.CustomAcpConflict().empty());
             VERIFY_IS_TRUE(globals.AcpCustomCommands().GetAt(0) == L"QWEN --first");
             VERIFY_IS_TRUE(globals.AcpCustomCommands().GetAt(1) == L"qwen --last");
+            viewModel.CancelCustomAcpAgent();
+            for (const auto& entry : viewModel.AcpAgentList())
+            {
+                if (entry.Id() == L"custom:QWEN")
+                {
+                    entry.Remove();
+                    break;
+                }
+            }
+            VERIFY_IS_TRUE(viewModel.CustomAcpConflict().empty());
+            VERIFY_ARE_EQUAL(1u, globals.AcpCustomCommands().Size());
+            VERIFY_IS_TRUE(globals.AcpCustomCommands().GetAt(0) == L"qwen --last");
+
+            const CascadiaSettings unrelated{ LR"({"acpAgent":"custom:other","acpCustomCommands":["QWEN --first","qwen --last","other --acp"],"acpCustomCommand":"QWEN --first","profiles":[]})", {} };
+            const auto otherGlobals = unrelated.GlobalSettings();
+            const Editor::AIAgentsViewModel otherViewModel{ otherGlobals };
+            VERIFY_IS_FALSE(otherViewModel.CustomAcpConflict().empty());
+            VERIFY_IS_TRUE(otherGlobals.AcpCustomCommand() == L"other --acp");
+            VERIFY_IS_TRUE(otherGlobals.AcpCustomCommands().GetAt(2) == L"QWEN --first");
         }));
     }
 
@@ -1932,15 +1958,16 @@ namespace TerminalAppLocalTests
         catalogSettings["acpCustomCommands"].append(R"("C:\Agents\QWEN.cmd" --acp)");
         catalogSettings["acpCustomCommands"].append(Json::Value{});
         catalogSettings["acpCustomCommands"].append("qwen --last");
-        catalogSettings["acpCustomCommands"].append(R"("local .exe" --invalid)");
+        catalogSettings["acpCustomCommands"].append(R"("local .exe" --acp)");
         catalogSettings["acpCustomCommands"].append(std::string{ "bad\0argument", 12 });
         const auto plural = ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(catalogSettings);
-        VERIFY_ARE_EQUAL(1u, plural.size());
+        VERIFY_ARE_EQUAL(2u, plural.size());
+        VERIFY_ARE_EQUAL(std::string{ R"("local .exe" --acp)" }, plural["custom:local"].asString());
         VERIFY_ARE_EQUAL(std::string{ "qwen --last" }, plural["custom:qwen"].asString());
         catalogSettings["acpCustomCommand"] = "qwen --different";
         const auto commands = ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(catalogSettings);
         VERIFY_ARE_EQUAL(std::string{ "qwen --different" }, commands["custom:qwen"].asString());
-        VERIFY_ARE_EQUAL(1u, commands.size());
+        VERIFY_ARE_EQUAL(2u, commands.size());
         catalogSettings["acpCustomCommands"] = "kimi acp";
         VERIFY_ARE_EQUAL(std::string{ "kimi acp" }, ::Microsoft::Terminal::Settings::Model::ProjectCustomAcpAgentCommands(catalogSettings)["custom:kimi"].asString());
         catalogSettings["acpCustomCommands"] = Json::Value{};

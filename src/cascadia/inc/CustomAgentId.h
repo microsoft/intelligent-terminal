@@ -35,6 +35,31 @@
 
 namespace Microsoft::Terminal::Settings::Model
 {
+    inline std::wstring_view TrimCustomAcpAgentId(std::wstring_view id) noexcept
+    {
+        constexpr std::wstring_view spaces{ L" \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000" };
+        const auto first = id.find_first_not_of(spaces);
+        return first == std::wstring_view::npos ? std::wstring_view{} : id.substr(first, id.find_last_not_of(spaces) - first + 1);
+    }
+
+    inline std::string CanonicalCustomAcpAgentId(std::wstring_view id)
+    {
+        const auto name = TrimCustomAcpAgentId(id.starts_with(L"custom:") ? id.substr(7) : id);
+        if (name.empty())
+        {
+            return {};
+        }
+        std::wstring lower(name.size(), L'\0');
+        const auto length = LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_LOWERCASE, name.data(), static_cast<int>(name.size()),
+                                          lower.data(), static_cast<int>(lower.size()), nullptr, nullptr, 0);
+        if (!length)
+        {
+            winrt::throw_last_error();
+        }
+        lower.resize(length);
+        return "custom:" + winrt::to_string(lower);
+    }
+
     inline winrt::hstring DeriveCustomAgentId(std::wstring_view command)
     {
         // Trim leading whitespace.

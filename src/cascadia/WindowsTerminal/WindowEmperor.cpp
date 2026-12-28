@@ -17,6 +17,7 @@
 #include "AppHost.h"
 #include "TerminalProtocolComServer.h"
 #include "../inc/TerminalProtocolEnvironment.h"
+#include "../inc/CustomAcpAgentCommands.h"
 #include "resource.h"
 #include "VirtualDesktopUtils.h"
 #include "../../types/inc/User32Utils.hpp"
@@ -1176,6 +1177,15 @@ void WindowEmperor::_postQuitMessageIfNeeded() const
         LOG_IF_FAILED(TerminalProtocolComServer::s_StopHookListening());
         PostQuitMessage(0);
     }
+}
+
+winrt::Windows::Foundation::IAsyncOperation<winrt::hstring> WindowEmperor::GetProtocolCustomAcpCommands() const
+{
+    // COM activation can be headless. Read the last accepted settings on the app dispatcher.
+    const auto app = _app;
+    co_await wil::resume_foreground(_keptDispatcher);
+    const auto commands = ::Microsoft::Terminal::Settings::Model::AppliedCustomAcpCommands(app.Logic().Settings().GlobalSettings());
+    co_return winrt::to_hstring(Json::writeString(Json::StreamWriterBuilder{}, commands));
 }
 
 void WindowEmperor::_setupKeptSessions()

@@ -308,7 +308,7 @@ pub(crate) fn agent_key(
     let fingerprint;
     let canonical_id;
     let (agent_id, command) = if let Some(id) = agent_id.filter(|id| id.starts_with("custom:")) {
-        canonical_id = id.to_ascii_lowercase();
+        canonical_id = crate::agent_registry::canonical_agent_id(id);
         fingerprint = crate::session_registry::custom_agent_fingerprint(command);
         (Some(canonical_id.as_str()), fingerprint.as_str())
     } else {
@@ -463,6 +463,10 @@ impl StartupLease {
         Ok(())
     }
 
+    pub(crate) fn cancel_before_spawn(mut self) {
+        self.state.attempts -= 1;
+    }
+
     pub(crate) fn succeeded(&mut self) {
         self.startup_verified = true;
         self.state.attempts = 0;
@@ -566,6 +570,10 @@ mod tests {
             agent_key("qwen --one", Some("custom:QWEN"), &source, "native", false)
         );
         assert_ne!(key("qwen --one"), key("qwen --two"));
+        assert_eq!(
+            key("qwen --one"),
+            agent_key("qwen --one", Some("custom: QWEN "), &source, "native", false)
+        );
         assert!(!key("qwen --one").contains("--one"));
     }
 

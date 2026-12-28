@@ -15,6 +15,8 @@ setup.auth.select_method: "Selecione um método de início de sessão para conti
 setup.auth.switch_agent: "Para mudar de agente, aceda a Terminal Inteligente Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "Não foi possível iniciar %{agent}."
 setup.subtitle.acp_missing: "O servidor ACP de %{agent} não está instalado. Será instalado automaticamente."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "O Terminal não conseguiu ler a lista de agentes personalizados. Tente ligar-se novamente."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "Este agente personalizado foi alterado ou não está disponível. Selecione um agente para continuar."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 

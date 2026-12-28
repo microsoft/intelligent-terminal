@@ -15,6 +15,8 @@ setup.auth.select_method: "Burada davam etmək üçün giriş üsulu seçin."  #
 setup.auth.switch_agent: "Agenti dəyişmək üçün Ağıllı Terminal Settings > Agent-ə keçin."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "%{agent} başladıla bilmədi."
 setup.subtitle.acp_missing: "%{agent} üçün ACP serveri quraşdırılmayıb. O, avtomatik quraşdırılacaq."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Terminal fərdi agentlərin siyahısını oxuya bilmədi. Yenidən qoşulmağa cəhd edin."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "Bu fərdi agent dəyişib və ya əlçatan deyil. Davam etmək üçün agent seçin."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 

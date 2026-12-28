@@ -15,6 +15,8 @@ setup.auth.select_method: "Vyberte způsob přihlášení a pokračujte zde."  #
 setup.auth.switch_agent: "Chcete-li přepnout agenta, přejděte do Inteligentní Terminál Settings > Agent."  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "Nepodařilo se spustit agenta %{agent}."
 setup.subtitle.acp_missing: "Server ACP pro agenta %{agent} není nainstalován. Nainstaluje se automaticky."  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
+setup.custom_catalog_read_failed: "Aplikaci Terminal se nepodařilo přečíst seznam vlastních agentů. Zkuste se znovu připojit."  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "Tento vlastní agent se změnil nebo není dostupný. Pokračujte výběrem agenta."  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 
