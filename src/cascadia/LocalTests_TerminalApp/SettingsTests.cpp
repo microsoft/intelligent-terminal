@@ -224,6 +224,12 @@ namespace TerminalAppLocalTests
                 if (entry.Id() == L"custom:QWEN" || entry.Id() == L"custom:qwen") ++variants;
             }
             VERIFY_ARE_EQUAL(size_t{ 2 }, variants);
+            const auto storedConflict = viewModel.CustomAcpConflict();
+            viewModel.EditCustomAcpAgent();
+            viewModel.CustomAcpCommand(L"renamed --edited");
+            VERIFY_ARE_EQUAL(storedConflict, viewModel.CustomAcpConflict());
+            viewModel.CancelCustomAcpAgent();
+            VERIFY_ARE_EQUAL(storedConflict, viewModel.CustomAcpConflict());
             viewModel.EditCustomAcpAgent();
             viewModel.CustomAcpCommand(L"QWEN --edited");
             viewModel.SaveCustomAcpAgent();
@@ -231,6 +237,7 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(globals.AcpCustomCommands().GetAt(0) == L"QWEN --first");
             VERIFY_IS_TRUE(globals.AcpCustomCommands().GetAt(1) == L"qwen --last");
             viewModel.CancelCustomAcpAgent();
+            VERIFY_ARE_EQUAL(storedConflict, viewModel.CustomAcpConflict());
             for (const auto& entry : viewModel.AcpAgentList())
             {
                 if (entry.Id() == L"custom:QWEN")
@@ -249,6 +256,20 @@ namespace TerminalAppLocalTests
             VERIFY_IS_FALSE(otherViewModel.CustomAcpConflict().empty());
             VERIFY_IS_TRUE(otherGlobals.AcpCustomCommand() == L"other --acp");
             VERIFY_IS_TRUE(otherGlobals.AcpCustomCommands().GetAt(2) == L"QWEN --first");
+
+            const CascadiaSettings clean{ LR"({"acpAgent":"custom:other","acpCustomCommands":["qwen --acp","other --acp"],"profiles":[]})", {} };
+            const Editor::AIAgentsViewModel cleanViewModel{ clean.GlobalSettings() };
+            cleanViewModel.EditCustomAcpAgent();
+            cleanViewModel.CustomAcpCommand(L"QWEN --duplicate");
+            cleanViewModel.SaveCustomAcpAgent();
+            VERIFY_IS_FALSE(cleanViewModel.CustomAcpConflict().empty());
+            cleanViewModel.CustomAcpCommand(L"renamed --edited");
+            VERIFY_IS_TRUE(cleanViewModel.CustomAcpConflict().empty());
+            cleanViewModel.CustomAcpCommand(L"QWEN --duplicate");
+            cleanViewModel.SaveCustomAcpAgent();
+            VERIFY_IS_FALSE(cleanViewModel.CustomAcpConflict().empty());
+            cleanViewModel.CancelCustomAcpAgent();
+            VERIFY_IS_TRUE(cleanViewModel.CustomAcpConflict().empty());
         }));
     }
 

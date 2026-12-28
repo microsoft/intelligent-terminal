@@ -467,7 +467,7 @@ fn split_custom_host_command(command: &str) -> Result<Vec<String>> {
     };
 
     // An empty string asks CommandLineToArgvW for the current executable.
-    let command = command.trim_start();
+    let command = command.trim_start_matches([' ', '\t']);
     anyhow::ensure!(!command.is_empty(), "empty agent command");
     anyhow::ensure!(!command.contains('\0'), "invalid agent command");
     let wide: Vec<u16> = command.encode_utf16().chain([0]).collect();
@@ -918,6 +918,14 @@ mod tests {
             );
             println!("CUSTOM_ARGV_OK");
         }
+    }
+
+    #[test]
+    fn custom_host_preserves_leading_nonbreaking_space_in_executable() {
+        assert_eq!(
+            split_custom_host_command(" \t\u{a0}agent.exe --acp").unwrap(),
+            ["\u{a0}agent.exe", "--acp"]
+        );
     }
 
     #[tokio::test]

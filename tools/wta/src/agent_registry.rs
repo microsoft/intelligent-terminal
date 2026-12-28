@@ -14,7 +14,6 @@ pub const GEMINI_AGENT_ID: &str = "gemini";
 pub const OPENCODE_AGENT_ID: &str = "opencode";
 pub const ANTIGRAVITY_AGENT_ID: &str = "antigravity";
 
-/// Match the host's invariant Windows lowercase mapping, including for partially typed IDs.
 pub(crate) fn canonical_agent_id(id: &str) -> String {
     let trimmed;
     let id = if let Some(name) = id.strip_prefix("custom:").filter(|name| name.trim() != *name) {
@@ -23,6 +22,11 @@ pub(crate) fn canonical_agent_id(id: &str) -> String {
     } else {
         id
     };
+    fold_agent_id(id)
+}
+
+/// In-progress prefixes preserve whitespace that may be part of the name.
+pub(crate) fn fold_agent_id(id: &str) -> String {
     if id.is_ascii() {
         return id.to_ascii_lowercase();
     }

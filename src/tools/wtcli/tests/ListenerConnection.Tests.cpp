@@ -85,7 +85,7 @@ namespace NativeMock
         HRESULT STDMETHODCALLTYPE GetCustomAcpCommands(BSTR* json) override
         {
             ++appliedCalls;
-            *json = Bstr(R"({"custom:qwen":"qwen --applied"})");
+            *json = Bstr(R"({"commands":{"custom:qwen":"qwen --applied"},"default":{"custom:alias":"qwen --applied"}})");
             return queryResult;
         }
 
@@ -433,17 +433,19 @@ namespace NativeMock
             queryServer = nullptr;
             Microsoft::Terminal::Settings::Model::AgentPolicy::ResetForTest();
         });
-        const auto query = [](bool projection) {
+        const auto query = [](bool projection, bool inherited = false) {
             wchar_t executable[] = L"wtcli";
             wchar_t command[] = L"get-settings";
             wchar_t option[] = L"--custom-acp-commands";
-            wchar_t* argv[]{ executable, command, option };
+            wchar_t defaultOption[] = L"--custom-acp-default";
+            wchar_t* argv[]{ executable, command, inherited ? defaultOption : option };
             const auto result = WtcliMain(projection ? 3 : 2, argv);
             winrt::uninit_apartment();
             return result;
         };
         server.settings = "invalid JSON";
         Require(query(true) == 0 && server.settingsCalls == 0 && server.appliedCalls == 1 && policyReloads == 1, "a rejected disk edit must not replace the applied catalog");
+        Require(query(true, true) == 0 && server.settingsCalls == 0 && server.appliedCalls == 2, "the effective default must also use applied settings");
         Json::Value settings;
         settings["acpCustomCommands"].append("QWEN.cmd --acp");
         settings["acpCustomCommands"].append(Json::Value{});
@@ -470,6 +472,7 @@ namespace NativeMock
         server.settings = "invalid JSON";
         const auto calls = server.appliedCalls;
         Require(query(true) == 0 && server.appliedCalls == calls, "confirmed policy block must return empty before reading settings");
+        Require(query(true, true) == 0 && server.appliedCalls == calls, "policy must also block the inherited default");
         customPolicyAllowed = true;
         server.queryResult = S_OK;
         server.settings = R"({"acpCustomCommands":["\"C:\\Agents\\QWEN.cmd\" --acp"],"acpCustomCommand":"qwen --legacy"})";

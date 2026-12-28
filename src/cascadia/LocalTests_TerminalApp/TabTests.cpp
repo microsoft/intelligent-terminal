@@ -40187,6 +40187,8 @@ namespace TerminalAppLocalTests
         winrt::TerminalApp::implementation::TerminalPage::AgentRuntimeConfigSnapshot config;
         config.yoloEnabled = false;
         config.yoloPolicyBlocked = true;
+        config.customAcpCommands["custom:local"] = "local --private";
+        config.customAcpRevisions["custom:local"] = "revision-a";
 
         const auto payload = winrt::TerminalApp::implementation::TerminalPage::_BuildAgentReadyRuntimeConfigPayload(
             "tab-a",
@@ -40195,6 +40197,8 @@ namespace TerminalAppLocalTests
 
         VERIFY_ARE_EQUAL("tab-a", payload["tab_id"].asString());
         VERIFY_ARE_EQUAL("42", payload["window_id"].asString());
+        VERIFY_ARE_EQUAL("revision-a", payload["custom_acp_revisions"]["custom:local"].asString());
+        VERIFY_IS_TRUE(payload.toStyledString().find("--private") == std::string::npos);
         VERIFY_IS_TRUE(payload["automatic_yolo_target"].isBool());
         VERIFY_IS_FALSE(payload["automatic_yolo_target"].asBool());
         VERIFY_IS_TRUE(payload["yolo_enabled"].isBool());

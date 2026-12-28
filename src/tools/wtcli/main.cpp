@@ -662,9 +662,12 @@ int wmain(int argc, wchar_t** argv)
     // ── get-settings ──
     auto* getSettingsCmd = app.add_subcommand("get-settings", "Read the current Terminal settings");
     bool customAcpCommands = false;
-    getSettingsCmd->add_flag("--custom-acp-commands", customAcpCommands, "Project the policy-allowed configured custom ACP commands");
+    bool customAcpDefault = false;
+    auto* commandsFlag = getSettingsCmd->add_flag("--custom-acp-commands", customAcpCommands, "Project the policy-allowed configured custom ACP commands");
+    getSettingsCmd->add_flag("--custom-acp-default", customAcpDefault, "Read the policy-allowed default custom ACP binding")->excludes(commandsFlag);
     getSettingsCmd->callback([&]() {
-        if (customAcpCommands)
+        const bool project = customAcpCommands || customAcpDefault;
+        if (project)
         {
             Microsoft::Terminal::Settings::Model::AgentPolicy::Reload();
             if (!Microsoft::Terminal::Settings::Model::AgentPolicy::IsCustomAgentAllowed())
@@ -677,7 +680,7 @@ int wmain(int argc, wchar_t** argv)
         if (!server) return;
         Json::Value settings;
         const auto hr = CallJson([&](BSTR* j) -> HRESULT {
-            if (!customAcpCommands)
+            if (!project)
             {
                 return server->GetSettings(j);
             }
@@ -689,6 +692,18 @@ int wmain(int argc, wchar_t** argv)
         {
             fprintf(stderr, "GetSettings failed: 0x%08X\n", static_cast<uint32_t>(hr));
             exitCode = 1;
+            return;
+        }
+        if (project)
+        {
+            const auto field = customAcpDefault ? "default" : "commands";
+            if (!settings.isObject() || !settings[field].isObject())
+            {
+                fprintf(stderr, "Invalid applied custom ACP settings response\n");
+                exitCode = 1;
+                return;
+            }
+            PrintJson(settings[field]);
             return;
         }
         PrintJson(settings);

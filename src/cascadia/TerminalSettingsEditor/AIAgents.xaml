@@ -323,7 +323,8 @@
                                Visibility="{x:Bind ViewModel.IsAgentPolicyLocked, Mode=OneWay}"
                                Opacity="0.6"
                                Margin="0,4,0,0" />
-                    <TextBlock Text="{x:Bind ViewModel.CustomAcpConflict, Mode=OneWay}"
+                    <TextBlock x:Name="CustomAcpConflictText"
+                               Text="{x:Bind ViewModel.CustomAcpConflict, Mode=OneWay}"
                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                TextWrapping="Wrap"
                                AutomationProperties.LiveSetting="Polite" />

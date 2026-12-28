@@ -1427,15 +1427,23 @@ fn custom_agent_catalog_drives_picker_and_direct_selection() {
     app.set_allowed_agent_ids(vec![String::new()]);
     app.window_id = Some("42".into());
     app.owner_tab_id = Some("tab-a".into());
-    let update = |tab: &str, ids: &[&str]| AppEvent::WtEvent {
+    let update = |tab: &str, rows: serde_json::Value| AppEvent::WtEvent {
         method: "agent_config_changed".into(),
         pane_id: String::new(),
         tab_id: None,
-        params: serde_json::json!({"window_id":"42","tab_id":tab,"custom_acp_agent_ids":ids}),
+        params: serde_json::json!({"window_id":"42","tab_id":tab,"custom_acp_revisions":rows}),
     };
-    app.handle_event(update("tab-a", &["custom:local", "custom:local2", "custom:ägent"]));
+    let mut rows = serde_json::json!({
+        "custom:local":"a", "custom:local agent":"b", "custom:locality":"c", "custom:ägent":"d"
+    });
+    app.handle_event(update("tab-a", rows.clone()));
     app.refresh_available_agents();
-    assert_eq!(app.available_agents.len(), 3);
+    assert_eq!(app.available_agents.len(), 4);
+    app.current_tab_mut().input = "/agent custom:LOCAL ".into();
+    assert_eq!(
+        app.available_agent_command_candidates().map(|a| a.id.as_str()).collect::<Vec<_>>(),
+        ["custom:local agent"]
+    );
     assert!(App::find_host_agent_for_command(&app.available_agents, "custom:Ägent").is_some());
     app.current_tab_mut().input = "/agent custom:Äg".into();
     assert_eq!(app.available_agent_command_candidates().count(), 1);
@@ -1444,9 +1452,15 @@ fn custom_agent_catalog_drives_picker_and_direct_selection() {
     assert_eq!(selected.id, "custom:local");
     assert!(App::find_host_agent_for_command(&app.available_agents, "local").is_none());
     app.open_agent_picker(1);
-    app.handle_event(update("tab-b", &[]));
+    app.handle_event(update("tab-b", serde_json::json!({})));
     assert!(app.agent_picker_visible());
-    app.handle_event(update("tab-a", &[]));
+    app.handle_event(update("tab-a", rows.clone()));
+    assert!(app.agent_picker_visible());
+    rows["custom:local"] = "changed".into();
+    app.handle_event(update("tab-a", rows));
+    assert!(!app.agent_picker_visible());
+    app.open_agent_picker(1);
+    app.handle_event(update("tab-a", serde_json::json!({})));
     assert!(!app.agent_picker_visible());
     assert!(app.available_agents.is_empty());
 }
@@ -1460,6 +1474,7 @@ fn switch_agent_event_is_scoped_to_window_and_tab() {
         &crate::agent_source::AgentSource::Wsl {
             distro: "Ubuntu".to_string(),
         },
+        None,
     );
     let event: serde_json::Value = serde_json::from_str(&payload).expect("valid event json");
     assert_eq!(event["method"], "switch_agent");

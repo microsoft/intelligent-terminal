@@ -1184,8 +1184,21 @@ winrt::Windows::Foundation::IAsyncOperation<winrt::hstring> WindowEmperor::GetPr
     // COM activation can be headless. Read the last accepted settings on the app dispatcher.
     const auto app = _app;
     co_await wil::resume_foreground(_keptDispatcher);
-    const auto commands = ::Microsoft::Terminal::Settings::Model::AppliedCustomAcpCommands(app.Logic().Settings().GlobalSettings());
-    co_return winrt::to_hstring(Json::writeString(Json::StreamWriterBuilder{}, commands));
+    const auto globals = app.Logic().Settings().GlobalSettings();
+    Json::Value result{ Json::objectValue };
+    result["commands"] = ::Microsoft::Terminal::Settings::Model::AppliedCustomAcpCommands(globals);
+    result["default"] = Json::Value{ Json::objectValue };
+    const auto id = globals.EffectiveAcpAgent();
+    const auto command = globals.AcpCustomCommand();
+    if (std::wstring_view{ id }.starts_with(L"custom:") && !command.empty())
+    {
+        const auto key = ::Microsoft::Terminal::Settings::Model::CanonicalCustomAcpAgentId(id);
+        if (!key.empty())
+        {
+            result["default"][key] = winrt::to_string(command);
+        }
+    }
+    co_return winrt::to_hstring(Json::writeString(Json::StreamWriterBuilder{}, result));
 }
 
 void WindowEmperor::_setupKeptSessions()

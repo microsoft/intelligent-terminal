@@ -625,6 +625,7 @@ namespace winrt::TerminalApp::implementation
             bool sessionsInSidebar{ false };
             bool renderAgentMarkdown{ true };
             Json::Value customAcpCommands{ Json::objectValue };
+            Json::Value customAcpRevisions{ Json::objectValue };
         };
         AgentRuntimeConfigSnapshot _lastAgentRuntimeConfig{};
         bool _agentRuntimeConfigInitialized{ false };

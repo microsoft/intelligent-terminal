@@ -1682,7 +1682,7 @@ For all available options, run 'wt new-tab --help'.</value>
     <value>Reset this tab to its default agent and start a new session? The previous conversation will not be loaded.</value>
   </data>
   <data name="AgentPane_ResetCustom" xml:space="preserve">
-    <value>Reset this tab</value>
+    <value>Restore default agent</value>
     <comment>This button resets only the agent choice for the current tab to its default, not the terminal tab itself.</comment>
   </data>
   <data name="AgentPane_DefaultTitle" xml:space="preserve">

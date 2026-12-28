@@ -1472,7 +1472,8 @@ async fn helper_claim_retries_when_captured_agent_cell_is_replaced() {
             let replacement_cell = Arc::new(tokio::sync::OnceCell::new());
             assert!(replacement_cell.set(Arc::clone(&replacement)).is_ok());
             let mut attempts = 0;
-            let claimed = acquire_and_bind_agent(&state, helper_id, || {
+            let pick = ExplicitAgentSelection::Accepted;
+            let claimed = acquire_and_bind_agent(&state, helper_id, pick, || {
                 attempts += 1;
                 let attempt = attempts;
                 let state = Arc::clone(&state);
@@ -1527,7 +1528,7 @@ async fn repeated_helper_initialization_acquires_and_binds_once() {
             let acquisitions = AtomicUsize::new(0);
 
             let first = handler
-                .get_or_initialize_agent(|| {
+                .get_or_initialize_agent(ExplicitAgentSelection::Accepted, || {
                     acquisitions.fetch_add(1, Ordering::SeqCst);
                     let agent = Arc::clone(&published);
                     async move { Ok(agent) }
@@ -1535,7 +1536,7 @@ async fn repeated_helper_initialization_acquires_and_binds_once() {
                 .await
                 .expect("first initialization should publish its agent");
             let repeated = handler
-                .get_or_initialize_agent(|| {
+                .get_or_initialize_agent(ExplicitAgentSelection::Accepted, || {
                     acquisitions.fetch_add(1, Ordering::SeqCst);
                     let agent = Arc::clone(&unused);
                     async move { Ok(agent) }
@@ -1580,7 +1581,8 @@ async fn concurrent_helper_initialization_publishes_only_the_winning_agent() {
             let first_started = Arc::new(tokio::sync::Notify::new());
             let release_first = Arc::new(tokio::sync::Notify::new());
 
-            let first = handler.get_or_initialize_agent({
+            let pick = ExplicitAgentSelection::Accepted;
+            let first = handler.get_or_initialize_agent(pick, {
                 let acquisitions = Arc::clone(&acquisitions);
                 let first_started = Arc::clone(&first_started);
                 let release_first = Arc::clone(&release_first);
@@ -1598,7 +1600,7 @@ async fn concurrent_helper_initialization_publishes_only_the_winning_agent() {
                     }
                 }
             });
-            let concurrent = handler.get_or_initialize_agent({
+            let concurrent = handler.get_or_initialize_agent(pick, {
                 let acquisitions = Arc::clone(&acquisitions);
                 let unused = Arc::clone(&unused);
                 move || {
@@ -21349,6 +21351,7 @@ async fn custom_catalog_refresh_preserves_clients_routes_and_last_valid_commands
                     "copilot --acp --stdio",
                     Some("copilot"),
                     &crate::agent_source::AgentSource::Host,
+                    ExplicitAgentSelection::Accepted,
                     ProviderBinding::Native,
                     Vec::new(),
                 )
@@ -21390,6 +21393,7 @@ async fn custom_catalog_refresh_preserves_clients_routes_and_last_valid_commands
 
 struct MutableCustomAcpChannel {
     response: std::sync::Mutex<serde_json::Value>,
+    default: std::sync::Mutex<serde_json::Value>,
     calls: std::sync::atomic::AtomicUsize,
 }
 
@@ -21400,6 +21404,9 @@ impl crate::shell::wt_channel::WtChannel for MutableCustomAcpChannel {
         method: &str,
         _: serde_json::Value,
     ) -> anyhow::Result<serde_json::Value> {
+        if method == "get_custom_acp_default" {
+            return Ok(self.default.lock().unwrap().clone());
+        }
         assert_eq!(method, "get_custom_acp_commands");
         self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(self.response.lock().unwrap().clone())
@@ -21412,6 +21419,7 @@ impl crate::shell::wt_channel::WtChannel for MutableCustomAcpChannel {
 fn mutable_custom_acp_channel(commands: serde_json::Value) -> Arc<MutableCustomAcpChannel> {
     Arc::new(MutableCustomAcpChannel {
         response: std::sync::Mutex::new(commands),
+        default: std::sync::Mutex::new(serde_json::json!({})),
         calls: std::sync::atomic::AtomicUsize::new(0),
     })
 }
@@ -21467,6 +21475,148 @@ fn custom_listing_agent(command: &str, ids: &[&str]) -> Arc<AgentCli> {
 }
 
 #[tokio::test]
+async fn inherited_custom_alias_rechecks_effective_default_on_pool_retry() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let id = "custom:cwd-fixture";
+            let command = "pwsh -File cwd-fixture.ps1";
+            let channel = mutable_custom_acp_channel(serde_json::json!({"custom:pwsh": command}));
+            *channel.default.lock().unwrap() = serde_json::json!({(id): command});
+            let mut state = make_state_with_wt(channel.clone());
+            let inner = Arc::get_mut(&mut state).unwrap();
+            inner.default_agent_id = Some(id.into());
+            inner.default_agent_cmd = command.into();
+            let make_agent = || {
+                let mut agent = listing_agent_with_cli(None, &[]);
+                let inner = Arc::get_mut(&mut agent).unwrap();
+                inner.resolved_agent_id = id.into();
+                let provider = ProviderBinding::LegacyEnvironment;
+                inner.cmd_key =
+                    agent_cmd_key_with_provider(command, Some(id), &inner.source, &provider);
+                assert!(inner
+                    .history_refresh
+                    .target
+                    .set(history::HistoryTarget {
+                        command: command.into(),
+                        agent_id: id.into(),
+                        source: inner.source.clone(),
+                        provider,
+                    })
+                    .is_ok());
+                agent
+            };
+            let old = make_agent();
+            let current = make_agent();
+            add_test_agent_to_pool(&state, &current).await;
+            let inherited = ExplicitAgentSelection::ImplicitDefault;
+            let mut attempts = 0;
+            let result = acquire_and_bind_agent(&state, HelperId(1), inherited, || {
+                attempts += 1;
+                let agent = if attempts == 1 {
+                    old.clone()
+                } else {
+                    *channel.default.lock().unwrap() = serde_json::json!({"custom:pwsh": command});
+                    current.clone()
+                };
+                async move { Ok(agent) }
+            })
+            .await;
+            assert_eq!(attempts, 2);
+            assert!(matches!(
+                result.err().unwrap().downcast_ref::<CustomSelectionFailure>(),
+                Some(CustomSelectionFailure::Stale)
+            ));
+            assert!(state.agents.lock().await.is_empty());
+
+            *channel.default.lock().unwrap() = serde_json::json!({(id): command});
+            add_test_agent_to_pool(&state, &old).await;
+            acquire_and_bind_agent(&state, HelperId(2), inherited, || async { Ok(old.clone()) })
+                .await
+                .unwrap();
+            let pick = ExplicitAgentSelection::Accepted;
+            assert!(acquire_and_bind_agent(&state, HelperId(3), pick, || async {
+                Ok(old.clone())
+            })
+            .await
+            .is_err());
+            assert_eq!(*old.bound_helpers.lock().await, HashSet::from([HelperId(2)]));
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn stale_custom_attach_retires_only_current_idle_instance_after_confirmed_change() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let channel = mutable_custom_acp_channel(serde_json::json!({"custom:qwen":"qwen --a"}));
+            let state = make_state_with_wt(channel.clone());
+            assert!(refresh_custom_agent_catalog(&state).await);
+            let old = custom_listing_agent("qwen --a", &[]);
+            let current = custom_listing_agent("qwen --a", &[]);
+            add_test_agent_to_pool(&state, &current).await;
+            let pick = ExplicitAgentSelection::Accepted;
+            *channel.response.lock().unwrap() = serde_json::Value::Null;
+            let result = acquire_and_bind_agent(&state, HelperId(1), pick, || async {
+                Ok(current.clone())
+            })
+            .await;
+            assert!(matches!(
+                result.err().unwrap().downcast_ref::<CustomSelectionFailure>(),
+                Some(CustomSelectionFailure::ReadFailed)
+            ));
+            assert!(state.agents.lock().await.contains_key(&current.cmd_key));
+            *channel.response.lock().unwrap() = serde_json::json!({"custom:qwen":"qwen --b"});
+            for agent in [&old, &current] {
+                let result = acquire_and_bind_agent(&state, HelperId(1), pick, || async {
+                    Ok(Arc::clone(agent))
+                })
+                .await;
+                assert!(matches!(
+                    result.err().unwrap().downcast_ref::<CustomSelectionFailure>(),
+                    Some(CustomSelectionFailure::Stale)
+                ));
+                assert_eq!(
+                    state.agents.lock().await.contains_key(&current.cmd_key),
+                    Arc::ptr_eq(agent, &old)
+                );
+            }
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn changed_custom_default_never_spawns_even_if_picker_still_matches() {
+    let command = "wta-removed-fixture.exe --acp";
+    let id = "custom:wta-removed-fixture";
+    let channel = mutable_custom_acp_channel(serde_json::json!({(id): command}));
+    let mut state = make_state_with_wt(channel.clone());
+    let inner = Arc::get_mut(&mut state).unwrap();
+    inner.default_agent_id = Some(id.into());
+    inner.default_agent_cmd = command.into();
+    for default in [
+        serde_json::json!({}),
+        serde_json::json!({(id): "changed --acp"}),
+        serde_json::json!({"custom:other": command}),
+    ] {
+        *channel.default.lock().unwrap() = default;
+        let result = get_or_spawn_agent(
+            &state,
+            command,
+            Some(id),
+            &crate::agent_source::AgentSource::Host,
+            ExplicitAgentSelection::ImplicitDefault,
+            ProviderBinding::Native,
+            Vec::new(),
+        )
+        .await;
+        assert!(matches!(
+            result.err().unwrap().downcast_ref::<CustomSelectionFailure>(),
+            Some(CustomSelectionFailure::Stale)
+        ));
+    }
+}
+
+#[tokio::test]
 async fn removed_custom_command_never_consumes_cold_start_attempts() {
     let state = make_state_with_wt(mutable_custom_acp_channel(serde_json::json!({})));
     for _ in 0..=crate::agent_lifecycle::MAX_STARTUP_ATTEMPTS {
@@ -21475,6 +21625,7 @@ async fn removed_custom_command_never_consumes_cold_start_attempts() {
             "wta-removed-fixture.exe --acp",
             Some("custom:wta-removed-fixture"),
             &crate::agent_source::AgentSource::Host,
+            ExplicitAgentSelection::Accepted,
             ProviderBinding::Native,
             Vec::new(),
         )
@@ -21500,7 +21651,8 @@ async fn obsolete_custom_process_retires_only_after_its_last_helper_leaves() {
             retire_unbound_agent(&state, &old).await;
             assert!(bind_helper_to_agent(&state, &old, HelperId(42)).await);
             *channel.response.lock().unwrap() = serde_json::json!({"custom:qwen":"qwen --b"});
-            let result = acquire_and_bind_agent(&state, HelperId(43), || async {
+            let pick = ExplicitAgentSelection::Accepted;
+            let result = acquire_and_bind_agent(&state, HelperId(43), pick, || async {
                 Ok(Arc::clone(&old))
             })
             .await;

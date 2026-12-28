@@ -430,10 +430,10 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         // A display winner is not consent to discard a different command on Save.
         if (list == _acpAgentList)
         {
-            _customAcpConflict = {};
+            _storedAcpConflict = {};
             if (!conflictingId.empty())
             {
-                _customAcpConflict = RS_fmt(L"AIAgents_CustomAcpConflict", conflictingId);
+                _storedAcpConflict = RS_fmt(L"AIAgents_CustomAcpConflict", conflictingId);
             }
         }
         if (conflictingId.empty() && (hasLocalCommands || hasLocalLegacyValue))
@@ -1583,7 +1583,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
     void AIAgentsViewModel::CustomAcpCommand(const winrt::hstring& value)
     {
         _customAcpCommand = value;
-        _customAcpConflict = {};
+        _draftAcpConflict = {};
         _NotifyChanges(L"CustomAcpCommand", L"CustomAcpConflict");
     }
 
@@ -1637,7 +1637,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         const auto stored = _GlobalSettings.AcpCustomCommands();
         if ((stored && std::ranges::any_of(stored, conflicts)) || conflicts(_GlobalSettings.AcpCustomCommand()))
         {
-            _customAcpConflict = RS_fmt(L"AIAgents_CustomAcpConflict", bareId);
+            _draftAcpConflict = RS_fmt(L"AIAgents_CustomAcpConflict", bareId);
             _NotifyChanges(L"CustomAcpConflict");
             return;
         }
@@ -1646,7 +1646,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             _UpdateCustomCommands(_GlobalSettings.AcpCustomCommands(), originalId, _customAcpCommand);
         _GlobalSettings.AcpCustomCommands(commands);
         _RebuildCustomEntries(_acpAgentList, commands, true);
-        _customAcpConflict = _CustomAcpConflictMessage(commands);
+        _draftAcpConflict = {};
+        _storedAcpConflict = _CustomAcpConflictMessage(commands);
         _NotifyChanges(L"CustomAcpConflict");
 
         _isAddingCustomAcpAgent = false;
@@ -1687,6 +1688,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
 
     void AIAgentsViewModel::CancelCustomAcpAgent()
     {
+        _draftAcpConflict = {};
+        _NotifyChanges(L"CustomAcpConflict");
         if (!_FindReplacementAgent(_acpAgentList, L""))
         {
             _isAddingCustomAcpAgent = true;
@@ -1756,7 +1759,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
             }
             // Leave the old selection intact until CurrentAcpAgent initializes its replacement.
             _RebuildCustomEntries(_acpAgentList, commands, true);
-            _customAcpConflict = _CustomAcpConflictMessage(commands);
+            _draftAcpConflict = {};
+            _storedAcpConflict = _CustomAcpConflictMessage(commands);
             _NotifyChanges(L"CustomAcpConflict");
 
             if (wasSelected)

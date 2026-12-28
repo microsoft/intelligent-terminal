@@ -1426,7 +1426,7 @@ pub struct App {
     host_agent_allowlist_present: bool,
     /// Installed subset of the host-allowed agents, refreshed by `/agent`.
     pub available_agents: Vec<AvailableAgent>,
-    custom_acp_agent_ids: Option<Vec<String>>,
+    custom_acp_revisions: Option<std::collections::BTreeMap<String, String>>,
     pub(crate) custom_agent_fingerprint: Option<String>,
     agent_source_probe_generation: u64,
     /// True when preflight detected an issue and is showing Setup screen.
@@ -1824,7 +1824,7 @@ impl App {
             allowed_agent_ids: Vec::new(),
             host_agent_allowlist_present: false,
             available_agents: Vec::new(),
-            custom_acp_agent_ids: None,
+            custom_acp_revisions: None,
             custom_agent_fingerprint: None,
             agent_source_probe_generation: 0,
             preflight_setup_active: false,
@@ -2658,8 +2658,8 @@ impl App {
                 }
             })
             .collect();
-        if let Some(ids) = &self.custom_acp_agent_ids {
-            self.available_agents.extend(ids.iter().map(|id| {
+        if let Some(revisions) = &self.custom_acp_revisions {
+            self.available_agents.extend(revisions.keys().map(|id| {
                 let source = crate::agent_source::AgentSource::Host;
                 AvailableAgent {
                     id: id.clone(),
@@ -2827,7 +2827,23 @@ impl App {
             tab_id,
             &agent.id,
             &agent.source,
+            self.custom_acp_revisions
+                .as_ref()
+                .and_then(|rows| rows.get(&agent.id))
+                .map(String::as_str),
         ));
+    }
+
+    fn update_agent_window(&mut self, window_id: &str) {
+        if self.window_id.as_deref() != Some(window_id) {
+            self.window_id = Some(window_id.to_owned());
+            // Revisions belong to the originating window. The next status asks
+            // the destination for its catalog even when Setup is disconnected.
+            self.custom_acp_revisions = None;
+            self.agent_source_probe_generation = self.agent_source_probe_generation.wrapping_add(1);
+            self.close_agent_picker();
+            self.available_agents.retain(|agent| !agent.id.starts_with("custom:"));
+        }
     }
 
     fn push_agent_switch_unavailable(&mut self) {
@@ -6738,7 +6754,7 @@ impl App {
 
     fn available_agent_command_candidates(&self) -> impl Iterator<Item = &AvailableAgent> {
         let prefix = commands::agent_id_prefix(&self.current_tab().input)
-            .map(crate::agent_registry::canonical_agent_id);
+            .map(crate::agent_registry::fold_agent_id);
         self.available_agents
             .iter()
             .filter(move |agent| prefix.as_ref().is_some_and(|p| agent.id.starts_with(p)))
@@ -7728,8 +7744,9 @@ impl App {
                             new_window_id = window_id,
                             "restored kept tab in another window"
                         );
-                        self.window_id = Some(window_id.to_string());
+                        self.update_agent_window(window_id);
                         self.project_active_tab_state();
+                        self.publish_agent_status();
                     }
                 }
             }
@@ -7807,7 +7824,7 @@ impl App {
             // tab's events in the new window.
             if let Some(wid) = new_window_id {
                 let old = self.window_id.clone();
-                self.window_id = Some(wid.to_string());
+                self.update_agent_window(wid);
                 tracing::info!(
                     target: "helper",
                     old_window_id = ?old,
@@ -8238,8 +8255,9 @@ fn build_switch_agent_event(
     tab_id: &str,
     agent_id: &str,
     source: &crate::agent_source::AgentSource,
+    revision: Option<&str>,
 ) -> String {
-    serde_json::json!({
+    let mut event = serde_json::json!({
         "type": "event",
         "method": "switch_agent",
         "params": {
@@ -8249,8 +8267,11 @@ fn build_switch_agent_event(
             "agent_source": source.kind(),
             "wsl_distro": source.distro(),
         }
-    })
-    .to_string()
+    });
+    if let Some(revision) = revision {
+        event["params"]["custom_acp_revision"] = revision.into();
+    }
+    event.to_string()
 }
 
 /// Tell WT which pane in `tab_id` should display the blue "Agent" chip.

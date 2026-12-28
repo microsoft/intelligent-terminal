@@ -3354,6 +3354,7 @@ fn tab_renamed_kept_tab_updates_only_its_helpers_window() {
     app.tab_id = Some("kept-tab".into());
     app.owner_tab_id = Some("kept-tab".into());
     app.window_id = Some("old-window".into());
+    app.custom_acp_revisions = Some([("custom:local".into(), "old".into())].into());
     app.tab_sessions
         .insert("kept-tab".into(), TabSession::default());
     app.session_to_tab
@@ -3376,6 +3377,7 @@ fn tab_renamed_kept_tab_updates_only_its_helpers_window() {
             }),
         });
         assert_eq!(app.window_id.as_deref(), Some(expected));
+        assert_eq!(app.custom_acp_revisions.is_some(), expected == "old-window");
         assert_eq!(app.owner_tab_id.as_deref(), Some("kept-tab"));
         assert_eq!(app.tab_id.as_deref(), Some("kept-tab"));
         assert_eq!(app.tab_sessions.len(), tab_count);

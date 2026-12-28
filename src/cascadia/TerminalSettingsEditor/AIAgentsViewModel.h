@@ -130,7 +130,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         bool IsAddingCustomDelegateAgent() const { return _isAddingCustomDelegateAgent; }
 
         winrt::hstring CustomAcpCommand() const { return _customAcpCommand; }
-        winrt::hstring CustomAcpConflict() const { return _customAcpConflict; }
+        winrt::hstring CustomAcpConflict() const { return _draftAcpConflict.empty() ? _storedAcpConflict : _draftAcpConflict; }
         void CustomAcpCommand(const winrt::hstring& value);
         winrt::hstring CustomDelegateCommand() const { return _customDelegateCommand; }
         void CustomDelegateCommand(const winrt::hstring& value);
@@ -219,7 +219,8 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         bool _isCustomModelProvidersExpanded{ false };
         bool _isAddingCustomModelProvider{ false };
         winrt::hstring _customAcpCommand;
-        winrt::hstring _customAcpConflict;
+        winrt::hstring _storedAcpConflict;
+        winrt::hstring _draftAcpConflict;
         winrt::hstring _customDelegateCommand;
         winrt::hstring _editingCustomAcpAgentId;
         winrt::hstring _editingCustomDelegateAgentId;

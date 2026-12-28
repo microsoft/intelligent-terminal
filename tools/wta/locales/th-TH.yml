@@ -15,8 +15,8 @@ setup.auth.select_method: "เลือกวิธีลงชื่อเข�
 setup.auth.switch_agent: "หากต้องการสลับเอเจนต์ ให้ไปที่ เทอร์มินัลอัจฉริยะ Settings > Agent"  # Shared auth guidance; "Agent" names the selector on the Settings "Agents" page, not the navigation label. {Locked="Settings","Agent"}
 setup.subtitle.connection_failed: "เราไม่สามารถเริ่ม %{agent} ได้"
 setup.subtitle.acp_missing: "ยังไม่ได้ติดตั้งเซิร์ฟเวอร์ ACP สำหรับ %{agent} ระบบจะติดตั้งให้โดยอัตโนมัติ"  # Shown when the ordinary CLI exists but its separate ACP server is missing. %{agent} is the AI agent display name. {Locked="ACP"}
-setup.custom_catalog_read_failed: "Terminal ไม่สามารถอ่านรายการตัวแทนแบบกำหนดเองได้ ลองเชื่อมต่ออีกครั้ง"  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
-setup.custom_selection_stale: "ตัวแทนแบบกำหนดเองนี้มีการเปลี่ยนแปลงหรือไม่พร้อมใช้งาน เลือกตัวแทนเพื่อดำเนินการต่อ"  # Shown when the selected user-defined AI agent has changed or is unavailable.
+setup.custom_catalog_read_failed: "Terminal ไม่สามารถอ่านรายการเอเจนต์แบบกำหนดเองได้ ลองเชื่อมต่ออีกครั้ง"  # Terminal is the app name; the list contains user-defined AI agents. {Locked="Terminal"}
+setup.custom_selection_stale: "เอเจนต์แบบกำหนดเองนี้มีการเปลี่ยนแปลงหรือไม่พร้อมใช้งาน เลือกเอเจนต์เพื่อดำเนินการต่อ"  # Shown when the selected user-defined AI agent has changed or is unavailable.
 
 # {Locked=qps-ploc,qps-ploca,qps-plocm}
 

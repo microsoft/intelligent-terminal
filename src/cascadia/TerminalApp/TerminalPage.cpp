@@ -3138,21 +3138,11 @@ namespace winrt::TerminalApp::implementation
                commands[id].asString() == winrt::to_string(tab.AgentCustomCommandOverride());
     }
 
-    static Json::Value _CustomAcpAgentIds(const Json::Value& commands)
-    {
-        Json::Value ids{ Json::arrayValue };
-        for (const auto& id : commands.getMemberNames())
-        {
-            ids.append(id);
-        }
-        return ids;
-    }
-
     TerminalPage::AgentRuntimeConfigSnapshot TerminalPage::_CaptureAgentRuntimeConfig() const
     {
         const auto& globals = _settings.GlobalSettings();
         const auto customModelLaunch = _CaptureCustomModelLaunchConfiguration(globals);
-        return AgentRuntimeConfigSnapshot{
+        auto config = AgentRuntimeConfigSnapshot{
             std::wstring{ _ResolveEffectiveDelegateAgent(globals) },
             std::wstring{ globals.EffectiveDelegateAgent() },
             std::wstring{ globals.DelegateModel() },
@@ -3167,6 +3157,22 @@ namespace winrt::TerminalApp::implementation
             globals.RenderAgentMarkdown(),
             _CustomAcpCommands(globals),
         };
+        // Never expose launch arguments. Even a remove/re-add gets a new opaque revision.
+        const auto& last = _lastAgentRuntimeConfig;
+        for (const auto& id : config.customAcpCommands.getMemberNames())
+        {
+            if (last.customAcpCommands[id] == config.customAcpCommands[id] && last.customAcpRevisions.isMember(id))
+            {
+                config.customAcpRevisions[id] = last.customAcpRevisions[id];
+            }
+            else
+            {
+                winrt::guid revision{};
+                THROW_IF_FAILED(CoCreateGuid(reinterpret_cast<GUID*>(&revision)));
+                config.customAcpRevisions[id] = winrt::to_string(winrt::to_hstring(revision));
+            }
+        }
+        return config;
     }
 
     Json::Value TerminalPage::_BuildAgentReadyRuntimeConfigPayload(
@@ -3187,7 +3193,7 @@ namespace winrt::TerminalApp::implementation
         params["delegate_agent"] = winrt::to_string(config.delegateAgent);
         params["delegate_agent_id"] = winrt::to_string(config.delegateAgentId);
         params["delegate_model"] = winrt::to_string(config.delegateModel);
-        params["custom_acp_agent_ids"] = _CustomAcpAgentIds(config.customAcpCommands);
+        params["custom_acp_revisions"] = config.customAcpRevisions;
         return params;
     }
 
@@ -3272,7 +3278,7 @@ namespace winrt::TerminalApp::implementation
         }
         if (customAgentsChanged)
         {
-            params["custom_acp_agent_ids"] = _CustomAcpAgentIds(current.customAcpCommands);
+            params["custom_acp_revisions"] = current.customAcpRevisions;
         }
         const bool commonChanged = autofixChanged || autofixPolicyChanged || delegateChanged || customModelsChanged || sessionsLayoutChanged || markdownChanged || customAgentsChanged;
         if (commonChanged)
@@ -10793,7 +10799,7 @@ namespace winrt::TerminalApp::implementation
             Json::Value catalog{ Json::objectValue };
             catalog["window_id"] = std::to_string(_WindowProperties.WindowId());
             catalog["tab_id"] = winrt::to_string(effectiveStatusTabId);
-            catalog["custom_acp_agent_ids"] = _CustomAcpAgentIds(_CustomAcpCommands(_settings.GlobalSettings()));
+            catalog["custom_acp_revisions"] = _lastAgentRuntimeConfig.customAcpRevisions;
             _RaiseProtocolEvent("agent_config_changed", catalog);
         }
         const bool helperNeedsHostCatalog =
@@ -11758,6 +11764,14 @@ namespace winrt::TerminalApp::implementation
             if (source != L"host" || !wslDistro.empty() || params.isMember("model_id") || params.isMember("custom_model_selection") || !commands.isMember(id))
             {
                 _agentPaneLog("OnAgentSwitchRequested: unavailable custom agent or invalid source");
+                return;
+            }
+            const auto& offered = _lastAgentRuntimeConfig;
+            if (!params["custom_acp_revision"].isString() ||
+                offered.customAcpRevisions[id] != params["custom_acp_revision"] ||
+                offered.customAcpCommands[id] != commands[id])
+            {
+                _agentPaneLog("OnAgentSwitchRequested: stale custom agent selection");
                 return;
             }
             customCommand = winrt::to_hstring(commands[id].asString());

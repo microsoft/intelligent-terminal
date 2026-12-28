@@ -33,8 +33,11 @@ Describe 'Feature: agent pane working directory' -Tag 'Feature' -Skip:(-not $scr
             acpAgent = 'custom:cwd-fixture'
             acpCustomCommand = $command
             acpModel = ''
-        }
+            firstWindowPreference = 'defaultProfile'
+            startupActions = ''
+        } -State @{ persistedWindowLayouts = @(); persistedWorkspaces = @{} }
 
+        Open-AgentPane -App $script:app | Out-Null
         Wait-NewAgentPaneSession -App $script:app -TimeoutSec 30 | Out-Null
         # Exclude every run-local pane that exists before the workspace tab.
         # OwnerPaneSessionId uses a VT probe whose tab identity is a stable GUID,

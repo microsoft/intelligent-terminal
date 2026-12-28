@@ -185,6 +185,19 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
 
         Automation::AutomationProperties::SetName(AcpAgent(), agentHeader);
+
+        // Observe the binding target so UIA reads the new warning, not the previous text.
+        CustomAcpConflictText().RegisterPropertyChangedCallback(TextBlock::TextProperty(), [](const DependencyObject& sender, const DependencyProperty&) {
+            using namespace Automation::Peers;
+            const auto warning = sender.as<TextBlock>();
+            if (!warning.Text().empty() && AutomationPeer::ListenerExists(AutomationEvents::LiveRegionChanged))
+            {
+                if (const auto peer = FrameworkElementAutomationPeer::CreatePeerForElement(warning))
+                {
+                    peer.RaiseAutomationEvent(AutomationEvents::LiveRegionChanged);
+                }
+            }
+        });
     }
 
     void AIAgents::ComplianceLearnMore_Click(const IInspectable&, const RoutedEventArgs&)

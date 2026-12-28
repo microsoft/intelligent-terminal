@@ -3631,14 +3631,20 @@ impl HelperHandler {
 }
 
 impl HelperHandler {
-    async fn get_or_initialize_agent<F, Fut>(&self, acquire: F) -> Result<Arc<AgentCli>>
+    async fn get_or_initialize_agent<F, Fut>(
+        &self,
+        selection: ExplicitAgentSelection,
+        acquire: F,
+    ) -> Result<Arc<AgentCli>>
     where
         F: FnMut() -> Fut,
         Fut: Future<Output = Result<Arc<AgentCli>>>,
     {
         let agent = self
             .agent
-            .get_or_try_init(|| acquire_and_bind_agent(&self.state, self.helper_id, acquire))
+            .get_or_try_init(|| {
+                acquire_and_bind_agent(&self.state, self.helper_id, selection, acquire)
+            })
             .await?;
         Ok(Arc::clone(agent))
     }
@@ -3852,12 +3858,13 @@ impl HelperHandler {
                 })?;
         }
         let agent = self
-            .get_or_initialize_agent(|| {
+            .get_or_initialize_agent(explicit_selection, || {
                 get_or_spawn_agent(
                     &self.state,
                     &agent_cmd,
                     agent_id.as_deref(),
                     &agent_source,
+                    explicit_selection,
                     provider_binding.clone(),
                     supplied_cloud_models.clone(),
                 )
@@ -5837,12 +5844,21 @@ impl CustomSelectionFailure {
 async fn applied_custom_command(
     state: &MasterStateInner,
     id: &str,
+    selection: ExplicitAgentSelection,
 ) -> Result<String, CustomSelectionFailure> {
     use CustomSelectionFailure::{ReadFailed, Stale};
     let wt = state.wt.as_ref().ok_or(ReadFailed)?;
+    // The configured default may be an alias; picker IDs derive from executables.
+    // A rejected helper request also falls back to the master's default.
+    let method = match selection {
+        ExplicitAgentSelection::Accepted => "get_custom_acp_commands",
+        ExplicitAgentSelection::ImplicitDefault | ExplicitAgentSelection::Rejected => {
+            "get_custom_acp_default"
+        }
+    };
     let raw = tokio::time::timeout(
         HISTORY_REFRESH_INTERVAL,
-        wt.request("get_custom_acp_commands", serde_json::Value::Null),
+        wt.request(method, serde_json::Value::Null),
     )
     .await
     .map_err(|_| ReadFailed)?
@@ -5871,7 +5887,7 @@ async fn resolve_custom_agent_selection(
     {
         return Err(unavailable());
     }
-    let command = applied_custom_command(state, &id)
+    let command = applied_custom_command(state, &id, ExplicitAgentSelection::Accepted)
         .await
         .map_err(|failure| failure.protocol_error(Some(&id)))?;
     if meta.custom_agent_fingerprint.as_deref()
@@ -6272,6 +6288,7 @@ async fn get_or_spawn_agent(
     agent_cmd: &str,
     agent_id: Option<&str>,
     source: &crate::agent_source::AgentSource,
+    selection: ExplicitAgentSelection,
     provider_binding: ProviderBinding,
     supplied_cloud_models: Vec<crate::app::AcpModelInfo>,
 ) -> Result<Arc<AgentCli>> {
@@ -6291,6 +6308,7 @@ async fn get_or_spawn_agent(
                 agent_cmd,
                 agent_id,
                 source,
+                selection,
                 &provider_binding,
                 supplied_cloud_models,
             )
@@ -6464,6 +6482,7 @@ async fn spawn_one_agent(
     agent_cmd: &str,
     agent_id: Option<&str>,
     source: &crate::agent_source::AgentSource,
+    selection: ExplicitAgentSelection,
     provider_binding: &ProviderBinding,
     supplied_cloud_models: Vec<crate::app::AcpModelInfo>,
 ) -> Result<Arc<AgentCli>> {
@@ -6507,7 +6526,7 @@ async fn spawn_one_agent(
     if resolved_agent_id.starts_with("custom:")
         && *source == crate::agent_source::AgentSource::Host
         && state.wt.is_some()
-        && applied_custom_command(state, &resolved_agent_id).await? != agent_cmd
+        && applied_custom_command(state, &resolved_agent_id, selection).await? != agent_cmd
     {
         return Err(CustomSelectionFailure::Stale.into());
     }
@@ -7207,6 +7226,10 @@ async fn retire_unbound_agent(state: &MasterStateInner, agent: &Arc<AgentCli>) {
         }
     }
 
+    retire_if_current_and_unbound(state, agent).await;
+}
+
+async fn retire_if_current_and_unbound(state: &MasterStateInner, agent: &Arc<AgentCli>) {
     let removed = {
         let mut agents = state.agents.lock().await;
         let matches_instance = agents
@@ -7249,6 +7272,7 @@ async fn bind_helper_to_agent(
 async fn acquire_and_bind_agent<F, Fut>(
     state: &MasterStateInner,
     helper_id: HelperId,
+    selection: ExplicitAgentSelection,
     mut acquire: F,
 ) -> Result<Arc<AgentCli>>
 where
@@ -7258,9 +7282,24 @@ where
     loop {
         let agent = acquire().await?;
         if uses_custom_acp_catalog(&agent) && state.wt.is_some() {
-            let command = applied_custom_command(state, &agent.resolved_agent_id).await?;
-            if !matches_history_command(&agent, &command) {
-                return Err(CustomSelectionFailure::Stale.into());
+            // Unlike native history keys, an inherited launch can use the legacy
+            // provider binding. Compare its exact launch command, not the provider.
+            let matches_launch = |command: &str| {
+                agent.history_refresh.target.get().map_or_else(
+                    || matches_history_command(&agent, command),
+                    |target| target.command == command,
+                )
+            };
+            match applied_custom_command(state, &agent.resolved_agent_id, selection).await {
+                Ok(command) if matches_launch(&command) => {}
+                Err(CustomSelectionFailure::ReadFailed) => {
+                    return Err(CustomSelectionFailure::ReadFailed.into());
+                }
+                Ok(_) | Err(CustomSelectionFailure::Stale) => {
+                    // The history cache can still authorize this superseded binding.
+                    retire_if_current_and_unbound(state, &agent).await;
+                    return Err(CustomSelectionFailure::Stale.into());
+                }
             }
         }
         if bind_helper_to_agent(state, &agent, helper_id).await {
@@ -8516,6 +8555,7 @@ async fn refresh_host_history_agents(state: &Arc<MasterStateInner>, agent_ids: &
                 &command,
                 Some(&agent_id),
                 &crate::agent_source::AgentSource::Host,
+                ExplicitAgentSelection::Accepted,
                 ProviderBinding::Native,
                 Vec::new(),
             )
