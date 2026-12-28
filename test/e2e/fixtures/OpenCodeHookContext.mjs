@@ -50,45 +50,82 @@ export function deferred() {
 }
 
 export function createRpcLink(location = { directory: "C:\\ite2e\\opencode", workspaceID: "fixture-workspace" }) {
-  let handlers
   let definition
+  const registrations = new Map()
+  const calls = []
   const listeners = new Set()
   const emitted = []
   let signalDelivery = true
+  const returnedError = Symbol("returned RPC error")
+  const clone = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value))
+  function validate(schema, value) {
+    if (!schema) return true
+    if (schema.enum && !schema.enum.includes(value)) return false
+    if (schema.type === "object") {
+      return value !== null && typeof value === "object" && !Array.isArray(value) &&
+        (schema.required ?? []).every((key) => key in value) &&
+        Object.entries(value).every(([key, item]) =>
+          key in (schema.properties ?? {})
+            ? validate(schema.properties[key], item)
+            : schema.additionalProperties !== false)
+    }
+    if (schema.type === "integer") return Number.isInteger(value) && value >= (schema.minimum ?? -Infinity)
+    if (schema.type === "string") return typeof value === "string" && value.length >= (schema.minLength ?? 0)
+    if (schema.type === "boolean") return typeof value === "boolean"
+    return true
+  }
   const publish = (event) => {
     for (const listener of listeners) listener(event)
   }
-  const server = {
+  const serverFor = (source) => ({
     async register(rpc, methods) {
       definition = rpc
-      handlers = methods
+      const registration = { definition: rpc, handlers: methods }
+      registrations.set(source.directory, registration)
       return {
         events: {
           async emit(name, data) {
-            const event = { type: `rpc.${rpc.id}.${name}`, data, location }
+            const event = clone({ type: `rpc.${rpc.id}.${name}`, data, location: source })
             emitted.push(event)
             if (signalDelivery) publish(event)
           },
         },
         async dispose() {
-          handlers = undefined
+          if (registrations.get(source.directory) === registration) registrations.delete(source.directory)
         },
       }
     },
-  }
+  })
   const client = {
     rpc(rpc) {
       return Object.fromEntries(Object.keys(rpc.methods).map((name) => [
         name,
-        async (input) => {
-          if (!handlers) throw new Error(`RPC ${name} is not registered`)
-          const schema = rpc.methods[name].input
-          const missing = schema.required.filter((key) => !(key in input))
-          const unexpected = Object.keys(input).filter((key) => !(key in schema.properties))
-          if (missing.length || (schema.additionalProperties === false && unexpected.length)) {
-            throw new Error(`Invalid RPC ${name} input: missing ${missing.join(",")}, unexpected ${unexpected.join(",")}`)
+        async (input, options) => {
+          const directory = options?.location?.directory ?? location.directory
+          calls.push(clone({ method: name, input, options, directory }))
+          const { handlers, definition } = registrations.get(directory) ?? {}
+          if (!handlers) throw { type: "rpc.unavailable", message: `RPC ${name} is not registered` }
+          const method = definition.methods[name]
+          if (!validate(method.input, input)) {
+            throw { type: "rpc.invalid_input", message: `Invalid RPC ${name} input` }
           }
-          return handlers[name](input)
+          let result
+          try {
+            result = await handlers[name](clone(input), {
+              error: (type, message, data) => ({ [returnedError]: true, type, message, data }),
+            })
+          } catch (error) {
+            if (error?.[returnedError]) result = error
+            else throw { type: "rpc.internal", message: "RPC call failed" }
+          }
+          if (result?.[returnedError]) {
+            if (!method.errors?.[result.type] || !validate(method.errors[result.type], result.data)) {
+              throw { type: "rpc.internal", message: "RPC call failed" }
+            }
+            throw clone({ type: result.type, message: result.message, data: result.data })
+          }
+          if (!validate(method.output, result)) throw { type: "rpc.invalid_output", message: "Invalid RPC output" }
+          return clone(result)
         },
       ]))
     },
@@ -119,7 +156,7 @@ export function createRpcLink(location = { directory: "C:\\ite2e\\opencode", wor
     },
   }
   return {
-    server, client, emitted, publish,
+    server: serverFor(location), serverFor, client, emitted, publish, calls,
     setSignalDelivery(enabled) { signalDelivery = enabled },
     get definition() { return definition },
     get listeners() { return listeners.size },
@@ -128,8 +165,11 @@ export function createRpcLink(location = { directory: "C:\\ite2e\\opencode", wor
 
 export function createContext({
   directory = "C:\\ite2e\\opencode",
-  workspaceID = "fixture-workspace",
+  workspaceID,
   getSession,
+  version = "2.5.0",
+  getPermissions,
+  getForms,
   rpc = createRpcLink({ directory, workspaceID }),
 } = {}) {
   const promptHooks = new Map()
@@ -141,15 +181,18 @@ export function createContext({
   const location = { directory, workspaceID }
 
   const context = {
+    app: { version },
     location,
-    rpc: rpc.server,
+    rpc: rpc.serverFor(location),
     session: {
       async get({ sessionID }) {
         lookupCount++
-        return getSession ? getSession(sessionID) : { id: sessionID, location }
+        return JSON.parse(JSON.stringify(getSession ? await getSession(sessionID) : { id: sessionID, location }))
       },
       async hook(name, callback) { promptHooks.set(name, callback) },
+      form: getForms ? { list: ({ sessionID }) => getForms(sessionID) } : undefined,
     },
+    permission: getPermissions ? { list: ({ sessionID }) => getPermissions(sessionID) } : undefined,
     tool: {
       async hook(name, callback) { toolHooks.set(name, callback) },
     },
