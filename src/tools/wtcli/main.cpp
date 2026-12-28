@@ -25,6 +25,7 @@
 #include <CLI/CLI.hpp>
 
 #include <wil/resource.h>
+#include <wil/token_helpers.h>
 
 #include <algorithm>
 #include <array>
@@ -135,6 +136,20 @@ static bool IsPackagedTerminal(HANDLE host, const std::wstring_view image, const
     return CompareStringOrdinal(image.data(), static_cast<int>(image.size()), expected.c_str(), -1, TRUE) == CSTR_EQUAL;
 }
 
+static bool MatchesWorkerContext(HANDLE host) noexcept
+{
+    wil::unique_handle token;
+    wil::unique_tokeninfo_ptr<TOKEN_USER> hostUser, workerUser;
+    wil::unique_tokeninfo_ptr<TOKEN_MANDATORY_LABEL> hostIntegrity, workerIntegrity;
+    return OpenProcessToken(host, TOKEN_QUERY, token.put()) &&
+           SUCCEEDED(wil::get_token_information_nothrow(hostUser, token.get())) &&
+           SUCCEEDED(wil::get_token_information_nothrow(workerUser, GetCurrentProcessToken())) &&
+           EqualSid(hostUser->User.Sid, workerUser->User.Sid) &&
+           SUCCEEDED(wil::get_token_information_nothrow(hostIntegrity, token.get())) &&
+           SUCCEEDED(wil::get_token_information_nothrow(workerIntegrity, GetCurrentProcessToken())) &&
+           EqualSid(hostIntegrity->Label.Sid, workerIntegrity->Label.Sid);
+}
+
 static HRESULT GetRunningFactory(const TerminalBrand& brand, IUnknown** factory) noexcept
 try
 {
@@ -156,6 +171,11 @@ try
         // WT_WTCLI_PATH can point at a standalone build outside the package.
         if (CompareStringOrdinal(path.data(), static_cast<int>(length), expected.c_str(), -1, TRUE) != CSTR_EQUAL &&
             !IsPackagedTerminal(host.get(), { path.data(), length }, brand.family))
+        {
+            continue;
+        }
+        // Normal and elevated Terminals share the same image but own different panes.
+        if (!MatchesWorkerContext(host.get()))
         {
             continue;
         }
