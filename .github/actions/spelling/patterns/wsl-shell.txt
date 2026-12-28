@@ -1,0 +1,9 @@
+# util-linux findmnt output column used to classify the mount.
+(?<=findmnt -n -o )FSTYPE(?= -T )
+
+# Windows drive mount type in the shell case arm and its test fixture.
+(?<= in )drvfs(?=\|9p\))
+(?<= echo )drvfs(?= ;;)
+
+# Bash option that lets the wrapper handle a failed exec.
+(?<=shopt -s )execfail(?=;)
