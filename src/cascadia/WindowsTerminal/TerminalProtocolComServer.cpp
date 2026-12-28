@@ -32,7 +32,6 @@
 #include <winver.h>
 
 #pragma comment(lib, "crypt32.lib")
-#pragma comment(lib, "oleacc.lib")
 #pragma comment(lib, "version.lib")
 
 using namespace Microsoft::WRL;

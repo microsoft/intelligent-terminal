@@ -125,6 +125,8 @@ namespace ItE2E {
                 $info.RedirectStandardInput = $true
                 $info.RedirectStandardOutput = $true
                 $info.Environment['WT_COM_CLSID'] = $alias.ToString('B')
+                # Only the temporary class registered above is runtime-only.
+                $info.Environment['WT_COM_RUNTIME_CLSID'] = $alias.ToString('B')
                 $info.Arguments = "--json read-worker --kind $kind --parent-pid $PID"
                 $worker = [Diagnostics.Process]::Start($info)
                 try {

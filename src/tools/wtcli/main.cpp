@@ -41,9 +41,6 @@
 #include <thread>
 #include <vector>
 
-#pragma comment(lib, "oleacc.lib")
-#pragma comment(lib, "user32.lib")
-
 // ── EventSink — pure classic-COM event sink for `listen` ──
 struct EventSink : ITerminalProtocolEventSink
 {
@@ -91,17 +88,27 @@ enum class TerminalConnectionMode
     ReadWorker,
 };
 
-static bool IsPackagedTerminal(HANDLE host, const std::wstring_view image)
+struct __declspec(uuid(WT_PROTOCOL_RELEASE)) ReleaseProtocol;
+struct __declspec(uuid(WT_PROTOCOL_PREVIEW)) PreviewProtocol;
+struct __declspec(uuid(WT_PROTOCOL_CANARY)) CanaryProtocol;
+struct __declspec(uuid(WT_PROTOCOL_DEV)) DevProtocol;
+
+struct TerminalBrand
 {
-#if defined(WT_BRANDING_RELEASE)
-    constexpr auto family = L"Microsoft.IntelligentTerminal_8wekyb3d8bbwe";
-#elif defined(WT_BRANDING_PREVIEW)
-    constexpr auto family = L"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe";
-#elif defined(WT_BRANDING_CANARY)
-    constexpr auto family = L"Microsoft.WindowsTerminalCanary_8wekyb3d8bbwe";
-#else
-    constexpr auto family = L"IntelligentTerminal_rd9vj3e6a2mbr";
-#endif
+    CLSID clsid;
+    const wchar_t* windowClass;
+    const wchar_t* family;
+};
+
+static constexpr TerminalBrand terminalBrands[]{
+    { __uuidof(ReleaseProtocol), L"WT.Protocol.Factory." WT_PROTOCOL_RELEASE, L"Microsoft.IntelligentTerminal_8wekyb3d8bbwe" },
+    { __uuidof(PreviewProtocol), L"WT.Protocol.Factory." WT_PROTOCOL_PREVIEW, L"Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe" },
+    { __uuidof(CanaryProtocol), L"WT.Protocol.Factory." WT_PROTOCOL_CANARY, L"Microsoft.WindowsTerminalCanary_8wekyb3d8bbwe" },
+    { __uuidof(DevProtocol), L"WT.Protocol.Factory." WT_PROTOCOL_DEV, L"IntelligentTerminal_rd9vj3e6a2mbr" },
+};
+
+static bool IsPackagedTerminal(HANDLE host, const std::wstring_view image, const wchar_t* family)
+{
     wchar_t name[PACKAGE_FULL_NAME_MAX_LENGTH + 1]{};
     UINT32 length = ARRAYSIZE(name);
     if (GetPackageFamilyName(host, &length, name) != ERROR_SUCCESS || std::wstring_view{ name } != family)
@@ -128,14 +135,14 @@ static bool IsPackagedTerminal(HANDLE host, const std::wstring_view image)
     return CompareStringOrdinal(image.data(), static_cast<int>(image.size()), expected.c_str(), -1, TRUE) == CSTR_EQUAL;
 }
 
-static HRESULT GetRunningFactory(IUnknown** factory) noexcept
+static HRESULT GetRunningFactory(const TerminalBrand& brand, IUnknown** factory) noexcept
 try
 {
     auto expected = wil::GetModuleFileNameW<std::wstring>(nullptr);
     expected.resize(expected.find_last_of(L"\\/") + 1);
     expected.append(L"WindowsTerminal.exe");
     HWND window = nullptr;
-    while ((window = FindWindowExW(HWND_MESSAGE, window, TerminalProtocolFactoryWindow, nullptr)) != nullptr)
+    while ((window = FindWindowExW(HWND_MESSAGE, window, brand.windowClass, nullptr)) != nullptr)
     {
         DWORD pid{};
         GetWindowThreadProcessId(window, &pid);
@@ -148,7 +155,7 @@ try
         }
         // WT_WTCLI_PATH can point at a standalone build outside the package.
         if (CompareStringOrdinal(path.data(), static_cast<int>(length), expected.c_str(), -1, TRUE) != CSTR_EQUAL &&
-            !IsPackagedTerminal(host.get(), { path.data(), length }))
+            !IsPackagedTerminal(host.get(), { path.data(), length }, brand.family))
         {
             continue;
         }
@@ -215,13 +222,23 @@ static winrt::com_ptr<ITerminalProtocol> ConnectToTerminal(bool* outAuthenticate
         auto result = GetActiveObject(cls, nullptr, running.put());
         if (result == MK_E_UNAVAILABLE && mode == TerminalConnectionMode::ReadWorker)
         {
-            if (cls == __uuidof(TerminalProtocolComServer))
+            const auto brand = std::find_if(std::begin(terminalBrands), std::end(terminalBrands), [&](const auto& entry) {
+                return cls == entry.clsid;
+            });
+            if (brand != std::end(terminalBrands))
             {
-                result = GetRunningFactory(running.put());
+                result = GetRunningFactory(*brand, running.put());
             }
             else
             {
-                // Private hosts publish a runtime-only class, not the package class.
+                // Only a private host can opt its own runtime-only class in.
+                wchar_t runtimeId[39]{};
+                CLSID runtimeClass{};
+                const auto length = GetEnvironmentVariableW(L"WT_COM_RUNTIME_CLSID", runtimeId, ARRAYSIZE(runtimeId));
+                if (!length || length >= ARRAYSIZE(runtimeId) || FAILED(CLSIDFromString(runtimeId, &runtimeClass)) || runtimeClass != cls)
+                {
+                    return MK_E_UNAVAILABLE;
+                }
                 return CoCreateInstance(cls, nullptr, CLSCTX_LOCAL_SERVER, __uuidof(ITerminalProtocol), server.put_void());
             }
         }
