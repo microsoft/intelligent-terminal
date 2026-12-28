@@ -3509,6 +3509,10 @@ impl App {
                         && !owner_window.is_empty()
                         && target_window == owner_window;
 
+                    let rejected = params.get("rejected_custom_agent_id");
+                    if rejected.is_some() && !targets_owner_binding {
+                        return;
+                    }
                     if let Some(value) = params.get("custom_acp_revisions") {
                         match serde_json::from_value::<std::collections::BTreeMap<String, String>>(value.clone()) {
                             Ok(rows)
@@ -3529,6 +3533,25 @@ impl App {
                             }
                             _ => tracing::warn!("Invalid custom ACP agent revisions in runtime config"),
                         }
+                    }
+
+                    if let Some(agent) = rejected.and_then(|v| v.as_str()) {
+                        if !agent.starts_with("custom:") || agent.chars().any(char::is_control) {
+                            return;
+                        }
+                        if self.mode == AppMode::Setup {
+                            self.show_agent_failure_setup(
+                                &crate::protocol::acp::failure::AgentFailure::CustomSelectionStale,
+                                String::new(),
+                            );
+                        } else {
+                            let tab = self.tab_mut(target_tab);
+                            tab.messages.push(ChatMessage::warning(
+                                t!("system.agent_unknown", agent = agent).into_owned(),
+                            ));
+                            tab.scroll_to_bottom();
+                        }
+                        return;
                     }
 
                     if let Some(value) = params.get("render_agent_markdown") {

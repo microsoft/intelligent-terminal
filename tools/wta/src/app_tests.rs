@@ -18657,6 +18657,44 @@ fn initial_startup_native_details_are_rendered_without_changing_recovery() {
 }
 
 #[test]
+fn rejected_custom_pick_warns_only_the_owner_without_replacing_its_session() {
+    let mut app = test_app();
+    app.window_id = Some("42".into());
+    app.owner_tab_id = Some("owner".into());
+    app.tab_mut("owner").session_id = Some("original".into());
+    let rejected = |window: &str, tab: &str| AppEvent::WtEvent {
+        method: "agent_config_changed".into(),
+        pane_id: String::new(),
+        tab_id: None,
+        params: json!({
+            "window_id": window, "tab_id": tab, "rejected_custom_agent_id": "custom:local",
+            "custom_acp_revisions": {"custom:local": "updated"}
+        }),
+    };
+    app.handle_event(rejected("43", "owner"));
+    app.handle_event(rejected("42", "other"));
+    assert!(app.tab_mut("owner").messages.is_empty());
+    assert!(app.custom_acp_revisions.is_none());
+    app.handle_event(rejected("42", "owner"));
+    assert_eq!(app.custom_acp_revisions.as_ref().unwrap()["custom:local"], "updated");
+    let owner = app.tab_mut("owner");
+    assert_eq!(owner.session_id.as_deref(), Some("original"));
+    assert!(matches!(
+        owner.messages.last(),
+        Some(ChatMessage::Notice { text, .. })
+            if text == t!("system.agent_unknown", agent = "custom:local").as_ref()
+    ));
+
+    app.mode = AppMode::Setup;
+    app.handle_event(rejected("42", "owner"));
+    assert!(matches!(
+        &app.setup.as_ref().unwrap().phase,
+        SetupPhase::Failed { message, .. } if message == t!("setup.custom_selection_stale").as_ref()
+    ));
+    assert_eq!(app.tab_mut("owner").messages.len(), 1);
+}
+
+#[test]
 fn custom_catalog_failure_only_offers_retry_for_a_transient_read_error() {
     use crate::protocol::acp::failure::AgentFailure;
     for (reason, retry) in [("custom_catalog_read_failed", true), ("custom_selection_stale", false)] {

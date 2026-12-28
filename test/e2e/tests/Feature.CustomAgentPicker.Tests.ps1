@@ -58,9 +58,19 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         Assert-FixtureSession pwsh $sibling
         $master = Get-WtaMasterPipe -App $script:app -IncludeIdentity
         New-WtTab -App $script:app -Command 'cmd.exe /d' -Title 'Picker target' | Out-Null
-        Open-AgentPane -App $script:app | Out-Null
+        $listener = Start-WtEventListener -App $script:app -WaitForReady
+        try {
+            Open-AgentPane -App $script:app | Out-Null
+            $offered = Wait-WtEvent -Listener $listener -TimeoutSec 20 -Predicate {
+                $_.method -eq 'agent_config_changed' -and $_.params.tab_id -and $_.params.custom_acp_revisions.'custom:cmd'
+            }
+        } finally {
+            Stop-WtEventListener -Listener $listener
+        }
         $pane = Wait-NewAgentPaneSession -App $script:app -ExcludePaneSessionId $sibling.PaneSessionId -TimeoutSec 30
         Assert-FixtureSession pwsh $pane
+        $owner = $offered.params.tab_id
+        (Get-AgentPaneSession -App $script:app -TabId $owner).PaneSessionId | Should -Be $pane.PaneSessionId
         Invoke-AgentMenuItem -App $script:app -PaneSessionId $pane.PaneSessionId -Name '/agent' | Out-Null
         Assert-AgentPaneText -App $script:app -PaneSessionId $pane.PaneSessionId -Pattern 'custom:cmd' -TimeoutSec 15
         $changed = $script:catalog[1].Replace('/d /c', '/d /q /c')
@@ -68,9 +78,17 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         Wait-Until -TimeoutSec 15 -Because 'changing the command under the same ID dismisses the old picker' -Condition {
             (Get-AgentPaneText -App $script:app -PaneSessionId $pane.PaneSessionId) -notmatch 'custom:cmd'
         } | Out-Null
+        # Replay a selection that was in flight when Settings replaced its command.
+        $event = @{ type = 'event'; method = 'switch_agent'; params = @{
+            window_id = $offered.params.window_id; tab_id = $owner; agent_source = 'host'
+            agent_id = 'custom:cmd'; custom_acp_revision = $offered.params.custom_acp_revisions.'custom:cmd'
+        } } | ConvertTo-Json -Compress
+        Invoke-WtCli -App $script:app -Arguments @('publish', '--existing-only', $event) | Out-Null
+        Assert-AgentPaneText -App $script:app -PaneSessionId $pane.PaneSessionId -Pattern 'type\s+/agent' -TimeoutSec 15
+        (Get-AgentPaneText -App $script:app -PaneSessionId $sibling.PaneSessionId) | Should -Not -Match 'type\s+/agent'
         (Get-AgentPaneSession -App $script:app -PaneSessionId $pane.PaneSessionId).AcpSessionId | Should -Be $pane.AcpSessionId
         Invoke-AgentMenuItem -App $script:app -PaneSessionId $pane.PaneSessionId -Name '/agent' | Out-Null
-        Assert-AgentPaneText -App $script:app -PaneSessionId $pane.PaneSessionId -Pattern 'custom:cmd' -TimeoutSec 15
+        Assert-AgentPaneText -App $script:app -PaneSessionId $pane.PaneSessionId -Pattern '(?s)Select agent.*custom:cmd' -TimeoutSec 15
         # Host entries are sorted by ID; cmd is immediately above the current pwsh.
         Send-AgentKey -App $script:app -PaneSessionId $pane.PaneSessionId -Key Up | Out-Null
         Send-AgentKey -App $script:app -PaneSessionId $pane.PaneSessionId -Key Enter | Out-Null
@@ -94,6 +112,8 @@ Describe 'Feature: custom ACP picker' -Tag 'Feature', 'CustomAgentPicker' {
         Assert-AgentPaneText -App $script:app -PaneSessionId $sibling.PaneSessionId -Pattern 'custom:pwsh' -TimeoutSec 15
         (Get-AgentPaneText -App $script:app -PaneSessionId $sibling.PaneSessionId) | Should -Not -Match 'custom:cmd'
         Send-AgentKey -App $script:app -PaneSessionId $sibling.PaneSessionId -Key Escape | Out-Null
+        Invoke-WtCli -App $script:app -Arguments @('publish', '--existing-only', $event) | Out-Null
+        Assert-AgentPaneText -App $script:app -PaneSessionId $target.PaneSessionId -Pattern 'type\s+/agent' -TimeoutSec 15
         (Get-AgentPaneSession -App $script:app -PaneSessionId $target.PaneSessionId).AcpSessionId | Should -Be $target.AcpSessionId
         Close-WtPane -App $script:app -SessionId $target.PaneSessionId
         Wait-Until -TimeoutSec 15 -Because 'the stale agent pane closes' -Condition {

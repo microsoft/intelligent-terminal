@@ -29324,6 +29324,7 @@ namespace TerminalAppLocalTests
             const auto globals = page->_settings.GlobalSettings();
             globals.AcpAgent(L"copilot");
             globals.AcpCustomCommands(winrt::single_threaded_vector<winrt::hstring>({ L"local --duplicate", L"local --acp" }));
+            page->_EmitAgentRuntimeConfigIfChanged();
             const auto tab = page->_GetFocusedTabImpl();
             Json::Value evt;
             auto& params = evt["params"];
@@ -29331,11 +29332,18 @@ namespace TerminalAppLocalTests
             params["tab_id"] = winrt::to_string(tab->StableId());
             params["agent_id"] = "custom:local";
             params["agent_source"] = "host";
+            const auto revision = page->_lastAgentRuntimeConfig.customAcpRevisions["custom:local"];
+            VERIFY_IS_TRUE(revision.isString() && !revision.asString().empty());
+            params["custom_acp_revision"] = revision;
             params["command"] = "ignored --command";
             tab->SetAgentOverride(L"custom:Local", {}, L"local --acp", L"host", {});
             page->OnAgentSwitchRequested(winrt::to_hstring(Json::writeString(Json::StreamWriterBuilder{}, evt)));
             VERIFY_IS_TRUE(tab->AgentIdOverride() == L"custom:Local");
             tab->SetAgentOverride(L"custom:local", {}, L"local --acp", L"host", {}, Tab::AgentOverrideOrigin::Restore);
+            params["custom_acp_revision"] = "expired";
+            page->OnAgentSwitchRequested(winrt::to_hstring(Json::writeString(Json::StreamWriterBuilder{}, evt)));
+            VERIFY_IS_TRUE(tab->HasRestoredAgentOverride());
+            params["custom_acp_revision"] = revision;
             page->OnAgentSwitchRequested(winrt::to_hstring(Json::writeString(Json::StreamWriterBuilder{}, evt)));
             VERIFY_IS_TRUE(tab->HasExplicitAgentOverride());
             VERIFY_IS_TRUE(tab->AgentCustomCommandOverride() == L"local --acp");

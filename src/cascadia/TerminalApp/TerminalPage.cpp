@@ -11761,17 +11761,23 @@ namespace winrt::TerminalApp::implementation
         {
             const auto commands = _CustomAcpCommands(_settings.GlobalSettings());
             const auto id = winrt::to_string(agentId);
-            if (source != L"host" || !wslDistro.empty() || params.isMember("model_id") || params.isMember("custom_model_selection") || !commands.isMember(id))
+            if (source != L"host" || !wslDistro.empty() || params.isMember("model_id") || params.isMember("custom_model_selection"))
             {
-                _agentPaneLog("OnAgentSwitchRequested: unavailable custom agent or invalid source");
+                _agentPaneLog("OnAgentSwitchRequested: invalid custom agent source or model");
                 return;
             }
             const auto& offered = _lastAgentRuntimeConfig;
-            if (!params["custom_acp_revision"].isString() ||
+            if (!commands.isMember(id) || !params["custom_acp_revision"].isString() ||
                 offered.customAcpRevisions[id] != params["custom_acp_revision"] ||
                 offered.customAcpCommands[id] != commands[id])
             {
                 _agentPaneLog("OnAgentSwitchRequested: stale custom agent selection");
+                Json::Value rejected{ Json::objectValue };
+                rejected["window_id"] = params["window_id"];
+                rejected["tab_id"] = params["tab_id"];
+                rejected["custom_acp_revisions"] = offered.customAcpRevisions;
+                rejected["rejected_custom_agent_id"] = id;
+                _RaiseProtocolEvent("agent_config_changed", rejected);
                 return;
             }
             customCommand = winrt::to_hstring(commands[id].asString());
