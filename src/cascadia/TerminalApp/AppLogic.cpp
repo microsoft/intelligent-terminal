@@ -444,6 +444,8 @@ namespace winrt::TerminalApp::implementation
         // A hive can still be readable when KEY_NOTIFY fails. Reconcile any
         // changes missed by the other watcher even if its retry also failed.
         const auto otherHiveHadGap = _EnsureAgentPolicyWatchers(root);
+        // Merge SettingsModel's observations before filtering: a short-lived key
+        // may have been read only by that DLL and already be gone at rebind.
         if (!Policy::ConsumePolicyChange(previous, watcher.binding, root, CascadiaSettings::TakeObservedPolicyHives()) && !otherHiveHadGap)
         {
             return;
@@ -516,8 +518,10 @@ namespace winrt::TerminalApp::implementation
         //  - don't change the settings (and don't actually apply the new settings)
         //  - don't persist them.
         //  - display a loading error
-        // LoadAll refreshes SettingsModel, not TerminalApp. Keep the latter's
-        // live sources and never clear observations made during the load.
+        //
+        // Drain both DLLs before the load so new observations survive it. Retain
+        // TerminalApp's live sources because LoadAll refreshes only SettingsModel.
+        // On failure, merge the prior sources back without replacing new reads.
         const auto previousSources = Policy::TakeObservedPolicyHives(true) | CascadiaSettings::TakeObservedPolicyHives();
         _settingsLoadedResult = _TryLoadSettings();
         if (FAILED(_settingsLoadedResult))
