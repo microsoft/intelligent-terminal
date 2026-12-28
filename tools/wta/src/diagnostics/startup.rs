@@ -154,6 +154,10 @@ pub(crate) enum Stage {
     ContextAgentPaneRejected,
     ContextDisconnected,
     PlannerContext,
+    ShiftLineInserted,
+    AltLineInserted,
+    LineEditLocked,
+    ControlJIgnored,
 }
 
 static HELPER: OnceLock<Uuid> = OnceLock::new();
@@ -356,6 +360,8 @@ pub(super) fn encode(channels: &[Channel], out: &mut Vec<u8>) -> Result<(usize, 
                 .contains(&(tag - 1))
                 || (Stage::WslCwdNormalized as u32..=Stage::ContextDisconnected as u32)
                     .contains(&(tag - 1))
+                || (Stage::ShiftLineInserted as u32..=Stage::ControlJIgnored as u32)
+                    .contains(&(tag - 1))
             {
                 ensure!(
                     operation == 0 && attempt == 0,
@@ -472,6 +478,8 @@ mod tests {
         assert!(encode(std::slice::from_ref(&channel), &mut out).is_ok());
         for bits in [1 << 16, 1 << 8] {
             channel.words[0] = bits | (Stage::EscapeTurn as u64 + 1);
+            assert!(encode(std::slice::from_ref(&channel), &mut out).is_err());
+            channel.words[0] = bits | (Stage::ControlJIgnored as u64 + 1);
             assert!(encode(std::slice::from_ref(&channel), &mut out).is_err());
         }
         channel.words[0] = (1 << 16) | (Stage::HelperPromptSending as u64 + 1);

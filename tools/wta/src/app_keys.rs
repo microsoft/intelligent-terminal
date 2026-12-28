@@ -821,6 +821,13 @@ impl App {
                 // turn is highlighted the input is locked (see Char below).
                 if self.current_tab().input_has_nav_focus() {
                     self.current_tab_mut().insert_input_char('\n');
+                    observe_startup(if key.modifiers.contains(KeyModifiers::SHIFT) {
+                        StartupStage::ShiftLineInserted
+                    } else {
+                        StartupStage::AltLineInserted
+                    });
+                } else {
+                    observe_startup(StartupStage::LineEditLocked);
                 }
             }
             KeyCode::Enter
@@ -929,6 +936,9 @@ impl App {
                 if key.modifiers.contains(KeyModifiers::ALT) =>
             {
                 self.handle_paste_image();
+            }
+            KeyCode::Char('j' | 'J' | '\n') if key.modifiers == KeyModifiers::CONTROL => {
+                observe_startup(StartupStage::ControlJIgnored);
             }
             KeyCode::Char(c) if modifiers_allow_text_input(key.modifiers) => {
                 // Only type into the input when it is the live caret target.

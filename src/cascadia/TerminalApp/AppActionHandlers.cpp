@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "TabStrip.h"
+#include "UiDiagnostics.h"
 #include "../inc/AgentPaneRestore.h"
 #include "../inc/ProfileSplitPolicy.h"
 #include "App.h"
@@ -2019,7 +2020,8 @@ namespace winrt::TerminalApp::implementation
                                                     const std::vector<::TerminalApp::StartupDiagnostics::Snapshot>& providers,
                                                     const uint64_t evictedPanes,
                                                     const ::TerminalApp::Diagnostics::FirstRun& firstRun,
-                                                    const ::TerminalApp::Diagnostics::Sidebar& sidebar)
+                                                    const ::TerminalApp::Diagnostics::Sidebar& sidebar,
+                                                    const ::TerminalApp::UiDiagnostics::Snapshot& ui)
     {
         using namespace ::TerminalApp::ShellDiagnostics;
         Json::Value snapshot{ Json::arrayValue };
@@ -2050,6 +2052,24 @@ namespace winrt::TerminalApp::implementation
         Json::StreamWriterBuilder builder;
         builder["indentation"] = "";
         Json::Value root;
+        auto& trail = root["uiTrail"];
+        trail["recording"] = ui.recording;
+        trail["prior"] = static_cast<unsigned>(ui.prior);
+        trail["dropped"] = ui.current.dropped;
+        trail["previousDropped"] = ui.previous.dropped;
+        const auto project = [](const auto& source) {
+            Json::Value result{ Json::arrayValue };
+            for (const auto event : source.events)
+            {
+                if (event != ::TerminalApp::UiDiagnostics::Event{})
+                {
+                    result.append(static_cast<unsigned>(event));
+                }
+            }
+            return result;
+        };
+        trail["current"] = project(ui.current);
+        trail["previous"] = project(ui.previous);
         auto& fre = root["firstRun"];
         fre["phase"] = static_cast<unsigned>(firstRun.phase);
         fre["lastProblem"] = static_cast<unsigned>(firstRun.lastProblem);
@@ -2182,9 +2202,10 @@ namespace winrt::TerminalApp::implementation
                 winrt::get_self<implementation::TabStrip>(_tabStrip)->ReadDiagnostics(sidebar);
             }
             const auto evicted = _startupDiagnostics.Evicted();
+            const auto ui = ::TerminalApp::UiDiagnostics::journal.Read();
             const auto wta = _DetectWtaPath();
             co_await winrt::resume_background();
-            _PackBugReport(wta, _SerializeDiagnosticSnapshot(records, channels, evicted, providers, evictedPanes, firstRun, sidebar));
+            _PackBugReport(wta, _SerializeDiagnosticSnapshot(records, channels, evicted, providers, evictedPanes, firstRun, sidebar, ui));
             co_return;
         }
         CATCH_LOG()

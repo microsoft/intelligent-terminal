@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "AppLogic.h"
+#include "UiDiagnostics.h"
 #include "SidebarTelemetry.h"
 #include "AppLogic.g.cpp"
 #include "SettingsLoadEventArgs.h"
@@ -167,6 +168,7 @@ namespace winrt::TerminalApp::implementation
     void AppLogic::ShutdownBackgroundServices() noexcept
     {
         SharedWta::Instance().Shutdown();
+        ::TerminalApp::UiDiagnostics::journal.Shutdown();
     }
 
     void AppLogic::_UpdateWtaServicePolicy()
@@ -210,6 +212,15 @@ namespace winrt::TerminalApp::implementation
         WINRT_ASSERT(_loadedInitialSettings);
 
         // AppHost calls Create for each window, including subsequent windows.
+        try
+        {
+            if (IsPackaged())
+            {
+                const auto folder = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
+                ::TerminalApp::UiDiagnostics::journal.Start((folder + L"\\ui-diagnostics-v1.bin").c_str());
+            }
+        }
+        CATCH_LOG()
         _LogAppCreatedTelemetry();
     }
 

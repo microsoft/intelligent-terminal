@@ -9,6 +9,7 @@ pub(crate) mod hooks;
 pub(crate) mod provider;
 mod sidebar;
 pub(crate) mod startup;
+mod ui;
 
 // Only an isolated E2E run needs to join a known fixture ID to local log
 // records. Ordinary runs log no alias. Neither the salt nor aliases are packed.
@@ -169,6 +170,7 @@ impl FirstRun {
 struct Snapshot {
     first_run: FirstRun,
     sidebar: sidebar::Snapshot,
+    ui_trail: ui::Snapshot,
     shell: Vec<Record>,
     startup: Vec<startup::Channel>,
     providers: Vec<startup::Channel>,
@@ -196,24 +198,39 @@ fn encode(input: &[u8]) -> Result<[(&'static str, Vec<u8>); 3]> {
     let (startup_count, missing, unavailable) = startup::encode(&snapshot.startup, &mut startup)?;
     snapshot.sidebar.validate()?;
     let provider = provider::encode(&snapshot.providers, snapshot.evicted_panes)?;
-    let count =
-        records.len() + startup_count + snapshot.sidebar.events.len() + provider.events.len();
+    let ui = snapshot.ui_trail;
+    let trail = ui.encode()?;
+    let count = records.len()
+        + startup_count
+        + snapshot.sidebar.events.len()
+        + provider.events.len()
+        + ui.current.len()
+        + ui.previous.len();
+    let lost = dropped
+        .checked_add(missing)
+        .and_then(|n| n.checked_add(provider.missing))
+        .and_then(|n| n.checked_add(snapshot.sidebar.dropped))
+        .and_then(|n| n.checked_add(u64::from(ui.dropped) + u64::from(ui.previous_dropped)))
+        .ok_or_else(|| anyhow::anyhow!("invalid loss count"))?;
     let manifest = serde_json::json!({
-        "schemaVersion": 8,
+        "schemaVersion": 9,
+        "uiTrail": trail,
         "provider": provider,
         "sidebar": snapshot.sidebar,
         "firstRun": snapshot.first_run.encode()?,
-        "scope": "currentWindowInMemory",
+        "scope": "currentWindowAndHostUiTrail",
         "status": if count == 0 && snapshot.first_run.phase == 0 && snapshot.sidebar.tabs == 0 { "empty" } else { "partial" },
         "recordCount": count,
-        "droppedRecords": dropped.checked_add(missing + provider.missing).and_then(|n| n.checked_add(snapshot.sidebar.dropped)).ok_or_else(|| anyhow::anyhow!("invalid loss count"))?,
+        "droppedRecords": lost,
         "startupMissingRecords": missing,
         "evictedHelpers": snapshot.evicted,
         "helpersWithoutStart": unavailable,
-        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts", "masterHookReconciliation", "hookBridgeDrops", "autoFix", "approvalLayout", "plannerContext", "sessionCwd", "agentExecutionSource"],
+        "covered": ["shellCompletion", "helperDispatch", "detectedGroupVisibility", "agentStartup", "authentication", "firstRun", "sidebar", "providerHooks", "acpPrompts", "masterHookReconciliation", "hookBridgeDrops", "autoFix", "approvalLayout", "plannerContext", "sessionCwd", "agentExecutionSource", "uiTrail", "lineEditing"],
         "notCovered": ["accountState", "agentInput", "sessionContents", "otherActivationClients", "upstreamProviderEvents",
-                       "pluginRuntime", "manualHookChanges", "wslRuntime", "crashes", "previousRuns", "otherWindows", "analysisResults"],
+                       "pluginRuntime", "manualHookChanges", "wslRuntime", "crashCause", "fullRunHistory", "otherWindowDetails", "analysisResults"],
         "interpretation": {
+            "uiTrail": "Last 16 selected milestones per host across windows, not per tab. Previous is the last exclusive package writer, not necessarily the last launch. ShutdownObserved means the shutdown hook ran; absence can mean forced termination or interrupted shutdown, not proof of a crash. Recording is best effort, not disk durability. ReorderSynced and SelectionApplied mean calls returned. Menu requests are from Agent; acceptance includes direct handling. Flyouts include shell menus. No overflow or command execution evidence.",
+            "lineEditing": "Helper decoded shortcuts, not physical keys. Shift or Alt line insertion changes the draft; Alt can encode Shift. ControlJIgnored is the unhandled control chord. Not submission or rendering. First 64 startup slots only.",
             "context": "AgentHost or AgentWsl is Master selection, not launch success. PlannerContext compares pane cwd to the submitted source directory as exact text, not the live process. Output names the capture path, not agent receipt. Terminal report compares shell directory updates across non-metadata context requests on that pane; firstReport is a baseline. NoNewReport can indicate stale context or no activity. Sampling is not atomic. No cross-stream request identity.",
             "cwd": "Master cwd compares registry snapshots around selected hooks, not Sidebar rendering. Unbound means no known session for a directory change. Changed is not proof the hook alone caused it. WslSourceRejected is a bridge source check failure, not evidence of a WSL process. External hooks that never reach the bridge are not observable.",
             "interactions": "Helper observations share the first 64 startup slots. FixDispatched is local handoff, not agent receipt. No request identity: concurrent fixes may interleave. Escape names the consuming branch, not all keys. FixDismissed confirms removal from turn state. Render changes follow backend flush, not screen visibility. Hidden includes occlusion. ApprovalSuppressedMenu means approval had space and autocomplete yielded. InteractionCleared ends menu/approval layout, not proof of a decision.",
@@ -279,13 +296,17 @@ pub(crate) fn pack() -> Result<()> {
 mod tests {
     use super::*;
 
+    fn empty_trail() -> serde_json::Value {
+        serde_json::json!({"prior":0,"recording":false,"current":[],"previous":[],"dropped":0,"previousDropped":0})
+    }
+
     #[test]
     fn rejects_untyped_or_discontinuous_evidence() {
         let mut event = serde_json::json!({"event":"shellCompletion", "pane":1, "sequence":5,
             "elapsedMs":10, "reportedStatus":"zero", "helper":"informational", "published":true});
         let snapshot = |events: serde_json::Value| {
             encode(
-                serde_json::json!({"shell":events,"startup":[],"evicted":0,"providers":[],"evictedPanes":0,"sidebar":sidebar::Snapshot::default(),"firstRun":{"phase":1,"lastProblem":0,"lastPolicy":0,"saves":0,"completionHandled":false,"settingsWriteFailed":false}})
+                serde_json::json!({"uiTrail":empty_trail(),"shell":events,"startup":[],"evicted":0,"providers":[],"evictedPanes":0,"sidebar":sidebar::Snapshot::default(),"firstRun":{"phase":1,"lastProblem":0,"lastPolicy":0,"saves":0,"completionHandled":false,"settingsWriteFailed":false}})
                     .to_string()
                     .as_bytes(),
             )
@@ -304,7 +325,7 @@ mod tests {
 
     #[test]
     fn first_run_retains_policy_failure_across_retry_without_free_text() {
-        let mut snapshot = serde_json::json!({"shell":[],"startup":[],"evicted":0,"providers":[],"evictedPanes":0,"sidebar":sidebar::Snapshot::default(),"firstRun":{
+        let mut snapshot = serde_json::json!({"uiTrail":empty_trail(),"shell":[],"startup":[],"evicted":0,"providers":[],"evictedPanes":0,"sidebar":sidebar::Snapshot::default(),"firstRun":{
             "phase":10,"lastProblem":2,"lastPolicy":3,"saves":2,"completionHandled":true,"settingsWriteFailed":false
         }});
         let entries = encode(snapshot.to_string().as_bytes()).unwrap();

@@ -5,6 +5,7 @@
 
 #include "pch.h"
 #include "TabStrip.h"
+#include "UiDiagnostics.h"
 #include "TerminalPage.h"
 #include "AgentIconUtils.h"
 #include "TabStripAutomationPeer.h"
@@ -3003,6 +3004,8 @@ namespace winrt::TerminalApp::implementation
 
         const auto item = _tabItems.GetAt(from);
         const auto display = _displayItems.GetAt(from);
+        using namespace ::TerminalApp::UiDiagnostics;
+        journal.Observe(from > to ? Event::MoveBackward : Event::MoveForward);
         // The TreeView keeps selection on its own TreeViewNode, not on the
         // TabViewItem. Removing the selected root item during a reorder destroys
         // that node while WinUI's selected-node vector still references it.
@@ -3013,6 +3016,7 @@ namespace winrt::TerminalApp::implementation
             const auto previousSync = std::exchange(_syncingViewportSelection, true);
             const auto endSync = wil::scope_exit([&]() noexcept { _syncingViewportSelection = previousSync; });
             SidebarTree().SelectedItem(nullptr);
+            journal.Observe(Event::SelectionCleared);
         }
         _syncingNativeReorder = true;
         auto endSync = wil::scope_exit([&]() noexcept {
@@ -3024,6 +3028,7 @@ namespace winrt::TerminalApp::implementation
         _displayItems.RemoveAt(from);
         _displayItems.InsertAt(to, display);
         _syncViewportItems();
+        journal.Observe(Event::ReorderSynced);
     }
 
     void TabStrip::SetVerticalPresentation(const bool vertical)

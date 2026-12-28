@@ -4,6 +4,7 @@
 
 #include "pch.h"
 #include "TerminalPage.h"
+#include "UiDiagnostics.h"
 #include "ProgramStatusPresentation.h"
 #include "ProgressPresentation.h"
 #include "TabStrip.h"
@@ -11377,8 +11378,11 @@ namespace winrt::TerminalApp::implementation
             _agentPaneLog("Agent context menu: invalid menu request");
             return;
         }
-        control.ShowAgentContextMenu(
+        using namespace ::TerminalApp::UiDiagnostics;
+        journal.Observe(params["has_selection"].asBool() ? Event::SelectionMenuRequested : Event::PlainMenuRequested);
+        const auto accepted = control.ShowAgentContextMenu(
             winrt::to_hstring(params["epoch"].asString()), params["sequence"].asUInt64(), winrt::to_hstring(params["token"].asString()), params["has_selection"].asBool(), params["column"].asInt(), params["row"].asInt());
+        journal.Observe(accepted ? Event::MenuAccepted : Event::MenuRejected);
     }
 
     void TerminalPage::OnDefaultPasteRequested(hstring eventJson)
@@ -16238,6 +16242,11 @@ namespace winrt::TerminalApp::implementation
             term.CompletionsChanged({ get_weak(), &TerminalPage::_ControlCompletionsChangedHandler });
         }
         winrt::weak_ref<TermControl> weakTerm{ term };
+        using namespace ::TerminalApp::UiDiagnostics;
+        term.ContextMenu().Opened([](auto&&, auto&&) { journal.Observe(Event::PlainFlyoutOpened); });
+        term.ContextMenu().Closed([](auto&&, auto&&) { journal.Observe(Event::PlainFlyoutClosed); });
+        term.SelectionContextMenu().Opened([](auto&&, auto&&) { journal.Observe(Event::SelectionFlyoutOpened); });
+        term.SelectionContextMenu().Closed([](auto&&, auto&&) { journal.Observe(Event::SelectionFlyoutClosed); });
         term.ContextMenu().Opening([weak = get_weak(), weakTerm](auto&& sender, auto&& /*args*/) {
             if (const auto& page{ weak.get() })
             {

@@ -10,6 +10,7 @@
 
 #include "pch.h"
 #include "TerminalPage.h"
+#include "UiDiagnostics.h"
 #include "ContentManager.h"
 #include "../inc/AgentRegistry.h"
 #include "../inc/AgentPaneRestore.h"
@@ -2747,7 +2748,15 @@ namespace winrt::TerminalApp::implementation
                 if (_tabItems().IndexOf(selectedItem, selectedIndex) && selectedIndex < _tabs.Size())
                 {
                     const auto selectedTab = _tabs.GetAt(selectedIndex);
+                    if (_isVerticalLayout)
+                    {
+                        ::TerminalApp::UiDiagnostics::journal.Observe(::TerminalApp::UiDiagnostics::Event::SelectionStarted);
+                    }
                     _UpdatedSelectedTab(selectedTab);
+                    if (_isVerticalLayout)
+                    {
+                        ::TerminalApp::UiDiagnostics::journal.Observe(::TerminalApp::UiDiagnostics::Event::SelectionApplied);
+                    }
                     if (const auto tab = _GetTabImpl(selectedTab))
                     {
                         _RefreshRichTabForTab(*tab, true);

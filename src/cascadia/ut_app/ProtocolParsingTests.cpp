@@ -4,6 +4,7 @@
 #include "precomp.h"
 
 #include "../TerminalProtocol/ProtocolParsing.h"
+#include "../TerminalApp/UiDiagnostics.h"
 #include "../../tools/wtcli/wtcli_functions.h"
 #include "../inc/TerminalProtocolEnvironment.h"
 
@@ -17,6 +18,7 @@ namespace TerminalAppUnitTests
         TEST_CLASS(ProtocolParsingTests);
 
         TEST_METHOD(DefaultPasteRequestUsesDirectRoute);
+        TEST_METHOD(UiJournalDistinguishesOwnerAndShutdown);
         TEST_METHOD(AgentContextMenuDoesNotBroadcastSelectionRequests);
         TEST_METHOD(AgentAvailabilityUsesDirectRoute);
         TEST_METHOD(AgentInstallationNotifiesPageAndSubscribers);
@@ -38,6 +40,48 @@ namespace TerminalAppUnitTests
         TEST_METHOD(HostClsidOverridesStaleEnvironment);
         TEST_METHOD(UnpublishedStartupRemovesInheritedClsid);
     };
+
+    void ProtocolParsingTests::UiJournalDistinguishesOwnerAndShutdown()
+    {
+        using namespace ::TerminalApp::UiDiagnostics;
+        wchar_t temp[MAX_PATH]{};
+        wchar_t file[MAX_PATH]{};
+        VERIFY_IS_TRUE(GetTempPathW(MAX_PATH, temp) != 0);
+        VERIFY_IS_TRUE(GetTempFileNameW(temp, L"uit", 0, file) != 0);
+        auto cleanup = wil::scope_exit([&] { DeleteFileW(file); });
+        {
+            Journal owner;
+            owner.Start(file);
+            VERIFY_IS_TRUE(owner.Read().prior == Prior::Missing);
+            Journal concurrent;
+            concurrent.Start(file);
+            VERIFY_IS_TRUE(concurrent.Read().prior == Prior::Unavailable);
+            for (int i = 0; i < 16; ++i)
+            {
+                owner.Observe(Event::MoveForward);
+            }
+            owner.Observe(Event::SelectionStarted);
+        }
+        Journal restarted;
+        restarted.Start(file);
+        const auto state = restarted.Read();
+        VERIFY_IS_TRUE(state.prior == Prior::ShutdownNotObserved);
+        VERIFY_ARE_EQUAL(1u, state.previous.dropped);
+        VERIFY_IS_TRUE(state.previous.events.back() == Event::SelectionStarted);
+        restarted.Shutdown();
+        Journal clean;
+        clean.Start(file);
+        VERIFY_IS_TRUE(clean.Read().prior == Prior::ShutdownObserved);
+        VERIFY_IS_TRUE(clean.Read().previous.events.front() == Event{});
+        clean.Shutdown();
+        wil::unique_hfile broken{ CreateFileW(file, GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr) };
+        DWORD written{};
+        VERIFY_IS_TRUE(WriteFile(broken.get(), "bad", 3, &written, nullptr));
+        broken.reset();
+        Journal damaged;
+        damaged.Start(file);
+        VERIFY_IS_TRUE(damaged.Read().prior == Prior::Invalid);
+    }
 
     void ProtocolParsingTests::AntigravityStopDistinguishesMissingAndFalseIdle()
     {
