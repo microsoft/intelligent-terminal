@@ -172,8 +172,8 @@ namespace Microsoft::Terminal::Settings::Model::AgentPolicy
                         return { std::move(watcher), WatchBinding::Direct };
                     }
 
-                    // Close the probe/arm gap: a nonrecursive watch only sees the
-                    // next path component, not later writes beneath a newly created child.
+                    // Check again after arming the ancestor watch. It sees a new
+                    // child key, but not subsequent writes inside that key.
                     const auto start = candidate.empty() ? 0 : candidate.size() + 1;
                     const std::wstring next{ targetPath.substr(0, targetPath.find(L'\\', start)) };
                     wil::unique_hkey child;

@@ -17,8 +17,6 @@ namespace Microsoft.Terminal.Settings.Model
     runtimeclass CascadiaSettings {
         static CascadiaSettings LoadDefaults();
         static CascadiaSettings LoadAll();
-        // Transfers policy reads since the previous call to the settings reload coordinator.
-        static UInt32 TakeObservedPolicyHives();
 
         static String SettingsDirectory { get; };
         static String SettingsPath { get; };
@@ -72,6 +70,9 @@ namespace Microsoft.Terminal.Settings.Model
 
         // Keep new members append-only to preserve existing WinRT vtable slots.
         void LogAgentProviderChanges(String previousAcpAgent, String previousDelegateAgent);
+
+        // Transfers policy reads since the previous call to the settings reload coordinator.
+        static UInt32 TakeObservedPolicyHives();
     }
 
     runtimeclass FragmentProfileEntry
