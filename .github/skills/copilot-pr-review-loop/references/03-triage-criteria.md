@@ -1,9 +1,8 @@
 # Triage Criteria
 
-Decision rubric for independently source-validated Copilot and permitted
-gh-aw findings. Apply it only after the [intake](gh-aw-intake.md), and record
-duplicates and incomplete findings separately. A decision to recommend a
-fix does not grant edit or publication authority.
+Decision rubric for whether to fix or decline each Copilot finding.
+The goal is correctness, not appeasement — decline confidently when
+warranted.
 
 ## ROI vs Risk
 
@@ -15,7 +14,7 @@ Score every proposed change on two axes, then decide:
 
 | ROI | Risk | Action |
 |---|---|---|
-| Clear positive | Low | Recommend a bounded fix. |
+| Clear positive | Low | Fix unilaterally. |
 | Marginal | Low | Fix if cheap; otherwise decline with rationale. |
 | Clear positive | High / Irreversible | Propose to the user first. |
 | Marginal | High | Decline. |
@@ -29,7 +28,7 @@ who can decide it:
 | Reviewer | Default action |
 |----------|----------------|
 | `copilot-pull-request-reviewer` / `copilot-pull-request-reviewer[bot]` | Loop-owned — triage with the rubric below. (`03-list-open-threads.ps1` reports the raw `author.login`, which may carry the `[bot]` suffix on some surfaces; match both forms.) |
-| Verified, permitted gh-aw finding | Verify [report and thread provenance](gh-aw-intake.md) first, then apply this rubric to the confirmed source evidence. Security remains metadata-only/manual. |
+| Verified gh-aw inline review thread | Loop-owned — verify its root author and workflow provenance as described in the [gh-aw conversation check](workflow.md#gh-aw-conversation-check), then use the same fix/decline/escalate rubric as Copilot. |
 | Human reviewer | **Default `escalate-to-user`** unless the user explicitly scoped them into the loop. Auto-replying or auto-resolving a human thread can hide unaddressed concerns and is socially wrong. |
 | `github-advanced-security` / other automated bots | **Default `escalate-to-user`** unless the project has a documented suppression / fix convention you can follow. |
 
@@ -121,7 +120,7 @@ form is correct, so the next reviewer doesn't raise it again.
 
 ## Escalation rules
 
-Escalate to the user when:
+Stay in autopilot by default; escalate to the user when:
 
 - The finding identifies a **design-level tradeoff** with multiple
   reasonable resolutions and no clear winner.
@@ -130,4 +129,4 @@ Escalate to the user when:
 - The action is **high-risk or irreversible** (force-push, deletion,
   credentials, production).
 
-Otherwise, record a decision and proceed only within the authorized scope.
+Otherwise, decide and proceed.

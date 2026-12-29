@@ -16,10 +16,10 @@ Confirm the target repository and base against the assignment and that project's
 
 Use the target project's own build, test, review and publication procedures. The links below are local examples for this checkout, alongside its [repository guidance](../../../AGENTS.md) and [Copilot instructions](../../copilot-instructions.md). Elsewhere, use the project's equivalents.
 
-PR Delivery owns and initiates the [review loop](../copilot-pr-review-loop/references/gh-aw-intake.md).
+PR Delivery owns and initiates the [review loop](../copilot-pr-review-loop/SKILL.md).
 Supply the exact candidate, allowed edit scope, required validation and
-authority for push, replies and resolution. The loop owns findings intake,
-independent adjudication and domain repair handoffs within those bounds.
+authority for push, replies and resolution. Select a domain agent for
+authorized repairs when needed.
 
 ## Keep three branch records
 

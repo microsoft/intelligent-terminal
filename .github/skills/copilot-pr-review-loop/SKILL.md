@@ -6,13 +6,11 @@ description: 'Drive a GitHub pull request through repeated rounds of Copilot cod
 # Copilot PR Review Loop
 
 Drive any GitHub pull request through repeated rounds of Copilot code
-review and independently disposition every current finding. In Intelligent
-Terminal, PR Delivery initiates the [gh-aw intake](references/gh-aw-intake.md)
-and supplies the actual edit, validation and publication authority. Without
-it, inventory, validate and report within read-only scope; do not make
-changes on the user's behalf. The Copilot loop works on any repo that has
-Copilot Code Review enabled, run from a machine with `gh` CLI
-installed and authenticated (see Prerequisites).
+review and independently disposition every current finding. PR Delivery
+supplies the edit, validation and publication authority and selects domain
+agents when needed. Without authority, stay read-only. The loop works on any
+repo with Copilot Code Review enabled, using an installed and authenticated
+`gh` CLI (see Prerequisites).
 
 ## When to Use This Skill
 
@@ -22,8 +20,6 @@ installed and authenticated (see Prerequisites).
   via repeated automated review rounds.
 - A previous Copilot review on the PR has left open threads that need
   triage, fixing, replying, and resolving.
-- PR Delivery asks to intake verified gh-aw findings, including
-  Conversation-only reports and findings of every severity.
 
 ## When NOT to Use This Skill
 
@@ -91,7 +87,7 @@ is the review loop; the repo's job is to tell us how it's built.
 
 The thread check is computed by [scripts/02-check-review-status.ps1](scripts/02-check-review-status.ps1).
 In either mode, `Converged: true` is necessary but not sufficient: also perform
-the [gh-aw intake and coverage check](references/gh-aw-intake.md).
+the [gh-aw Conversation check](references/workflow.md#gh-aw-conversation-check).
 Do **not** call `task_complete` before both checks pass; print the proof (`HeadOid`,
 `LatestCopilotReview.commitOid`, `submittedAt`) in the completion
 message.
@@ -185,8 +181,6 @@ message.
 - [references/workflow.md](references/workflow.md) — ten-step
   procedure with per-step sub-agent budgets, return contracts, and
   the extension protocol.
-- [references/gh-aw-intake.md](references/gh-aw-intake.md) — producer
-  inventory, fail-closed provenance, independent disposition and domain repair.
 - [references/03-triage-criteria.md](references/03-triage-criteria.md) —
   fix-vs-decline decision rubric.
 - [references/api-quirks.md](references/api-quirks.md) — verified

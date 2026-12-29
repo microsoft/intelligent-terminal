@@ -84,9 +84,9 @@ dispositions. The findings have `mode: "guide"`, `patch: []`, and no proposed
 repair dispositions. The comment retains `<!-- ghaw-pr-security -->`, the
 full `reviewed-head` and `comparison-base` markers, and
 `<!-- review-state: complete -->`. The
-[PR review loop](../../.github/skills/copilot-pr-review-loop/references/gh-aw-intake.md)
-checks provenance and independently adjudicates findings before any
-caller-authorized repair.
+[PR review loop](../../.github/skills/copilot-pr-review-loop/references/workflow.md#gh-aw-conversation-check)
+checks publication provenance; approved human reviewers handle Security
+findings before any caller-authorized repair.
 
 ## Maintainer checks
 

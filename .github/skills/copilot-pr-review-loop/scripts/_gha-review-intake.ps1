@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 
-# Read-only predicates for evidence collected as described in references/gh-aw-intake.md.
+# Read-only predicates for the gh-aw Conversation check in references/workflow.md.
 $GhaReviewPublishers = @{
     'ghaw-pr-architecture-design' = '.github/workflows/ghaw-pr-architecture-design.lock.yml'
     'ghaw-pr-accessibility'       = '.github/workflows/ghaw-pr-accessibility.lock.yml'
