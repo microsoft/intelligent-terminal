@@ -447,7 +447,7 @@ namespace winrt::Microsoft::Terminal::Settings::Editor::implementation
         }
         if (hasLocalAgent && settings.AcpAgent() != selectedId) settings.AcpAgent(selectedId);
         _RebuildCustomEntries(list, commands, true);
-        if (!conflictingId.empty() && (selectedCommand.empty() || (selectedConflict && !effectiveLegacyCommand.empty())))
+        if (!conflictingId.empty() && (selectedCommand.empty() || (selectedConflict && selectedCommand == effectiveLegacyCommand)))
         {
             // Keep the singular command and its precedence until the conflict is resolved.
             // A later change of default overwrites it, so also retain it in the local list.

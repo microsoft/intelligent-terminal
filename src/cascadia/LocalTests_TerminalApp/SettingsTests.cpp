@@ -272,6 +272,13 @@ namespace TerminalAppLocalTests
             VERIFY_IS_TRUE(otherGlobals.AcpCustomCommand() == L"other --acp");
             VERIFY_IS_TRUE(otherGlobals.AcpCustomCommands().GetAt(2) == L"QWEN --first");
 
+            const CascadiaSettings mismatched{ LR"({"acpAgent":"custom:qwen","acpCustomCommands":["QWEN --first","qwen --last"],"acpCustomCommand":"other --acp"})", inbox };
+            const auto mismatchedGlobals = mismatched.GlobalSettings();
+            const Editor::AIAgentsViewModel mismatchedView{ mismatchedGlobals };
+            VERIFY_IS_TRUE(mismatchedView.CurrentAcpAgent().CustomCommand() == L"qwen --last");
+            VERIFY_IS_TRUE(mismatchedGlobals.AcpCustomCommand() == L"qwen --last");
+            VERIFY_IS_TRUE(mismatchedGlobals.AcpCustomCommands().GetAt(2) == L"other --acp");
+
             const CascadiaSettings clean{ LR"({"acpAgent":"custom:other","acpCustomCommands":["qwen --acp","other --acp"]})", inbox };
             const Editor::AIAgentsViewModel cleanViewModel{ clean.GlobalSettings() };
             cleanViewModel.EditCustomAcpAgent();
