@@ -127,6 +127,36 @@ test('hosted research prepares pinned source before inference without model shel
     assert.match(execution, /--no-custom-instructions/);
 });
 
+test('source reviewers need no hosted tools locally and bind the same report tools before hosted execution', () => {
+    const cases = [
+        ['architecture-design-reviewer', 'ghaw-pr-architecture-design', 'Architecture',
+            "['read', 'search', 'execute', 'safeoutputs/add_comment', 'safeoutputs/report_incomplete']"],
+        ['globalization-reviewer', 'ghaw-pr-globalization', 'Globalization',
+            "['read', 'search', 'execute', 'safeoutputs/submit_pull_request_review', 'safeoutputs/noop', 'safeoutputs/report_incomplete']"],
+    ];
+    for (const [profile, workflow, label, hostedTools] of cases) {
+        const load = path => fs.readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
+        const role = load(`agents/${profile}.agent.md`);
+        assert.match(role, /^tools: \['read', 'search', 'execute'\]\r?$/m);
+        assert.doesNotMatch(role, /\/tmp\/gh-aw|safeoutputs\//);
+
+        const lock = load(`workflows/${workflow}.lock.yml`);
+        const agent = job(lock, 'agent');
+        const adapter = agent.indexOf(`name: Bind hosted ${label} report tools`);
+        assert.ok(adapter > agent.lastIndexOf('Restore inline skills'));
+        const execution = agent.indexOf('name: Execute GitHub Copilot CLI');
+        assert.ok(execution > adapter);
+        assert.ok(agent.slice(adapter, execution).includes(`tools: ${hostedTools}`));
+        assert.ok(agent.slice(execution).includes(`--agent ${profile} --allow-tool safeoutputs`));
+    }
+
+    const skill = fs.readFileSync(new URL('../../../skills/functional-globalization-review/SKILL.md',
+        import.meta.url), 'utf8');
+    assert.match(skill, /Use the caller's snapshot, diff or base and head/);
+    assert.match(skill, /Source review can proceed without diagnostics/);
+    assert.doesNotMatch(skill, /pr-ci-native\.yml|ciRunAttempt|\/tmp\/gh-aw/);
+});
+
 test('the compiled gate rejects failed, non-PR and fork CI events before preparation', () => {
     const condition = job(compiled, 'prepare').match(/^ {4}if: >\r?\n([\s\S]*?)(?=^ {4}\S)/m)?.[1].trim();
     assert.ok(condition);
@@ -328,8 +358,10 @@ test('selected reviewer can report insufficient evidence and the run fails visib
     assert.ok(tools.includes('read'));
     assert.ok(manifest.mcp_servers.some(server => server.name === 'safeoutputs' && server.tools.includes('add_comment')));
     assert.match(job(compiled, 'agent'), /"report_incomplete": \{/);
-    assert.ok(tools.includes('safeoutputs/add_comment'));
-    assert.ok(tools.includes('safeoutputs/report_incomplete'));
+    assert.ok(!tools.some(tool => tool.startsWith('safeoutputs/')));
+    const adapter = job(compiled, 'agent').split(/^      - /m)
+        .find(step => step.includes('name: Bind hosted Architecture report tools'));
+    assert.match(adapter, /'safeoutputs\/add_comment', 'safeoutputs\/report_incomplete'/);
 });
 
 test('only completed PR CI delivers review and branch serialization cannot cancel active inference', () => {

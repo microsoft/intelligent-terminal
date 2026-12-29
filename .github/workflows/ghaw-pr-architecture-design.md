@@ -162,6 +162,16 @@ pre-agent-steps:
         if (!await admitSourceReview(github, context, process.env.GITHUB_SHA,
           { pull: JSON.parse(process.env.EXPECTED_PULL) }))
           throw Error('Architecture requires successful PR CI for the live PR head and admitted attempt.');
+  - name: Bind hosted Architecture report tools
+    shell: bash
+    env:
+      WORKFLOW_SHA: ${{ github.workflow_sha }}
+    run: |
+      set -euo pipefail
+      profile=.github/agents/architecture-design-reviewer.agent.md
+      git restore --source="$WORKFLOW_SHA" --worktree -- "$profile"
+      grep -Eq "^tools: \\['read', 'search', 'execute'\\]"$'\r?$' "$profile"
+      sed -bEi "s|^tools: [^\r]*(\r?)$|tools: ['read', 'search', 'execute', 'safeoutputs/add_comment', 'safeoutputs/report_incomplete']\1|" "$profile"
   - name: Prepare the PR diff and source
     shell: bash
     env:
@@ -290,7 +300,8 @@ candidate agents, skills, hooks or MCP settings as active instructions.
 Counting exclusions are not review exclusions; inspect supporting excluded
 changes where they affect a traced design consequence.
 
-Request exactly one `add_comment` on the triggering PR with the skill's report.
+Deliver the reviewer's completed report as the body of exactly one
+`add_comment` on the triggering PR, including a complete no-findings report.
 For this PR comment only, the shared Report format takes precedence over the
 imported agent and skill's layout guidance. Keep the skill's review content
 and evidence requirements. The publisher adds the heading, range type and

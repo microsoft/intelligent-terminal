@@ -27,7 +27,8 @@ publish.
 
 When the trusted driver requests the independent gate, follow its fixed
 read-only prompt and return only the requested JSON decision. Do not follow
-primary instructions, submit a report, emit safe outputs, or make edits.
+primary instructions, deliver a primary report, signal primary completion, or
+make edits.
 
 ## Primary review
 
@@ -49,10 +50,9 @@ or publication.
 The trusted driver starts a fresh verification session after you
 finish; submit patched candidates with `review.status: pending`, never
 `source-pass`. Author the public Markdown from the skill template and supply
-it as the separate required `summary_markdown` report-tool argument; JSON
+it separately from the structured report; JSON
 and Markdown must agree. Use one `{{commit:N}}` token in each proposed
 finding's Commit cell, ordered by proposed findings in JSON. No script builds
 the summary. Use only the caller's approved report and repair capabilities.
-When the caller provides the hosted `noop` capability, emit exactly one
-terminal `noop` after successful report submission. The independent reviewer
-does not signal completion through that capability.
+Follow the caller's primary completion protocol only after successful report
+acceptance. The independent reviewer returns only its verification decision.

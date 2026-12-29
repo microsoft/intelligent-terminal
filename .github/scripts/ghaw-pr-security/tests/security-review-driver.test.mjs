@@ -32,6 +32,21 @@ const scope = buildScope(BASE, HEAD, 17, 'same-repo', `M\0${PATH}\0`, BASE, 'rep
 }]);
 const inspection = { headSha: HEAD, patchSha256: DIGEST, patch: PATCH, paths: [PATH] };
 
+test('report authoring is transport-neutral; the hosted workflow retains the wire mapping', () => {
+  const load = path => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
+  const skill = load('skills/pr-security/SKILL.md');
+  const profile = load('agents/security.agent.md');
+  const prompt = load('workflows/ghaw-pr-security.md').split(/\r?\n---\r?\n/).at(-1);
+  assert.doesNotMatch(skill, /submit-security-report|\/tmp\/gh-aw/);
+  assert.match(skill, /submit the complete JSON separately from the\s+public Markdown/);
+  assert.match(skill, /Require acceptance from the caller-approved report capability/);
+  assert.doesNotMatch(profile.split(/\r?\n---\r?\n/).at(-1), /`noop`|submit-security-report/);
+  assert.match(profile, /^  - mcpscripts\/submit_security_report\r?\n  - safeoutputs\/noop\r?$/m);
+  assert.match(prompt, /`submit-security-report`, as separate `report_json` and `summary_markdown`/);
+  assert.match(prompt, /exactly one terminal `noop` after acceptance/);
+  assert.match(prompt, /independent reviewer returns only its fixed decision, with no report\s+submission or `noop`/);
+});
+
 function sourceForRange(revision, path, start, end) {
   return Array.from({ length: end - start + 1 }, (_, index) => {
     const line = start + index;

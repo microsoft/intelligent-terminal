@@ -1,7 +1,7 @@
 ---
 name: 'Globalization Reviewer'
 description: 'Reviews Intelligent Terminal text behavior and proposes focused Windows checks when source evidence is not enough.'
-tools: ['read', 'search', 'execute', 'safeoutputs/submit_pull_request_review', 'safeoutputs/noop', 'safeoutputs/report_incomplete']
+tools: ['read', 'search', 'execute']
 ---
 
 # Globalization Reviewer

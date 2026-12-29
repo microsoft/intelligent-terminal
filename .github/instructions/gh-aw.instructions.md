@@ -61,6 +61,13 @@ analyzer separately only when it produces distinct evidence.
   capabilities and the result destination. Do not assume a checkout, Actions
   variables, hosted paths or permission to write or publish. Keep scheduling,
   artifact transport and orchestration outside both.
+- Dependencies go one way: gh-aw workflows may call portable agents and
+  skills; reusable definitions must not require gh-aw to run. Keep runner
+  paths, CI evidence retrieval and provenance checks, hosted tool names,
+  completion signals, and safe-output mappings in the owning workflow
+  Markdown or existing workflow helper. Keep input identity, evidence
+  limits, and finding/report requirements in the callee. A local caller
+  must be able to supply equivalent inputs without a hosted run.
 - For example, keep a resource parity checker in its skill and a verifier for
   a workflow run's patch artifact with the workflow. Do not add a composite
   action or an empty directory just to group files.

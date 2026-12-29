@@ -7,7 +7,7 @@ description: 'Review Intelligent Terminal pull requests for C++/WinRT, COM, WTA,
 
 Use this procedure to review one immutable pull request diff against Intelligent
 Terminal's actual trust boundaries. The caller owns PR identity, immutable Git
-endpoints, checkout/fork policy, safe outputs, and publication. This skill owns
+endpoints, checkout/fork policy, report transport, and publication. This skill owns
 review reasoning and the structured report.
 
 ## Resources
@@ -36,8 +36,8 @@ review reasoning and the structured report.
   never edit test-only code, including inline `#[cfg(test)]` code. A production
   file containing unrelated inline tests is not excluded wholesale.
 - Use only caller-approved bounded read tools for repository inspection. Submit
-  report data through the fixed `submit-security-report` capability; filesystem
-  edits are limited to explicitly authorized repair source files.
+  report data only through the caller-approved data-only report capability.
+  Filesystem edits are limited to explicitly authorized repair source files.
 - Never execute PR-controlled Cargo, build, formatter, test, or other scripts
   in either review phase, even in repair mode. Automatic repair publishes a
   source-reviewed proposal before build/test; the original PR reviewer (human
@@ -159,7 +159,7 @@ review reasoning and the structured report.
    a pending or rejected repair. Only the primary can signal successful
    completion to the caller; the fixed reviewer cannot delegate, write,
    submit a report, or publish.
-8. Submit one completed report through `submit-security-report` using the output
+8. Submit one completed report through the approved capability using the output
    contract below. In repair mode, list exact modified paths in `patch`; in guide
    mode use an empty array. Correct rejected JSON and resubmit before
    signaling completion.
@@ -233,22 +233,21 @@ summary.
 
 ## Output contract
 
-The native setup initializes the report from the immutable scope. Preserve
+The caller initializes the report from the immutable scope. Preserve
 `version`, `prNumber`, `baseSha`, `headSha`, `scopeSha256`,
 `repositoryRelation`, and `mode`; do not reconstruct or guess them. Complete
-`summary` and review content, and submit complete JSON as the `report_json`
-string to `submit-security-report`. Author the public Markdown from the
-template below and pass it separately as the required `summary_markdown`
-string; do not add it to model-submitted `report_json`. The native tool stores
-the accepted text in `summaryMarkdown` afterward. That field may be absent in
+`summary` and review content, and submit the complete JSON separately from the
+public Markdown authored from the template below. Do not include
+`summaryMarkdown` in the submitted JSON; the receiving capability stores the
+accepted Markdown there afterward. That field may be absent in
 the initial empty template, but candidate/final submissions require Markdown.
-The complete JSON string must fit 10 KiB, matching the native MCP input limit.
+The complete JSON string must fit 10 KiB.
 The separate Markdown string must also fit 10 KiB of UTF-8.
 An unchanged template with an empty summary is rejected.
 
 The caller supplies immutable scope and a prepared report identity; copies
 visible to the reviewer are context, not permission to write files. The
-data-only `submit-security-report` capability validates against the caller's
+data-only report capability validates against the caller's
 protected scope before writing the caller's report destination. Never write the
 report through filesystem/edit tools, shell redirects, or a validator CLI, and
 never overwrite caller-owned output. After rejection, correct report data and
@@ -340,16 +339,15 @@ Maintainer implementation reference:
 
 ### Required public report presentation
 
-Submit structured `findings`/`checks` and agent-authored `summary_markdown`
-together through `submit-security-report`. **No script builds the summary.**
-Canonical publication writes accepted `summaryMarkdown` directly to
-`security-summary.md`; it does not construct rows from JSON or extract prose
-from logs. JSON remains authoritative for immutable identity, source approval,
+Submit structured `findings`/`checks` and agent-authored Markdown together
+through the caller-approved report capability. **No script builds the summary.**
+The caller publishes the accepted Markdown, not prose reconstructed from JSON
+or logs. JSON remains authoritative for immutable identity, source approval,
 detector proof, and disposition. Author Markdown consistent with that JSON.
 
 For standalone Markdown, lead with `## Security · Review` and a bold
-outcome, action and scope. In the hosted handoff the controller supplies
-these from the report and publication receipt; submit only the template below.
+outcome, action and scope. If the caller adds that wrapper from the report
+and publication receipt, submit only the template below.
 Keep material coverage limits in the opening sentence.
 The summary is a sentence, not another table. Add one finding row per finding
 and one check row per check; include an explicit No findings row when empty.
@@ -412,7 +410,7 @@ Accepted finding categories are `cpp-lifetime`, `memory-safety`,
 category. HIGH guide findings use `blocked`; **medium/low always use
 `advice-only`**, even though the worker is read-only.
 
-Require an accepted result from `submit-security-report` before signaling
+Require acceptance from the caller-approved report capability before signaling
 completion to the caller.
 Its trusted contract validation replaces model-run file writes and validator
 commands; a JSON parse alone is not a contract check.

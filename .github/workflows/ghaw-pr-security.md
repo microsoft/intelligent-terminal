@@ -695,11 +695,17 @@ or suppress those proposals automatically.
 
 Use the prepared `/tmp/gh-aw/agent/security-findings.json` identity and submit
 the completed JSON plus agent-authored Markdown through
-`submit-security-report`. The visible scope is advisory; the tool validates
+`submit-security-report`, as separate `report_json` and `summary_markdown`
+strings. Do not include `summaryMarkdown` in the submitted JSON; the tool
+stores the accepted Markdown there. Submit the template body only: the
+controller adds the wrapper from the report and publication receipt. The
+visible scope is advisory; the tool validates
 against protected native scope before writing the fixed report destination.
 Do not write the report directly or overwrite `/tmp/gh-aw/agent_output.json`.
 Follow the skill's template, field limits and
 commit placeholders. Correct rejected submissions through that same tool.
-Emit exactly one `noop` after acceptance. Never execute PR code, delegate,
+In the primary session, emit exactly one terminal `noop` after acceptance.
+The independent reviewer returns only its fixed decision, with no report
+submission or `noop`. Never execute PR code, delegate,
 push a commit, or post a PR comment. The caller owns independent review and
 publication; build/test validation remains the original PR reviewer's job.

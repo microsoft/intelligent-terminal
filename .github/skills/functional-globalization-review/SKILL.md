@@ -16,19 +16,16 @@ Check all three dimensions in the same pass over the scoped changes. Follow chan
 - **Unicode:** Distinguish bytes, scalar values, graphemes, and terminal cells. Follow combining marks, wide text, or mixed-direction text through the changed painting, wrapping, caret, or selection path. Use the same input when comparing geometry across those paths.
 - **Locale:** Separate display formatting and directional punctuation from invariant settings, identifiers, and wire values. Check where each value is produced, formatted, parsed, and stored.
 
-## Existing PR CI diagnostics
+## Supplemental diagnostics
 
-Use existing diagnostic evidence supplied by the caller. Retrieve logs or
-artifacts only if the caller grants that capability. In Intelligent Terminal,
-**PR CI** → `pr-ci-native.yml` produces:
-
-| Producer job | Collection → upload steps | Artifact and diagnostic IDs |
-| --- | --- | --- |
-| `native / C++ build` | `Collect advisory C++ performance diagnostics` → `Upload C++ performance evidence` | `ci-performance-cpp-<run-id>-<producer-attempt>`: `diagnostics-*.log` (Clang-Tidy check IDs) and `native-results.json`. |
-| `native / Rust build and unit tests` | `Collect advisory Rust performance diagnostics` → `Upload Rust performance evidence` | `ci-performance-rust-<run-id>-<producer-attempt>`: `diagnostics.jsonl` (Clippy diagnostic `code.code`) and `native-results.json`. |
-| Same C++ and Rust jobs | `Collect advisory C++ findings` → `Upload C++ security evidence`; `Collect advisory Rust findings` → `Upload Rust security evidence` | `ci-security-cpp-<run-id>-<producer-attempt>` or `ci-security-rust-<run-id>-<producer-attempt>`: normalized CodeQL `findings.json` with `ruleId`, file and line. |
-
-Match the PR CI run to the reviewed head. Verify the collection and upload steps on the actual producer job attempt, not just the latest run attempt after a partial rerun. Match `headSha`, `ciRunId`, and `ciRunAttempt` in `native-results.json` or `findings.json` to that producer. Cite the relevant rule ID, source path and line, and job or artifact link. Trace the finding to a changed text boundary before using it. Skipped, stale, incomplete, or unavailable evidence is a coverage gap, not a clean result. A completed pass with no relevant warnings covers only its configured scope and rules.
+Source review can proceed without diagnostics. When the caller supplies
+diagnostic evidence (for example, existing Clang-Tidy, Clippy, or CodeQL
+results), use only results bound to the reviewed revision and the stated
+producer scope. Cite the rule ID, source path and line, and the evidence
+reference supplied by the caller. Trace the finding to a changed text
+boundary before using it. Skipped, stale, incomplete, or unavailable
+diagnostics are a coverage gap, not a clean result. A completed pass with no
+relevant warnings covers only its configured scope and rules.
 
 ## When source is not enough
 
