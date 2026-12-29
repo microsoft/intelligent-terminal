@@ -1697,8 +1697,8 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("\n  pull_request:", trigger)
         self.assertIn("verifyCiSecurity({", workflow)
         self.assertIn("producerJob: 'native / Native accessibility / Native Axe.Windows smoke'", workflow)
-        self.assertIn("files.some(f => relevantPath(f.filename)", workflow)
-        self.assertIn("relevantPath(f.previous_filename", workflow)
+        self.assertIn("files.some(accessibilityReviewPath)", workflow)
+        self.assertIn("inScope: accessibilityReviewPath", workflow)
         shared = (root / ".github/skills/pr-security/scripts/security-review.mjs").read_text()
         self.assertIn("validateCiDefinition(api(", shared)
 
@@ -1777,7 +1777,7 @@ class WorkflowContractTests(unittest.TestCase):
         agent = re.split(r"\n  [a-zA-Z][\w-]*:\n", compiled.split("\n  agent:\n", 1)[1], maxsplit=1)[0]
         dependencies = agent.split("    needs:\n", 1)[1].split("\n    if:", 1)[0]
         self.assertIn("- activation", dependencies)
-        self.assertIn("triage-route", dependencies)
+        self.assertNotIn("triage-route", dependencies)
         self.assertIn("admission", dependencies)
         self.assertIn("Download original-head CI native evidence", agent)
         self.assertNotIn("uses: ./.github/workflows/native-accessibility.yml", compiled)

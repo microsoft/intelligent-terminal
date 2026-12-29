@@ -108,7 +108,9 @@ the details for the original diff assessment or evidence on a Full review
 without findings. Delta reports stay visible even when only earlier findings
 require action. Counts come from validated
 findings for the reviewed range only. A delta without findings does not clear
-earlier findings, and source review does not certify runtime behavior.
+earlier findings. New-head reports leave the previous checkpoint readable
+and link to it; a same-head rerun can update its report. Source review does not
+certify runtime behavior.
 
 The reviewer reads the immutable diff and source evidence without shell or edit
 tools, with a bounded writer for its report files only. The

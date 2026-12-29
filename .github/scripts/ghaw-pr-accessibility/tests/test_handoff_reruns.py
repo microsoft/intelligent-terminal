@@ -43,6 +43,7 @@ try {
   assert.equal(relevantPath(host), false);
   assert.equal(accessibilityReviewPath(host), true);
   assert.equal(accessibilityReviewPath('src/cascadia/TerminalApp/CommandPalette.cpp'), true);
+  assert.equal(accessibilityReviewPath('CODE_OF_CONDUCT.md'), false);
   const base = commit('doc/design.md', 'original\n');
   const reviewed = commit(host, 'initial event\n');
   const docs = commit('doc/design.md', 'prose only\n');
@@ -74,13 +75,16 @@ const head = 'a'.repeat(40), base = 'b'.repeat(40);
 const workflow = 'ghaw-pr-accessibility';
 const writes = [];
 let current = head;
+let previous = base;
 const env = { ...process.env, GITHUB_WORKSPACE: process.cwd(), GITHUB_RUN_ATTEMPT: '2', PR_NUMBER: '17',
   EXPECTED_HEAD_SHA: head, EXPECTED_BASE_SHA: base, COMPARISON_BASE_SHA: base, REVIEW_MODE: 'delta' };
 const context = { repo: { owner: 'org', repo: 'repo' }, serverUrl: 'https://example.org', runId: 123 };
 const github = { paginate: async method => method(), rest: {
   issues: {
-    listComments: async () => [{ id: 8, user: { login: 'github-actions[bot]' }, body: `<!-- ${workflow} -->` }],
-    updateComment: async args => writes.push(args), createComment: async () => assert.fail('keep prior checkpoint'),
+    listComments: async () => [{ id: 8, user: { login: 'github-actions[bot]' },
+      html_url: 'https://example.org/org/repo/pull/17#issuecomment-8',
+      body: `<!-- ${workflow} -->\n<!-- reviewed-head: ${previous} -->\n\nEarlier unresolved focus finding.` }],
+    updateComment: async args => writes.push(args), createComment: async args => writes.push(args),
   },
   pulls: { get: async () => ({ data: { state: 'open', draft: false, head: { sha: current }, base: { sha: base } } }) },
 } };
@@ -99,16 +103,25 @@ const run = () => new (Object.getPrototypeOf(async () => {}).constructor)(
 (async () => {
   await run();
   assert.equal(writes.length, 1);
-  assert.equal(writes[0].comment_id, 8);
+  assert.equal(writes[0].comment_id, undefined);
   assert.match(writes[0].body, /Coverage: Delta/);
   assert.match(writes[0].body, /Earlier unresolved focus finding.*Axe evidence unavailable/);
   assert.match(writes[0].body, /<!-- gh-aw-review-run: 123:2 -->/);
+  assert.match(writes[0].body, /Previous Accessibility checkpoint.*issuecomment-8/);
+  env.REVIEW_MODE = 'full';
+  await run();
+  assert.equal(writes[1].comment_id, undefined);
+  assert.match(writes[1].body, /Coverage: Full/);
+  assert.match(writes[1].body, /Previous Accessibility checkpoint.*issuecomment-8/);
+  previous = head;
+  await run();
+  assert.equal(writes[2].comment_id, 8);
   current = 'c'.repeat(40);
   await assert.rejects(run, /PR changed/);
   current = head;
   files['checkpoint/deep/final.json'] = '{}';
   await assert.rejects(run, /Missing accessibility findings/);
-  assert.equal(writes.length, 1);
+  assert.equal(writes.length, 3);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
         subprocess.run(["node", "-e", harness], input=json.dumps(script), encoding="utf-8", cwd=ROOT, check=True)
