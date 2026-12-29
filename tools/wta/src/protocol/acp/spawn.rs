@@ -493,7 +493,17 @@ fn resolve_custom_host_program(
     path: &std::ffi::OsStr,
     cwd: &Path,
 ) -> Result<PathBuf> {
-    let program = Path::new(program);
+    // Expand only the batch executable token, before pinning it to a directory.
+    let expanded = if program.contains('%')
+        && Path::new(program)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
+    {
+        crate::agent_check::expand_env_vars(program)
+    } else {
+        None
+    };
+    let program = Path::new(expanded.as_deref().unwrap_or(program));
     let explicit = program.parent().is_some_and(|p| !p.as_os_str().is_empty());
     let extensions: &[&str] = match program.extension() {
         None => &["exe", "com", "cmd", "bat"],
@@ -540,7 +550,11 @@ fn host_agent_command(
         // Rust's batch launcher quotes both the shim path and its arguments.
         return Ok((
             tokio::process::Command::new(&program),
-            program.to_string_lossy().into_owned(),
+            if raw_program.contains('%') {
+                raw_program.to_owned()
+            } else {
+                program.to_string_lossy().into_owned()
+            },
         ));
     }
     let pinned_opencode = profile.id == crate::agent_registry::OPENCODE_AGENT_ID
@@ -951,6 +965,18 @@ mod tests {
         .await
         .unwrap();
         assert!(output.contains("CUSTOM_ARGV_OK"), "{output}");
+    }
+
+    #[test]
+    fn custom_batch_path_expands_before_resolving_against_cwd() {
+        let root = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+        let resolved = resolve_custom_host_program(
+            r"%SystemRoot%\fixture.cmd",
+            std::ffi::OsStr::new(""),
+            &std::env::current_dir().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(resolved, root.join("fixture.cmd"));
     }
 
     #[test]

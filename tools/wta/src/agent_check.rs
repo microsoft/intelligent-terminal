@@ -1102,7 +1102,7 @@ fn fresh_path() -> String {
 }
 
 /// Expand %VAR% references using Win32 ExpandEnvironmentStringsW.
-fn expand_env_vars(s: &str) -> Option<String> {
+pub(crate) fn expand_env_vars(s: &str) -> Option<String> {
     use std::os::windows::ffi::OsStringExt;
 
     let wide: Vec<u16> = s.encode_utf16().chain(std::iter::once(0)).collect();
@@ -1125,7 +1125,7 @@ fn expand_env_vars(s: &str) -> Option<String> {
             needed,
         )
     };
-    if written == 0 {
+    if written == 0 || written > needed {
         return Some(s.to_string());
     }
 
