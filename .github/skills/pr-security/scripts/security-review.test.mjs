@@ -1055,6 +1055,7 @@ test('native CI verification rechecks live PR and trusted workflow before return
 
 function accessibilityCiFixture() {
   const { run, pull } = ciFixture();
+  pull.draft = false;
   const environment = { GITHUB_REPOSITORY: 'owner/repo', GITHUB_REPOSITORY_ID: '42',
     CI_RUN_ID: '91', CI_RUN_ATTEMPT: '2', EXPECTED_HEAD_SHA: HEAD,
     PR_NUMBER: '17', EXPECTED_BASE_SHA: BASE, HEAD_REF: 'topic', EXPECTED_WORKFLOW_SHA: '3'.repeat(40) };
@@ -1282,7 +1283,8 @@ test('native CI skips only a complete immutable comparison of known non-code pat
 const CI_MERGE = '4'.repeat(40);
 function markNativeSkip(run) {
   run.referenced_workflows = [{
-    path: 'owner/repo/.github/workflows/pr-ci-native.yml@refs/pull/17/merge', sha: CI_MERGE,
+    path: 'owner/repo/.github/workflows/pr-ci-native.yml@refs/pull/17/merge',
+    ref: 'refs/pull/17/merge', sha: CI_MERGE,
   }];
   return ['native / performance-scope', 'native / C++ build', 'native / C++ unit tests', 'native / Rust build and unit tests']
     .map((name, i) => ({ name, run_id: run.id, run_attempt: run.run_attempt, status: 'completed',
@@ -1292,24 +1294,56 @@ function markNativeSkip(run) {
 }
 const mockMerge = async () => ({ data: { sha: CI_MERGE, parents: [{ sha: BASE }, { sha: HEAD }] } });
 
+function accessibilityAdmissionApi(f) {
+  return {
+    rest: {
+      actions: {
+        getWorkflow: async () => ({ data: f.workflow }),
+        getWorkflowRun: async () => ({ data: f.run }),
+        listWorkflowRuns: 'runs',
+        listJobsForWorkflowRun: 'jobs',
+      },
+      git: { getCommit: mockMerge, getTree: async () => ({ data: ciDefinitionTree() }) },
+      issues: { listEventsForTimeline: 'timeline', listComments: 'comments' },
+      pulls: { get: async () => ({ data: f.pull }), listFiles: 'files' },
+      repos: {
+        get: async () => ({ data: f.responses[''] }),
+        compareCommits: async () => ({ data: { status: 'ahead', merge_base_commit: { sha: BASE } } }),
+        listPullRequestsAssociatedWithCommit: 'associated',
+      },
+    },
+    paginate: async (method, options) => {
+      switch (method) {
+        case 'runs': return options.workflow_id === f.workflow.id ? [f.run] : f.reviews;
+        case 'timeline':
+        case 'comments': return [];
+        case 'files': return f.files.map(file => ({ status: file.previous_filename ? 'renamed' : 'modified', ...file }));
+        case 'associated': return f.associated;
+        case 'jobs': return f.jobs.map(job => ({ ...job, head_sha: HEAD }));
+        default: throw Error(`Unexpected Accessibility fixture API: ${method}`);
+      }
+    },
+  };
+}
+
 test('accessibility controller executes relevance before dispatch and sends only immutable current PR identity', async () => {
   const script = accessibilityScript('ghaw-pr-accessibility-controller.yml', '      - name: Admit and dispatch current relevant CI');
   for (const [name, mutate, count, failure] of [
     ['current relevant PR', () => {}, 1],
     ['unrelated change', f => { f.files = [{ filename: 'README.md' }]; }, 0],
-    ['verified CI skip for GitHub path', f => {
+    ['verified no-build CI still admits a relevant review-policy change', f => {
       f.files = [{ filename: '.github/agents/ghaw-rsi.agent.md' }];
       f.jobs = markNativeSkip(f.run);
-    }, 0],
+    }, 1],
     ['relevant rename origin', f => { f.files = [{ filename: 'archive/old.txt', previous_filename: 'src/cascadia/TerminalApp/Tab.cpp' }]; }, 1],
     ['truncated file list', f => { f.files = Array(3000).fill({ filename: 'README.md' }); }, 1],
     ['draft PR', f => { f.pull.draft = true; }, 0],
-    ['advanced live PR', f => { f.pull.head.sha = BASE; }, 0, /CI pull request/],
+    ['advanced live PR', f => { f.pull.head.sha = BASE; }, 0],
     ['retargeted live PR', f => { f.pull.base.ref = 'release'; }, 0, /CI pull request/],
-    ['ambiguous PR association', f => { f.associated.push(structuredClone(f.pull)); }, 0, /one current/],
-    ['absent PR association', f => { f.associated = []; }, 0, /one current/],
-    ['fork association', f => { f.associated[0].head.repo.id++; }, 0, /one current/],
-    ['stale webhook attempt', f => { f.run.run_attempt++; }, 0, /CI run identity/],
+    ['ambiguous PR association', f => { f.associated.push(structuredClone(f.pull)); }, 0],
+    ['absent PR association', f => { f.associated = []; }, 0],
+    ['fork association', f => { f.associated[0].head.repo.id++; }, 0],
+    ['stale webhook attempt', f => { f.run.run_attempt++; }, 0],
     ['duplicate CI review', f => { f.reviews = [{ display_title: 'Accessibility CI 91-2' }]; }, 0],
     ['earlier attempt review', f => { f.reviews = [{ display_title: 'Accessibility CI 91-1' }]; }, 1],
   ]) {
@@ -1317,22 +1351,13 @@ test('accessibility controller executes relevance before dispatch and sends only
     f.associated = [structuredClone(f.pull)];
     f.files = [{ filename: 'src/cascadia/TerminalApp/Tab.cpp' }];
     f.reviews = [];
-    f.jobs = [];
+    f.jobs = markNativeSkip(f.run);
     const context = { repo: { owner: 'owner', repo: 'repo' },
       payload: { workflow_run: structuredClone(f.run), repository: f.responses[''] } };
     mutate(f);
-    const github = { rest: { actions: {
-      getWorkflowRun: async () => ({ data: f.run }),
-      listJobsForWorkflowRun: 'jobs',
-      listWorkflowRuns: 'reviews',
-      createWorkflowDispatch: async value => dispatched.push(value),
-    }, repos: { listPullRequestsAssociatedWithCommit: 'associated' },
-    git: { getCommit: mockMerge, getTree: async () => ({ data: ciDefinitionTree() }) },
-    pulls: { get: async () => ({ data: f.pull }), listFiles: 'files' } },
-    paginate: async method => {
-      assert(['associated', 'files', 'jobs', 'reviews'].includes(method));
-      return f[method];
-    } };
+    f.pull.changed_files = f.files.length;
+    const github = accessibilityAdmissionApi(f);
+    github.rest.actions.createWorkflowDispatch = async value => dispatched.push(value);
     const run = executeAccessibilityScript(script)(github, context,
       { env: { GITHUB_WORKSPACE: workspace, TRUSTED_SHA: '3'.repeat(40) } }, {}, workflowRequire);
     if (failure) await assert.rejects(run, failure, name);
@@ -1357,41 +1382,43 @@ test('worker entry executes default-branch, draft, typed retarget provenance and
     ['current relevant PR', () => {}, 'true'],
     ['irrelevant PR', f => { f.files = [{ filename: 'README.md' }]; }, 'false'],
     ['relevant rename origin', f => { f.files = [{ filename: 'old.txt', previous_filename: 'src/cascadia/TerminalApp/Tab.cpp' }]; }, 'true'],
-    ['file list limit', f => { f.files = Array(3000).fill({ filename: 'README.md' }); }, 'true'],
+    ['complete immutable Git diff above API page limit', f => {
+      f.files = Array.from({ length: 3000 }, (_, i) => ({ filename: `doc/${i}.md` }));
+    }, 'false'],
     ['candidate worker ref', f => { f.context.ref = 'refs/heads/topic'; }, undefined, /Untrusted worker/],
     ['wrong trusted revision', f => { f.environment.REQUESTED_WORKFLOW_SHA = HEAD; }, undefined, /Untrusted worker/],
     ['wrong publication context', f => { f.context.payload.inputs.aw_context = '{}'; }, undefined, /publication context/],
-    ['draft PR', f => { f.pull.draft = true; }, undefined, /Draft/],
+    ['draft PR', f => { f.pull.draft = true; }, undefined, /successful exact-head PR CI/],
     ['retarget event', f => { f.events.nodes = [{ __typename: 'BaseRefChangedEvent' }]; }, undefined, /provenance/],
     ['force-pushed base event', f => { f.events.nodes = [{ __typename: 'BaseRefForcePushedEvent' }]; }, undefined, /provenance/],
     ['incomplete timeline', f => { f.events.pageInfo.hasNextPage = true; }, undefined, /provenance/],
     ['unavailable timeline', f => { f.events = null; }, undefined, /provenance/],
   ]) await t.test(name, async t => {
     const f = accessibilityCiFixture(), outputs = {};
+    f.associated = [structuredClone(f.pull)];
+    f.jobs = markNativeSkip(f.run);
     f.context = { repo: { owner: 'owner', repo: 'repo' }, ref: 'refs/heads/main',
-      payload: { inputs: { aw_context: JSON.stringify({ item_type: 'pull_request',
+      payload: { repository: f.responses[''], inputs: { pull_request: JSON.stringify(f.pull),
+        aw_context: JSON.stringify({ item_type: 'pull_request',
         item_number: 17, repo: 'owner/repo', head_sha: HEAD, base_sha: BASE }) } } };
     f.files = [{ filename: 'src/cascadia/TerminalApp/Tab.cpp' }];
     f.events = { nodes: [], pageInfo: { hasNextPage: false } };
     Object.assign(f.environment, { REQUESTED_WORKFLOW_SHA: f.environment.EXPECTED_WORKFLOW_SHA,
       GITHUB_WORKSPACE: workspace });
     mutate(f);
-    const github = { rest: { repos: { get: async () => ({ data: f.responses[''] }) },
-      pulls: { get: async () => ({ data: f.pull }), listFiles: 'files' },
-      issues: { listComments: 'comments' } },
-    graphql: async query => {
+    const github = accessibilityAdmissionApi(f);
+    github.graphql = async query => {
       assert(query.includes('itemTypes:[BASE_REF_CHANGED_EVENT,BASE_REF_FORCE_PUSHED_EVENT]'));
       return { repository: { pullRequest: { timelineItems: f.events } } };
-    },
-    paginate: async method => {
-      if (method === 'comments') return [];
-      assert.equal(method, 'files');
-      return f.files;
-    } };
+    };
     const previous = Object.fromEntries(Object.keys(f.environment).map(key => [key, process.env[key]]));
     const command = t.mock.method(childProcess, 'execFileSync', (program, args) => {
       if (program === 'git') {
         if (args[0] === '--no-replace-objects') {
+          if (args[1] === 'diff') {
+            assert.deepEqual(args.slice(-3), [BASE, HEAD, '--']);
+            return f.files.flatMap(file => [file.filename, file.previous_filename]).filter(Boolean).join('\0');
+          }
           assert.deepEqual(args.slice(1), ['merge-base', BASE, HEAD]);
           return `${BASE}\n`;
         }
@@ -1408,14 +1435,14 @@ test('worker entry executes default-branch, draft, typed retarget provenance and
     syncBuiltinESMExports();
     try {
       const run = executeAccessibilityScript(script)(github, f.context, { env: f.environment },
-        { info: () => {}, setOutput: (key, value) => { outputs[key] = value; } }, workflowRequire);
+        { info: () => {}, notice: () => {}, setOutput: (key, value) => { outputs[key] = value; } }, workflowRequire);
       if (failure) await assert.rejects(run, failure);
       else await run;
       assert.equal(outputs.applicable, applicable);
       if (applicable === 'true') {
         assert.equal(outputs.comparison_base_sha, BASE);
         assert.equal(outputs.mode, 'full');
-        assert.equal(outputs.triage_mode, 'full');
+        assert.equal(outputs.review_base_sha, BASE);
       }
     } finally {
       for (const [key, value] of Object.entries(previous)) {
