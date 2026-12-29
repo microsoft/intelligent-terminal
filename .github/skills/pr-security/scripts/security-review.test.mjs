@@ -1429,32 +1429,43 @@ test('worker entry executes default-branch, draft, typed retarget provenance and
 });
 
 test('accessibility checkpoints require a successful report at the live reviewed head', async () => {
-  const script = accessibilityScript('ghaw-pr-accessibility.md',
-    '      - name: Upsert current accessibility checkpoints after publication');
-  for (const [success, visible, count] of [
-    [false, HEAD, 0],
-    [true, HEAD, 1],
-    [true, '5'.repeat(40), 0],
+  const file = 'ghaw-pr-accessibility.md';
+  const workflow = readFileSync(new URL(`../../../workflows/${file}`, import.meta.url), 'utf8');
+  const jobCondition = /^  checkpoints:\r?\n    needs: [^\r\n]+\r?\n    if: ([^\r\n]+)/m.exec(workflow)?.[1];
+  assert(jobCondition, 'Missing Accessibility checkpoint job condition');
+  const shouldPublish = new Function('needs', 'cancelled', `return (${jobCondition})`);
+  for (const [result, cancelled] of [
+    ['failure', false], ['skipped', false], ['success', true],
   ]) {
+    assert.equal(shouldPublish({ safe_outputs: { result } }, () => cancelled), false);
+  }
+  assert.equal(shouldPublish({ safe_outputs: { result: 'success' } }, () => false), true);
+
+  const script = accessibilityScript(file, '      - name: Upsert current accessibility checkpoint after publication');
+  for (const visible of [HEAD, '5'.repeat(40)]) {
     const writes = [];
     const github = { paginate: async () => [], rest: {
       issues: { createComment: async request => writes.push(request) },
       pulls: { get: async () => ({ data: { state: 'open', draft: false,
         head: { sha: visible }, base: { sha: BASE } } }) },
     } };
-    const context = { repo: { owner: 'owner', repo: 'repo' }, runId: 123 };
+    const context = { repo: { owner: 'owner', repo: 'repo' }, runId: 123, serverUrl: 'https://github.com' };
     const env = { GITHUB_WORKSPACE: workspace, PR_NUMBER: '17', EXPECTED_HEAD_SHA: HEAD,
-      EXPECTED_BASE_SHA: BASE, COMPARISON_BASE_SHA: BASE, PUBLISH_DEEP: String(success),
-      DEEP_MODE: 'delta' };
+      EXPECTED_BASE_SHA: BASE, COMPARISON_BASE_SHA: BASE, GITHUB_RUN_ATTEMPT: '2', REVIEW_MODE: 'delta' };
     const require = module => module === 'node:fs' ? {
       lstatSync: () => ({ isFile: () => true, size: 12 }),
       readFileSync: path => path.endsWith('final.json') ? '{"findings":[]}' : 'Deep review',
     } : workflowRequire(module);
     const run = () => executeAccessibilityScript(script)(github, context, { env }, {}, require);
-    if (visible !== HEAD) await assert.rejects(run, /PR changed/);
-    else await run();
-    assert.equal(writes.length, count);
-    if (count) assert.match(writes[0].body, new RegExp(`<!-- reviewed-head: ${HEAD} -->`));
+    if (visible !== HEAD) {
+      await assert.rejects(run, /PR changed/);
+      assert.equal(writes.length, 0);
+    } else {
+      await run();
+      assert.equal(writes.length, 1);
+      assert.match(writes[0].body, new RegExp(`<!-- reviewed-head: ${HEAD} -->`));
+      assert.match(writes[0].body, /Coverage: Delta/);
+    }
   }
 });
 

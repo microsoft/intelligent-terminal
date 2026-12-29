@@ -577,6 +577,7 @@ jobs:
           WORKER_CONCLUSION: ${{ steps.worker.outputs.conclusion }}
           REVIEW_MODE: ${{ steps.plan.outputs.mode }}
           CHECKPOINT_ID: ${{ steps.checkpoint.outputs.comment_id }}
+          SNAPSHOT_OUTCOME: ${{ steps.snapshots.outcome }}
           SNAPSHOT_STATUS: ${{ steps.snapshots.outputs.snapshot_status }}
           CONTROLLER_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
@@ -593,13 +594,14 @@ jobs:
 
             const skipped = process.env.REVIEW_MODE === 'skip';
             const success = process.env.REVIEW_STATUS === 'success';
-            const complete = success && process.env.WORKER_CONCLUSION === 'success' &&
+            const snapshotsComplete = process.env.SNAPSHOT_OUTCOME === 'success' &&
+              ['PASS', 'FIXABLE'].includes(process.env.SNAPSHOT_STATUS);
+            const complete = success && snapshotsComplete && process.env.WORKER_CONCLUSION === 'success' &&
               ['full', 'delta'].includes(process.env.REVIEW_MODE) &&
-              ['PASS', 'FIXABLE'].includes(process.env.SNAPSHOT_STATUS) &&
               /^[1-9][0-9]*$/.test(process.env.CHECKPOINT_ID ?? '');
             const attempt = process.env.GITHUB_RUN_ATTEMPT;
             if (!/^[1-9][0-9]*$/.test(attempt ?? '')) throw new Error('Missing controller attempt.');
-            const state = !success || (process.env.WORKER_CONCLUSION === 'success' && !complete)
+            const state = !success || !snapshotsComplete || (process.env.WORKER_CONCLUSION === 'success' && !complete)
               ? 'incomplete' : complete ? 'complete' : 'skipped';
             const native = process.env.SNAPSHOT_STATUS === 'FIXABLE'
               ? 'Full PR snapshot checks found actionable issues; see the controller’s snapshot check logs.'

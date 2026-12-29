@@ -48,7 +48,8 @@ run(require, github, context).catch(error => { console.error(error.message); pro
             $nodePath = Join-Path $caseRoot 'publish.js'
             [IO.File]::WriteAllText($nodePath, $nodeScript, $encoding)
             $names = @('RUNNER_TEMP', 'GITHUB_STEP_SUMMARY', 'CONTROLLER_RUN_URL', 'GITHUB_RUN_ATTEMPT',
-                'REVIEW_MODE', 'ADMITTED_PULL', 'REVIEW_STATUS', 'WORKER_CONCLUSION', 'SNAPSHOT_STATUS', 'CHECKPOINT_ID')
+                'REVIEW_MODE', 'ADMITTED_PULL', 'REVIEW_STATUS', 'WORKER_CONCLUSION', 'SNAPSHOT_OUTCOME',
+                'SNAPSHOT_STATUS', 'CHECKPOINT_ID')
             $original = @{}
             foreach ($name in $names) { $original[$name] = [Environment]::GetEnvironmentVariable($name) }
             try {
@@ -58,6 +59,7 @@ run(require, github, context).catch(error => { console.error(error.message); pro
                 $env:ADMITTED_PULL = @{ number = 1; head = @{ sha = 'a' * 40 }; base = @{ sha = 'b' * 40 } } | ConvertTo-Json -Compress
                 $env:REVIEW_STATUS = 'success'
                 $env:WORKER_CONCLUSION = 'success'
+                $env:SNAPSHOT_OUTCOME = 'success'
                 $env:SNAPSHOT_STATUS = 'FIXABLE'
                 $env:CHECKPOINT_ID = '123'
                 $env:GITHUB_RUN_ATTEMPT = '2'

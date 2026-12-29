@@ -446,7 +446,7 @@ const github = { rest: { pulls: { get: async args => {
   checks: { create: async check => checks.push(check) } } };
 const core = { summary: { addRaw(text) { summaries.push(text); return this; }, async write() {} } };
 const env = { ADMITTED_PULL: JSON.stringify({ number: 1, head: { sha: head }, base: { sha: base } }),
-  REVIEW_MODE: 'skip', SNAPSHOT_STATUS: 'PASS', REVIEW_STATUS: 'success',
+  REVIEW_MODE: 'skip', SNAPSHOT_OUTCOME: 'success', SNAPSHOT_STATUS: 'PASS', REVIEW_STATUS: 'success',
   GITHUB_SERVER_URL: 'https://github.example.test', GITHUB_RUN_ATTEMPT: '2',
   CONTROLLER_RUN_URL: 'https://github.example.test/test/repo/actions/runs/10' };
 const publish = () => run(github, context, core, { env }, () => assert.fail('Skip or failure must not read a worker artifact'));
@@ -463,6 +463,8 @@ const publish = () => run(github, context, core, { env }, () => assert.fail('Ski
   assert.equal(summaries[0], retained + 'Full PR snapshot checks passed.');
   env.SNAPSHOT_STATUS = 'FIXABLE';
   await publish();
+  assert.equal(checks[1].external_id, 'ensure-localization:v1:10:2:skipped');
+  assert.equal(checks[1].conclusion, 'success');
   assert.match(summaries[1], /Full PR snapshot checks found actionable issues/);
   env.REVIEW_MODE = 'delta';
   env.WORKER_CONCLUSION = 'success';
@@ -517,12 +519,32 @@ const publish = () => run(github, context, core, { env }, () => assert.fail('Ski
   pull.state = 'closed';
   await assert.rejects(publish(), /head or base changed/);
   assert.equal(checks.length, 7);
+  pull.state = 'open';
+  env.WORKER_CONCLUSION = '';
+  env.WORKER_RUN_ID = '';
+  delete env.CHECKPOINT_ID;
+  for (const [mode, outcome, status] of [
+    ['skip', 'failure', 'PASS'],
+    ['skip', 'success', undefined],
+    ['skip', 'success', 'BLOCKED'],
+    ['', 'skipped', undefined],
+    ['skip', undefined, 'FIXABLE'],
+  ]) {
+    env.REVIEW_MODE = mode;
+    env.SNAPSHOT_OUTCOME = outcome;
+    env.SNAPSHOT_STATUS = status;
+    await publish();
+    assert.equal(checks.at(-1).external_id, 'ensure-localization:v1:10:2:incomplete', JSON.stringify([mode, outcome, status]));
+    assert.equal(checks.at(-1).conclusion, 'failure');
+    assert.equal(checks.at(-1).output.summary, incomplete);
+  }
 })().catch(error => { console.error(error); process.exitCode = 1; });
 "@
         $path = Join-Path $TestDrive 'skip-check.js'
         [IO.File]::WriteAllText($path, $nodeScript)
         $output = & node $path 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output | Out-String)
+        $check | Should -Match 'SNAPSHOT_OUTCOME: \$\{\{ steps\.snapshots\.outcome \}\}'
         $stepNames = [regex]::Matches($controller, '(?m)^      - name: (?<name>[^\r\n]+)').Groups |
             Where-Object Name -eq 'name'
         $stepNames[-2].Value | Should -Be 'Upsert completed localization checkpoint'
