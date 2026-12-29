@@ -506,11 +506,12 @@ fn resolve_custom_host_program(
     let program = Path::new(expanded.as_deref().unwrap_or(program));
     let explicit = program.parent().is_some_and(|p| !p.as_os_str().is_empty());
     let extensions: &[&str] = match program.extension() {
+        None if !explicit => &["exe", "cmd", "com", "bat"],
         None => &["exe", "com", "cmd", "bat"],
         Some(ext) if ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat") => &[""],
         Some(_) => return Ok(program.to_owned()),
     };
-    // Keep the registry's native-before-shim preference, but pin the match on
+    // Keep the registry's .exe then .cmd preference for bare names, but pin the match on
     // the effective PATH before switching to the pane's working directory.
     for ext in extensions {
         let name = if ext.is_empty() {
@@ -997,6 +998,12 @@ mod tests {
         assert_eq!(
             resolve_custom_host_program("agent", &path, &std::env::current_dir().unwrap()).unwrap(),
             program
+        );
+        let shim = dir.join("agent.cmd");
+        std::fs::write(&shim, []).unwrap();
+        assert_eq!(
+            resolve_custom_host_program("agent", &path, &std::env::current_dir().unwrap()).unwrap(),
+            shim
         );
     }
 
