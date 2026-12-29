@@ -4,14 +4,15 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, w
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { installTrustedRestore, restoreTrustedInputs } from '../restore-security-review-trusted-inputs.mjs';
+import { installTrustedRestore, restoreHostedSecurityProfile, restoreTrustedInputs } from '../restore-security-review-trusted-inputs.mjs';
 
 const SKILL = '.github/skills/pr-security/SKILL.md';
+const PROFILE = '.github/agents/security.agent.md';
 const MESSAGE = /Trusted security input restoration failed closed: unsafe or malformed paths/;
 const scratch = resolve('scratch');
 mkdirSync(scratch, { recursive: true });
 
-function fixture(t) {
+function fixture(t, additionalFiles = {}) {
   const root = mkdtempSync(join(scratch, 'trusted-restore-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const workspace = join(root, 'workspace');
@@ -21,7 +22,7 @@ function fixture(t) {
   const git = (...args) => execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', workspace, ...args]);
   const files = { 'AGENTS.md': Buffer.from('root\r\n'), '.agents/policy.md': Buffer.from('policy\n'),
     [SKILL]: execFileSync('git', ['-c', 'core.fsmonitor=false', 'show', `HEAD:${SKILL}`]),
-    'tools/wta/src/test.rs': Buffer.from('fn original() {}\r\n') };
+    'tools/wta/src/test.rs': Buffer.from('fn original() {}\r\n'), ...additionalFiles };
   for (const [path, bytes] of Object.entries(files)) {
     mkdirSync(join(workspace, path, '..'), { recursive: true });
     writeFileSync(join(workspace, path), bytes);
@@ -36,6 +37,52 @@ function fixture(t) {
   writeFileSync(join(outside, 'sentinel'), 'OUTSIDE UNCHANGED');
   return { root, workspace, outside, git, files, options };
 }
+
+test('hosted Security binding restores the exact combined profile from the workflow revision', t => {
+  const local = readFileSync(new URL('../../../agents/security.agent.md', import.meta.url));
+  const f = fixture(t, { [PROFILE]: local, '.gitattributes': Buffer.from(`${PROFILE} -text\n`) });
+  const profile = join(f.workspace, PROFILE);
+  const [header, body] = f.files[PROFILE].toString().slice(5).split('\r\n---\r\n');
+  assert.equal(header, [
+    "name: 'Security'",
+    "description: 'Reviews immutable Intelligent Terminal diffs, proposes authorized HIGH fixes, or independently verifies a proposal in a separate read-only session'",
+    'user-invocable: false',
+    'disable-model-invocation: true',
+    'tools:',
+    '  - read',
+    '  - skill',
+  ].join('\r\n'));
+  const expected = Buffer.from(['---', header,
+    '  - mcpscripts/read_security_diff',
+    '  - mcpscripts/read_security_source',
+    '  - mcpscripts/read_ci_security_findings',
+    '  - mcpscripts/propose_ci_warning_decisions',
+    '  - mcpscripts/inspect_security_repair',
+    '  - mcpscripts/write_security_repair',
+    '  - mcpscripts/submit_security_report',
+    '  - safeoutputs/noop',
+    '---', body,
+  ].join('\r\n'));
+  writeFileSync(profile, 'A different checkout profile');
+  restoreTrustedInputs(f.options);
+  assert.deepEqual(readFileSync(profile), local);
+  const before = snapshot(f);
+  execFileSync(process.execPath, [fileURLToPath(new URL('../restore-security-review-trusted-inputs.mjs', import.meta.url)),
+    'restore', '--workspace', f.workspace, '--trusted-sha', f.options.trustedSha, '--only', 'hosted-profile']);
+  assert.deepEqual(readFileSync(profile), expected);
+  assert.deepEqual(readFileSync(join(f.workspace, SKILL)), f.files[SKILL]);
+  unchanged(f, before);
+  restoreTrustedInputs(f.options);
+  assert.deepEqual(readFileSync(profile), local);
+});
+
+test('hosted Security binding does not write when trusted profile frontmatter does not match', t => {
+  const f = fixture(t, { [PROFILE]: Buffer.from('---\ntools:\n  - read\n---\n') });
+  const before = snapshot(f);
+  assert.throws(() => restoreHostedSecurityProfile(f.options), MESSAGE);
+  assert.deepEqual(readFileSync(join(f.workspace, PROFILE)), f.files[PROFILE]);
+  unchanged(f, before);
+});
 
 function snapshot(f) {
   return { index: readFileSync(join(f.workspace, '.git', 'index')),
@@ -130,7 +177,7 @@ test('malformed identity, target selection and non-root workspace fail before wr
   for (const options of [
     { ...f.options, trustedSha: 'HEAD' }, { ...f.options, trustedSha: '0'.repeat(40) },
     { ...f.options, workspace: '.' }, { ...f.options, workspace: join(f.workspace, '.github') },
-    { ...f.options, paths: [] }, { ...f.options, paths: ['../outside/sentinel'] },
+    { ...f.options, paths: [] }, { ...f.options, paths: [PROFILE] }, { ...f.options, paths: ['../outside/sentinel'] },
     { ...f.options, paths: ['AGENTS.md', SKILL] }, { ...f.options, paths: [join(f.outside, 'sentinel')] },
   ]) {
     assert.throws(() => restoreTrustedInputs(options));

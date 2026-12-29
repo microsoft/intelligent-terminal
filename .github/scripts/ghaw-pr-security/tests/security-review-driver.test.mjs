@@ -41,7 +41,7 @@ test('report authoring is transport-neutral; the hosted workflow retains the wir
   assert.match(skill, /submit the complete JSON separately from the\s+public Markdown/);
   assert.match(skill, /Require acceptance from the caller-approved report capability/);
   assert.doesNotMatch(profile.split(/\r?\n---\r?\n/).at(-1), /`noop`|submit-security-report/);
-  assert.match(profile, /^  - mcpscripts\/submit_security_report\r?\n  - safeoutputs\/noop\r?$/m);
+  assert.doesNotMatch(profile, /mcpscripts\/|safeoutputs\/|\/tmp\/gh-aw/);
   assert.match(prompt, /`submit-security-report`, as separate `report_json` and `summary_markdown`/);
   assert.match(prompt, /exactly one terminal `noop` after acceptance/);
   assert.match(prompt, /independent reviewer returns only its fixed decision, with no report\s+submission or `noop`/);

@@ -2608,8 +2608,9 @@ test('repair uses trusted fixed reviewer orchestration', () => {
   assert(!repair.includes('## agent:'));
   const profile = readFileSync(new URL('../../../agents/security.agent.md', import.meta.url), 'utf8');
   const header = profile.split('---')[1];
-  assert(header.includes('tools:'));
-  assert(!/^\s*-\s*['"]?(?:agent|custom-agent|Task|execute|shell|bash|powershell|edit|\*)['"]?\s*$/im.test(header));
+  assert.match(header, /^tools:\r?\n  - read\r?\n  - skill\r?\n$/m);
+  assert.doesNotMatch(header, /mcpscripts\/|safeoutputs\//);
+  assert(repair.includes('--only hosted-profile'));
 });
 
 test('credential postcondition rejects retained helpers and headers rather than trusting cleanup exit', () => {

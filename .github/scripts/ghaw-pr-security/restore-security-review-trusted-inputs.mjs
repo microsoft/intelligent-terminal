@@ -7,7 +7,18 @@ import { fileURLToPath } from 'node:url';
 
 const SOURCE = fileURLToPath(import.meta.url);
 const SKILL = '.github/skills/pr-security/SKILL.md';
+const PROFILE = '.github/agents/security.agent.md';
 const ERROR = 'Trusted security input restoration failed closed: unsafe or malformed paths are not permitted.';
+const HOSTED_TOOLS = [
+  'mcpscripts/read_security_diff',
+  'mcpscripts/read_security_source',
+  'mcpscripts/read_ci_security_findings',
+  'mcpscripts/propose_ci_warning_decisions',
+  'mcpscripts/inspect_security_repair',
+  'mcpscripts/write_security_repair',
+  'mcpscripts/submit_security_report',
+  'safeoutputs/noop',
+];
 
 function reject() {
   throw new Error(ERROR);
@@ -38,7 +49,7 @@ function git(workspace, ...args) {
       maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-function plan({ workspace, trustedSha, paths }) {
+function plan({ workspace, trustedSha, paths }, hostedProfile = false) {
   if (typeof workspace !== 'string' || !isAbsolute(workspace) ||
       workspace !== resolve(workspace) || !/^[0-9a-f]{40}$/.test(trustedSha ?? '')) reject();
   checkedPath(workspace, true);
@@ -46,7 +57,7 @@ function plan({ workspace, trustedSha, paths }) {
       resolve(git(workspace, 'rev-parse', '--show-toplevel').toString().trim()) !== workspace) reject();
   if (paths !== undefined && (!Array.isArray(paths) || paths.length !== 1 || paths[0] !== SKILL)) reject();
   const entries = git(workspace, 'ls-tree', '-rz', '--full-tree', trustedSha, '--',
-    ...(paths ?? ['AGENTS.md', '.agents', '.github'])).toString().split('\0').filter(Boolean);
+    ...(hostedProfile ? [PROFILE] : paths ?? ['AGENTS.md', '.agents', '.github'])).toString().split('\0').filter(Boolean);
   if (!entries.length) reject();
   const result = entries.map(entry => {
     const match = /^(100644|100755) blob ([0-9a-f]{40})\t(.+)$/.exec(entry);
@@ -61,7 +72,7 @@ function plan({ workspace, trustedSha, paths }) {
     return { destination, mode, bytes: git(workspace, 'cat-file', 'blob', oid) };
   });
   const removals = [];
-  if (paths === undefined) {
+  if (paths === undefined && !hostedProfile) {
     const trusted = new Set(result.map(entry => entry.destination));
     function inspect(path) {
       let stat;
@@ -85,9 +96,7 @@ function plan({ workspace, trustedSha, paths }) {
   return { entries: result, removals };
 }
 
-// Resolve every immutable blob and check every destination before the first write.
-export function restoreTrustedInputs(options) {
-  const { entries, removals } = plan(options);
+function writePlan({ entries, removals }) {
   for (const path of removals) rmSync(path);
   for (const { destination, mode, bytes } of entries) {
     mkdirSync(dirname(destination), { recursive: true });
@@ -104,6 +113,28 @@ export function restoreTrustedInputs(options) {
     if (!readFileSync(destination).equals(bytes)) reject();
   }
   return entries.length;
+}
+
+// Resolve every immutable blob and check every destination before the first write.
+export function restoreTrustedInputs(options) {
+  return writePlan(plan(options));
+}
+
+export function restoreHostedSecurityProfile(options) {
+  const planned = plan(options, true);
+  const [entry] = planned.entries;
+  const profile = entry.bytes.toString('utf8');
+  const header = /^---(\r?\n)([\s\S]*?)\1---\1/.exec(profile);
+  if (!header || !Buffer.from(profile).equals(entry.bytes)) reject();
+  const [, eol, frontmatter] = header;
+  if (!frontmatter.endsWith(`${eol}tools:${eol}  - read${eol}  - skill`) ||
+      frontmatter.match(/^tools:/gm)?.length !== 1) reject();
+  // Insert only the workflow's tool list. Keep the profile name, body,
+  // line endings and destination identical to the selected trusted profile.
+  const end = 3 + eol.length + frontmatter.length;
+  entry.bytes = Buffer.from(profile.slice(0, end) +
+    HOSTED_TOOLS.map(tool => `${eol}  - ${tool}`).join('') + profile.slice(end));
+  return writePlan(planned);
 }
 
 export function installTrustedRestore({ actionsDir, ...options }) {
@@ -137,11 +168,14 @@ if (process.argv[1] && resolve(process.argv[1]) === SOURCE) {
           !args[index + 1] || values[key] !== undefined) reject();
       values[key] = args[index + 1];
     }
-    if (values['--only'] && values['--only'] !== 'skill') reject();
+    if (values['--only'] && !['skill', 'hosted-profile'].includes(values['--only'])) reject();
     const options = { workspace: values['--workspace'], trustedSha: values['--trusted-sha'],
       ...(values['--only'] ? { paths: [SKILL] } : {}) };
     if (command === 'install') installTrustedRestore({ ...options, actionsDir: values['--actions-dir'] });
-    else if (command === 'restore' && !values['--actions-dir']) restoreTrustedInputs(options);
+    else if (command === 'restore' && !values['--actions-dir']) {
+      if (values['--only'] === 'hosted-profile') restoreHostedSecurityProfile(options);
+      else restoreTrustedInputs(options);
+    }
     else reject();
   } catch {
     console.error(`::error::${ERROR}`);

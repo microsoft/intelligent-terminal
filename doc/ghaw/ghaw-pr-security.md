@@ -242,8 +242,13 @@ revision. `security-repair-verifier` identifies the independent report role,
 not another agent or an alias for `--agent security`.
 
 The retained repair worker uses `.github/agents/security.agent.md` and the shared
-`.github/skills/pr-security/SKILL.md`. The primary has bounded immutable
-reads, `inspect-security-repair`, the repair-mode-only bounded writer, report
+`.github/skills/pr-security/SKILL.md`. After gh-aw's generated restores, the
+workflow uses its existing trusted restore helper to bind the hosted tool list
+to the profile from the immutable workflow revision. The portable profile does
+not declare those tools; the bound profile keeps the `security` CLI identity
+and the driver still narrows tool access separately for each phase. The
+primary has bounded immutable reads, `inspect-security-repair`, the
+repair-mode-only bounded writer, report
 submission, and one terminal `noop`; it has no generic shell/edit/delegation
 or mutable GitHub tools. The writer accepts 1–8 unique exact-text replacements,
 at most 8 KiB, in authorized existing modified WTA source. All prospective

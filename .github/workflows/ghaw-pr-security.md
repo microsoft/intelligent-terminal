@@ -483,6 +483,14 @@ pre-agent-steps:
       set -euo pipefail
       node "$RUNNER_TEMP/gh-aw/restore-security-review-trusted-inputs.mjs" restore \
         --workspace "$GITHUB_WORKSPACE" --trusted-sha "$TRUSTED_SHA" --only skill
+  - name: Bind hosted Security tools after generated agent restoration
+    shell: bash
+    env:
+      TRUSTED_SHA: ${{ github.workflow_sha }}
+    run: |
+      set -euo pipefail
+      node "$RUNNER_TEMP/gh-aw/restore-security-review-trusted-inputs.mjs" restore \
+        --workspace "$GITHUB_WORKSPACE" --trusted-sha "$TRUSTED_SHA" --only hosted-profile
   - name: Enforce credential-free agent checkout
     shell: bash
     run: |

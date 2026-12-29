@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { securityDiffPage, readSecurityDiff, readSecurityDiffPage } from '../../../skills/pr-security/scripts/security-review.mjs';
 import { parseTranscript, validateCompleteDiffCoverage } from '../security-review-driver.mjs';
+import { restoreHostedSecurityProfile } from '../restore-security-review-trusted-inputs.mjs';
 import { captureDiffProducer } from './security-review-diff-producer.fixture.mjs';
 
 const scope = { baseSha: '1'.repeat(40), headSha: '2'.repeat(40),
@@ -94,11 +95,16 @@ test('released CLI loads Security in fresh sessions with phase-specific native t
   const root = producerRoot();
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const workspace = resolve(root, 'git');
-  const profile = readFileSync(new URL('../../../agents/security.agent.md', import.meta.url), 'utf8');
-  const instructions = profile.replaceAll('\r\n', '\n').split('\n---\n')[1].trim();
+  const profile = readFileSync(new URL('../../../agents/security.agent.md', import.meta.url));
+  const instructions = profile.toString('utf8').replaceAll('\r\n', '\n').split('\n---\n')[1].trim();
   mkdirSync(resolve(workspace, '.github', 'agents'), { recursive: true });
-  writeFileSync(resolve(workspace, '.github', 'agents', 'security.agent.md'), profile);
-  execFileSync('git', ['init', '--quiet'], { cwd: workspace });
+  const path = '.github/agents/security.agent.md';
+  writeFileSync(resolve(workspace, path), profile);
+  const git = (...args) => execFileSync('git', ['-c', 'core.hooksPath=', '-c', 'core.autocrlf=false', ...args], { cwd: workspace });
+  git('init', '--quiet');
+  git('add', path);
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'Portable profile');
+  restoreHostedSecurityProfile({ workspace, trustedSha: git('rev-parse', 'HEAD').toString().trim() });
   const sessions = new Set();
   for (const phase of ['guide', 'repair', 'reviewer']) {
     const { stdout, turns, mockCalls } = await captureDiffProducer({ runtime, wrapper, root, workspace, phase });
