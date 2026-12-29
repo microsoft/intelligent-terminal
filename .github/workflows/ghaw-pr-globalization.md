@@ -281,7 +281,8 @@ safe-outputs:
           const output = '/tmp/gh-aw/agent_output.json';
           const { items, errors } = JSON.parse(readFileSync(output, 'utf8'));
           if (errors?.length || items?.length !== 1) throw Error('Missing Globalization outcome.');
-          if (items[0].type === 'report_incomplete') return;
+          if (items[0].type === 'report_incomplete')
+            throw Error('Globalization review incomplete: no report was published. See the agent output artifact.');
           if (items[0].type !== 'submit_pull_request_review' ||
               typeof items[0].body !== 'string' || !items[0].body.trim() ||
               !/^[0-9a-f]{40}$/.test(process.env.COMPARISON_BASE))
