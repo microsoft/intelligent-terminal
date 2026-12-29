@@ -16,11 +16,6 @@ Confirm the target repository and base against the assignment and that project's
 
 Use the target project's own build, test, review and publication procedures. The links below are local examples for this checkout, alongside its [repository guidance](../../../AGENTS.md) and [Copilot instructions](../../copilot-instructions.md). Elsewhere, use the project's equivalents.
 
-PR Delivery owns and initiates the [review loop](../copilot-pr-review-loop/SKILL.md).
-Supply the exact candidate, allowed edit scope, required validation and
-authority for push, replies and resolution. Select a domain agent for
-authorized repairs when needed.
-
 ## Keep three branch records
 
 Create three separate Markdown files under `Generated Files\<branch name>\` at the worktree root or the target project's equivalent local task directory. Keep the original task branch name through review and integration. On resume, read all three and reconcile them with the current request and Git state.

@@ -97,14 +97,16 @@ A thread can be `isOutdated: true` (Copilot's comment points at lines
 that have since changed) while still `isResolved: false`. These
 threads:
 
-- Still need independent disposition in the per-round loop. A thread can
-  become outdated mid-round when a change shifts the cited lines.
-  Filtering on `!isOutdated` would silently drop it, but a reply or
-  resolution still needs authority and evidence.
+- Still need reply + resolve in the per-round loop. A thread can
+  become outdated mid-round when your own fix shifts the cited
+  lines. Filtering on `!isOutdated` would silently drop those
+  threads, leaving the PR's open-conversations list non-empty even
+  after the underlying code is fixed.
 - `03-list-open-threads.ps1` therefore lists every unresolved
   thread with no `isOutdated` filter.
-- `10-cleanup-outdated.ps1 -DryRun` can identify candidates; never
-  batch-resolve threads based solely on `isOutdated`.
+- `10-cleanup-outdated.ps1` is a safety net only — for the rare
+  case where a thread becomes outdated AFTER your last per-round
+  fetch.
 
 ## Review latency — don't poll faster than ~3 min
 

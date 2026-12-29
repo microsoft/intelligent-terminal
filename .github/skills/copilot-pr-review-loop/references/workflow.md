@@ -1,9 +1,5 @@
 # Copilot PR Review Loop — Workflow
 
-PR Delivery authorizes edits, validation, pushes, replies and resolution, and
-selects domain agents as needed. Follow the steps below only within those
-grants; otherwise stay read-only. Do not push merely to trigger a review.
-
 Each **round** runs steps 1–9; **step 10** is a one-time cleanup
 after convergence. The parent agent coordinates; every substantive
 step is delegated to a fresh sub-agent with a bounded budget.
@@ -39,16 +35,29 @@ the pushed commit SHA.
 | 2 — Wait for review | `general-purpose` | **20 min hard cap**, poll every ~3 min | `02-check-review-status.ps1` JSON + recommendation (`ready` \| `give-up-push-commit`); `ready` iff `LatestCopilotReview.submittedAt > baseline` AND `ReviewAtHead: true` | one bounded sub-agent, not extension-driven; on `give-up-push-commit`, parent falls back to a substantive commit |
 | 3 — Collect review findings | `explore` | 5 min | open thread records from `03-list-open-threads.ps1` and Conversation items from the [gh-aw conversation check](#gh-aw-conversation-check) | classify roots as Copilot, verified gh-aw, or other reviewers so triage can apply the correct policy |
 | 4 — Triage | `general-purpose` | 5 min per ≤5 findings (parent batches if more) | finding reference, `fix \| decline \| escalate-to-user`, and one-line rationale per [03-triage-criteria.md](03-triage-criteria.md) | human / advanced-security findings default to `escalate-to-user` unless the user explicitly scoped them in |
-| 5 — Apply fix (one per finding, parallel **max 5 concurrent**) | `general-purpose` | 5 min each | `{files_touched, one-line summary, status}` | each fix sub-agent **first researches the repo's own conventions** for the area it's editing (`.github/instructions/*.md` matching the file's `applyTo` pattern, `.github/skills/`, `AGENTS.md`, `CONTRIBUTING.md`, neighbor-file patterns) — never invent a generic answer that contradicts repo practice. Parent merges and reconciles file conflicts before step 6; the 5-cap prevents fix-fanout chaos. If step 3 returned >5 findings, parent runs step 5 in waves of ≤5. |
+| 5 — Apply fix (one per finding, parallel **max 5 concurrent**) | `general-purpose` | 5 min each | `{files_touched, one-line summary, status}` | Follow [Step 5 guidance by source](#step-5-guidance-by-source). Each fix sub-agent **first researches the repo's own conventions** for the area it's editing (`.github/instructions/*.md` matching the file's `applyTo` pattern, `.github/skills/`, `AGENTS.md`, `CONTRIBUTING.md`, neighbor-file patterns) — never invent a generic answer that contradicts repo practice. Parent merges and reconciles file conflicts before step 6; the 5-cap prevents fix-fanout chaos. If step 3 returned >5 findings, parent runs step 5 in waves of ≤5. |
 | 6 — Build + test per repo conventions | `task` (may fan out to several `explore` sub-agents for discovery) | 10 min | pass/fail + failure excerpts; **discovery first** — read `.github/instructions/*.md`, `AGENTS.md`, `CONTRIBUTING.md`, `README.md`, `package.json` scripts, `Makefile`, language tooling, AND recent CI workflow runs to learn the *actual* command set in use; THEN run those exact commands on the changed code | independent discovery axes (build tool / test runner / lint / spelling / format) can run as separate `explore` sub-agents in parallel; cache discovered commands per round |
 | 7 — Commit + push | _(parent)_ | n/a | parent runs `git commit` + `git push` directly | one focused commit per round; record the pushed SHA |
 | 8 — Reply (always) + resolve (threads only) | `general-purpose` drafts → _(parent)_ posts | draft 5 min | finding reference, action, and reply body per finding; use the thread script for inline findings only | The parent posts replies. Leave escalated threads open; see the [Conversation reply rules](#gh-aw-conversation-check) for findings without threads. |
-| 9 — Convergence verify | `explore` | 3 min | `02-check-review-status.ps1` JSON + independent HEAD-vs-`LatestCopilotReview.commitOid` sanity check | Require `Converged: true` and disposition published findings from the [Conversation check](#gh-aw-conversation-check). Report gh-aw coverage gaps without waiting. Open threads may remain as explicit human handoffs. |
+| 9 — Convergence verify | `explore` | 3 min | `02-check-review-status.ps1` JSON + independent HEAD-vs-`LatestCopilotReview.commitOid` sanity check | Require `Converged: true` and check published findings in the [gh-aw conversation check](#gh-aw-conversation-check). Report unavailable coverage without waiting. Open threads may remain as explicit human hand-offs. |
 | 10 — Cleanup outdated (once after convergence) | _(parent)_ | n/a | `10-cleanup-outdated.ps1` | safety net only |
 
 When the cap is reached and the work is still `partial`, the parent
 narrows the input (batch smaller in step 4 / split fix scope in step 5)
 or takes the step over itself.
+
+## Step 5 guidance by source
+
+PR Delivery authorizes fixes and selects a domain agent when needed. Use
+Step 4's dispositions; a finding or failed check does not grant edit,
+reply, or resolution authority.
+
+| Source | Action | Wait as reviewer input? |
+| --- | --- | --- |
+| Copilot review comments | Use source-checked triage to fix or decline. | Yes, for Copilot on the current head. |
+| Human comments | Check comments already posted; fix only if explicitly authorized, otherwise hand off. | No. |
+| gh-aw comments and reports | Verify and deduplicate published current-head findings; route valid fixes through PR Delivery. | No. Report pending or unavailable coverage, not a clean result. |
+| CI checks (spelling, build, tests) | Check available current-head results; fix PR-caused failures within scope and report unrelated or pending results separately. | No. Required build, test, and readiness gates still apply. |
 
 ## Per-round commands
 
@@ -75,18 +84,13 @@ escalate-to-user threads if `OpenThreadCount > 0`) in the
 
 ## gh-aw conversation check
 
-Include verified current gh-aw findings in ordinary Copilot triage, including
-Conversation-only items. Start with metadata; inspect only authorized report
-bodies. Leave Security findings for approved human handling.
-
 Treat a native thread as gh-aw only when its root author is the exact Actions
 bot login (`github-actions[bot]` in REST or `github-actions` in GraphQL), its
 body begins with `<!-- gh-aw-review-thread:<workflow>:<id> -->`, and its
 workflow and finding ID match a verified report. If the summary has
 since been replaced, verify the thread's publisher-stamped workflow run/attempt
 and snapshot against the linked run. Use `03-list-open-threads.ps1` with
-`-MetadataOnly -IncludeResolved` to identify roots before fetching permitted
-bodies individually.
+`-MaxBodyLength 0` if its default preview omits the run link.
 Recognized publishers are `ghaw-pr-architecture-design`,
 `ghaw-pr-security`, `ghaw-pr-performance`, `ghaw-pr-accessibility`, and
 `ensure-localization`. An unverified marker or another Actions bot comment
@@ -120,15 +124,15 @@ finding if the current report provides new evidence that changes its
 disposition. Carry each
 Conversation-only item through steps 3, 4
 and 8 by report link and finding ID (or location and issue if there is no ID).
-At step 8, with authorization, the parent posts the disposition in Conversation
-citing that reference, the verified report version (run ID and attempt, plus comment edit
+At step 8, the parent posts the disposition in Conversation citing that
+reference, the verified report version (run ID and attempt, plus comment edit
 time when available) and publication head. Do not call the thread script for
 these items. Re-triage if the report version cannot be verified or if it or
 the publication head changes, even if the link and finding ID stay the same.
 
 At steps 3 and 9, use trusted run and publication evidence to verify that
 the report or retained checkpoint covers the current comparison base and
-PR head. For historical reports that followed repairs, check the publication head
+PR head. After a controller publishes repairs, check the publication head
 rather than the displayed pre-repair SHA, and recheck which findings still
 apply. When a verified skip retains a prior report, check that exact report
 and its dispositions instead of expecting a new comment.
@@ -137,11 +141,11 @@ At step 9 in either mode, use the thread check's `HeadOid` for the report
 check. Re-fetch reports and return to triage if a current finding lacks a
 disposition. Before declaring convergence, confirm the live head and
 comparison base still match the checked snapshot; if either changed, rerun
-both checks. Check prerequisites, runs and report delivery for applicable
+both checks. Check available run and report delivery for applicable
 workflows. Report a pending prerequisite or run as pending, and a failed run
 or missing required report as unavailable; include any run link. Neither is
-clean coverage, and neither delays Copilot convergence. Do not wait for new
-gh-aw reports or human comments. Address already-published current findings.
+clean coverage or delays Copilot convergence. Do not wait for new gh-aw
+reports or human comments; disposition already-published current findings.
 
 ## Notes
 
