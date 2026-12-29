@@ -1,7 +1,7 @@
 # Single-PR-check wrapper: dispatches detached GHAW workers so internal jobs do not
 # appear on the PR; publishes result and AIC. Not an agent definition.
 
-name: Localization Review
+name: 'gh-aw PR review: Localization'
 run-name: Localization Review after PR CI ${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
 
 on:

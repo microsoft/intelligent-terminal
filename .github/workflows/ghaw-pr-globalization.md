@@ -1,5 +1,5 @@
 ---
-name: Functional Globalization Review
+name: 'gh-aw PR review: Globalization'
 description: 'Opt-in source review of relevant or uncertain globalization changes on same-repository PRs.'
 run-name: Globalization review ${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }} at ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
 

@@ -1,5 +1,5 @@
 ---
-name: 'Intelligent Terminal Security Report Analysis'
+name: 'gh-aw PR review: Security (worker)'
 description: 'Read-only same-repository security guidance backed by successful exact-head PR CI.'
 
 on:

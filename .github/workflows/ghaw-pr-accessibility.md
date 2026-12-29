@@ -1,5 +1,5 @@
 ---
-name: Native WinUI Accessibility Review
+name: 'gh-aw PR review: Accessibility (worker)'
 run-name: 'Accessibility CI ${{ github.event.inputs.ci_run_id }}-${{ github.event.inputs.ci_run_attempt }}'
 description: 'Reviews native UI accessibility and reports source-backed advice, with original-head CI Axe evidence when available.'
 

@@ -11,7 +11,7 @@ a person with write, maintain, or admin access.
 | CI shows no globalization leads | The four checks look for specific locale-tag, encoding, RTL, and billing-format patterns on added lines. They do not establish Unicode conformance or Windows UI behavior. The optional WTA locale-tag test covers one ACP text boundary. |
 | A report asks for a Windows check | The reviewer traced a source concern but did not run the proposed RTL, layout, or IME check. Treat it as unverified, not a confirmed regression or a pass. |
 
-Find the run under **Functional Globalization Review** in Actions. Check the
+Find the run under **gh-aw PR review: Globalization** in Actions. Check the
 commit in the report and the CI attempt before using it. See the
 [workflow](../../.github/workflows/ghaw-pr-globalization.md) for admission and
 evidence handling, and the [skill](../../.github/skills/functional-globalization-review/SKILL.md)

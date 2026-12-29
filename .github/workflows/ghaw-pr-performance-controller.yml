@@ -1,4 +1,4 @@
-name: Performance Review
+name: 'gh-aw PR review: Performance'
 run-name: 'Performance Review after CI ${{ github.event.workflow_run.id }}'
 
 on:

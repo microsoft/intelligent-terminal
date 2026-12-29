@@ -1,5 +1,6 @@
 ---
-name: Architecture and Design Review
+name: 'gh-aw PR review: Architecture and Design'
+run-name: 'Architecture and Design Review'
 description: 'Read-only source-backed design review for materially sized same-repository PRs.'
 
 on:

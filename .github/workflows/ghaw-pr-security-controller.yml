@@ -1,4 +1,4 @@
-name: Intelligent Terminal Security Review
+name: 'gh-aw PR review: Security'
 run-name: Security Review after CI ${{ github.event.workflow_run.id }}
 
 on:

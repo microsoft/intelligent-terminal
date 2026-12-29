@@ -1,4 +1,4 @@
-name: Accessibility Review after CI
+name: 'gh-aw PR review: Accessibility'
 on:
   workflow_run:
     workflows: ['PR CI']

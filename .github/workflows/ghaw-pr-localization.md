@@ -1,5 +1,5 @@
 ---
-name: Ensure Localization
+name: 'gh-aw PR review: Localization (worker)'
 
 description: 'Detached same-repo worker for full or delta localization review. Dispatched by ghaw-pr-localization-controller.yml.'
 

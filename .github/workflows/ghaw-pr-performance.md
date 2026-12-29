@@ -1,4 +1,5 @@
 ---
+name: 'gh-aw PR review: Performance (worker)'
 description: 'Report performance findings for an immutable PR revision without modifying source.'
 intent: 'The agent reviews exact-head source and existing native CI evidence; the controller publishes the report.'
 
